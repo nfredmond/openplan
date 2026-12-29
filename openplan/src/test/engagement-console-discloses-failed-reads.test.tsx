@@ -30,6 +30,7 @@ const authGetUserMock = vi.fn();
 
 const campaignsOrderMock = vi.fn();
 const projectsOrderMock = vi.fn();
+const coverageMock = vi.fn();
 const itemsInMock = vi.fn();
 
 /**
@@ -46,10 +47,10 @@ function itemsPaging(terminal: (...args: unknown[]) => unknown, args: unknown[])
   chain.range = async (from: number, toInclusive: number) => {
     const result = await fixture;
     if (result?.error) return { data: null, error: result.error };
-    return { data: ((result?.data ?? []) as unknown[]).slice(from, toInclusive + 1), error: null };
+    return { data: (result?.data ?? []).slice(from, toInclusive + 1), count: result?.data?.length, error: null };
   };
   chain.then = (resolve: (v: unknown) => unknown, reject?: (r: unknown) => unknown) =>
-    fixture.then(resolve, reject);
+    fixture.then(result => resolve({ ...result, data: result?.data?.slice(0, 1000) }), reject);
   return { chain };
 }
 
@@ -58,10 +59,13 @@ const categoriesInMock = vi.fn();
 
 const fromMock = vi.fn((table: string) => {
   if (table === "engagement_campaigns") {
-    return { select: () => ({ eq: () => ({ order: campaignsOrderMock }) }) };
+    return { select: () => ({ eq: () => ({ order: (...args: unknown[]) => itemsPaging(campaignsOrderMock, args).chain }) }) };
+  }
+  if (table === "engagement_campaign_projects") {
+    return { select: () => ({ eq: (...args: unknown[]) => itemsPaging(coverageMock, args).chain }) };
   }
   if (table === "projects") {
-    return { select: () => ({ eq: () => ({ order: projectsOrderMock }) }) };
+    return { select: () => ({ eq: () => ({ order: (...args: unknown[]) => itemsPaging(projectsOrderMock, args).chain }) }) };
   }
   if (table === "engagement_items") {
     // The catalogue's comment read PAGES now, so `.in()` is no longer the
@@ -70,7 +74,7 @@ const fromMock = vi.fn((table: string) => {
     return { select: () => ({ in: (...args: unknown[]) => itemsPaging(itemsInMock, args).chain }) };
   }
   if (table === "engagement_categories") {
-    return { select: () => ({ in: categoriesInMock }) };
+    return { select: () => ({ in: (...args: unknown[]) => itemsPaging(categoriesInMock, args).chain }) };
   }
   throw new Error(`Unexpected table: ${table}`);
 });
@@ -94,7 +98,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
+  loadWorkspaceContext: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
 }));
 
 vi.mock("@/components/engagement/engagement-campaign-creator", () => ({
@@ -154,6 +158,9 @@ describe("the engagement catalog discloses a failed read", () => {
     });
 
     campaignsOrderMock.mockResolvedValue({ data: [], error: null });
+    coverageMock.mockReset().mockResolvedValue({
+      data: ["joined", "joined", "hidden"].map((campaign_id) => ({ campaign_id })), error: null,
+    });
     projectsOrderMock.mockResolvedValue({ data: [], error: null });
     itemsInMock.mockResolvedValue({ data: [], error: null });
     categoriesInMock.mockResolvedValue({ data: [], error: null });
@@ -217,6 +224,66 @@ describe("the engagement catalog discloses a failed read", () => {
     expect(message).toBeInTheDocument();
     expect(message.closest("details")).not.toBeNull();
     expect(screen.getByText(/Comment and category totals could not be read/i)).toBeInTheDocument();
+  });
+
+  it("includes a secondary campaign and a project beyond the first thousand", async () => {
+    const ids = Array.from({ length: 1001 }, (_, i) => String(i).padStart(4, "0"));
+    projectsOrderMock.mockResolvedValue({ data: ids.map(id => ({ id, name: `Project ${id}` })), error: null });
+    coverageMock.mockResolvedValue({ data: ids.map(campaign_id => ({ campaign_id })), error: null });
+    campaignsOrderMock.mockResolvedValue({ data: [campaignRow({ id: "1000" })], error: null });
+    await renderPage({ projectId: "1000" });
+    expect(screen.getByText(/Showing only campaigns linked to Project 1000/)).toBeVisible();
+    expect(screen.getByText("Downtown listening")).toBeVisible();
+    expect(screen.getByText("Active (1)")).toBeVisible();
+    expect(coverageMock.mock.calls).toEqual(Array(3).fill(["project_id", "1000"]));
+    expect(projectsOrderMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("discloses a failed second coverage page and withholds partial counts", async () => {
+    coverageMock.mockResolvedValueOnce({ data: Array(501).fill({ campaign_id: "joined" }), error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: "coverage timeout" } });
+    await renderPage({ projectId: "p" });
+    expect(screen.getByText(/coverage timeout/)).toBeInTheDocument();
+    expect(screen.queryByText("All (0)")).toBeNull();
+  });
+
+  it("reads children only for visible lead and linked campaigns while counting every status", async () => {
+    campaignsOrderMock.mockResolvedValue({ data: [
+      campaignRow({ id: "lead", project_id: "p" }),
+      campaignRow({ id: "joined", title: "Linked" }),
+      campaignRow({ id: "closed", project_id: "p", status: "closed" }),
+      campaignRow({ id: "other" }),
+    ], error: null });
+    await renderPage({ projectId: "p", status: "active" });
+    expect(screen.getByText("All (3)")).toBeVisible();
+    expect(screen.getByText("Active (2)")).toBeVisible();
+    expect(screen.getByText("Linked")).toBeVisible();
+    for (const query of [itemsInMock, categoriesInMock]) {
+      expect(query.mock.calls).toEqual([["campaign_id", ["lead", "joined"]]]);
+    }
+  });
+
+  it("keeps every comment beyond 500 and stops on the exact total", async () => {
+    campaignsOrderMock.mockResolvedValue({ data: [campaignRow()], error: null });
+    const data = Array.from({ length: 501 }, (_, i) => ({
+      id: String(i), campaign_id: "campaign-1", status: "approved", source_type: "public",
+      created_at: "2026-03-28T22:00:00.000Z", updated_at: "2026-03-28T22:00:00.000Z",
+    }));
+    itemsInMock.mockResolvedValue({ data, error: null });
+    await renderPage();
+    expect(itemsInMock).toHaveBeenCalledTimes(2);
+    expect(document.body).toHaveTextContent("501 items");
+  });
+
+  it("batches visible ids and refuses a partial category count", async () => {
+    const data = Array.from({ length: 101 }, (_, i) => campaignRow({ id: String(i) }));
+    campaignsOrderMock.mockResolvedValue({ data, error: null });
+    categoriesInMock.mockResolvedValueOnce({ data: Array(501).fill({ campaign_id: "0" }), error: null })
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: "category timeout" } });
+    await renderPage();
+    expect(itemsInMock.mock.calls.map(([, ids]) => ids.length)).toEqual([100, 1]);
+    expect(screen.getByText(/category timeout/)).toBeInTheDocument();
   });
 
   it("names the project list when that read is the one that failed", async () => {

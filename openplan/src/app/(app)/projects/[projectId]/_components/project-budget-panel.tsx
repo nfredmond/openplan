@@ -31,6 +31,7 @@ type ProjectBudgetPanelProps = {
   spendEntries: ProjectSpendEntryRow[];
   /** Whether this member holds invoices.write, which the spend routes require. */
   canWriteSpend: boolean;
+  canWriteBudget?: boolean;
 };
 
 /**
@@ -45,6 +46,7 @@ export function ProjectBudgetPanel({
   deliverableOptions,
   spendEntries,
   canWriteSpend,
+  canWriteBudget = false,
   inputsUnavailable = false,
 }: ProjectBudgetPanelProps) {
   const unavailable = inputsUnavailable || [pendingSchema.snapshot, pendingSchema.deliverableBudgetColumns,
@@ -75,8 +77,7 @@ export function ProjectBudgetPanel({
           <div className="module-section-heading">
             <h2 className="module-section-title">Budget and actual spending</h2>
             <p className="module-section-description">
-              Direct spending compared with entered budgets and progress. Billing is shown separately.
-              Contract management includes reviewed labor costs and remaining-work estimates.
+              Direct spending against budgets and progress. Reviewed labor costs are in contract management.
             </p>
           </div>
         </div>
@@ -117,7 +118,7 @@ export function ProjectBudgetPanel({
           <p className="module-summary-detail">
             {snapshot.remainingAgainstStatedBudget !== null
               ? `${fmtCurrency(snapshot.remainingAgainstStatedBudget)} remaining against the stated budget.`
-              : "Enter a project budget to see remaining against it."}
+              : canWriteBudget ? "Enter a project budget to see remaining against it." : "No project budget entered."}
           </p>
         </div>
         <div className="module-summary-card">
@@ -130,17 +131,12 @@ export function ProjectBudgetPanel({
         <div className="module-summary-card">
           <p className="module-summary-label">Billed to date</p>
           <p className="module-summary-value text-base leading-tight">{fmtCurrency(snapshot.billedToDate)}</p>
-          <p className="module-summary-detail">Sent or paid client-invoice lines attributed to this project.</p>
-        </div>
-        <div className="module-summary-card">
-          <p className="module-summary-label">Direct spend</p>
-          <p className="module-summary-value text-base leading-tight">{fmtCurrency(snapshot.spendToDate)}</p>
-          <p className="module-summary-detail">Ledger entries recorded on this project.</p>
+          <p className="module-summary-detail">Sent or paid client invoices.</p>
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Direct spending</p>
           <p className="module-summary-value text-base leading-tight">{fmtCurrency(snapshot.actualToDate)}</p>
-          <p className="module-summary-detail">Spending ledger amounts only. Labor valuation and source coverage are reviewed in contract management.</p>
+          <p className="module-summary-detail">Spending entries only. Labor is not included.</p>
         </div>
       </div>
 
@@ -196,7 +192,7 @@ export function ProjectBudgetPanel({
       </div>
 
       <section aria-labelledby="project-spend-entries-heading" className="mt-6">
-        <h3 id="project-spend-entries-heading" className="text-sm font-semibold text-foreground">Spending entries</h3>
+        <h3 id="project-spend-entries-heading" tabIndex={-1} className="text-sm font-semibold text-foreground outline-none">Spending entries</h3>
         {orderedEntries.length === 0 ? (
           <div className="module-empty-state mt-3 text-sm">No spending yet.</div>
         ) : (
@@ -218,7 +214,7 @@ export function ProjectBudgetPanel({
                       .join(" · ")}
                   </p>
                   {canWriteSpend ? (
-                    <ProjectSpendEntryControls projectId={projectId} entry={entry} deliverableOptions={deliverableOptions} />
+                    <ProjectSpendEntryControls projectId={projectId} entry={entry} deliverableOptions={deliverableOptions} listHeadingId="project-spend-entries-heading" />
                   ) : null}
                 </div>
               </div>
@@ -228,7 +224,7 @@ export function ProjectBudgetPanel({
       </section>
 
       <p className="mt-4 text-label text-muted-foreground">
-        Draft client invoices are disclosed separately and never counted as billed.
+        Draft client invoices are not counted as billed.
       </p>
       </>}
     </article>

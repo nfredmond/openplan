@@ -125,19 +125,23 @@ export async function POST(
   const replay = (prior: { created_by: string; document_json: unknown }) => {
     if (prior.created_by === access.user.id && hash(prior.document_json) === inputHash)
       return NextResponse.json({ version: { ...prior, inputHash }, calculation, replayed: true });
-    return NextResponse.json({ error: "This save identifier already belongs to different content. Load history before saving a new version." }, { status: 409 });
+    return NextResponse.json({ error: "This save was already used for a different analysis. Check Saved versions, then save again." }, { status: 409 });
   };
   const existing = await readPrior();
   if (existing.error)
-    return NextResponse.json({ error: "Save outcome is unknown. Retry the same request." }, { status: 503 });
+    return NextResponse.json({ error: "The save is not confirmed." }, { status: 503 });
   if (existing.data) return replay(existing.data);
   const projectPlace = readBcaProjectPlace(projectId, access.project);
   if (parsed.data.document.schemaVersion !== 2)
-    return NextResponse.json({ error: "This analysis is unbound. Review the project's place to create a new version. Existing retained requests can still recover an exact prior save." }, { status: 409 });
+    return NextResponse.json({ error: "This analysis has no project place. Review the place, then save.", projectPlace }, { status: 409 });
   if (projectPlace.status !== "available")
     return NextResponse.json({ error: projectPlace.message, projectPlace }, { status: 409 });
   if (bcaPlaceReview(parsed.data.document, projectPlace).status !== "matched-at-read")
-    return NextResponse.json({ error: "The project changed since place review. Preserve this request, refresh the project place and explicitly review a new version.", projectPlace }, { status: 409 });
+    return NextResponse.json({ error: "The project's place changed. Review it, then save.", projectPlace }, { status: 409 });
+  // The insert trigger also requires the exact aggregate revision. Keep this
+  // separate from place review so an unrelated edit never invalidates history.
+  if (parsed.data.document.projectPlace.projectUpdatedAt !== projectPlace.snapshot.projectUpdatedAt)
+    return NextResponse.json({ error: "The project changed while this was saving.", projectPlace }, { status: 409 });
   const audit = createApiAuditLogger("projects.bca-analyses.save", request);
   const { data, error } = await access.supabase
     .from("project_bca_versions")
@@ -154,26 +158,34 @@ export async function POST(
     const prior = await readPrior();
     if (prior.error)
       return NextResponse.json(
-        { error: "Save outcome is unknown. Retry the same request." },
+        { error: "The save is not confirmed." },
         { status: 503 },
       );
     if (prior.data) return replay(prior.data);
     return NextResponse.json(
       {
         error:
-          "This save identifier already belongs to different content. Load history before saving a new version.",
+          "This save was already used for a different analysis. Check Saved versions, then save again.",
       },
       { status: 409 },
     );
   }
-  if (error?.code === "PT409")
-    return NextResponse.json({ error: "The project changed before the database retained this version. Preserve the original request, refresh the project place and explicitly review a new version." }, { status: 409 });
+  if (error?.code === "PT409") {
+    // The locked project changed after authorization. Read it again, with
+    // current membership, instead of returning the pre-insert snapshot.
+    const refreshed = await authorizeBcaProject(projectId, true);
+    if (refreshed.error) return refreshed.error;
+    return NextResponse.json({
+      error: "The project changed before this version was saved. Check the project place.",
+      projectPlace: readBcaProjectPlace(projectId, refreshed.project),
+    }, { status: 409 });
+  }
   if (error) {
     audit.error("save_failed", { code: error.code });
     return NextResponse.json(
       {
         error:
-          "Save was not confirmed. Retry the same request to recover its result.",
+          "The save is not confirmed.",
       },
       { status: 503 },
     );

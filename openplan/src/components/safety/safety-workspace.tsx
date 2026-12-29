@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { inWords } from "@/lib/text/words";
 import Link from "next/link";
 import type mapboxgl from "mapbox-gl";
+import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
 // The BACKGROUND PICKER IS THE PORTAL LANE'S, IMPORTED, NOT COPIED. It holds no
 // style ids, takes resolved choices, and renders nothing when a deployment
@@ -43,15 +45,18 @@ import {
   separatesSeriousInjuries,
   seriousInjuryAvailabilityForRecord,
 } from "@/lib/safety/serious-injury-availability";
-import type { PlaceBoundaryResponse } from "@/lib/api/place-geographies";
+import { placeBoundaryResponseSchema, type PlaceBoundaryResponse } from "@/lib/api/place-geographies";
 import { SafetyCrashMap, safetyWorkspaceGisAnchorLayerId } from "./safety-crash-map";
 import { SafetyWorkspaceLayersPanel } from "./safety-workspace-layers-panel";
 import { SafetyLayerDeepLink } from "./safety-layer-deep-link";
 import { SafetyMapFillsSurface } from "./safety-map-fills-surface";
+import { MapViewFiles } from "@/components/cartographic/map-view-files";
+import { mapViewCamera } from "@/lib/cartographic/map-view";
 import { useWorkspaceGisMapBinding } from "@/components/cartographic/use-workspace-gis-map-binding";
 import { useAerialOrthoMapBinding } from "@/components/cartographic/use-aerial-ortho-map-binding";
 import type { FitInstruction } from "@/lib/cartographic/geometry-bbox";
 import { useTheme } from "@/components/theme-provider";
+import { CrashPeriodReview } from "./crash-period-review";
 import { CrashExportButton } from "./crash-export-button";
 import { SeriousInjuryCaveat } from "./serious-injury-caveat";
 import {
@@ -71,6 +76,7 @@ import {
   type SafetyLiveCrashRead,
   type SafetyProjectOption,
 } from "@/lib/safety/client-types";
+import { useFocusReturn } from "@/lib/ui/use-focus-return";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   describeGeocodingShortfall,
@@ -93,6 +99,9 @@ import { SafetyPrintableStreetContext } from "./safety-printable-street-context"
 import { HighInjuryNetworkPanel, type HighInjuryNetworkReportTarget } from "./high-injury-network-panel";
 import { HIGH_INJURY_NETWORK_COLOR, highInjuryNetworkFeatureCollection } from "@/lib/safety/high-injury-network";
 import { fitInstructionFromGeometry } from "@/lib/cartographic/geometry-bbox";
+
+const NOTHING_MATCHES = "Nothing matches these filters in this area, so there is nothing to export.";
+const PROJECT_HAS_NO_AREA = "This project has no study area yet. Set it on the project first, or choose No project.";
 
 function CutoffProvenanceLink({
   provenance,
@@ -130,14 +139,7 @@ function filterLiveCrashFeatures(
   return features.filter((feature) => crashFeatureMatchesFilters(feature.properties, filters));
 }
 
-/**
- * How many of the crashes on screen carry each facet value.
- *
- * Counted off the VISIBLE features and captioned as such in the panel. They are
- * not a census of the record — a stored query is filtered in Postgres before it
- * arrives — and presenting them as one would let a planner read "Fatal (3)"
- * under an active filter as "this corridor had three fatal crashes".
- */
+/** Only a live read has all its points in the browser. */
 function countFacetValues(features: SafetyCrashFeature[]): CrashFacetCounts {
   const counts: CrashFacetCounts = {};
   for (const facet of CRASH_FILTER_FACETS) {
@@ -380,6 +382,14 @@ export type SafetyStudyAreaSeed = {
 /** Largest drawn boundary sent with a retrieval, below the route's body limit. */
 const DRAWN_BOUNDARY_MAX_CHARS = 200_000;
 
+// The Imports list says how each attempt ended in words, not the stored value.
+const IMPORT_STATUS_LABELS: Record<string, string> = {
+  ready: "Retrieved",
+  no_coverage: "No source covers it",
+  failed: "Failed",
+  fetching: "Not finished",
+};
+
 const EMPTY_STUDY_AREA_SEED: SafetyStudyAreaSeed = {
   corridorText: "",
   place: null,
@@ -389,7 +399,13 @@ const EMPTY_STUDY_AREA_SEED: SafetyStudyAreaSeed = {
 };
 
 type SafetyWorkspaceProps = {
+  actorId?: string;
   workspaceId: string;
+  /**
+   * reports.write. Without it, retrieval is not offered: every registered
+   * crash source is stored, so the route would refuse.
+   */
+  canWriteReports: boolean;
   latestIngest: SafetyIngestSummary | null;
   /** The same area's newest successful retrieval, sent when the newest attempt failed. */
   lastGoodIngest?: SafetyIngestSummary | null;
@@ -454,7 +470,9 @@ function describeExtentKm2(scope: {
 }
 
 export function SafetyWorkspace({
+  actorId,
   workspaceId,
+  canWriteReports,
   latestIngest,
   lastGoodIngest = null,
   calendar = null,
@@ -545,6 +563,7 @@ export function SafetyWorkspace({
   const [ingesting, setIngesting] = useState(false);
   const [ingestElapsedSeconds, setIngestElapsedSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [retrievalHeader, returnFocus] = useFocusReturn<HTMLElement>();
   useEffect(() => {
     if (!ingesting) {
       setIngestElapsedSeconds(0);
@@ -709,6 +728,7 @@ export function SafetyWorkspace({
    * The full load and the ranking retry both build from this, so a retry asks
    * about the same acquisition the totals on screen came from.
    */
+  const resolvedQuery = useRef<string | null>(null);
   const buildCrashQueryParams = useCallback(() => {
     if (!bbox) return null;
     const params = new URLSearchParams({
@@ -724,6 +744,7 @@ export function SafetyWorkspace({
     // Without this id, overlapping county and project pulls were added
     // together while the banner named only the newest pull.
     if (ingest?.id) params.set("ingestId", ingest.id);
+    else params.set("matchArea", "true");
     // PlaceBoundaryResponse is produced only by the registered US Census
     // resolver. Drawn or uploaded geometry carries no country assertion, so
     // it does not activate the US-only road adapter.
@@ -731,11 +752,16 @@ export function SafetyWorkspace({
     // Serialized from the same declaration the route parses back, so a facet
     // cannot be sent under a name the route does not read.
     for (const [key, value] of crashFilterSearchParams(filters)) params.set(key, value);
+    params.sort();
     return params;
   }, [workspaceId, filters, bbox, projectId, place, ingest?.id]);
 
   const loadCrashes = useCallback(async (signal: AbortSignal) => {
     const params = buildCrashQueryParams();
+    // Pinning the discovered import changes the URL but not the data just read.
+    const loaded = resolvedQuery.current;
+    resolvedQuery.current = null;
+    if (params && loaded === params.toString()) return;
     if (!params || (ingestsReadFailed && !ingest?.id) || onlyAttemptHasNoResult) {
       setResponse(null);
       setLoading(false);
@@ -746,14 +772,19 @@ export function SafetyWorkspace({
     setError(null);
     try {
       const res = await fetch(`/api/safety/crashes?${params.toString()}`, { signal });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error ?? "Failed to load crash data");
-      }
+      if (!res.ok) throw new Error();
       const body = await res.json() as SafetyCrashQueryResponse;
-      if (!signal.aborted) setResponse(body);
-    } catch (loadError) {
-      if (!signal.aborted) setError(loadError instanceof Error ? loadError.message : "Failed to load crash data");
+      if (signal.aborted) return;
+      if (params.has("matchArea") && body.acquisition?.status === "ready" && !body.custodyWarning) {
+        params.delete("matchArea");
+        params.set("ingestId", body.acquisition.id);
+        params.sort();
+        resolvedQuery.current = params.toString();
+        setIngest(body.acquisition);
+      }
+      setResponse(body);
+    } catch {
+      if (!signal.aborted) setError("OpenPlan could not load the stored crashes. Check your connection and reload the page.");
     } finally {
       if (!signal.aborted) setLoading(false);
     }
@@ -843,6 +874,35 @@ export function SafetyWorkspace({
         : null;
     return retried !== null && CRASH_YEAR_WINDOW_CHOICES.includes(retried) ? retried : CRASH_ANALYSIS_YEAR_WINDOW;
   });
+  // Retain the selection in this tab only. Always read the crashes and
+  // coverage again under the current membership, never from browser storage.
+  const [previousArea, setPreviousArea] = useState<{
+    text: string; place: PlaceBoundaryResponse | null; years: number;
+  } | null>(null);
+  const areaKey = actorId ? ["openplan", "safety", actorId, workspaceId, projectId].join(":") : null;
+  useEffect(() => {
+    if (!areaKey) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(areaKey) ?? "null");
+      if (!saved || !CRASH_YEAR_WINDOW_CHOICES.includes(saved.yearWindow)) return;
+      const restored = placeBoundaryResponseSchema.nullable().safeParse(saved.place);
+      if (!restored.success) return;
+      const text = restored.data ? JSON.stringify(restored.data.geojson) : saved.corridorText;
+      if (typeof text !== "string" || !parseCorridorText(text)) return;
+      // A project or workspace area supplied on entry takes precedence.
+      if (studyArea.corridorText && studyArea.corridorText !== text) {
+        setPreviousArea({ text, place: restored.data, years: saved.yearWindow });
+        return;
+      }
+      if (!studyArea.corridorText) {
+        setCorridorText(text);
+        setPlace(restored.data);
+      }
+      if (newestHasResult) setYearWindow(saved.yearWindow);
+    } catch {
+      // Storage may be disabled. The picker still works without it.
+    }
+  }, [areaKey, studyArea.corridorText, newestHasResult]);
   const years = useMemo(() => recentCrashYears(new Date(), yearWindow), [yearWindow]);
 
   // A drawn or uploaded area has no identity the server can re-read, so its
@@ -879,13 +939,37 @@ export function SafetyWorkspace({
       // A request the host stopped for running too long answers with no JSON.
       const body = await res.json().catch(() => null);
       if (res.status === 504 || res.status === 408) {
-        throw new Error(
+        setError(
           yearWindow > CRASH_ANALYSIS_YEAR_WINDOW
             ? "The retrieval ran out of time. Try fewer years."
             : "The retrieval ran out of time. Try a smaller area."
         );
+        return;
       }
-      if (!res.ok || !body) throw new Error(body?.error ?? "Crash ingest failed");
+      if (!res.ok || !body) {
+        if (res.status === 401 || res.status === 403) {
+          setError("Check that you are signed in and have permission to save crashes. Then try again.");
+        } else if (res.status === 409) {
+          setError(body?.areaMatch === "no_project_area"
+            ? PROJECT_HAS_NO_AREA
+            : "The area does not match this project. Open Safety from the project or clear the project selection.");
+        } else if (res.status === 400) {
+          setError("Check the study boundary and years, then try again.");
+        } else {
+          setError("OpenPlan could not save the crash data. Try again in a few minutes.");
+        }
+        return;
+      }
+
+      if (areaKey && (body.status === "ready" || body.status === "read_only")) {
+        try {
+          sessionStorage.setItem(areaKey, JSON.stringify({
+            place, corridorText: place ? undefined : corridorText, yearWindow,
+          }));
+        } catch {
+          // An oversized boundary must not turn a successful retrieval into a failure.
+        }
+      }
 
       // A LIVE READ is a different outcome from an acquisition, and is kept as
       // one all the way to the screen. It writes no acquisition row, so it must
@@ -979,6 +1063,16 @@ export function SafetyWorkspace({
         // The crashes already on screen for this area stay. Replacing them
         // with this attempt would show its zeros as a result.
         setFailedAttempt(summary);
+        // A failed attempt can have a successful HTTP response. Keep its
+        // timestamp and source details in coverage, with advice at the button.
+        if (summary.fetchError === CRASH_STORE_NEEDS_WRITE_ACCESS) {
+          // The note that replaces the button says who can do this.
+          returnFocus("ask-editor");
+        } else {
+          setError(describeCrashRetrievalFailure(summary.fetchError).kind === "not_saved"
+            ? "OpenPlan could not save the crash data. Try again in a few minutes."
+            : "The source did not return the requested crash data. Try again in a few minutes.");
+        }
       } else {
         // A live read must not survive alongside a stored acquisition.
         setLiveRead(null);
@@ -1018,12 +1112,12 @@ export function SafetyWorkspace({
       ]);
       // Changing the acquisition triggers the read effect with its new id.
       // Calling loadCrashes here would query the previous acquisition.
-    } catch (ingestError) {
-      setError(ingestError instanceof Error ? ingestError.message : "Crash ingest failed");
+    } catch {
+      setError("OpenPlan could not reach the server. Check your connection and try again.");
     } finally {
       setIngesting(false);
     }
-  }, [workspaceId, bbox, countyCode, projectId, years, yearWindow, place, drawnBoundary]);
+  }, [workspaceId, bbox, countyCode, projectId, years, yearWindow, place, drawnBoundary, areaKey, corridorText, returnFocus]);
 
   // Every acquisition and response belongs to the area it was retrieved for
   // and to no other. Keep the matching server-provided acquisition on initial
@@ -1078,8 +1172,11 @@ export function SafetyWorkspace({
     [ingest, storedYearsNotRead]
   );
 
-  const facetCounts = useMemo(() => countFacetValues(visibleFeatures), [visibleFeatures]);
-  const severityCounts = facetCounts.severity ?? {};
+  const facetCounts = useMemo(() => {
+    if (liveRead) return countFacetValues(visibleFeatures);
+    if (!response || response.custodyWarning) return undefined;
+    return { ...response.facetTotals, severity: response.severityTotals ?? {} };
+  }, [liveRead, visibleFeatures, response]);
 
   const collection: SafetyCrashCollection | null =
     liveRead || response ? { type: "FeatureCollection", features: visibleFeatures } : null;
@@ -1118,8 +1215,10 @@ export function SafetyWorkspace({
   // returned nothing.
   const nothingRetrieved = onlyAttemptHasNoResult && !liveRead;
   const retrievalFailure = failedAttempt ? describeCrashRetrievalFailure(failedAttempt.fetchError) : null;
-  // A member who may not store crashes gets the same refusal every time.
-  const retryCannotHelp = failedAttempt?.fetchError === CRASH_STORE_NEEDS_WRITE_ACCESS;
+  const refusedToStore = failedAttempt?.fetchError === CRASH_STORE_NEEDS_WRITE_ACCESS;
+  // Every registered source is stored, so the route refuses a read-only member
+  // wherever it finds crashes. A role lowered since the page loaded is refused too.
+  const editorMustRetrieve = refusedToStore || !canWriteReports;
   const shownDataRetrievedAt = liveRead?.retrievedAt ?? ingest?.createdAt ?? null;
 
   const selectedCrash = useMemo(
@@ -1131,7 +1230,7 @@ export function SafetyWorkspace({
   // is `unclassifiedTotal` below; which of the two a sentence may use depends on
   // which lane produced the points, so they are paired with their scope in
   // `unclassifiedScope` rather than handed to a renderer as a bare number.
-  const unclassifiedVisible = severityCounts.unknown ?? 0;
+  const unclassifiedVisible = visibleFeatures.filter((feature) => feature.properties.severity === "unknown").length;
 
   const geocodingNote = ingest
     ? describeGeocodingShortfall(ingest.crashCount, ingest.geocodedCount)
@@ -1484,7 +1583,7 @@ export function SafetyWorkspace({
             padding and its clamp(2rem,3vw,2.8rem) title without touching a
             shared stylesheet that twenty other modules render.
           */}
-          <header className="module-intro-card shrink-0 rounded-none border-0 border-b p-4">
+          <header ref={retrievalHeader} className="module-intro-card shrink-0 rounded-none border-0 border-b p-4">
             <div className="module-intro-body mt-0">
               <h1 className="module-intro-title text-xl">Safety</h1>
               <p className="module-intro-description text-xs">
@@ -1524,7 +1623,7 @@ export function SafetyWorkspace({
                   </label>
                 </form>
               )}
-              <label className="flex flex-col gap-1 text-xs">
+              {editorMustRetrieve ? null : <><label className="flex flex-col gap-1 text-xs">
                 <span className="text-muted-foreground">Years</span>
                 <select
                   value={yearWindow}
@@ -1547,12 +1646,21 @@ export function SafetyWorkspace({
                 className="module-intro-action"
               >
                 {ingesting ? "Retrieving crashes…" : "Retrieve crash data"}
-              </button>
+              </button></>}
             </div>
+            {editorMustRetrieve && ingest?.status !== "no_coverage" ? (
+              <p data-focus-key="ask-editor" tabIndex={-1} className="mt-2 text-xs text-muted-foreground">Ask an editor to retrieve and save the crashes.</p>
+            ) : null}
+            {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+            {error === PROJECT_HAS_NO_AREA && projectId ? (
+              <Link href={`/projects/${projectId}#project-identity`} className="mt-1 inline-block text-sm underline underline-offset-2">
+                Set the project&rsquo;s study area
+              </Link>
+            ) : null}
             {/* Said before the press (KI-2026-08-31-015): an acquisition is
                 attached to a project when it is made, and only a project's
                 acquisitions can be chosen as report evidence. */}
-            {projectId === "" && !ingesting ? (
+            {canWriteReports && projectId === "" && !ingesting ? (
               <p className="mt-2 text-xs text-muted-foreground" data-testid="safety-no-project-warning">
                 Without a project, these crashes cannot go into a report.
               </p>
@@ -1604,6 +1712,9 @@ export function SafetyWorkspace({
               hidden={panelTab !== "layers"}
               className="flex flex-col gap-3"
             >
+              {crashMapReady && workspaceId && (
+                <MapViewFiles key={workspaceId} workspaceId={workspaceId} module="safety" camera={mapViewCamera(crashMapRef)} />
+              )}
               <SafetyWorkspaceLayersPanel />
             </div>
 
@@ -1619,6 +1730,21 @@ export function SafetyWorkspace({
       {/* Study area — the app's single geography front door, reused, not reinvented. */}
       <section className="rounded-lg border p-4" aria-label="Study area">
         <h2 className="mb-2 text-sm font-medium">Study area</h2>
+        {previousArea && previousArea.text !== corridorText && (
+          <button
+            type="button"
+            disabled={ingesting}
+            className="mb-2 text-sm underline"
+            onClick={() => {
+              setCorridorText(previousArea.text);
+              setPlace(previousArea.place);
+              setYearWindow(previousArea.years);
+              setPreviousArea(null);
+            }}
+          >
+            Reopen {previousArea.place?.label ?? "last study area"} (last {previousArea.years} years)
+          </button>
+        )}
         <StudyAreaPicker
           corridorText={corridorText}
           onCorridorChange={setCorridorText}
@@ -1626,7 +1752,7 @@ export function SafetyWorkspace({
           // Only while the inherited area is still the one in the box. The
           // moment a planner changes it, naming the OLD area would be labelling
           // a boundary that is no longer on screen.
-          externalLabel={inheritedAreaIsCurrent ? studyArea.originLabel : null}
+          externalLabel={inheritedAreaIsCurrent ? studyArea.originLabel : place?.label ?? null}
           // Engine advice is for model runs, not crash retrieval.
           showRunEngineHint={false}
         />
@@ -1688,13 +1814,16 @@ export function SafetyWorkspace({
         selection={filters}
         onChange={setFilters}
         counts={facetCounts}
+        live={Boolean(liveRead)}
         dimensionCoverage={activeDimensionCoverage}
         severityCompleteness={activeCompleteness}
         sourceConfigured={sourceConfigured}
         noSourceMessage={
-          bbox
+          editorMustRetrieve
+            ? "There are no retrieved crashes to filter yet."
+            : bbox
             ? "No crash source has answered for this study area yet, so there is nothing to filter. Use the retrieval button at the top of the page; if no source covers this area, OpenPlan will say so rather than showing an empty map."
-            : "Filters appear once a study area is set and a source has answered for it. Controls over an empty record would return nothing, and nothing would read as a finding."
+            : "Filters appear after you choose a study area and retrieve crashes."
         }
       />}
 
@@ -1702,13 +1831,15 @@ export function SafetyWorkspace({
       <section className="rounded-lg border p-4 text-sm" aria-label="Crash data coverage">
         {failedAttempt && retrievalFailure ? (
           <div
-            role="alert"
+            role={error ? undefined : "alert"}
             data-testid="safety-retrieval-failed"
             className={`flex flex-col items-start gap-2${nothingRetrieved ? "" : " mb-3 border-b pb-3"}`}
           >
             <p className="font-medium text-destructive">{retrievalFailure.title}</p>
-            {retrievalFailure.reason ? (
-              <p className="break-words text-muted-foreground">{retrievalFailure.reason}</p>
+            {refusedToStore ? <p>{retrievalFailure.reason}</p> : retrievalFailure.reason ? (
+              <OperatorDetail summary="Details for the site administrator">
+                <p className="break-words">{retrievalFailure.reason}</p>
+              </OperatorDetail>
             ) : null}
             <p className="text-muted-foreground">
               Tried {formatWorkspaceRecordTime(failedAttempt.createdAt, calendar)}.
@@ -1716,7 +1847,7 @@ export function SafetyWorkspace({
                 ? ""
                 : ` Still showing the crashes retrieved ${formatWorkspaceRecordTime(shownDataRetrievedAt, calendar)}.`}
             </p>
-            {retryCannotHelp ? null : (
+            {editorMustRetrieve ? null : (
               <button
                 type="button"
                 onClick={() => void runIngest()}
@@ -1743,7 +1874,7 @@ export function SafetyWorkspace({
                 Still showing the crashes retrieved {formatWorkspaceRecordTime(shownDataRetrievedAt, calendar)}.
               </p>
             )}
-            {unfinishedIsOverdue ? (
+            {unfinishedIsOverdue && !editorMustRetrieve ? (
               <button
                 type="button"
                 onClick={() => void runIngest()}
@@ -1808,11 +1939,14 @@ export function SafetyWorkspace({
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{ingest.sourceLabel ?? "No source"}</span>
+              {/* Where no source covers the area nobody counted, so no zeros. */}
+              {ingest.status === "ready" && <>
               <span className="text-muted-foreground">·</span>
               <span className="text-muted-foreground">
                 {ingest.crashCount.toLocaleString("en-US")} reported ·{" "}
                 {ingest.geocodedCount.toLocaleString("en-US")} mappable
               </span>
+              </>}
             </div>
             {ingest.status === "ready" && (
               <p className="text-muted-foreground" data-testid="safety-crash-area-basis">
@@ -1827,7 +1961,7 @@ export function SafetyWorkspace({
             {ingest.status === "ready" ? (
               <YearsNotReadNote
                 years={storedYearsNotRead}
-                onRetry={failedAttempt || unfinishedAttempt ? null : () => void runIngest()}
+                onRetry={failedAttempt || unfinishedAttempt || editorMustRetrieve ? null : () => void runIngest()}
                 retrying={ingesting}
                 canRetry={Boolean(bbox)}
               />
@@ -1898,7 +2032,7 @@ export function SafetyWorkspace({
             ) : <>
             {Array.isArray(response?.ksiConcentrations) && response.ksiConcentrations.length > 0 ? (
               <section className="rounded-lg border border-border/70 bg-muted/20 p-3">
-                <h2 className="text-sm font-semibold">Highest observed KSI concentrations</h2>
+                <h2 className="text-sm font-semibold">Highest concentrations of killed or seriously injured (KSI) crashes</h2>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Ranked from every stored fatal and serious-injury crash in this selected area,
                   not only the dots the map can draw. A concentration is two or more crashes within
@@ -1975,7 +2109,7 @@ export function SafetyWorkspace({
               <section className="rounded-lg border border-border/70 bg-muted/20 p-3">
                 <h2 className="text-sm font-semibold">Community burden screen</h2>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  The same mapped KSI crashes are grouped by Census tract and ranked by observed
+                  The same mapped fatal and serious-injury crashes are grouped by Census tract and ranked by observed
                   count. Demographics come from {response.ksiEquityDemographicSource.label} {response.ksiEquityDemographicSource.vintage} and are compared with medians for tracts intersecting the selected area.
                   Counts per 100,000 residents are not adjusted for roadway exposure, travel, or
                   time. This is screening context, not a causal, protected-class, or legal disparity finding.
@@ -1984,12 +2118,12 @@ export function SafetyWorkspace({
                   {response.ksiEquityTracts.slice(0, 5).map((tract) => (
                     <li key={tract.geoid} className="rounded-md border border-border/60 bg-background/60 p-2 text-xs">
                       <p className="font-semibold">
-                        {tract.rank}. {tract.tractName ?? `Census tract ${tract.geoid}`} · {tract.ksiCrashCount.toLocaleString("en-US")} KSI crashes
+                        {tract.rank}. {tract.tractName ?? `Census tract ${tract.geoid}`} · {tract.ksiCrashCount.toLocaleString("en-US")} fatal or serious-injury {tract.ksiCrashCount === 1 ? "crash" : "crashes"}
                       </p>
                       <p className="text-muted-foreground">
                         {tract.ksiPer100k === null
                           ? "Resident-normalized rate not available"
-                          : `${tract.ksiPer100k.toFixed(1)} KSI crashes per 100,000 tract residents`} · {tract.fatalCrashCount.toLocaleString("en-US")} fatal · {tract.seriousInjuryCrashCount.toLocaleString("en-US")} serious injury
+                          : `${tract.ksiPer100k.toFixed(1)} per 100,000 tract residents`} · {tract.fatalCrashCount.toLocaleString("en-US")} fatal · {tract.seriousInjuryCrashCount.toLocaleString("en-US")} serious injury
                       </p>
                       <p className="text-muted-foreground">
                         {describeTractMetric("Poverty", tract.pctPoverty, tract.areaMedianPctPoverty)} · {describeTractMetric("Nonwhite population", tract.pctNonwhite, tract.areaMedianPctNonwhite)} · {describeTractMetric("Zero-vehicle households", tract.pctZeroVehicle, tract.areaMedianPctZeroVehicle)}
@@ -2000,18 +2134,23 @@ export function SafetyWorkspace({
               </section>
             ) : response?.ksiEquityTracts === null ? (
               <p className="text-muted-foreground">
-                OpenPlan could not compare mapped KSI crashes with community conditions. The crash
+                OpenPlan could not compare mapped fatal and serious-injury crashes with community conditions. The crash
                 counts still loaded; this demographic comparison did not.
               </p>
             ) : response && Array.isArray(response.ksiEquityTracts) && response.ksiEquityTracts.length === 0 ? (
               <p className="text-muted-foreground">
-                No loaded Census tract demographics overlap the mapped KSI crashes in this area, so
+                No loaded Census tract demographics overlap the mapped fatal and serious-injury crashes in this area, so
                 community burden is not determined here. The crash workflow remains available.
               </p>
             ) : null}
             </>}
+            {ingest.status === "ready" && !liveRead && bbox && response && !response.custodyWarning && (
+              <CrashPeriodReview key={ingest.id} workspaceId={workspaceId} projectId={projectId || null}
+                ingestId={ingest.id} bbox={bbox} filters={filters} />
+            )}
             {response ? (
               <HighInjuryNetworkPanel
+                canWriteReports={canWriteReports}
                 // A new acquisition or report list starts a fresh selection.
                 key={`${ingest.id}:${projectId}`}
                 network={response.highInjuryNetwork}
@@ -2139,7 +2278,6 @@ export function SafetyWorkspace({
         </p>
       )}
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
       {response?.custodyWarning && <p role="alert" className="text-sm text-destructive">{response.custodyWarning}</p>}
 
 
@@ -2151,6 +2289,10 @@ export function SafetyWorkspace({
                  mappable total rather than the stored query's — mixing the two
                  would describe one dataset with another's denominator. */
               `Showing ${visibleFeatures.length.toLocaleString("en-US")} of ${liveRead.geocodedCount.toLocaleString("en-US")} mappable crashes from this live read, matching these filters.`
+            : response?.acquisition === null
+              ? /* Nothing is stored for this area yet. The coverage card says
+                   so, and "0 of 0" would read as a count somebody made. */
+                ""
             : response
               ? /* "AT LEAST" WHEN THE DENOMINATOR IS A FALLBACK. If the count
                    query failed, the route falls back to the number of rows it
@@ -2159,7 +2301,7 @@ export function SafetyWorkspace({
                 `Showing ${response.returnedCount.toLocaleString("en-US")} of ${
                   response.matchedCountIsExact === false ? "at least " : ""
                 }${response.matchedCount.toLocaleString("en-US")} crashes matching these filters in view.`
-              : "No crashes loaded."}{" "}
+              : bbox ? "No crashes loaded." : null}{" "}
         {/* Rows the query matched and could not render — an unusable coordinate
             pair or a severity outside the vocabulary. Named separately from the
             display cap, because "there are more beyond the cap" sends a planner
@@ -2185,14 +2327,15 @@ export function SafetyWorkspace({
               <li key={entry.id} className="flex flex-wrap items-center gap-2">
                 <span className="text-muted-foreground">{entry.createdAt.slice(0, 10)}</span>
                 <span>{entry.sourceLabel ?? "No source"}</span>
-                {/* A failed or unfinished attempt imported nothing; its zeros
-                    are not counts. */}
-                {!crashAcquisitionHasResult(entry.status) ? null : (
+                {/* Only a finished retrieval has counts. A failed or unfinished
+                    attempt imported nothing, and where no source covers the
+                    area nobody counted: those zeros are not counts. */}
+                {entry.status !== "ready" ? null : (
                 <span className="text-muted-foreground">
                   {/* Reported vs geocoded, always both — an ungeocoded crash is
                       a real crash that cannot be plotted. */}
-                  {entry.crashCount.toLocaleString("en-US")} crashes ingested,{" "}
-                  {entry.geocodedCount.toLocaleString("en-US")} geocoded
+                  {entry.crashCount.toLocaleString("en-US")} reported,{" "}
+                  {entry.geocodedCount.toLocaleString("en-US")} mappable
                 </span>
                 )}
                 <span className="text-muted-foreground">
@@ -2227,7 +2370,7 @@ export function SafetyWorkspace({
                     : "area not recorded for this import"}
                 </span>
                 <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
-                  {entry.status}
+                  {IMPORT_STATUS_LABELS[entry.status] ?? inWords(entry.status)}
                 </span>
                 {entry.projectId && (
                   <Link
@@ -2268,11 +2411,20 @@ export function SafetyWorkspace({
               studyAreaLabel={place?.label ?? null}
               liveFeatures={liveRead ? visibleFeatures : null}
               liveRead={liveRead}
+              // No study area is the button's own message. No response is not
+              // a count of zero. The route looks only for a finished retrieval
+              // of exactly this area, so with none on screen a larger or
+              // unfinished one may still hold crashes here. The note then names
+              // the next step and claims nothing about storage.
               disabledReason={
-                !liveRead && response?.custodyWarning ? response.custodyWarning :
-                !liveRead && (response?.matchedCount ?? 0) === 0
-                  ? "Nothing matches these filters in this extent yet, so there is nothing to export."
-                  : null
+                liveRead ? (liveRead.collection.features.length > 0 && visibleFeatures.length === 0 ? NOTHING_MATCHES : null) :
+                !bbox ? null :
+                !response ? "Nothing to export until crashes load." :
+                !ingest && response.matchedCount === 0 ? "Retrieve crashes for this area first." :
+                ingest?.status === "no_coverage" ? "No source covers this area, so there is nothing to export." :
+                response.custodyWarning ? response.custodyWarning :
+                response.matchedCount > 0 ? null :
+                NOTHING_MATCHES
               }
             />
           </div>}

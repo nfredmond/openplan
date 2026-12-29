@@ -5,6 +5,7 @@ import { ChartShareBar } from "@/components/ui/chart-share-bar";
 import { useRouter } from "next/navigation";
 import { Loader2, ScatterChart } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type {
   CampaignRepresentativeness,
   RepresentativenessMetric,
@@ -26,8 +27,6 @@ const STATUS_TONE: Record<RepresentativenessMetric["status"], string> = {
 
 const ERROR_MESSAGE: Record<string, string> = {
   no_located_respondents: "No approved, geolocated comments yet. Representativeness needs mapped input.",
-  census_unavailable: "ACS data was unavailable for this area. Try again shortly.",
-  tract_geometry_unavailable: "Census tract geometry was unavailable for this area. Try again shortly.",
 };
 
 function MetricRow({ metric }: { metric: RepresentativenessMetric }) {
@@ -46,7 +45,7 @@ function MetricRow({ metric }: { metric: RepresentativenessMetric }) {
         <ChartShareBar
           layout="inline"
           tone="reference"
-          label="Area baseline"
+          label="Weighted tract average"
           valueText={metric.baselinePct === null ? "—" : `${metric.baselinePct}%`}
           fraction={metric.baselinePct === null ? null : metric.baselinePct / max}
         />
@@ -64,9 +63,14 @@ function MetricRow({ metric }: { metric: RepresentativenessMetric }) {
 export function RepresentativenessPanel({
   campaignId,
   initialResult,
+  canWrite,
+  calendar,
 }: {
   campaignId: string;
   initialResult: CampaignRepresentativeness | null;
+  /** engagement.write, as the compute route checks. False shows a saved screening without the button. */
+  canWrite: boolean;
+  calendar: WorkspaceCalendar | null;
 }) {
   const router = useRouter();
   const [result, setResult] = useState<CampaignRepresentativeness | null>(initialResult);
@@ -83,10 +87,11 @@ export function RepresentativenessPanel({
       });
       const payload = (await response.json()) as {
         error?: string;
+        message?: string;
         representativeness?: CampaignRepresentativeness;
       };
       if (!response.ok || !payload.representativeness) {
-        throw new Error(payload.error ? ERROR_MESSAGE[payload.error] ?? payload.error : "Failed to compute");
+        throw new Error(ERROR_MESSAGE[payload.error ?? ""] ?? payload.message ?? payload.error ?? "Failed to compute");
       }
       setResult(payload.representativeness);
       router.refresh();
@@ -103,21 +108,25 @@ export function RepresentativenessPanel({
         <div className="space-y-1">
           <p className="text-sm font-semibold text-foreground">Spatial representativeness</p>
           <p className="text-xs text-muted-foreground">
-            Compares the ACS demographics of the tracts respondents came from against the study-area baseline.
+            Compares respondents&apos; tracts with the average of all study-area tract rates, weighted by population
+            (households for vehicles, commuters for transit). It can differ from the area&apos;s census rate.
           </p>
         </div>
-        <Button type="button" variant="outline" onClick={() => void handleCompute()} disabled={isRunning}>
-          {isRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScatterChart className="h-4 w-4" />}
-          {result ? "Recompute" : "Compute"}
-        </Button>
+        {canWrite ? (
+          <Button type="button" variant="outline" onClick={() => void handleCompute()} disabled={isRunning}>
+            {isRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScatterChart className="h-4 w-4" />}
+            {result ? "Recompute" : "Compute"}
+          </Button>
+        ) : null}
       </div>
 
       {error ? <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">{error}</p> : null}
 
       {!result ? (
         <p className="text-xs text-muted-foreground">
-          No screening yet. Compute to see whether comments came disproportionately from higher- or lower-need tracts
-          than the area as a whole.
+          {canWrite
+            ? "No screening yet. Compute to see whether comments came disproportionately from higher- or lower-need tracts than the area as a whole."
+            : "No screening yet."}
         </p>
       ) : (
         <div className="space-y-4">
@@ -141,7 +150,7 @@ export function RepresentativenessPanel({
                 ? "buffered project corridor"
                 : "buffered respondent footprint"}
             </span>
-            <span>Computed {new Date(result.computedAt).toLocaleString("en-US")}</span>
+            <span>Computed {formatWorkspaceRecordTime(result.computedAt, calendar)}</span>
           </div>
 
           <div className="space-y-3">

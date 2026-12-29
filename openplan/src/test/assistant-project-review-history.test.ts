@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { loadAssistantContext, type ProjectAssistantContext } from "@/lib/assistant/context";
 import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
 import { PROJECT_STAGE_GATE_DECISIONS_UNAVAILABLE, type ProjectStageGateDecisionRow } from "@/lib/stage-gates/decision-queries";
 import { STAGE_GATE_BINDING_WORKSPACE_COLUMNS } from "@/lib/stage-gates/rebind";
+
+vi.mock("server-only", () => ({}));
 
 const WORKSPACE = "workspace-1";
 const PROJECT = "project-1";

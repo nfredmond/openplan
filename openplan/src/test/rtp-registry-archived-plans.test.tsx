@@ -45,11 +45,12 @@ function cycle(overrides: Partial<RtpRegistryCycle> & { id: string; title: strin
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-02T00:00:00.000Z",
     linkedProjectCount: 0,
-    constrainedProjectCount: 0,
-    illustrativeProjectCount: 0,
+    linkedProjectSummary: "None linked",
     fundedProjectCount: 0,
     likelyCoveredProjectCount: 0,
     unfundedProjectCount: 0,
+    gapCountAtMost: false,
+    needNotSetProjectCount: 0,
     paidReimbursementAmount: 0,
     outstandingReimbursementAmount: 0,
     uninvoicedAwardAmount: 0,
@@ -83,6 +84,7 @@ function renderTable(overrides: Partial<Parameters<typeof RtpCycleRegistryTable>
       packetsUnavailable={false}
       canMakePackets
       calendar={null}
+      canSetTimeZone={false}
       transcriptionCountsUnavailable={false}
       {...overrides}
     />
@@ -110,7 +112,7 @@ describe("archived plans in the registry", () => {
     expect(screen.getByText("2020 Regional Transportation Plan")).toBeInTheDocument();
     // Both plans need a packet. The archived one is not swept into the shared button.
     expect(screen.getAllByRole("button", { name: "Make board packet" })).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: "Update all board packets" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /\d+ board packets?$/ })).toBeNull();
   });
 
   it("does not say archived plans are included when a filter leaves none in the list", () => {
@@ -147,6 +149,17 @@ describe("archived plans in the registry", () => {
   });
 });
 
+describe("the plan list keeps the workspace's days", () => {
+  it("prints the review window by the workspace clock and never shifts the adoption day", () => {
+    renderTable({
+      calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
+      typedCycles: [cycle({ ...CURRENT, adoption_target_date: "2027-06-17", public_review_open_at: "2026-03-01T07:30:00.000Z", public_review_close_at: "2026-04-01T06:59:00.000Z" })],
+    });
+    expect(screen.getByText("February 28, 2026 at 23:30 to March 31, 2026 at 23:59 (America/Los_Angeles)")).toBeInTheDocument();
+    expect(screen.getByText("June 17, 2027")).toBeInTheDocument();
+  });
+});
+
 describe("money that cannot be compared is never totaled", () => {
   it("says so for unassessed amounts, and still shows a real zero", () => {
     const { rerender, container } = render(<div />);
@@ -162,6 +175,7 @@ describe("money that cannot be compared is never totaled", () => {
         packetsUnavailable={false}
         canMakePackets
         calendar={null}
+      canSetTimeZone={false}
         transcriptionCountsUnavailable={false}
       />
     );

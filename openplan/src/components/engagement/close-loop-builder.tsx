@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { closeLoopEntrySchema, type CloseLoopEntryRow, type CloseLoopStatus } from "@/lib/engagement/close-loop";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const LABEL_CLASS = "text-compact font-semibold text-foreground";
 const SELECT_CLASS =
@@ -28,9 +29,26 @@ type DraftResponse = {
   source: "ai" | "deterministic-fallback";
   model: string | null;
   fallbackReason: string | null;
-  itemCount: number;
+  totalApproved: number;
+  analyzedItemCount: number;
   caveat: string;
 };
+
+function describeCoverage(meta: Omit<DraftResponse, "drafts">) {
+  if (!Number.isInteger(meta.totalApproved) || !Number.isInteger(meta.analyzedItemCount)) {
+    return "Comment coverage is unknown. Generate drafts again to check.";
+  }
+  if (meta.totalApproved === 0) return "No approved comments yet.";
+  const total = meta.totalApproved.toLocaleString("en-US");
+  const omitted = meta.totalApproved - meta.analyzedItemCount;
+  const comments = `${total} approved comment${meta.totalApproved === 1 ? "" : "s"}`;
+  if (meta.source !== "ai") {
+    return `${meta.fallbackReason === "missing_api_key" ? "AI is offline. " : ""}Grouped ${comments} by topic without AI.`;
+  }
+  const source = meta.model ? `AI (${meta.model})` : "AI";
+  if (!omitted) return `${source} drafted from ${comments}.`;
+  return `${source} drafted from the newest ${meta.analyzedItemCount} of ${comments}. It skipped ${omitted.toLocaleString("en-US")} older comment${omitted === 1 ? "" : "s"}.`;
+}
 
 async function api(url: string, method: string, body?: unknown): Promise<Record<string, unknown>> {
   const res = await fetch(url, {
@@ -193,7 +211,11 @@ export function EngagementCloseLoopBuilder({
   initialEntries,
   initialReadError = false,
   sourceItems = [],
+  canWrite,
+  calendar,
 }: {
+  /** engagement.write, as the response routes check. False shows the responses with every control off. */
+  canWrite: boolean;
   workspaceId: string;
   userId: string;
   campaignId: string;
@@ -201,6 +223,7 @@ export function EngagementCloseLoopBuilder({
   initialEntries: CloseLoopEntryRow[];
   initialReadError?: boolean;
   sourceItems?: Array<{id:string;title:string}>;
+  calendar: WorkspaceCalendar | null;
 }) {
   const [entries, setEntries] = useState<CloseLoopEntryRow[]>(initialEntries);
   const [historyRevision, setHistoryRevision] = useState(0);
@@ -273,6 +296,8 @@ export function EngagementCloseLoopBuilder({
 
   async function generateDrafts() {
     setDraftLoading(true);
+    setDraftMeta(null);
+    setDrafts([]);
     setDraftError(null);
     try {
       const payload = (await api(`/api/engagement/campaigns/${campaignId}/closeloop/draft`, "POST", {})) as unknown as DraftResponse;
@@ -281,7 +306,8 @@ export function EngagementCloseLoopBuilder({
         source: payload.source,
         model: payload.model,
         fallbackReason: payload.fallbackReason,
-        itemCount: payload.itemCount,
+        totalApproved: payload.totalApproved,
+        analyzedItemCount: payload.analyzedItemCount,
         caveat: payload.caveat,
       });
     } catch (err) {
@@ -320,8 +346,8 @@ export function EngagementCloseLoopBuilder({
         </div>
       </div>
 
-      <ResponseHistory campaignId={campaignId} revision={historyRevision} />
-      <DecisionLinksPanel actorId={userId} workspaceId={workspaceId} campaignId={campaignId} responses={entries} responsesUnavailable={readError || readLoading} revision={historyRevision} />
+      <ResponseHistory calendar={calendar} campaignId={campaignId} revision={historyRevision} />
+      {canWrite ? <DecisionLinksPanel calendar={calendar} actorId={userId} workspaceId={workspaceId} campaignId={campaignId} responses={entries} responsesUnavailable={readError || readLoading} revision={historyRevision} /> : null}
 
       {readError && <div className="mt-4 space-y-2">
         <p role="alert" className={ERROR_CLASS}>Saved staff responses could not be loaded. Retry before adding or changing a response.</p>
@@ -330,10 +356,10 @@ export function EngagementCloseLoopBuilder({
         </Button>
       </div>}
       {writes.recovery}
-      <fieldset disabled={readError || readLoading || !writes.ready || writes.busy || Boolean(writes.pending)} className="min-w-0">
+      <fieldset disabled={!canWrite || readError || readLoading || !writes.ready || writes.busy || Boolean(writes.pending)} className="min-w-0">
       <div className="mt-5 space-y-3">
         {entries.length === 0 ? (
-          !readError && <p className="text-sm text-muted-foreground">No entries yet. Draft from community input or add one below.</p>
+          !readError && <p className="text-sm text-muted-foreground">{canWrite ? "No entries yet. Draft one from comments or add one below." : "No entries yet."}</p>
         ) : (
           entries.map((entry) => (
             <CloseLoopCard
@@ -347,6 +373,8 @@ export function EngagementCloseLoopBuilder({
         )}
       </div>
 
+      {canWrite ? (
+      <>
       {/* AI draft-assist — seeds "you said" from approved input; never auto-publishes. */}
       <div className="mt-6 space-y-3 border-t border-border/60 pt-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -357,9 +385,8 @@ export function EngagementCloseLoopBuilder({
         </div>
         {draftMeta ? (
           <p className="text-xs text-muted-foreground">
-            {draftMeta.source === "ai"
-              ? `AI-drafted from ${draftMeta.itemCount} approved item${draftMeta.itemCount === 1 ? "" : "s"}${draftMeta.model ? ` (${draftMeta.model})` : ""}. Review and edit before publishing.`
-              : `AI is offline${draftMeta.fallbackReason ? ` (${draftMeta.fallbackReason})` : ""}. Grouped ${draftMeta.itemCount} approved item${draftMeta.itemCount === 1 ? "" : "s"} by theme instead. Review and edit before publishing.`}
+            {describeCoverage(draftMeta)}
+            {draftMeta.totalApproved === 0 ? null : " Review and edit before publishing."}
           </p>
         ) : null}
         {draftError ? <p role="alert" className={ERROR_CLASS}>{draftError}</p> : null}
@@ -416,6 +443,8 @@ export function EngagementCloseLoopBuilder({
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add entry
         </Button>
       </form>
+      </>
+      ) : null}
       </fieldset>
     </article>
   );

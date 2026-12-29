@@ -1,4 +1,5 @@
 import { Network } from "lucide-react";
+import { inWords } from "@/lib/text/words";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
 import { MetaItem, MetaList } from "@/components/ui/meta-item";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -64,7 +65,7 @@ function formatComponentCount(count: number | null): string {
 const INGEST_HOW_TO =
   "Upload a network package below. It creates the package, adds a version, and sends the nodes/links GeoJSON for QA, which records a QA report and manifest on that version. Ingest does not retain the geometry (the posted features are checked and discarded), so the zone, corridor, and connector records counted here are the ones created from the optional zones, corridors, and connectors files, one record per feature, through the .../zones, .../corridors, and .../connectors endpoints.";
 
-export async function NetworkPackagesPanel({ workspaceId }: { workspaceId: string }) {
+export async function NetworkPackagesPanel({ workspaceId, canWrite }: { workspaceId: string; canWrite: boolean }) {
   const supabase = await createClient();
 
   const packagesResult = await supabase
@@ -164,7 +165,7 @@ export async function NetworkPackagesPanel({ workspaceId }: { workspaceId: strin
           <StateBlock
             tone="neutral"
             title="No ingested network packages"
-            description={INGEST_HOW_TO}
+            description={canWrite ? INGEST_HOW_TO : "Uploaded packages are listed here."}
           />
         </div>
       ) : (
@@ -180,7 +181,7 @@ export async function NetworkPackagesPanel({ workspaceId }: { workspaceId: strin
                     <div className="module-record-kicker">
                       {latestVersion ? (
                         <StatusBadge tone={versionStatusTone(latestVersion.status)}>
-                          {latestVersion.version_name} · {latestVersion.status}
+                          {latestVersion.version_name} · {inWords(latestVersion.status)}
                         </StatusBadge>
                       ) : (
                         <StatusBadge tone="warning">No versions yet</StatusBadge>
@@ -216,11 +217,9 @@ export async function NetworkPackagesPanel({ workspaceId }: { workspaceId: strin
 
       {/* The path to the six network-package routes. Withheld only when the
           tables are absent, because a form whose every request would 404 on a
-          missing table is an offer the deployment cannot keep. The viewer floor
-          is enforced by the routes themselves (`requireNetworkPackageWriteAccess`)
-          and surfaced verbatim by the form; this panel deliberately runs no
-          second role query of its own. */}
-      {schemaPending ? null : (
+          missing table is an offer the deployment cannot keep, and from a
+          reader the routes would refuse (`requireNetworkPackageWriteAccess`). */}
+      {schemaPending || !canWrite ? null : (
         <NetworkPackageUploadForm
           workspaceId={workspaceId}
           packages={packages.map((pkg) => ({ id: pkg.id, name: pkg.name }))}

@@ -14,6 +14,7 @@ import {
   appendVertex,
   buildPreviewFeatureCollection,
   deriveGeometry,
+  drawStateFrom,
   drawCoordinate,
   type DrawState,
   type EngagementDrawMode,
@@ -24,7 +25,7 @@ import type { PortalTranslator } from "@/lib/engagement/portal-i18n/translator";
 import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
 import { translatePublicBasemapChoices } from "@/lib/engagement/portal-i18n/basemap-words";
 import type { PublicBasemapChoice, PublicBasemapId } from "@/lib/cartographic/basemaps";
-import { OperatorDetail } from "@/components/ui/read-failure-notice";
+import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { PublicMapPickers } from "./public-map-pickers";
 import { PublicMapPlaceSearch } from "./public-map-place-search";
 import type { PlaceSearchResult } from "@/lib/engagement/place-search";
@@ -259,8 +260,7 @@ function overlayPadding(container: HTMLElement | null): { top: number; right: nu
  * `.mapboxgl-map { position: relative }` at equal specificity and loads later,
  * which cancels the absolute positioning and yields a zero-height map. The
  * height comes from the shell's grid row and from nowhere else; this component
- * declares no pixel height of its own, which is the mistake that left
- * `.public-map-frame--editor`'s `min-height` dead behind a child's `h-[260px]`.
+ * declares no pixel height of its own.
  *
  * WHAT NO TEST HERE CAN PROVE: jsdom applies no stylesheet, has no box model,
  * and does not run Mapbox GL at all. That the map actually fills the viewport is
@@ -333,7 +333,7 @@ export function PublicMapStage({
   const glRef = useRef<typeof mapboxgl>(mapboxgl);
   /** Bumped when an asynchronously loaded map exists, so the paint runs on it. */
   const [mapGeneration, setMapGeneration] = useState(0);
-  const [draw, setDraw] = useState<DrawState>(() => initialGeometry?.type === "Point" ? {mode:"point",vertices:[initialGeometry.coordinates],areaClosed:false} : initialGeometry?.type === "LineString" ? {mode:"line",vertices:initialGeometry.coordinates,areaClosed:false} : initialGeometry?.type === "Polygon" ? {mode:"area",vertices:initialGeometry.coordinates[0].slice(0,-1),areaClosed:true} : { mode: drawMode, vertices: [], areaClosed: false });
+  const [draw, setDraw] = useState<DrawState>(() => drawStateFrom(initialGeometry, drawMode));
   const [announcement, setAnnouncement] = useState("");
   const [isFocused, setIsFocused] = useState(false);
   const instructionsId = useId();
@@ -1213,16 +1213,7 @@ export function PublicMapStage({
   */
   if (!MAP_ENGINE) return null;
 
-  /*
-    THE TWO WAYS A TOKEN CAN BE PRESENT AND THE MAP STILL ABSENT. Both end in
-    the same thing for a resident — a stage that will never show a map — so both
-    say the same sentence to them, and differ only in the operator's detail.
-  */
-  const mapUnavailable: "no-background" | "load-failed" | null = !selectedStyleUrl
-    ? "no-background"
-    : styleFailed
-      ? "load-failed"
-      : null;
+  const mapUnavailable = !selectedStyleUrl || styleFailed;
 
   /*
     NOTHING ANYWHERE SAYS WHERE THIS CAMPAIGN IS. Not just "no campaign area":
@@ -1401,34 +1392,11 @@ export function PublicMapStage({
           data-testid="portal-map-stage-unavailable"
           className="absolute inset-0 z-30 flex items-center justify-center bg-background/95 p-6"
         >
-          <div className="max-w-md text-sm text-muted-foreground">
-            <p className="text-base font-semibold text-foreground">{t("portal.mapMissingTitle")}</p>
-            <p className="mt-1.5">{t("portal.mapMissingBody")}</p>
-            <OperatorDetail>
-              {mapUnavailable === "no-background" ? (
-                <p>
-                  This deployment offers no map background, so no map can be drawn. Check
-                  OPENPLAN_PUBLIC_BASEMAPS (every id it names is one OpenPlan does not know) or unset it
-                  to use the default set.
-                </p>
-              ) : MAP_ENGINE === "maplibre" ? (
-                <p>
-                  The map style in NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL did not load, or the map library
-                  itself did not. Check that the style address opens in a browser, and that its tile, font
-                  and sprite hosts are listed in OPENPLAN_MAP_EXTRA_ORIGINS when they differ from the
-                  style&apos;s own host. A browser without WebGL2 cannot start MapLibre at all. The browser
-                  console holds the exact error.
-                </p>
-              ) : (
-                <p>
-                  Mapbox reported an error loading the map background, or it never arrived. The usual causes
-                  are an access token that has been revoked, restricted to another site&apos;s URL, or scoped
-                  without styles:read, and a network that blocks api.mapbox.com. The browser console holds
-                  Mapbox&apos;s own message.
-                </p>
-              )}
-            </OperatorDetail>
-          </div>
+          <MapUnavailableNotice
+            className="max-w-md"
+            title={t("portal.mapMissingTitle")}
+            residentMessage={t("portal.mapMissingBody")}
+          />
         </div>
       ) : null}
 

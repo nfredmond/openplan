@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import Link from "next/link";
 
 import { PageTabAnchorRouter } from "@/components/ui/page-tab-anchor-router";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
@@ -22,6 +23,9 @@ import { buildRtpCycleTabs } from "@/app/(app)/rtp/[rtpCycleId]/_tabs";
  * fragment, because arriving at the right tab without the fragment loses the
  * scroll target just as completely.
  */
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const NO_PROJECT_FAILURES = {
   overview: { reports: false, stageGates: false },
@@ -102,6 +106,107 @@ describe("an anchor in a closed tab opens that tab", () => {
     const url = new URL(replaced[0]);
     expect(url.searchParams.get("tab")).toBe("record");
     expect(url.searchParams.get("backTo")).toBe("/dashboard");
+  });
+});
+
+/**
+ * A Next link to a fragment changes the address with no `hashchange`, so the
+ * router reads the click itself. Enter on a link is a click as well.
+ */
+describe("a link on the page to a row in another tab", () => {
+  function click(href: string, activeKey: "overview" | "delivery" | "funding", search: string, init?: MouseEventInit) {
+    window.history.replaceState(null, "", `/projects/p-1${search}`);
+    withLocation(`${window.origin}/projects/p-1${search}`);
+    render(
+      <>
+        <Link href={href}>Go to it</Link>
+        <PageTabAnchorRouter tabs={buildProjectTabs(NO_PROJECT_FAILURES)} activeKey={activeKey} pageAnchors={["project-header"]} />
+      </>
+    );
+    // True when nothing stopped the click from following the link itself.
+    const link = screen.getByRole("link", { name: "Go to it" });
+    link.addEventListener("click", (event) => { untouched = !event.defaultPrevented; event.preventDefault(); });
+    let untouched = false;
+    fireEvent.click(link, init);
+    return untouched;
+  }
+
+  it.each([
+    ["#project-invoice-abc", "delivery", "?tab=delivery", "?tab=funding#project-invoice-abc"],
+    ["#project-invoices", "overview", "", "?tab=funding#project-invoices"],
+    ["#project-milestone-abc", "funding", "?backTo=%2Fgrants&tab=funding", "?backTo=%2Fgrants&tab=delivery#project-milestone-abc"],
+    // The page's own path without its tab would fall back to the first tab.
+    ["/projects/p-1#project-invoice-abc", "funding", "?tab=funding", "?tab=funding#project-invoice-abc"],
+  ] as const)("opens the tab that holds %s from the %s tab, and keeps the row", (href, active, search, expected) => {
+    expect(click(href, active, search)).toBe(false);
+    expect(push).toHaveBeenCalledExactlyOnceWith(`/projects/p-1${expected}`);
+  });
+
+  it.each([
+    ["a row in the open tab", "#project-invoice-abc", "funding", "?tab=funding", undefined],
+    ["an anchor above the tabs", "#project-header", "funding", "?tab=funding", undefined],
+    ["an anchor no tab claims", "#somewhere", "funding", "?tab=funding", undefined],
+    ["a link that names another tab", "/projects/p-1?tab=record#project-invoices", "funding", "?tab=funding", undefined],
+    ["another project", "/projects/p-2#project-invoices", "delivery", "?tab=delivery", undefined],
+    ["a click that opens a new browser tab", "#project-invoices", "delivery", "?tab=delivery", { ctrlKey: true }],
+  ] as const)("leaves %s to the link", (_name, href, active, search, init) => {
+    expect(click(href, active, search, init)).toBe(true);
+    expect(push).not.toHaveBeenCalled();
+  });
+});
+
+/** The router and the browser scroll to a fragment. Neither moves the keyboard there. */
+describe("focus follows a clicked link to the row it opens", () => {
+  const tabs = buildProjectTabs(NO_PROJECT_FAILURES);
+  const row = <div id="project-invoice-abc">Invoice 7</div>;
+  const at = (search: string, hash = "") => {
+    window.history.replaceState(null, "", `/projects/p-1${search}${hash}`);
+    withLocation(`${window.origin}/projects/p-1${search}${hash}`);
+  };
+  const clickLink = () => {
+    const link = screen.getByRole("link", { name: "Invoice" });
+    link.addEventListener("click", (event) => event.preventDefault());
+    link.focus();
+    fireEvent.click(link);
+  };
+
+  it.each(["#project-invoice-abc", "?tab=funding#project-invoice-abc"])("moves to the row once %s has opened its tab, and only once", (href) => {
+    at("?tab=delivery");
+    // The tab change replaces the page, router included.
+    const delivery = render(<><Link href={href}>Invoice</Link><PageTabAnchorRouter tabs={tabs} activeKey="delivery" /></>);
+    clickLink();
+    delivery.unmount();
+
+    at("?tab=funding", "#project-invoice-abc");
+    const page = (rows: PageTabDefinition<ReturnType<typeof buildProjectTabs>[number]["key"]>[]) => (
+      <>
+        <PageTabAnchorRouter tabs={rows} activeKey="funding" />
+        <details>{row}</details>
+        <button type="button">Save</button>
+      </>
+    );
+    const funding = render(page([...tabs]));
+    expect(document.getElementById("project-invoice-abc")).toHaveFocus();
+    // It was behind a closed "Show all" list, where nothing can take focus.
+    expect(document.querySelector("details")).toHaveProperty("open", true);
+
+    // A refresh sends new tabs. It must not pull the planner off the button they are on.
+    screen.getByRole("button", { name: "Save" }).focus();
+    funding.rerender(page([...tabs]));
+    expect(screen.getByRole("button", { name: "Save" })).toHaveFocus();
+  });
+
+  it("moves to a row in the open tab", () => {
+    at("?tab=funding");
+    render(<><Link href="#project-invoice-abc">Invoice</Link><PageTabAnchorRouter tabs={tabs} activeKey="funding" />{row}</>);
+    clickLink();
+    expect(document.getElementById("project-invoice-abc")).toHaveFocus();
+  });
+
+  it("leaves focus alone on a page load whose address names a row", () => {
+    at("?tab=funding", "#project-invoice-abc");
+    render(<><PageTabAnchorRouter tabs={tabs} activeKey="funding" />{row}</>);
+    expect(document.body).toHaveFocus();
   });
 });
 

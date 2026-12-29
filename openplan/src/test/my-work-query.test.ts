@@ -35,6 +35,7 @@ import {
   WS_A,
   WS_B,
 } from "./helpers/fake-my-work-tables";
+import { NO_ZONE } from "./helpers/workspace-calendar";
 
 /**
  * The personal work queue's reader, over a fake that MODELS POSTGREST'S JOIN
@@ -210,14 +211,37 @@ describe("my work — the union read", () => {
     expect(idsOf(blocks.deadlines)).not.toContain("s-accepted");
   });
 
+  it("names the award a submittal goes out under, and says nothing when it names none", async () => {
+    const detail = async (db = buildDb()) => (await load({ db })).result.items.find((item) => item.id === "s-mine")?.detail;
+    expect(await detail()).not.toMatch(/award/i);
+    const db = buildDb();
+    const submittal = db.project_submittals.find((row) => row.id === "s-mine")!;
+    submittal.funding_award_id = db.funding_awards.find((row) => row.title === "Construction award")!.id;
+    expect(await detail(db)).toContain("award Construction award");
+  });
+
   it("leaves out a submittal that has been sent, and lists it again when it comes back", async () => {
     // `s-sent` was due August 3 and NOW is August 11. It is with the reviewer.
     expect(idsOf((await load({ scope: "all_projects" })).result.items)).not.toContain("s-sent");
 
     const db = buildDb();
-    db.project_submittals.find((row) => row.id === "s-sent")!.status = "revise_and_resubmit";
-    const returned = (await load({ db })).result.items.find((item) => item.id === "s-sent");
-    expect(returned).toMatchObject({ isOverdue: true, badge: { label: "Submittal overdue", tone: "danger" } });
+    const packet = db.project_submittals.find((row) => row.id === "s-sent")!;
+    Object.assign(packet, { status: "revise_and_resubmit", submitted_at: "2026-08-03T19:00:00.000Z" });
+    const read = async () => (await load({ db })).result.items.filter((item) => item.id === "s-sent");
+    expect(await read()).toEqual([expect.objectContaining({
+      block: "undated", dueOn: null, isOverdue: false, badge: { label: "Returned for revision", tone: "warning" },
+    })]);
+
+    // Sent before its due date, it met that date: open work, never overdue. The
+    // row says what the packet is, for whom and under which award.
+    Object.assign(packet, {
+      due_date: "2026-08-09", submittal_type: "ps_e", agency_label: "State DOT",
+      funding_award_id: db.funding_awards.find((row) => row.title === "Construction award")!.id,
+    });
+    expect(await read()).toEqual([expect.objectContaining({
+      block: "undated", dueOn: null, isOverdue: false, badge: { label: "Returned for revision", tone: "warning" },
+      detail: "PS&E · for State DOT · award Construction award · due date Aug 9, 2026",
+    })]);
   });
 
   it("does not let a sent submittal take a place under the per-source cap", async () => {
@@ -303,7 +327,7 @@ describe("my work — the union read", () => {
 
   it.each([
     ["earned_coverage", "Closed out on invoice coverage"],
-    ["recorded_on_import", "Recorded as closed on import"],
+    ["recorded_on_import", "Recorded as already closed"],
     ["unrecorded_legacy", "Closure basis not recorded"],
     [null, "Closure basis not loaded"],
   ])("keeps %s closure review visible beside a mirrored milestone", async (basis, label) => {
@@ -373,6 +397,25 @@ describe("my work — the union read", () => {
     expect(idsOf(result.items)).not.toContain("inv-paid");
   });
 
+  it("lists a draft invoice as open work for its agency, not a late payment", async () => {
+    const db = buildDb();
+    const invoice = db.billing_invoice_records.find((row) => row.id === "inv-open")!;
+    const read = async () => (await load({ db })).result.items.find((item) => item.id === "inv-open");
+
+    expect(await read()).toMatchObject({ isOverdue: true, detail: "Submitted to Grant administrator · Submitted · due Aug 8, 2026" });
+    invoice.status = "draft";
+    expect(await read()).toMatchObject({
+      block: "workspace_deadlines", dueOn: "2026-08-08", isOverdue: false,
+      badge: { label: "Due date passed, still a draft", tone: "neutral" },
+      detail: "For Grant administrator · due date Aug 8, 2026",
+    });
+    invoice.due_date = "2026-08-20";
+    expect(await read()).toMatchObject({
+      block: "workspace_deadlines", dueOn: "2026-08-20", isOverdue: false,
+      detail: "For Grant administrator · Draft · due Aug 20, 2026",
+    });
+  });
+
   it("renders the columns it asks the database for", async () => {
     const { result, selects } = await load();
     const blocks = groupMyWorkItemsByBlock(result.items);
@@ -427,7 +470,7 @@ describe("my work — a read that failed is not an empty queue", () => {
       userId: ME,
       roster: ROSTER,
       now: NOW,
-      timeZone: "UTC",
+      calendar: NO_ZONE,
     });
 
     expect(result.items).toEqual([]);
@@ -626,7 +669,7 @@ describe("my work gate history paging", () => {
     const fake = createFakeSupabase(db, {}, intercept);
     const result = await loadMyWork(fake.client, {
       workspaceId: WS_A, userId: ME, roster: ROSTER, now: NOW,
-      timeZone: "UTC", limitPerSource,
+      calendar: NO_ZONE, limitPerSource,
     });
     return { ...fake, result, holds: result.items.filter((item) => item.sourceId === "stage_gate_holds") };
   }
@@ -644,7 +687,8 @@ describe("my work gate history paging", () => {
     expect(selects.stage_gate_decisions).toBe(
       "id, workspace_id, project_id, template_id, gate_id, decision, rationale, decided_at, projects!stage_gate_decisions_project_id_fkey!inner(id, name)"
     );
-    expect(countSelects).toEqual({ stage_gate_decisions: "exact" });
+    // The report freshness read counts too: it ends on the server's total, not on an empty page.
+    expect(countSelects).toEqual({ reports: "exact", stage_gate_decisions: "exact" });
     const pages = queries.filter((query) => query.table === "stage_gate_decisions");
     expect(pages).toHaveLength(2);
     expect(pages.map((page) => page.ops.filter((op) => op.verb === "range"))).toEqual([

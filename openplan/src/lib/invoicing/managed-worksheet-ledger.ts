@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ReimbursementWorksheetData } from "@/lib/invoicing/reimbursement-worksheet";
-import { esc } from "@/lib/invoicing/html-escape";
+import { esc } from "@/lib/export/html-escape";
 import { formatMoney } from "@/lib/money/format";
 import { moneyCents, subtractMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { storageMoney } from "@/lib/grants/award-handoff";
@@ -173,7 +173,7 @@ export function renderManagedWorksheetLedger(data: ReimbursementWorksheetData): 
   const closure = data.award.closure;
   const closureBasis = text(closure?.basis);
   const closureText = !closure ? "No close-out record supplied. This does not establish spending authority or eligibility."
-    : closureBasis === "recorded_on_import" ? "Recorded as closed on import. This record does not establish paid coverage or a documented balance release."
+    : closureBasis === "recorded_on_import" ? "Recorded as already closed. This record does not establish paid coverage or a documented balance release."
     : closureBasis === "earned_coverage" ? "Closed on recorded paid coverage. This closure does not establish a separate balance release."
     : closureBasis === "reconciled_with_balance" ? "Closed with a documented balance release. The recorded release is separate from the current ceiling-minus-claims difference."
     : "Closed award. The close-out basis and any documented balance release are unassessed.";

@@ -1,62 +1,23 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { resolvePortalForRequest } from "../portal-resolution-for-request";
+import { loadPortalForPage, requestedLocaleFrom } from "../portal-for-page";
 import { PortalContextPage } from "@/components/engagement/portal-context-page";
-import {
-  finishPublicPortalResult,
-  PortalReadUnavailableError,
-  type PublicPortalBundle,
-  type PublicPortalLocaleRequest,
-} from "@/lib/engagement/public-portal-data";
-import type { ResolvedPortalLocale } from "@/lib/engagement/portal-i18n/locales";
-import type { PortalMessageBundle } from "@/lib/engagement/portal-i18n/translator";
 import { ClosedCampaignPage, closedCampaignTitle } from "../closed-campaign";
 import { PORTAL_LOCALE_QUERY_PARAM } from "@/lib/engagement/portal-i18n/locales";
 import {
-  portalRequestedLocale,
+  portalRequestedView,
   portalSearchString,
+  portalSearchStringWithoutView,
   type PortalSearchParams,
 } from "@/lib/engagement/portal-search-params";
 import { createPortalTranslator } from "@/lib/engagement/portal-i18n/translator";
-
-type PageSearchParams = PortalSearchParams;
-
-const requestedLocaleFrom = (searchParams: PageSearchParams | undefined) =>
-  portalRequestedLocale(searchParams, PORTAL_LOCALE_QUERY_PARAM);
-const searchStringFrom = portalSearchString;
-
-/**
- * The campaign behind this address, or the fact that its comment period has
- * ended. A closed campaign comes back with the reader's language and nothing
- * from the campaign.
- *
- * `null` means no active or closed campaign carries the address, which is a
- * 404. A lookup that failed is raised, so the route's error page says the page
- * could not load instead of saying the consultation does not exist.
- */
-async function loadPortalForPage(
-  shareToken: string,
-  localeRequest: PublicPortalLocaleRequest
-): Promise<
-  | { closed: false; bundle: PublicPortalBundle }
-  | { closed: true; locale: ResolvedPortalLocale; messages: PortalMessageBundle }
-  | null
-> {
-  // Resolved once per request and shared with `layout.tsx`, which answers 404
-  // for an address that reaches nothing.
-  const result = await finishPublicPortalResult(await resolvePortalForRequest(shareToken), localeRequest);
-  if (result.status === "unreadable") throw new PortalReadUnavailableError(result.error.message);
-  if (result.status === "ok") return { closed: false, bundle: result.bundle };
-  if (result.status === "closed") return { closed: true, locale: result.locale, messages: result.messages };
-  return null;
-}
 
 export async function generateMetadata({
   params,
   searchParams,
 }: {
   params: Promise<{ shareToken: string }>;
-  searchParams?: Promise<PageSearchParams>;
+  searchParams?: Promise<PortalSearchParams>;
 }): Promise<Metadata> {
   const { shareToken } = await params;
   const resolvedSearch = searchParams ? await searchParams : undefined;
@@ -132,7 +93,7 @@ export default async function PublicEngagementAboutPage({
   searchParams,
 }: {
   params: Promise<{ shareToken: string }>;
-  searchParams?: Promise<PageSearchParams>;
+  searchParams?: Promise<PortalSearchParams>;
 }) {
   const { shareToken } = await params;
   const resolvedSearch = searchParams ? await searchParams : undefined;
@@ -151,14 +112,16 @@ export default async function PublicEngagementAboutPage({
         locale={loaded.locale}
         messages={loaded.messages}
         languagePickerPathname={`/engage/${shareToken}/about`}
-        languagePickerSearch={searchStringFrom(resolvedSearch)}
+        languagePickerSearch={portalSearchString(resolvedSearch)}
       />
     );
   }
   const { bundle } = loaded;
 
-  const search = searchStringFrom(resolvedSearch);
-  const mapHref = search ? `/engage/${shareToken}?${search}` : `/engage/${shareToken}`;
+  const search = portalSearchString(resolvedSearch);
+  // The way back to the map does not carry which part of this page was open.
+  const mapSearch = portalSearchStringWithoutView(resolvedSearch);
+  const mapHref = mapSearch ? `/engage/${shareToken}?${mapSearch}` : `/engage/${shareToken}`;
 
   return (
     <PortalContextPage
@@ -166,6 +129,7 @@ export default async function PublicEngagementAboutPage({
       backHref={mapHref}
       languagePickerPathname={`/engage/${shareToken}/about`}
       languagePickerSearch={search}
+      initialView={portalRequestedView(resolvedSearch)}
     />
   );
 }

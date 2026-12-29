@@ -1,3 +1,5 @@
+import { titleize } from "@/lib/ui/value-label";
+
 export const MODEL_FAMILY_OPTIONS = [
   { value: "travel_demand", label: "Travel Demand Model" },
   { value: "activity_based_model", label: "Activity-Based Model" },
@@ -82,27 +84,12 @@ export type ModelWorkspaceSummary = {
   linkageCounts: ModelLinkageCounts;
 };
 
-export function titleizeModelValue(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
 export function formatModelFamilyLabel(value: string | null | undefined): string {
-  return MODEL_FAMILY_OPTIONS.find((option) => option.value === value)?.label ?? titleizeModelValue(value);
+  return MODEL_FAMILY_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatModelStatusLabel(value: string | null | undefined): string {
-  return MODEL_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeModelValue(value);
-}
-
-export function formatModelLinkTypeLabel(value: string | null | undefined): string {
-  return MODEL_LINK_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeModelValue(value);
+  return MODEL_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function modelStatusTone(
@@ -211,6 +198,19 @@ export function buildModelWorkspaceSummary({
   };
 }
 
+/** Text the guided comparison used to save in empty fields. It says nothing was
+ * supplied, so it never counts as an answer. */
+const GUIDED_PLACEHOLDERS = new Set([
+  "Not supplied yet.",
+  "Shared network and project scenario assumptions are required before launch.",
+  "No modeled output yet.",
+]);
+
+function isSupplied(summary: string | null | undefined): boolean {
+  const text = summary?.trim() ?? "";
+  return text !== "" && !GUIDED_PLACEHOLDERS.has(text);
+}
+
 export function buildModelReadiness({
   hasProject,
   hasScenario,
@@ -264,30 +264,30 @@ export function buildModelReadiness({
     {
       key: "assumptions",
       label: "Assumptions",
-      ready: Boolean(assumptionsSummary?.trim()),
-      detail: assumptionsSummary?.trim()
+      ready: isSupplied(assumptionsSummary),
+      detail: isSupplied(assumptionsSummary)
         ? "Assumptions summary captured."
         : "Summarize the principal assumptions, policy knobs, or calibration basis.",
     },
     {
       key: "inputs",
       label: "Input provenance",
-      ready: inputDatasetCount > 0 || Boolean(inputSummary?.trim()),
+      ready: inputDatasetCount > 0 || isSupplied(inputSummary),
       detail:
         inputDatasetCount > 0
           ? `${inputDatasetCount} linked dataset${inputDatasetCount === 1 ? "" : "s"} support the input stack.`
-          : inputSummary?.trim()
+          : isSupplied(inputSummary)
             ? "Input posture described in metadata."
             : "Link Data Hub datasets or describe the input snapshot posture.",
     },
     {
       key: "outputs",
       label: "Output traceability",
-      ready: outputReportCount > 0 || outputRunCount > 0 || Boolean(outputSummary?.trim()),
+      ready: outputReportCount > 0 || outputRunCount > 0 || isSupplied(outputSummary),
       detail:
         outputReportCount > 0 || outputRunCount > 0
           ? `${outputRunCount} recorded run${outputRunCount === 1 ? "" : "s"} and ${outputReportCount} linked report${outputReportCount === 1 ? "" : "s"} trace current outputs.`
-          : outputSummary?.trim()
+          : isSupplied(outputSummary)
             ? "Output posture described in metadata."
             : "Link a run, report, or explicit output note so downstream review can be traced.",
     },

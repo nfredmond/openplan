@@ -26,6 +26,8 @@
  * Pure: no I/O. `atp-evidence-loader.ts` reads the records.
  */
 
+import { unjudgedTractsNote } from "@/lib/data-sources/equity-designation/disclosure";
+import { withMeasuredFigures } from "@/lib/analysis/run-evidence";
 import { scoreWithheldReason, type HeadlineScoreKey } from "@/lib/analysis/score-presentation";
 import { equityScoreMeaning, proxyFlagRule, proxyLowIncomeRule, tractCountPhrase } from "@/lib/data-sources/equity";
 import {
@@ -60,6 +62,8 @@ import { ATP_VERIFY_GUIDELINES, formatPacketScore } from "@/lib/planner-pack/ren
 import { formatProjectEstimate } from "@/lib/projects/estimated-cost";
 import type { SafetyCrashEvidence } from "@/lib/safety/crash-evidence";
 import { crashAreaBasisLabel, crashBoundaryCountLabel } from "@/lib/safety/crash-study-area";
+import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
+import { backToWholeWord } from "@/lib/whole-words";
 
 export type AtpAppendix = EvidenceAppendix<AtpAppendixKey>;
 
@@ -157,12 +161,12 @@ function notReady<K extends AtpAppendixKey>(
   return absentEvidenceAppendix(shell, "unreadable", read.reason);
 }
 
-/** How long a stored run title is when the analysis route cut it: 57 characters of the question and three dots. */
+/** How long a run title is when the analysis route cut it mid-word: 57 characters of the question and three dots. */
 const CUT_RUN_TITLE_LENGTH = 60;
 
 /**
- * The run's title on the source line. The analysis route stores a long
- * question's first 57 characters and three dots, wherever that falls, so a
+ * The run's title on the source line. The analysis route used to store a long
+ * question's first 57 characters and three dots, wherever that fell, so a
  * title printed "what cr...", and the sentence's own period made four dots
  * (KI-2026-11-16-104). A title cut that way is cut back to its last whole
  * word here and keeps its three dots. A title that already ends its own
@@ -173,11 +177,7 @@ export function atpRunTitleLine(title: string): string {
   // The stored length is read before trimming: the route counts every character it keeps.
   const cut = title.length === CUT_RUN_TITLE_LENGTH && title.endsWith("...");
   if (!cut) return `Run title: ${text}${/[.?!…]$/.test(text) ? "" : "."}`;
-  const kept = text.slice(0, -3);
-  // Ending in a space, the cut fell between two words and the last one is whole.
-  const lastSpace = /\s$/.test(kept) ? -1 : kept.lastIndexOf(" ");
-  const whole = (lastSpace > 0 ? kept.slice(0, lastSpace) : kept).trimEnd();
-  return `Run title: ${whole}...`;
+  return `Run title: ${backToWholeWord(text.slice(0, -3))}...`;
 }
 
 function runSource(run: AtpPacketRun): EvidenceAppendixSource {
@@ -214,7 +214,11 @@ function programFacts(): Array<{ label: string; value: string }> {
     { label: "Program page", value: entry.url },
     { label: "Cycle (program registry note)", value: `${entry.cycleNote} ${ATP_VERIFY_GUIDELINES}` },
     { label: "Local match (program registry note)", value: `${entry.matchRequirement} ${ATP_VERIFY_GUIDELINES}` },
-    { label: "Date these program facts were checked", value: "Not recorded. The program registry stores no check date." },
+    {
+      label: "Source of program facts",
+      value: entry.factsSource ? `${entry.factsSource.title}. ${entry.factsSource.url}` : "Not recorded",
+    },
+    { label: "Program facts read on", value: formatRecordedMoment(entry.factsReadOn, UTC_TIME_ZONE) ?? "Not recorded" },
   ];
 }
 
@@ -456,10 +460,19 @@ function runTractTotal(metrics: Record<string, unknown> | null): number | null {
  */
 function proxyTractCount(metrics: Record<string, unknown> | null, key: string, rule: string): string {
   const censusAvailable = record(metrics?.dataQuality)?.censusAvailable === true;
-  const value = metrics?.[key];
+  const shown = metrics && withMeasuredFigures(metrics);
+  const value = shown?.[key];
   if (!censusAvailable || typeof value !== "number" || !Number.isFinite(value)) return "Not recorded";
   const total = runTractTotal(metrics);
-  return `${count(value)}${total === null ? "" : ` of ${tractCountPhrase(total)}`}. ${rule}`;
+  const unjudged = key === "disadvantagedTracts" ? unjudgedTractsNote(shown?.proxyUnjudgedTracts) : "";
+  const line = `${count(value)}${total === null ? "" : ` of ${tractCountPhrase(total)}`}${unjudged}. ${rule}`;
+  if (key !== "lowIncomeTracts") return line;
+
+  const missing = metrics?.tractsWithoutReportedMedian;
+  if (typeof missing !== "number" || !Number.isSafeInteger(missing) || missing < 0 || (total !== null && missing + value > total)) {
+    return `${line} Tracts without a reported median household income: Not recorded.`;
+  }
+  return `${line} ${tractCountPhrase(missing)} had no reported median household income.`;
 }
 
 /** The label of the line that says what the equity screening score adds up. It must not end in "score": a label that does reads as a second score. */

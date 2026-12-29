@@ -4,6 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, FileText, Globe, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { describeRequestFailure } from "@/lib/http/request-failure";
+import { useBrowserOrigin } from "@/lib/ui/use-browser-origin";
+import { ReplacePublicLinkButton } from "@/components/ui/replace-public-link-button";
 
 /**
  * PUBLISH THE OVERSIGHT RECORD, and download a year of it.
@@ -21,10 +24,10 @@ import { Button } from "@/components/ui/button";
  * then puts a token in a press release has published the page whether or not it
  * meant to, and the sentence below is the only warning it gets.
  *
- * NO REGENERATE BUTTON. The route has no rotate path (see its header), so this
- * card offers none. Turning the page off and on again returns the SAME link, so
- * a printed agenda keeps working — which is the behaviour an agency wants and
- * the opposite of what a "regenerate" control beside a toggle would produce.
+ * THE TOGGLE NEVER CHANGES THE LINK. Turning the page off and on again returns
+ * the SAME link, so a printed agenda keeps working. "Replace link" is a
+ * separate control with its own confirmation and its own route, for a link
+ * that reached the wrong people.
  */
 export function MeasurePublicShareControl({
   measureId,
@@ -43,14 +46,16 @@ export function MeasurePublicShareControl({
   const router = useRouter();
   const [enabled, setEnabled] = useState(initialEnabled);
   const [token, setToken] = useState(initialToken);
+  // A new key clears "Link replaced", which was about the page before the switch.
+  const [switches, setSwitches] = useState(0);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statementYear, setStatementYear] = useState(fiscalYearLabels[0] ?? "");
 
   const publicPath = token ? `/measure/${token}` : null;
-  const publicUrl =
-    publicPath && typeof window !== "undefined" ? `${window.location.origin}${publicPath}` : publicPath;
+  const origin = useBrowserOrigin();
+  const publicUrl = publicPath ? `${origin}${publicPath}` : null;
 
   async function toggle(next: boolean) {
     setSaving(true);
@@ -70,9 +75,10 @@ export function MeasurePublicShareControl({
       if (!response.ok) throw new Error(payload.details || payload.error || "Failed to update public sharing");
       setEnabled(Boolean(payload.enabled));
       if (payload.token) setToken(payload.token);
+      setSwitches((count) => count + 1);
       router.refresh();
     } catch (toggleError) {
-      setError(toggleError instanceof Error ? toggleError.message : "Failed to update public sharing");
+      setError(describeRequestFailure(toggleError, "update public sharing"));
     } finally {
       setSaving(false);
     }
@@ -97,12 +103,12 @@ export function MeasurePublicShareControl({
     <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2">
-          <Globe className="mt-0.5 h-4 w-4 text-muted-foreground" />
+          <Globe className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <div>
             <h2 className="text-base font-semibold text-foreground">Public oversight record</h2>
             <p className="mt-1 text-xs text-muted-foreground">
               A read-only page for residents and the oversight committee: what the fund has received, what the
-              ordinance says it must pay for, and who has claimed against it. Off until you turn it on.
+              ordinance says it must pay for, and who has claimed against it.
             </p>
           </div>
         </div>
@@ -120,36 +126,58 @@ export function MeasurePublicShareControl({
         ) : null}
       </div>
 
-      {enabled && publicUrl ? (
-        <>
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded border border-border bg-muted/30 px-3 py-2">
-            <a
-              href={publicPath ?? "#"}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-w-0 flex-1 truncate text-xs text-foreground underline-offset-2 hover:underline"
-            >
-              {publicUrl}
-            </a>
-            <button
-              type="button"
-              onClick={() => void copy()}
-              className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? "Copied" : "Copy link"}
-            </button>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Anyone with this link can read the page. It is the key, and there is no sign-in in front of it.
-            Search engines are asked not to index it. Taking the page down keeps the same link for next time.
-          </p>
-        </>
-      ) : null}
-
       {!enabled ? (
         <p className="mt-3 text-xs text-muted-foreground">
           Nothing about this measure is visible outside the workspace right now.
+        </p>
+      ) : null}
+
+      {/* One row for both states, so Replace link keeps its place and its
+          "Link replaced" note when the page turns out to be taken down. */}
+      {publicUrl && (enabled || canWrite) ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded border border-border bg-muted/30 px-3 py-2">
+          {enabled ? (
+            <>
+              <a
+                href={publicPath ?? "#"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-w-0 flex-1 truncate text-xs text-foreground underline-offset-2 hover:underline"
+              >
+                {publicUrl}
+              </a>
+              <button
+                type="button"
+                onClick={() => void copy()}
+                className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? "Copied" : "Copy link"}
+              </button>
+            </>
+          ) : (
+            <p className="min-w-0 flex-1 text-xs text-muted-foreground">Publishing again uses the same link.</p>
+          )}
+          {canWrite && token ? (
+            <ReplacePublicLinkButton
+              key={switches}
+              endpoint={`/api/measures/${measureId}/share-token`}
+              currentToken={token}
+              onReplaced={(next) => {
+                setToken(next.token);
+                setEnabled(next.enabled);
+                router.refresh();
+              }}
+              onError={setError}
+            />
+          ) : null}
+        </div>
+      ) : null}
+
+      {enabled && publicUrl ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Anyone with this link can read the page. It is the key, and there is no sign-in in front of it.
+          Search engines are asked not to index it. Taking the page down keeps the same link for next time.
         </p>
       ) : null}
 

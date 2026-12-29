@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import JSZip from "jszip";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import sample from "./fixtures/fars-puerto-rico-accident-sample.json";
+import { fetchCrashesForStudyArea } from "@/lib/data-sources/crashes";
 import { ingestCrashesForStudyArea } from "@/lib/safety/ingest";
 import {
   farsAnnualArchiveUrl,
@@ -121,6 +122,23 @@ async function serveAllYears(): Promise<Map<string, Served>> {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+it("reuses checked archives on a second corridor run", async () => {
+  const served = await serveAllYears();
+  served.set(farsAnnualArchiveUrl(2021), { bytes: await nationalArchive(2021) });
+  const { checks, downloads } = stubNhtsa(served);
+  const { store } = memoryStore();
+  const run = () => fetchCrashesForStudyArea({ bbox: BBOX, stateFips: ["32"] },
+    { now: new Date("2025-06-01T00:00:00Z"), keptFiles: store });
+  const first = await run();
+  const second = await run();
+  expect(first.source).toBe("fars-national");
+  expect(second.totalFatalCrashes).toBe(CRASHES_PER_YEAR * 4);
+  for (const url of served.keys()) {
+    expect(downloads.get(url)).toBe(1);
+    expect(checks.get(url)).toBe(1);
+  }
 });
 
 describe("a second FARS acquisition reads the kept copies", () => {

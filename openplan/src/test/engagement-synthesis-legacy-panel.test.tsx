@@ -9,7 +9,7 @@ describe("earlier synthesis inspection", () => {
   it("preserves historical words and counts without generation controls or current-coverage claims", () => {
     const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
     const before = JSON.stringify(historical);
-    render(<EngagementSynthesisPanel initialSynthesis={historical} initialSynthesizedAt="2026-09-01T12:00:00Z" />);
+    render(<EngagementSynthesisPanel calendar={null} initialSynthesis={historical} initialSynthesizedAt="2026-09-01T12:00:00Z" />);
     expect(screen.getByText("SYNTHETIC stored narrative.")).toBeTruthy();
     expect(screen.getByText("SYNTHETIC legacy theme")).toBeTruthy();
     expect(screen.getByText("SYNTHETIC stored theme wording.")).toBeTruthy();
@@ -23,15 +23,15 @@ describe("earlier synthesis inspection", () => {
     expect(JSON.stringify(historical)).toBe(before);
   });
   it("reads the current server record when refreshed without retaining another record in local state", () => {
-    const { rerender } = render(<EngagementSynthesisPanel initialSynthesis={historical} initialSynthesizedAt={null} />);
-    rerender(<EngagementSynthesisPanel initialSynthesis={{ ...historical, source: "ai", narrative: "SYNTHETIC different retained output." }} initialSynthesizedAt={null} />);
+    const { rerender } = render(<EngagementSynthesisPanel calendar={null} initialSynthesis={historical} initialSynthesizedAt={null} />);
+    rerender(<EngagementSynthesisPanel calendar={null} initialSynthesis={{ ...historical, source: "ai", narrative: "SYNTHETIC different retained output." }} initialSynthesizedAt={null} />);
     expect(screen.queryByText("SYNTHETIC stored narrative.")).toBeNull();
     expect(screen.getByText("SYNTHETIC different retained output.")).toBeTruthy();
     expect(screen.queryByText(/neutral labels were not a sentiment assessment/)).toBeNull();
     expect(screen.getByText(/Stored sentiment label:/)).toBeTruthy();
   });
   it("does not invent a saved summary for an empty record", () => {
-    render(<EngagementSynthesisPanel initialSynthesis={null} initialSynthesizedAt={null} />);
+    render(<EngagementSynthesisPanel calendar={null} initialSynthesis={null} initialSynthesizedAt={null} />);
     expect(screen.getByText("No earlier synthesis summary is saved.")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByText(/Stored counts:/)).toBeNull();

@@ -1,4 +1,5 @@
-import { tractMeasurePaint } from "@/lib/cartographic/tract-measure-classes";
+import { PROXY_FLAG_PAINT, tractMeasurePaint } from "@/lib/cartographic/tract-measure-classes";
+import { presentRunGeojson } from "@/lib/analysis/run-evidence";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -11,12 +12,7 @@ const expectedPaintExpressions: Record<TractMetric, unknown[]> = {
   minority: tractMeasurePaint("pctMinority"),
   poverty: tractMeasurePaint("pctBelowPoverty"),
   income: tractMeasurePaint("medianIncome"),
-  disadvantaged: [
-    "case",
-    ["==", ["coalesce", ["to-number", ["get", "isDisadvantaged"]], 0], 1],
-    "#ef4444",
-    "#1f2937",
-  ],
+  disadvantaged: PROXY_FLAG_PAINT,
 };
 
 describe("explore tract layer state", () => {
@@ -62,13 +58,30 @@ describe("explore tract layer state", () => {
       pctBelowPoverty: null,
       zeroVehiclePct: null,
       transitCommutePct: null,
-      isDisadvantaged: false,
+      isDisadvantaged: null,
     });
     expect(buildHoveredTract(null)).toBeNull();
   });
 
+  it("says not flagged only when the figures the flag needs were measured", () => {
+    const tract = { medianIncome: 40000, pctMinority: 10, pctBelowPoverty: 5, zeroVehiclePct: 2, transitCommutePct: 1, isDisadvantaged: 0 };
+    // The popup, the shading and the exported file all read the presented map data.
+    const flag = (over: Record<string, unknown>) => {
+      const saved = { type: "Feature", geometry: null, properties: { kind: "census_tract", ...tract, ...over } };
+      const shown = presentRunGeojson({ type: "FeatureCollection", features: [saved] } as unknown as GeoJSON.FeatureCollection, {});
+      return buildHoveredTract(shown.features[0].properties)?.isDisadvantaged;
+    };
+    expect(flag({})).toBe(false);
+    // A saved run recorded 0 for each of these, though nothing was compared.
+    expect(flag({ medianIncome: null })).toBeNull();
+    expect(flag({ pctBelowPoverty: null })).toBeNull();
+    // Above the income line the flag cannot apply, whatever the burdens are.
+    expect(flag({ medianIncome: 90000, pctBelowPoverty: null })).toBe(false);
+    expect(flag({ isDisadvantaged: 1 })).toBe(true);
+  });
+
   it("paints a tract with no value in the no-data grey, never as the lowest class", () => {
-    for (const metric of ["minority", "poverty", "income"] as const) {
+    for (const metric of ["minority", "poverty", "income", "disadvantaged"] as const) {
       const expression = buildTractMetricPaintExpression(metric) as unknown[];
       expect(expression[0]).toBe("case");
       expect(expression.at(-1)).toBe("#64748b");

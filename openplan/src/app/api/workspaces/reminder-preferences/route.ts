@@ -10,6 +10,7 @@ import {
   MAX_REMINDER_ADVANCE_DAYS,
   MIN_REMINDER_ADVANCE_DAYS,
 } from "@/lib/notifications/reminder-preferences";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 const workspaceIdSchema = z.string().uuid();
 const patchSchema = z.object({
@@ -66,7 +67,7 @@ export async function PATCH(request: NextRequest) {
   );
   if (error) {
     audit.error("reminder_preferences_update_failed", { workspaceId: parsed.data.workspaceId, error });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return saveFailedResponse(error, "Reminder settings were not saved");
   }
   audit.info("reminder_preferences_updated", {
     workspaceId: parsed.data.workspaceId,

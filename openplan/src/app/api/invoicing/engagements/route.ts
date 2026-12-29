@@ -4,6 +4,7 @@ import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 const ENGAGEMENT_SELECT =
   "id, workspace_id, client_id, project_id, parent_engagement_id, title, reference_code, engagement_kind, billing_basis, not_to_exceed_amount, start_date, end_date, status, notes, created_by, created_at, updated_at";
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid engagement payload" }, { status: 400 });
+      return NextResponse.json({ error: "Invalid contract details" }, { status: 400 });
     }
 
     const supabase = await createClient();
@@ -128,7 +129,7 @@ export async function POST(request: NextRequest) {
         code: error.code ?? null,
         workspaceId: parsed.data.workspaceId,
       });
-      return NextResponse.json({ error: "Failed to create engagement", details: error.message }, { status: 500 });
+      return saveFailedResponse(error, "Failed to create contract");
     }
 
     audit.info("invoicing_engagement_created", {
@@ -141,6 +142,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ engagement: data }, { status: 201 });
   } catch (error) {
     audit.error("invoicing_engagement_create_unhandled_error", { durationMs: Date.now() - startedAt, error });
-    return NextResponse.json({ error: "Unexpected error while creating engagement" }, { status: 500 });
+    return NextResponse.json({ error: "Unexpected error while creating contract" }, { status: 500 });
   }
 }

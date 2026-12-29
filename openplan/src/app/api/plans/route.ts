@@ -1,6 +1,8 @@
+import { validatePlanLinks } from "@/lib/plans/validate-links";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { LINK_OWNERS } from "@/lib/api/link-changes";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -12,7 +14,6 @@ import {
   PLAN_LINK_TYPE_OPTIONS,
   PLAN_STATUS_OPTIONS,
   PLAN_TYPE_OPTIONS,
-  type PlanLinkType,
 } from "@/lib/plans/catalog";
 
 const PLAN_TYPES = PLAN_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
@@ -39,23 +40,8 @@ const createPlanSchema = z.object({
   geographyLabel: z.string().trim().max(160).optional(),
   horizonYear: z.number().int().min(1900).max(2200).optional(),
   summary: z.string().trim().max(4000).optional(),
-  links: z.array(planLinkInputSchema).max(40).optional(),
+  links: z.array(planLinkInputSchema).max(LINK_OWNERS.plan.max).optional(),
 });
-
-type LinkInput = z.infer<typeof planLinkInputSchema>;
-
-type LinkTargetRow = {
-  id: string;
-  workspace_id: string;
-  title?: string | null;
-  name?: string | null;
-};
-
-type PreparedPlanLink = {
-  link_type: PlanLinkType;
-  linked_id: string;
-  label: string | null;
-};
 
 type PlanLinkRow = {
   id: string;
@@ -66,48 +52,6 @@ type PlanLinkRow = {
   created_at: string;
   updated_at: string;
 };
-
-const LINK_TARGET_CONFIG: Record<
-  PlanLinkType,
-  { table: string; select: string; labelField: "title" | "name" }
-> = {
-  scenario_set: {
-    table: "scenario_sets",
-    select: "id, workspace_id, title",
-    labelField: "title",
-  },
-  engagement_campaign: {
-    table: "engagement_campaigns",
-    select: "id, workspace_id, title",
-    labelField: "title",
-  },
-  report: {
-    table: "reports",
-    select: "id, workspace_id, title",
-    labelField: "title",
-  },
-  project_record: {
-    table: "projects",
-    select: "id, workspace_id, name",
-    labelField: "name",
-  },
-};
-
-function dedupeLinks(links: LinkInput[] | undefined): LinkInput[] {
-  if (!links?.length) return [];
-
-  const seen = new Set<string>();
-  const deduped: LinkInput[] = [];
-
-  for (const link of links) {
-    const key = `${link.linkType}:${link.linkedId}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    deduped.push(link);
-  }
-
-  return deduped;
-}
 
 async function resolveWorkspaceContext(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -159,55 +103,6 @@ async function resolveWorkspaceContext(
     project: null,
     error: null,
     allowed: canAccessWorkspaceAction("plans.write", membership.role),
-  };
-}
-
-async function validatePlanLinks(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  workspaceId: string,
-  links: LinkInput[]
-) {
-  const dedupedLinks = dedupeLinks(links);
-
-  if (dedupedLinks.length === 0) {
-    return { preparedLinks: [] as PreparedPlanLink[] };
-  }
-
-  const labels = new Map<string, string | null>();
-
-  for (const linkType of PLAN_LINK_TYPES) {
-    const linksForType = dedupedLinks.filter((link) => link.linkType === linkType);
-    if (linksForType.length === 0) continue;
-
-    const config = LINK_TARGET_CONFIG[linkType as PlanLinkType];
-    const ids = linksForType.map((link) => link.linkedId);
-
-    const { data, error } = await supabase
-      .from(config.table)
-      .select(config.select)
-      .eq("workspace_id", workspaceId)
-      .in("id", ids);
-
-    if (error) {
-      return { error, preparedLinks: null };
-    }
-
-    const rows = (data ?? []) as unknown as LinkTargetRow[];
-    if (rows.length !== new Set(ids).size) {
-      return { invalid: true, preparedLinks: null as PreparedPlanLink[] | null };
-    }
-
-    for (const row of rows) {
-      labels.set(`${linkType}:${row.id}`, row[config.labelField] ?? null);
-    }
-  }
-
-  return {
-    preparedLinks: dedupedLinks.map((link) => ({
-      link_type: link.linkType as PlanLinkType,
-      linked_id: link.linkedId,
-      label: link.label?.trim() || labels.get(`${link.linkType}:${link.linkedId}`) || null,
-    })),
   };
 }
 

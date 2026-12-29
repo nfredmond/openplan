@@ -96,7 +96,7 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
     categories: [
       { label: "Walking and crossings", description: "Sidewalks, crossing locations and waiting space.", sortOrder: 10 },
       { label: "Cycling", description: "Routes, intersections and bicycle parking.", sortOrder: 20 },
-      { label: "Transit and accessibility", description: "Reaching stops and travelling with mobility or sensory needs.", sortOrder: 30 },
+      { label: "Transit and accessibility", description: "Reaching stops and traveling with mobility or sensory needs.", sortOrder: 30 },
       { label: "Street access", description: "Deliveries, driveways, parking and other street uses.", sortOrder: 40 },
     ],
     questions: [
@@ -141,19 +141,19 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
       {
         label: "Sidewalks and accessibility",
         description:
-          "Sidewalk gaps, narrow walkways, ADA barriers, surface conditions, and curb ramp issues.",
+          "Missing, narrow or uneven sidewalks, hard-to-use curb ramps and other barriers to getting around.",
         sortOrder: 20,
       },
       {
         label: "Bicycle comfort and network gaps",
         description:
-          "Bicycle stress points, missing links, uncomfortable crossings, and route continuity concerns.",
+          "Places where biking feels unsafe, a bike route ends or a crossing is difficult.",
         sortOrder: 30,
       },
       {
         label: "Transit access and stops",
         description:
-          "Stop placement, stop amenities, crossings to stops, and first/last-mile access.",
+          "Where stops are, how you get to them and what you need while you wait.",
         sortOrder: 40,
       },
       {
@@ -165,13 +165,13 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
       {
         label: "Maintenance, lighting, and visibility",
         description:
-          "Vegetation, pavement, drainage, lighting, signage, striping, and sight-line maintenance issues.",
+          "Overgrown plants, potholes, flooding, poor lighting, faded lines or signs that are hard to see.",
         sortOrder: 60,
       },
       {
-        label: "Other / needs follow-up",
+        label: "Other",
         description:
-          "Useful comments that are still too broad, mixed, or ambiguous for a tighter category assignment.",
+          "Anything else you want to share, including comments about more than one topic.",
         sortOrder: 70,
       },
     ],
@@ -180,7 +180,7 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
         questionType: "map_point",
         prompt: "Where in this area do you feel unsafe or uncomfortable?",
         helpText:
-          "Drop a point on each location you want the project team to look at. You can add a note describing what happens there.",
+          "Give the place you most want the project team to look at, and describe what happens there.",
         sortOrder: 10,
         config: { geometry_types: ["Point"] },
       },
@@ -231,37 +231,37 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
       {
         label: "Sidewalks and accessibility",
         description:
-          "Sidewalk gaps, narrow walkways, ADA barriers, surface conditions, and curb ramp issues.",
+          "Missing, narrow or uneven sidewalks, hard-to-use curb ramps and other barriers to getting around.",
         sortOrder: 20,
       },
       {
         label: "Bicycle comfort and network gaps",
         description:
-          "Bicycle stress points, missing links, uncomfortable crossings, and route continuity concerns.",
+          "Places where biking feels unsafe, a bike route ends or a crossing is difficult.",
         sortOrder: 30,
       },
       {
         label: "Pickup, drop-off, and curb use",
         description:
-          "Arrival and dismissal circulation, queuing, double parking, and conflicts between vehicles and students on foot or bike.",
+          "Long lines, double parking or places where cars get in the way of students walking or biking.",
         sortOrder: 40,
       },
       {
         label: "Maintenance, lighting, and visibility",
         description:
-          "Vegetation, pavement, drainage, lighting, signage, striping, and sight-line maintenance issues.",
+          "Overgrown plants, potholes, flooding, poor lighting, faded lines or signs that are hard to see.",
         sortOrder: 50,
       },
       {
-        label: "Support / positive signal",
+        label: "What you support",
         description:
-          "Positive support, reinforcement of proposed changes, or appreciation without a separate primary issue.",
+          "Changes you support or things you think work well now.",
         sortOrder: 60,
       },
       {
-        label: "Other / needs follow-up",
+        label: "Other",
         description:
-          "Useful comments that are still too broad, mixed, or ambiguous for a tighter category assignment.",
+          "Anything else you want to share, including comments about more than one topic.",
         sortOrder: 70,
       },
     ],
@@ -270,7 +270,7 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
         questionType: "map_point",
         prompt: "Where on the walk or ride to school does something feel unsafe?",
         helpText:
-          "Drop a point on each crossing, sidewalk, or street segment you are concerned about, and describe what happens there.",
+          "Give the crossing, sidewalk, or street segment you are most concerned about, and describe what happens there.",
         sortOrder: 10,
         config: { geometry_types: ["Point"] },
       },
@@ -335,13 +335,13 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
       },
       {
         label: "Economic development",
-        description: "Jobs, local business, downtown and commercial vitality.",
+        description: "Jobs, local businesses and what would help shopping areas thrive.",
         sortOrder: 40,
       },
       {
         label: "Environment and resilience",
         description:
-          "Natural resources, hazards, climate resilience, and environmental quality.",
+          "Protecting air, water and natural areas and preparing for heat, floods and other hazards.",
         sortOrder: 50,
       },
       {
@@ -351,9 +351,9 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
         sortOrder: 60,
       },
       {
-        label: "Other / needs follow-up",
+        label: "Other",
         description:
-          "Useful comments that are still too broad, mixed, or ambiguous for a tighter category assignment.",
+          "Anything else you want to share, including comments about more than one topic.",
         sortOrder: 70,
       },
     ],
@@ -408,37 +408,37 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
       {
         label: "Design comments",
         description:
-          "Reactions to the proposed design: layout, features, trade-offs, and alternatives.",
+          "What you would keep or change in the proposed design and other ideas to consider.",
         sortOrder: 10,
       },
       {
         label: "Access and circulation",
         description:
-          "How people would reach and move through the project area: driveways, walking and biking routes, transit, and parking.",
+          "How you would get around, including driveways, walking and biking routes, transit and parking.",
         sortOrder: 20,
       },
       {
         label: "Construction concerns",
         description:
-          "Construction-period impacts: detours, noise, dust, duration, and business or residence access during work.",
+          "Detours, noise, dust, how long work will last and how to reach homes or businesses.",
         sortOrder: 30,
       },
       {
-        label: "Support / positive signal",
+        label: "What you support",
         description:
-          "Positive support, reinforcement of proposed changes, or appreciation without a separate primary issue.",
+          "Changes you support or things you think work well now.",
         sortOrder: 40,
       },
       {
         label: "Questions for the project team",
         description:
-          "Direct questions that need an answer back, tracked so responses can be closed out.",
+          "What would you like to know about the project?",
         sortOrder: 50,
       },
       {
-        label: "Other / needs follow-up",
+        label: "Other",
         description:
-          "Useful comments that are still too broad, mixed, or ambiguous for a tighter category assignment.",
+          "Anything else you want to share, including comments about more than one topic.",
         sortOrder: 60,
       },
     ],

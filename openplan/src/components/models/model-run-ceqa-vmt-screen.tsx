@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import { useCallback, useState } from "react";
 import { ChevronDown, ChevronRight, Loader2, Scale } from "lucide-react";
@@ -35,6 +36,8 @@ import { resolveVmtDeterminationRunEligibility } from "@/lib/planner-pack/vmt-de
  * planner a round trip for a panel most of them will not open.
  */
 type ModelRunCeqaVmtScreenProps = {
+  /** models.write, as the save route checks. */
+  canWrite: boolean;
   modelId: string;
   modelRunId: string;
   runTitle: string;
@@ -67,21 +70,15 @@ const EMPTY_STATE: ScreenState = {
   unreadableCount: 0,
 };
 
-function formatSavedAt(createdAt: string | null): string {
-  if (!createdAt) return "date not recorded";
-  const parsed = new Date(createdAt);
-  return Number.isNaN(parsed.getTime())
-    ? "date not recorded"
-    : parsed.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
-}
-
 export function ModelRunCeqaVmtScreen({
+  canWrite,
   modelId,
   modelRunId,
   runTitle,
   runStatus,
   engineKey,
 }: ModelRunCeqaVmtScreenProps) {
+  const stamp = useRecordStamp();
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -288,7 +285,7 @@ export function ModelRunCeqaVmtScreen({
           data-testid="model-run-ceqa-vmt-latest-summary"
         >
           <span className="font-semibold">Saved determination:</span> {summarizeRecord(latest)} ·
-          saved {formatSavedAt(latest.createdAt)}
+          {latest.createdAt ? `saved ${stamp(latest.createdAt)}` : "date not recorded"}
         </p>
       ) : null}
 
@@ -315,7 +312,7 @@ export function ModelRunCeqaVmtScreen({
               frameworkResolution={screenState.framework}
               frameworkUnavailableReason={screenState.frameworkUnavailableReason}
               claimTier={screenState.claimTier}
-              onSaveDetermination={handleSaveDetermination}
+              onSaveDetermination={canWrite ? handleSaveDetermination : undefined}
               savePending={savePending}
               saveError={saveError}
               saveNotice={saveNotice}
@@ -353,7 +350,7 @@ export function ModelRunCeqaVmtScreen({
                         {record.vmtPerCapita} VMT/capita against a cut line of{" "}
                         {record.thresholdVmtPerCapita} ({Math.round(record.thresholdPct * 100)}% below
                         the {record.referenceLabel} reference of {record.referenceVmtPerCapita}) ·{" "}
-                        {modelingClaimStatusLabel(record.claimStatus)} · saved {formatSavedAt(record.createdAt)}
+                        {modelingClaimStatusLabel(record.claimStatus)} · {record.createdAt ? `saved ${stamp(record.createdAt)}` : "date not recorded"}
                       </span>
                     </li>
                   ))}

@@ -1,24 +1,27 @@
 import { redirect } from "next/navigation";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
-import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
+import { buildProjectFundingStackSummary, countPossibleGaps } from "@/lib/projects/funding";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import {
   getReportNavigationHref,
-  getReportPacketFreshness,
-  getRtpPacketPresetAlignment,
 } from "@/lib/reports/catalog";
 import { buildProjectGrantModelingEvidenceByProjectId } from "@/lib/grants/modeling-evidence";
+import { loadNewestReportArtifacts } from "@/lib/reports/newest-artifact";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
+  summarizeRtpPortfolioRoles,
 } from "@/lib/rtp/catalog";
-import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { loadReportPacketFreshness, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
+import { isPacketFreshnessLabel, PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   loadCurrentWorkspaceMembership,
@@ -68,14 +71,6 @@ type ProjectRtpLinkRow = {
   portfolio_role: string;
 };
 
-type ReportSectionRow = {
-  id: string;
-  report_id: string;
-  section_key: string;
-  enabled: boolean;
-  sort_order: number;
-};
-
 type ProjectReportRow = {
   id: string;
   project_id: string;
@@ -83,12 +78,6 @@ type ProjectReportRow = {
   updated_at: string;
   generated_at: string | null;
   latest_artifact_kind: string | null;
-};
-
-type ProjectReportArtifactRow = {
-  report_id: string;
-  generated_at: string;
-  metadata_json: Record<string, unknown> | null;
 };
 
 type ModelingClaimDecisionDefaultRow = {
@@ -156,6 +145,9 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       />
     );
   }
+
+  // plans.write, as the plan create route checks.
+  const canCreateCycle = canAccessWorkspaceAction("plans.write", membership.role);
 
   const [rtpCyclesResult, defaultModelingClaimResult, calendar] = await Promise.all([
     // Scoped to the active workspace — RLS grants ALL memberships, so the
@@ -252,17 +244,9 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   classifyRead(reads, "reports for the linked projects", linkedProjectReportsResult);
 
   const linkedProjectReports = linkedProjectReportsResult.data ?? [];
-  const linkedProjectReportArtifactsResult = await readEveryPageByIds<ProjectReportArtifactRow>(
-    linkedProjectReports.map((report) => report.id),
-    (ids, from, to) =>
-      supabase
-        .from("report_artifacts")
-        .select("report_id, generated_at, metadata_json")
-        .in("report_id", ids)
-        .order("generated_at", { ascending: false })
-        .order("id", { ascending: true })
-        .range(from, to),
-    "the linked projects' reports have more files than could be read"
+  const linkedProjectReportArtifactsResult = await loadNewestReportArtifacts(
+    supabase,
+    linkedProjectReports.map((report) => report.id)
   );
   classifyRead(reads, "the generated report artifacts", linkedProjectReportArtifactsResult);
   const projectGrantModelingEvidenceByProjectId = buildProjectGrantModelingEvidenceByProjectId(
@@ -278,6 +262,43 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   const fundingInvoicesByProjectId = groupByProject(
     (funding.invoices.data ?? []).filter((invoice) => invoice.funding_award_id)
   );
+
+  const fundingByProjectId = new Map([...new Set(linkedProjectIds)].map((projectId) => [
+    projectId,
+    buildProjectFundingStackSummary(
+      fundingProfileByProjectId.get(projectId) ?? null,
+      fundingAwardsByProjectId.get(projectId) ?? [],
+      fundingOpportunitiesByProjectId.get(projectId) ?? [],
+      fundingInvoicesByProjectId.get(projectId) ?? []
+    ),
+  ]));
+  /** The linked projects' funding, each project once however many plans link it. */
+  const fundingTotals = (links: ProjectRtpLinkRow[]) => {
+    const summaries = [...new Set(links.map((link) => link.project_id))].flatMap((id) => fundingByProjectId.get(id) ?? []);
+    const total = (key: "unfundedAfterLikelyAmount" | "paidReimbursementAmount" | "outstandingReimbursementAmount" | "uninvoicedAwardAmount") =>
+      summaries.reduce((sum, summary) => roundCurrencyAmount(sum + summary[key]), 0);
+    const { possibleGapProjectCount } = countPossibleGaps(summaries);
+    return {
+      linkedProjectCount: summaries.length,
+      fundedProjectCount: summaries.filter((summary) => summary.status === "funded").length,
+      likelyCoveredProjectCount: summaries.filter(
+        (summary) => summary.status !== "funded" && summary.pipelineStatus === "likely_covered"
+      ).length,
+      unfundedProjectCount: summaries.filter(
+        (summary) => summary.pipelineStatus === "unfunded" || summary.pipelineStatus === "partially_covered"
+      ).length,
+      possibleGapProjectCount,
+      gapCountAtMost: possibleGapProjectCount > 0,
+      // A need that could not be read is not a need nobody set.
+      needNotSetProjectCount: fundingStates[0] === "ok"
+        ? summaries.filter((summary) => !summary.comparableFunding && !summary.hasTargetNeed).length
+        : 0,
+      unfundedAfterLikelyAmount: total("unfundedAfterLikelyAmount"),
+      paidReimbursementAmount: total("paidReimbursementAmount"),
+      outstandingReimbursementAmount: total("outstandingReimbursementAmount"),
+      uninvoicedAwardAmount: total("uninvoicedAwardAmount"),
+    };
+  };
 
   const linksByCycleId = new Map<string, ProjectRtpLinkRow[]>();
   for (const link of projectRtpLinks) {
@@ -299,31 +320,19 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   }
 
   const latestPacketReportIds = [...latestPacketReportByCycleId.values()].map((report) => report.id);
-  const packetSectionsResult = await readEveryPageByIds<ReportSectionRow>(
-    latestPacketReportIds,
-    (ids, from, to) =>
-      supabase
-        .from("report_sections")
-        .select("id, report_id, section_key, enabled, sort_order")
-        .in("report_id", ids)
-        .order("id", { ascending: true })
-        .range(from, to),
-    "these board packets have more sections than could be read"
-  );
-
-  classifyRead(reads, "the section layout of those packets", packetSectionsResult);
-  const packetSectionsByReportId = new Map<string, ReportSectionRow[]>();
-  for (const section of packetSectionsResult.data ?? []) {
-    const current = packetSectionsByReportId.get(section.report_id) ?? [];
-    current.push(section);
-    packetSectionsByReportId.set(section.report_id, current);
-  }
+  const packetLoad = await loadReportPacketFreshness(supabase, {
+    workspaceId: membership.workspace_id,
+    reportIds: latestPacketReportIds,
+    regionalFunding: { funding, projectIds: new Set(linkedProjectIds) },
+  });
+  classifyRead(reads, "the plan records those packets are compared with", { error: packetLoad.failures[0] });
+  const packetById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry]));
 
   const allCycles = ((rtpCyclesData ?? []) as RtpCycleRow[])
     .map((cycle) => {
       const cycleLinks = linksByCycleId.get(cycle.id) ?? [];
       const packetReport = latestPacketReportByCycleId.get(cycle.id) ?? null;
-      const packetSectionsForReport = packetReport ? packetSectionsByReportId.get(packetReport.id) ?? [] : [];
+      const packet = packetReport ? packetById.get(packetReport.id) : null;
       const readiness = buildRtpCycleReadiness({
         geographyLabel: cycle.geography_label,
         horizonStartYear: cycle.horizon_start_year,
@@ -332,27 +341,13 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         publicReviewOpenAt: cycle.public_review_open_at,
         publicReviewCloseAt: cycle.public_review_close_at,
       });
+      // The packet page and the reports list ask the same loader, so all three give one answer.
       const packetFreshness = packetReport
-        ? getReportPacketFreshness({
-            latestArtifactKind: packetReport.latest_artifact_kind,
-            generatedAt: packetReport.generated_at,
-            // Report row writes happen during generation; compare freshness to the upstream RTP source.
-            updatedAt: cycle.updated_at,
-          }).label
+        ? (packet?.freshness ?? UNASSESSED_PACKET_FRESHNESS).label
         : null;
       // A layout that could not be read is not a changed layout. Only a layout
       // known to differ is put back to the standard one.
-      const layoutChanged =
-        packetReport && !packetSectionsResult.error
-          ? !getRtpPacketPresetAlignment({
-              cycleStatus: cycle.status,
-              sections: packetSectionsForReport.map((section) => ({
-                sectionKey: section.section_key,
-                enabled: section.enabled,
-                sortOrder: section.sort_order,
-              })),
-            }).aligned
-          : false;
+      const layoutChanged = packet?.livePlan?.preset?.aligned === false;
       const packetAttention: PacketAttention =
         packetFreshness === null
           ? "missing"
@@ -367,58 +362,22 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         packetReport && packetFreshness
           ? getReportNavigationHref(packetReport.id, packetFreshness)
           : `/rtp/${cycle.id}`;
-      const cycleFundingSummaries = cycleLinks.map((link) =>
-        buildProjectFundingStackSummary(
-          fundingProfileByProjectId.get(link.project_id) ?? null,
-          fundingAwardsByProjectId.get(link.project_id) ?? [],
-          fundingOpportunitiesByProjectId.get(link.project_id) ?? [],
-          fundingInvoicesByProjectId.get(link.project_id) ?? []
-        )
-      );
+      const cycleTotals = fundingTotals(cycleLinks);
       const grantsFollowThrough = resolveRtpFundingFollowThrough({
-        unfundedAfterLikelyAmount: cycleFundingSummaries.reduce(
-          (sum, summary) => sum + summary.unfundedAfterLikelyAmount,
-          0
-        ),
-        outstandingReimbursementAmount: cycleFundingSummaries.reduce(
-          (sum, summary) => sum + summary.outstandingReimbursementAmount,
-          0
-        ),
-        uninvoicedAwardAmount: cycleFundingSummaries.reduce(
-          (sum, summary) => sum + summary.uninvoicedAwardAmount,
-          0
-        ),
-        likelyCoveredProjectCount: cycleFundingSummaries.filter(
-          (summary) => summary.status !== "funded" && summary.pipelineStatus === "likely_covered"
-        ).length,
+        ...cycleTotals,
+        gapProjectCount: cycleTotals.unfundedProjectCount,
+        gapAtMost: cycleTotals.gapCountAtMost,
       });
 
       return {
         ...cycle,
-        linkedProjectCount: cycleLinks.length,
-        constrainedProjectCount: cycleLinks.filter((link) => link.portfolio_role === "constrained").length,
-        illustrativeProjectCount: cycleLinks.filter((link) => link.portfolio_role === "illustrative").length,
-        fundedProjectCount: cycleFundingSummaries.filter((summary) => summary.status === "funded").length,
-        likelyCoveredProjectCount: cycleFundingSummaries.filter(
-          (summary) => summary.status !== "funded" && summary.pipelineStatus === "likely_covered"
-        ).length,
-        unfundedProjectCount: cycleFundingSummaries.filter(
-          (summary) => summary.pipelineStatus === "unfunded" || summary.pipelineStatus === "partially_covered"
-        ).length,
-        paidReimbursementAmount: cycleFundingSummaries.reduce(
-          (sum, summary) => sum + summary.paidReimbursementAmount,
-          0
-        ),
-        outstandingReimbursementAmount: cycleFundingSummaries.reduce(
-          (sum, summary) => sum + summary.outstandingReimbursementAmount,
-          0
-        ),
-        uninvoicedAwardAmount: cycleFundingSummaries.reduce(
-          (sum, summary) => sum + summary.uninvoicedAwardAmount,
-          0
-        ),
+        ...cycleTotals,
+        linkedProjectSummary: projectRtpLinksResult.error
+          ? "Could not be loaded"
+          : summarizeRtpPortfolioRoles(cycleLinks.map((link) => link.portfolio_role)),
         packetReport,
         packetAttention,
+        packetCompared: packetFreshness === null || isPacketFreshnessLabel(packetFreshness),
         packetNavigationHref,
         grantsFollowThrough,
         readiness,
@@ -449,16 +408,8 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   const publicReviewCount = typedCycles.filter((cycle) => cycle.status === "public_review").length;
   const adoptedCount = typedCycles.filter((cycle) => cycle.status === "adopted").length;
   const readyFoundationCount = typedCycles.filter((cycle) => cycle.readiness.ready).length;
-  const linkedProjectCount = typedCycles.reduce((sum, cycle) => sum + cycle.linkedProjectCount, 0);
-  const fundedProjectCount = typedCycles.reduce((sum, cycle) => sum + cycle.fundedProjectCount, 0);
-  const likelyCoveredProjectCount = typedCycles.reduce((sum, cycle) => sum + cycle.likelyCoveredProjectCount, 0);
-  const unfundedProjectCount = typedCycles.reduce((sum, cycle) => sum + cycle.unfundedProjectCount, 0);
-  const paidReimbursementTotal = typedCycles.reduce((sum, cycle) => sum + cycle.paidReimbursementAmount, 0);
-  const outstandingReimbursementTotal = typedCycles.reduce(
-    (sum, cycle) => sum + cycle.outstandingReimbursementAmount,
-    0
-  );
-  const uninvoicedAwardTotal = typedCycles.reduce((sum, cycle) => sum + cycle.uninvoicedAwardAmount, 0);
+  // Two plans can link one project, so the page's totals come from the projects and not from the rows.
+  const listedTotals = fundingTotals(typedCycles.flatMap((cycle) => linksByCycleId.get(cycle.id) ?? []));
   const noPlansYet = !rtpCyclesReadFailed && allCycles.length === 0;
 
   return (
@@ -516,9 +467,13 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
 
       <RtpRegistryOverview
         actions={
-          <div id="create-rtp-cycle" className="scroll-mt-24">
-            <RtpCycleCreator calendar={calendar} />
-          </div>
+          canCreateCycle ? (
+            <div id="create-rtp-cycle" className="scroll-mt-24">
+              <RtpCycleCreator calendar={verifiedCalendar(calendar)} />
+            </div>
+          ) : (
+            <ReadOnlyAccessNote />
+          )
         }
         showFigures={!noPlansYet}
         cycleCount={typedCycles.length}
@@ -526,19 +481,21 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         publicReviewCount={publicReviewCount}
         adoptedCount={adoptedCount}
         readyFoundationCount={readyFoundationCount}
-        linkedProjectCount={linkedProjectCount}
-        fundedProjectCount={fundedProjectCount}
-        likelyCoveredProjectCount={likelyCoveredProjectCount}
-        unfundedProjectCount={unfundedProjectCount}
-        paidReimbursementTotal={paidReimbursementTotal}
-        outstandingReimbursementTotal={outstandingReimbursementTotal}
-        uninvoicedAwardTotal={uninvoicedAwardTotal}
+        linkedProjectCount={listedTotals.linkedProjectCount}
+        fundedProjectCount={listedTotals.fundedProjectCount}
+        likelyCoveredProjectCount={listedTotals.likelyCoveredProjectCount}
+        unfundedProjectCount={listedTotals.unfundedProjectCount}
+        gapCountAtMost={listedTotals.gapCountAtMost}
+        needNotSetProjectCount={listedTotals.needNotSetProjectCount}
+        paidReimbursementTotal={listedTotals.paidReimbursementAmount}
+        outstandingReimbursementTotal={listedTotals.outstandingReimbursementAmount}
+        uninvoicedAwardTotal={listedTotals.uninvoicedAwardAmount}
       />
 
       {noPlansYet ? (
         <EmptyState
           title="No regional plans yet"
-          description="Start one with a name."
+          description={canCreateCycle ? "Start one with a name." : "An owner, admin or member can start one."}
         />
       ) : rtpCyclesReadFailed ? null : (
         <RtpCycleRegistryTable
@@ -551,7 +508,8 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           archivedCycleCount={archivedCycleCount}
           packetsUnavailable={packetsUnavailable}
           canMakePackets={canAccessWorkspaceAction("reports.write", membership.role)}
-          calendar={calendar.readError ? null : calendar}
+          calendar={verifiedCalendar(calendar)}
+          canSetTimeZone={canAccessWorkspaceAction("workspace.configure", membership.role)}
           transcriptionCountsUnavailable={transcriptionReadFailed}
         />
       )}

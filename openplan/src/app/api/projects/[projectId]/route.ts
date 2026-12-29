@@ -8,16 +8,17 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadProjectAccess } from "@/lib/programs/api";
 import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { CLEARED_BUDGET_IMPACT, readBudgetClear } from "@/lib/projects/budget-history";
 import { formatMoney } from "@/lib/money/format";
 import { compareMoney, parseOptionalMoney, subtractMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
-import { formatRecordedMoment, instantFromWallClock, todayInWorkspace, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
+import { formatRecordedMoment, instantFromWallClock, isAfterToday, loadWorkspaceCalendar, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import {
   projectDeliveryPhaseSchema,
   projectNameSchema,
   projectPlanTypeSchema,
   projectStatusSchema,
   projectSummarySchema,
-} from "@/lib/projects/project-record-fields";
+} from "@/lib/projects/project-record-schemas";
 import {
   projectDeleteRefusalBody,
   readProjectDeleteOutcome,
@@ -75,12 +76,12 @@ const estimatedCostSchema = z.object({
   sourceDocumentId: z.string().uuid().nullable().optional(),
 });
 
-const BUDGET_AMOUNT_MESSAGE = "Enter a budget from 0 to 999,999,999,999.99 in whole cents.";
+const BUDGET_AMOUNT_MESSAGE = "Enter a budget from 0.01 to 999,999,999,999.99 in whole cents.";
 
 /** NUMERIC(14,2). A fraction of a cent is refused, never rounded into a budget nobody entered. */
 const budgetAmountSchema = z
   .number({ error: BUDGET_AMOUNT_MESSAGE })
-  .min(0, BUDGET_AMOUNT_MESSAGE)
+  .min(0.01, BUDGET_AMOUNT_MESSAGE)
   .max(999_999_999_999.99, BUDGET_AMOUNT_MESSAGE)
   .refine((value) => Number(value.toFixed(2)) === value, BUDGET_AMOUNT_MESSAGE);
 
@@ -293,34 +294,45 @@ async function saveProjectBudget({
   if (sameBudget(previous, requested)) return NextResponse.json({ project: stored.data }, { status: 200 });
 
   let decision: Record<string, unknown> | null = null;
-  if (previous !== null) {
+  const needsDecision = previous !== null || await readBudgetClear(supabase, project.id);
+  if (needsDecision === null) {
+    audit.error("project_budget_history_read_failed", { projectId: project.id });
+    return NextResponse.json({ error: "Budget history could not be read. Nothing was saved. Try again." }, { status: 500 });
+  }
+  if (needsDecision) {
     if (!reason || !approvedOn) {
       return NextResponse.json(
         { error: "Enter the reason for the change and the date it was approved." },
         { status: 400 }
       );
     }
-    const calendar = await todayInWorkspace(supabase, project.workspace_id);
-    if (approvedOn > calendar.today) {
+    const calendar = await loadWorkspaceCalendar(supabase, project.workspace_id);
+    if (isAfterToday(approvedOn, calendar)) {
       return NextResponse.json({ error: "The approval date cannot be in the future." }, { status: 400 });
     }
-    const money = (value: number | string) => formatMoney(value, { precision: "cents" });
+    const money = (value: number | string | null) => formatMoney(value, { precision: "cents" });
     const approvedDay = formatRecordedMoment(approvedOn, UTC_TIME_ZONE);
-    const difference = requested === null ? null : subtractMoney(requested, previous);
+    let title: string;
+    let impact = "";
+    if (previous !== null && requested !== null) {
+      title = `Project budget changed from ${money(previous)} to ${money(requested)}`;
+      const difference = subtractMoney(requested, previous);
+      impact = compareMoney(difference, 0) > 0
+        ? `Increase of ${money(difference)}.`
+        : `Decrease of ${money(subtractMoney(0, difference))}.`;
+    } else if (previous !== null) {
+      title = `Project budget of ${money(previous)} cleared`;
+      impact = CLEARED_BUDGET_IMPACT;
+    } else {
+      title = `Project budget set to ${money(requested)} after clearing`;
+    }
     decision = {
       id: crypto.randomUUID(),
       project_id: project.id,
-      title: requested === null
-        ? `Project budget of ${money(previous)} cleared`
-        : `Project budget changed from ${money(previous)} to ${money(requested)}`,
+      title,
       rationale: reason,
       status: "approved",
-      // The date in words: the decision list prints decided_at with a time nobody entered.
-      impact_summary: `${difference === null
-        ? "No project budget is entered."
-        : compareMoney(difference, 0) > 0
-          ? `Increase of ${money(difference)}.`
-          : `Decrease of ${money(subtractMoney(0, difference))}.`} Approved ${approvedDay}.`,
+      impact_summary: `${impact} Approved ${approvedDay}.`.trim(),
       // Midday on the workspace calendar, so the stored moment reads as that day.
       decided_at: instantFromWallClock(`${approvedOn}T12:00`, calendar.timeZone),
       created_by: userId,

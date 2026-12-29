@@ -124,7 +124,8 @@ describe("ProjectRtpLinker plan editing access", () => {
   it.each([false, true])("shows an empty project without write controls for a reader with available cycles: %s", (hasCycles) => {
     const { container } = render(<ProjectRtpLinker {...PROPS} availableCycles={hasCycles ? [CYCLE] : []} existingLinks={[]} />);
     expect(screen.getByText("No RTP cycles linked yet.")).toBeInTheDocument();
-    expect(screen.getByText(/Changing them requires plan editing access/)).toBeInTheDocument();
+    // The project page says once that access is read-only.
+    expect(screen.queryByText(/editing access/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "RTP cycles" })).toHaveAttribute("href", "/rtp");
     expect(screen.queryByText(/already linked to this project/)).not.toBeInTheDocument();
     if (!hasCycles) expect(screen.getByText(/This workspace has no RTP cycles yet/)).toBeInTheDocument();
@@ -267,6 +268,18 @@ describe("ProjectRtpLinker plan editing access", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("sends only the rating that was changed, and shows a colleague's once saved", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ link: { priority_scores: { vmt_reduction: 3 } } }), { status: 200 }));
+    render(<ProjectRtpLinker {...PROPS} existingLinks={[{ ...LINK, priorityScores: { safety: 2, vmt_reduction: 1 } }]} canWrite />);
+    openScoring();
+    fireEvent.change(screen.getByLabelText("Rate: Improves safety"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save priority scores" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toEqual({ linkId: LINK.id, priorityScores: { safety: 0 } });
+    expect(screen.getByLabelText("Rate: Reduces VMT")).toHaveValue("3");
+    expect(screen.getByRole("button", { name: "Save priority scores" })).toBeDisabled();
+  });
+
   it("allows a writer to save cost, basis year and plan period", async () => {
     render(<ProjectRtpLinker {...PROPS} canWrite />);
     fireEvent.click(screen.getByRole("button", { name: "Edit cost" }));
@@ -278,7 +291,7 @@ describe("ProjectRtpLinker plan editing access", () => {
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/projects/project-1/rtp-links", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ linkId: LINK.id, estimatedCost: 1500000, costBasisYear: 2027, horizonBandId: "band-1" }),
+      body: JSON.stringify({ linkId: LINK.id, estimatedCost: 1500000, costBasisYear: 2027 }),
     });
   });
 
@@ -300,6 +313,12 @@ describe("ProjectRtpLinker plan editing access", () => {
     fireEvent.click(screen.getByRole("button", { name: /Priority scoring/ }));
     expectNoWriteControls(container);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("puts the plan's cost control at the address the plan page links to", () => {
+    const { container } = render(<ProjectRtpLinker {...PROPS} canWrite />);
+    const target = container.querySelector<HTMLElement>("#project-rtp-cost-link-1")!;
+    expect(within(target).getByRole("button", { name: "Edit cost" })).toBeInTheDocument();
   });
 
   it("restores writer controls when a reader receives plan editing access", () => {

@@ -72,11 +72,12 @@ export function PlanCreator({ projects }: { projects: ProjectOption[] }) {
       {
         id: "identity",
         title: "Plan identity",
-        hint: "A name your colleagues would recognise, and what kind of plan it is.",
+        hint: "A name your colleagues would recognize, and what kind of plan it is.",
         fields: [
           {
             name: "title",
             label: "a name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the plan a name before you create it.",
           },
@@ -122,7 +123,7 @@ export function PlanCreator({ projects }: { projects: ProjectOption[] }) {
         hint: "Both optional. Linking a project now means the project page can find this plan later.",
         fields: [
           { name: "projectId", label: "a project" },
-          { name: "geographyLabel", label: "the area it covers" },
+          { name: "geographyLabel", label: "the area it covers", maxLength: 160 },
           { name: "horizonYear", label: "a horizon year" },
         ],
         check: (values) => {
@@ -180,7 +181,7 @@ export function PlanCreator({ projects }: { projects: ProjectOption[] }) {
         id: "summary",
         title: "Plan summary",
         hint: "Optional, and easy to add later from the plan's own page.",
-        fields: [{ name: "summary", label: "a summary" }],
+        fields: [{ name: "summary", label: "a summary", maxLength: 4000 }],
         render: (flow) => (
           <GuidedFlowRow flow={flow} name="summary" label="Summary">
             <Textarea

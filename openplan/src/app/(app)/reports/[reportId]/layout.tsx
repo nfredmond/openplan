@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 import { recordMetadata } from "@/lib/ui/page-title";
 import { requireRecordRow } from "@/lib/routing/record-not-found";
 import { loadReportDetailRowForRequest } from "./_components/report-row-for-request";
@@ -55,6 +56,11 @@ export default async function ReportRecordLayout({
   params: Promise<{ reportId: string }>;
 }) {
   const { reportId } = await params;
-  await requireRecordRow(reportId, loadReportDetailRowForRequest);
-  return children;
+  const read = await requireRecordRow(reportId, loadReportDetailRowForRequest);
+  // Printing any report page prints this sheet, without the app's menu.
+  return (
+    <RecordWorkspaceGate workspaceId={read?.data?.workspace_id}>
+      <section className="module-page grid-cols-1"><div className="safety-print-sheet">{children}</div></section>
+    </RecordWorkspaceGate>
+  );
 }

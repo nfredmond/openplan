@@ -4,6 +4,8 @@ import { readActiveWorkspaceId } from "./active-workspace";
 export type WorkspaceRecord = {
   name?: string | null;
   created_at?: string | null;
+  time_zone?: string | null;
+  home_country_code?: string | null;
 };
 
 export type WorkspaceMembershipRow = {
@@ -20,7 +22,7 @@ export type WorkspaceShellState = {
 };
 
 export const CURRENT_WORKSPACE_MEMBERSHIP_SELECT =
-  "workspace_id, role, joined_at, workspaces(name, created_at)";
+  "workspace_id, role, joined_at, workspaces(name, created_at, time_zone, home_country_code)";
 
 export function unwrapWorkspaceRecord<T>(value: T | T[] | null | undefined): T | null {
   if (Array.isArray(value)) {
@@ -147,6 +149,19 @@ export function workspaceOptionsFromMemberships(
   }));
 }
 
+/** Apply the header selection to this user's already checked memberships. */
+export async function selectActiveWorkspace(memberships: WorkspaceMembershipRow[]) {
+  const activeWorkspaceId = await readActiveWorkspaceId();
+  // Only honor the cookie when it is still a real membership; a deleted or
+  // revoked workspace resolves to the default rather than to nothing.
+  const requestedWorkspaceId =
+    activeWorkspaceId && memberships.some((membership) => membership.workspace_id === activeWorkspaceId)
+      ? activeWorkspaceId
+      : null;
+
+  return resolveWorkspaceMembershipSelection(memberships, { requestedWorkspaceId });
+}
+
 /**
  * The full active-workspace context for a user: the resolved current
  * membership/workspace AND the list of workspaces they can switch to.
@@ -175,15 +190,8 @@ export async function loadWorkspaceContext(
   }
 
   const memberships = (data as WorkspaceMembershipRow[] | null | undefined) ?? [];
-  const activeWorkspaceId = await readActiveWorkspaceId();
-  // Only honor the cookie when it is still a real membership; a deleted or
-  // revoked workspace resolves to the default rather than to nothing.
-  const requestedWorkspaceId =
-    activeWorkspaceId && memberships.some((membership) => membership.workspace_id === activeWorkspaceId)
-      ? activeWorkspaceId
-      : null;
+  const selection = await selectActiveWorkspace(memberships);
 
-  const selection = resolveWorkspaceMembershipSelection(memberships, { requestedWorkspaceId });
 
   return {
     membership: selection.membership,

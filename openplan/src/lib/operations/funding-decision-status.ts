@@ -19,29 +19,94 @@
  * null decision_state.
  */
 
-import { isDeadlinePast } from "@/lib/work/deadlines";
+import { calendarDayOf, isTimestampPast } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 export const FUNDING_CLOSING_SOON_WINDOW_DAYS = 14;
 const FUNDING_CLOSING_SOON_WINDOW_MS = FUNDING_CLOSING_SOON_WINDOW_DAYS * 86400000;
 
 const PENDING_DECISION_OPPORTUNITY_STATUSES: readonly string[] = ["open", "upcoming"];
 
+/**
+ * A call's saved closing as it was given: the moment somebody entered, or the
+ * plain day (`YYYY-MM-DD`) of a listing that published no time. That day is
+ * stored as its last second in UTC. Every form saves whole minutes, so nothing
+ * typed can match it. Read as a moment, the day turned into the next one in
+ * Guam and Tokyo.
+ */
+export function fundingClosing(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const at = new Date(value);
+  const wholeDay = [at.getUTCHours(), at.getUTCMinutes(), at.getUTCSeconds(), at.getUTCMilliseconds()].join(":") === "23:59:59:0";
+  return wholeDay ? calendarDayOf(value, "UTC") : value;
+}
+
+const hasLinkedAward = (awards: unknown) => Array.isArray(awards) && awards.length > 0;
+
+/** A linked award ends outstanding work without changing the saved decision or certifying an award notice. */
+export function fundingDeadlineFacts(row: Record<string, unknown>) {
+  return {
+    awardRecorded: hasLinkedAward(row.funding_awards),
+    has_source_backed_issuance: typeof row.has_source_backed_issuance === "boolean" ? row.has_source_backed_issuance : undefined,
+    opportunityStatus: typeof row.opportunity_status === "string" ? row.opportunity_status : null,
+    decisionState: typeof row.decision_state === "string" ? row.decision_state : null,
+    closesAt: typeof row.closes_at === "string" ? row.closes_at : null,
+    decisionDueAt: typeof row.decision_due_at === "string" ? row.decision_due_at : null,
+  };
+}
+
 export type FundingOpportunityDeadlineFacts = {
+  awardRecorded?: boolean;
+  has_source_backed_issuance?: boolean;
   opportunityStatus?: string | null;
   decisionState?: string | null;
   closesAt?: string | null;
   decisionDueAt?: string | null;
 };
 
+/** Either a linked award or a retained notice ends pending work on this call. */
+export function fundingAwardEndsWork(facts: FundingOpportunityDeadlineFacts): boolean {
+  return facts.awardRecorded === true || isAwardedFundingOpportunity(facts);
+}
+
+/** A call that is still work in hand: neither won nor archived, whatever decision was saved on it. */
+export function isActiveFundingCall(call: {
+  awardRecorded?: boolean;
+  /** The linked awards, where the read brings them in place of `awardRecorded`. */
+  funding_awards?: unknown;
+  has_source_backed_issuance?: boolean;
+  opportunity_status?: string | null;
+  decision_state?: string | null;
+}): boolean {
+  return call.opportunity_status !== "archived" && !fundingAwardEndsWork({
+    awardRecorded: call.awardRecorded ?? hasLinkedAward(call.funding_awards),
+    has_source_backed_issuance: call.has_source_backed_issuance,
+    opportunityStatus: call.opportunity_status,
+    decisionState: call.decision_state,
+  });
+}
+
+/** An open call on Grants, Programs, a project and its funding snapshot: marked open, with no award yet. */
+export function isOpenFundingCall(call: Parameters<typeof isActiveFundingCall>[0]): boolean {
+  return call.opportunity_status === "open" && isActiveFundingCall(call);
+}
+
+/** Calls still in hand, by the decision saved on each: the counts Grants, a project and the Planner Agent all give. */
+export function countFundingDecisions(calls: readonly Parameters<typeof isActiveFundingCall>[0][]) {
+  const active = calls.filter(isActiveFundingCall);
+  const count = (decision: string) => active.filter((call) => call.decision_state === decision).length;
+  return { monitor: count("monitor"), pursue: count("pursue"), skip: count("skip") };
+}
+
 /** Keep the register intact. Only unissued calls still being monitored or pursued need deadline reminders. */
 export function isCurrentFundingCall(
-  facts: FundingOpportunityDeadlineFacts & { has_source_backed_issuance?: boolean },
+  facts: FundingOpportunityDeadlineFacts,
   now: Date
 ): boolean {
-  return facts.has_source_backed_issuance === false
+  return !fundingAwardEndsWork(facts) && facts.has_source_backed_issuance === false
     && PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? "")
     && (facts.decisionState === "monitor" || facts.decisionState === "pursue")
-    && !isDeadlinePast(facts.closesAt, now);
+    && !isTimestampPast(fundingClosing(facts.closesAt), now);
 }
 
 /**
@@ -68,24 +133,23 @@ export function describeFundingDeadlines(counts: {
   const internal = counts.decisionSoon ?? 0;
   return [
     windows ? `${windows} ${windows === 1 ? "window closes" : "windows close"} within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days.` : null,
-    internal ? `${internal} internal ${internal === 1 ? "decision is" : "decisions are"} due within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days.` : null,
+    internal ? `${internal} ${internal === 1 ? "decision is" : "decisions are"} due within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days.` : null,
     counts.overdueDecision ? `${counts.overdueDecision} ${counts.overdueDecision === 1 ? "decision is" : "decisions are"} overdue.` : null,
   ].filter(Boolean).join(" ");
 }
 
-export function fundingDaysUntil(value: string | null | undefined, now: Date): number | null {
-  if (!value) return null;
-  const parsed = new Date(value).getTime();
-  if (!Number.isFinite(parsed)) return null;
-  return Math.round((parsed - now.getTime()) / 86400000);
-}
-
 /** An open or upcoming opportunity still marked 'monitor' — the pursue-or-skip call has not been made. */
 export function isPendingFundingDecision(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState">
+  facts: FundingOpportunityDeadlineFacts
 ): boolean {
+  if (fundingAwardEndsWork(facts)) return false;
   if (!PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? "")) return false;
   return (facts.decisionState ?? "") === "monitor";
+}
+
+/** A call we decided to pursue and have not archived or won: its closing is our deadline, before and after it passes. */
+export function isApplicationOutstanding(facts: FundingOpportunityDeadlineFacts): boolean {
+  return facts.decisionState === "pursue" && facts.opportunityStatus !== "archived" && !fundingAwardEndsWork(facts);
 }
 
 /** The decision states that can still wait on a decision. The others record one. */
@@ -98,9 +162,11 @@ export const UNDECIDED_FUNDING_STATES: readonly string[] = ["monitor", "under_re
  * under review has usually closed, so only a call set aside or won ends it.
  */
 export function isFundingDecisionOutstanding(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState">
+  facts: FundingOpportunityDeadlineFacts
 ): boolean {
-  if (facts.decisionState === "under_review") return !["archived", "awarded"].includes(facts.opportunityStatus ?? "");
+  if (facts.decisionState === "under_review") {
+    return !fundingAwardEndsWork(facts) && facts.opportunityStatus !== "archived";
+  }
   return isPendingFundingDecision(facts);
 }
 
@@ -111,14 +177,30 @@ export function isFundingDecisionOutstanding(
  */
 export const GRANT_DECISION_LABEL = "Grant decision";
 
-/** A pending decision whose recorded decision_due_at has already passed. */
-export function isOverdueFundingDecision(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState" | "decisionDueAt">,
-  now: Date
-): boolean {
-  if (!isPendingFundingDecision(facts)) return false;
-  const days = fundingDaysUntil(facts.decisionDueAt, now);
-  return days !== null && days < 0;
+/**
+ * The call's closing date, said beside a pursue-or-skip decision date wherever
+ * one is listed. The decision is ours and the closing is the funder's, so a row
+ * dated by one must name the other. Null once the application is in, and when
+ * no closing date is recorded.
+ */
+export function fundingClosingText(
+  facts: FundingOpportunityDeadlineFacts,
+  now: Date,
+  timeZone: string
+): string | null {
+  const closing = fundingClosing(facts.closesAt);
+  if (!closing || !isPendingFundingDecision(facts)) return null;
+  return `Call ${isTimestampPast(closing, now) ? "closed" : "closes"} ${formatWorkDeadlineDate(closing, timeZone)}`;
+}
+
+/**
+ * A decision still to come whose date has passed: the one rule behind the
+ * "Decision overdue" badge, My Work and every count of overdue decisions. Ask
+ * it of every call. A call under review has usually closed, so counting only
+ * the calls still taking applications reported fewer than the cards show.
+ */
+export function isOverdueFundingDecision(facts: FundingOpportunityDeadlineFacts, now: Date): boolean {
+  return isFundingDecisionOutstanding(facts) && isTimestampPast(facts.decisionDueAt, now);
 }
 
 /**
@@ -130,55 +212,68 @@ export function isOverdueFundingDecision(
  * the "Closing in 14 days" figure, because only the date was read.
  */
 export function isFundingWindowClosingSoon(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState" | "closesAt"> & {
-    has_source_backed_issuance?: boolean;
-  },
+  facts: FundingOpportunityDeadlineFacts,
   now: Date
 ): boolean {
   // A missing notice flag reads as no notice, as on a database that predates it.
   if (!isCurrentFundingCall({ ...facts, has_source_backed_issuance: facts.has_source_backed_issuance === true }, now)) {
     return false;
   }
-  // A current call's close has not passed, by the shared calendar-day rule.
+  // A current call's close has not passed, by the shared rule.
   const ahead = facts.closesAt ? new Date(facts.closesAt).getTime() - now.getTime() : Number.NaN;
   return ahead <= FUNDING_CLOSING_SOON_WINDOW_MS;
 }
 
 /**
- * A pursue-or-skip decision still to make whose recorded date is ahead and
- * inside the shared window. It is our own deadline, never the funder's closing
- * date: a call with only a decision date was once counted as closing.
+ * A decision still to come whose recorded date is ahead and inside the shared
+ * window: the rule behind the "Decision due soon" badge on the Grants page and
+ * every count of decisions due. It is never the closing date: a call with only
+ * a decision date was once counted as closing, and a decision due in twelve
+ * days on a call that closes in March was reported as no deadline at all.
  */
 export function isFundingDecisionDueSoon(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState" | "decisionDueAt">,
+  facts: FundingOpportunityDeadlineFacts,
   now: Date
 ): boolean {
-  if (!isPendingFundingDecision(facts) || isDeadlinePast(facts.decisionDueAt, now)) return false;
+  if (!isFundingDecisionOutstanding(facts) || isTimestampPast(facts.decisionDueAt, now)) return false;
   const ahead = facts.decisionDueAt ? new Date(facts.decisionDueAt).getTime() - now.getTime() : Number.NaN;
   return ahead <= FUNDING_CLOSING_SOON_WINDOW_MS;
 }
 
-/**
- * The call to name first among those near a deadline, by the date that makes
- * each one near: its closing date, or its decision date. Nothing else ranks
- * them. An open call closing in twelve days was once named ahead of an
- * upcoming one closing in two, and ahead of a decision due tomorrow.
- */
-export function nearestFundingDeadline<T>(
+/** Grants and the Planner Agent start with the oldest overdue decision on a
+ * live call. Keep the next future date for the separate upcoming queue too.
+ * The count is every overdue decision, as the cards show it, so a call under
+ * review or past its closing is counted, and is named only after the live ones. */
+export function fundingDeadlineQueue<T extends { id: string }>(
   calls: readonly T[],
-  factsOf: (call: T) => Parameters<typeof isFundingWindowClosingSoon>[0] & Pick<FundingOpportunityDeadlineFacts, "decisionDueAt">,
+  factsOf: (call: T) => FundingOpportunityDeadlineFacts,
   now: Date
-): { call: T; kind: "close" | "decision" } | null {
-  let nearest: { call: T; kind: "close" | "decision"; at: number } | null = null;
+) {
+  type Deadline = { call: T; kind: "close" | "decision"; at: number };
+  let upcoming: Deadline | null = null;
+  let overdue: Deadline | null = null;
+  let otherOverdue: Deadline | null = null;
+  let overdueCount = 0;
+  const earlier = (a: Deadline, b: Deadline | null) =>
+    !b || a.at < b.at || (a.at === b.at && a.call.id < b.call.id) ? a : b;
   for (const call of calls) {
     const facts = factsOf(call);
-    const dates = [
-      isFundingWindowClosingSoon(facts, now) ? { kind: "close" as const, at: Date.parse(facts.closesAt!) } : null,
-      isFundingDecisionDueSoon(facts, now) ? { kind: "decision" as const, at: Date.parse(facts.decisionDueAt!) } : null,
-    ];
-    for (const date of dates) {
-      if (date && (!nearest || date.at < nearest.at)) nearest = { call, ...date };
+    const current = isCurrentFundingCall(facts, now);
+    if (current && facts.closesAt) {
+      // A current call's close has not passed, even in the last hours of a listing's plain day.
+      const at = Date.parse(facts.closesAt);
+      if (!Number.isNaN(at)) upcoming = earlier({ call, kind: "close", at }, upcoming);
+    }
+    if (facts.decisionDueAt && isFundingDecisionOutstanding(facts)) {
+      const decision = { call, kind: "decision" as const, at: Date.parse(facts.decisionDueAt) };
+      if (isOverdueFundingDecision(facts, now)) {
+        overdueCount++;
+        if (current) overdue = earlier(decision, overdue);
+        else otherOverdue = earlier(decision, otherOverdue);
+      } else if (decision.at >= now.getTime()) {
+        upcoming = earlier(decision, upcoming);
+      }
     }
   }
-  return nearest && { call: nearest.call, kind: nearest.kind };
+  return { lead: overdue ?? upcoming ?? otherOverdue, upcoming, overdue: overdue ?? otherOverdue, overdueCount };
 }

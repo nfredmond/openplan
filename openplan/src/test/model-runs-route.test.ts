@@ -109,14 +109,15 @@ import { POST as postModelRun } from "@/app/api/models/[modelId]/runs/route";
  * cap so the expansion weighting (real / synthetic > 1) is exercised. */
 const SKETCH_CENSUS_FIXTURE = {
   tracts: [
-    { geoid: "06021010100", population: 3200, totalHouseholds: 1250 },
-    { geoid: "06021010200", population: 2100, totalHouseholds: 830 },
-    { geoid: "06021010300", population: 1500, totalHouseholds: 620 },
+    { geoid: "06021010100", population: 3200, totalHouseholds: 1250, totalCommuters: 1400, transitCommuters: 28, walkCommuters: 56, bikeCommuters: 14, wfhCommuters: 112 },
+    { geoid: "06021010200", population: 2100, totalHouseholds: 830, totalCommuters: 900, transitCommuters: 18, walkCommuters: 36, bikeCommuters: 9, wfhCommuters: 72 },
+    { geoid: "06021010300", population: 1500, totalHouseholds: 620, totalCommuters: 600, transitCommuters: 12, walkCommuters: 24, bikeCommuters: 6, wfhCommuters: 48 },
   ],
   totalPopulation: 6800,
   totalCommuters: 2900,
   // Commute shares (of all commuters) — a real CensusSummary always carries
   // these, and the benchmark-fit reference is now derived from them.
+  measured: { commuteMode: true },
   pctTransit: 2,
   pctWalk: 4,
   pctBike: 1,
@@ -652,6 +653,66 @@ describe("/api/models/[modelId]/runs", () => {
     // Successful sketch launch records a quota-weighted usage event.
   });
 
+  it.each([false, true])("scores the sketch against a zero bike share only when reported (%s)", async (bikeCommute) => {
+    fetchCensusForCorridorMock.mockResolvedValue({
+      ...SKETCH_CENSUS_FIXTURE, pctBike: 0, measured: { commuteMode: true, bikeCommute },
+      tracts: SKETCH_CENSUS_FIXTURE.tracts.map((tract) => ({ ...tract, bikeCommuters: 0, overlayAvailability: { bikeCommutePct: bikeCommute } })),
+    });
+    const response = await postModelRun(launchRequest({ engineKey: "sketch_abm" }), {
+      params: Promise.resolve({ modelId: MODEL_ID }),
+    });
+    expect(response.status).toBe(201);
+    expect(modelRunUpdateMock).toHaveBeenCalledWith(expect.objectContaining({
+      status: "succeeded",
+      result_summary_json: expect.objectContaining({ benchmark_fit: bikeCommute ? expect.any(Object) : null }),
+    }));
+  });
+
+  it.each([
+    { totalCommuters: 6, transitCommuters: 4, wfhCommuters: 0, bikeCommuters: 1,
+      split: { auto: 0, transit: 66.7, walk: 16.7, bike: 16.7, shared: 0 } },
+    { totalCommuters: 3000, transitCommuters: 0, wfhCommuters: 2998, bikeCommuters: 0,
+      split: { auto: 50, transit: 0, walk: 50, bike: 0, shared: 0 } },
+  ])("rounds only the final comparison for $totalCommuters workers", async ({ split, ...counts }) => {
+    const [tract, omitted] = SKETCH_CENSUS_FIXTURE.tracts;
+    fetchCensusForCorridorMock.mockResolvedValue({
+      ...SKETCH_CENSUS_FIXTURE,
+      tracts: [{ ...tract, ...counts, walkCommuters: 1 }, { ...omitted, overlayAvailability: { wfhCommutePct: false } }],
+    });
+    const response = await postModelRun(launchRequest({ engineKey: "sketch_abm" }), {
+      params: Promise.resolve({ modelId: MODEL_ID }),
+    });
+    expect(response.status).toBe(201);
+    expect(modelRunUpdateMock).toHaveBeenCalledWith(expect.objectContaining({
+      result_summary_json: expect.objectContaining({ benchmark_fit: expect.objectContaining({
+        grade: "sketch_screening", reference: expect.objectContaining({ mode_split_pct: split }),
+      }) }),
+    }));
+  });
+
+  it("builds the mode-split reference from the tracts that reported every mode, and says how many did not", async () => {
+    const [walkers, riders, complete] = SKETCH_CENSUS_FIXTURE.tracts;
+    fetchCensusForCorridorMock.mockResolvedValue({
+      ...SKETCH_CENSUS_FIXTURE,
+      tracts: [
+        { ...walkers, walkCommuters: 840, transitCommuters: 0, overlayAvailability: { transitCommutePct: false } },
+        { ...riders, transitCommuters: 540, walkCommuters: 0, overlayAvailability: { walkCommutePct: false } },
+        complete,
+      ],
+    });
+    const response = await postModelRun(launchRequest({ engineKey: "sketch_abm" }), {
+      params: Promise.resolve({ modelId: MODEL_ID }),
+    });
+    expect(response.status).toBe(201);
+    expect(modelRunUpdateMock).toHaveBeenCalledWith(expect.objectContaining({
+      result_summary_json: expect.objectContaining({ benchmark_fit: expect.objectContaining({
+        // 2%, 4% and 1% of commuters in the complete tract, over its 92% who travel.
+        reference: expect.objectContaining({ mode_split_pct: { auto: 92.4, transit: 2.2, walk: 4.3, bike: 1.1, shared: 0 } }),
+        sources: expect.arrayContaining(["2 of 3 census tracts have a withheld commute count and are left out of the mode-split reference."]),
+      }) }),
+    }));
+  });
+
   it("marks the run failed and returns 500 when sketch input fetch fails", async () => {
     fetchCensusForCorridorMock.mockRejectedValue(new Error("census upstream unavailable"));
 
@@ -688,13 +749,13 @@ describe("/api/models/[modelId]/runs", () => {
     const none = { status: "empty", corridorTracts: 0, countyTracts: 0, counties: 0 };
 
     expect(await launch({ ...none, counties: 2, countiesNotRead: 1 })).toBe(
-      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again."
+      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Try again."
     );
     expect(modelRunUpdateMock).toHaveBeenCalledWith(
       expect.objectContaining({
         status: "failed",
         error_message:
-          "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again.",
+          "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Try again.",
       })
     );
     expect(await launch(none)).toBe(
@@ -792,6 +853,27 @@ describe("/api/models/[modelId]/runs", () => {
     avgTripLengthMiles: 5,
     comparisonBasis: "no_build_zero",
   };
+
+  it.each([
+    ["sketch_abm", {}],
+    ["ite_trip_generation", { tripGenProgram: TRIP_GEN_PROGRAM }],
+  ])("keeps the database's words out of a %s run whose results were not saved", async (engineKey, extra) => {
+    const raw = 'new row violates row-level security policy for table "model_run_kpis"';
+    modelRunKpisInsertMock.mockResolvedValue({ error: { code: "42501", message: raw } });
+
+    const response = await postModelRun(launchRequest({ engineKey, ...extra }), {
+      params: Promise.resolve({ modelId: MODEL_ID }),
+    });
+
+    const said = "The results of this run could not be saved. Start the run again.";
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: said });
+    expect(modelRunUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ status: "failed", error_message: said }));
+    expect(mockAudit.error).toHaveBeenCalledWith(
+      expect.stringMatching(/_kpi_insert_failed$/),
+      expect.objectContaining({ message: raw, code: "42501" })
+    );
+  });
 
   it("runs the trip-generation engine in-process with no corridor and records namespaced KPIs", async () => {
     const response = await postModelRun(
@@ -981,6 +1063,7 @@ describe("/api/models/[modelId]/runs", () => {
       data: {
         id: ENTRY_ID,
         scenario_set_id: "77777777-7777-4777-8777-777777777777",
+        scenario_set: { workspace_id: WORKSPACE_ID },
         label: "Proposed project",
         entry_type: "alternative",
         status: "draft",
@@ -1006,11 +1089,51 @@ describe("/api/models/[modelId]/runs", () => {
     );
   });
 
+  it.each(["ite_trip_generation", "aequilibrae"])(
+    "treats a scenario entry from the launcher's other workspace as missing (%s)",
+    async (engineKey) => {
+      // The launcher writes in both workspaces, so row access returns the entry.
+      // This model has no scenario set to compare it with.
+      scenarioEntryMaybeSingleMock.mockResolvedValue({
+        data: {
+          id: ENTRY_ID,
+          scenario_set_id: "77777777-7777-4777-8777-777777777777",
+          scenario_set: { workspace_id: "88888888-8888-4888-8888-888888888888" },
+          label: "Another agency's project",
+          entry_type: "alternative",
+          status: "draft",
+          assumptions_json: { tripGenProgram: TRIP_GEN_PROGRAM },
+        },
+        error: null,
+      });
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+
+      const response = await postModelRun(
+        launchRequest({ engineKey, scenarioEntryId: ENTRY_ID, attachToScenarioEntry: true }),
+        { params: Promise.resolve({ modelId: MODEL_ID }) }
+      );
+      vi.unstubAllGlobals();
+
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: "Scenario entry not found" });
+      // Entries and sets are joined two ways; an unnamed join is refused by the API.
+      expect(scenarioEntrySelectMock).toHaveBeenCalledWith(
+        expect.stringContaining("scenario_sets!scenario_entries_scenario_set_id_fkey(workspace_id)")
+      );
+      expect(modelRunInsertMock).not.toHaveBeenCalled();
+      expect(modelRunStagesInsertMock).not.toHaveBeenCalled();
+      expect(modelRunKpisInsertMock).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+
   it("fails the run with 422 when the stored entry program is malformed", async () => {
     scenarioEntryMaybeSingleMock.mockResolvedValue({
       data: {
         id: ENTRY_ID,
         scenario_set_id: "77777777-7777-4777-8777-777777777777",
+        scenario_set: { workspace_id: WORKSPACE_ID },
         label: "Proposed project",
         entry_type: "alternative",
         status: "draft",
@@ -1026,7 +1149,7 @@ describe("/api/models/[modelId]/runs", () => {
 
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({
-      error: expect.stringContaining("malformed"),
+      error: expect.stringContaining("land uses are incomplete"),
     });
     expect(modelRunUpdateMock).toHaveBeenCalledWith(
       expect.objectContaining({ status: "failed" })

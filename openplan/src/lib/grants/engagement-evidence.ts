@@ -14,6 +14,7 @@
 // module is reached from client components via evidence-readiness. The runtime
 // sentiment set is mirrored locally (locked together by a test).
 import type { EngagementSentiment } from "@/lib/engagement/ai-synthesis";
+import { counted } from "@/lib/text/words";
 import type { CampaignCrashCorroboration } from "@/lib/engagement/crash-corroboration";
 import { REPRESENTATIVENESS_SCREENING_CAVEAT } from "@/lib/engagement/representativeness";
 import { formatSavedDate } from "@/lib/grants/bca-evidence";
@@ -287,9 +288,9 @@ export function buildCrashProximityClaims(
   if (corroboration.coveredTotal > 0) {
     const median = corroboration.medianCrashesWhereAny;
     claims.push(
-      `Of the ${corroboration.coveredTotal} mapped public comment(s) on "${campaignTitle}" that fall inside acquired crash data, ` +
-        `${corroboration.withAnyCrash} sit within ${radius} m of at least one reported collision` +
-        (median !== null ? ` (median ${median} collision(s) each)` : "") +
+      `Of the ${counted(corroboration.coveredTotal, "mapped public comment")} on "${campaignTitle}" that ${corroboration.coveredTotal === 1 ? "falls" : "fall"} inside acquired crash data, ` +
+        `${corroboration.withAnyCrash} ${corroboration.withAnyCrash === 1 ? "sits" : "sit"} within ${radius} m of at least one reported collision` +
+        (median !== null ? ` (median ${counted(median, "collision")} each)` : "") +
         `. ${ENGAGEMENT_CRASH_PROXIMITY_NARRATIVE_CAVEAT}`
     );
   }
@@ -297,7 +298,7 @@ export function buildCrashProximityClaims(
   const unmeasured = corroboration.items.filter((item) => item.coverage === "not_acquired").length;
   if (unmeasured > 0) {
     claims.push(
-      `${unmeasured} of the ${corroboration.mappedTotal} mapped public comment(s) on "${campaignTitle}" fall outside every completed crash acquisition in this workspace, ` +
+      `${unmeasured} of the ${counted(corroboration.mappedTotal, "mapped public comment")} on "${campaignTitle}" ${unmeasured === 1 ? "falls" : "fall"} outside every completed crash acquisition in this workspace, ` +
         `so the collision history cannot speak to those locations either way. ${ENGAGEMENT_CRASH_PROXIMITY_NARRATIVE_CAVEAT}`
     );
   }
@@ -312,7 +313,7 @@ export function buildEngagementFactClaims(
   const subject = projectName ? `the ${projectName} project` : "the linked project";
   const lead = evidence.leadCampaign;
   const claims: string[] = [
-    `${evidence.campaignCount} public engagement campaign(s) are on record for ${subject}; the lead campaign is "${lead.title}" (status: ${lead.status}).`,
+    `${counted(evidence.campaignCount, "public engagement campaign is", "public engagement campaigns are")} on record for ${subject}; the lead campaign is "${lead.title}" (status: ${lead.status}).`,
   ];
 
   if (lead.synthesis) {
@@ -325,7 +326,7 @@ export function buildEngagementFactClaims(
     );
     if (lead.synthesis.themes.length > 0) {
       const themeList = lead.synthesis.themes
-        .map((theme) => `"${theme.label}" (${theme.itemCount} comment(s), ${theme.sentiment})`)
+        .map((theme) => `"${theme.label}" (${counted(theme.itemCount, "comment")}, ${theme.sentiment})`)
         .join(", ");
       claims.push(
         `Leading comment themes from that synthesis: ${themeList}. ${ENGAGEMENT_NARRATIVE_CAVEAT}`
@@ -360,7 +361,7 @@ export function buildEngagementFactClaims(
 /** One-line cue detail for evidence-readiness surfaces. */
 export function summarizeEngagementForCue(evidence: ProjectEngagementEvidence): string {
   const lead = evidence.leadCampaign;
-  const campaignPart = `${evidence.campaignCount} campaign(s); lead "${lead.title}" (${lead.status})`;
+  const campaignPart = `${counted(evidence.campaignCount, "campaign")}; lead "${lead.title}" (${lead.status})`;
 
   if (!lead.synthesis) {
     return `${campaignPart}. No comment synthesis is saved yet, so community input is not citable in narratives.`;
@@ -368,7 +369,7 @@ export function summarizeEngagementForCue(evidence: ProjectEngagementEvidence): 
 
   const synthesisPart = `${
     lead.synthesis.source === "ai" ? "AI synthesis" : "keyword synthesis (AI offline)"
-  } of ${lead.synthesis.analyzedItemCount} approved comment(s), ${sentimentPhrase(
+  } of ${counted(lead.synthesis.analyzedItemCount, "approved comment")}, ${sentimentPhrase(
     lead.synthesis.overallSentiment
   )} sentiment`;
   const representativenessPart = lead.representativeness

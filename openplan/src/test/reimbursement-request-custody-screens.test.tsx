@@ -87,6 +87,7 @@ describe("the request status control", () => {
     fireEvent.click(screen.getByRole("button", { name: "Move to internal review" }));
     const message = await screen.findByLabelText(/Why claim above the award .*appears on the worksheet/);
     expect(refreshMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(message).toHaveFocus());
     fireEvent.change(message, { target: { value: "  See agreement 3  " } });
     fireEvent.click(screen.getByRole("button", { name: "Save with note" }));
     await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
@@ -119,14 +120,59 @@ describe("the request status control", () => {
     expect(sentBody()).toMatchObject({ overCeilingNote: "Fresh review", overCeilingReview: { ...review, claimedAfter: 120 } });
   });
 
+  // Walk defect 254: the saving button is disabled, and the last move removes
+  // it, so a keyboard user was sent to the top of the page.
+  it("keeps keyboard focus on the request after a move, including the last one", async () => {
+    const calendar = { timeZone: "UTC", source: "utc_fallback" } as const;
+    const show = (currentStatus: string) => <InvoiceStatusAdvanceButton workspaceCalendar={calendar} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus={currentStatus} canWrite />;
+    const { rerender } = render(show("draft"));
+    const group = screen.getByRole("group", { name: "Request status" });
+    expect(group).not.toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Move to internal review" }));
+    await waitFor(() => expect(group).toHaveFocus());
+    expect(screen.getByRole("status")).toHaveTextContent("Moved to internal review.");
+
+    rerender(show("approved_for_payment"));
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+    fireEvent.change(screen.getByLabelText("Payment date"), { target: { value: "2026-11-02" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Marked paid on 2026-11-02."));
+    // The page reloads the row as paid, which has no next move.
+    rerender(show("paid"));
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Marked paid on 2026-11-02.");
+    expect(screen.getByRole("group", { name: "Request status" })).toHaveFocus();
+  });
+
+  // Review of 254: a slow save pulled focus back from wherever the user had gone, and their typing with it.
+  it("leaves focus where the user went during a slow save", async () => {
+    render(<>
+      <input aria-label="Another request" />
+      <InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="draft" canWrite />
+    </>);
+    fireEvent.click(screen.getByRole("button", { name: "Move to internal review" }));
+    screen.getByLabelText("Another request").focus();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Moved to internal review."));
+    expect(screen.getByLabelText("Another request")).toHaveFocus();
+  });
+
+  it("shows nothing for a paid request that was not just moved", () => {
+    const { container } = render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="paid" canWrite />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("asks for the payment date before marking an approved request paid", async () => {
     render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="approved_for_payment" canWrite />);
     fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
     expect(fetchMock).not.toHaveBeenCalled();
     const date = screen.getByLabelText("Payment date");
+    expect(date).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("group", { name: "Request status" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
     // Prefilled on the explicitly supplied workspace calendar.
-    expect((date as HTMLInputElement).value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    fireEvent.change(date, { target: { value: "2026-11-02" } });
+    expect((screen.getByLabelText("Payment date") as HTMLInputElement).value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    fireEvent.change(screen.getByLabelText("Payment date"), { target: { value: "2026-11-02" } });
     fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(sentBody()).toEqual({ workspaceId: WORKSPACE, status: "paid", paidDate: "2026-11-02" });
@@ -135,6 +181,7 @@ describe("the request status control", () => {
   it("asks for the funder's reason before marking a submitted request rejected", async () => {
     render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="submitted" canWrite />);
     fireEvent.click(screen.getByRole("button", { name: "Mark rejected" }));
+    expect(screen.getByLabelText("Reason the funder gave (required)")).toHaveFocus();
     fireEvent.change(screen.getByLabelText("Reason the funder gave (required)"), { target: { value: "  Revise the invoice date  " } });
     fireEvent.click(screen.getByRole("button", { name: "Mark rejected" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));

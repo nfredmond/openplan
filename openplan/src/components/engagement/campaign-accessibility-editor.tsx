@@ -2,6 +2,22 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { changedFields } from "@/lib/api/changed-fields";
+
+type AccessibilityDetails = {
+  contactLabel: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  alternateFormats: string | null;
+};
+
+/** The details as the save sends them. An empty text clears the field. */
+const toBody = (details: AccessibilityDetails) => ({
+  accessibilityContactLabel: details.contactLabel ?? "",
+  accessibilityContactEmail: details.contactEmail ?? "",
+  accessibilityContactPhone: details.contactPhone ?? "",
+  accessibilityAlternateFormats: details.alternateFormats ?? "",
+});
 
 /**
  * WHERE AN AGENCY RECORDS HOW ELSE A RESIDENT CAN TAKE PART.
@@ -34,15 +50,11 @@ export function CampaignAccessibilityEditor({
   campaignId: string;
   /** A published, open portal is where an unrecorded contact actually costs someone. */
   portalIsLive: boolean;
-  initial: {
-    contactLabel: string | null;
-    contactEmail: string | null;
-    contactPhone: string | null;
-    alternateFormats: string | null;
-  };
+  initial: AccessibilityDetails;
 }) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
+  const [savedValues, setSavedValues] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -63,17 +75,18 @@ export function CampaignAccessibilityEditor({
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    // Only what was changed here, so an older page does not undo a colleague's edit.
+    const changes = changedFields(toBody(savedValues), toBody(values));
+    if (Object.keys(changes).length === 0) {
+      setSaved(true);
+      return;
+    }
     setSaving(true);
     try {
       const response = await fetch(`/api/engagement/campaigns/${campaignId}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          accessibilityContactLabel: values.contactLabel ?? "",
-          accessibilityContactEmail: values.contactEmail ?? "",
-          accessibilityContactPhone: values.contactPhone ?? "",
-          accessibilityAlternateFormats: values.alternateFormats ?? "",
-        }),
+        body: JSON.stringify(changes),
       });
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -81,6 +94,7 @@ export function CampaignAccessibilityEditor({
         return;
       }
       setSaved(true);
+      setSavedValues(values);
       // The public portal renders from a server component, so the change is not
       // visible to a reload of this page alone.
       router.refresh();
@@ -92,7 +106,7 @@ export function CampaignAccessibilityEditor({
   }
 
   return (
-    <form onSubmit={save} className="space-y-4">
+    <form onSubmit={save}><fieldset disabled={saving} className="min-w-0 space-y-4">
       {nothingRecorded && portalIsLive ? (
         <p
           role="status"
@@ -153,7 +167,7 @@ export function CampaignAccessibilityEditor({
           </span>
         ) : null}
       </div>
-    </form>
+    </fieldset></form>
   );
 }
 

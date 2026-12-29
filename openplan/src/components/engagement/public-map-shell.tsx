@@ -7,7 +7,7 @@ import { participantDeviceHeaders } from "@/lib/engagement/participant-device";
 import type { EngagementGeometry } from "@/lib/engagement/geometry";
 import type { EngagementDrawMode } from "@/lib/engagement/draw-state";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
-import type { PortalMapFraming } from "@/lib/engagement/public-portal-data";
+import type { PortalMapFraming, PublicPortalProps } from "@/lib/engagement/public-portal-data";
 import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
 import type { PublicBasemapChoice, PublicBasemapId } from "@/lib/cartographic/basemaps";
 import {
@@ -15,7 +15,8 @@ import {
   type PortalMessageBundle,
 } from "@/lib/engagement/portal-i18n/translator";
 import { portalMapFramingSentence } from "@/lib/engagement/portal-i18n/map-framing-words";
-import { OperatorDetail } from "@/components/ui/read-failure-notice";
+import { portalHrefForView, type PortalContextView } from "@/lib/engagement/portal-search-params";
+import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { PortalOperatorText } from "./portal-operator-text";
 import { PortalPendingCopyNotice } from "./portal-pending-copy-notice";
 import { PARTICIPANT_MAP_CAN_DRAW, PublicMapStage, type ParticipantMapItem } from "./public-map-stage";
@@ -73,6 +74,8 @@ export function PublicMapShell({
   items,
   readFailures,
   demographicsEnabled = false,
+  emailUpdatesAvailable = false,
+  timeZone = "UTC",
   mapFraming,
   contextLayers = null,
   messages,
@@ -96,8 +99,12 @@ export function PublicMapShell({
   categories: SidebarCategory[];
   /** Approved TOP-LEVEL items only; replies have no place on a map. */
   items: PublicMapShellItem[];
-  readFailures: { comments: boolean; categories: boolean; closeLoop: boolean; project: boolean };
+  readFailures: PublicPortalProps["readFailures"];
   demographicsEnabled?: boolean;
+  /** Offer email updates after a comment is sent. False with no email transport. */
+  emailUpdatesAvailable?: boolean;
+  /** The agency's calendar zone, for dates. Absent means UTC. */
+  timeZone?: string;
   mapFraming: PortalMapFraming;
   contextLayers?: ParticipantContextLayerSet | null;
   messages: PortalMessageBundle;
@@ -343,6 +350,8 @@ export function PublicMapShell({
   const [restoredGeometry, setRestoredGeometry] = useState<EngagementGeometry | null>(null);
   const [geometry, setGeometry] = useState<EngagementGeometry | null>(null);
   const [drawMode, setDrawMode] = useState<EngagementDrawMode>("point");
+  // The mark on the map is part of the comment, so the map holds still while it is sent.
+  const [sending, setSending] = useState(false);
   // A counter, not a boolean: clearing twice in a row has to reach the stage
   // both times, and a boolean that is already false cannot say "again".
   const [clearToken, setClearToken] = useState(0);
@@ -364,21 +373,28 @@ export function PublicMapShell({
     [mapFraming.view]
   );
 
-  const anyReadFailed =
-    readFailures.comments || readFailures.categories || readFailures.closeLoop || readFailures.project;
+  const anyReadFailed = Object.values(readFailures).some(Boolean);
 
   /*
     THE LABEL ON THE ONE DOOR, chosen from what this campaign actually has.
     Comments are on the map now, so the door names what is only behind it: the
     survey first, then the team's published response, then everything else.
   */
+  const detailsView: PortalContextView | null = detailsContents.survey
+    ? "survey"
+    : detailsContents.closeLoop
+      ? "closeloop"
+      : null;
   const detailsLabel = t(
-    detailsContents.survey
+    detailsView === "survey"
       ? "portal.openDetailsSurvey"
-      : detailsContents.closeLoop
+      : detailsView === "closeloop"
         ? "portal.openDetailsHint"
         : "portal.openDetails"
   );
+  // The link opens what its label names. One decision feeds both, so a link
+  // that says "Take the survey" cannot open the comment form.
+  const detailsLinkHref = portalHrefForView(detailsHref, detailsView);
 
   // Keep the language picker first. The campaign title stays above both the map
   // and the form in reading order, including when the phone sheet is closed.
@@ -427,6 +443,7 @@ export function PublicMapShell({
             role="status"
             className="mx-5 mt-4 rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
           >
+            {readFailures.survey ? `${t("survey.unavailable")} ` : null}
             {t("portal.partOfPageUnavailable")}
           </div>
         ) : null}
@@ -454,20 +471,13 @@ export function PublicMapShell({
 
         {!canShowMap ? (
           // The participant can still name a street or landmark without a map.
-          <div
+          <MapUnavailableNotice
             id="engagement-map-unavailable"
-            data-testid="engagement-map-unavailable"
-            className="mx-5 mt-4 rounded-lg border border-dashed border-border bg-secondary px-4 py-3 text-sm text-foreground"
-          >
-            <p className="font-medium text-foreground">{t("portal.mapMissingTitle")}</p>
-            <p className="mt-1.5">{t("portal.mapMissingBody")}</p>
-            <OperatorDetail>
-              <p>
-                Set NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN to a public Mapbox token (it begins with pk.) and
-                rebuild.
-              </p>
-            </OperatorDetail>
-          </div>
+            testId="engagement-map-unavailable"
+            className="mx-5 mt-4"
+            title={t("portal.mapMissingTitle")}
+            residentMessage={t("portal.mapMissingBody")}
+          />
         ) : null}
 
         {/*
@@ -488,6 +498,8 @@ export function PublicMapShell({
           acceptingSubmissions={acceptingSubmissions}
           categories={categories}
           demographicsEnabled={demographicsEnabled}
+          emailUpdatesAvailable={emailUpdatesAvailable}
+          timeZone={timeZone}
           translator={translator}
           geometry={geometry}
           onClearGeometry={clearGeometry}
@@ -495,6 +507,7 @@ export function PublicMapShell({
           drawMode={drawMode}
           onDrawModeChange={setDrawMode}
           mapAvailable={canShowMap}
+          onSendingChange={setSending}
           previewMode={previewMode}
         />
 
@@ -531,7 +544,7 @@ export function PublicMapShell({
   */
   const railDoor = (
       <a
-        href={detailsHref}
+        href={detailsLinkHref}
         target={detailsTarget}
         rel={detailsTarget ? "noopener noreferrer" : undefined}
         data-testid="portal-details-link"
@@ -572,7 +585,7 @@ export function PublicMapShell({
     >
       {campaignHeader}
       {/* `relative`, and the map inside it is `h-full w-full` — see the stage. */}
-      <div className="relative min-h-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+      <div className="relative min-h-0 lg:col-start-1 lg:row-span-2 lg:row-start-1" inert={sending}>
         <PublicMapStage
           key={`stage-${clearToken}`}
           items={visibleItems}
@@ -608,6 +621,7 @@ export function PublicMapShell({
                 onSupport={(itemId) => void onSupport(itemId)}
                 hasVoted={hasVoted}
                 previewMode={previewMode}
+                timeZone={timeZone}
                 translator={translator}
               />
             ),

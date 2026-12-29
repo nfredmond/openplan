@@ -87,7 +87,7 @@ export function validateIngestOpenRequest(body: unknown): IngestOpenValidation {
   if (!isSourceFormat(input.sourceFormat)) {
     return {
       ok: false,
-      message: `Unrecognised file format. OpenPlan reads: ${WORKSPACE_GIS_SOURCE_FORMATS.join(", ")}.`,
+      message: `Unrecognized file format. OpenPlan reads: ${WORKSPACE_GIS_SOURCE_FORMATS.join(", ")}.`,
     };
   }
 

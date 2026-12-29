@@ -1,4 +1,7 @@
+import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import { inWords } from "@/lib/text/words";
 import { EngagementReviewFiles } from "@/components/engagement/engagement-review-files";
 import type { ComponentProps } from "react";
 import Link from "next/link";
@@ -20,7 +23,6 @@ import type { AgreementCorridorSelection, ReportAgreementEvidence } from "@/lib/
 import type { AerialOrthoCatalog } from "@/lib/aerial/ortho-map-layers";
 import type { ReportAerialOrthoSelection } from "@/lib/reports/aerial-ortho-evidence";
 import {
-  formatDateTime,
   formatReportStatusLabel,
   formatReportTypeLabel,
   reportStatusTone,
@@ -45,12 +47,12 @@ import type {
 } from "./_types";
 
 type ReportPacketReviewProps = ComponentProps<typeof ReportPacketReview>;
-type ReportCompositionAuditProps = ComponentProps<typeof ReportCompositionAudit>;
+type ReportCompositionAuditProps = Omit<ComponentProps<typeof ReportCompositionAudit>, "calendar">;
 type ReportProvenanceAuditProps = ComponentProps<typeof ReportProvenanceAudit>;
-type ReportNavigationPreviewProps = ComponentProps<typeof ReportNavigationPreview>;
+type ReportNavigationPreviewProps = Omit<ComponentProps<typeof ReportNavigationPreview>, "calendar">;
 type StandardReportProvenanceProps = Omit<
   ReportProvenanceAuditProps,
-  "driftActionByKey" | "comparisonDigest"
+  "driftActionByKey" | "comparisonDigest" | "calendar"
 >;
 
 /** The three tabs of a report record: the packet, what backs it, what it was. */
@@ -76,6 +78,7 @@ const REPORT_HEADER_ANCHORS = [
 ] as const;
 
 type ReportStandardDetailProps = {
+  calendar: WorkspaceCalendar | null;
   canWrite?: boolean;
   permissionsUnavailable?: boolean;
   guidedComparison?: ComponentProps<typeof ReportDetailControls>["guidedComparison"];
@@ -130,6 +133,7 @@ type ReportStandardDetailProps = {
 };
 
 export function ReportStandardDetail({
+  calendar,
   canWrite = false,
   permissionsUnavailable = false,
   guidedComparison,
@@ -242,7 +246,7 @@ export function ReportStandardDetail({
 
   return (
     <section className="module-page space-y-6">
-    {report.project_id && report.report_type === "project_status" ? <Link className="mb-4 inline-block underline" href={`/reports/${report.id}?safetyComparison=1`}>Open Safety evidence and applicability comparison</Link> : null}
+    {report.project_id && report.report_type === "project_status" ? <Link className="mb-4 inline-block underline print:hidden" href={`/reports/${report.id}?safetyComparison=1`}>Open Safety evidence and applicability comparison</Link> : null}
       {engagementCampaign ? <EngagementReviewFiles campaignId={engagementCampaign.id} reportId={report.id} readOnly={!canWrite} /> : null}
       <CartographicSurfaceWide />
       <RecordHubHeader
@@ -281,6 +285,7 @@ export function ReportStandardDetail({
       <div id="report-controls">
         {citationLinksUnreadable ? <p role="alert">Saved run citations could not be read. Reload this report before changing its evidence selections. Existing downloads remain available.</p> : null}
         {canWrite && !citationLinksUnreadable ? <ReportDetailControls
+          calendar={calendar}
           report={{
             id: report.id,
             title: report.title,
@@ -306,7 +311,7 @@ export function ReportStandardDetail({
             <h2 className="module-section-title">Report details</h2>
             <dl><dt>Title</dt><dd>{report.title}</dd><dt>Summary</dt><dd>{report.summary || "No summary recorded."}</dd><dt>Status</dt><dd>{formatReportStatusLabel(report.status)}</dd></dl>
           </article> : <ReportReadOnlyDetails report={report} permissionsUnavailable={permissionsUnavailable} />}
-          <ReportSavedEvidence
+          <ReportSavedEvidence calendar={calendar}
             modelRunOptions={citeableModelRuns} citedModelRunIds={citedModelRunIds}
             citedModelRunDetails={citedModelRunDetails} citationLinksUnreadable={citationLinksUnreadable}
             agreementEvidence={agreementEvidence} agreementCorridorSelections={agreementCorridorSelections}
@@ -355,8 +360,8 @@ export function ReportStandardDetail({
           <p className="module-summary-label">Generated</p>
           <p className="module-summary-value text-base">
             {latestArtifact?.generated_at ?? report.generated_at
-              ? formatDateTime(
-                  latestArtifact?.generated_at ?? report.generated_at
+              ? formatWorkspaceRecordTime(
+                  latestArtifact?.generated_at ?? report.generated_at, calendar
                 )
               : "Not yet"}
           </p>
@@ -369,7 +374,7 @@ export function ReportStandardDetail({
           <p className="module-summary-detail">
             {fundingSnapshot
               ? fundingSnapshot.comparableFunding ? comparableFundingDisclosure(fundingSnapshot.comparableFunding) : (fundingSnapshot.unfundedAfterLikelyAmount ?? 0) > 0
-                ? `${formatCurrency(fundingSnapshot.unfundedAfterLikelyAmount)} still uncovered after likely dollars.`
+                ? `${fundingSnapshot.gapAtMost ? "At most " : ""}${formatCurrency(fundingSnapshot.unfundedAfterLikelyAmount)} still uncovered after likely dollars, ${GAP_LEAVES_OUT}.`
                 : fundingSnapshot.hasTargetNeed && fundingSnapshot.unfundedAfterLikelyAmount === null
                   ? "Funding gap unknown."
                   : (fundingSnapshot.uninvoicedAwardAmount ?? 0) > 0
@@ -382,10 +387,10 @@ export function ReportStandardDetail({
 
       <div className="module-inline-list mt-4">
         <span className="module-inline-item">
-          Created {formatDateTime(report.created_at)}
+          Created {formatWorkspaceRecordTime(report.created_at, calendar)}
         </span>
         <span className="module-inline-item">
-          Updated {formatDateTime(report.updated_at)}
+          Updated {formatWorkspaceRecordTime(report.updated_at, calendar)}
         </span>
         {report.latest_artifact_kind ? (
           <span className="module-inline-item">
@@ -394,7 +399,7 @@ export function ReportStandardDetail({
         ) : null}
         {project?.updated_at ? (
           <span className="module-inline-item">
-            Project snapshot {formatDateTime(project.updated_at)}
+            Project snapshot {formatWorkspaceRecordTime(project.updated_at, calendar)}
           </span>
         ) : null}
       </div>
@@ -428,7 +433,7 @@ export function ReportStandardDetail({
           <p>Saved drafts could not be verified. Reload this report before reviewing or editing drafts.</p>
         </article>
       ) : narrativeDraftPanelProps ? canWrite
-        ? <ReportNarrativeDraftPanel {...narrativeDraftPanelProps} />
+        ? <ReportNarrativeDraftPanel calendar={calendar} {...narrativeDraftPanelProps} />
         : <article id="report-narrative-draft-panel" className="module-section-surface">
             <h2 className="module-section-title">Section narrative drafts</h2>
             <p>Only accepted drafts appear in the generated report.</p>
@@ -437,7 +442,7 @@ export function ReportStandardDetail({
               return <div key={section.sectionKey} className="mt-4 space-y-2">
                 <h3>{section.title}</h3>
                 {draft ? <>
-                  <p>Saved draft status: {draft.status}.</p>
+                  <p>Saved draft status: {inWords(draft.status)}.</p>
                   {draft.model ? <p>Draft model: {draft.model}</p> : null}
                   <DraftGroundingLine draft={draft} anchorId={`narrative-grounding-line-${section.sectionKey}`} />
                   <p className="whitespace-pre-wrap">{stripFactCitationTokens(draft.accepted_markdown ?? draft.draft_markdown)}</p>
@@ -447,11 +452,12 @@ export function ReportStandardDetail({
           </article>
         : null}
 
-      <ReportNavigationPreview {...navigationPreviewProps} />
+      <ReportNavigationPreview calendar={calendar} {...navigationPreviewProps} />
       </PageTabPanel>
 
       <PageTabPanel tabKey="evidence" active={activeTab === "evidence"}>
       <ReportCompositionAudit
+        calendar={calendar}
         {...compositionAuditProps}
         savedRunCount={savedRunCount}
         canWrite={canWrite}
@@ -461,6 +467,7 @@ export function ReportStandardDetail({
 
       <PageTabPanel tabKey="history" active={activeTab === "history"}>
       <ReportProvenanceAudit
+        calendar={calendar}
         {...provenanceAuditProps}
         savedRunCount={savedRunCount}
         citationLinksUnreadable={citationLinksUnreadable}

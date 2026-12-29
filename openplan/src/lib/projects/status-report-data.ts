@@ -77,17 +77,18 @@ export async function loadProjectStatusReport(
     maxProjects: STATUS_REPORT_MAX_PROJECTS,
   });
   // A record type read only in part leaves its columns blank, so the report names it too.
-  const { deliverables, milestones, submittals, spendEntries, billedLines } = inputs;
+  const { deliverables, milestones, submittals, projectInvoices, spendEntries, billedLines } = inputs;
   for (const [label, lane] of Object.entries({
     "project deliverables": deliverables,
     "project milestones": milestones,
     "project submittals": submittals,
+    "project invoices": projectInvoices,
     "project spend ledgers": spendEntries,
     "client invoices billed to these projects": billedLines,
   })) {
     if (lane.outcome.truncated) inputs.reads.check(label, { error: { message: "more rows than could be read" } });
   }
-  const { rows } = buildProjectPortfolioSummary({ projects, inputs, now });
+  const { rows } = buildProjectPortfolioSummary({ projects, inputs, now, calendar });
   return { state: "ready", rows, calendar, reads: inputs.reads };
 }
 

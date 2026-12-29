@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import {
   CORRIDOR_ANALYSIS_DOES_NOT_ANSWER,
@@ -8,7 +9,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
+import type { ComparisonMovement } from "@/lib/analysis/compare";
 import type { DecisionUseDisclosure } from "@/lib/analysis/decision-use";
+import { scoreWithheldReason } from "@/lib/analysis/score-presentation";
+import { ANALYSIS_RUN_RESULT_ANCHOR } from "@/lib/analysis/run-link";
+import { focusAnchor } from "@/lib/ui/focus-anchor";
+import type { StatusTone } from "@/lib/ui/status";
 import type { AnalysisResult } from "./_types";
 import { withPlanningContext } from "@/lib/projects/planning-context";
 import type {
@@ -32,8 +38,8 @@ type ExploreCurrentResultCardProps = {
   resultStatusBadges: ResultStatusBadge[];
   sourceTransparency: SourceTransparency[];
   sourceReviewCount: number;
-  comparisonMetricChangeCount: number;
-  comparisonViewDifferenceCount: number;
+  comparisonMovement: ComparisonMovement;
+  comparisonMapView: { label: string; tone: StatusTone };
   onExportMetrics: () => void;
   onExportGeojson: () => void;
   projectId?: string | null;
@@ -52,16 +58,27 @@ export function ExploreCurrentResultCard({
   resultStatusBadges,
   sourceTransparency,
   sourceReviewCount,
-  comparisonMetricChangeCount,
-  comparisonViewDifferenceCount,
+  comparisonMovement,
+  comparisonMapView,
   onExportMetrics,
   onExportGeojson,
   projectId = null,
 }: ExploreCurrentResultCardProps) {
+  // A link to a saved run names this card, which is not on the page until the run has been read.
+  useEffect(() => {
+    if (window.location.hash !== `#${ANALYSIS_RUN_RESULT_ANCHOR}`) return;
+    const card = document.getElementById(ANALYSIS_RUN_RESULT_ANCHOR);
+    if (!card) return;
+    focusAnchor(card);
+    // jsdom has no scrollIntoView; a browser always does.
+    card.scrollIntoView?.({ block: "start" });
+  }, []);
+
   return (
     <Card
+      id={ANALYSIS_RUN_RESULT_ANCHOR}
       className={[
-        "analysis-explore-surface analysis-explore-surface-current",
+        "analysis-explore-surface analysis-explore-surface-current scroll-mt-24",
         comparisonActive ? "is-paired" : "",
       ].join(" ")}
     >
@@ -71,10 +88,10 @@ export function ExploreCurrentResultCard({
             {comparisonActive ? "Paired with baseline" : "Standalone review"}
           </StatusBadge>
           <StatusBadge tone={analysisResult.aiInterpretationSource === "ai" ? "info" : "warning"}>
-            {analysisResult.aiInterpretationSource === "ai" ? "AI-assisted narrative" : "Deterministic narrative"}
+            {analysisResult.aiInterpretationSource === "ai" ? "AI-assisted narrative" : "Narrative written without AI"}
           </StatusBadge>
           <StatusBadge tone={currentMapViewSummary.length > 0 ? "success" : "neutral"}>
-            {currentMapViewSummary.length > 0 ? "Map context captured" : "Map context pending"}
+            {currentMapViewSummary.length > 0 ? "Map settings saved" : "Map settings not saved"}
           </StatusBadge>
         </div>
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -94,8 +111,8 @@ export function ExploreCurrentResultCard({
             <p className="analysis-run-identity-meta">{currentRunTimestampLabel}</p>
             <p className="analysis-run-identity-record">{analysisResult.runId}</p>
             <div className="analysis-run-identity-chip-row">
-              <span className="analysis-run-identity-chip">{currentRunNarrativeLabel} narrative</span>
-              <span className="analysis-run-identity-chip">{currentRunMapContextLabel} map context</span>
+              <span className="analysis-run-identity-chip">Narrative: {currentRunNarrativeLabel}</span>
+              <span className="analysis-run-identity-chip">Map settings: {currentRunMapContextLabel}</span>
             </div>
           </div>
         </div>
@@ -110,27 +127,23 @@ export function ExploreCurrentResultCard({
               </p>
             </div>
             <div className="analysis-run-pair-bridge-badges">
-              <StatusBadge tone={comparisonMetricChangeCount > 0 ? "info" : "neutral"}>
-                {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts pending review` : "Metrics currently flat"}
-              </StatusBadge>
-              <StatusBadge tone={comparisonViewDifferenceCount > 0 ? "warning" : "success"}>
-                {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} view posture differences` : "View posture aligned"}
-              </StatusBadge>
+              <StatusBadge tone={comparisonMovement.changed > 0 ? "info" : "neutral"}>{comparisonMovement.label}</StatusBadge>
+              <StatusBadge tone={comparisonMapView.tone}>{comparisonMapView.label}</StatusBadge>
             </div>
           </div>
         ) : null}
 
-        <div className="rounded-[0.75rem] border border-border bg-[linear-gradient(180deg,rgba(16,28,39,0.94),rgba(11,20,29,0.9))] p-4 ">
+        <div className="rounded-[0.75rem] border border-border bg-foreground/[0.04] p-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-[16rem]">
               <p className="text-label font-semibold text-[color:var(--accent-2)]">Current run status</p>
               <p className="mt-3 text-4xl font-semibold text-foreground">
-                {typeof analysisResult.metrics.overallScore === "number" ? analysisResult.metrics.overallScore : "—"}
+                {typeof analysisResult.metrics.overallScore === "number" ? analysisResult.metrics.overallScore : "Withheld"}
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {typeof analysisResult.metrics.overallScore === "number"
                   ? "OpenPlan screening composite. No qualitative score bands have been validated."
-                  : analysisResult.metrics.scorePresentation?.overall.withheldReason ?? "Composite overall score is withheld because required source evidence is unavailable; supported component evidence remains below."}
+                  : scoreWithheldReason(analysisResult.metrics, "overallScore") ?? "Composite overall score is withheld because required source evidence is unavailable; supported component evidence remains below."}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -259,11 +272,11 @@ export function ExploreCurrentResultCard({
             <div>
               <h3 className="text-label font-semibold text-muted-foreground">Map review context</h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                Captures the current tract, crash, and overlay posture that shaped this visible result surface.
+                The map layers and filters used with this result.
               </p>
             </div>
             <StatusBadge tone={currentMapViewSummary.length > 0 ? "success" : "neutral"}>
-              {currentMapViewSummary.length > 0 ? `${currentMapViewSummary.length} context checks saved` : "No saved context"}
+              {currentMapViewSummary.length > 0 ? `${currentMapViewSummary.length} settings` : "None saved"}
             </StatusBadge>
           </div>
           {currentMapViewSummary.length > 0 ? (
@@ -288,7 +301,7 @@ export function ExploreCurrentResultCard({
             <p className="mt-3 text-sm leading-6 text-foreground">{analysisResult.summary}</p>
           </div>
 
-          {analysisResult.aiInterpretation ? (
+          {analysisResult.aiInterpretationSource === "ai" && analysisResult.aiInterpretation ? (
             <div className="rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--accent-2)_8%,var(--panel-solid))] p-4 ">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-label font-semibold text-[color:var(--accent-2)]">AI interpretation</p>
@@ -306,7 +319,7 @@ export function ExploreCurrentResultCard({
               <p className="mt-2 text-sm text-muted-foreground">Review source quality, fallback behavior, and narrative inputs before sharing results.</p>
             </div>
             <StatusBadge tone={sourceReviewCount > 0 ? "warning" : "success"}>
-              {sourceReviewCount > 0 ? `${sourceReviewCount} items to review` : "Source checks look good"}
+              {sourceReviewCount > 0 ? `${sourceReviewCount} ${sourceReviewCount === 1 ? "item" : "items"} to review` : "Source checks look good"}
             </StatusBadge>
           </div>
           <div className="mt-4 space-y-3">

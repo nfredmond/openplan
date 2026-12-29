@@ -237,9 +237,7 @@ describe("the map with no Mapbox key", () => {
     await renderShell();
     await waitFor(() => expect(screen.getByTestId("portal-map-stage-unavailable")).toBeInTheDocument());
     expect(screen.getByTestId("portal-map-stage-unavailable").textContent).toContain(EN_MESSAGES.messages["portal.mapMissingTitle"]);
-    // The operator is pointed at their style setting, not at a Mapbox key they never had.
-    expect(screen.getByTestId("portal-map-stage-unavailable").textContent).toContain("NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL");
-    expect(screen.getByTestId("portal-map-stage-unavailable").textContent).not.toContain("Mapbox");
+    expect(screen.getByTestId("portal-map-stage-unavailable").textContent).not.toMatch(/NEXT_PUBLIC|Mapbox|WebGL/);
     expect(fakeMaps()).toHaveLength(0);
   });
 
@@ -248,8 +246,42 @@ describe("the map with no Mapbox key", () => {
     failNextFakeMapConstruction("Failed to initialize WebGL");
     await renderShell();
     await waitFor(() => expect(screen.getByTestId("portal-map-stage-unavailable")).toBeInTheDocument());
-    expect(screen.getByTestId("portal-map-stage-unavailable").textContent).toContain("WebGL2");
+    expect(screen.getByTestId("portal-map-stage-unavailable").textContent).not.toContain("WebGL2");
     expect(fakeMaps()).toHaveLength(0);
+    quiet.mockRestore();
+  });
+
+  it("drops the survey's map instructions when its map cannot be built", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    failNextFakeMapConstruction("Failed to initialize WebGL");
+    const { PublicSurveyForm } = await import("@/components/engagement/public-survey-form");
+    render(<PublicSurveyForm shareToken="share-token-12345" messages={EN_MESSAGES} questions={[{
+      id: "q-map", questionType: "map_point", prompt: "Where?", promptText: text("Where?"), helpText: null, helpTextText: null,
+      required: false, config: { geometry_types: ["Point"] }, mapFramingNote: "This map opens on the whole country.", options: [],
+    }]} />);
+    // Asked in words instead, under a label that names no map.
+    expect(await screen.findByLabelText("Street or landmark")).toBeInTheDocument();
+    expect(screen.queryByText("Tap the map to place your answer.")).toBeNull();
+    expect(screen.queryByText(/This map opens on/)).toBeNull();
+    quiet.mockRestore();
+  });
+
+  it("drops the comment form's map framing when its map cannot be built", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    failNextFakeMapConstruction("Failed to initialize WebGL");
+    localStorage.setItem("openplan-engagement-draft:share-token-12345:new", JSON.stringify({
+      version: 1, requestId: "11111111-1111-4111-8111-111111111111", body: "", geometry: { type: "Point", coordinates: [-121, 39] },
+    }));
+    const { PortalSubmissionForm } = await import("@/components/engagement/portal-submission-form");
+    const { createPortalTranslator } = await import("@/lib/engagement/portal-i18n/translator");
+    render(<PortalSubmissionForm shareToken="share-token-12345" acceptingSubmissions categories={[]} demographicsEnabled={false}
+      translator={createPortalTranslator(EN_MESSAGES)} place={{ source: "inline", mapFraming: resolvePortalMapFraming({}), contextLayers: null }} />);
+    expect(screen.getByTestId("portal-map-framing")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId("portal-map-framing")).toBeNull());
+    expect(screen.getByText(EN_MESSAGES.messages["portal.stepWhereHelpNoMap"])).toBeInTheDocument();
+    // A place saved with the draft is still sent, so it stays named and clearable.
+    expect(await screen.findByTestId("portal-location-status")).toBeInTheDocument();
+    localStorage.clear();
     quiet.mockRestore();
   });
 });

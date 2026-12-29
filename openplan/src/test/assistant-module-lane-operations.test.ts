@@ -48,6 +48,7 @@ import {
   type WorkspaceAssistantContext,
 } from "@/lib/assistant/context";
 import { buildAssistantOperations } from "@/lib/assistant/operations";
+import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import { buildAssistantResponse } from "@/lib/assistant/respond";
 import { getAssistantActions, resolveAssistantWorkflowId, type AssistantQuickLink } from "@/lib/assistant/catalog";
 import { buildInvoicingHref } from "@/lib/invoicing/triage-links";
@@ -62,18 +63,27 @@ type RecordedQuery = {
   head: boolean;
   filters: Array<[string, unknown]>;
   limitValue: number | null;
+  range?: [from: number, to: number];
 };
 
 type QueryResult = { data?: unknown; error?: { message: string } | null; count?: number | null };
 
 type Responder = QueryResult | QueryResult[] | ((query: RecordedQuery) => QueryResult);
 
-function createRecordingSupabase(params: { workspaceId: string; responses?: Record<string, Responder> }) {
+function createRecordingSupabase(params: { workspaceId: string; responses?: Record<string, Responder>; maxRows?: number }) {
   const queries: RecordedQuery[] = [];
   const responses = params.responses ?? {};
   const consumed = new Map<string, number>();
 
+  /** Serves one page the way PostgREST does: the asked range, never more than the row cap. */
   const resolve = (query: RecordedQuery): QueryResult => {
+    const result = answer(query);
+    if (!Array.isArray(result.data)) return result;
+    const [from, to] = query.range ?? [0, Number.POSITIVE_INFINITY];
+    return { ...result, data: result.data.slice(from, Math.min(to + 1, from + (params.maxRows ?? 1000))) };
+  };
+
+  const answer = (query: RecordedQuery): QueryResult => {
     if (query.table === "workspace_members" && !responses[query.table]) {
       return {
         data: {
@@ -120,6 +130,10 @@ function createRecordingSupabase(params: { workspaceId: string; responses?: Reco
       chain.order = self;
       chain.limit = (count: number) => {
         query.limitValue = count;
+        return chain;
+      };
+      chain.range = (from: number, to: number) => {
+        query.range = [from, to];
         return chain;
       };
       chain.maybeSingle = () => Promise.resolve(resolve(query));
@@ -236,7 +250,7 @@ describe("grants lane operations", () => {
 
     const deadlines = link(links, "grants-lane-deadlines");
     expect(deadlines.href).toBe("/grants");
-    expect(deadlines.reason).toContain("Closing soon program");
+    expect(deadlines.reason).toContain("Overdue decision program");
     expect(deadlines.executeAction).toBeUndefined();
 
     const brief = link(links, "grants-lane-brief-agent");
@@ -293,7 +307,8 @@ describe("grants lane operations", () => {
     const text = [response.summary, ...response.findings].join("\n");
     expect(text).toContain("1 window closes within 14 days");
     expect(text).toContain("1 decision is overdue");
-    expect(text).toContain("Closing soon program");
+    expect(text).toContain("Overdue decision program");
+    expect(response.nextSteps[0]).toContain("focusOpportunityId=opp-2");
   });
 
   it.each(["internal decision", "overdue decision", "close and overdue", "two closes"])(
@@ -315,24 +330,26 @@ describe("grants lane operations", () => {
       expect(summary?.lead).toMatchObject({
         id: "lead", title: "County routes", closesAt: rows[1].closes_at,
         decisionDueAt: rows[1].decision_due_at,
-        deadlineKind: caseName === "internal decision" || caseName === "overdue decision" ? "decision" : "close",
+        deadlineKind: caseName === "two closes" ? "close" : "decision",
       });
       const action = link(buildAssistantOperations(context), "grants-lane-deadlines");
       const response = buildAssistantResponse(context, "grants-decision-queue");
       const wording = [action.reason, response.summary, ...response.findings].join(" ");
       expect(action.reason).toContain("County routes");
-      expect(response.findings.join(" ")).toContain("County routes");
-      expect(wording).not.toContain("Later program");
+      expect(response.summary).toContain("County routes");
+      if (caseName !== "overdue decision") expect(wording).not.toContain("Later program");
       expect(action.executeAction).toBeUndefined();
       if (caseName === "internal decision") {
         expect(summary).toMatchObject({ closingSoon: 0, decisionSoon: 1, overdueDecision: 0 });
-        expect(wording).toContain("1 internal decision is due within 14 days");
-        expect(wording).not.toMatch(/window closes|1 closing|\(closes /i);
-        expect(response.evidence).toContain("Internal decisions due within 14 days: 1");
+        expect(wording).toContain("1 decision is due within 14 days");
+        expect(wording).not.toMatch(/\bcloses\b/i);
+        expect(response.summary).toMatch(/County routes: decision due \w+ \d{1,2}, \d{4} \(UTC\)\./);
       } else if (caseName === "overdue decision") {
         expect(summary).toMatchObject({ closingSoon: 0, decisionSoon: 0, overdueDecision: 1 });
         expect(wording).toContain("1 decision is overdue");
-        expect(wording).not.toContain("(closes ");
+        expect(response.summary).not.toMatch(/\bcloses\b/i);
+        expect(response.summary).toContain("County routes: decision was due ");
+        expect(response.findings[0]).toMatch(/^Next: Later program: closes \w+ \d{1,2}, \d{4} \(UTC\)\.$/);
       } else if (caseName === "close and overdue") {
         expect(summary).toMatchObject({ closingSoon: 1, decisionSoon: 0, overdueDecision: 1 });
         expect(response.summary).toContain("1 window closes within 14 days");
@@ -345,6 +362,37 @@ describe("grants lane operations", () => {
     }
   );
 
+  it("names the next grant date beside an overdue decision, in the answer, the brief and the chat", async () => {
+    const item = { opportunity_status: "open", decision_state: "monitor", has_source_backed_issuance: false, updated_at: iso(-1) };
+    const closes = iso(20);
+    const rows = [
+      { ...item, id: "late", title: "J. J. Smith Bridge", closes_at: null, decision_due_at: iso(-3) },
+      { ...item, id: "next", title: "Safe streets", closes_at: closes, decision_due_at: null },
+    ];
+    const load = async (data: typeof rows) => {
+      const context = await loadLane("grants", createRecordingSupabase({
+        workspaceId: "ws-next", responses: { funding_opportunities: { data, count: data.length, error: null } },
+      }), "ws-next");
+      return {
+        answers: ["grants-decision-queue", "grants-brief"].map((id) => buildAssistantResponse(context, id)),
+        chat: buildAssistantChatContextLines(context, { timeZone: "UTC" }).join("\n"),
+      };
+    };
+    const both = await load(rows);
+    for (const answer of both.answers) {
+      expect(answer.summary).toContain("J. J. Smith Bridge: decision was due ");
+      expect(answer.findings[0]).toMatch(/^Next: Safe streets: closes /);
+      expect(answer.nextSteps[0]).toContain("focusOpportunityId=late");
+    }
+    expect(both.chat).toContain('Decision to review: "J. J. Smith Bridge"');
+    expect(both.chat).toContain(`Next closing opportunity: "Safe streets" (status open, decision monitor, closes ${closes.slice(0, 10)})`);
+
+    // With nothing overdue the lead is already the next date, so it is said once.
+    const upcoming = await load(rows.slice(1));
+    expect(JSON.stringify([upcoming.answers[0].summary, upcoming.answers[0].findings]).match(/Safe streets/g)).toHaveLength(1);
+    expect(upcoming.chat.match(/Next closing opportunity/g)).toHaveLength(1);
+  });
+
   it("a failed award read is spoken as unknown, never as zero awards", async () => {
     const supabase = createRecordingSupabase({
       workspaceId: "ws-g5",
@@ -353,14 +401,14 @@ describe("grants lane operations", () => {
     const context = await loadLane("grants", supabase, "ws-g5");
     const response = buildAssistantResponse(context, "grants-awards");
     const text = [response.summary, ...response.findings, ...response.evidence].join("\n");
-    expect(text).toContain("unknown");
+    expect(text).toMatch(/unknown/i);
     expect(text).not.toContain("0 funding awards recorded");
-    expect(response.evidence.join("\n")).toContain("Awards: unknown (read failed)");
+    expect(response.summary).toMatch(/^Unknown: the awards\./);
     // The register brief says it in the planner's words: the award records,
     // not an "award lane".
     const brief = buildAssistantResponse(context, "grants-brief");
-    expect(brief.summary).toMatch(/ visible from this register; the award records could not be read\.$/);
-    expect(brief.summary).not.toMatch(/\blanes?\b/);
+    expect(brief.findings.join(" ")).toContain("Unknown: the awards.");
+    expect(brief.findings.join(" ")).not.toMatch(/\blanes?\b/);
   });
 });
 
@@ -373,7 +421,7 @@ describe("invoicing lane operations", () => {
     billing_invoice_records: {
       data: [
         { id: "inv-1", funding_award_id: null, status: "draft", amount: 500, net_amount: 500 },
-        { id: "inv-2", funding_award_id: "award-1", status: "submitted", amount: 1000, net_amount: 950 },
+        { id: "inv-2", funding_award_id: "award-1", funding_awards: { id: "award-1", latest_handoff_revision_id: null, current_handoff_revision_id: null }, status: "submitted", amount: 1000, retention_amount: 50, net_amount: 950 },
         { id: "inv-3", funding_award_id: null, status: "draft", amount: 700, net_amount: 700 },
       ],
       error: null,
@@ -404,7 +452,7 @@ describe("invoicing lane operations", () => {
 
     const response = buildAssistantResponse(context, "invoicing-reimbursements");
     const text = [response.summary, ...response.findings].join("\n");
-    expect(text).toContain("unknown");
+    expect(text).toMatch(/unknown/i);
     expect(text).not.toContain("0 reimbursement invoices");
   });
 
@@ -413,7 +461,8 @@ describe("invoicing lane operations", () => {
     const context = await loadLane("invoicing", supabase, "ws-inv-r");
     const response = buildAssistantResponse(context, "invoicing-reimbursements");
     expect(response.summary).toContain("$950");
-    expect(response.findings.join("\n")).toContain("2 invoices carry no funding-award link");
+    expect(response.findings.join("\n")).toContain("2 reimbursement invoices are not linked to an award.");
+    expect(response.nextSteps.join(" ")).toContain("linkage=unlinked");
   });
 });
 
@@ -473,14 +522,14 @@ describe("engagement lane operations", () => {
     }
   });
 
-  it("staged drafts render the publish-flow link, and its audit note keeps publishing with a person", async () => {
+  it("staged drafts render the publish-flow link, and says a person publishes from the campaign", async () => {
     const supabase = createRecordingSupabase({ workspaceId: "ws-e2", responses: liveResponses("camp-x") });
     const context = await loadLane("engagement", supabase, "ws-e2");
     const links = buildAssistantOperations(context);
     const drafts = link(links, "engagement-lane-drafts");
     expect(drafts.href).toBe("/engagement");
     expect(drafts.label).toBe("Open 1 staged campaign");
-    expect(drafts.auditNote).toContain("never from here");
+    expect(drafts.reason).toContain("Publish from the campaign's own page.");
   });
 
   it("a failed moderation count yields no moderation link and an unknown response, never a clear queue", async () => {
@@ -496,16 +545,15 @@ describe("engagement lane operations", () => {
     expect(links.find((entry) => entry.id === "engagement-lane-moderation")).toBeUndefined();
 
     const response = buildAssistantResponse(context, "engagement-moderation");
-    expect(response.summary).toContain("unknown");
-    expect(response.summary).not.toContain("Nothing is waiting");
+    expect(response.summary).toContain("Unknown: the comments waiting for review.");
+    expect(response.summary).not.toContain("No comments are waiting");
   });
 
   it("the publication response counts live and staged campaigns from the real lane summary", async () => {
     const supabase = createRecordingSupabase({ workspaceId: "ws-e4", responses: liveResponses("camp-z") });
     const context = await loadLane("engagement", supabase, "ws-e4");
     const response = buildAssistantResponse(context, "engagement-publication");
-    expect(response.summary).toContain("1 campaign is live");
-    expect(response.summary).toContain("1 is staged as a draft");
+    expect(response.summary).toBe("2 campaigns: 1 live, 1 draft.");
   });
 });
 
@@ -537,13 +585,33 @@ describe("safety lane operations", () => {
     expect(failures.executeAction).toBeUndefined();
   });
 
-  it("the safety brief carries the severity-completeness caveat of the latest import", async () => {
+  it("the safety brief says the latest import failed, not that it found no crashes", async () => {
     const supabase = createRecordingSupabase({ workspaceId: "ws-s2", responses: failedIngestResponses });
     const context = await loadLane("safety", supabase, "ws-s2");
     const response = buildAssistantResponse(context, "safety-brief");
-    expect(response.caution).toContain('"kabco_full"');
-    expect(response.caution).toContain('"ccrs_ca_statewide"');
-    expect(response.findings.join("\n")).toContain("upstream 503");
+    const text = response.findings.join("\n");
+    expect(text).toContain("Latest import (2023) failed. The source reported: upstream 503");
+    expect(text).toContain("statewide California");
+    expect(text).not.toMatch(/kabco|ccrs_ca|0 crashes/);
+  });
+
+  it.each([
+    ["fatal_only", "2 fatal crashes. This source records fatal crashes only."],
+    ["fatal_injury_only", "This source may not separate serious injuries"],
+    ["kabco_full", "2 fatal, 0 serious injury, 0 other injury, 0 property damage only."],
+  ])("severity counts carry what a %s source leaves out", async (completeness, expected) => {
+    const [row] = failedIngestResponses.safety_crash_ingests.data;
+    const supabase = createRecordingSupabase({
+      workspaceId: "ws-s4",
+      responses: {
+        safety_crash_ingests: { data: [{ ...row, status: "ready", severity_completeness: completeness, fetch_error: null }], error: null },
+        safety_crashes: (query) => ({
+          data: null, error: null, count: query.filters.some(([, value]) => value === "fatal") ? 2 : 0,
+        }),
+      },
+    });
+    const context = await loadLane("safety", supabase, "ws-s4");
+    expect(buildAssistantResponse(context, "safety-severity").summary).toContain(expected);
   });
 
   it("a failed import read is spoken as unknown, never as an import-free workspace", async () => {
@@ -557,7 +625,7 @@ describe("safety lane operations", () => {
     const response = buildAssistantResponse(context, "safety-brief");
     const text = [response.summary, ...response.findings].join("\n");
     expect(text).not.toContain("No crash data has been imported");
-    expect(text).toContain("could not be read");
+    expect(text).toContain("Unknown: the crash imports.");
   });
 });
 
@@ -585,8 +653,8 @@ describe("aerial lane operations", () => {
     const links = buildAssistantOperations(context);
     expect(link(links, "aerial-lane-ready-packages").label).toBe("Review 1 ready evidence package");
     const custody = link(links, "aerial-lane-custody");
-    expect(custody.label).toBe("Check artifact custody on 1 job");
-    expect(custody.statusLabel).toBe("1 partial · 0 none");
+    expect(custody.label).toBe("Check missing files on 1 job");
+    expect(custody.statusLabel).toBe("1 missing some · 0 missing all");
     expect(link(links, "aerial-lane-brief-agent").workflowId).toBe("aerial-jobs");
   });
 
@@ -594,7 +662,7 @@ describe("aerial lane operations", () => {
     const supabase = createRecordingSupabase({ workspaceId: "ws-a2", responses: aerialResponses });
     const context = await loadLane("aerial", supabase, "ws-a2");
     const response = buildAssistantResponse(context, "aerial-jobs");
-    expect(response.findings.join("\n")).toContain("Artifact custody complete on 1, partial on 1, none on 0");
+    expect(response.findings.join("\n")).toContain("1 job does not have all of its files saved in OpenPlan.");
   });
 });
 
@@ -618,7 +686,7 @@ describe("knowledge base lane operations", () => {
     const links = buildAssistantOperations(context);
     const failures = link(links, "knowledge-base-lane-extraction-failures");
     expect(failures.href).toBe("/knowledge-base");
-    expect(failures.label).toBe("Review 2 failed extractions");
+    expect(failures.label).toBe("Review 2 unreadable documents");
     expect(link(links, "knowledge-base-lane-brief-agent").workflowId).toBe("knowledge-base-extraction");
   });
 
@@ -627,10 +695,10 @@ describe("knowledge base lane operations", () => {
     const context = await loadLane("knowledge_base", supabase, "ws-k2");
     const response = buildAssistantResponse(context, "knowledge-base-extraction");
     // stored must not inflate the failure count: 2 failed, not 3
-    expect(response.summary).toContain("2 documents failed extraction");
-    expect(response.findings.join("\n")).toContain("invisible to retrieval");
+    expect(response.summary).toContain("could not read the text in 2 documents");
+    expect(response.summary).toContain("searches and answers leave them out");
     // the stored file is reported in its own words, never as a failure
-    expect(response.findings.join("\n")).toContain("1 stored file that cannot be cited yet");
+    expect(response.findings.join("\n")).toContain("1 file saved without searchable text, so it cannot be cited.");
   });
 
   it("stored files render honestly when nothing failed: not citable, but not a failure", async () => {
@@ -651,13 +719,9 @@ describe("knowledge base lane operations", () => {
     const response = buildAssistantResponse(context, "knowledge-base-extraction");
     const text = response.findings.join("\n");
     // stored ≠ failed: no failure is claimed…
-    expect(response.summary).toContain("No document is currently failing extraction");
-    expect(text).toContain("No extraction failed");
-    // …but the corpus is not presented as fully citable either, in the
-    // KB_STORED_DOCUMENT_NOTICE vocabulary ("did not index text")
-    expect(text).toContain("did not index text from 2 stored files");
-    expect(text).toContain("stored by design, not a failure");
-    expect(text).not.toContain("retrieval sees the whole corpus");
+    expect(response.summary).toBe("No document failed to read.");
+    // …but the files are not presented as citable either.
+    expect(text).toContain("2 files saved without searchable text, so they cannot be cited.");
   });
 });
 
@@ -683,8 +747,8 @@ describe("data hub lane operations", () => {
     const links = buildAssistantOperations(context);
     const stale = link(links, "data-hub-lane-stale-datasets");
     expect(stale.href).toBe("/data-hub");
-    expect(stale.label).toBe("Review 2 datasets needing refresh");
-    expect(stale.statusLabel).toBe("1 stale · 1 error");
+    expect(stale.label).toBe("Review 2 datasets needing an update");
+    expect(stale.statusLabel).toBe("1 out of date · 1 failed");
     expect(link(links, "data-hub-lane-brief-agent").workflowId).toBe("data-hub-refresh");
   });
 
@@ -693,7 +757,7 @@ describe("data hub lane operations", () => {
     const context = await loadLane("data_hub", supabase, "ws-h2");
     const response = buildAssistantResponse(context, "data-hub-refresh");
     expect(response.summary).toContain("timeout");
-    expect(response.findings.join("\n")).toContain("acs-refresh");
+    expect(response.summary).toContain("acs-refresh");
   });
 });
 

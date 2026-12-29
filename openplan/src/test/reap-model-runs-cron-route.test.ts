@@ -18,9 +18,11 @@ const MIN = 60 * 1000;
 
 function makeClient(rows: unknown[]) {
   const rpcCalls: Array<{ fn: string; params: Record<string, unknown> }> = [];
+  const upsert = vi.fn(async () => ({ error: null }));
   const client = {
     from(_table: string) {
       return {
+        upsert,
         select() {
           const builder: Record<string, unknown> = {};
           const chain = () => builder;
@@ -42,7 +44,7 @@ function makeClient(rows: unknown[]) {
       return Promise.resolve({ data: true, error: null });
     },
   };
-  return { client, rpcCalls };
+  return { client, rpcCalls, upsert };
 }
 
 function request(auth?: string) {
@@ -82,6 +84,14 @@ describe("GET /api/cron/reap-model-runs", () => {
     expect(response.status).toBe(401);
   });
 
+  it("does not stamp a failed reap RPC as a success", async () => {
+    const frozen = new Date(Date.now() - 60 * MIN).toISOString();
+    const { client, upsert } = makeClient([{ id: "run", status: "running", updated_at: frozen, stages: [{ status: "running", updated_at: frozen }] }]);
+    createServiceRoleClientMock.mockReturnValue({ ...client, rpc: async () => ({ data: null, error: { message: "failed" } }) });
+    expect((await reapCron(request("Bearer test-secret"))).status).toBe(500);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
   it("reaps a crashed run and reports the summary", async () => {
     const frozen = new Date(Date.now() - 50 * MIN).toISOString();
     const rows = [
@@ -100,12 +110,13 @@ describe("GET /api/cron/reap-model-runs", () => {
         stages: [{ status: "running", updated_at: new Date(Date.now() - 1 * MIN).toISOString() }],
       },
     ];
-    const { client, rpcCalls } = makeClient(rows);
+    const { client, rpcCalls, upsert } = makeClient(rows);
     createServiceRoleClientMock.mockReturnValue(client);
 
     const response = await reapCron(request("Bearer test-secret"));
     expect(response.status).toBe(200);
     const payload = (await response.json()) as { scanned: number; reaped: number; details: Array<{ id: string }> };
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ job_name: "reap-model-runs" }), expect.anything());
     expect(payload.scanned).toBe(2);
     expect(payload.reaped).toBe(1);
     expect(payload.details[0].id).toBe("run-crashed");

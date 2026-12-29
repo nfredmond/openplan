@@ -1,4 +1,6 @@
+import { loadModelRowForRequest } from "./_components/model-row-for-request";
 import { readModelAttemptOutputs, currentCompletedModelOutputs, filterCompletedAttemptRows } from "@/lib/models/attempt-output-read";
+import { inWords } from "@/lib/text/words";
 import { setupPendingSentence } from "@/lib/ui/setup-pending";
 import { loadModelRecoveryStatuses } from "@/lib/models/recovery-status-server";
 import { modelRecoveryNeedsReview, type ModelRecoveryStatus } from "@/lib/models/recovery-status";
@@ -7,6 +9,7 @@ import { notFound, redirect } from "next/navigation";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { FileStack, ShieldCheck } from "lucide-react";
 import { ModelDetailControls } from "@/components/models/model-detail-controls";
+import { ModelSavedDetails } from "@/components/models/model-saved-details";
 import { ModelLinkedRecordsBoard } from "@/components/models/model-linked-records";
 import {
   ModelRunManager,
@@ -17,6 +20,8 @@ import {
 import { MetaItem, MetaList } from "@/components/ui/meta-item";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -29,6 +34,7 @@ import {
   NETWORK_DIGEST_MEANING,
   shortDigest,
 } from "@/lib/models/digest-display";
+import { formatPlanTypeLabel } from "@/lib/plans/catalog";
 import { placeOfRecordFromProject } from "@/lib/projects/project-place";
 import { withPlanningContext } from "@/lib/projects/planning-context";
 import {
@@ -160,13 +166,7 @@ export default async function ModelDetailPage({
   // empty table — stated the failure as a fact about the planner's workspace.
   const reads = new ReadFailureLog();
 
-  const modelResult = await supabase
-    .from("models")
-    .select(
-      "id, workspace_id, project_id, scenario_set_id, title, model_family, status, config_version, owner_label, horizon_label, assumptions_summary, input_summary, output_summary, summary, config_json, last_validated_at, last_run_recorded_at, created_at, updated_at"
-    )
-    .eq("id", modelId)
-    .maybeSingle();
+  const modelResult = await loadModelRowForRequest(modelId); // one read, shared with layout.tsx
 
   // The one read on this page that IS load-bearing, and the one place where
   // "could not read it" and "it is not there" must not be merged: `notFound()`
@@ -396,6 +396,10 @@ export default async function ModelDetailPage({
   const scenarioEntriesUnreadable = reads.check("scenario entries", scenarioEntriesResult);
   const recoveryMembershipUnreadable = reads.check("model recovery permissions", recoveryMembershipResult);
   const recoveryPermission = recoveryMembershipUnreadable ? "unavailable" : recoveryMembershipResult.data?.workspace_id === model.workspace_id && recoveryMembershipResult.data?.user_id === user.id && ["owner", "admin"].includes(recoveryMembershipResult.data?.role ?? "") ? "allowed" : "denied";
+  // models.write, as the model update and run launch routes check. A failed
+  // read gives no role, and is named at the top of the page.
+  const workspaceRole = recoveryMembershipUnreadable ? null : recoveryMembershipResult.data?.role;
+  const canWrite = canAccessWorkspaceAction("models.write", workspaceRole);
   const homeGeographyUnreadable = reads.check("this workspace's home geography", workspaceResult);
 
   // The link set itself. Everything downstream of it — the six linked-record
@@ -483,7 +487,7 @@ export default async function ModelDetailPage({
       title: "Scenario links",
       unavailable: linkedScenariosUnreadable ? unreadableCopy(scenarioLinkIds.length, "scenario set") : null,
       count: linkedScenariosUnreadable ? scenarioLinkIds.length : linkedScenariosResult.data?.length ?? 0,
-      emptyCopy: "Use the Links tab to attach additional scenario variants or parallel scenario sets.",
+      emptyCopy: "No other scenario sets linked.",
       records: ((linkedScenariosResult.data ?? []) as Array<{
         id: string;
         title: string | null;
@@ -503,7 +507,7 @@ export default async function ModelDetailPage({
       title: "Plan links",
       unavailable: linkedPlansUnreadable ? unreadableCopy(planLinkIds.length, "plan") : null,
       count: linkedPlansUnreadable ? planLinkIds.length : linkedPlansResult.data?.length ?? 0,
-      emptyCopy: "Attach plans when the model supports a specific planning package or corridor strategy.",
+      emptyCopy: "No plans linked.",
       records: ((linkedPlansResult.data ?? []) as Array<{
         id: string;
         title: string | null;
@@ -516,14 +520,14 @@ export default async function ModelDetailPage({
         href: `/plans/${record.id}`,
         statusLabel: record.status || "Plan record",
         timestampLabel: formatModelDateTime(record.updated_at),
-        meta: record.plan_type ? [record.plan_type] : [],
+        meta: record.plan_type ? [formatPlanTypeLabel(record.plan_type)] : [],
       })),
     },
     {
       title: "Report links",
       unavailable: linkedReportsUnreadable ? unreadableCopy(reportLinkIds.length, "report") : null,
       count: linkedReportsUnreadable ? reportLinkIds.length : linkedReportsResult.data?.length ?? 0,
-      emptyCopy: "Attach reports when outputs have been cited or published downstream.",
+      emptyCopy: "No reports linked.",
       records: ((linkedReportsResult.data ?? []) as Array<{
         id: string;
         title: string | null;
@@ -544,7 +548,7 @@ export default async function ModelDetailPage({
       title: "Dataset links",
       unavailable: linkedDatasetsUnreadable ? unreadableCopy(datasetLinkIds.length, "dataset") : null,
       count: linkedDatasetsUnreadable ? datasetLinkIds.length : linkedDatasetsResult.data?.length ?? 0,
-      emptyCopy: "Attach datasets to make the model input basis traceable from Data hub forward.",
+      emptyCopy: "No datasets linked.",
       records: ((linkedDatasetsResult.data ?? []) as Array<{
         id: string;
         name: string | null;
@@ -565,7 +569,7 @@ export default async function ModelDetailPage({
       title: "Recorded runs",
       unavailable: linkedRunsUnreadable ? unreadableCopy(runLinkIds.length, "recorded run") : null,
       count: linkedRunsUnreadable ? runLinkIds.length : linkedRunsResult.data?.length ?? 0,
-      emptyCopy: "Attach run records when execution evidence exists and should remain auditable.",
+      emptyCopy: "No runs linked.",
       records: ((linkedRunsResult.data ?? []) as Array<{
         id: string;
         title: string | null;
@@ -583,7 +587,7 @@ export default async function ModelDetailPage({
       title: "Related projects",
       unavailable: linkedProjectsUnreadable ? unreadableCopy(projectLinkIds.length, "project") : null,
       count: linkedProjectsUnreadable ? projectLinkIds.length : linkedProjectsResult.data?.length ?? 0,
-      emptyCopy: "Attach adjacent projects when the model informs work outside the primary anchor.",
+      emptyCopy: "No other projects linked.",
       records: ((linkedProjectsResult.data ?? []) as Array<{
         id: string;
         name: string | null;
@@ -847,7 +851,7 @@ export default async function ModelDetailPage({
         ["the network basis", networkBasisUnreadable],
       ]),
     },
-    { key: "edit", label: "Edit model", unreadable: editOptionsUnreadable },
+    ...(canWrite ? [{ key: "edit" as const, label: "Edit model", unreadable: editOptionsUnreadable }] : []),
   ];
   const activeTab = resolvePageTab(modelTabs, query.tab, "runs");
 
@@ -869,11 +873,10 @@ export default async function ModelDetailPage({
               <StatusBadge tone={readiness.ready ? "success" : "warning"}>{readiness.label}</StatusBadge>
             </>
           }
-          description={
-            model.summary ||
-            "No summary yet. Use this record to document the model setup, linked inputs, and downstream outputs."
-          }
+          description={model.summary || "No summary yet."}
         />
+
+        {isReadOnlyWorkspaceRole(workspaceRole) ? <ReadOnlyAccessNote /> : null}
 
         <ReadFailureNotice reads={reads} />
 
@@ -925,6 +928,7 @@ export default async function ModelDetailPage({
           <div className="space-y-6">
             <div id="run-model">
             <ModelRunManager
+              canWrite={canWrite}
               recoveryUserId={user.id}
               recoveryPermission={recoveryPermission}
               modelId={model.id}
@@ -969,30 +973,22 @@ export default async function ModelDetailPage({
               <div className="module-summary-card">
                 <p className="module-summary-label">Linked plans</p>
                 <p className="module-summary-value">{linkSetUnreadable ? "—" : linkageCounts.plans}</p>
-                <p className="module-summary-detail">
-                  {linkSetUnreadable ? "Link set unreadable." : "Plans that already reference this model."}
-                </p>
+                {linkSetUnreadable ? <p className="module-summary-detail">Link set unreadable.</p> : null}
               </div>
               <div className="module-summary-card">
                 <p className="module-summary-label">Datasets</p>
                 <p className="module-summary-value">{linkSetUnreadable ? "—" : linkageCounts.datasets}</p>
-                <p className="module-summary-detail">
-                  {linkSetUnreadable ? "Link set unreadable." : "Linked Data hub records."}
-                </p>
+                {linkSetUnreadable ? <p className="module-summary-detail">Link set unreadable.</p> : null}
               </div>
               <div className="module-summary-card">
                 <p className="module-summary-label">Runs</p>
                 <p className="module-summary-value">{linkSetUnreadable ? "—" : linkageCounts.runs}</p>
-                <p className="module-summary-detail">
-                  {linkSetUnreadable ? "Link set unreadable." : "Recorded run references tied to this model."}
-                </p>
+                {linkSetUnreadable ? <p className="module-summary-detail">Link set unreadable.</p> : null}
               </div>
               <div className="module-summary-card">
                 <p className="module-summary-label">Reports</p>
                 <p className="module-summary-value">{linkSetUnreadable ? "—" : linkageCounts.reports}</p>
-                <p className="module-summary-detail">
-                  {linkSetUnreadable ? "Link set unreadable." : "Reports that reference this model."}
-                </p>
+                {linkSetUnreadable ? <p className="module-summary-detail">Link set unreadable.</p> : null}
               </div>
             </div>
 
@@ -1042,13 +1038,12 @@ export default async function ModelDetailPage({
               </article>
             </div>
 
+            {canWrite ? null : <ModelSavedDetails model={model} />}
+
             <article className="module-section-surface">
               <div className="module-section-header">
                 <div className="module-section-heading">
                   <h2 className="module-section-title">Primary planning context</h2>
-                  <p className="module-section-description">
-                    These anchors define what decision frame the model record belongs to before any explicit cross-links are added.
-                  </p>
                 </div>
               </div>
 
@@ -1063,7 +1058,7 @@ export default async function ModelDetailPage({
                             {primaryProjectResult.data.name}
                           </Link>
                           <p className="module-record-summary">
-                            {primaryProjectResult.data.summary || "Project anchor is present for this model record."}
+                            {primaryProjectResult.data.summary || "No project summary yet."}
                           </p>
                         </>
                       ) : (
@@ -1073,8 +1068,8 @@ export default async function ModelDetailPage({
                   </div>
                   {primaryProjectResult.data ? (
                     <MetaList>
-                      <MetaItem>{primaryProjectResult.data.status || "Status pending"}</MetaItem>
-                      {primaryProjectResult.data.delivery_phase ? <MetaItem>{primaryProjectResult.data.delivery_phase}</MetaItem> : null}
+                      <MetaItem>{inWords(primaryProjectResult.data.status || "Status pending")}</MetaItem>
+                      {primaryProjectResult.data.delivery_phase ? <MetaItem>{inWords(primaryProjectResult.data.delivery_phase)}</MetaItem> : null}
                       <MetaItem>Updated {formatModelDateTime(primaryProjectResult.data.updated_at)}</MetaItem>
                     </MetaList>
                   ) : null}
@@ -1100,7 +1095,7 @@ export default async function ModelDetailPage({
                   </div>
                   {primaryScenarioResult.data ? (
                     <MetaList>
-                      <MetaItem>{primaryScenarioResult.data.status || "Scenario record"}</MetaItem>
+                      <MetaItem>{inWords(primaryScenarioResult.data.status || "Scenario record")}</MetaItem>
                       <MetaItem>Updated {formatModelDateTime(primaryScenarioResult.data.updated_at)}</MetaItem>
                       {primaryScenarioSpine ? (
                         primaryScenarioSpine.schemaPending ? (
@@ -1139,14 +1134,9 @@ export default async function ModelDetailPage({
                           </OperatorDetail>
                         </>
                       ) : networkBasisVersion ? (
-                        <>
-                          <Link href="/models#network-packages" className="module-record-title hover:text-primary">
-                            {networkBasisPackage?.name ?? "Untitled package"} · {networkBasisVersion.version_name}
-                          </Link>
-                          <p className="module-record-summary">
-                            Ingested network bundle this model&apos;s runs are read against.
-                          </p>
-                        </>
+                        <Link href="/models#network-packages" className="module-record-title hover:text-primary">
+                          {networkBasisPackage?.name ?? "Untitled package"} · {networkBasisVersion.version_name}
+                        </Link>
                       ) : networkPackageVersionId ? (
                         <p className="module-record-summary">
                           A network package version is linked but could not be loaded. It may have been deleted or
@@ -1160,7 +1150,7 @@ export default async function ModelDetailPage({
                   {networkBasisVersion ? (
                     <>
                       <MetaList>
-                        <MetaItem>{networkBasisVersion.status}</MetaItem>
+                        <MetaItem>{inWords(networkBasisVersion.status)}</MetaItem>
                         <MetaItem>Updated {formatModelDateTime(networkBasisVersion.updated_at)}</MetaItem>
                         {/*
                           WHICH NETWORK THIS MODEL RAN AGAINST. The digest was
@@ -1193,37 +1183,39 @@ export default async function ModelDetailPage({
           </div>
         </PageTabPanel>
 
-        <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
-          <ModelDetailControls
-            model={model}
-            projects={(projectsResult.data ?? []) as Array<{ id: string; name: string }>}
-            scenarioSets={(scenarioOptionsResult.data ?? []) as Array<{ id: string; title: string }>}
-            plans={((plansResult.data ?? []) as Array<{ id: string; title: string | null }>).map((plan) => ({
-              id: plan.id,
-              title: plan.title ?? "Untitled plan",
-            }))}
-            reports={((reportsResult.data ?? []) as Array<{ id: string; title: string | null }>).map((report) => ({
-              id: report.id,
-              title: report.title ?? "Untitled report",
-            }))}
-            datasets={((datasetsResult.data ?? []) as Array<{ id: string; name: string | null }>).map((dataset) => ({
-              id: dataset.id,
-              title: dataset.name ?? "Untitled dataset",
-            }))}
-            runs={((runsResult.data ?? []) as Array<{ id: string; title: string | null }>).map((run) => ({
-              id: run.id,
-              title: run.title ?? "Untitled run",
-            }))}
-            selectedLinks={{
-              scenarios: scenarioLinkIds,
-              plans: planLinkIds,
-              reports: reportLinkIds,
-              datasets: datasetLinkIds,
-              runs: runLinkIds,
-              relatedProjects: projectLinkIds,
-            }}
-          />
-        </PageTabPanel>
+        {canWrite ? (
+          <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
+            <ModelDetailControls
+              model={model}
+              projects={(projectsResult.data ?? []) as Array<{ id: string; name: string }>}
+              scenarioSets={(scenarioOptionsResult.data ?? []) as Array<{ id: string; title: string }>}
+              plans={((plansResult.data ?? []) as Array<{ id: string; title: string | null }>).map((plan) => ({
+                id: plan.id,
+                title: plan.title ?? "Untitled plan",
+              }))}
+              reports={((reportsResult.data ?? []) as Array<{ id: string; title: string | null }>).map((report) => ({
+                id: report.id,
+                title: report.title ?? "Untitled report",
+              }))}
+              datasets={((datasetsResult.data ?? []) as Array<{ id: string; name: string | null }>).map((dataset) => ({
+                id: dataset.id,
+                title: dataset.name ?? "Untitled dataset",
+              }))}
+              runs={((runsResult.data ?? []) as Array<{ id: string; title: string | null }>).map((run) => ({
+                id: run.id,
+                title: run.title ?? "Untitled run",
+              }))}
+              selectedLinks={{
+                scenarios: scenarioLinkIds,
+                plans: planLinkIds,
+                reports: reportLinkIds,
+                datasets: datasetLinkIds,
+                runs: runLinkIds,
+                relatedProjects: projectLinkIds,
+              }}
+            />
+          </PageTabPanel>
+        ) : null}
       </div>
     </section>
   );

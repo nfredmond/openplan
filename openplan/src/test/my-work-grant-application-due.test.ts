@@ -20,6 +20,7 @@ import {
   WS_B,
   type Db,
 } from "./helpers/fake-my-work-tables";
+import { NO_ZONE } from "./helpers/workspace-calendar";
 
 /**
  * A pursued grant's close date in My Work and the dashboard's Coming up.
@@ -105,7 +106,7 @@ describe("my work, application due dates on pursued opportunities", () => {
   it("reads the columns it renders and links to the opportunity on the Grants page", async () => {
     const source = MY_WORK_SOURCES.find((entry) => entry.id === "grant_application_due");
     expect(source?.select).toBe(
-      "id, project_id, title, opportunity_status, decision_state, closes_at, agency_name, projects(id, name)"
+      "id, project_id, title, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, closes_at, agency_name, projects(id, name)"
     );
     const item = dueItems((await load({ db: seededDb() })).result.items).find((entry) => entry.id === "f-future");
 
@@ -117,10 +118,36 @@ describe("my work, application due dates on pursued opportunities", () => {
     expect(item && "assigneeUserId" in item).toBe(false);
   });
 
+  // Each typed time is a different local hour, and each is September 14 at 4 p.m.
+  // or September 15 somewhere. The listing's day is September 15 everywhere.
+  it.each([
+    ["Pacific/Honolulu", "Sep 14, 2026"],
+    ["America/Los_Angeles", "Sep 14, 2026"],
+    ["America/New_York", "Sep 14, 2026"],
+    ["UTC", "Sep 15, 2026"],
+    ["Pacific/Guam", "Sep 15, 2026"],
+    ["Asia/Tokyo", "Sep 15, 2026"],
+  ])("puts a typed closing and decision on the day typed and a listing's closing on its own day in %s", async (timeZone, typedDay) => {
+    const db = buildDb();
+    const midnightUtc = "2026-09-15T00:00:00+00:00";
+    db.funding_opportunities = [
+      opportunity("typed", { closes_at: midnightUtc }),
+      opportunity("listed", { closes_at: "2026-09-15T23:59:59+00:00" }),
+      opportunity("deciding", { closes_at: "2026-09-15T23:59:59+00:00", decision_due_at: midnightUtc, decision_state: "monitor" }),
+    ];
+    const items = (await load({ db, timeZone })).result.items;
+    const detail = (id: string) => items.find((item) => item.id === id)?.detail;
+    expect(detail("typed")).toContain(`closes ${typedDay}`);
+    expect(detail("listed")).toContain("closes Sep 15, 2026");
+    expect(detail("deciding")).toContain(`Decision due ${typedDay}`);
+    expect(detail("deciding")).toContain("Call closes Sep 15, 2026");
+    expect(items.find((item) => item.id === "listed")?.dueOn).toBe("2026-09-15");
+  });
+
   it("splits between the dashboard's backlog read and its upcoming read on the close date", async () => {
     const read = async (bounds: { dueBefore?: string; dueOnOrAfter?: string; datedOnly?: boolean }) => {
       const { client } = createFakeSupabase(seededDb());
-      const result = await loadMyWork(client, { workspaceId: WS_A, userId: ME, roster: ROSTER, now: NOW, timeZone: "UTC", ...bounds });
+      const result = await loadMyWork(client, { workspaceId: WS_A, userId: ME, roster: ROSTER, now: NOW, calendar: NO_ZONE, ...bounds });
       return idsOf(dueItems(result.items));
     };
 

@@ -17,11 +17,8 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fetchAcsForCounties } from "./census";
+import { fetchAcsForCounties, TIGER_ACS_TRACT_LAYER } from "./census";
 import { fetchJsonWithRetry } from "./http";
-
-const TIGERWEB_TRACTS_URL =
-  "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Tracts_Blocks/MapServer/0/query";
 
 /** TIGERweb caps a single response; page through with resultOffset until dry. */
 const TIGERWEB_PAGE_SIZE = 1000;
@@ -74,54 +71,73 @@ export function toMultiPolygonGeoJson(geometry: GeoJSON.Geometry): GeoJSON.Multi
 }
 
 /**
+ * One page of a county's tracts. TIGERweb sometimes answers a good request with
+ * an empty list (10 of about 70 requests on 2026-12-28), so an empty page is
+ * asked once more. Never cached: a cached empty page would be served as the
+ * county for hours, and a reload promises a fresh read.
+ */
+async function fetchCountyTractPage(ref: CountyRef, offset: number): Promise<TigerResponse> {
+  const params = new URLSearchParams({
+    where: `STATE='${ref.stateFips}' AND COUNTY='${ref.countyFips}'`,
+    outFields: "GEOID,NAME,BASENAME",
+    returnGeometry: "true",
+    outSR: "4326",
+    f: "geojson",
+    resultOffset: String(offset),
+    resultRecordCount: String(TIGERWEB_PAGE_SIZE),
+  });
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const data = await fetchJsonWithRetry<TigerResponse>(`${TIGER_ACS_TRACT_LAYER}?${params.toString()}`, undefined, {
+      timeoutMs: 20000,
+      retries: 1,
+    });
+    if (!data) throw new Error("The Census boundary service did not answer");
+    if (data.features?.length) return data;
+  }
+  return {};
+}
+
+/**
  * All tract geometries in a county, paged out of TIGERweb.
  *
  * Queried by the county's own STATE/COUNTY fields rather than a bounding box, so
  * a county is complete and exact — no neighbor tracts leaking in, none clipped
- * out at the edge.
+ * out at the edge. A page that fails, or adds no tract after the service said
+ * there was more, throws: a short list must not read as the whole county.
  */
 export async function fetchCountyTractGeometry(ref: CountyRef): Promise<TractGeometry[]> {
-  const out: TractGeometry[] = [];
+  // Keyed by tract id, because the service can repeat rows across pages.
+  const out = new Map<string, TractGeometry>();
   let offset = 0;
 
   for (let page = 0; page < MAX_TIGERWEB_PAGES; page += 1) {
-    const params = new URLSearchParams({
-      where: `STATE='${ref.stateFips}' AND COUNTY='${ref.countyFips}'`,
-      outFields: "GEOID,NAME,BASENAME",
-      returnGeometry: "true",
-      outSR: "4326",
-      f: "geojson",
-      resultOffset: String(offset),
-      resultRecordCount: String(TIGERWEB_PAGE_SIZE),
-    });
-
-    const data = await fetchJsonWithRetry<TigerResponse>(`${TIGERWEB_TRACTS_URL}?${params.toString()}`, undefined, {
-      timeoutMs: 20000,
-      retries: 1,
-      cacheTtlMs: 6 * 60 * 60 * 1000,
-      cacheKey: `tiger-county-tracts:${ref.stateFips}:${ref.countyFips}:${offset}`,
-    });
-
-    const features = data?.features ?? [];
+    const data = await fetchCountyTractPage(ref, offset);
+    const features = data.features ?? [];
+    const before = out.size;
     for (const feature of features) {
       if (!feature.geometry) continue;
       const geoid = String(feature.properties?.GEOID ?? "").trim();
       if (!geoid) continue;
-      out.push({
+      out.set(geoid, {
         geoid,
         name: String(feature.properties?.NAME ?? feature.properties?.BASENAME ?? geoid),
         geometry: feature.geometry,
       });
     }
+    // The service said there was more and then added nothing.
+    if (offset > 0 && out.size === before) {
+      throw new Error("The Census boundary service stopped part way through its tract list");
+    }
 
     const more =
       features.length >= TIGERWEB_PAGE_SIZE &&
-      (data?.exceededTransferLimit === true || data?.properties?.exceededTransferLimit === true);
+      (data.exceededTransferLimit === true || data.properties?.exceededTransferLimit === true);
     if (!more) break;
     offset += features.length;
   }
 
-  return out;
+  return Array.from(out.values());
 }
 
 /**
@@ -159,6 +175,19 @@ export async function ingestCensusTractsForCounty(
     return { ...base, error: error instanceof Error ? error.message : "Fetch failed" };
   }
 
+  // Every tract the ACS lists must have its boundary before anything is stored.
+  // A county stored short would understate its population with no warning.
+  const boundaryIds = new Set(geometries.map((geometry) => geometry.geoid));
+  const acsByGeoid = new Map(acs.map((tract) => [tract.geoid, tract]));
+  const missing = Array.from(acsByGeoid.keys()).filter((geoid) => !boundaryIds.has(geoid)).length;
+  if (missing > 0) {
+    const count = (value: number) => value.toLocaleString("en-US");
+    return {
+      ...base,
+      unmatched: missing,
+      error: `The Census boundary service returned no boundary for ${count(missing)} of ${count(acsByGeoid.size)} tracts, so this load stored nothing`,
+    };
+  }
   if (geometries.length === 0) {
     return { ...base, status: "no_tracts" };
   }
@@ -166,7 +195,6 @@ export async function ingestCensusTractsForCounty(
     return { ...base, status: "no_demographics" };
   }
 
-  const acsByGeoid = new Map(acs.map((tract) => [tract.geoid, tract]));
   let upserted = 0;
   let unmatched = 0;
 
@@ -187,7 +215,10 @@ export async function ingestCensusTractsForCounty(
       p_pop_total: demographics.population,
       p_pop_white: demographics.popWhiteNonHispanic,
       p_households: demographics.totalHouseholds,
-      p_households_zero_vehicle: demographics.zeroVehicleHouseholds,
+      // Null when the ACS withheld the owner or renter count: the sum of what
+      // was left is not the tract's count, and the view then reports no share.
+      p_households_zero_vehicle:
+        demographics.overlayAvailability?.zeroVehiclePct === false ? null : demographics.zeroVehicleHouseholds,
       p_median_household_income: demographics.medianIncome,
       p_pop_below_poverty: demographics.popBelowPoverty,
       // The universes each rate is divided by, stored alongside the counts they

@@ -1,11 +1,16 @@
+import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 import { comparableFundingDisclosure, readComparableFunding } from "@/lib/grants/award-handoff";
-import { isDateOnly } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceRecordTime, isDateOnly, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { type EvidenceChainSummary } from "@/lib/reports/evidence-chain";
+import { fitReportTitle } from "@/lib/reports/text-limits";
+import { counted } from "@/lib/text/words";
 import {
   PACKET_FRESHNESS_DETAIL,
   PACKET_FRESHNESS_LABELS,
+  getReportPacketWorkStatus,
+  type ReportStatusTone,
 } from "@/lib/reports/packet-labels";
-import { type ProjectFundingSnapshot } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, amountsLeftOut, fundingGapText, type ProjectFundingSnapshot } from "@/lib/projects/funding";
 import {
   PROJECT_GEOGRAPHY_SECTION_KEY,
   PROJECT_GEOGRAPHY_SECTION_TITLE,
@@ -30,23 +35,9 @@ export const REPORT_STATUS_OPTIONS = [
 
 export type ReportType = (typeof REPORT_TYPE_OPTIONS)[number]["value"];
 export type ReportStatus = (typeof REPORT_STATUS_OPTIONS)[number]["value"];
-export type ReportStatusTone =
-  | "info"
-  | "success"
-  | "warning"
-  | "danger"
-  | "neutral";
-
 export type ReportJurisdictionState = "untracked" | "current" | "changed" | "unavailable" | "not-applicable";
 
 export type ReportPacketFreshness = {
-  label: string;
-  tone: ReportStatusTone;
-  detail: string;
-};
-
-export type ReportPacketWorkStatus = {
-  key: "generate-first" | "refresh" | "review-evidence" | "release-review";
   label: string;
   tone: ReportStatusTone;
   detail: string;
@@ -127,7 +118,10 @@ export type ReportFundingSnapshot = Omit<ProjectFundingSnapshot, ReportFundingAm
 export function isCompleteFundingSnapshot(
   snapshot: ReportFundingSnapshot
 ): snapshot is ProjectFundingSnapshot {
-  return REPORT_FUNDING_AMOUNT_KEYS.every((key) => snapshot[key] !== null);
+  // A likely total with no amount behind it is counted in the snapshot, so it is not missing from it.
+  const countedApart: readonly ReportFundingAmountKey[] =
+    snapshot.pursuedWithoutAmountCount ? ["likelyFundingAmount", "totalPotentialFundingAmount"] : [];
+  return REPORT_FUNDING_AMOUNT_KEYS.every((key) => snapshot[key] !== null || countedApart.includes(key));
 }
 
 function isPositiveAmount(value: number | null): value is number {
@@ -141,43 +135,6 @@ export type ReportFundingDigest = {
 };
 
 export type RtpPacketAttention = "missing" | "generate" | "reset" | "refresh" | "current";
-
-export function getReportPacketWorkStatus(
-  freshnessLabel: string
-): ReportPacketWorkStatus {
-  switch (freshnessLabel) {
-    case "Comparison evidence unassessed":
-      return { key: "review-evidence", label: "Review comparison evidence", tone: "warning",
-        detail: "The saved comparison is linked. Review the source files and their history before relying on it." };
-    case PACKET_FRESHNESS_LABELS.NO_PACKET:
-      return {
-        key: "generate-first",
-        label: "Generate first packet",
-        tone: "warning",
-        detail:
-          "No current packet artifact exists yet, so first-packet generation should happen before release review starts.",
-      };
-    case PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED:
-      return {
-        key: "refresh",
-        label: "Refresh packet",
-        tone: "warning",
-        detail:
-          "The latest packet artifact is behind the current source state, so refresh it before release review continues.",
-      };
-    case PACKET_FRESHNESS_LABELS.CURRENT:
-      return {
-        key: "release-review",
-        label: "Release review ready",
-        tone: "success",
-        detail:
-          "The latest packet artifact is aligned with the current source state and ready for release review.",
-      };
-    default:
-      return { key: "review-evidence", label: "Review source evidence", tone: "warning",
-        detail: "Some current inputs or historical baselines cannot be compared. Review the evidence limits before handoff." };
-  }
-}
 
 export function getReportPacketActionLabel(freshnessLabel: string) {
   if (freshnessLabel === "Source evidence unassessed") return "Next action: open this report and review the unassessed source evidence.";
@@ -491,15 +448,15 @@ const SECTION_TEMPLATES: Record<ReportType, ReportSectionTemplate[]> = {
 /** Exported so the section-drift guard can compare it with the exporter's own set. */
 export const RTP_SECTION_TEMPLATES: Partial<Record<ReportType, ReportSectionTemplate[]>> = {
   board_packet: [
-    { sectionKey: "cycle_overview", title: "Cycle overview", enabled: true, sortOrder: 0 },
-    { sectionKey: "chapter_digest", title: "Chapter digest", enabled: true, sortOrder: 1 },
+    { sectionKey: "cycle_overview", title: "Plan overview", enabled: true, sortOrder: 0 },
+    { sectionKey: "chapter_digest", title: "Chapters", enabled: true, sortOrder: 1 },
     { sectionKey: "financial_element", title: "Financial element", enabled: true, sortOrder: 2 },
     { sectionKey: "project_lists", title: "Project lists", enabled: true, sortOrder: 3 },
-    { sectionKey: "portfolio_posture", title: "Portfolio posture", enabled: true, sortOrder: 4 },
-    { sectionKey: "engagement_posture", title: "Engagement posture", enabled: true, sortOrder: 5 },
+    { sectionKey: "portfolio_posture", title: "Priorities and funding", enabled: true, sortOrder: 4 },
+    { sectionKey: "engagement_posture", title: "Public engagement", enabled: true, sortOrder: 5 },
     { sectionKey: "comment_response", title: "Comment-response record", enabled: true, sortOrder: 6 },
-    { sectionKey: "adoption_readiness", title: "Adoption readiness", enabled: true, sortOrder: 7 },
-    { sectionKey: "appendix_references", title: "Appendix and references", enabled: true, sortOrder: 8 },
+    { sectionKey: "adoption_readiness", title: "Adoption status", enabled: true, sortOrder: 7 },
+    { sectionKey: "appendix_references", title: "Appendix", enabled: true, sortOrder: 8 },
   ],
 };
 
@@ -634,6 +591,25 @@ export function getRtpPacketPresetAlignment(input: {
   };
 }
 
+export const RTP_PACKET_NEEDS_SECTION = "Turn on at least one section to make this packet.";
+
+/** Trying again cannot help until a planner turns a section on. */
+export const needsRtpPacketSection = (error: unknown) => error instanceof Error && error.message === RTP_PACKET_NEEDS_SECTION;
+
+/**
+ * The plan sections a board packet prints, in order. A report that never saved
+ * a choice of them prints the whole plan. Null when every one is turned off.
+ */
+export function rtpPacketSectionKeys(
+  sections: ReadonlyArray<{ sectionKey: string; enabled: boolean }>
+): string[] | null {
+  const whole = (RTP_SECTION_TEMPLATES.board_packet ?? []).map((section) => section.sectionKey);
+  const known = sections.filter((section) => whole.includes(section.sectionKey));
+  const on = known.filter((section) => section.enabled).map((section) => section.sectionKey);
+  if (on.length) return on;
+  return known.length || (sections.length && !sections.some((section) => section.enabled)) ? null : whole;
+}
+
 export function titleize(value: string | null | undefined): string {
   if (!value) return "Unknown";
   return value
@@ -642,6 +618,18 @@ export function titleize(value: string | null | undefined): string {
     .filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
+}
+
+/**
+ * A regional plan section's name, the same on screen and in the document.
+ * A report made before a section was renamed still saved the old name, so the
+ * saved one is used only for a section this list does not have.
+ */
+export function rtpSectionTitle(sectionKey: string, savedTitle?: string | null): string {
+  return (
+    RTP_SECTION_TEMPLATES.board_packet?.find((template) => template.sectionKey === sectionKey)?.title ??
+    (savedTitle?.trim() || titleize(sectionKey))
+  );
 }
 
 export function formatReportTypeLabel(reportType: string | null | undefined): string {
@@ -772,47 +760,12 @@ export function createDefaultTargetedReportSections(
 
 export function defaultReportTitle(projectName: string, reportType: ReportType): string {
   const label = formatReportTypeLabel(reportType).replace(/\s+Packet$/i, "").trim();
-  return `${projectName} ${label}`;
+  return fitReportTitle(projectName, label);
 }
 
 export function defaultTargetedReportTitle(targetTitle: string, reportType: ReportType): string {
   const label = formatReportTypeLabel(reportType).replace(/\s+Packet$/i, "").trim();
-  return `${targetTitle} ${label}`;
-}
-
-export function describeReportSectionKey(sectionKey: string | null | undefined): string {
-  switch (sectionKey) {
-    case "cycle_overview":
-      return "Core RTP cycle scope, geography, horizon, and board posture.";
-    case "chapter_digest":
-      return "Draft narrative coverage and workflow status across RTP chapters.";
-    case "financial_element":
-      return "Revenue, operations and maintenance, and whether the constrained programme can be paid for.";
-    case "project_lists":
-      return "What the plan commits to in each period, with each project's programmed cost.";
-    case "portfolio_posture":
-      return "Linked constrained, illustrative, and candidate projects for this RTP cycle.";
-    case "comment_response":
-      return "Approved public comments on the plan and the agency's published responses.";
-    case "engagement_posture":
-      return "Cycle-level and chapter-level public review and consultation targets.";
-    case "adoption_readiness":
-      return "What remains before the packet is ready for public review, board action, or adoption.";
-    case "appendix_references":
-      return "Supporting references, exports, and linked packet materials.";
-    case PROJECT_GEOGRAPHY_SECTION_KEY:
-      return "The project's study area, corridors and map point, drawn from the coordinates on the project record.";
-    case "cover_page":
-      return "High-level packet cover context.";
-    case "executive_summary":
-      return "Condensed leadership-ready summary of the packet.";
-    case "project_records_digest":
-      return "Key project records and controls affecting this packet.";
-    case "analysis_summaries":
-      return "Analysis, modeling, or supporting evidence summaries attached to the packet.";
-    default:
-      return "Packet section configuration for this report record.";
-  }
+  return fitReportTitle(targetTitle, label);
 }
 
 export function reportStatusTone(
@@ -892,7 +845,7 @@ function asSourceContext(metadata: Record<string, unknown> | null | undefined) {
 }
 
 function formatCurrency(value: number | null | undefined): string {
-  return formatMoney(value, { precision: "whole", absent:"Unassessed" });
+  return formatMoney(value, { precision: "auto", absent: "Unassessed" });
 }
 
 function normalizeFundingStatus(
@@ -1113,6 +1066,11 @@ export function parseStoredFundingSnapshot(
     remainingFundingGap: asNullableNumber(summary.remainingFundingGap),
     remainingMatchGap: asNullableNumber(summary.remainingMatchGap),
     unfundedAfterLikelyAmount: asNullableNumber(summary.unfundedAfterLikelyAmount),
+    ...amountsLeftOut({
+      pursuedWithoutAmountCount: asNullableNumber(summary.pursuedWithoutAmountCount) ?? 0,
+      gapAtMost: summary.gapAtMost === true,
+    }),
+    ...(summary.matchLeftOut === true ? { matchLeftOut: true } : {}),
     requestedReimbursementAmount: asNullableNumber(summary.requestedReimbursementAmount),
     paidReimbursementAmount: asNullableNumber(summary.paidReimbursementAmount),
     outstandingReimbursementAmount: asNullableNumber(summary.outstandingReimbursementAmount),
@@ -1162,22 +1120,26 @@ export function describeEvidenceChainSummary(
     return null;
   }
 
-  const scenarioLabel = `${summary.scenarioSetLinkCount} scenario set${summary.scenarioSetLinkCount === 1 ? "" : "s"}`;
+  // An empty count says nothing a planner can use, so only counts above zero print.
+  const some = (count: number, one: string) => (count > 0 ? counted(count, one) : null);
+  const line = (parts: Array<string | null>) => parts.filter(Boolean).join(" · ");
   const hasScenarioSpinePendingCount = typeof summary.scenarioSharedSpinePendingCount === "number";
   const hasScenarioSpineCounts =
     typeof summary.scenarioAssumptionSetCount === "number" &&
     typeof summary.scenarioDataPackageCount === "number" &&
     typeof summary.scenarioIndicatorSnapshotCount === "number";
   const scenarioSpineLabel = hasScenarioSpinePendingCount && summary.scenarioSharedSpinePendingCount > 0
-    ? `${summary.scenarioSharedSpinePendingCount} spine pending`
+    ? "Scenario details not available yet"
     : hasScenarioSpineCounts
-      ? `${summary.scenarioAssumptionSetCount} assumptions · ${summary.scenarioDataPackageCount} packages · ${summary.scenarioIndicatorSnapshotCount} indicators`
+      ? line([
+          some(summary.scenarioAssumptionSetCount, "assumption set"),
+          some(summary.scenarioDataPackageCount, "data package"),
+          some(summary.scenarioIndicatorSnapshotCount, "indicator snapshot"),
+        ])
       : null;
-  const projectRecordLabel = `${summary.totalProjectRecordCount} project record${summary.totalProjectRecordCount === 1 ? "" : "s"}`;
-  const linkedRunLabel = `${summary.linkedRunCount} linked run${summary.linkedRunCount === 1 ? "" : "s"}`;
   const modelingEvidenceLabel =
     typeof summary.modelingEvidenceCount === "number" && summary.modelingEvidenceCount > 0
-      ? `${summary.modelingEvidenceCount} modeling evidence · ${summary.modelingEvidenceClaimLabel ?? "No claim decision"}`
+      ? `${counted(summary.modelingEvidenceCount, "modeling result")} · ${summary.modelingEvidenceClaimLabel ?? "No claim decision"}`
       : null;
   const safetyEvidenceLabel = (summary.safetyAcquisitionCount ?? 0) > 0
     ? `${summary.safetyAcquisitionCount} crash acquisition${summary.safetyAcquisitionCount === 1 ? "" : "s"}`
@@ -1193,17 +1155,24 @@ export function describeEvidenceChainSummary(
     (summary.safetyAcquisitionCount ?? 0) > 0;
 
   return {
-    headline: `${linkedRunLabel} · ${scenarioLabel} · ${projectRecordLabel}`,
-    detail: [
+    headline:
+      line([
+        some(summary.linkedRunCount, "linked run"),
+        some(summary.scenarioSetLinkCount, "scenario set"),
+        some(summary.totalProjectRecordCount, "project record"),
+      ]) || "No runs, scenarios or project records",
+    detail: line([
       scenarioSpineLabel,
       modelingEvidenceLabel,
       safetyEvidenceLabel,
-      `${summary.engagementLabel} engagement`,
-      `${summary.engagementReadyForHandoffCount}/${summary.engagementItemCount} handoff-ready`,
-      `${summary.stageGateLabel} governance`,
-    ]
-      .filter((value): value is string => Boolean(value))
-      .join(" · "),
+      summary.engagementLabel === "Not linked" ? "No engagement linked" : `Engagement ${summary.engagementLabel.toLowerCase()}`,
+      summary.engagementItemCount > 0
+        ? `${summary.engagementReadyForHandoffCount} of ${counted(summary.engagementItemCount, "comment")} ready to use`
+        : null,
+      summary.stageGateHoldCount > 0
+        ? `${counted(summary.stageGateHoldCount, "review step")} on hold`
+        : `Review ${summary.stageGateLabel.toLowerCase()}`,
+    ]),
     blockedGateDetail: summary.stageGateBlockedGateLabel
       ? `Blocked gate: ${summary.stageGateBlockedGateLabel}`
       : null,
@@ -1212,7 +1181,8 @@ export function describeEvidenceChainSummary(
 }
 
 export function describeComparisonSnapshotAggregate(
-  summary: ReportComparisonSnapshotAggregate | null | undefined
+  summary: ReportComparisonSnapshotAggregate | null | undefined,
+  calendar?: WorkspaceCalendar | null
 ): ReportComparisonSnapshotDigest | null {
   if (!summary || summary.comparisonSnapshotCount <= 0) {
     return null;
@@ -1222,7 +1192,7 @@ export function describeComparisonSnapshotAggregate(
   const readyLabel = `${summary.readyComparisonSnapshotCount} ready`;
   const deltaLabel = `${summary.indicatorDeltaCount} indicator delta${summary.indicatorDeltaCount === 1 ? "" : "s"}`;
   const updatedLabel = summary.latestComparisonSnapshotUpdatedAt
-    ? `Latest comparison updated ${formatDateTime(summary.latestComparisonSnapshotUpdatedAt)}`
+    ? `Latest comparison updated ${formatDateTime(summary.latestComparisonSnapshotUpdatedAt, calendar)}`
     : "Latest comparison timing unavailable";
   const sourceContextSnapshotCount = summary.sourceContextSnapshotCount ?? 0;
   const exportReadySnapshotCount = summary.exportReadySnapshotCount ?? 0;
@@ -1257,13 +1227,14 @@ export function describeComparisonSnapshotAggregate(
 }
 
 export function describeFundingSnapshot(
-  summary: ReportFundingSnapshot | null | undefined
+  summary: ReportFundingSnapshot | null | undefined,
+  calendar?: WorkspaceCalendar | null
 ): ReportFundingDigest | null {
   if (!summary) {
     return null;
   }
 
-  if (summary.comparableFunding) return {headline:"Recorded award ceilings; coverage unassessed",detail:comparableFundingDisclosure(summary.comparableFunding),timingDetail:summary.latestSourceUpdatedAt ? `Funding sources current through ${formatDateTime(summary.latestSourceUpdatedAt)}.` : null};
+  if (summary.comparableFunding) return {headline:"Recorded award ceilings; coverage unassessed",detail:comparableFundingDisclosure(summary.comparableFunding),timingDetail:summary.latestSourceUpdatedAt ? `Funding sources current through ${formatDateTime(summary.latestSourceUpdatedAt, calendar)}.` : null};
 
   const headlineParts = [
     summary.awardCount > 0 ? `${summary.awardCount} award${summary.awardCount === 1 ? "" : "s"}` : null,
@@ -1271,9 +1242,9 @@ export function describeFundingSnapshot(
       ? `${formatCurrency(summary.committedFundingAmount)} committed`
       : null,
     isPositiveAmount(summary.unfundedAfterLikelyAmount)
-      ? `${formatCurrency(summary.unfundedAfterLikelyAmount)} uncovered`
+      ? `${fundingGapText(formatCurrency(summary.unfundedAfterLikelyAmount), summary)} uncovered, ${GAP_LEAVES_OUT}`
       : isPositiveAmount(summary.remainingFundingGap)
-        ? `${formatCurrency(summary.remainingFundingGap)} current gap`
+        ? `${formatCurrency(summary.remainingFundingGap)} current gap, ${GAP_LEAVES_OUT}`
         : !summary.hasTargetNeed
           ? null
           : summary.unfundedAfterLikelyAmount !== null || summary.remainingFundingGap !== null
@@ -1297,7 +1268,7 @@ export function describeFundingSnapshot(
   ].filter((value): value is string => Boolean(value));
 
   const timingDetail = summary.latestSourceUpdatedAt
-    ? `Funding snapshot reflects source records through ${formatDateTime(summary.latestSourceUpdatedAt)}.`
+    ? `Funding snapshot reflects source records through ${formatDateTime(summary.latestSourceUpdatedAt, calendar)}.`
     : null;
 
   return {
@@ -1309,7 +1280,27 @@ export function describeFundingSnapshot(
   };
 }
 
-function formatDateTimeIn(value: string | null | undefined, timeZone: "UTC" | undefined): string {
+/**
+ * Rows arrive newest first. An undated meeting counts but cannot be called the
+ * latest. `total` is the exact count when the rows are only the first few.
+ */
+export function buildProjectRecordEntry<T extends { title: string | null }>(
+  items: readonly T[],
+  getAt: (item: T) => string | null,
+  total?: number | null
+) {
+  const latest = items[0];
+  const latestAt = latest ? getAt(latest) : null;
+  return { count: total ?? items.length, latestTitle: latestAt ? latest.title : null, latestAt };
+}
+
+/** A saved time on the workspace calendar, or in UTC for a caller that has none. Stored fact hashes keep their original UTC text. */
+export function formatDateTime(value: string | null | undefined, calendar?: WorkspaceCalendar | null): string {
+  if (!value) return "Unknown";
+  return calendar === undefined ? formatEvidenceTimestamp(value) : formatWorkspaceRecordTime(value, calendar);
+}
+
+export function formatFactDateTime(value: string | null | undefined): string {
   if (!value) return "Unknown";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
@@ -1318,21 +1309,5 @@ function formatDateTimeIn(value: string | null | undefined, timeZone: "UTC" | un
       ? parsed.toLocaleDateString("en-US", { timeZone: "UTC" })
       : value;
   }
-  return timeZone ? parsed.toLocaleString("en-US", { timeZone }) : parsed.toLocaleString("en-US");
-}
-
-/** A timestamp for a screen, in the time zone of whatever renders it. */
-export function formatDateTime(value: string | null | undefined): string {
-  return formatDateTimeIn(value, undefined);
-}
-
-/**
- * A timestamp inside a stored fact claim. Accepted narratives keep a hash of
- * their facts, so the text must not move with the server's time zone. Always
- * UTC, and on a UTC host byte-identical to `formatDateTime`, so hashes stored
- * by the hosted site (which runs in UTC) still match. No zone label: adding
- * one would change every stored hash.
- */
-export function formatFactDateTime(value: string | null | undefined): string {
-  return formatDateTimeIn(value, "UTC");
+  return parsed.toLocaleString("en-US", { timeZone: "UTC" });
 }

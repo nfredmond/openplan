@@ -7,6 +7,8 @@ import { ReimbursementPanel } from "@/components/programs/work-program/reimburse
 import { CloseoutReview } from "@/components/programs/work-program/closeout-review";
 import { reviewWorkProgramCloseout, type CloseoutHistory } from "@/lib/programs/work-program/closeout-review";
 import { packetFixture } from "./helpers/owp-reimbursement-fixture";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
+import { reimbursementCommandSchema } from "@/lib/programs/work-program/reimbursement";
 import { downloadText } from "@/lib/export/download";
 vi.mock("@/lib/export/download", () => ({ downloadText: vi.fn() }));
 function closeoutFixture() {
@@ -62,7 +64,7 @@ describe("OWP closeout review boundaries", () => {
     expect(() => reviewWorkProgramCloseout(source, history)).toThrow("issued management report");
     delete source.snapshot.workingPreview;
     source.snapshot.actuals.push(structuredClone(source.snapshot.actuals[0]));
-    expect(() => reviewWorkProgramCloseout(source, history)).toThrow("repeats a physical source");
+    expect(() => reviewWorkProgramCloseout(source, history)).toThrow("lists an entry twice");
   });
   it("retains unknown unfinished estimates and exact amounts without promoting carryover", () => {
     const { source, history } = closeoutFixture();
@@ -82,16 +84,16 @@ describe("OWP closeout review boundaries", () => {
     const view = render(<CloseoutReview reports={[source]} history={null}/>);
     fireEvent.change(screen.getByLabelText("Closeout source report"), { target: { value: source.id } });
     expect(screen.getByText(/history is unavailable or loading/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Save private closeout review JSON" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save closeout review (JSON)" })).not.toBeInTheDocument();
     view.rerender(<CloseoutReview reports={[source]} history={history}/>);
-    expect(screen.getByText(/Outstanding balance: Unknown/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Save private closeout review JSON" }));
-    const exported = JSON.parse(vi.mocked(downloadText).mock.calls.at(-1)![0]);
+    expect(screen.getByText(/Outstanding balance: not known/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save closeout review (JSON)" }));
+    const exported = JSON.parse(vi.mocked(downloadText).mock.calls.at(-1)![0] as string);
     expect(exported.sourceReport).toEqual(source);
     expect(exported.reimbursementHistory).toEqual(history);
     expect(exported.review.claims[0].retainedRequest).toBe("9.00");
     view.rerender(<CloseoutReview reports={[source]} history={null}/>);
-    expect(screen.queryByText(/Outstanding balance: Unknown/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Outstanding balance: not known/)).not.toBeInTheDocument();
   });
   it("withdraws a displayed review if reloading reimbursement history fails", async () => {
     const { source, history } = closeoutFixture();
@@ -100,22 +102,60 @@ describe("OWP closeout review boundaries", () => {
     vi.stubGlobal("fetch", fetcher);
     try {
       render(<ReimbursementPanel programId={randomUUID()} userId={randomUUID()} reports={[source]}/>);
-      await screen.findByRole("button", { name: "Synthetic packet · accepted" });
+      await screen.findByRole("button", { name: "Synthetic packet · Accepted" });
       fireEvent.change(screen.getByLabelText("Closeout source report"), { target: { value: source.id } });
-      expect(screen.getByRole("button", { name: "Save private closeout review JSON" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save closeout review (JSON)" })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Reload packet history" }));
       await screen.findByText("Synthetic interrupted history read");
-      expect(screen.queryByRole("button", { name: "Save private closeout review JSON" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Save closeout review (JSON)" })).not.toBeInTheDocument();
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it.each([false, true])("shows closeout navigation only with manager access: %s", async canManage => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ canManage, revisions: [] }) }));
+  it("warns about saved changes only when a lost reply could have saved some", async () => {
+    const { source, history } = closeoutFixture();
+    const claim = history.claims[0];
+    const packet = { ...source, id: randomUUID(), snapshot: { ...source.snapshot, reimbursement: { claimId: claim.id, packetVersion: 1, reimbursementTotal: "9.00" } } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ ...history, reports: [packet] }) }).mockRejectedValue(new TypeError("Failed to fetch")));
     try {
-      render(<ReportingPanel programId={randomUUID()} workspaceId={randomUUID()} userId={randomUUID()}/>);
-      await screen.findByText(/Save a preparation revision before entering actual work/);
-      expect(screen.queryByRole("link", { name: "Closeout review" }) !== null).toBe(canManage);
-      expect(screen.queryByRole("link", { name: "Saved reconciliation" }) !== null).toBe(canManage);
+      render(<ReimbursementPanel programId={randomUUID()} userId={randomUUID()} reports={[source]}/>);
+      fireEvent.click(await screen.findByRole("button", { name: "Synthetic packet · Accepted" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Check packet PDF" }));
+      expect(await screen.findByText(/Could not check the packet file\. Check your connection and try again\./)).not.toHaveTextContent("saved changes");
+      fireEvent.click(screen.getByRole("button", { name: "Prepare packet PDF" }));
+      expect(await screen.findByText(/while trying to prepare the packet file\. The action may have completed and saved changes\./)).toBeInTheDocument();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("names the box of a refused packet, moves there and keeps what was typed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => init?.method === "POST"
+      ? Response.json(refusedForm(reimbursementCommandSchema.safeParse(JSON.parse(String(init.body))).error!.issues), { status: 400 })
+      : Response.json({ claims: [], events: [], reports: [] })));
+    try {
+      const { source } = closeoutFixture();
+      render(<ReimbursementPanel programId={randomUUID()} userId={randomUUID()} reports={[source]}/>);
+      fireEvent.change(await screen.findByLabelText("Issued source report"), { target: { value: source.id } });
+      for (const [label, value] of [["Packet title", "First quarter"], ["Funding agreement and approved amount", "Agreement 7"], ["Forms the funder requires", "Form A"], ["Eligible cost 1", "1,000"]]) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: "Save packet draft" }));
+      expect(await screen.findByText(/^Eligible cost 1: Enter a number such as/)).toHaveAttribute("role", "alert");
+      expect(screen.getByLabelText("Eligible cost 1")).toHaveFocus();
+      expect(screen.getByLabelText("Eligible cost 1")).toHaveValue("1,000");
+      fireEvent.click(screen.getByRole("button", { name: "New reimbursement packet" }));
+      expect(screen.queryByText(/^Eligible cost 1:/)).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  // Before a version is saved there is no section to go to, for anyone.
+  it.each([[false, true], [true, true], [true, false]])("links the sections only when they are on the page: manager %s, version saved %s", async (canManage, saved) => {
+    const body = { canManage, revisions: saved ? [{ id: randomUUID(), revision: 1, content_json: { elements: [] } }] : [], staff: [], actuals: [], periods: [], reports: [], events: [], rates: [], projects: [], contracts: [], deliverables: [], timeSources: [], spendSources: [], claims: [], records: [] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => body }));
+    try {
+      const { container } = render(<ReportingPanel canWrite programId={randomUUID()} workspaceId={randomUUID()} userId={randomUUID()}/>);
+      await (saved ? screen.findByRole("heading", { name: "Actual work" }) : screen.findByText(/Save the work program before you enter time or costs/));
+      for (const name of ["Period reports", "Budget position", "Reimbursement packets", "Closeout review", "Saved reconciliation"]) {
+        const link = screen.queryByRole<HTMLAnchorElement>("link", { name });
+        expect([name, link !== null]).toEqual([name, canManage && saved]);
+        if (link) expect([name, container.querySelector(link.hash) !== null]).toEqual([name, true]);
+      }
     } finally { vi.unstubAllGlobals(); }
   });
 

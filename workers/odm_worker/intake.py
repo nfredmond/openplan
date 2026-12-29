@@ -19,7 +19,10 @@ import re
 import shutil
 import urllib.request
 import zipfile
+from collections import Counter
 
+# The app refuses other names at upload (AERIAL_PHOTO_EXTENSIONS in
+# openplan/src/lib/aerial/imagery.ts); a test keeps the two lists equal.
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
 
 _DOWNLOAD_CHUNK = 1024 * 1024
@@ -107,13 +110,33 @@ def _sha256_of(path):
     return digest.hexdigest()
 
 
+def is_image_name(name):
+    return os.path.splitext(name)[1].lower() in IMAGE_EXTENSIONS
+
+
 def collect_images(root):
     found = []
     for dirpath, _dirnames, filenames in os.walk(root):
         for name in filenames:
-            if os.path.splitext(name)[1].lower() in IMAGE_EXTENSIONS:
+            if is_image_name(name):
                 found.append(os.path.join(dirpath, name))
     return sorted(found)
+
+
+def unused_files_note(root):
+    """What collect_images leaves behind, as '12 .dng, 1 .txt'; None when it
+    leaves nothing. A pasted ZIP can hold raw photos beside the JPEGs, and a
+    survey made from fewer photos than were sent has to say so."""
+    kinds = Counter(
+        os.path.splitext(name)[1].lower()[:20] or "with no extension"
+        for _dirpath, _dirnames, filenames in os.walk(root)
+        for name in filenames
+        if not is_image_name(name)
+    )
+    if not kinds:
+        return None
+    listed = ", ".join(f"{count} {kind}" for kind, count in kinds.most_common(10))
+    return f"{sum(kinds.values())} file(s) were not used ({listed})"
 
 
 def _extract_zip_safely(zip_path, dest_dir, max_total_bytes=None):
@@ -188,16 +211,27 @@ def prepare_imagery(imagery, work_dir, fetcher=default_fetcher, max_bytes=None):
             raise IntakeError("the downloaded file is not a readable ZIP archive") from exc
         images = collect_images(images_dir)
         if not images:
+            unused = unused_files_note(images_dir)
             raise IntakeError(
                 "the imagery ZIP contained no image files "
                 f"(looked for {', '.join(sorted(IMAGE_EXTENSIONS))})"
+                + (f"; {unused}" if unused else "")
             )
         return images_dir
 
     if imagery_type == "photo_manifest":
         photos = imagery.get("photos", [])
-        for index, photo in enumerate(photos):
-            name = sanitize_filename(photo.get("filename", ""), index)
+        names = [sanitize_filename(photo.get("filename", ""), index) for index, photo in enumerate(photos)]
+        # Before any download: collect_images would drop these without a word
+        # and the survey would be made from fewer photos than the manifest lists.
+        skipped = [photo.get("filename", "") for photo, name in zip(photos, names) if not is_image_name(name)]
+        if skipped:
+            more = f" and {len(skipped) - 5} more" if len(skipped) > 5 else ""
+            raise IntakeError(
+                f"{len(skipped)} photo(s) are not {', '.join(sorted(IMAGE_EXTENSIONS))} files: "
+                f"{', '.join(skipped[:5])}{more}. Convert them to JPEG or TIFF. Nothing was processed"
+            )
+        for photo, name in zip(photos, names):
             dest = os.path.join(images_dir, name)
             try:
                 # The remaining budget, not the whole ceiling: ten thousand

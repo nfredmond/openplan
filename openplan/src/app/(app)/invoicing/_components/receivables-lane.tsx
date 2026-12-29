@@ -11,20 +11,23 @@ import { ContractCashPosition } from "@/components/invoicing/contracts/cash-posi
 import { StaffAndRatesPanel } from "@/components/invoicing/staff-and-rates-panel";
 import { TimeEntryComposer } from "@/components/invoicing/time-entry-composer";
 import { TimeEntryRowControls } from "@/components/invoicing/time-entry-row-controls";
+import { RegisterWithNotice } from "@/components/invoicing/register-with-notice";
+import { STACKED_CELL, StackedCellLabel } from "@/components/ui/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   summarizeReceivables,
   type ClientInvoiceRecordLike,
 } from "@/lib/invoicing/receivables";
 import { engagementSummaryFor, loadEngagementBilledSummaries } from "@/lib/invoicing/engagement-summary-queries";
+import { readEveryRateTable } from "@/lib/invoicing/rate-table-read";
 import { summarizeUnbilledTime, type TimeEntryLike } from "@/lib/invoicing/time-billing";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import {
   insetClass,
   looksLikePendingSchema,
   panelClass,
-  titleCase,
+  sentenceCase,
 } from "./invoicing-page-helpers";
 
 type ClientRow = {
@@ -84,6 +87,7 @@ type RateTableRow = {
   id: string;
   name: string;
   engagement_id: string | null;
+  effective_date: string | null;
   invoicing_rate_entries: Array<{ labor_category: string; hourly_rate: number | string }> | null;
 };
 
@@ -122,12 +126,15 @@ const ENGAGEMENT_KIND_LABELS: Record<string, string> = {
 export async function ReceivablesLane({
   workspaceId,
   canWriteInvoices,
+  canOpenContracts,
 }: {
   workspaceId: string;
   canWriteInvoices: boolean;
+  /** The contract read refuses a viewer, so the link would open a 404. */
+  canOpenContracts: boolean;
 }) {
   const supabase = await createClient();
-  // Days past due count on the workspace's calendar; UTC when it cannot be read.
+  // Overdue is decided on the workspace's calendar.
   const calendarRead = loadWorkspaceCalendar(supabase, workspaceId);
   const engagementSummariesRead = loadEngagementBilledSummaries(supabase, { workspaceId });
 
@@ -158,11 +165,8 @@ export async function ReceivablesLane({
         .select("id, name, title, user_id, default_labor_category, active")
         .eq("workspace_id", workspaceId)
         .order("updated_at", { ascending: false }),
-      supabase
-        .from("invoicing_rate_tables")
-        .select("id, name, engagement_id, invoicing_rate_entries(labor_category, hourly_rate)")
-        .eq("workspace_id", workspaceId)
-        .order("updated_at", { ascending: false }),
+      // Hours are priced from these, so every table is read: one cut off would give its hours another table's rate.
+      readEveryRateTable(supabase, workspaceId, "id, name, engagement_id, effective_date, updated_at"),
       supabase
         .from("invoicing_time_entries")
         .select("id, staff_id, engagement_id, work_program_id, deliverable_id, entry_date, hours, notes, billable, labor_category, billed_line_item_id")
@@ -214,11 +218,9 @@ export async function ReceivablesLane({
 
   const calendar = await calendarRead;
   // Sent and paid dates are kept for good, so they wait for a calendar that was read and is valid.
-  const statusCalendar = !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
-    ? { timeZone: calendar.timeZone, source: calendar.source }
-    : null;
+  const statusCalendar = verifiedCalendar(calendar);
   const engagementSummaries = await engagementSummariesRead;
-  const receivableSummary = summarizeReceivables(invoices, new Date(), calendar.timeZone);
+  const receivableSummary = summarizeReceivables(invoices, new Date(), calendar);
   const unbilledSummary = summarizeUnbilledTime(timeEntries);
 
   const engagementTitleById = new Map(engagements.map((engagement) => [engagement.id, engagement.title]));
@@ -240,7 +242,9 @@ export async function ReceivablesLane({
   }));
   const rateTableOptions = rateTables.map((table) => ({
     id: table.id,
+    name: table.name,
     engagementId: table.engagement_id,
+    effectiveDate: table.effective_date,
     engagementTitle: table.engagement_id ? engagementTitleById.get(table.engagement_id) ?? null : null,
     entries: (table.invoicing_rate_entries ?? []).map((entry) => ({
       laborCategory: entry.labor_category,
@@ -262,7 +266,7 @@ export async function ReceivablesLane({
             <h2 className="text-lg font-semibold tracking-tight text-foreground">Receivable register</h2>
           </div>
           {receivableCorePending ? (
-            <SetupPendingNotice className="mt-4" consequence="Clients, engagements and client invoices are not shown.">
+            <SetupPendingNotice className="mt-4" consequence="Clients, contracts and client invoices are not shown.">
               The client invoicing tables are pending in this database. Apply the latest migrations.
             </SetupPendingNotice>
           ) : (
@@ -309,8 +313,7 @@ export async function ReceivablesLane({
       <article className={panelClass()}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-4">
           <div className="space-y-1">
-            <p className="text-xs font-semibold text-muted-foreground">Clients &amp; engagements</p>
-            <h3 className="text-lg font-semibold tracking-tight text-foreground">Clients and engagements</h3>
+            <h3 className="text-lg font-semibold tracking-tight text-foreground">Clients and contracts</h3>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <ClientComposer workspaceId={workspaceId} canWrite={canWriteInvoices} />
@@ -325,7 +328,7 @@ export async function ReceivablesLane({
 
         {!canWriteInvoices ? (
           <p className="mt-3 text-xs text-muted-foreground">
-            Members review this register; owner or admin role is required to write clients, engagements, invoices, or time.
+            Members review this register; owner or admin role is required to write clients, contracts, invoices, or time.
           </p>
         ) : null}
 
@@ -352,7 +355,7 @@ export async function ReceivablesLane({
                 <li key={client.id} className="border border-border/60 bg-background/70 px-4 py-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <h4 className="text-base font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">{client.name}</h4>
-                    <StatusBadge tone="neutral">{titleCase(client.client_kind)}</StatusBadge>
+                    <StatusBadge tone="neutral">{sentenceCase(client.client_kind)}</StatusBadge>
                     {client.contact_email ? (
                       <span className="text-xs text-muted-foreground">
                         {client.contact_name ? `${client.contact_name} · ` : ""}
@@ -386,15 +389,15 @@ export async function ReceivablesLane({
                         };
 
                         return (
-                          <li key={engagement.id} className="border border-border/50 bg-background/80 px-3 py-3">
+                          <li key={engagement.id} id={`contract-${engagement.id}`} className="scroll-mt-24 border border-border/50 bg-background/80 px-3 py-3">
                             <div className="flex flex-wrap items-center gap-2">
                               <p className="text-sm font-semibold text-foreground">{engagement.title}</p>
-                              {engagement.project_id && <Link className="text-sm underline" href={`/invoicing/engagements/${engagement.id}`}>Manage contract</Link>}
+                              {canOpenContracts && <Link className="text-sm underline" href={`/invoicing/engagements/${engagement.id}`}>Manage contract</Link>}
                               <StatusBadge tone="info">
-                                {ENGAGEMENT_KIND_LABELS[engagement.engagement_kind] ?? titleCase(engagement.engagement_kind)}
+                                {ENGAGEMENT_KIND_LABELS[engagement.engagement_kind] ?? sentenceCase(engagement.engagement_kind)}
                               </StatusBadge>
                               <StatusBadge tone={engagement.status === "active" ? "success" : "neutral"}>
-                                {titleCase(engagement.status)}
+                                {sentenceCase(engagement.status)}
                               </StatusBadge>
                               {engagement.reference_code ? (
                                 <span className="text-xs text-muted-foreground">Ref {engagement.reference_code}</span>
@@ -413,14 +416,14 @@ export async function ReceivablesLane({
                               />
                             </div>
                             <div className="mt-2">
-                              <EngagementNteBar summary={billed} currencyCode={null} />
+                              <EngagementNteBar summary={billed} />
                             </div>
                           </li>
                         );
                       })}
                     </ul>
                   ) : (
-                    <p className="mt-3 text-xs text-muted-foreground">No engagements recorded for this client yet.</p>
+                    <p className="mt-3 text-xs text-muted-foreground">No contracts with this client yet.</p>
                   )}
 
                   {clientInvoices.length > 0 ? (
@@ -430,10 +433,10 @@ export async function ReceivablesLane({
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
                               <p className="text-sm font-semibold text-foreground">{invoice.invoice_number}</p>
-                              <StatusBadge tone={toneForClientInvoiceStatus(invoice.status)}>{titleCase(invoice.status)}</StatusBadge>
+                              <StatusBadge tone={toneForClientInvoiceStatus(invoice.status)}>{sentenceCase(invoice.status)}</StatusBadge>
                               {invoice.engagement_id ? (
                                 <span className="text-xs text-muted-foreground">
-                                  {engagementTitleById.get(invoice.engagement_id) ?? "Engagement"}
+                                  {engagementTitleById.get(invoice.engagement_id) ?? "Unknown contract"}
                                 </span>
                               ) : null}
                             </div>
@@ -481,7 +484,7 @@ export async function ReceivablesLane({
         engagements={engagementOptions}
         projects={projects}
         deliverables={deliverableOptions}
-        rateTables={rateTableOptions}
+        rateTables={timeAndRatesUnavailable ? null : rateTableOptions}
         staff={staffOptions.map((member) => ({ id: member.id, name: member.name }))}
       />
 
@@ -521,13 +524,7 @@ export async function ReceivablesLane({
                 userId: member.user_id,
                 active: member.active,
               }))}
-              rateTables={rateTableOptions.map((table) => ({
-                id: table.id,
-                name: rateTables.find((raw) => raw.id === table.id)?.name ?? "Rate table",
-                engagementId: table.engagementId,
-                engagementTitle: table.engagementTitle,
-                entries: table.entries,
-              }))}
+              rateTables={rateTableOptions}
               engagements={engagements.map((engagement) => ({ id: engagement.id, title: engagement.title }))}
             />
 
@@ -543,69 +540,89 @@ export async function ReceivablesLane({
               deliverables={deliverableOptions}
             />
 
-            {timeEntries.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No time entries logged yet.</p>
-            ) : (
-              <div className="overflow-x-auto border border-border/60">
-                <table className="w-full min-w-[42rem] text-sm">
-                  <thead>
-                    <tr className="border-b border-border/60 bg-background/70 text-left text-xs font-semibold text-muted-foreground">
-                      <th className="px-3 py-2">Staff</th>
-                      <th className="px-3 py-2">Date</th>
-                      <th className="px-3 py-2">Hours</th>
-                      <th className="px-3 py-2">Engagement</th>
-                      <th className="px-3 py-2">Deliverable</th>
-                      <th className="px-3 py-2">Billable</th>
-                      <th className="px-3 py-2">Billing state</th>
-                      <th className="px-3 py-2">Correction</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {timeEntries.map((entry) => (
-                      <tr key={entry.id} className="border-b border-border/40 last:border-b-0">
-                        <td className="px-3 py-2 text-foreground">
-                          {(entry.staff_id && staffNameById.get(entry.staff_id)) ?? "Unknown staff"}
-                          {entry.labor_category ? (
-                            <span className="block text-xs text-muted-foreground">{entry.labor_category}</span>
-                          ) : null}
-                        </td>
-                        <td className="px-3 py-2 text-muted-foreground">{entry.entry_date ?? "N/A"}</td>
-                        <td className="px-3 py-2 text-foreground">{Number(entry.hours ?? 0)}</td>
-                        <td className="px-3 py-2 text-muted-foreground">
-                          {entry.engagement_id ? engagementTitleById.get(entry.engagement_id) ?? "Unknown contract" : entry.work_program_id ? "Agency work program" : "Unknown"}
-                        </td>
-                        <td className="px-3 py-2 text-muted-foreground">
-                          {entry.deliverable_id ? deliverableTitleById.get(entry.deliverable_id) ?? "Deliverable" : "—"}
-                        </td>
-                        <td className="px-3 py-2 text-muted-foreground">{entry.billable === false ? "No" : "Yes"}</td>
-                        <td className="px-3 py-2">
-                          <StatusBadge tone={entry.billed_line_item_id ? "success" : "warning"}>
-                            {entry.billed_line_item_id ? "Billed" : "Unbilled"}
-                          </StatusBadge>
-                        </td>
-                        <td className="px-3 py-2">
-                          <TimeEntryRowControls
-                            workspaceId={workspaceId}
-                            timeEntryId={entry.id}
-                            workProgramId={entry.work_program_id}
-                            entryDate={entry.entry_date ?? null}
-                            hours={Number(entry.hours ?? 0)}
-                            billable={entry.billable !== false}
-                            billed={Boolean(entry.billed_line_item_id)}
-                            canWrite={canWriteInvoices}
-                          />
-                        </td>
+            <RegisterWithNotice label="Time entries">
+              {timeEntries.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No time entries logged yet.</p>
+              ) : (
+                <div className="@container">
+                  <table role="table" aria-label="Time entries" className="block w-full text-sm @4xl:table">
+                    <thead role="rowgroup" className="hidden @4xl:table-header-group">
+                      <tr role="row" className="border-b border-border/70 text-left text-label text-muted-foreground">
+                        {["Staff", "Date", "Hours", "Contract", "Deliverable", "Billable", "Billing state", "Correction"].map((heading) => (
+                          <th key={heading} role="columnheader" scope="col" className="py-2 pr-4 font-semibold">{heading}</th>
+                        ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {timeEntries.length === TIME_REGISTER_LIMIT ? (
-                  <p className="border-t border-border/60 px-3 py-2 text-xs text-muted-foreground">
-                    Showing the latest {TIME_REGISTER_LIMIT} entries; older ones exist beyond this view.
-                  </p>
-                ) : null}
-              </div>
-            )}
+                    </thead>
+                    <tbody role="rowgroup" className="block @4xl:table-row-group">
+                      {timeEntries.map((entry) => {
+                        // Billed time is on an invoice, so its row offers no correction.
+                        const correctable = canWriteInvoices && Boolean(entry.work_program_id || !entry.billed_line_item_id);
+                        return (
+                          <tr key={entry.id} role="row" className="grid gap-2 border-t border-border/60 py-3 align-top @4xl:table-row @4xl:py-0">
+                            <th role="rowheader" scope="row" className="block min-w-0 text-left font-medium text-foreground [overflow-wrap:anywhere] @4xl:table-cell @4xl:py-3 @4xl:pr-4">
+                              {(entry.staff_id && staffNameById.get(entry.staff_id)) ?? "Unknown staff"}
+                              {entry.labor_category ? (
+                                <span className="block text-xs font-normal text-muted-foreground">{entry.labor_category}</span>
+                              ) : null}
+                            </th>
+                            <td role="cell" className={`${STACKED_CELL} text-muted-foreground`}>
+                              <StackedCellLabel>Date</StackedCellLabel>
+                              <span className="whitespace-nowrap">{entry.entry_date ?? "N/A"}</span>
+                            </td>
+                            <td role="cell" className={`${STACKED_CELL} text-foreground`}>
+                              <StackedCellLabel>Hours</StackedCellLabel>
+                              <span>{Number(entry.hours ?? 0)}</span>
+                            </td>
+                            <td role="cell" className={`${STACKED_CELL} text-muted-foreground`}>
+                              <StackedCellLabel>Contract</StackedCellLabel>
+                              <span className="min-w-0 [overflow-wrap:anywhere]">
+                                {entry.engagement_id ? engagementTitleById.get(entry.engagement_id) ?? "Unknown contract" : entry.work_program_id ? "Agency work program" : "Unknown"}
+                              </span>
+                            </td>
+                            <td role="cell" className={`${STACKED_CELL} text-muted-foreground`}>
+                              <StackedCellLabel>Deliverable</StackedCellLabel>
+                              <span className="min-w-0 [overflow-wrap:anywhere]">
+                                {entry.deliverable_id ? deliverableTitleById.get(entry.deliverable_id) ?? "Deliverable" : "None"}
+                              </span>
+                            </td>
+                            <td role="cell" className={`${STACKED_CELL} text-muted-foreground`}>
+                              <StackedCellLabel>Billable</StackedCellLabel>
+                              <span>{entry.billable === false ? "No" : "Yes"}</span>
+                            </td>
+                            <td role="cell" className={STACKED_CELL}>
+                              <StackedCellLabel>Billing state</StackedCellLabel>
+                              <span>
+                                <StatusBadge tone={entry.billed_line_item_id ? "success" : "warning"}>
+                                  {entry.billed_line_item_id ? "Billed" : "Unbilled"}
+                                </StatusBadge>
+                              </span>
+                            </td>
+                            <td role="cell" className={correctable ? STACKED_CELL : "hidden @4xl:table-cell"}>
+                              <StackedCellLabel>Correction</StackedCellLabel>
+                              <TimeEntryRowControls
+                                workspaceId={workspaceId}
+                                timeEntryId={entry.id}
+                                workProgramId={entry.work_program_id}
+                                entryDate={entry.entry_date ?? null}
+                                hours={Number(entry.hours ?? 0)}
+                                billable={entry.billable !== false}
+                                billed={Boolean(entry.billed_line_item_id)}
+                                canWrite={canWriteInvoices}
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  {timeEntries.length === TIME_REGISTER_LIMIT ? (
+                    <p className="border-t border-border/60 py-2 text-xs text-muted-foreground">
+                      Showing the latest {TIME_REGISTER_LIMIT} entries; older ones exist beyond this view.
+                    </p>
+                  ) : null}
+                </div>
+              )}
+            </RegisterWithNotice>
           </div>
         )}
       </article>

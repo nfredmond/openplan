@@ -4,6 +4,7 @@ import { createServiceRoleClient } from "@/lib/supabase/server";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { normalizeShareToken } from "@/lib/engagement/public-portal";
 import { isPublicSlugCandidate, normalizePublicSlugInput } from "@/lib/engagement/campaign-slugs";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { loadSurveyDefinition } from "@/lib/engagement/survey-responses";
 import { loadPublishedCloseLoopEntries } from "@/lib/engagement/close-loop";
 import { isEmailTransportConfigured } from "@/lib/notifications/email";
@@ -789,6 +790,7 @@ export type PublicPortalProps = {
   readFailures: {
     comments: boolean;
     categories: boolean;
+    survey?: boolean;
     /**
      * The published "You said / We did" entries.
      *
@@ -816,6 +818,8 @@ export type PublicPortalProps = {
   // Only true when an email transport is actually configured — the "notify me"
   // affordance is hidden otherwise so the UI never promises email it can't send.
   emailUpdatesAvailable: boolean;
+  /** The agency's calendar zone, for every date on the public record. UTC when it cannot be read. */
+  timeZone: string;
   /**
    * Where the resident-facing map opens and why — resolved here rather than in
    * the browser, because the operator console has to be shown the same answer
@@ -1139,6 +1143,7 @@ async function buildPublicPortalBundle(
     surveyDefinition,
     closeLoopResult,
     translationIndex,
+    workspaceCalendar,
   ] = await Promise.all([
     campaign.project_id
       ? supabase.from("projects").select("id, name, summary").eq("id", campaign.project_id).maybeSingle()
@@ -1189,6 +1194,8 @@ async function buildPublicPortalBundle(
     // that chose not to translate are different facts, and only one of them is
     // about this campaign.
     loadPortalTranslationIndex(supabase, { campaignId: campaign.id, locale: locale.locale }),
+    // Answers UTC, never an error, when the row cannot be read.
+    loadWorkspaceCalendar(supabase, campaign.workspace_id),
   ]);
 
   const project = (projectResult.data ?? null) as PublicPortalProject | null;
@@ -1230,7 +1237,8 @@ async function buildPublicPortalBundle(
       : (geofenceResult.data as Record<string, unknown> | null)?.[SUBMISSION_GEOFENCE_COLUMN] === true,
   });
 
-  const surveyQuestions: PortalSurveyQuestionView[] = surveyDefinition.questions.map((question) => {
+  // A partial definition can ask an unanswerable question or skip a required one.
+  const surveyQuestions: PortalSurveyQuestionView[] = surveyDefinition.error ? [] : surveyDefinition.questions.map((question) => {
     // A `map_point` question that names no camera of its own inherits the
     // campaign's framing instead of opening on the continent, and carries the
     // sentence saying which. The question's own camera always wins — see
@@ -1328,7 +1336,7 @@ async function buildPublicPortalBundle(
     if (!retained.error) for (const row of retained.data ?? []) retainedCategories.set(row.id, row.definition_json.categories ?? []);
   }
   const historicalLabel = (item: ApprovedItemRow) => item.category_id
-    ? retainedCategories.get(item.configuration_version_id ?? "")?.find(category => category.id === item.category_id)?.label ?? "Historical category definition unavailable"
+    ? retainedCategories.get(item.configuration_version_id ?? "")?.find(category => category.id === item.category_id)?.label ?? null
     : null;
 
   const portalProps: PublicPortalProps = {
@@ -1365,6 +1373,7 @@ async function buildPublicPortalBundle(
     readFailures: {
       comments: approvedItemsReadFailed,
       categories: categoriesReadFailed,
+      survey: Boolean(surveyDefinition.error),
       /*
         A response is published only when every comment it cites is public, and
         that cannot be checked when the comments read failed. Those responses
@@ -1381,6 +1390,7 @@ async function buildPublicPortalBundle(
     surveyQuestions,
     closeLoopEntries,
     emailUpdatesAvailable: isEmailTransportConfigured(),
+    timeZone: workspaceCalendar.timeZone,
     mapFraming,
     // The operator's published context layers — the alignment, the parcels, the
     // existing bike network — on the map a resident draws on. The portal

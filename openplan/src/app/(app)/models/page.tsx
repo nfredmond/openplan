@@ -15,6 +15,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { navLabel } from "@/components/nav/nav-registry";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/state-block";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -161,6 +163,9 @@ export default async function ModelsPage({
       />
     );
   }
+
+  // models.write, as the model, run and network package write routes check.
+  const canWriteModels = canAccessWorkspaceAction("models.write", membership.role);
 
   const publishedStructuralDiagnosis = await loadPublishedStructuralDiagnosisStudy().catch(() => null);
   const publishedComparableObservationStudy = await loadPublishedComparableObservationStudy().catch(() => null);
@@ -418,6 +423,7 @@ export default async function ModelsPage({
         title={navLabel("/models")}
         description="Keep methods, assumptions, and results connected to the plans and projects they support."
         actions={
+          canWriteModels ? (
           <>
             {/* The primary action. A project comparison is the guided way to get
                 a traffic answer, and the picker for it sits at the top of this
@@ -441,6 +447,9 @@ export default async function ModelsPage({
               />
             </div>
           </>
+          ) : (
+            <ReadOnlyAccessNote />
+          )
         }
       >
         {/*
@@ -523,7 +532,7 @@ export default async function ModelsPage({
         </Link>
       </PageHeader>
 
-      {planningContext.status === "active" ? (
+      {!canWriteModels ? null : planningContext.status === "active" ? (
         <ProjectComparisonStarter
           projectId={planningContext.project.id}
           projectName={planningContext.project.name}
@@ -569,6 +578,7 @@ export default async function ModelsPage({
         </section>
       )}
       <AnalysisSequenceStrip
+        canWrite={canWriteModels}
         facts={sequenceFacts}
         currentStepId="model"
         projectId={planningContext.status === "active" ? planningContext.project.id : null}
@@ -639,10 +649,10 @@ export default async function ModelsPage({
               description={
                 hasActiveFilters
                   ? filteredEmptyDescription
-                  : "Models keeps track of the travel models your agency relies on: which version is current, what each one can honestly support, and how it connects to scenarios and reports. Create your first model to give your runs a home."
+                  : `Models keeps track of the travel models your agency relies on: which version is current, what each one can honestly support, and how it connects to scenarios and reports.${canWriteModels ? " Create your first model to give your runs a home." : ""}`
               }
               action={
-                hasActiveFilters ? undefined : (
+                hasActiveFilters || !canWriteModels ? undefined : (
                   <a href="#create-model" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
                     Create a model
                   </a>
@@ -720,7 +730,7 @@ export default async function ModelsPage({
         )}
       </article>
 
-      <NetworkPackagesPanel workspaceId={membership.workspace_id} />
+      <NetworkPackagesPanel workspaceId={membership.workspace_id} canWrite={canWriteModels} />
 
       {/*
         THE PUBLISHED STUDIES, BELOW THE PLANNER'S WORK (October 10, 2026).

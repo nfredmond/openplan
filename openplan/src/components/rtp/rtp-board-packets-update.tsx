@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FileCog, Loader2 } from "lucide-react";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
+import { needsRtpPacketSection } from "@/lib/reports/catalog";
 import { createRtpPacketRecord, generateReportArtifact } from "@/lib/reports/client";
 
 function packets(count: number) {
@@ -45,6 +46,9 @@ export function RtpBoardPacketsUpdate({
   const makeCount = missingCycleIds.length + makeReportIds.length;
   const updateCount = updateReportIds.length;
   const workCount = makeCount + updateCount;
+  // The button says what the press will do.
+  const [action, busyLabel] =
+    updateCount === 0 ? ["Make", "Making"] : makeCount === 0 ? ["Update", "Updating"] : ["Make or update", "Working"];
 
   async function handleUpdate() {
     setWorking(true);
@@ -54,6 +58,18 @@ export function RtpBoardPacketsUpdate({
     let made = 0;
     let updated = 0;
     let warnings = 0;
+    let withoutSections = 0;
+    // A packet with every section turned off is left for the planner. The rest still get made.
+    const generate = async (reportId: string) => {
+      try {
+        warnings += (await generateReportArtifact(reportId)).warningCount;
+        return 1;
+      } catch (caught) {
+        if (!needsRtpPacketSection(caught)) throw caught;
+        withoutSections += 1;
+        return 0;
+      }
+    };
 
     try {
       const toMake = [...makeReportIds];
@@ -71,12 +87,10 @@ export function RtpBoardPacketsUpdate({
       }
 
       for (const reportId of toMake) {
-        warnings += (await generateReportArtifact(reportId)).warningCount;
-        made += 1;
+        made += await generate(reportId);
       }
       for (const reportId of updateReportIds) {
-        warnings += (await generateReportArtifact(reportId)).warningCount;
-        updated += 1;
+        updated += await generate(reportId);
       }
 
       setMessage(
@@ -86,8 +100,11 @@ export function RtpBoardPacketsUpdate({
           warnings > 0 ? `Open them to check ${warnings} warning${warnings === 1 ? "" : "s"}.` : null,
         ]
           .filter(Boolean)
-          .join(" ")
+          .join(" ") || null
       );
+      if (withoutSections > 0) {
+        setError(`${packets(withoutSections)} not made. Open ${withoutSections === 1 ? "it" : "each one"} and turn on at least one section.`);
+      }
     } catch {
       setError(`Stopped after ${made + updated} of ${workCount}. Try again to finish the rest.`);
     } finally {
@@ -114,11 +131,11 @@ export function RtpBoardPacketsUpdate({
           </p>
           <Button type="button" variant="outline" onClick={handleUpdate} disabled={busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCog className="h-4 w-4" />}
-            {busy ? "Updating" : "Update all board packets"}
+            {busy ? busyLabel : `${action} ${packets(workCount)}`}
           </Button>
         </>
       ) : null}
-      <ActionFeedback state={{ busy, error, details: null, message }} />
+      <ActionFeedback state={{ busy, error, details: error ? message : null, message }} />
     </div>
   );
 }

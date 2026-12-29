@@ -10,6 +10,7 @@ import { StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ENGAGEMENT_CAMPAIGN_STATUSES, ENGAGEMENT_TYPES, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
+import { changedFields } from "@/lib/api/changed-fields";
 import { campaignPlaceFromPicker } from "@/lib/engagement/campaign-place-request";
 import type { PlaceBoundaryResponse } from "@/lib/api/place-geographies";
 // Type-only: the resolver is server-side, and an `import type` is erased before
@@ -91,7 +92,7 @@ type Campaign = {
 export function EngagementCampaignControls({
   campaign,
   projects,
-  calendar,
+  calendar: pageCalendar,
 }: {
   campaign: Campaign;
   projects: ProjectOption[];
@@ -99,9 +100,11 @@ export function EngagementCampaignControls({
    * The workspace calendar. The participation inputs show and accept its wall
    * clock, the same clock the staff sentences name. Absent means UTC, said so.
    */
-  calendar?: WorkspaceCalendar;
+  calendar?: WorkspaceCalendar | null;
 }) {
   const router = useRouter();
+  // The clock the dates were first shown on, which is the one a typed date is read on.
+  const [calendar] = useState(pageCalendar);
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
   const zoneLabel = timeZoneInputLabel(calendar);
   const [participationStartsAt, setParticipationStartsAt] = useState(() => dateTimeInputOf(campaign.participation_starts_at, timeZone));
@@ -115,8 +118,30 @@ export function EngagementCampaignControls({
   const [rtpCycleId, setRtpCycleId] = useState(campaign.rtp_cycle_id ?? "");
   const [rtpCycleChapterId, setRtpCycleChapterId] = useState(campaign.rtp_cycle_chapter_id ?? "");
   const [rtpTargets, setRtpTargets] = useState<{ state: "loading" } | { state: "unavailable" } | { state: "ready"; cycles: RtpCycleOption[] }>({ state: "loading" });
+  const details = {
+    title,
+    summary: summary || null,
+    status,
+    engagementType,
+    projectId: projectId || null,
+    participationStartsAt,
+    participationEndsAt,
+    // A chapter belongs to one plan, so the two are saved together.
+    rtpTarget: { rtpCycleId: rtpCycleId || null, rtpCycleChapterId: rtpCycleChapterId || null },
+  };
+  const [savedDetails, setSavedDetails] = useState(details);
+  const [savedProjectIds, setSavedProjectIds] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const projectIds = linkedProjects.state === "ready" ? linkedProjects.ids : savedProjectIds;
+  // Only what was changed here, so an older page does not undo a colleague's edit.
+  const edits = {
+    ...changedFields(savedDetails, details),
+    // The full set, not a list of changes. The server always adds the lead project.
+    ...changedFields({ projectIds: [...savedProjectIds].sort() }, { projectIds: [...projectIds].sort() }),
+  };
+  const hasEdits = Object.keys(edits).length > 0;
 
   // The public map's framing, read back from the API rather than passed in: it
   // is derived from four records (this campaign, its project, the workspace, and
@@ -161,6 +186,7 @@ export function EngagementCampaignControls({
       setRtpTargets(body.rtpTargets ? { state: "ready", cycles: body.rtpTargets.cycles } : { state: "unavailable" });
       // Same contract: `null` means the covered-project read failed (or the
       // deployment has not run its migration yet), never "covers nothing".
+      setSavedProjectIds(body.linkedProjectIds ?? []);
       setLinkedProjects(
         Array.isArray(body.linkedProjectIds)
           ? { state: "ready", ids: body.linkedProjectIds }
@@ -252,45 +278,32 @@ export function EngagementCampaignControls({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setMessage(null);
     const startsAt = participationStartsAt ? instantFromWallClock(participationStartsAt, timeZone) : null;
     const endsAt = participationEndsAt ? instantFromWallClock(participationEndsAt, timeZone) : null;
     if ((participationStartsAt && !startsAt) || (participationEndsAt && !endsAt)) {
       setError("Enter participation dates as a date and a time.");
       return;
     }
+
+    if (!hasEdits) {
+      setMessage("No changes to save.");
+      return;
+    }
+    const { participationStartsAt: opens, participationEndsAt: closes, rtpTarget, ...changed } = edits;
+    const changes = {
+      ...changed,
+      ...(opens !== undefined ? { participationStartsAt: startsAt } : {}),
+      ...(closes !== undefined ? { participationEndsAt: endsAt } : {}),
+      ...rtpTarget,
+    };
     setIsSubmitting(true);
 
     try {
       const response = await fetch(`/api/engagement/campaigns/${campaign.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          participationStartsAt: startsAt,
-          participationEndsAt: endsAt,
-          title,
-          summary: summary || null,
-          status,
-          engagementType,
-          projectId: projectId || null,
-          // The FULL covered-project set, lead included, sent only when the
-          // stored set actually loaded — while it is loading or unreadable
-          // the checkboxes are not on screen, and omitting the field keeps
-          // coverage exactly as it was. The server unions the lead in
-          // regardless, so this list can never detach it.
-          ...(linkedProjects.state === "ready"
-            ? { projectIds: projectId ? [...new Set([...linkedProjects.ids, projectId])] : linkedProjects.ids }
-            : {}),
-          // Sent only when the option list actually loaded. While the list is
-          // loading or unreadable the selects are not on screen, and omitting
-          // the fields keeps the stored attachment exactly as it was — a
-          // failed read must not be able to detach a campaign from its plan.
-          ...(rtpTargets.state === "ready"
-            ? {
-                rtpCycleId: rtpCycleId || null,
-                rtpCycleChapterId: rtpCycleChapterId || null,
-              }
-            : {}),
-        }),
+        body: JSON.stringify(changes),
       });
 
       const payload = (await response.json()) as { error?: string };
@@ -298,6 +311,9 @@ export function EngagementCampaignControls({
         throw new Error(payload.error || "Failed to update engagement campaign");
       }
 
+      setSavedDetails(details);
+      setSavedProjectIds(projectIds);
+      setMessage("Saved.");
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to update engagement campaign");
@@ -312,16 +328,13 @@ export function EngagementCampaignControls({
         <div className="module-section-heading">
           <p className="module-section-label">Controls</p>
           <h3 className="module-section-title">Campaign metadata</h3>
-          <p className="module-section-description">
-            Keep the campaign title, linkage, and status explicit so intake review stays auditable.
-          </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
           <Settings2 className="h-5 w-5" />
         </span>
       </div>
 
-      <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+      <form className="mt-5" onSubmit={handleSubmit}><fieldset disabled={isSubmitting} className="min-w-0 space-y-4">
         <div className="space-y-1.5">
           <label htmlFor="campaign-control-title" className="text-compact font-semibold">
             Title
@@ -564,11 +577,15 @@ export function EngagementCampaignControls({
           <label className="text-sm">Participation opens ({zoneLabel})<input className="block w-full rounded border p-2" type="datetime-local" value={participationStartsAt} onChange={(event) => setParticipationStartsAt(event.target.value)} /></label>
           <label className="text-sm">Participation closes ({zoneLabel})<input id="campaign-control-participation-ends" className="block w-full rounded border p-2" type="datetime-local" value={participationEndsAt} onChange={(event) => setParticipationEndsAt(event.target.value)} /></label>
         </div>
+        <p role="status" className="text-sm text-foreground empty:hidden">
+          {hasEdits ? null : message}
+        </p>
+
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           Save campaign
         </Button>
-      </form>
+      </fieldset></form>
 
       <div className="mt-6 border-t border-border pt-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -623,7 +640,7 @@ export function EngagementCampaignControls({
               {framing.origin === "none" ? (
                 <p className="text-sm text-muted-foreground">
                   Until an area is set, the first resident to open this campaign sees the whole
-                  country and has to find their own neighbourhood before they can say anything.
+                  country and has to find their own neighborhood before they can say anything.
                 </p>
               ) : null}
             </div>

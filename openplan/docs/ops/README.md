@@ -21,7 +21,8 @@ Everything with a date in its name is a record of what was observed, tested,
 accepted, or rejected on that date. **None of it is a queue, and none of it may
 be rewritten to match current behavior.** The active queue is
 `../../../docs/ROADMAP.md`; the quality register is
-`../../../docs/ops/KNOWN_ISSUES.md`.
+`../../../docs/ops/KNOWN_ISSUES.md`, with closed rows and history in
+`../../../docs/ops/KNOWN_ISSUES_CLOSED.md`.
 
 By period, as of 2026-08-25:
 

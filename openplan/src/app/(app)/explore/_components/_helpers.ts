@@ -1,14 +1,21 @@
 import type { ExpressionSpecification, LngLatBoundsLike } from "mapbox-gl";
 import { screeningScorePaint } from "@/lib/cartographic/screening-score-ramp";
-import { tractMeasurePaint } from "@/lib/cartographic/tract-measure-classes";
+import { PROXY_FLAG_PAINT, tractMeasurePaint } from "@/lib/cartographic/tract-measure-classes";
+import type { ComparisonMovement } from "@/lib/analysis/compare";
 import {
-  titleizeMapViewValue,
+  NOT_RECORDED,
   type CrashSeverityFilter,
   type CrashUserFilter,
+  type OverlayIdentity,
 } from "@/lib/analysis/map-view-state";
+import { titleize } from "@/lib/ui/value-label";
+
+export { titleize };
 import type { StatusTone } from "@/lib/ui/status";
 import type { AnalysisContextResponse, CorridorGeometry, Position } from "./_types";
+import type { ComparisonNarrativeLead, MapViewComparisonRow, MapViewSummaryItem } from "./explore-results-types";
 import { formatMoney } from "@/lib/money/format";
+import { shortRunTitle } from "@/lib/whole-words";
 
 export function collectPositions(geometry: CorridorGeometry): Position[] {
   if (geometry.type === "Polygon") {
@@ -43,15 +50,6 @@ export function getBoundsFromGeometry(geometry: CorridorGeometry): LngLatBoundsL
   ];
 }
 
-export function formatRunTimestamp(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
-export function titleize(value: string | null | undefined): string {
-  return titleizeMapViewValue(value);
-}
-
 export function formatSourceToken(value: string | undefined): string {
   if (!value) return "Unknown";
   return value
@@ -72,24 +70,56 @@ const MAP_CONTEXT_PRIORITY = [
 ] as const;
 
 export function buildRunTitle(value: string): string {
-  const trimmed = value.trim();
-
-  if (!trimmed) {
-    return "Untitled corridor analysis";
-  }
-
-  return trimmed.length > 60 ? `${trimmed.slice(0, 57)}...` : trimmed;
+  return shortRunTitle(value) || "Untitled corridor analysis";
 }
 
-export function prioritizeMapComparisonRows(
-  rows: Array<{ label: string; current: string; baseline: string; changed: boolean }>
-): Array<{ label: string; current: string; baseline: string; changed: boolean }> {
+/** Pair up the saved settings of two runs. A setting either run never saved is not a difference. */
+export function compareMapViews(
+  current: readonly MapViewSummaryItem[],
+  baseline: readonly MapViewSummaryItem[]
+): MapViewComparisonRow[] {
+  const labels = Array.from(new Set([...current, ...baseline].map((item) => item.label)));
+  const find = (items: readonly MapViewSummaryItem[], label: string) => items.find((item) => item.label === label);
+  const read = (items: readonly MapViewSummaryItem[], label: string) => {
+    const value = find(items, label)?.value;
+    if (value !== undefined) return value;
+    // The overlay rows exist only while an overlay is on.
+    return items.some((item) => item.label === "Project overlay" && item.value === "None" && !item.overlay) ? "No overlay" : NOT_RECORDED;
+  };
+
+  return labels.map((label) => {
+    const pair = { label, current: read(current, label), baseline: read(baseline, label) };
+    const overlays = [find(current, label)?.overlay, find(baseline, label)?.overlay];
+    if (overlays[0] && overlays[1]) return compareOverlays(pair, overlays[0], overlays[1]);
+    const recorded = pair.current !== NOT_RECORDED && pair.baseline !== NOT_RECORDED;
+    return { ...pair, changed: recorded ? pair.current !== pair.baseline : null };
+  });
+}
+
+/** Two overlays match when they show the same measure of the same dataset, whatever they are called. */
+function compareOverlays(
+  pair: Pick<MapViewComparisonRow, "label" | "current" | "baseline">,
+  current: OverlayIdentity,
+  baseline: OverlayIdentity
+): MapViewComparisonRow {
+  const sameDataset = current.dataset === baseline.dataset;
+  if (sameDataset && (current.measure === null || baseline.measure === null)) {
+    const shown = (value: string, overlay: OverlayIdentity) => (overlay.measure === null ? `${value} (measure not recorded)` : value);
+    return { ...pair, current: shown(pair.current, current), baseline: shown(pair.baseline, baseline), changed: null };
+  }
+  const changed = !sameDataset || current.measure !== baseline.measure;
+  return changed && pair.current === pair.baseline
+    ? { ...pair, baseline: `${pair.baseline} (${sameDataset ? "another measure" : "another dataset"})`, changed }
+    : { ...pair, changed };
+}
+
+/** Differences first, then settings not recorded, then matches. */
+export function prioritizeMapComparisonRows(rows: readonly MapViewComparisonRow[]): MapViewComparisonRow[] {
   const priority = new globalThis.Map<string, number>(MAP_CONTEXT_PRIORITY.map((label, index) => [label, index]));
+  const rank = (row: MapViewComparisonRow) => (row.changed ? 0 : row.changed === null ? 1 : 2);
 
   return [...rows].sort((left, right) => {
-    if (left.changed !== right.changed) {
-      return left.changed ? -1 : 1;
-    }
+    if (rank(left) !== rank(right)) return rank(left) - rank(right);
 
     const leftPriority = priority.get(left.label) ?? Number.MAX_SAFE_INTEGER;
     const rightPriority = priority.get(right.label) ?? Number.MAX_SAFE_INTEGER;
@@ -98,63 +128,40 @@ export function prioritizeMapComparisonRows(
   });
 }
 
+export function describeMapViewMatch(rows: readonly MapViewComparisonRow[]): { label: string; tone: StatusTone } {
+  const compared = rows.filter((row) => row.changed !== null).length;
+  const changed = rows.filter((row) => row.changed).length;
+  if (compared === 0) return { label: "Map settings not recorded", tone: "neutral" };
+  if (changed > 0) return { label: changed === 1 ? "1 map setting differs" : `${changed} map settings differ`, tone: "warning" };
+  return compared < rows.length
+    ? { label: "Recorded map settings match", tone: "neutral" }
+    : { label: "Map settings match", tone: "success" };
+}
+
 export function getComparisonNarrativeLead(
-  metricChangeCount: number,
-  viewDifferenceCount: number,
-  /**
-   * Why some metrics may not be subtracted at all, when that is the case.
-   *
-   * IT LEADS, ahead of every other reading, because it is the only one of these
-   * states where the numbers on the card cannot be read against each other at
-   * all. "Scores are flat" is a finding about the corridor; "these two runs
-   * measured transit differently" is a finding about the comparison, and a
-   * planner who reads the first while the second is true draws the wrong
-   * conclusion from a card that looked reassuring.
-   */
+  movement: ComparisonMovement,
+  /** The same count for the scores alone, which is what a reader looks at first. */
+  scores: ComparisonMovement,
+  mapView: { label: string; tone: StatusTone },
+  /** Why some figures may not be subtracted at all, when that is the case. */
   incomparableReason: string | null = null
-): { title: string; detail: string; tone: StatusTone } {
-  if (incomparableReason) {
-    return {
-      title: "Some metrics cannot be compared between these two runs.",
-      detail: incomparableReason,
-      tone: "warning",
-    };
-  }
-
-  if (metricChangeCount > 0 && viewDifferenceCount === 0) {
-    return {
-      title: "Metric movement is supported by aligned map posture.",
-      detail: "Read the score shifts first: the current run and baseline were reviewed under the same tract, crash, and overlay context.",
-      tone: "success",
-    };
-  }
-
-  if (metricChangeCount > 0 && viewDifferenceCount > 0) {
-    return {
-      title: "Metric movement is present, but the evidence frame changed.",
-      detail: "Check the map context before assuming every score change is a direct apples-to-apples comparison.",
-      tone: "warning",
-    };
-  }
-
-  if (metricChangeCount === 0 && viewDifferenceCount > 0) {
-    return {
-      title: "Scores are flat, but the evidence frame is not.",
-      detail: "The score change looks small, but the underlying map layers differ between the current run and the baseline.",
-      tone: "warning",
-    };
-  }
-
+): ComparisonNarrativeLead {
   return {
-    title: "Both score movement and map posture are stable.",
-    detail: "The current run and baseline are reading as materially aligned across both headline metrics and visible map context.",
-    tone: "neutral",
+    title: `${movement.label}.`,
+    detail: [
+      movement.compared > 0 && scores.compared < scores.total
+        ? `${scores.compared === 0 ? "None" : scores.compared} of the ${scores.total} scores could be compared.`
+        : null,
+      incomparableReason ?? (movement.compared === 0 ? "No score or count has a value in both runs." : null),
+      `${mapView.label}.`,
+    ].filter(Boolean).join(" "),
+    tone: movement.compared < movement.total || mapView.tone === "warning" ? "warning" : "neutral",
   };
 }
 
 /** Explore rounds to the dollar; an absent amount stays absent, never $0. */
 export function formatCurrency(value: number | null | undefined): string {
-  return formatMoney(value, { precision: "whole", absent: "N/A" });
+  return formatMoney(value, { precision: "whole", absent: "Not measured" });
 }
 
 export function coerceNumber(value: unknown): number | null {
@@ -172,7 +179,7 @@ export function coerceNumber(value: unknown): number | null {
 
 export function formatPercent(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) {
-    return "N/A";
+    return "Not measured";
   }
 
   return `${value}%`;
@@ -213,12 +220,7 @@ export function buildThematicOverlayPaintExpression(metricKey: string | null | u
   }
 
   if (metricKey === "isDisadvantaged") {
-    return [
-      "case",
-      ["==", ["coalesce", ["to-number", ["get", "isDisadvantaged"]], 0], 1],
-      "#ef4444",
-      "#1f2937",
-    ];
+    return PROXY_FLAG_PAINT;
   }
 
   if (metricKey === "zeroVehiclePct") {

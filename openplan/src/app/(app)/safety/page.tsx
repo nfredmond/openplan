@@ -1,8 +1,9 @@
+import { singleParam } from "@/lib/http/search-params";
 import Link from "next/link";
 import { readReportSafetyActionPlan } from "@/lib/reports/safety-action-plan";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
 import {
   HOME_GEOGRAPHY_COLUMNS,
   parseWorkspaceHomeGeography,
@@ -11,7 +12,7 @@ import {
 import { placeOfRecordFromProject } from "@/lib/projects/project-place";
 import {
   resolveStudyArea,
-  STUDY_AREA_BBOX_TOLERANCE,
+  matchRecordedStudyArea,
   studyAreaBboxesMatch,
   summarizeCorridorText,
 } from "@/lib/models/study-area";
@@ -51,12 +52,6 @@ const INGEST_SUMMARY_COLUMNS = "id,project_id,source_id,source_label,attribution
  */
 type SafetyPageSearchParams = Promise<{ projectId?: string | string[] }>;
 
-/** First value of a repeatable query parameter, trimmed, or null. */
-function singleParam(value: string | string[] | undefined): string | null {
-  const first = Array.isArray(value) ? value[0] : value;
-  return first?.trim() || null;
-}
-
 type ProjectPlaceRowWithIdentity = Parameters<typeof placeOfRecordFromProject>[0] & {
   id: string;
   name: string | null;
@@ -81,15 +76,12 @@ export default async function SafetyPage({
 }: {
   searchParams?: SafetyPageSearchParams;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
   if (!user) {
     redirect("/sign-in");
   }
 
-  const { membership } = await loadCurrentWorkspaceMembership(supabase, user.id);
+  const { membership } = await getRenderWorkspace(supabase, user.id);
   if (!membership) {
     return (
       <section className="module-page">
@@ -213,17 +205,7 @@ export default async function SafetyPage({
     query = requestedProjectId
       ? query.eq("project_id", requestedProjectId)
       : query.is("project_id", null);
-    for (const [column, bound] of [
-      ["min_lon", bbox.minLon],
-      ["min_lat", bbox.minLat],
-      ["max_lon", bbox.maxLon],
-      ["max_lat", bbox.maxLat],
-    ] as const) {
-      query = query
-        .gte(column, bound - STUDY_AREA_BBOX_TOLERANCE)
-        .lte(column, bound + STUDY_AREA_BBOX_TOLERANCE);
-    }
-    return query;
+    return matchRecordedStudyArea(query, bbox);
   };
   const [ingestsResult, currentIngestResult, lastGoodIngestResult, projectsResult, reportsResult, calendar] = await Promise.all([
     supabase
@@ -249,7 +231,7 @@ export default async function SafetyPage({
     requestedProjectId
       ? supabase
           .from("reports")
-          .select("id, title, report_type, land_use_plan_id, metadata_json")
+          .select("id, title, report_type, land_use_plan_id, safety_plan:metadata_json->safetyActionPlan")
           .eq("workspace_id", workspaceId)
           .eq("project_id", requestedProjectId)
           .order("updated_at", { ascending: false })
@@ -317,6 +299,7 @@ export default async function SafetyPage({
             : null,
         fetchError: (ingestRow.fetch_error as string | null) ?? null,
         createdAt: ingestRow.created_at as string,
+        dimensionCoverage: ingestRow.dimension_coverage,
         studyArea: readCrashStudyAreaCoverage(ingestRow.dimension_coverage),
       }
     : null;
@@ -415,7 +398,9 @@ export default async function SafetyPage({
       ) : null}
 
       <SafetyWorkspace
+        actorId={user.id}
         workspaceId={workspaceId}
+        canWriteReports={canAccessWorkspaceAction("reports.write", membership.role)}
         latestIngest={latestIngest}
         lastGoodIngest={lastGoodIngest}
         calendar={{ timeZone: calendar.timeZone, source: calendar.source }}
@@ -431,12 +416,12 @@ export default async function SafetyPage({
         openedForProject={projectRow ? { id: projectRow.id, name: projectRow.name } : null}
         projects={projects}
         ingestHistory={ingestHistory}
-        projectReports={((reportsResult.data ?? []) as Array<{ id: string; title: string; report_type?: string; land_use_plan_id?: string | null; metadata_json?: unknown }>).map(
+        projectReports={((reportsResult.data ?? []) as Array<{ id: string; title: string; report_type?: string; land_use_plan_id?: string | null; safety_plan?: unknown }>).map(
           (report) => ({
             id: report.id,
             title: report.title,
             supportsSafetyComparison: report.report_type === "project_status" && report.land_use_plan_id === null,
-            safetyActionPlan: readReportSafetyActionPlan(report.metadata_json),
+            safetyActionPlan: readReportSafetyActionPlan({ safetyActionPlan: report.safety_plan }),
           })
         )}
         basemapChoices={basemaps.choices}

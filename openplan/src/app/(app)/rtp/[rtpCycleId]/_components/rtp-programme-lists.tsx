@@ -32,8 +32,9 @@ import {
   formatRtpPortfolioRoleLabel,
   rtpPortfolioRoleTone,
 } from "@/lib/rtp/catalog";
+import { rtpProjectSubtotalText, type RtpFiscalPlan } from "@/lib/rtp/fiscal-constraint";
 import { priorityAssessmentLabel, priorityTierTone, type RtpPriorityTier } from "@/lib/rtp/priority-scoring";
-import { projectFundingStackTone } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, fundingGapText, projectFundingStackTone } from "@/lib/projects/funding";
 import { formatMoney } from "@/lib/money/format";
 
 type FundingPipelineStatus = Parameters<typeof projectFundingStackTone>[0];
@@ -61,8 +62,13 @@ export type RtpProgrammeListEntry = {
     comparableFunding?: ComparableFunding;
     pipelineLabel: string;
     pipelineStatus: FundingPipelineStatus;
+    /** False when nobody has set what the project needs, so no gap can be worked out. */
+    hasTargetNeed: boolean;
     committedFundingAmount: number;
+    likelyFundingAmount?: number | null;
     unfundedAfterLikelyAmount: number;
+    pursuedWithoutAmountCount?: number;
+    gapAtMost?: boolean;
   };
 };
 
@@ -75,8 +81,6 @@ type Group = {
   bandYears: string | null;
   role: string;
   entries: RtpProgrammeListEntry[];
-  pricedTotal: number;
-  unpricedCount: number;
 };
 
 function buildGroups(
@@ -101,15 +105,9 @@ function buildGroups(
         bandYears: band ? `${band.startYear}–${band.endYear}` : null,
         role: entry.portfolioRole,
         entries: [],
-        pricedTotal: 0,
-        unpricedCount: 0,
       } satisfies Group);
 
     group.entries.push(entry);
-    const cost = parseOptionalAmount(entry.estimatedCost);
-    if (cost === null) group.unpricedCount += 1;
-    else group.pricedTotal += cost;
-
     groups.set(key, group);
   }
 
@@ -127,22 +125,9 @@ function buildGroups(
   });
 }
 
-function subtotalLine(group: Group): string {
-  if (group.entries.length === 0) return "No projects";
-  if (group.unpricedCount === 0) {
-    return `${formatMoney(group.pricedTotal, { precision: "whole" })} across ${group.entries.length} project${group.entries.length === 1 ? "" : "s"}`;
-  }
-  if (group.unpricedCount === group.entries.length) {
-    // Never "$0" — that is the misreading this whole lane guards against.
-    return `No costs recorded for ${group.entries.length === 1 ? "this project" : `these ${group.entries.length} projects`}`;
-  }
-  // The plural belongs to the TOTAL and the verb agrees with the count:
-  // "1 of 2 projects has", "2 of 3 projects have".
-  return `${formatMoney(group.pricedTotal, { precision: "whole" })} so far, ${group.unpricedCount} of ${group.entries.length} projects ${group.unpricedCount === 1 ? "has" : "have"} no cost recorded`;
-}
-
 export function RtpProgrammeLists({
   cycleId,
+  plan,
   entries,
   bands,
   readFailed,
@@ -155,6 +140,8 @@ export function RtpProgrammeLists({
   /** True only when that control shows its button: there is at least one project to add. */
   canAddProjects?: boolean;
   cycleId: string;
+  /** The plan's price year and inflation rate, for costs that name no year of their own. */
+  plan: Pick<RtpFiscalPlan, "financial_basis_year" | "annual_inflation_rate">;
   entries: readonly RtpProgrammeListEntry[];
   bands: readonly RtpProgrammeListBand[];
   readFailed: boolean;
@@ -168,8 +155,8 @@ export function RtpProgrammeLists({
         <div className="module-section-heading">
           <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Projects by planning period</h2>
           <p className="module-section-description">
-            Grouped by the period that pays for them, then by whether they are in the fiscally
-            constrained programme or on the illustrative list. Within each group, complete assessments
+            Grouped by planning period, then by whether they are in the fiscally
+            constrained program or on the illustrative list. Within each group, complete assessments
             appear first by score. Incomplete assessments follow without a priority ranking.
           </p>
         </div>
@@ -205,7 +192,7 @@ export function RtpProgrammeLists({
       ) : (
         <div className="space-y-4">
           {groups.map((group) => (
-            <section key={group.key} className="rounded-[0.5rem] border border-border/60">
+            <section key={group.key} className="[overflow-wrap:anywhere] rounded-[0.5rem] border border-border/60">
               <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/50 px-4 py-2.5">
                 <div>
                   <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold tracking-tight">
@@ -218,12 +205,12 @@ export function RtpProgrammeLists({
                     {formatRtpPortfolioRoleLabel(group.role)}
                   </StatusBadge>
                 </div>
-                <p className="text-xs text-muted-foreground">{subtotalLine(group)}</p>
+                <p className="text-xs text-muted-foreground">{rtpProjectSubtotalText(group.entries, plan)}</p>
               </header>
 
               <ul className="divide-y divide-border/40">
                 {group.entries.map((entry) => {
-                  const cost = parseOptionalAmount(entry.estimatedCost);
+                  const cost = parseOptionalAmount(entry.estimatedCost) === null ? null : entry.estimatedCost;
                   return (
                     <li key={entry.id} className="px-4 py-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -242,7 +229,7 @@ export function RtpProgrammeLists({
                               No cost recorded
                               {addProjects && entry.project?.id ? (
                                 <Link
-                                  href={`/projects/${entry.project.id}#project-rtp-cycle`}
+                                  href={`/projects/${entry.project.id}#project-rtp-cost-${entry.id}`}
                                   aria-label={`Add the plan cost for ${entry.project.name}`}
                                   className="module-inline-action ml-2"
                                 >
@@ -252,7 +239,7 @@ export function RtpProgrammeLists({
                             </span>
                           ) : (
                             <>
-                              {formatMoney(cost, { precision: "whole" })}
+                              {formatMoney(cost, { precision: "auto" })}
                               {entry.costBasisYear ? (
                                 <span className="ml-1 text-xs text-muted-foreground">
                                   ({entry.costBasisYear} dollars)
@@ -280,7 +267,9 @@ export function RtpProgrammeLists({
                         ) : (
                           <>
                             <StatusBadge tone={projectFundingStackTone(entry.funding.pipelineStatus)}>
-                              {entry.funding.pipelineLabel}
+                              {entry.funding.comparableFunding || entry.funding.hasTargetNeed
+                                ? entry.funding.pipelineLabel
+                                : "Funding need not set"}
                             </StatusBadge>
                             {/*
                               Labelled as the project's OWN funding, not as this
@@ -288,7 +277,7 @@ export function RtpProgrammeLists({
                               reader who merges them will think the plan is funded.
                             */}
                             <span className="text-label text-muted-foreground">
-                              {entry.funding.comparableFunding ? comparableFundingDisclosure(entry.funding.comparableFunding) : <>Project funding: {formatMoney(entry.funding.committedFundingAmount, { precision: "whole", absent:"Unassessed" })} committed ·{" "}{formatMoney(entry.funding.unfundedAfterLikelyAmount, { precision: "whole", absent:"Unassessed" })} still to raise</>}
+                              {entry.funding.comparableFunding ? comparableFundingDisclosure(entry.funding.comparableFunding) : <>Project funding: {formatMoney(entry.funding.committedFundingAmount, { precision: "auto", absent: "Unassessed" })} committed{entry.funding.hasTargetNeed ? <> ·{" "}{fundingGapText(formatMoney(entry.funding.unfundedAfterLikelyAmount, { precision: "auto", absent: "Unassessed" }), entry.funding)} still to raise{entry.funding.pipelineStatus !== "funded" && (entry.funding.likelyFundingAmount ?? 0) > 0 ? " if the calls being pursued are won" : ""}, {GAP_LEAVES_OUT}</> : null}</>}
                             </span>
                           </>
                         )}

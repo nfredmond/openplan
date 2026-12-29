@@ -1,3 +1,4 @@
+import { isPublicEngagementComment, unresolvedEngagementDuplicates } from "@/lib/engagement/comment-matrix";
 import { hasEngagementLocation } from "@/lib/engagement/geometry";
 import {
   ENGAGEMENT_ITEM_ACTIONABLE_STATUSES,
@@ -133,37 +134,6 @@ function parseTimestamp(value: string | null | undefined): number | null {
   if (!value) return null;
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? null : parsed;
-}
-
-function normalizeBodyFingerprint(input: { title?: string | null; body?: string | null }): string {
-  return `${input.title ?? ""}|${input.body ?? ""}`.replace(/\s+/g, " ").trim().toLowerCase();
-}
-
-function metadataString(metadata: Record<string, unknown> | null | undefined, key: string): string | null {
-  const value = metadata?.[key];
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-function getDuplicateKey(item: ItemLike): string | null {
-  const metadataFingerprint = metadataString(item.metadata_json, "body_fingerprint");
-  if (metadataFingerprint) return metadataFingerprint;
-
-  const normalizedFingerprint = normalizeBodyFingerprint(item);
-  return normalizedFingerprint.replace(/[|\s]/g, "") ? normalizedFingerprint : null;
-}
-
-function isPublicInput(item: ItemLike): boolean {
-  return (
-    item.source_type === "public" ||
-    item.source_type === "public_comment" ||
-    metadataString(item.metadata_json, "submitted_via") === "public_portal"
-  );
-}
-
-function duplicateReviewResolved(item: ItemLike): boolean {
-  return /duplicate\s+(reviewed|resolved|cleared)|not\s+a\s+duplicate|canonical|merged/i.test(
-    item.moderation_notes ?? ""
-  );
 }
 
 function makeStatusCounts() {
@@ -370,37 +340,16 @@ export function summarizeEngagementItems(
     shareOfItems: totalItems > 0 ? summary.count / totalItems : 0,
   }));
   const triagedCount = statusCounts.approved + statusCounts.rejected;
-  const readyForHandoffCount = categoryCounts
-    .filter((category) => category.categoryId !== null)
-    .reduce((sum, category) => sum + category.approvedCount, 0);
+  // Counted from the items, not the category list. Regional plan callers pass
+  // no categories, and every approved, sorted comment then counted as zero.
   const handoffReadyItems = items.filter((item) => item.status === "approved" && Boolean(item.category_id));
-  const duplicateGroups = new Map<string, ItemLike[]>();
-  for (const item of items) {
-    const key = getDuplicateKey(item);
-    if (!key) continue;
-    duplicateGroups.set(key, [...(duplicateGroups.get(key) ?? []), item]);
-  }
-  const unresolvedDuplicateIds = new Set<string>();
-  let duplicateGroupCount = 0;
-
-  for (const group of duplicateGroups.values()) {
-    const reviewableItems = group.filter((item) => item.status !== "rejected");
-    if (reviewableItems.length <= 1) continue;
-
-    const unresolvedItems = reviewableItems.filter((item) => !duplicateReviewResolved(item));
-    if (unresolvedItems.length === 0) continue;
-
-    duplicateGroupCount += 1;
-    for (const item of unresolvedItems) {
-      unresolvedDuplicateIds.add(item.id);
-    }
-  }
-
-  const publicApprovedCategorizedCount = handoffReadyItems.filter(isPublicInput).length;
+  const readyForHandoffCount = handoffReadyItems.length;
+  const { duplicateGroupCount, unresolvedDuplicateIds } = unresolvedEngagementDuplicates(items);
+  const publicApprovedCategorizedCount = handoffReadyItems.filter(isPublicEngagementComment).length;
   const nonPublicApprovedCategorizedCount = handoffReadyItems.length - publicApprovedCategorizedCount;
   const duplicateExcludedCount = handoffReadyItems.filter((item) => unresolvedDuplicateIds.has(item.id)).length;
   const appendixReadyCount = handoffReadyItems.filter(
-    (item) => isPublicInput(item) && !unresolvedDuplicateIds.has(item.id)
+    (item) => isPublicEngagementComment(item) && !unresolvedDuplicateIds.has(item.id)
   ).length;
   const mapReadyItems = handoffReadyItems.filter(
     (item) => hasEngagementLocation(item)

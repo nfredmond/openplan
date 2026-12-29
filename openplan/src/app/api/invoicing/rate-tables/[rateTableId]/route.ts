@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { requestDate } from "@/lib/invoicing/request-date-schema";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
@@ -28,7 +29,7 @@ const patchRateTableSchema = z
     workspaceId: z.string().uuid(),
     name: z.string().trim().min(1).max(160).optional(),
     engagementId: z.union([z.string().uuid(), z.null()]).optional(),
-    effectiveDate: z.union([z.string().trim().max(30), z.null()]).optional(),
+    effectiveDate: requestDate.nullable().optional(),
     notes: z.union([z.string().trim().max(4000), z.null()]).optional(),
     /** When present, REPLACES the table's whole entry set (may be empty). */
     entries: z.array(rateEntryInputSchema).max(200).optional(),
@@ -141,16 +142,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           engagementId: parsed.data.engagementId,
           message: engagementError?.message ?? null,
         });
-        return NextResponse.json({ error: "Engagement is not available in the requested workspace" }, { status: 400 });
+        return NextResponse.json({ error: "That contract is not in this workspace" }, { status: 400 });
       }
     }
 
     const update: Record<string, unknown> = {};
     if (parsed.data.name !== undefined) update.name = parsed.data.name;
     if (parsed.data.engagementId !== undefined) update.engagement_id = parsed.data.engagementId;
-    if (parsed.data.effectiveDate !== undefined) {
-      update.effective_date = parsed.data.effectiveDate === null ? null : parsed.data.effectiveDate.trim() || null;
-    }
+    if (parsed.data.effectiveDate !== undefined) update.effective_date = parsed.data.effectiveDate;
     if (parsed.data.notes !== undefined) {
       update.notes = parsed.data.notes === null ? null : parsed.data.notes.trim() || null;
     }
@@ -207,10 +206,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     // Entry replacement: the payload's entry set is authoritative — snapshot
     // the current set, delete it, insert the new one. This is why rate entries
     // (alone among the rate tables) carry a DELETE policy. Supabase offers no
-    // client-side transaction, so the replacement is COMPENSATING, following
-    // replaceLinkSet (src/lib/api/link-replacement.ts): if the insert fails,
-    // the snapshot is re-inserted so a rejected payload cannot destroy the
-    // table's previous entries.
+    // client-side transaction, so the replacement is COMPENSATING: if the
+    // insert fails, the snapshot is re-inserted so a rejected payload cannot
+    // destroy the table's previous entries.
     let entries: unknown[] | undefined;
     if (parsed.data.entries !== undefined) {
       const { data: previousEntries, error: snapshotError } = await supabase

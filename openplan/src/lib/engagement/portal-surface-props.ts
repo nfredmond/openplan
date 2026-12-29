@@ -58,8 +58,10 @@ export type PortalMapShellProps = {
   acceptingSubmissions: boolean;
   categories: SidebarCategory[];
   items: PublicMapShellItem[];
-  readFailures: { comments: boolean; categories: boolean; closeLoop: boolean; project: boolean };
+  readFailures: { comments: boolean; categories: boolean; survey?: boolean; closeLoop: boolean; project: boolean };
   demographicsEnabled: boolean;
+  emailUpdatesAvailable: boolean;
+  timeZone: string;
   mapFraming: PortalMapFraming;
   contextLayers: ParticipantContextLayerSet | null;
   messages: PortalMessageBundle;
@@ -143,12 +145,12 @@ export function buildPortalMapShellProps(
     that says "About this project" beside a campaign that HAS one costs the
     survey.
 
-    `readFailures.closeLoop` counts toward the close-the-loop hint on purpose: a
+    A failed survey or close-the-loop read counts toward its hint on purpose: a
     read that failed is not a campaign with no record, and understating it here
     would hide a section that exists.
   */
   const detailsContents = {
-    survey: portalProps.surveyQuestions.length > 0,
+    survey: portalProps.surveyQuestions.length > 0 || Boolean(portalProps.readFailures.survey),
     comments: topLevel.length > 0,
     closeLoop: portalProps.closeLoopEntries.length > 0 || portalProps.readFailures.closeLoop,
   };
@@ -164,6 +166,8 @@ export function buildPortalMapShellProps(
     items: mapItems,
     readFailures: portalProps.readFailures,
     demographicsEnabled: portalProps.demographicsEnabled,
+    emailUpdatesAvailable: portalProps.emailUpdatesAvailable,
+    timeZone: portalProps.timeZone,
     mapFraming: portalProps.mapFraming,
     contextLayers: portalProps.contextLayers,
     messages,

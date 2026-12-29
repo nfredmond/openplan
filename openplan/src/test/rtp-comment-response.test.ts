@@ -272,6 +272,7 @@ describe("the join from a plan to what the public said about it", () => {
         "status", // WITHOUT THIS the builder cannot re-check moderation
         "metadata_json", // carries the operator's "private" marking
         "created_at", // the record is a chronology
+        "updated_at", // the packet can reuse this public text only while its revision matches
       ].sort()
     );
 

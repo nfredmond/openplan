@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildPortfolioFundingSnapshot, buildProjectFundingProfileScan, buildProjectFundingSnapshot,
-  buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike,
+  buildPortfolioFundingSnapshot, portfolioGapNotKnown, portfolioNeedNotSetCount, buildProjectFundingProfileScan, buildProjectFundingSnapshot,
+  buildProjectFundingStackSummary, sumLikelyFunding, type FundingAwardLike, type FundingInvoiceLike,
 } from "@/lib/projects/funding";
 import { getReimbursementActionLabel } from "@/lib/grants/page-helpers";
 
@@ -97,7 +97,7 @@ describe("award ceilings remain independent in project totals", () => {
     expect(result.retentionHeld).toBe(1000);
     expect(result.uninvoicedAwardAmount).toBe(0);
     expect(result.reimbursementStatus).toBe("partially_paid");
-    expect(getReimbursementActionLabel(result.reimbursementStatus)).not.toContain("Close");
+    expect(getReimbursementActionLabel(result.reimbursementStatus, true)).not.toContain("Close");
     expect(closeout(result)?.status).toBe("blocked");
     const draft = summary([{ ...settled, amount: 1000 }, { ...excess, funding_award_id: "bridge", status: "draft", amount: 0 }], [awards[0]]);
     expect(closeout(draft)?.status).not.toBe("ready");
@@ -164,6 +164,44 @@ describe("award ceilings remain independent in project totals", () => {
   });
 });
 
+describe("RTP packet funding when some projects have no funding need set", () => {
+  const funded = { profile: { funding_need_amount: 100 }, awards: [{ awarded_amount: 100 }] };
+  const short = { profile: { funding_need_amount: 100 }, awards: [] };
+  const unset = { profile: null, awards: [] };
+
+  it("does not call the plan covered when a need is missing", () => {
+    const packet = buildPortfolioFundingSnapshot({ projects: [funded, unset, unset] });
+    expect(packet.label).toBe("Funding needs not set");
+    expect(packet.reason).toContain("2 of 3 linked projects have no funding need set");
+    expect(portfolioNeedNotSetCount(packet)).toBe(2);
+  });
+
+  it("keeps the existing words when every need is known", () => {
+    expect(buildPortfolioFundingSnapshot({ projects: [funded, funded] }).label).toBe("All linked projects funded");
+    const packet = buildPortfolioFundingSnapshot({ projects: [
+      funded,
+      { ...short, opportunities: [{ decision_state: "pursue", opportunity_status: "open", expected_award_amount: 100 }] },
+    ] });
+    expect(packet.label).toBe("Cycle funding covered through pipeline");
+    expect(portfolioNeedNotSetCount(packet)).toBe(0);
+  });
+
+  it("counts the missing needs beside a known gap", () => {
+    const packet = buildPortfolioFundingSnapshot({ projects: [short, unset] });
+    expect(packet.gapProjectCount).toBe(1);
+    expect(portfolioNeedNotSetCount(packet)).toBe(1);
+    expect(packet.reason).toBe("1 of 2 linked projects still show unresolved funding gaps. 1 has no funding need set.");
+    expect(buildPortfolioFundingSnapshot({ projects: [short] }).reason).not.toContain("need set");
+  });
+
+  it("calls the gap not known only when no project has a need", () => {
+    expect(portfolioGapNotKnown(buildPortfolioFundingSnapshot({ projects: [unset, unset] }))).toBe(true);
+    for (const projects of [[], [funded, unset], [short, unset]]) {
+      expect(portfolioGapNotKnown(buildPortfolioFundingSnapshot({ projects }))).toBe(false);
+    }
+  });
+});
+
 describe("RTP reimbursement totals preserve the evidence behind an award closure", () => {
   it.each([false, true])("keeps the payment but withholds a paid verdict on imported closure, mixed = %s", (mixed) => {
     const imported = { ...closed, closure_basis: "recorded_on_import", closure_released_amount: null };
@@ -197,5 +235,47 @@ describe("RTP reimbursement totals preserve the evidence behind an award closure
     expect(packet.uninvoicedAwardAmount).toBeNull();
     expect(packet.reimbursementLabel).toBe("Reimbursement availability unassessed");
     expect(packet.reimbursementReason).toMatch(/award links/i);
+  });
+});
+
+describe("a grant with a recorded award is not also counted as likely money", () => {
+  const need = { funding_need_amount: 1_000_000 };
+  const pursued = { id: "call-a", decision_state: "pursue", opportunity_status: "upcoming", expected_award_amount: 1_000_000 };
+  const award: FundingAwardLike = { id: "award-a", funding_opportunity_id: "call-a", awarded_amount: 500_000 };
+
+  it("shows the gap an award leaves on the call it was recorded for", () => {
+    const result = buildProjectFundingStackSummary(need, [award], [pursued]);
+    expect(result).toMatchObject({
+      committedFundingAmount: 500_000, likelyFundingAmount: 0, totalPotentialFundingAmount: 500_000,
+      remainingFundingGap: 500_000, unfundedAfterLikelyAmount: 500_000,
+      pursuedOpportunityCount: 0, pipelineStatus: "partially_covered", pipelineLabel: "Gap remains",
+    });
+    // A report prints this count beside the dollars, so it leaves the won call out too.
+    expect(buildProjectFundingSnapshot({ profile: need, awards: [award], opportunities: [pursued] }))
+      .toMatchObject({ likelyFundingAmount: 0, unfundedAfterLikelyAmount: 500_000, pursuedOpportunityCount: 0 });
+    expect(sumLikelyFunding([pursued], [award]).amount).toBe(0);
+  });
+
+  it("still counts a second pursued call that has no award", () => {
+    const second = { ...pursued, id: "call-b", expected_award_amount: 300_000 };
+    const result = buildProjectFundingStackSummary(need, [award], [pursued, second]);
+    expect(result).toMatchObject({
+      likelyFundingAmount: 300_000, totalPotentialFundingAmount: 800_000, unfundedAfterLikelyAmount: 200_000,
+      pursuedOpportunityCount: 1,
+    });
+    expect(sumLikelyFunding([pursued, second], [award]).amount).toBe(300_000);
+  });
+
+  it("keeps a pursued call when the award names another call or none", () => {
+    for (const other of [{ ...award, funding_opportunity_id: "call-z" }, { ...award, funding_opportunity_id: null }]) {
+      expect(buildProjectFundingStackSummary(need, [other], [pursued])).toMatchObject({
+        likelyFundingAmount: 1_000_000, unfundedAfterLikelyAmount: 0, pipelineStatus: "likely_covered",
+      });
+    }
+  });
+
+  it("keeps the earlier total for a reader that loads no call id, instead of dropping calls it cannot match", () => {
+    const unidentified = { ...pursued, id: undefined };
+    expect(buildProjectFundingStackSummary(need, [award], [unidentified]).likelyFundingAmount).toBe(1_000_000);
   });
 });

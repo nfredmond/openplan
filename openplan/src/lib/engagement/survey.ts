@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { counted } from "@/lib/text/words";
 import {
   parseEngagementGeometry,
   computeEngagementGeometryRepresentativePoint,
@@ -32,6 +33,19 @@ export type SurveyQuestionType = (typeof SURVEY_QUESTION_TYPES_LIST)[number];
 // not privacy suppression), so it is its own constant.
 export const SURVEY_SMALL_SAMPLE_N = 10;
 export const SURVEY_FREE_TEXT_HARD_MAX = 5000;
+
+/** Text a planner types into a survey, refused with the reason and the limit. */
+function plannerText(name: string, max: number) {
+  return z.string().trim().max(max, `That ${name} is too long. Use ${max.toLocaleString("en-US")} characters or fewer.`);
+}
+export const surveyOptionLabelSchema = plannerText("option name", 500).min(1, "Enter an option name.");
+export const surveyPromptSchema = plannerText("question", 2000).min(1, "Enter a question.");
+export const surveyHelpTextSchema = plannerText("help text", 2000);
+
+/** The first refusal about one of the named typed fields, or the route's own words. */
+export function typedFieldProblem(error: z.ZodError, fields: string[], fallback: string): string {
+  return error.issues.find((issue) => fields.includes(String(issue.path[0])))?.message ?? fallback;
+}
 export const SURVEY_BUDGET_TOLERANCE = 1e-6;
 export const SURVEY_FILE_MAX_FILES_HARD_CAP = 5;
 
@@ -138,7 +152,7 @@ export const surveyVisibilityConditionSchema = z
   .refine(
     (c) =>
       CONDITION_OPERATORS_NEEDING_VALUE.includes(c.operator) ? c.value !== undefined : c.value === undefined,
-    { message: "This condition needs a value to compare against, and only comparison conditions may carry one." }
+    { message: "Choose the answer this question waits for." }
   )
   .refine((c) => !CONDITION_OPERATORS_NEEDING_NUMBER.includes(c.operator) || typeof c.value === "number", {
     message: "A greater-than / less-than condition compares numbers.",
@@ -177,14 +191,14 @@ export const multipleChoiceConfigSchema = questionConfig({
   allow_other: z.boolean().optional(),
   randomize: z.boolean().optional(),
 }).refine((c) => c.min_select === undefined || c.max_select === undefined || c.min_select <= c.max_select, {
-  message: "min_select must be <= max_select",
+  message: "The fewest selections cannot be more than the most.",
 });
 export const likertConfigSchema = questionConfig({
   scale: z.union([z.literal(5), z.literal(7)]).default(5),
   labels: z.array(z.string()).optional(),
   reverse: z.boolean().optional(),
 }).refine((c) => !c.labels || c.labels.length === c.scale, {
-  message: "labels length must equal scale",
+  message: "Give one label for each point on the scale, or none.",
 });
 export const ratingConfigSchema = questionConfig({
   max: z.number().int().min(2).max(10).default(5),
@@ -303,6 +317,14 @@ export const budgetConfigSchema = questionConfig({
   per_option_min: z.number().nonnegative().optional(),
   per_option_max: z.number().positive().optional(),
 });
+/** An amount as a refusal states it: "$1,250", "$200.50", "40%" or "15 points". */
+function budgetAmountWords(amount: number, unit: "usd" | "points" | "percent"): string {
+  const cents = unit === "usd" && Math.round(amount * 100) % 100 !== 0;
+  const number = amount.toLocaleString("en-US", { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: 2 });
+  if (unit === "usd") return `$${number}`;
+  if (unit === "percent") return `${number}%`;
+  return `${number} ${number === "1" ? "point" : "points"}`;
+}
 export const freeTextConfigSchema = questionConfig({
   max_length: z.number().int().positive().max(SURVEY_FREE_TEXT_HARD_MAX).default(2000),
   min_length: z.number().int().nonnegative().optional(),
@@ -323,7 +345,12 @@ const multipleChoiceAnswerSchema = z
 const likertAnswerSchema = z.object({ value: z.number() }).strict();
 const ratingAnswerSchema = z.object({ value: z.number() }).strict();
 const rankingAnswerSchema = z.object({ ranking: z.array(uuidish) }).strict();
-const mapPointAnswerSchema = z.object({ geometry: z.unknown(), note: z.string().optional() }).strict();
+/** What a resident draws, in words rather than GeoJSON type names. */
+export const SURVEY_PLACE_SHAPES = { Point: "a point", LineString: "a line", Polygon: "an area" } as const;
+
+// A place drawn on the map, a place described in words, or both. A resident
+// whose map did not load can still answer.
+const mapPointAnswerSchema = z.object({ geometry: z.unknown().optional(), note: z.string().optional() }).strict();
 const budgetAnswerSchema = z
   .object({ allocations: z.array(z.object({ option_id: uuidish, amount: z.number() }).strict()) })
   .strict();
@@ -434,7 +461,8 @@ function isAnswerEmpty(type: SurveyQuestionType, raw: unknown): boolean {
     case "rating":
       return rec.value === null || rec.value === undefined;
     case "map_point":
-      return rec.geometry === null || rec.geometry === undefined;
+      return (rec.geometry === null || rec.geometry === undefined) &&
+        !(typeof rec.note === "string" && rec.note.trim());
     case "budget_allocation": {
       const allocs = Array.isArray(rec.allocations) ? rec.allocations : [];
       const sum = allocs.reduce((s: number, a) => s + (asRecord(a)?.amount as number || 0), 0);
@@ -535,13 +563,14 @@ export function validateSurveyAnswer(
     }
     case "map_point": {
       const cfg = config as z.infer<typeof mapPointConfigSchema>;
+      const note = typeof a.note === "string" ? a.note.trim() : "";
+      if (a.geometry === null || a.geometry === undefined) return { ok: true, isEmpty: false, answer: { note }, answerText: note };
       const geoResult = parseEngagementGeometry(a.geometry);
       if (!geoResult.ok) return fail("GEOMETRY_INVALID", geoResult.error);
       const geometry = geoResult.geometry;
       if (!cfg.geometry_types.includes(geometry.type as (typeof cfg.geometry_types)[number])) {
-        return fail("GEOMETRY_TYPE_NOT_ALLOWED", `This question accepts: ${cfg.geometry_types.join(", ")}.`);
+        return fail("GEOMETRY_TYPE_NOT_ALLOWED", `Mark ${cfg.geometry_types.map((type) => SURVEY_PLACE_SHAPES[type]).join(" or ")}.`);
       }
-      const note = typeof a.note === "string" ? a.note.trim() : "";
       const { longitude: lng, latitude: lat } = computeEngagementGeometryRepresentativePoint(geometry);
       const answer = note ? { geometry, note } : { geometry };
       return { ok: true, isEmpty: false, answer, answerText: note || `${lng.toFixed(5)},${lat.toFixed(5)}` };
@@ -553,12 +582,12 @@ export function validateSurveyAnswer(
       for (const alloc of allocations) {
         if (!question.optionIds.includes(alloc.option_id)) return fail("UNKNOWN_OPTION", "An allocated option is not part of this question.");
         if (alloc.amount < 0) return fail("VALUE_OUT_OF_RANGE", "Allocations cannot be negative.");
-        if (cfg.per_option_min !== undefined && alloc.amount > 0 && alloc.amount < cfg.per_option_min) return fail("VALUE_OUT_OF_RANGE", `Each allocation must be at least ${cfg.per_option_min}.`);
-        if (cfg.per_option_max !== undefined && alloc.amount > cfg.per_option_max) return fail("VALUE_OUT_OF_RANGE", `Each allocation must be at most ${cfg.per_option_max}.`);
+        if (cfg.per_option_min !== undefined && alloc.amount > 0 && alloc.amount < cfg.per_option_min) return fail("VALUE_OUT_OF_RANGE", `Each allocation must be at least ${budgetAmountWords(cfg.per_option_min, cfg.unit)}.`);
+        if (cfg.per_option_max !== undefined && alloc.amount > cfg.per_option_max) return fail("VALUE_OUT_OF_RANGE", `Each allocation must be at most ${budgetAmountWords(cfg.per_option_max, cfg.unit)}.`);
       }
       const sum = allocations.reduce((s, x) => s + x.amount, 0);
-      if (sum > cfg.total + SURVEY_BUDGET_TOLERANCE) return fail("BUDGET_OVER", `Total allocated exceeds the ${cfg.total} budget.`);
-      if (cfg.must_allocate_all && sum < cfg.total - SURVEY_BUDGET_TOLERANCE) return fail("BUDGET_UNDER", `Allocate the full ${cfg.total} budget.`);
+      if (sum > cfg.total + SURVEY_BUDGET_TOLERANCE) return fail("BUDGET_OVER", `${budgetAmountWords(sum, cfg.unit)} is ${budgetAmountWords(sum - cfg.total, cfg.unit)} more than the total of ${budgetAmountWords(cfg.total, cfg.unit)}.`);
+      if (cfg.must_allocate_all && sum < cfg.total - SURVEY_BUDGET_TOLERANCE) return fail("BUDGET_UNDER", `Allocate the full ${budgetAmountWords(cfg.total, cfg.unit)}.`);
       const nonZero = allocations.filter((x) => x.amount > 0);
       const answerText = nonZero.map((x) => `${label(x.option_id)}: ${x.amount}`).join("; ");
       return { ok: true, isEmpty: false, answer: { allocations: nonZero }, answerText };
@@ -573,7 +602,7 @@ export function validateSurveyAnswer(
     case "file_upload": {
       const cfg = config as z.infer<typeof fileUploadConfigSchema>;
       const files = (a.files as { path: string; mime: string; size: number; original_name?: string }[]) ?? [];
-      if (files.length > cfg.max_files) return fail("TOO_MANY_FILES", `Attach at most ${cfg.max_files} file(s).`);
+      if (files.length > cfg.max_files) return fail("TOO_MANY_FILES", `Attach at most ${counted(cfg.max_files, "file")}.`);
       for (const f of files) {
         if (f.size > cfg.max_size_bytes) return fail("FILE_TOO_LARGE", "A file exceeds the size limit.");
         if (!cfg.accept.includes(f.mime as (typeof cfg.accept)[number])) return fail("UNSUPPORTED_MIME", "Unsupported file type.");
@@ -584,16 +613,103 @@ export function validateSurveyAnswer(
   }
 }
 
-/** Validate operator-supplied config_json on the builder write path. */
+/** What to change, by the setting a refused config names. A planner never reads the schema's own message. */
+const SURVEY_CONFIG_PROBLEMS: Record<string, string> = {
+  total: "Enter a total budget above zero.",
+  min_select: "Enter the fewest selections as a whole number, 0 or more.",
+  max_select: "Enter the most selections as a whole number, 1 or more.",
+  scale: "Choose a 5-point or 7-point scale.",
+  max: "Enter a top rating from 2 to 10.",
+  max_ranked: "Enter how many items to rank as a whole number, 1 or more.",
+  min_length: "Enter the shortest answer as a whole number, 0 or more.",
+  max_length: `Enter the longest answer as a whole number from 1 to ${SURVEY_FREE_TEXT_HARD_MAX.toLocaleString("en-US")}.`,
+  max_files: `Enter a whole number of files from 1 to ${SURVEY_FILE_MAX_FILES_HARD_CAP}.`,
+  visible_when: "Choose the earlier question and the answer this question waits for, or set it to always show.",
+};
+
+/**
+ * Validate operator-supplied config_json on the builder write path.
+ *
+ * The refusal is a sentence a planner can act on. The rules written above
+ * (`refine`) already are, and every other failure is named by its setting.
+ */
 export function validateSurveyConfig(
   type: SurveyQuestionType,
   rawConfig: unknown
 ): { ok: true; config: unknown } | { ok: false; message: string } {
   const def = SURVEY_QUESTION_TYPES[type];
-  if (!def) return { ok: false, message: "Unknown question type" };
+  if (!def) return { ok: false, message: "Choose a question type." };
   const parsed = def.configSchema.safeParse(rawConfig ?? {});
-  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid question configuration" };
-  return { ok: true, config: parsed.data };
+  if (parsed.success) return { ok: true, config: parsed.data };
+  const issue = parsed.error.issues[0];
+  const message =
+    issue?.code === "custom"
+      ? issue.message
+      : SURVEY_CONFIG_PROBLEMS[String(issue?.path[0])] ?? "Check this question's settings, then save again.";
+  return { ok: false, message };
+}
+
+/** The most one survey response or saved draft may weigh, in bytes. Both public routes read with it. */
+export const SURVEY_REQUEST_MAX_BYTES = 16 * 1024;
+
+const ID_IN_JSON = "0".repeat(36);
+/** What a request carries besides one answer: ids, a 200-character name in any script, and a resume token. */
+const SURVEY_ENVELOPE_BYTES = JSON.stringify({
+  requestId: ID_IN_JSON,
+  configurationVersionId: ID_IN_JSON,
+  answers: [{ questionId: ID_IN_JSON, answer: { allocations: [] } }],
+  submittedBy: "0".repeat(600),
+  resumeToken: "0".repeat(128),
+  website: "",
+}).length;
+/** How many options one answer can name and still be sent. */
+const optionsThatFit = (entry: unknown) =>
+  Math.floor((SURVEY_REQUEST_MAX_BYTES - SURVEY_ENVELOPE_BYTES) / (JSON.stringify(entry).length + 1));
+const MOST_CHOICES_SENT = optionsThatFit(ID_IN_JSON);
+const MOST_AMOUNTS_SENT = optionsThatFit({ option_id: ID_IN_JSON, amount: "0".repeat(18) });
+
+/**
+ * What to change before anybody could answer this question, or null when it can
+ * be answered. The limits are the ones `validateSurveyAnswer` holds an answer
+ * to, and the size of the request that carries it. Residents are never asked a question with a problem, so one may not be
+ * published and a live question may not be given one. A draft may have one.
+ */
+export function surveyQuestionProblem(type: SurveyQuestionType, rawConfig: unknown, activeOptions: number): string | null {
+  if (SURVEY_QUESTION_TYPES[type].usesOptions && activeOptions === 0) return "Add an option.";
+  const parsed = validateSurveyConfig(type, rawConfig);
+  if (!parsed.ok) return parsed.message;
+  switch (type) {
+    case "multiple_choice": {
+      const { min_select: fewest = 0, allow_other: other } = parsed.config as z.infer<typeof multipleChoiceConfigSchema>;
+      const offered = activeOptions + (other ? 1 : 0);
+      if (fewest > offered) return `Residents must pick at least ${fewest} but can pick only ${offered}. Add an option or lower the fewest selections.`;
+      return fewest > MOST_CHOICES_SENT ? `Residents can send at most ${MOST_CHOICES_SENT} selections, so lower the fewest selections.` : null;
+    }
+    case "ranking": {
+      const { require_full: full, max_ranked: most = activeOptions } = parsed.config as z.infer<typeof rankingConfigSchema>;
+      if (full && most < activeOptions) return `Residents must rank all ${activeOptions} options but can rank only ${most}. Raise the most items to rank, or stop requiring every option.`;
+      return full && activeOptions > MOST_CHOICES_SENT
+        ? `Residents can send a ranking of at most ${MOST_CHOICES_SENT} options, so remove options or stop requiring every option.`
+        : null;
+    }
+    case "budget_allocation": {
+      const { total, must_allocate_all: all, per_option_min: least = 0, per_option_max: cap = total } = parsed.config as z.infer<typeof budgetConfigSchema>;
+      const most = Math.min(cap, total);
+      // The fewest options that can hold the whole total ask the least of the per-option minimum.
+      const needed = all ? Math.ceil((total - SURVEY_BUDGET_TOLERANCE) / most) : 1;
+      if (least > most || needed > activeOptions || needed * least > total + SURVEY_BUDGET_TOLERANCE)
+        return "No split of the total fits the limits for each option. Change the total or the number of options.";
+      return needed > MOST_AMOUNTS_SENT
+        ? `Residents can send amounts for at most ${MOST_AMOUNTS_SENT} options, so let each option hold more or stop requiring the full budget.`
+        : null;
+    }
+    case "free_text": {
+      const { min_length: shortest = 0, max_length: longest } = parsed.config as z.infer<typeof freeTextConfigSchema>;
+      return shortest > longest ? "The shortest answer allowed is longer than the longest. Lower the shortest or raise the longest." : null;
+    }
+    default:
+      return null;
+  }
 }
 
 // ── Conditional visibility: evaluation ───────────────────────────────────────
@@ -1123,20 +1239,25 @@ export function summarizeBudget(
 
 export function summarizeMapPoints(
   answers: AnswerRow[]
-): SurveyAgg<{ points: [number, number][]; clusterCount: number }> {
+): SurveyAgg<{ points: [number, number][]; clusterCount: number; described: string[] }> {
   const points: [number, number][] = [];
+  // Places given in words only, in the order received.
+  const described: string[] = [];
   const cells = new Set<string>();
   const GRID = 0.005; // ~0.5 km screening-grade grid
   for (const row of answers) {
-    const geometry = json(row).geometry as EngagementGeometry | undefined;
-    if (!geometry) continue;
+    const { geometry, note } = json(row);
+    if (!geometry) {
+      if (typeof note === "string" && note.trim()) described.push(note.trim());
+      continue;
+    }
     const parsed = parseEngagementGeometry(geometry);
     if (!parsed.ok) continue;
     const { longitude: lng, latitude: lat } = computeEngagementGeometryRepresentativePoint(parsed.geometry);
     points.push([lng, lat]);
     cells.add(`${Math.round(lng / GRID)}:${Math.round(lat / GRID)}`);
   }
-  return meta(points.length, { points, clusterCount: cells.size });
+  return meta(points.length + described.length, { points, clusterCount: cells.size, described });
 }
 
 export function summarizeFreeText(

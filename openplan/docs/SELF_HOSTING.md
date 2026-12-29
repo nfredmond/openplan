@@ -58,7 +58,7 @@ configuration.
 | Setting | Purpose and acceptance check |
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Point all components at the intended database. Confirm a saved project survives sign-out/sign-in and that a second workspace cannot read it. Local credentials belong only to the selected local instance. |
-| `NEXT_PUBLIC_SITE_URL` | Canonical origin. Match Supabase Auth Site URL and allowed callback/reset redirects. The checked-in local Auth configuration uses `http://127.0.0.1:3000`; use one consistent origin and test actual links. |
+| `NEXT_PUBLIC_SITE_URL` | Canonical origin. Set the Supabase Auth Site URL to the same origin. Add `https://<address>/**` to its Redirect URLs for every other address people open the app on; a reset or confirmation asked for from an address that is not listed returns to the Site URL. The checked-in local Auth configuration uses `http://127.0.0.1:3000` and also allows `localhost` and `127.0.0.1` on any port. Test actual links. |
 | `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` | Public `pk.` token for map surfaces. The legacy `NEXT_PUBLIC_MAPBOX_TOKEN` alias is accepted. A secret `sk.` token is refused. The maps listed under "Maps without a Mapbox key" below can instead use a MapLibre style. Check the visible map and browser console, not token shape alone. |
 | `CENSUS_API_KEY` | ACS requests: census tract loading for the equity map (a tract is stored only with its ACS demographics), ACS corridor demographics, model zone attributes and the equity overlay on model runs. Place search, including counties, county equivalents and their boundaries, reads keyless TIGERweb and works without it. A workspace can add its own key under Integration keys. Activate the key and confirm the required source data can be retrieved for the selected geography. A configured key does not establish data coverage. |
 | `OPENPLAN_INTEGRATION_KEY_SECRET` | Primary high-entropy secret for stored workspace keys and sealed worker credentials. Generate securely, preserve with recovery configuration, and restrict access. New ciphertext uses this secret. Follow [integration secret rotation](#rotate-the-integration-encryption-secret) before changing it. |
@@ -72,7 +72,7 @@ configuration.
 | `OPENPLAN_WORKSPACE_STORAGE_QUOTA_BYTES` | Total bytes one workspace may keep in Storage. Unset means 5 GiB (5368709120). Uploads, transit feeds fetched from an address (checked at their downloaded size), aerial previews copied into reports, generated report files, grant application exports, engagement review files, project evidence bundles and work program exports that would pass it are refused before any upload URL is issued or any byte is stored; if current use cannot be read, the file is refused. The total counts every object whose path begins with the workspace id. Public engagement photos have their own allowance and are not counted. Use a positive whole number; any other value falls back to 5 GiB. Requires migration `20261017000010`; migration `20261017000013` stops members from uploading report and grant export files around it. This is an operator limit, not a paid tier. |
 | `OPENPLAN_MONTHLY_RUN_CAP` | Runs one workspace may start per UTC calendar month. Corridor analyses, report generations, scenario comparisons and network ingests are checked against the analysis runs recorded this month; model-run launches are checked against the model runs recorded this month and need room for 5. Unset, or any value that is not a positive whole number, means unlimited, so a deployment with public signup must set it to bound compute. If the count cannot be read, the run is refused. This is an operator limit, not a paid tier. |
 | `OPENPLAN_MODELING_QUEUE_DEPTH` | Model runs one workspace may have queued or running on the processing worker at once. Unset, or any value that is not a positive whole number, means unlimited, so a deployment with public signup must set it to keep one workspace from filling the worker queue. This is an operator limit, not a paid tier. |
-| `OPENPLAN_HEALTH_TOKEN` | Turns on `GET /api/health/deep`, which answers only `Authorization: Bearer <token>`. Unset means the route answers 404. It reads the database once and Storage once, gives each modeling worker's heartbeat age, and lists every migration version the build expects. Use a long random value and give the same value to your monitor. |
+| `OPENPLAN_HEALTH_TOKEN` | Turns on `GET /api/health/deep`, which answers only `Authorization: Bearer <token>`. Unset means the route answers 404. It reads the database once and Storage once, gives each modeling worker's heartbeat age, checks each scheduled job's last success, and lists every migration version the build expects. Use a long random value and give the same value to your monitor. |
 | `OPENPLAN_SENTRY_DSN` | Optional. A Sentry project DSN (Sentry's free Developer plan works). Unset means error reports stay in this deployment's server log. When set, each browser error an error page catches, and each server request error, is scrubbed and sent to that project from the server. Browsers never contact Sentry, so the content-security policy does not change. |
 
 `NEXT_PUBLIC_*` values are included at build time: rebuild after changing them.
@@ -398,6 +398,11 @@ cron. Confirm the intended cleanup/reminder effects as well as delivery.
 - `GET /api/health/deep` needs `OPENPLAN_HEALTH_TOKEN`. It answers 503 when the
   database or Storage read fails. Only the modeling workers write heartbeats;
   the Node queues do not yet, so a stopped queue does not show here.
+  It also answers 503 when a scheduled job that has succeeded before goes past
+  its limit: three intervals for the two frequent schedules above, and two days
+  and three hours for the daily ones. A job that has never succeeded is only a
+  notice, so a job you run once by hand and then stop scheduling will fail the
+  check.
 - `npm run ops:check-deep-health` compares the migrations the deployed build
   expects with the ones a Supabase-hosted project has applied, and fails when
   the database lacks one. It needs `OPENPLAN_HEALTH_URL`,
@@ -498,6 +503,19 @@ The RTP map preserves its refusal of an unusable configured Mapbox token when
 neither token variable supplies a public `pk.` token, even if an open style is
 configured. Remove the unusable token and rebuild to choose the open style.
 A public token that fails at runtime does not trigger a provider switch.
+
+If the public engagement map says it is unavailable although a style or key is
+set, check these. Residents never see the cause.
+
+- `OPENPLAN_PUBLIC_BASEMAPS` names only backgrounds OpenPlan does not know. Unset
+  it to use the default set.
+- The Mapbox token was revoked, is restricted to another site's address or lacks
+  the `styles:read` scope. The deployment check on the dashboard reads only
+  whether a public token is set, so it does not catch these.
+- The network blocks `api.mapbox.com` or your style's host, or the style's tile,
+  font or sprite hosts are missing from `OPENPLAN_MAP_EXTRA_ORIGINS`.
+
+The browser console holds the exact error.
 
 What still needs a Mapbox key:
 

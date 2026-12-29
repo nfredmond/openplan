@@ -33,7 +33,7 @@ describe("Explore empty and disclosure surfaces", () => {
     expect(screen.getByText("Next step")).toBeInTheDocument();
     // Uploading a file is no longer the only way to define a study area, so the
     // next step cannot be stated as one.
-    expect(screen.getByText("Set the study area, enter the planning question, and run the study to populate this board.")).toBeInTheDocument();
+    expect(screen.getByText("Set the study area, write the question, then run the analysis.")).toBeInTheDocument();
   });
 
   it("renders disclosure guardrails and classifies each disclosure item by tone", () => {

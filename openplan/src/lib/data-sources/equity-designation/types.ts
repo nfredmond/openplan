@@ -43,6 +43,7 @@ export type Justice40Status = "disadvantaged" | "not_disadvantaged" | "not_deter
 export type Justice40NotDeterminedCause =
   | "out_of_coverage" // no designation source's envelope covers the study area
   | "source_unavailable" // a covering source could not be loaded/reached
+  | "tracts_not_read" // the study area's tract list was never read, so nothing was looked up
   | "no_matching_record"; // a source covered the area but held no record for these tracts
 
 /** How the determination breaks down across the study-area tracts. */

@@ -101,10 +101,10 @@ export function ModelCreator({
       {
         id: "purpose",
         title: "Model purpose",
-        hint: "Give it a name your colleagues would recognise, and say what decision it should help with.",
+        hint: "Give it a name your colleagues would recognize, and say what decision it should help with.",
         fields: [
-          { name: "title", label: "a name", required: true, requiredMessage: "Give the model a name before you create it." },
-          { name: "summary", label: "what it is for" },
+          { name: "title", label: "a name", maxLength: 160, required: true, requiredMessage: "Give the model a name before you create it." },
+          { name: "summary", label: "what it is for", maxLength: 4000 },
         ],
         render: (flow) => (
           <>
@@ -222,12 +222,12 @@ export function ModelCreator({
         title: "Model notes",
         hint: "All optional. It is the sort of thing you will wish somebody had written down in two years.",
         fields: [
-          { name: "configVersion", label: "a config version" },
-          { name: "ownerLabel", label: "who runs it" },
-          { name: "horizonLabel", label: "a horizon year" },
-          { name: "assumptionsSummary", label: "assumptions" },
-          { name: "inputSummary", label: "inputs" },
-          { name: "outputSummary", label: "outputs" },
+          { name: "configVersion", label: "a config version", maxLength: 120 },
+          { name: "ownerLabel", label: "who runs it", maxLength: 160 },
+          { name: "horizonLabel", label: "a horizon year", maxLength: 160 },
+          { name: "assumptionsSummary", label: "assumptions", maxLength: 4000 },
+          { name: "inputSummary", label: "inputs", maxLength: 4000 },
+          { name: "outputSummary", label: "outputs", maxLength: 4000 },
         ],
         render: (flow) => (
           <>

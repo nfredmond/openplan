@@ -1,18 +1,19 @@
 import {
   invoiceNeedsAwardRelink,
-  summarizeBillingInvoiceRecords,
   type BillingInvoiceLinkageFilter,
   type BillingInvoiceOverdueFilter,
   type BillingInvoiceRecordLike,
   type FundingAwardSubstantiationReadiness,
   type FundingAwardSubstantiationSummary,
 } from "@/lib/invoicing/invoice-records";
-import { managedInvoiceTotals } from "@/lib/grants/award-handoff";
+import { formatCurrencyTotals, type RequestAward } from "@/lib/grants/award-currency";
+import { awardsLeftOutText, CURRENCIES_NOT_ADDED } from "@/lib/grants/award-handoff";
+import { requestTotals, type RequestFigure } from "@/lib/grants/reimbursement-summary";
 import { formatMoney } from "@/lib/money/format";
-import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
-import { isDeadlinePast } from "@/lib/work/deadlines";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { isInvoiceOverdue } from "@/lib/work/deadlines";
 
-export function titleCase(input: string | null | undefined): string {
+export function sentenceCase(input: string | null | undefined): string {
   if (!input) {
     return "Unknown";
   }
@@ -21,8 +22,8 @@ export function titleCase(input: string | null | undefined): string {
     .toLowerCase()
     .split(/[_\s-]+/)
     .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
+    .join(" ")
+    .replace(/^./, (first) => first.toUpperCase());
 }
 
 export function toneForInvoiceStatus(status: string): "info" | "success" | "warning" | "danger" | "neutral" {
@@ -44,26 +45,13 @@ export function requestCount(count: number): string {
   return `${count} request${count === 1 ? "" : "s"}`;
 }
 
-/** Unsettled and past its due date, by the shared {@link isDeadlinePast} rule. */
-export function isInvoiceOverdue(
-  status: string,
-  dueDate: string | null | undefined,
-  now: Date = new Date()
-): boolean {
-  if (status === "paid" || status === "rejected") {
-    return false;
-  }
-
-  return isDeadlinePast(dueDate, now);
-}
-
-export function billingRowRiskState(invoice: InvoiceRegisterRow): {
+export function billingRowRiskState(invoice: InvoiceRegisterRow, calendar: WorkspaceCalendar | null): {
   tone: "warning" | "danger" | "info" | null;
   title: string | null;
   detail: string | null;
   rowClassName: string;
 } {
-  const overdue = isInvoiceOverdue(invoice.status, invoice.due_date);
+  const overdue = isInvoiceOverdue(invoice.status, invoice.due_date, new Date(), calendar);
   const needsRelink = invoiceNeedsAwardRelink(invoice.status, invoice.funding_award_id);
 
   if (needsRelink && overdue) {
@@ -119,7 +107,7 @@ export function substantiationReadinessLabel(readiness: FundingAwardSubstantiati
 export function describeAwardSubstantiation(summary: FundingAwardSubstantiationSummary): string {
   if (summary.readiness === "unavailable") return "The complete managed occurrence/fulfillment set could not be read. This does not establish that no work was fulfilled.";
   const obligationPart = summary.obligationMilestoneStatus
-    ? `Obligation milestone ${titleCase(summary.obligationMilestoneStatus).toLowerCase()}`
+    ? `Obligation milestone ${sentenceCase(summary.obligationMilestoneStatus).toLowerCase()}`
     : "No obligation deadline milestone recorded";
   const milestonePart = `${summary.milestoneCount} award milestone${summary.milestoneCount === 1 ? "" : "s"}`;
   const submittalPart = `${summary.submittalCount} project submittal${summary.submittalCount === 1 ? "" : "s"}${
@@ -146,82 +134,22 @@ export function formatCurrency(value: number): string {
   return formatMoney(value, { precision: "cents" });
 }
 
-const UNASSESSED = "Unassessed";
-
-type RegisterFigure = "requested" | "outstanding" | "paid" | "unsettled" | "rejected";
-
-/**
- * Requests that can be added together: ordinary ones, which are in dollars, and
- * those bound to award terms, one group for each currency those terms name.
- */
-function addableGroups(records: BillingInvoiceRecordLike[]): Map<string | null, BillingInvoiceRecordLike[]> {
-  const groups = new Map<string | null, BillingInvoiceRecordLike[]>();
-  for (const record of records) {
-    const key = record.award_handoff_revision_id || record.currency_code ? record.currency_code ?? "" : null;
-    groups.set(key, [...(groups.get(key) ?? []), record]);
-  }
-  return groups.size > 0 ? groups : new Map([[null, []]]);
+/** A register figure, net: one entry for each currency, or "Unassessed" when nothing could be added. */
+export function registerFigures(records: BillingInvoiceRecordLike[], figure: RequestFigure, awards: readonly RequestAward[]): string[] {
+  const { totals } = requestTotals(records, figure, awards);
+  return totals.length ? totals.map((total) => formatCurrencyTotals([total])) : [formatCurrencyTotals([])];
 }
 
-/**
- * A register figure, one entry for each group that can be added, ordinary
- * dollars first. All are net, except that award-bound refusals are gross.
- * "Unassessed" stands for a group whose amounts cannot be added.
- */
-export function registerFigures(records: BillingInvoiceRecordLike[], figure: RegisterFigure): string[] {
-  return [...addableGroups(records)]
-    .sort(([a], [b]) => (a ?? "").localeCompare(b ?? ""))
-    .map(([currency, group]) => {
-      if (currency === null) {
-        const totals = summarizeBillingInvoiceRecords(group);
-        return formatCurrency({
-          requested: totals.claimedNetAmount,
-          outstanding: totals.outstandingNetAmount,
-          paid: totals.paidNetAmount,
-          unsettled: totals.outstandingNetAmount + totals.draftNetAmount,
-          rejected: totals.rejectedNetAmount,
-        }[figure]);
-      }
-      const totals = managedInvoiceTotals(group);
-      const parts = {
-        requested: [totals.paid, totals.outstanding],
-        outstanding: [totals.outstanding],
-        paid: [totals.paid],
-        unsettled: [totals.outstanding, totals.draft],
-        rejected: [totals.rejected],
-      }[figure];
-      let cents = BigInt(0);
-      for (const part of parts) {
-        if (part === null) return UNASSESSED;
-        cents += moneyCents(part);
-      }
-      const amount = formatMoney(moneyFromCents(cents), { precision: "cents", currency, currencyDisplay: "code" });
-      return figure === "rejected" ? `${amount} gross` : amount;
-    });
-}
-
-/** Why a register shows more than one figure, or none, for the same label. */
-export function registerFigureNotes(records: BillingInvoiceRecordLike[]): string[] {
-  const figures = registerFigures(records, "requested");
-  return [
-    ...(figures.length > 1 ? ["Requests under recorded award terms are totaled separately, by currency."] : []),
-    ...(figures.includes(UNASSESSED)
-      ? ["Some requests have an amount, currency or status that cannot be used, so their total is not shown."]
-      : []),
-  ];
+/** Why a register shows more than one figure for a label, and which requests are in none. */
+export function registerFigureNotes(records: BillingInvoiceRecordLike[], awards: readonly RequestAward[]): string[] {
+  const { totals, leftOut } = requestTotals(records, "requested", awards);
+  return [...(totals.length > 1 ? [CURRENCIES_NOT_ADDED] : []), ...leftOut.map((item) => awardsLeftOutText(item, "request"))];
 }
 
 /** What the funder refused, or null when part of it cannot be added up. */
-export function rejectedFigure(records: BillingInvoiceRecordLike[]): string | null {
-  const figures = registerFigures(records.filter((record) => record.status === "rejected"), "rejected");
-  return figures.includes(UNASSESSED) ? null : figures.join(" and ");
-}
-
-export function formatDateTime(value: string | null | undefined): string {
-  if (!value) return "N/A";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "N/A";
-  return parsed.toLocaleString("en-US");
+export function rejectedFigure(records: BillingInvoiceRecordLike[], awards: readonly RequestAward[]): string | null {
+  const { totals, leftOut } = requestTotals(records.filter((record) => record.status === "rejected"), "rejected", awards);
+  return leftOut.length ? null : formatCurrencyTotals(totals);
 }
 
 /**
@@ -263,6 +191,8 @@ export function billingRowNoticeClass(tone: "info" | "warning" | "danger") {
 export type FundingAwardListRow = import("@/lib/grants/award-handoff").ComparableAward & {
   spending_status: string | null;
   closure_basis?: string | null;
+  /** The date the award was obligated, authorized or allocated; null when not entered. */
+  obligated_on?: string | null;
   id: string;
   project_id: string | null;
   title: string;

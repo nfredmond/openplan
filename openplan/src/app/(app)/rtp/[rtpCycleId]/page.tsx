@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { notFound, redirect } from "next/navigation";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { ArrowLeft, FileStack, FolderKanban, MessageSquare } from "lucide-react";
@@ -11,13 +12,12 @@ import { RtpProgrammeLists } from "./_components/rtp-programme-lists";
 import { RtpAddProjects } from "@/components/rtp/rtp-add-projects";
 import { loadRtpAddableProjects } from "@/lib/rtp/addable-projects";
 import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
-import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type {
   EngagementCampaignRow,
   EngagementItemSummaryRow,
   ModelingClaimDecisionDefaultRow,
   ProjectRtpLinkRow,
-  ReportArtifactRow,
   RtpCycleChapterRow,
   RtpCycleRow,
   RtpPacketReportRow,
@@ -27,12 +27,16 @@ import { RtpEngagementCampaignCreator } from "@/components/rtp/rtp-engagement-ca
 import { RtpReportCreator } from "@/components/rtp/rtp-report-creator";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zone-note";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
-import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { counted } from "@/lib/text/words";
+import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
+import { amountsLeftOut, buildProjectFundingStackSummary, countPossibleGaps, noAmountNote } from "@/lib/projects/funding";
 import {
   buildRtpAdoptionRecordProofSummary,
   buildRtpCycleReadiness,
@@ -40,7 +44,6 @@ import {
   buildRtpPublicReviewSummary,
   formatRtpChapterStatusLabel,
   formatRtpCycleStatusLabel,
-  formatRtpDateTime,
   RTP_CHAPTER_TEMPLATES,
   rtpChapterStatusTone,
   rtpCycleStatusTone,
@@ -61,6 +64,7 @@ import {
   describeComparisonSnapshotAggregate,
   parseStoredComparisonSnapshotAggregate,
 } from "@/lib/reports/catalog";
+import { loadNewestReportArtifacts } from "@/lib/reports/newest-artifact";
 import {
   loadScenarioComparisonSummaryForProjects,
   totalReadySnapshotCount,
@@ -82,9 +86,9 @@ import {
   rtpCommentResponseUnreadableFrom,
   type RtpCommentResponseSupabaseLike,
 } from "@/lib/rtp/comment-response";
-import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
+import { formatMoney } from "@/lib/money/format";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
@@ -94,6 +98,8 @@ import { RtpCycleOverviewSummary } from "./_components/rtp-cycle-overview-summar
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { CAMPAIGN_ITEM_SUMMARY_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
+import { loadPublicCommentLinks, type PublicCommentLinkSupabaseLike } from "@/lib/engagement/public-comment-link";
+import { publicPlanInvitesComments } from "@/lib/rtp/public-review-window";
 import { loadRtpCycleRecordForRequest } from "./_components/rtp-cycle-record-for-request";
 
 type RouteContext = {
@@ -182,18 +188,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   }
 
   const cycle = cycleResult.data as RtpCycleRow | null;
-  if (!cycle) {
-    notFound();
-  }
+  if (!cycle) return offerRecordWorkspaceSwitch("rtp_cycles", rtpCycleId, user.id, membership.workspace_id);
 
   // Every read below is classified and, where it is a real failure, collected —
   // so the page can render what loaded and disclose the rest by name instead of
   // presenting the gaps as findings. See src/lib/ui/read-failures.ts.
   const reads = new ReadFailureLog();
 
-  const [calendar, chaptersResult, projectLinksResult, campaignsResult, packetReportsResult, defaultModelingClaimResult] = await Promise.all([
-    // The review window is shown and entered on the workspace's clock.
-    loadWorkspaceCalendar(supabase, cycle.workspace_id),
+  const [chaptersResult, projectLinksResult, campaignsResult, packetReportsResult, defaultModelingClaimResult, loadedCalendar] = await Promise.all([
     supabase
       .from("rtp_cycle_chapters")
       .select("id, chapter_key, title, section_type, status, sort_order, required, guidance, summary, content_markdown, updated_at")
@@ -208,7 +210,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     readPlanCampaigns<EngagementCampaignRow>(
       supabase,
       cycle,
-      "id, title, summary, status, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
+      "id, title, summary, status, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
     ),
     readEveryPageAsResult<RtpPacketReportRow>(
       (from, to) =>
@@ -230,7 +232,10 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       .not("county_run_id", "is", null)
       .order("decided_at", { ascending: false })
       .limit(1),
+    // The review window is shown and entered on the workspace's clock.
+    loadWorkspaceCalendar(supabase, cycle.workspace_id),
   ]);
+  const calendar = verifiedCalendar(loadedCalendar);
   classifyRead(reads, "the default modeling run for this workspace", defaultModelingClaimResult);
   const defaultModelingCountyRunId = defaultModelingClaimResult.error
     ? null
@@ -367,6 +372,32 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   );
 
   const campaignsState = classifyRead(reads, "the engagement campaigns for this cycle", campaignsResult);
+
+  /*
+    NOWHERE TO COMMENT. The public plan page tells residents review is open and
+    then looks for a comment page. When it finds none, staff are told here. Both
+    the question and the answer come from the same helpers the public page uses,
+    so the two cannot disagree. A failed read is not "none": it gives no warning
+    and is disclosed with the page's other failed reads.
+  */
+  const commentPlaceNow = new Date();
+  const commentPlaceRead = publicPlanInvitesComments({
+    status: cycle.status,
+    openAt: cycle.public_review_open_at,
+    closeAt: cycle.public_review_close_at,
+    now: commentPlaceNow,
+  })
+    ? await loadPublicCommentLinks(supabase as unknown as PublicCommentLinkSupabaseLike, {
+        cycleId: cycle.id,
+        workspaceId: cycle.workspace_id,
+        now: commentPlaceNow,
+      })
+    : null;
+  const residentsHaveNowhereToComment =
+    commentPlaceRead !== null &&
+    !reads.check("where residents can comment on this plan", commentPlaceRead.result) &&
+    campaignsState !== "failed" &&
+    commentPlaceRead.links.length === 0;
   const engagementCampaigns = (campaignsResult.data ?? []).map((campaign) => ({
     ...campaign,
     project: Array.isArray(campaign.projects) ? (campaign.projects[0] ?? null) : campaign.projects,
@@ -385,26 +416,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
   const packetReportsState = classifyRead(reads, "the board packet records for this cycle", packetReportsResult);
   const packetReports = packetReportsResult.data ?? [];
-  const packetReportIds = packetReports.map((report) => report.id);
-  const packetArtifactsResult = await readEveryPageByIds<ReportArtifactRow>(
-    packetReportIds,
-    (ids, from, to) =>
-      supabase
-        .from("report_artifacts")
-        .select("report_id, generated_at, metadata_json")
-        .in("report_id", ids)
-        .order("generated_at", { ascending: false })
-        .order("id", { ascending: true })
-        .range(from, to),
-    "these board packets have more files than could be read"
-  );
+  const packetArtifactsResult = await loadNewestReportArtifacts(supabase, packetReports.map((report) => report.id));
   const packetArtifactsState = classifyRead(reads, "the generated packet artifacts", packetArtifactsResult);
-  const latestArtifactByReportId = new Map<string, ReportArtifactRow>();
-  for (const artifact of packetArtifactsResult.data ?? []) {
-    if (!latestArtifactByReportId.has(artifact.report_id)) {
-      latestArtifactByReportId.set(artifact.report_id, artifact);
-    }
-  }
+  const latestArtifactByReportId = new Map(
+    (packetArtifactsResult.data ?? []).map((artifact) => [artifact.report_id, artifact])
+  );
   const packetReportsWithComparison = packetReports.map((report) => ({
     ...report,
     comparisonDigest: describeComparisonSnapshotAggregate(
@@ -462,6 +478,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     publicReviewCloseAt: cycle.public_review_close_at,
     cycleLevelCampaignCount: cycleLevelCampaigns.length,
     chapterCampaignCount: engagementCampaigns.length - cycleLevelCampaigns.length,
+    campaigns: engagementCampaigns,
     // A failed packet read is NOT "no packets": counting it as zero would have
     // this card tell a cycle that already has a generated packet to create one.
     packets: packetRecordsUnavailable
@@ -471,7 +488,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           recordCount: packetReportsWithComparison.length,
           generatedCount: generatedPacketCount,
         },
-    pendingCommentCount: engagementSummary.moderationQueue.pendingCount,
+    waitingCommentCount: engagementSummary.moderationQueue.actionableCount,
     approvedCommentCount: engagementSummary.moderationQueue.approvedCount,
     readyCommentCount: engagementSummary.moderationQueue.readyForHandoffCount,
   });
@@ -533,16 +550,29 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   const unfundedProjectCount = projectLinksWithFunding.filter(
     (link) => link.fundingStack.pipelineStatus === "unfunded" || link.fundingStack.pipelineStatus === "partially_covered"
   ).length;
+  const possibleGaps = countPossibleGaps(projectLinksWithFunding.map((link) => link.fundingStack));
+  const gapCountAtMost = possibleGaps.possibleGapProjectCount > 0;
+  const needNotSetProjectCount = projectLinksWithFunding.filter(
+    (link) => !link.fundingStack.comparableFunding && !link.fundingStack.hasTargetNeed
+  ).length;
+  const unassessedCount = projectLinksWithFunding.filter((link) => link.fundingStack.pipelineStatus === "unknown").length;
+  // A project with no need set is also unassessed, and the note names it once.
+  const otherUnassessedCount = unassessedCount - needNotSetProjectCount;
+  const gapNote = [
+    gapCountAtMost ? `${noAmountNote(possibleGaps.gapWithoutAmountCount)}.` : "",
+    needNotSetProjectCount > 0 ? `${needNotSetProjectCount} with no funding need set.` : "",
+    otherUnassessedCount > 0 ? `Coverage could not be assessed for ${counted(otherUnassessedCount, "project")}.` : "",
+  ].filter(Boolean).join(" ");
   const paidReimbursementTotal = projectLinksWithFunding.reduce(
-    (sum, link) => sum + link.fundingStack.paidReimbursementAmount,
+    (sum, link) => roundCurrencyAmount(sum + link.fundingStack.paidReimbursementAmount),
     0
   );
   const outstandingReimbursementTotal = projectLinksWithFunding.reduce(
-    (sum, link) => sum + link.fundingStack.outstandingReimbursementAmount,
+    (sum, link) => roundCurrencyAmount(sum + link.fundingStack.outstandingReimbursementAmount),
     0
   );
   const uninvoicedAwardTotal = projectLinksWithFunding.reduce(
-    (sum, link) => sum + link.fundingStack.uninvoicedAwardAmount,
+    (sum, link) => roundCurrencyAmount(sum + link.fundingStack.uninvoicedAwardAmount),
     0
   );
 
@@ -576,7 +606,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     requiredChaptersCompleteCount: requiredChapterCompleteCount,
     packetRecordCount: packetReportsWithComparison.length,
     generatedPacketCount,
-    calendar: calendar.readError ? null : calendar,
+    calendar,
   });
 
   const cycleTabs = buildRtpCycleTabs({
@@ -605,9 +635,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         }
         description={
           cycle.summary?.trim() ||
-          "No cycle summary yet. Add the planning scope, board posture, and intended public-facing narrative for this update."
+          "No cycle summary yet."
         }
       />
+
+      {canWritePlans ? null : <ReadOnlyAccessNote />}
 
       {/*
         Disclosed, not logged. This is an internal page, so the database's own
@@ -631,6 +663,26 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         />
       ) : null}
 
+      <WorkspaceTimeZoneNote
+        calendar={calendar}
+        canSet={canAccessWorkspaceAction("workspace.configure", membership.role)}
+      />
+
+      {residentsHaveNowhereToComment ? (
+        <StateBlock
+          tone="warning"
+          title="Residents have nowhere to comment online"
+          description="Public review is open, but no campaign for this plan is taking comments."
+          action={
+            activeTab === "comments" ? undefined : (
+              <Link href={`/rtp/${cycle.id}?${PAGE_TAB_QUERY_KEY}=comments`} className="module-inline-action">
+                Open Comments
+              </Link>
+            )
+          }
+        />
+      ) : null}
+
       <PageTabNav tabs={cycleTabs} activeKey={activeTab} basePath={`/rtp/${cycle.id}`} searchParams={resolvedSearchParams} ariaLabel="RTP cycle sections" />
 
       <PageTabPanel tabKey="overview" active={activeTab === "overview"} className="mt-6 space-y-4">
@@ -645,41 +697,44 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           fundedProjectCount={fundedProjectCount}
           likelyCoveredProjectCount={likelyCoveredProjectCount}
           unfundedProjectCount={unfundedProjectCount}
+          gapCountAtMost={gapCountAtMost}
+          needNotSetProjectCount={needNotSetProjectCount}
           scenarioComparisonState={scenarioComparisonState}
           scenarioComparisonIndicatorCount={scenarioComparisonIndicatorCount}
           scenarioComparisonReadyCount={scenarioComparisonReadyCount}
           workflow={workflow}
           cycle={cycle}
-          calendar={calendar.readError ? null : calendar}
-        />
-
-        <RtpCycleDetailsEditor
-          rtpCycleId={cycle.id}
-          initialTitle={cycle.title}
-          initialGeographyLabel={cycle.geography_label}
-          initialHorizonStartYear={cycle.horizon_start_year}
-          initialHorizonEndYear={cycle.horizon_end_year}
-          initialAdoptionTargetDate={cycle.adoption_target_date}
-          initialPublicReviewOpenAt={cycle.public_review_open_at}
-          initialPublicReviewCloseAt={cycle.public_review_close_at}
-          initialSummary={cycle.summary}
-          initialAnchorLatitude={toOptionalNumber(cycle.anchor_latitude)}
-          initialAnchorLongitude={toOptionalNumber(cycle.anchor_longitude)}
           calendar={calendar}
         />
 
-        <RtpCyclePhaseControls
-          cycle={{ id: cycle.id, status: cycle.status }}
-          linkedPacketReports={packetReports.map((report) => ({ id: report.id, title: report.title }))}
-        />
+        {canWritePlans ? (
+          <>
+            <RtpCycleDetailsEditor
+              rtpCycleId={cycle.id}
+              initialTitle={cycle.title}
+              initialGeographyLabel={cycle.geography_label}
+              initialHorizonStartYear={cycle.horizon_start_year}
+              initialHorizonEndYear={cycle.horizon_end_year}
+              initialAdoptionTargetDate={cycle.adoption_target_date}
+              initialPublicReviewOpenAt={cycle.public_review_open_at}
+              initialPublicReviewCloseAt={cycle.public_review_close_at}
+              initialSummary={cycle.summary}
+              initialAnchorLatitude={toOptionalNumber(cycle.anchor_latitude)}
+              initialAnchorLongitude={toOptionalNumber(cycle.anchor_longitude)}
+              calendar={calendar}
+            />
+
+            <RtpCyclePhaseControls
+              cycle={{ id: cycle.id, status: cycle.status }}
+              linkedPacketReports={packetReports.map((report) => ({ id: report.id, title: report.title }))}
+            />
+          </>
+        ) : null}
 
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Cycle reports and artifacts</h2>
-              <p className="module-section-description">
-                Export the current cycle, chapter, portfolio, and engagement posture without waiting for deeper report-model integration.
-              </p>
+              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Reports and downloads</h2>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-amber-500/12 text-amber-700 dark:text-amber-300">
               <FileStack className="h-5 w-5" />
@@ -687,20 +742,22 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           </div>
 
           <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <RtpReportCreator
-              rtpCycleId={cycle.id}
-              defaultTitle={`${cycle.title} Board / Binder`}
-              cycleStatus={cycle.status}
-              modelingCountyRunId={defaultModelingCountyRunId}
-            />
+            {canAccessWorkspaceAction("reports.write", membership.role) ? (
+              <RtpReportCreator
+                rtpCycleId={cycle.id}
+                defaultTitle={`${cycle.title} Board / Binder`}
+                cycleStatus={cycle.status}
+                modelingCountyRunId={defaultModelingCountyRunId}
+              />
+            ) : null}
             <Link href={`/rtp/${cycle.id}/document`} className="module-inline-action">
-              Open digital RTP document
+              Open plan document
             </Link>
             <Link href={`/api/rtp-cycles/${cycle.id}/export?format=html`} target="_blank" className="module-inline-action">
-              Open HTML export
+              Open printable page
             </Link>
             <Link href={`/api/rtp-cycles/${cycle.id}/export?format=pdf`} target="_blank" className="module-inline-action">
-              Open PDF export
+              Open PDF
             </Link>
           </div>
 
@@ -708,10 +765,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             <div className="mt-4 space-y-3 rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
               <div>
                 <p className="text-label font-semibold text-muted-foreground">
-                  Existing packet records
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Review which RTP packet records already carry saved comparison context before opening them.
+                  Board reports
                 </p>
               </div>
               <div className="space-y-2">
@@ -726,15 +780,15 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                         <p className="text-sm font-semibold text-foreground">{report.title}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
                           {report.generatedAt
-                            ? `Latest packet generated ${formatRtpDateTime(report.generatedAt)}`
-                            : `Report updated ${formatRtpDateTime(report.updated_at)}`}
+                            ? `Last generated ${formatWorkspaceTime(report.generatedAt, calendar)}`
+                            : `Report updated ${formatWorkspaceTime(report.updated_at, calendar)}`}
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {report.comparisonDigest ? (
-                          <StatusBadge tone="info">Comparison-backed</StatusBadge>
+                          <StatusBadge tone="info">Includes scenario comparisons</StatusBadge>
                         ) : (
-                          <StatusBadge tone="neutral">No saved comparisons</StatusBadge>
+                          <StatusBadge tone="neutral">No scenario comparisons</StatusBadge>
                         )}
                       </div>
                     </div>
@@ -757,6 +811,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
         <RtpProgrammeLists
           cycleId={cycle.id}
+          plan={cycle}
           entries={projectLinksWithFunding.map((link) => ({
             id: link.id,
             portfolioRole: link.portfolio_role,
@@ -777,8 +832,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               comparableFunding: link.fundingStack.comparableFunding,
               pipelineLabel: link.fundingStack.pipelineLabel,
               pipelineStatus: link.fundingStack.pipelineStatus,
+              hasTargetNeed: link.fundingStack.hasTargetNeed,
               committedFundingAmount: link.fundingStack.committedFundingAmount,
+              likelyFundingAmount: link.fundingStack.likelyFundingAmount,
               unfundedAfterLikelyAmount: link.fundingStack.unfundedAfterLikelyAmount,
+              ...amountsLeftOut(link.fundingStack),
             },
           }))}
           bands={financialElement.bands}
@@ -804,9 +862,6 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           <div className="module-section-header">
             <div className="module-section-heading">
               <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Cycle-linked projects</h2>
-              <p className="module-section-description">
-                The RTP chapter workflow and project portfolio now sit under the same cycle record, with real funding posture pulled from project funding profiles and awards.
-              </p>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
               <FolderKanban className="h-5 w-5" />
@@ -842,66 +897,49 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                   description="Funding counts and reimbursement totals are unavailable because part of the linked-project funding record could not be read."
                 />
               ) : (
-                <>
-                  <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-3">
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Funded</p>
-                      <p className="module-metric-value text-sm">{fundedProjectCount}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Committed awards meet target need.</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Likely covered</p>
-                      <p className="module-metric-value text-sm">{likelyCoveredProjectCount}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Pursued opportunities appear able to close the remaining gap.</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Still unfunded</p>
-                      <p className="module-metric-value text-sm">{unfundedProjectCount}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">A real gap remains even after committed and likely funding.</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Paid reimbursements</p>
-                      <p className="module-metric-value text-sm">{formatMoney(paidReimbursementTotal, { precision: "whole" })}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Linked award invoices already marked paid.</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Outstanding requests</p>
-                      <p className="module-metric-value text-sm">{formatMoney(outstandingReimbursementTotal, { precision: "whole" })}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Submitted or approved requests still awaiting payment.</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Uninvoiced awards</p>
-                      <p className="module-metric-value text-sm">{formatMoney(uninvoicedAwardTotal, { precision: "whole" })}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Committed award dollars not yet tied to linked invoice requests.</p>
-                    </div>
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Funded</p>
+                    <p className="module-metric-value text-sm">{fundedProjectCount}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Committed awards meet target need.</p>
                   </div>
-
-                  {/*
-                    THE RECONCILIATION DISCLOSURE. The three reimbursement cards
-                    above restate the SAME `billing_invoice_records` the invoicing
-                    register renders to the cent. Rounding them to the dollar is
-                    the right call for a plan summary, but a planner reconciling a
-                    draw against the plan and finding two different numbers for one
-                    fact has no way to tell which is the rounding. So the surface
-                    says that it rounds, once, beside the figures, and names where
-                    the exact figure lives. Do not delete this line while those
-                    cards round.
-                  */}
-                  <p className="text-xs text-muted-foreground">{ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER}</p>
-                </>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Likely covered</p>
+                    <p className="module-metric-value text-sm">{likelyCoveredProjectCount}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Pursued opportunities appear able to close the remaining gap.</p>
+                  </div>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Still unfunded</p>
+                    <p className="module-metric-value text-sm">
+                      {unassessedCount === projectLinksWithFunding.length ? "Not assessed" : gapCountAtMost ? `At most ${unfundedProjectCount}` : unfundedProjectCount}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">{gapNote || (
+                      unfundedProjectCount > 0 ? "A gap remains after committed and likely funding."
+                        : likelyCoveredProjectCount > 0 ? "Committed and likely funding cover every project."
+                          : "Committed awards cover every project."
+                    )}</p>
+                  </div>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Paid reimbursements</p>
+                    <p className="module-metric-value text-sm">{formatMoney(paidReimbursementTotal, { precision: "auto" })}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Linked award invoices already marked paid.</p>
+                  </div>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Outstanding requests</p>
+                    <p className="module-metric-value text-sm">{formatMoney(outstandingReimbursementTotal, { precision: "auto" })}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Submitted or approved requests still awaiting payment.</p>
+                  </div>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Uninvoiced awards</p>
+                    <p className="module-metric-value text-sm">{formatMoney(uninvoicedAwardTotal, { precision: "auto" })}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Committed award dollars not yet tied to linked invoice requests.</p>
+                  </div>
+                </div>
               )}
 
               <p className="text-xs text-muted-foreground">
-                {/*
-                  The per-project cards that used to live here moved to the
-                  "Project lists" section in the wide column, where they are
-                  grouped by period and carry their programmed cost. Two lists
-                  of the same projects, one of them without costs, is how a
-                  planner ends up reading the wrong one.
-                */}
                 {projectLinksWithFunding.length} project{projectLinksWithFunding.length === 1 ? "" : "s"} in
-                this plan. The full lists, grouped by period with their costs, are in “What this plan
-                commits to, and when”.
+                this plan. See Projects by planning period for costs.
               </p>
             </div>
           )}
@@ -929,10 +967,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       <PageTabPanel tabKey="financial" active={activeTab === "financial"} className="mt-6 space-y-4">
         <RtpFinancialElementSection
           rtpCycleId={cycle.id}
-          cycleHorizonStartYear={cycle.horizon_start_year}
-          cycleHorizonEndYear={cycle.horizon_end_year}
-          cycleFinancialBasisYear={cycle.financial_basis_year}
-          annualInflationRate={cycle.annual_inflation_rate}
+          plan={cycle}
           projects={projectLinks.map((link) => ({
             linkId: link.id,
             projectId: link.project_id,
@@ -972,13 +1007,13 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           rtpCycleId={cycle.id}
           initialEnabled={cycle.public_share_enabled ?? false}
           initialToken={cycle.public_share_token ?? null}
+          canWrite={canWritePlans}
         />
 
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
               <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Chapters</h2>
-              <p className="module-section-description">Each chapter has a status, a working summary and guidance.</p>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
               <FileStack className="h-5 w-5" />
@@ -989,7 +1024,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             <StateBlock
               tone="danger"
               title="Chapters unavailable"
-              description="The chapters of this cycle could not be loaded, so none are shown. This is not the same as the cycle having no chapters. Nothing here should be read as evidence that the shell is missing or that work was lost."
+              description="The chapters could not be loaded, so none are shown. Reload the page to try again."
             />
           ) : chapters.length === 0 ? (
             <EmptyState
@@ -1014,10 +1049,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                         <p className="mt-1 text-label text-muted-foreground">{chapter.required ? "Required" : "Optional"} · {chapterCampaigns.length} campaign{chapterCampaigns.length === 1 ? "" : "s"}</p>
                         <p className="mt-1 text-sm text-muted-foreground">{chapter.guidance?.trim() || "No guidance yet."}</p>
                       </div>
-                      <div className="text-right text-xs text-muted-foreground">
-                        <div>Updated {formatRtpDateTime(chapter.updated_at)}</div>
-                        <div>Key {chapter.chapter_key}</div>
-                      </div>
+                      <div className="text-right text-xs text-muted-foreground">Updated {formatWorkspaceTime(chapter.updated_at, calendar)}</div>
                     </div>
 
                     <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-3">
@@ -1061,7 +1093,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                       </div>
                     ) : null}
 
-                    {String(chapter.id).startsWith("template-") ? null : (
+                    {String(chapter.id).startsWith("template-") || !canWritePlans ? null : (
                       <RtpChapterControls
                         rtpCycleId={cycle.id}
                         userId={user.id}
@@ -1087,20 +1119,19 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       <PageTabPanel tabKey="comments" active={activeTab === "comments"} className="mt-6 space-y-4">
         <RtpCommentResponseSection summary={commentResponseSummary} />
 
-        <RtpEngagementCampaignCreator
-          rtpCycleId={cycle.id}
-          chapterOptions={chapters
-            .filter((chapter) => !String(chapter.id).startsWith("template-"))
-            .map((chapter) => ({ id: chapter.id, title: chapter.title }))}
-        />
+        {canAccessWorkspaceAction("engagement.write", membership.role) ? (
+          <RtpEngagementCampaignCreator
+            rtpCycleId={cycle.id}
+            chapterOptions={chapters
+              .filter((chapter) => !String(chapter.id).startsWith("template-"))
+              .map((chapter) => ({ id: chapter.id, title: chapter.title }))}
+          />
+        ) : null}
 
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
               <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Comment-response records</h2>
-              <p className="module-section-description">
-                Keep the RTP packet, planwide review target, and moderated public input tied to the same cycle before board closeout.
-              </p>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-amber-500/12 text-amber-700 dark:text-amber-300">
               <MessageSquare className="h-5 w-5" />
@@ -1117,9 +1148,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
             {publicReviewInputsUnavailable ? (
               <p className="rounded-[0.5rem] border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                This public-review posture, and the recommendations below it, are computed from records that could
-                not be read. Do not act on a recommendation to create a campaign or a packet from this page. It may
-                already exist and this page cannot currently see it.
+                Some records could not be read. Do not act on a recommendation to create a campaign or a packet
+                from this page. It may already exist.
               </p>
             ) : null}
 
@@ -1142,21 +1172,19 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                 <p className="module-metric-value text-sm">
                   {packetRecordsUnavailable ? "—" : `${generatedPacketCount}/${packetReportsWithComparison.length}`}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {packetRecordsUnavailable
-                    ? "The packet records could not be read, so this is not a count of zero. A packet may already be generated."
-                    : "Current rendered packet artifacts available for review and export."}
-                </p>
+                {packetRecordsUnavailable ? (
+                  <p className="mt-1 text-xs text-muted-foreground">The packet records could not be read, so this is not a count of zero. A packet may already be generated.</p>
+                ) : null}
               </div>
               <div className="module-metric-card">
-                <p className="module-metric-label">Review targets</p>
+                <p className="module-metric-label">Planwide campaigns</p>
                 <p className="module-metric-value text-sm">
                   {campaignsState === "failed" ? "—" : cycleLevelCampaigns.length}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {campaignsState === "failed"
                     ? "The engagement campaigns could not be read, so this is not a count of zero."
-                    : `Whole-cycle campaigns, plus ${engagementCampaigns.length - cycleLevelCampaigns.length} chapter-targeted campaigns.`}
+                    : `Chapter campaigns: ${engagementCampaigns.length - cycleLevelCampaigns.length}`}
                 </p>
               </div>
               <div className="module-metric-card">
@@ -1167,7 +1195,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                 <p className="mt-1 text-xs text-muted-foreground">
                   {commentCountsUnavailable
                     ? "Public comments could not be read, so this is not a count of zero."
-                    : "Categorized items ready for packet handoff and response summary work."}
+                    : "Sorted by topic and ready for the packet."}
                 </p>
               </div>
               <div className="module-metric-card">
@@ -1175,11 +1203,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                 <p className="module-metric-value text-sm">
                   {commentCountsUnavailable ? "—" : engagementSummary.moderationQueue.pendingCount}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {commentCountsUnavailable
-                    ? "Public comments could not be read, so an empty moderation queue here is not a finding that nothing is waiting."
-                    : "Items still waiting for operator review before packet closeout."}
-                </p>
+                {commentCountsUnavailable ? (
+                  <p className="mt-1 text-xs text-muted-foreground">Pending comments could not be counted. Some may need review.</p>
+                ) : engagementSummary.moderationQueue.flaggedCount > 0 ? (
+                  <p className="mt-1 text-xs text-muted-foreground">Flagged comments: {engagementSummary.moderationQueue.flaggedCount}</p>
+                ) : null}
               </div>
             </div>
 
@@ -1187,43 +1215,34 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-label font-semibold text-muted-foreground">
-                    Adoption record proof
+                    Adoption record
                   </p>
-                  <p className="mt-2 text-sm font-medium">{adoptionRecordProof.label}</p>
                   <p className="mt-1 text-sm text-muted-foreground">{adoptionRecordProof.detail}</p>
                 </div>
                 <div className="flex flex-col items-end gap-2 text-right">
                   <StatusBadge tone={adoptionRecordProof.tone}>{adoptionRecordProof.label}</StatusBadge>
                   <p className="text-xs text-muted-foreground">
-                    {adoptionRecordProof.readyCheckCount}/{adoptionRecordProof.totalCheckCount} proof checks ready
+                    {adoptionRecordProof.readyCheckCount}/{adoptionRecordProof.totalCheckCount} checks complete
                   </p>
                 </div>
               </div>
 
-              {/*
-                These checks are computed from the chapter, packet and comment
-                reads above. When one of those failed, a check reading "Needs
-                operator" may only mean OpenPlan could not look — and this
-                block is what a planner shows a board, so the difference has to
-                be on the same screen as the verdict.
-              */}
               {chaptersState === "failed" ||
               packetReportsState === "failed" ||
               packetArtifactsState === "failed" ||
               engagementItemsState === "failed" ? (
                 <p className="mt-3 rounded-[0.5rem] border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                  Some records these checks depend on could not be read, so a check shown as “Needs operator” may
-                  only mean OpenPlan could not look. Do not treat this block as an adoption record until the notice
-                  at the top of this page clears.
+                  Some adoption checks may be incomplete because records could not be read.
+                  Reload the page before relying on these results.
                 </p>
               ) : null}
 
               <div className="mt-3 grid gap-2 md:grid-cols-2">
                 {adoptionRecordProof.checks.map((check) => (
                   <div key={check.key} className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-3 py-2">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs font-semibold text-muted-foreground">{check.label}</p>
-                      <StatusBadge tone={check.ready ? "success" : "warning"}>{check.ready ? "Ready" : "Needs operator"}</StatusBadge>
+                      <StatusBadge tone={check.ready ? "success" : "warning"}>{check.ready ? "Ready" : "Incomplete"}</StatusBadge>
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">{check.detail}</p>
                   </div>
@@ -1231,11 +1250,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               </div>
             </div>
 
-            <div className="module-operator-list">
-              {publicReviewSummary.actionItems.map((item) => (
-                <div key={item} className="module-operator-item">{item}</div>
+            <ul className="space-y-1 text-sm text-foreground">
+              {publicReviewSummary.actionItems.filter((item) => item !== publicReviewSummary.detail).map((item) => (
+                <li key={item}>{item}</li>
               ))}
-            </div>
+            </ul>
           </div>
         </article>
 
@@ -1243,9 +1262,6 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           <div className="module-section-header">
             <div className="module-section-heading">
               <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Planwide public engagement</h2>
-              <p className="module-section-description">
-                Use this section for public review of the entire plan. You can also link a separate review to a specific chapter.
-              </p>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-violet-500/12 text-violet-700 dark:text-violet-300">
               <MessageSquare className="h-5 w-5" />
@@ -1261,7 +1277,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           ) : cycleLevelCampaigns.length === 0 ? (
             <EmptyState
               title="No whole-cycle campaigns yet"
-              description="Create one above if you want a planwide comment or review target for this RTP update."
+              description={
+                canWritePlans
+                  ? "Create one above if you want a planwide comment or review target for this RTP update."
+                  : undefined
+              }
             />
           ) : (
             <div className="space-y-3">

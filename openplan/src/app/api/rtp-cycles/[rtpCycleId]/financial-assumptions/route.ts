@@ -79,7 +79,7 @@ import {
  * are rendered into the 400 that explains what was accepted.
  */
 const ENTRY_KIND_LABELS: Record<RtpFiscalEntryKind, string> = {
-  revenue: "reasonably available revenue",
+  revenue: "recorded revenue",
   operations_maintenance: "operations and maintenance cost",
   other_cost: "other cost, such as debt service or a reserve",
 };

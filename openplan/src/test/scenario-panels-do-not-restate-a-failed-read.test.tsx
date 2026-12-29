@@ -39,6 +39,10 @@ function setTable(table: string, result: TableResult) {
   tableResults.set(table, result);
 }
 
+function setMemberRole(role: string) {
+  tableResults.set("workspace_members", { data: { role } as never, error: null });
+}
+
 function resultFor(table: string): TableResult {
   return tableResults.get(table) ?? { data: [], error: null };
 }
@@ -196,12 +200,22 @@ describe("the scenario entry registry, rendered for real, never restates a faile
       workspace: { name: "Test Agency" },
     });
 
+    setMemberRole("member");
     setTable("scenario_sets", { data: [SCENARIO_SET_ROW], error: null });
     setTable("projects", { data: [{ id: PROJECT_ID, workspace_id: WORKSPACE_ID, name: "Downtown Mobility Plan" }], error: null });
   });
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("lists named assumptions on the entry card and counts the rest without printing them", async () => {
+    setTable("scenario_entries", { data: [{ ...ALTERNATIVE_ENTRY_ROW,
+      assumptions_json: { solver: "private", baseYear: 2020, costYear: 2025, horizonYear: 2045, transitService: "Hourly" },
+    }], error: null });
+    await renderDetailPage("alternatives");
+    expect(screen.getByText("Recorded (5)").parentElement)
+      .toHaveTextContent("Recorded (5)Base year 2020Cost year 2025Horizon year 2045Transit service Hourly1 not listed");
   });
 
   it("does not tell the planner to register a baseline when the entries could not be read", async () => {
@@ -230,13 +244,44 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     expect(screen.getByText(/cannot say whether it has a baseline/i)).toBeInTheDocument();
   });
 
+  it("keeps the registry readable for a read-only member and leaves every control out", async () => {
+    const summary = "Adds separated lanes on the full corridor.";
+    const assumptions_json = { lanes: 2, speed: "25 mph", growth: 0.01, parking: { removed: 40 } };
+    setTable("scenario_entries", { data: [{ ...ALTERNATIVE_ENTRY_ROW, summary, assumptions_json }], error: null });
+
+    await renderDetailPage("alternatives");
+    expect(screen.getByText("Manage entry")).toBeInTheDocument();
+    const assumptions = screen.getByText("Recorded (4)").parentElement?.textContent;
+    expect(assumptions).toBe("Recorded (4)Lanes 23 not listed");
+    expect(screen.getByText("New model run")).toBeInTheDocument();
+    cleanup();
+
+    setMemberRole("viewer");
+    await renderDetailPage("alternatives");
+    expect(screen.getAllByText(ALTERNATIVE_ENTRY_ROW.label).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
+    expect(screen.queryByText("Manage entry")).not.toBeInTheDocument();
+    expect(screen.queryByText("New model run")).not.toBeInTheDocument();
+    // The card shows the whole summary, and the same assumptions an editor's card does.
+    expect(screen.getByText(summary)).not.toHaveClass("line-clamp-3");
+    expect(screen.getByText("Recorded (4)").parentElement?.textContent).toBe(assumptions);
+    // Opening the evidence is not a write.
+    expect(screen.queryAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Review in Studio"]);
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Edit scenario set" })).not.toBeInTheDocument();
+    cleanup();
+    setTable("scenario_sets", { data: SCENARIO_SET_ROW as never, error: null });
+    await renderDetailPage("overview");
+    expect(screen.getByText(SCENARIO_SET_ROW.planning_question)).toBeInTheDocument();
+  });
+
   it("does not say no model is anchored when the models read failed", async () => {
     setTable("scenario_entries", { data: [ALTERNATIVE_ENTRY_ROW], error: null });
     setTable("models", { data: null, error: { message: "permission denied for table models" } });
 
     await renderDetailPage("alternatives");
 
-    expect(screen.queryByText(/No model is anchored to this scenario set yet/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No model uses this scenario set yet/i)).not.toBeInTheDocument();
     expect(
       screen.getByText(/models anchored to this scenario set could not be read/i)
     ).toBeInTheDocument();

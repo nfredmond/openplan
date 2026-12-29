@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { browserToday } from "@/lib/time/workspace-calendar";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
  * Record what became of a proposed project decision, and the day it was made.
@@ -44,12 +46,18 @@ export function DecisionOutcomeControl({
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Escape closes the form only while there is no typed reason or effect to lose.
+  const focus = useInlineFormFocus<HTMLButtonElement>(open, () => {
+    if (!isSaving && draft.rationale === initial.rationale && draft.impactSummary === initial.impactSummary) setOpen(false);
+  });
+
   if (!canWrite) return null;
 
   if (!open) {
     return (
       <div className="mt-3">
         <Button
+          ref={focus.triggerRef}
           type="button"
           variant="outline"
           size="sm"
@@ -101,7 +109,7 @@ export function DecisionOutcomeControl({
       setOpen(false);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "The outcome was not saved. Try again.");
+      setError(describeRequestFailure(submitError, "save the outcome"));
     } finally {
       setIsSaving(false);
     }
@@ -109,6 +117,8 @@ export function DecisionOutcomeControl({
 
   return (
     <form
+      ref={focus.formRef}
+      onKeyDown={focus.onKeyDown}
       onSubmit={save}
       noValidate
       aria-label={`Outcome of ${title}`}

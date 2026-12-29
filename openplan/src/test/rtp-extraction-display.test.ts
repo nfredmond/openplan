@@ -27,6 +27,7 @@ import { stripSourceComments } from "@/test/helpers/source-text";
  */
 
 import {
+  formatComparedValue,
   RECONCILIATION_COPY,
   buildProvenanceChip,
   describeCandidateFields,
@@ -61,6 +62,10 @@ function record(overrides: Partial<TranscriptionRecord> = {}): TranscriptionReco
     ...overrides,
   };
 }
+
+it("keeps cents when comparing a proposed value to a saved cost", () => {
+  expect(formatComparedValue("money", 250000.50)).toBe("$250,000.50");
+});
 
 describe("no surface ever grades the transcription", () => {
   it("has no confidence, certainty or likelihood wording in any of its copy", () => {
@@ -190,6 +195,7 @@ describe("a candidate's own values", () => {
     // The plan does not spell "revenue" the way the database does, so the
     // verifier never matched it against the quote and the reviewer must.
     expect(byKey.entryKind.checkedAgainstQuote).toBe(false);
+    expect(byKey.entryKind.value).toBe("Revenue");
     expect(byKey.amount.checkedAgainstQuote).toBe(true);
     expect(byKey.amount.value).toBe("$412,000,000");
   });

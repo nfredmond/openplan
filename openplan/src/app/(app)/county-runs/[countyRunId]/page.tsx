@@ -1,6 +1,9 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
+import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
+import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { CountyRunDetailClient } from "@/components/county-runs/county-run-detail-client";
 import { CountyRunCeqaVmtScreen } from "@/components/county-runs/county-run-ceqa-vmt-screen";
@@ -46,8 +49,8 @@ export default async function CountyRunDetailPage({ params, searchParams }: Coun
 
   // The row gives the run's name, its workspace and its county. Row security
   // decides which runs the reader may see, as in `/api/county-runs/[id]`, which
-  // loads the run for the client view: a run in another workspace the reader
-  // belongs to opens here too, not only one in the current workspace. A failed
+  // loads the run for the client view; `RecordWorkspaceGate` offers the switch
+  // for a run in another of the reader's workspaces. A failed
   // read is disclosed below as unreadable, never as a run with no name. The
   // county decides whether the CEQA screen applies, so an unread row shows no
   // CEQA screen.
@@ -67,6 +70,10 @@ export default async function CountyRunDetailPage({ params, searchParams }: Coun
     | ({ id: string; workspace_id: string; run_name: string | null } & CountyRunGeography)
     | null;
 
+  // As requireWorkspaceWriteAccess decides in the county run routes. An unread
+  // run or role offers no controls.
+  const role = countyRun ? await readRecordWorkspaceRole(supabase, user.id, countyRun.workspace_id, reads) : null;
+
   // The indicators come from the run's own workspace. When the row could not
   // be read, the current workspace is the only one known.
   const kpiResult = await loadBehavioralOnrampKpisForWorkspace({
@@ -84,9 +91,11 @@ export default async function CountyRunDetailPage({ params, searchParams }: Coun
   const kpisForThisRun = kpiResult.kpis.filter((kpi) => kpi.county_run_id === countyRunId);
 
   return (
-    <>
+    <RecordWorkspaceGate workspaceId={countyRun?.workspace_id}>
       <CountyRunDetailClient
         countyRunId={countyRunId}
+        canWrite={role !== null && !isReadOnlyWorkspaceRole(role)}
+        readOnly={isReadOnlyWorkspaceRole(role)}
         countyOnrampWorkerConfigured={isCountyOnrampWorkerConfigured()}
       />
       {reads.any ? (
@@ -126,6 +135,6 @@ export default async function CountyRunDetailPage({ params, searchParams }: Coun
           />
         </section>
       ) : null}
-    </>
+    </RecordWorkspaceGate>
   );
 }

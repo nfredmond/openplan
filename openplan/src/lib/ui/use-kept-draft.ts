@@ -1,59 +1,68 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 /**
  * Keeps text a person has typed but not saved.
  *
  * While `draft` is not null it is copied to this browser tab's storage and the
  * browser asks before the tab closes or reloads. Pass null once the work is
- * saved or discarded and the copy is removed. On the first visit with a kept
- * copy, `restore` gets it back, which covers a reload and an in-app link that
- * the browser does not ask about.
+ * saved or discarded and the copy is removed. `restore` gets the kept copy back
+ * on the first visit, which covers a reload and an in-app link that the browser
+ * does not ask about.
  *
  * Session storage, not local storage: two tabs on one record keep separate
  * drafts, and nothing stays on a shared computer after the tab closes. Put the
- * user id in `key` so a second person signing in on the same tab never sees it.
+ * user id in `key` so a second person signing in on the same tab never sees it,
+ * or pass null when nobody is signed in and the text stays in memory only.
  *
- * `restore` receives whatever was stored. Check its shape before using it.
+ * `restore` receives whatever was stored, or null when there was nothing to
+ * read. Check its shape before using it.
+ *
+ * Returns whether this tab can keep a copy: false without a key, or when the
+ * browser refused the write (storage full or blocked).
  */
-export function useKeptDraft<T>(key: string, draft: T | null, restore: (kept: unknown) => void) {
-  const readKey = useRef<string | null>(null);
+export function useKeptDraft<T>(key: string | null, draft: T | null, restore: (kept: unknown) => void): boolean {
+  const [refused, setRefused] = useState(false);
+  // The key whose copy has been read. Nothing is written or removed before
+  // that, so the first render can never replace a kept copy.
+  const [readKey, setReadKey] = useState<string | null>(null);
   const restoreRef = useRef(restore);
   useEffect(() => {
     restoreRef.current = restore;
   });
 
-  // Runs before the effect below, which would otherwise clear the kept copy first.
+  // Read after mount, not during render, so the server and the browser draw
+  // the same first screen.
   useEffect(() => {
-    if (readKey.current === key) return;
-    readKey.current = key;
+    let kept: unknown = null;
     try {
-      const kept = window.sessionStorage.getItem(key);
-      if (kept) restoreRef.current(JSON.parse(kept));
+      kept = key === null ? null : JSON.parse(window.sessionStorage.getItem(key) ?? "null");
     } catch {
       // Storage is off or the copy is damaged. The saved version is on screen.
     }
+    restoreRef.current(kept);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- storage can only be read after mount
+    setReadKey(key);
   }, [key]);
 
   const text = draft === null ? null : JSON.stringify(draft);
   useEffect(() => {
+    if (key === null || readKey !== key) return;
+    let written = true;
     try {
       if (text === null) window.sessionStorage.removeItem(key);
       else window.sessionStorage.setItem(key, text);
     } catch {
-      // Storage is off or full. The leave warning below still applies.
+      // The text is still on screen and the leave warning below still applies.
+      written = false;
     }
-  }, [key, text]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only the write itself can tell
+    setRefused(!written);
+  }, [key, readKey, text]);
 
-  const unsaved = draft !== null;
-  useEffect(() => {
-    if (!unsaved) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved]);
+  useLeaveWarning(draft !== null);
+
+  return key !== null && !refused;
 }

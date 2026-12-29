@@ -69,6 +69,8 @@ export type DrawdownInvoiceLike = BillingInvoiceRecordLike & ManagedInvoice & {
   id?: string | null;
   invoice_number?: string | null;
   invoice_date?: string | null;
+  /** First day of the costs claimed. The worksheet checks it against the obligated date. */
+  period_start?: string | null;
   paid_date?: string | null;
   over_ceiling_note?: string | null;
   rejection_reason?: string | null;
@@ -235,7 +237,7 @@ export function toDrawdownInvoiceRead(result: {
 
 /** The columns a read feeding this ledger must select. */
 export const DRAWDOWN_INVOICE_COLUMNS =
-  "id, funding_award_id, invoice_number, status, amount, retention_percent, retention_amount, net_amount, invoice_date, due_date, paid_date, rejection_reason, resubmits_invoice_id, over_ceiling_note";
+  "id, funding_award_id, invoice_number, status, amount, retention_percent, retention_amount, net_amount, invoice_date, due_date, paid_date, rejection_reason, resubmits_invoice_id, over_ceiling_note, period_start";
 
 /** Nullable award money: the column cannot tell 0 from "nobody entered it". */
 function recordedAwardAmount(value: number | string | null | undefined): number | null {
@@ -263,7 +265,9 @@ export function buildAwardDrawdownLedger({
 
   if (award?.latest_handoff_revision_id || award?.current_handoff_revision_id) {
     const rows = invoiceRead.invoices;
-    const funding = comparableAwardFunding([award]);
+    // One award's own ledger states its ceiling, rescinded or not. Only totals leave it out.
+    // Its match stays the stored amount, as saved worksheets have it.
+    const funding = comparableAwardFunding([{ ...award, current_terms: undefined, match_posture: undefined }]);
     const invoices = managedInvoiceTotals(rows, award);
     const paid = rows.filter((invoice) => invoice.status === "paid");
     const claimed = rows.filter((invoice) => isClaimedInvoiceStatus(invoice.status ?? ""));

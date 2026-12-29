@@ -15,12 +15,13 @@ vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: ComponentPropsWithoutRef<"a"> & { href: string }) => <a href={href} {...props}>{children}</a>,
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: (...args: unknown[]) => createClientMock(...args) }));
-vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: async () => ({
+vi.mock("@/lib/workspaces/current", () => {
+  const loadWorkspaceContext = async () => ({
     membership: { workspace_id: "aaaaaaaa-0000-4000-8000-000000000001" },
     workspace: { id: "aaaaaaaa-0000-4000-8000-000000000001", name: "Parity workspace" },
-  }),
-}));
+  });
+  return { loadWorkspaceContext, loadCurrentWorkspaceMembership: loadWorkspaceContext };
+});
 vi.mock("@/components/reports/report-creator", () => ({ ReportCreator: () => <div data-testid="report-creator" /> }));
 
 vi.mock("@/components/cartographic/cartographic-selection-link", () => ({
@@ -146,7 +147,7 @@ describe("Project list uses the shared packet decision", () => {
     const fake = createFakeSupabase(db);
     createClientMock.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) }, from: fake.client.from });
     const view = render(await ProjectsPage({ searchParams: Promise.resolve({}) }));
-    expect(view.container.textContent).toContain("Need attention1");
+    expect(view.container.textContent).toContain("To update or check1");
     expect(view.container.textContent).toContain("Review Older planning packet");
     expect(view.container.textContent).not.toContain("run release review on the current packet");
     view.unmount();

@@ -66,6 +66,8 @@
 // ── Vocabulary ───────────────────────────────────────────────────────────────
 
 /** Upload formats the importer can read. */
+import { findEndOfCentralDirectory } from "../files/zip-directory";
+
 export const SPATIAL_FILE_FORMATS = ["geojson", "kml", "kmz", "shapefile_zip"] as const;
 export type SpatialFileFormat = (typeof SPATIAL_FILE_FORMATS)[number];
 
@@ -384,7 +386,7 @@ export function describeConvertibleFormatRefusal(format: SpatialFileConvertibleF
     `The quickest fix is on your side and takes about a minute: in ArcGIS Pro, right-click the layer in the ` +
     `Contents pane → Data → Export Features, and save it as a shapefile or GeoJSON. In QGIS, right-click the ` +
     `layer → Export → Save Features As… and choose GeoJSON. Then upload that. ` +
-    `(If your organisation wants OpenPlan to convert these itself, an operator can configure a conversion ` +
+    `(If your organization wants OpenPlan to convert these itself, an operator can configure a conversion ` +
     `worker. See the self-hosting guide.)`
   );
 }
@@ -598,6 +600,20 @@ type Candidate = {
 /** One position in the file's units to longitude/latitude degrees. */
 type PositionTransform = (x: number, y: number) => [number, number];
 
+/** The columns of a format whose shapes carry their own attributes (GeoJSON, KML), in file order. */
+function fieldsOf(candidates: Candidate[]): SpatialFileAttributeField[] {
+  const types = new Map<string, SpatialFileAttributeField["type"] | null>();
+  for (const { properties } of candidates) {
+    for (const [name, value] of Object.entries(properties)) {
+      const type = value === null || value === undefined ? null
+        : typeof value === "number" ? "number" : typeof value === "boolean" ? "boolean" : "text";
+      const seen = types.get(name);
+      types.set(name, seen && type && seen !== type ? "text" : (seen ?? type));
+    }
+  }
+  return [...types].map(([name, type]) => ({ name, type: type ?? "text" }));
+}
+
 type ReaderResult =
   | {
       ok: true;
@@ -794,7 +810,7 @@ function normalize(
             `on Earth, which means the file is not in that system. Check the coordinate system and try again.`
         : `Every feature in this ${describeSpatialFileFormat(format)} had coordinates outside the valid longitude/latitude range, ` +
             "so none of them could be placed on the map. That usually means the file is in a projected coordinate " +
-            "system (feet or metres) rather than degrees. Re-export it as WGS 84 / EPSG:4326."
+            "system (feet or meters) rather than degrees. Re-export it as WGS 84 / EPSG:4326."
     );
   }
 
@@ -814,7 +830,7 @@ function normalize(
       number,
       number,
     ],
-    attributeFields: read.attributeFields ?? [],
+    attributeFields: read.attributeFields ?? fieldsOf(candidates),
     attributeEncoding: read.attributeEncoding ?? null,
     attributesUnavailableReason: read.attributesUnavailableReason ?? null,
   };
@@ -1079,22 +1095,11 @@ type ZipResult = { ok: true; files: ZipFile[] } | SpatialFileImportRefusal;
 type RawZipEntry = { name: string; method: 0 | 8; raw: Uint8Array; uncompressedSize: number };
 type RawZipResult = { ok: true; entries: RawZipEntry[] } | SpatialFileImportRefusal;
 
-const EOCD_SIGNATURE = 0x06054b50;
 const CENTRAL_SIGNATURE = 0x02014b50;
 const LOCAL_SIGNATURE = 0x04034b50;
-/** EOCD is 22 bytes plus a comment of at most 65,535. */
-const MAX_EOCD_SEARCH = 22 + 0xffff;
 
 function viewOf(bytes: Uint8Array): DataView {
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-}
-
-function findEndOfCentralDirectory(view: DataView, length: number): number {
-  const earliest = Math.max(0, length - MAX_EOCD_SEARCH);
-  for (let offset = length - 22; offset >= earliest; offset -= 1) {
-    if (view.getUint32(offset, true) === EOCD_SIGNATURE) return offset;
-  }
-  return -1;
 }
 
 /** Entry names only — enough to classify an archive without inflating it. */
@@ -1311,7 +1316,7 @@ function readShapefileUpload(files: ZipFile[], decision: SpatialFileCrsDecision 
     return refuse(
       "srs_undetermined",
       `This shapefile has no .prj file, so its coordinate system cannot be established. OpenPlan will not guess a ` +
-        `projection. A layer placed on a guess can be tens of metres from where it belongs and still look right. ` +
+        `projection. A layer placed on a guess can be tens of meters from where it belongs and still look right. ` +
         `Re-export "${baseName(shp.name)}" from your GIS with its .prj included, or supply the layer as GeoJSON.`
     );
   } else {
@@ -1652,7 +1657,7 @@ export function readPrj(wktRaw: string): PrjResult {
   if (!geographicName) {
     return refuse(
       "srs_undetermined",
-      "This shapefile's .prj file does not describe a coordinate system OpenPlan recognises, so the layer cannot " +
+      "This shapefile's .prj file does not describe a coordinate system OpenPlan recognizes, so the layer cannot " +
         "be placed. Re-export the layer as WGS 84 (EPSG:4326), or supply it as GeoJSON."
     );
   }

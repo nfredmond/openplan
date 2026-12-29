@@ -36,7 +36,8 @@ export function recordRowIsAbsent(read: RecordRowRead): boolean {
  * A malformed id is refused before any query. `readRow` must be the page's own
  * read through the signed-in user's client, wrapped in React's `cache` so the
  * page reuses the answer. A failed read passes through, so the page can say
- * the record could not be read.
+ * the record could not be read. The read is returned, so the layout can hold a
+ * record from another of the reader's workspaces behind `RecordWorkspaceGate`.
  *
  * WHAT THE CHECK COSTS ON A FULL RENDER. The record's own page reuses the
  * layout's read and adds nothing. A child page below the layout makes its own
@@ -62,10 +63,12 @@ export function recordRowIsAbsent(read: RecordRowRead): boolean {
  * prefetched project link added one `auth.getUser`, one membership read and
  * one project row read, about 60 lookups for a page of twenty project links.
  */
-export async function requireRecordRow(
+export async function requireRecordRow<Read extends RecordRowRead>(
   id: string,
-  readRow: (id: string) => Promise<RecordRowRead>
-): Promise<void> {
+  readRow: (id: string) => Promise<Read>
+): Promise<Read> {
   if (!isUuid(id)) notFound();
-  if (recordRowIsAbsent(await readRow(id))) notFound();
+  const read = await readRow(id);
+  if (recordRowIsAbsent(read)) notFound();
+  return read;
 }

@@ -65,11 +65,11 @@ const PACKET = {
   missing: null,
 };
 
-async function openWith(sectionKeys: string[]) {
+async function openWith(sectionKeys: string[], calendar?: { timeZone: string; source: "workspace_setting" }) {
   fetchMock.mockImplementation(async (url: string) =>
     url === PACKET_URL ? jsonResponse(200, PACKET) : jsonResponse(200, applicationPayload(sectionKeys))
   );
-  render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} />);
+  render(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} calendar={calendar} />);
   fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
   await screen.findByTestId("application-sections");
 }
@@ -108,6 +108,13 @@ describe("ATP scoring packet panel", () => {
     expect(fetchMock).toHaveBeenCalledWith(PACKET_URL);
   });
 
+  // Review of walk defects 260 and 263: the run's day was on each reader's own clock.
+  it("dates the corridor analysis on the workspace clock with the zone named", async () => {
+    await openWith(["project-narrative", "need-and-safety", "disadvantaged-communities", "budget-narrative"], { timeZone: "Pacific/Auckland", source: "workspace_setting" });
+    // 17:00 UTC on September 2 is already the 3rd in Auckland.
+    expect(await screen.findByText("Screening scores from Main Street corridor, September 3, 2026 at 05:00 (Pacific/Auckland). They are not CTC scores.")).toBeInTheDocument();
+  });
+
   it("reloads the scores when the opportunity's linked project changes", async () => {
     // A project linked from the opportunity card refreshes the page's server
     // data; the panel must not keep showing the unlinked answer it loaded first.
@@ -118,12 +125,12 @@ describe("ATP scoring packet panel", () => {
         ? jsonResponse(200, linked ? PACKET : { packet: null, missing: "project", scoreRun: null })
         : jsonResponse(200, applicationPayload(sectionKeys))
     );
-    const view = render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} linkedProjectId={null} />);
+    const view = render(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} linkedProjectId={null} />);
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
     await screen.findByRole("link", { name: "Link a project" });
 
     linked = true;
-    view.rerender(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} linkedProjectId="p-main" />);
+    view.rerender(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} linkedProjectId="p-main" />);
 
     const panel = await screen.findByTestId("atp-scoring-packet");
     await waitFor(() => expect(within(panel).getByText("Main Street safe routes")).toBeInTheDocument());

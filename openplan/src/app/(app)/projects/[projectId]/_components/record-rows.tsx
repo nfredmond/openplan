@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { ShowAllRecords } from "@/components/projects/show-all-records";
 
-/** A count read from a lane past its bound is a floor, and says so. */
-export function atLeast(count: number, truncated: boolean | undefined): string {
+/** A count read from a lane past its bound is a floor, and says so. An unread lane has no count. */
+export function atLeast(count: number, truncated: boolean | undefined, unread = false): string {
+  if (unread) return "Unknown";
   return truncated ? `At least ${count}` : String(count);
 }
 
@@ -15,12 +16,15 @@ export function RecordRows<Row>({
   rows,
   visible,
   truncated = false,
+  countsWithheld = false,
   children,
 }: {
   rows: Row[];
   visible: number;
   /** True when the lane holds more rows than were read. */
   truncated?: boolean;
+  /** True when the caller prints no counts for a lane it could not read in full. */
+  countsWithheld?: boolean;
   children: (row: Row) => ReactNode;
 }) {
   const rest = rows.slice(visible);
@@ -34,7 +38,7 @@ export function RecordRows<Row>({
         </ShowAllRecords>
       ) : null}
       {truncated ? (
-        <p className="mt-3 text-sm text-muted-foreground">Only the first {rows.length} are listed. Counts cover those.</p>
+        <p className="mt-3 text-sm text-muted-foreground">Only the first {rows.length} are listed.{countsWithheld ? "" : " Counts cover those."}</p>
       ) : null}
     </div>
   );

@@ -135,6 +135,9 @@ export function aerialPackageStatusTone(status: string): "neutral" | "info" | "s
 
 export function formatAerialVerificationReadinessLabel(readiness: string): string {
   switch (readiness) {
+    // A project or mission summary with no evidence packages at all.
+    case "none":
+      return "No packages yet";
     case "pending":
       return "Verification pending";
     case "partial":
@@ -170,7 +173,7 @@ export function formatAerialMissionTypeLabel(type: string): string {
     case "site_inspection":
       return "Site inspection";
     case "aoi_capture":
-      return "AOI capture";
+      return "Area capture";
     case "general":
       return "General";
     default:
@@ -335,7 +338,7 @@ export function summarizeAerialEvidenceAttachmentReadiness(input: {
     blockers.push("Add package notes or source-context text so reviewers can cite what the aerial evidence actually supports.");
   }
   if (input.hasAoi === false) {
-    blockers.push("Draw or attach an AOI before using the package as a map exhibit.");
+    blockers.push("Draw or attach an area before using the package as a map exhibit.");
   }
 
   const hasStructuralBlocker = !input.hasProjectLink || !hasAttachmentReadyPackage || input.hasAoi === false;
@@ -380,6 +383,9 @@ export function summarizeAerialEvidenceAttachmentReadiness(input: {
 export function describeAerialProjectPosture(posture: AerialProjectPosture): string | null {
   if (posture.missionCount === 0) {
     return null;
+  }
+  if (posture.verificationReadiness === "none") {
+    return "No evidence packages recorded yet.";
   }
   if (posture.verificationReadiness === "ready") {
     return `${posture.readyPackageCount} evidence package${posture.readyPackageCount === 1 ? "" : "s"} ready for field verification support.`;

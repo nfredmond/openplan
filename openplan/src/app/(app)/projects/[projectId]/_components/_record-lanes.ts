@@ -1,5 +1,7 @@
-import { milestoneObligationMetOn, withAwardObligation } from "@/lib/projects/award-obligation";
+import { MILESTONE_AWARD_SELECT, milestoneObligationMetOn, withAwardObligation } from "@/lib/projects/award-obligation";
+import { SUBMITTAL_AWARD_SELECT } from "@/lib/projects/submittal-award";
 import type { ReadFailureLog } from "@/lib/ui/read-failures";
+import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import type {
   DecisionRow,
@@ -45,6 +47,16 @@ export type ProjectRecordLaneSupabaseLike = {
             error: { message?: string | null } | null;
           }>;
         };
+      };
+    };
+  };
+};
+
+type ActiveRecordClient = {
+  from(view: string): {
+    select(columns: string): {
+      in(column: string, values: string[]): {
+        order(column: string, options: { ascending: boolean }): { range(from: number, to: number): PromiseLike<unknown> };
       };
     };
   };
@@ -108,19 +120,22 @@ function boundRows<Row>(rows: Row[] | null): { rows: Row[]; truncated: boolean }
   return { rows: all.slice(0, PROJECT_LANE_READ_BOUND), truncated: all.length > PROJECT_LANE_READ_BOUND };
 }
 
-async function loadLane(
-  supabase: ProjectRecordLaneSupabaseLike,
-  projectId: string,
-  reads: ReadFailureLog,
-  lane: (typeof LANES)[keyof typeof LANES]
-): Promise<{ rows: unknown[]; failed: boolean; truncated: boolean }> {
-  const result = await supabase
+type Lane = (typeof LANES)[keyof typeof LANES];
+
+function readLane(supabase: ProjectRecordLaneSupabaseLike, projectId: string, lane: Lane) {
+  return supabase
     .from(lane.table)
     .select(lane.columns)
     .eq("project_id", projectId)
     .order("updated_at", { ascending: false })
     .limit(PROJECT_LANE_READ_BOUND + 1);
+}
 
+function checkLane(
+  reads: ReadFailureLog,
+  lane: Lane,
+  result: Awaited<ReturnType<typeof readLane>>
+): { rows: unknown[]; failed: boolean; truncated: boolean } {
   const failed = reads.check(lane.label, result);
   return { ...boundRows(failed ? [] : result.data), failed };
 }
@@ -130,14 +145,15 @@ export async function loadProjectRecordLanes(
   projectId: string,
   reads: ReadFailureLog
 ): Promise<ProjectRecordLanes> {
-  // Sequential, matching the order the page read them in before this was
-  // extracted — these are small bounded reads and the page already awaits a
-  // long chain, so parallelising them would change failure ordering in the
-  // disclosure sentence for no measurable gain.
-  const risks = await loadLane(supabase, projectId, reads, LANES.risks);
-  const issues = await loadLane(supabase, projectId, reads, LANES.issues);
-  const decisions = await loadLane(supabase, projectId, reads, LANES.decisions);
-  const meetings = await loadLane(supabase, projectId, reads, LANES.meetings);
+  // Read together, then checked in a fixed order, so the disclosure sentence
+  // lists failed lanes the same way whichever answer came back first.
+  const [riskResult, issueResult, decisionResult, meetingResult] = await Promise.all(
+    [LANES.risks, LANES.issues, LANES.decisions, LANES.meetings].map(async (lane) => readLane(supabase, projectId, lane))
+  );
+  const risks = checkLane(reads, LANES.risks, riskResult);
+  const issues = checkLane(reads, LANES.issues, issueResult);
+  const decisions = checkLane(reads, LANES.decisions, decisionResult);
+  const meetings = checkLane(reads, LANES.meetings, meetingResult);
 
   return {
     risks: risks.rows as RiskRow[],
@@ -172,9 +188,29 @@ export async function loadProjectRecordLanes(
  * pending (apply the migration), failed (say so), or an answer.
  */
 const MILESTONE_COLUMNS =
-  "id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, created_at, handoff_origin_revision_id, funding_awards(obligated_on)";
+  `id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, created_at, handoff_origin_revision_id, ${MILESTONE_AWARD_SELECT}`;
 const SUBMITTAL_COLUMNS =
-  "id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, handoff_origin_revision_id, created_at";
+  `id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, handoff_origin_revision_id, created_at, funding_award_id, ${SUBMITTAL_AWARD_SELECT}`;
+
+/**
+ * Marks the rows an award's current terms no longer hold. They stay listed as
+ * history and are never counted as work. The active view knows which; only rows
+ * award terms made can be missing from it, so other projects ask nothing. A
+ * failed answer returns null: calling an old row due would be a guess.
+ */
+async function markWithdrawn<Row extends { id: string; handoff_origin_revision_id?: string | null }>(
+  rows: Row[],
+  label: string,
+  reads: ReadFailureLog,
+  readActive: (batch: string[], from: number, to: number) => PromiseLike<unknown>
+): Promise<Row[] | null> {
+  const madeByTerms = rows.filter((row) => row.handoff_origin_revision_id).map((row) => row.id);
+  if (madeByTerms.length === 0) return rows;
+  const active = await readEveryPageByIds<{ id: string }>(madeByTerms, readActive, `${label} could not be read to the end.`);
+  if (reads.check(label, active) || !active.data) return null;
+  const current = new Set(active.data.map((row) => row.id));
+  return rows.map((row) => (row.handoff_origin_revision_id && !current.has(row.id) ? { ...row, withdrawn: true } : row));
+}
 
 export type ProjectScheduleLanes = {
   milestones: MilestoneRow[];
@@ -192,23 +228,26 @@ export async function loadProjectScheduleLanes(
   projectId: string,
   reads: ReadFailureLog
 ): Promise<ProjectScheduleLanes> {
-  const milestoneResult = await supabase
-    .from("project_milestones")
-    .select(MILESTONE_COLUMNS)
-    .eq("project_id", projectId)
-    .order("target_date", { ascending: true })
-    .limit(PROJECT_LANE_READ_BOUND + 1);
+  // Read together, checked milestones first, as the page has always listed them.
+  const [milestoneResult, submittalResult] = await Promise.all([
+    supabase
+      .from("project_milestones")
+      .select(MILESTONE_COLUMNS)
+      .eq("project_id", projectId)
+      .order("target_date", { ascending: true })
+      .limit(PROJECT_LANE_READ_BOUND + 1),
+    supabase
+      .from("project_submittals")
+      .select(SUBMITTAL_COLUMNS)
+      .eq("project_id", projectId)
+      .order("due_date", { ascending: true })
+      .limit(PROJECT_LANE_READ_BOUND + 1),
+  ]);
   const milestonesPending = looksLikePendingSchema(milestoneResult.error?.message);
   const milestonesReadFailed = milestonesPending
     ? false
     : reads.check("this project's milestones", milestoneResult);
 
-  const submittalResult = await supabase
-    .from("project_submittals")
-    .select(SUBMITTAL_COLUMNS)
-    .eq("project_id", projectId)
-    .order("due_date", { ascending: true })
-    .limit(PROJECT_LANE_READ_BOUND + 1);
   const submittalsPending = looksLikePendingSchema(submittalResult.error?.message);
   const submittalsReadFailed = submittalsPending
     ? false
@@ -217,17 +256,25 @@ export async function loadProjectScheduleLanes(
   const milestones = boundRows(milestonesPending ? [] : (milestoneResult.data as MilestoneRow[] | null));
   const submittals = boundRows(submittalsPending ? [] : (submittalResult.data as SubmittalRow[] | null));
 
+  const active = supabase as unknown as ActiveRecordClient;
+  const [markedMilestones, markedSubmittals] = await Promise.all([
+    markWithdrawn(milestones.rows, "this project's current milestones", reads, (batch, from, to) =>
+      active.from("active_project_milestones").select("id").in("id", batch).order("id", { ascending: true }).range(from, to)),
+    markWithdrawn(submittals.rows, "this project's current submittals", reads, (batch, from, to) =>
+      active.from("active_project_submittals").select("id").in("id", batch).order("id", { ascending: true }).range(from, to)),
+  ]);
+
   return {
-    milestones: milestones.rows.map((row) =>
+    milestones: (markedMilestones ?? []).map((row) =>
       milestoneObligationMetOn(row)
         ? { ...withAwardObligation(row), recorded: { status: row.status, actual_date: row.actual_date } }
-        : row
+        : withAwardObligation(row)
     ),
     milestonesPending,
-    milestonesReadFailed,
-    submittals: submittals.rows,
+    milestonesReadFailed: milestonesReadFailed || markedMilestones === null,
+    submittals: markedSubmittals ?? [],
     submittalsPending,
-    submittalsReadFailed,
+    submittalsReadFailed: submittalsReadFailed || markedSubmittals === null,
     truncated: { milestones: milestones.truncated, submittals: submittals.truncated },
   };
 }

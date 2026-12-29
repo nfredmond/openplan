@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { CampaignQrCodeButton } from "@/components/engagement/campaign-qr-code-button";
+import { PublicLinkAddress } from "@/components/engagement/public-link-address";
 import { getPublicPortalState, normalizeShareToken } from "@/lib/engagement/public-portal";
 import {
   isPublicSlugCandidate,
@@ -262,8 +264,7 @@ export function EngagementShareControls({
           <p className="module-section-label">Public access</p>
           <h3 className="module-section-title">Share link and public portal</h3>
           <p className="module-section-description">
-            Configure a controlled public feedback portal for this campaign. A saved share link is only live once the
-            campaign status is Active.
+            The public page opens only while the campaign status is Active.
           </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-violet-500/12 text-violet-700 dark:text-violet-300">
@@ -274,9 +275,6 @@ export function EngagementShareControls({
       <div className="mt-5 space-y-4">
         <div className="space-y-1.5">
           <p className="text-compact font-semibold">Share link</p>
-          <p className="text-xs text-muted-foreground">
-            Links are minted server-side and saved in one step. There is nothing to type or guess.
-          </p>
           <div className="flex flex-wrap gap-2">
             {!shareToken ? (
               <Button type="button" variant="outline" onClick={handleGenerateLink} disabled={isRotating}>
@@ -311,24 +309,24 @@ export function EngagementShareControls({
           <p className="mt-1 text-muted-foreground">{portalState.detail}</p>
           {shareUrl ? (
             <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-border/60 bg-background/80 px-3 py-2">
-                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                <span className="truncate font-mono text-xs">{shareUrl}</span>
-              </div>
+              <PublicLinkAddress url={shareUrl} />
               <Button type="button" variant="ghost" size="sm" onClick={() => void handleCopy()} className="shrink-0">
                 {copied ? <Check className="h-3.5 w-3.5 text-[color:var(--pine)]" /> : <Copy className="h-3.5 w-3.5" />}
                 {copied ? "Copied" : "Copy"}
               </Button>
-              {portalState.isPubliclyReachable ? (
-                <a
-                  href={portalState.portalPath ?? undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-input bg-background px-3 py-2 text-sm font-medium shadow-xs transition hover:bg-accent hover:text-accent-foreground"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  Open portal
-                </a>
+              {portalState.isPubliclyReachable && portalState.portalPath ? (
+                <>
+                  <CampaignQrCodeButton portalPath={portalState.portalPath} publicSlug={campaign.public_slug} />
+                  <a
+                    href={portalState.portalPath}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-input bg-background px-3 py-2 text-sm font-medium shadow-xs transition hover:bg-accent hover:text-accent-foreground"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    Open portal
+                  </a>
+                </>
               ) : null}
             </div>
           ) : null}
@@ -400,11 +398,6 @@ export function EngagementShareControls({
           repeated here. Two checklists computed from the same facts read as
           two opinions the moment either one lags a save.
         */}
-        <p className="text-xs text-muted-foreground">
-          Getting this campaign live step by step is handled by the Publish panel at the top of this
-          page. This section is the ongoing management surface: rotate or disable the link, adjust
-          the public settings, embed the portal, and export what came in.
-        </p>
 
         <div className="space-y-1.5">
           <label htmlFor="public-description" className="text-compact font-semibold">

@@ -34,6 +34,7 @@ import { loadMyWork } from "@/lib/my-work/query";
 import type { MyWorkItem, MyWorkResult, MyWorkScope } from "@/lib/my-work/types";
 import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { splitTopLevel } from "./split-top-level";
+import { calendarIn } from "./workspace-calendar";
 
 // ── The fake ────────────────────────────────────────────────────────────────
 
@@ -53,16 +54,26 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
     projects: { fk: "project_id", parent: "projects" },
     funding_awards: { fk: "funding_award_id", parent: "funding_awards" },
   },
-  active_project_submittals: { projects: { fk: "project_id", parent: "projects" } },
+  active_project_submittals: {
+    projects: { fk: "project_id", parent: "projects" },
+    funding_awards: { fk: "funding_award_id", parent: "funding_awards" },
+  },
   legacy_calendar_funding_awards: { projects: { fk: "project_id", parent: "projects" } },
   project_milestones: {
     projects: { fk: "project_id", parent: "projects" },
     funding_awards: { fk: "funding_award_id", parent: "funding_awards" },
   },
-  project_submittals: { projects: { fk: "project_id", parent: "projects" } },
+  project_submittals: {
+    projects: { fk: "project_id", parent: "projects" },
+    funding_awards: { fk: "funding_award_id", parent: "funding_awards" },
+  },
   project_issues: { projects: { fk: "project_id", parent: "projects" } },
   stage_gate_decisions: { projects: { fk: "project_id", parent: "projects" } },
   funding_opportunities: { projects: { fk: "project_id", parent: "projects" } },
+  rtp_cycles: { workspaces: { fk: "workspace_id", parent: "workspaces" } },
+  rtp_extraction_candidates: { rtp_extraction_runs: { fk: "run_id", parent: "rtp_extraction_runs" } },
+  rtp_extraction_runs: { kb_documents: { fk: "kb_document_id", parent: "kb_documents" } },
+  project_rtp_cycle_links: { projects: { fk: "project_id", parent: "projects" } },
   funding_awards: { projects: { fk: "project_id", parent: "projects" } },
   billing_invoice_records: { projects: { fk: "project_id", parent: "projects" } },
   // Engagement comments are scoped through their CAMPAIGN, and the campaign's
@@ -92,9 +103,17 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
  * the listed columns, ordered and limited per parent by `referencedTable`.
  */
 const CHILD_RELATIONS: Record<string, Record<string, { fk: string }>> = {
+  projects: { project_funding_profiles: { fk: "project_id" } },
+  funding_opportunities: { funding_awards: { fk: "funding_opportunity_id" } },
   funding_awards: { project_milestones: { fk: "funding_award_id" } },
   model_runs: { model_run_stages: { fk: "run_id" } },
   reports: { report_artifacts: { fk: "report_id" } },
+  scenario_sets: { scenario_entries: { fk: "scenario_set_id" } },
+};
+
+/** To-one embeds written `alias:table!foreign_key(...)`, keyed by the alias. */
+const ALIASED_PARENTS: Record<string, Record<string, { fk: string; parent: string }>> = {
+  funding_awards: { current_terms: { fk: "current_handoff_revision_id", parent: "funding_award_handoff_revisions" } },
 };
 
 /** PostgREST's `max_rows` on this deployment: a longer answer is cut, with no error. */
@@ -175,6 +194,13 @@ function projectRow(
   for (const node of nodes) {
     if (node.kind === "column") {
       // `alias:column->key::text`: NULL for a missing key, the text "null" for a stored null.
+      const scalar = /^(\w+):(\w+)->>(\w+)$/.exec(node.name);
+      if (scalar) {
+        const [, alias, column, key] = scalar;
+        const value = (row[column] as Row | undefined)?.[key];
+        out[alias] = value == null ? null : String(value);
+        continue;
+      }
       const jsonText = /^(\w+):(\w+)->(\w+)::text$/.exec(node.name);
       if (jsonText) {
         const [, alias, column, key] = jsonText;
@@ -183,7 +209,10 @@ function projectRow(
           ? JSON.stringify((value as Row)[key]) ?? null : null;
         continue;
       }
-      out[node.name] = row[node.name];
+      const [name, column = name] = node.name.split(":");
+      // `alias:column->key->>key`: NULL when any step is missing.
+      const [first, ...keys] = column.split(/->>?/);
+      out[name] = keys.reduce<unknown>((value, key) => (value as Row | null | undefined)?.[key] ?? null, row[first]);
       continue;
     }
     if (nulledEmbeds.has(node.name)) {
@@ -192,6 +221,12 @@ function projectRow(
     }
     if (node.name.includes(":")) {
       const [alias, childTable] = node.name.split(":");
+      const aliased = ALIASED_PARENTS[table]?.[alias];
+      if (aliased) {
+        const parent = (db[aliased.parent] ?? []).find((candidate) => candidate.id === row[aliased.fk]);
+        out[alias] = parent ? projectRow(db, aliased.parent, parent, node.children, new Set()) : null;
+        continue;
+      }
       const child = CHILD_RELATIONS[table]?.[childTable];
       if (!child) throw new Error(`fake has no child relation ${table} -> ${childTable}`);
       out[alias] = (db[childTable] ?? [])
@@ -252,16 +287,18 @@ type Filter =
 function evaluateOrClause(clause: string, row: Row): boolean {
   const andMatch = /^and\((.*)\)$/.exec(clause.trim());
   if (andMatch) return splitTopLevel(andMatch[1]).every((inner) => evaluateOrClause(inner, row));
-  const rangeMatch = /^([a-z_]+)\.(lt|gte|lte)\."([^"]*)"$/.exec(clause.trim());
+  const rangeMatch = /^([a-z_]+)\.(lt|gt|gte|lte)\."([^"]*)"$/.exec(clause.trim());
   if (rangeMatch) {
     const [, column, op, bound] = rangeMatch;
     const cell = row[column];
     // NULL compares as unknown in PostgREST, so a bound never keeps it.
     if (typeof cell !== "string") return false;
-    return op === "lt" ? cell < bound : op === "gte" ? cell >= bound : cell <= bound;
+    return op === "lt" ? cell < bound : op === "gt" ? cell > bound : op === "gte" ? cell >= bound : cell <= bound;
   }
   const isNullMatch = /^([a-z_]+)\.is\.null$/.exec(clause.trim());
   if (isNullMatch) return row[isNullMatch[1]] === null || row[isNullMatch[1]] === undefined;
+  const oneOf = /^([a-z_]+)\.(?:eq\.([^(]+)|in\.\(([^)]*)\))$/.exec(clause.trim());
+  if (oneOf) return (oneOf[2] ?? oneOf[3]).split(",").includes(String(row[oneOf[1]]));
   const notInMatch = /^([a-z_]+)\.not\.in\.\(([^)]*)\)$/.exec(clause.trim());
   if (notInMatch) {
     const value = row[notInMatch[1]];
@@ -1122,6 +1159,7 @@ export async function loadSeededMyWork(
     limitPerSource?: number;
     db?: Db;
     timeZone?: string;
+    now?: Date;
     readOnly?: boolean;
   } = {}
 ): Promise<{
@@ -1137,8 +1175,8 @@ export async function loadSeededMyWork(
     scope: options.scope,
     roster: options.roster ?? ROSTER,
     limitPerSource: options.limitPerSource,
-    now: NOW,
-    timeZone: options.timeZone ?? "UTC",
+    now: options.now ?? NOW,
+    calendar: calendarIn(options.timeZone ?? "UTC"),
     readOnly: options.readOnly,
   });
   return { result, selects, limits, reads: { queries, querySelects } };

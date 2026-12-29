@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { inWords } from "@/lib/text/words";
 import {
   SCENARIO_ASSUMPTION_SET_STATUSES,
   SCENARIO_DATA_PACKAGE_STATUSES,
@@ -221,7 +222,11 @@ function Section({
   );
 }
 
-export function ScenarioSpinePanel({ scenarioSetId }: { scenarioSetId: string }) {
+export function ScenarioSpinePanel({ scenarioSetId, canWrite }: {
+  scenarioSetId: string;
+  /** scenarios.write, as the record routes check. */
+  canWrite: boolean;
+}) {
   const [spine, setSpine] = useState<SpineResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -305,7 +310,7 @@ export function ScenarioSpinePanel({ scenarioSetId }: { scenarioSetId: string })
     },
   };
   const sectionProps = (kind: FormKind) => ({
-    canWrite: Boolean(spine && !spine.schemaPending),
+    canWrite: canWrite && Boolean(spine && !spine.schemaPending),
     open: openForm === kind,
     onToggle: () => {
       setOpenForm(openForm === kind ? null : kind);
@@ -385,7 +390,7 @@ export function ScenarioSpinePanel({ scenarioSetId }: { scenarioSetId: string })
       <Section
         {...sectionProps("assumption")}
         title="Assumption sets"
-        description="What a branch assumes: growth rates, network changes, policy levers. A comparison that cannot name its assumptions cannot be defended."
+        description="Growth rates, network changes and policies behind a scenario."
         count={spine.counts.assumptionSets}
         formFields={
           <>
@@ -403,7 +408,7 @@ export function ScenarioSpinePanel({ scenarioSetId }: { scenarioSetId: string })
               <select name="status" className={FIELD_CLASS} defaultValue="draft">
                 {SCENARIO_ASSUMPTION_SET_STATUSES.map((status) => (
                   <option key={status} value={status}>
-                    {status}
+                    {inWords(status)}
                   </option>
                 ))}
               </select>
@@ -418,7 +423,7 @@ export function ScenarioSpinePanel({ scenarioSetId }: { scenarioSetId: string })
                 {spine.assumptionSets.map((row) => (
                   <li key={row.id} className="flex flex-wrap items-baseline gap-x-2">
                     <span className="font-medium text-foreground">{row.label}</span>
-                    <span className="text-xs text-muted-foreground">{row.status}</span>
+                    <span className="text-xs text-muted-foreground">{inWords(row.status)}</span>
                     {row.summary ? <span className="text-xs text-muted-foreground">({row.summary})</span> : null}
                   </li>
                 ))}
@@ -429,7 +434,7 @@ export function ScenarioSpinePanel({ scenarioSetId }: { scenarioSetId: string })
       <Section
         {...sectionProps("package")}
         title="Data packages"
-        description="Where the numbers came from: an input file, a reference dataset, a model output, an evidence bundle. Recorded so a reader can go back to the source."
+        description="Where the numbers came from: input files, reference data and model outputs."
         count={spine.counts.dataPackages}
         formFields={
           <>
@@ -443,7 +448,7 @@ export function ScenarioSpinePanel({ scenarioSetId }: { scenarioSetId: string })
               <select name="packageType" className={FIELD_CLASS} defaultValue="input">
                 {SCENARIO_DATA_PACKAGE_TYPES.map((type) => (
                   <option key={type} value={type}>
-                    {type.replaceAll("_", " ")}
+                    {inWords(type)}
                   </option>
                 ))}
               </select>
@@ -461,7 +466,7 @@ export function ScenarioSpinePanel({ scenarioSetId }: { scenarioSetId: string })
               <select name="status" className={FIELD_CLASS} defaultValue="draft">
                 {SCENARIO_DATA_PACKAGE_STATUSES.map((status) => (
                   <option key={status} value={status}>
-                    {status}
+                    {inWords(status)}
                   </option>
                 ))}
               </select>
@@ -477,7 +482,7 @@ export function ScenarioSpinePanel({ scenarioSetId }: { scenarioSetId: string })
                   <li key={row.id} className="flex flex-wrap items-baseline gap-x-2">
                     <span className="font-medium text-foreground">{row.label}</span>
                     <span className="text-xs text-muted-foreground">
-                      {row.package_type.replaceAll("_", " ")} · {row.status}
+                      {inWords(row.package_type)} · {inWords(row.status)}
                     </span>
                     {row.source_url ? (
                       <a
@@ -498,7 +503,7 @@ export function ScenarioSpinePanel({ scenarioSetId }: { scenarioSetId: string })
       <Section
         {...sectionProps("indicator")}
         title="Indicator snapshots"
-        description="A measured value at a point in time, with the geography and source it was measured against: the thing a comparison is actually comparing."
+        description="Measured values, with their place and source."
         count={spine.counts.indicatorSnapshots}
         formFields={
           <>

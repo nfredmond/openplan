@@ -1,3 +1,4 @@
+import { SAFETY_COUNTERMEASURES } from "@/lib/safety/countermeasures";
 /**
  * The high-injury network beside the Safety map: the table, the facts stated
  * next to it, the fatal-only label, and attaching countermeasures to a report.
@@ -74,6 +75,22 @@ function network(basis: "ksi" | "fatal_only" = "ksi"): HighInjuryNetwork {
   };
 }
 
+it("puts the recorded types first only on their own segment and keeps every choice", () => {
+  const result = network();
+  if (result.status !== "computed") throw Error("missing network");
+  result.segments[0].patterns = { bicyclist: 1, overturn: 2 };
+  renderPanel({ network: result, reports: [] });
+  const [first, second] = screen.getAllByTestId("safety-hin-treatments");
+  expect(first).toHaveTextContent("Matches crashes recorded here");
+  expect(first).toHaveTextContent("Possible roadway departure");
+  expect(second).not.toHaveTextContent("Matches crashes recorded here");
+  const boxes = within(first).getAllByRole("checkbox", { hidden: true });
+  expect(boxes).toHaveLength(SAFETY_COUNTERMEASURES.length);
+  expect(boxes[0].closest("label")).toHaveTextContent("Bicycle Lanes");
+  for (const box of boxes) expect(box).not.toBeChecked();
+  expect(within(second).getAllByRole("checkbox", { hidden: true })).toHaveLength(boxes.length);
+});
+
 const REPORTS: HighInjuryNetworkReportTarget[] = [
   { id: "report-a", title: "Plan A", safetyActionPlan: null },
   {
@@ -88,6 +105,7 @@ const REPORTS: HighInjuryNetworkReportTarget[] = [
 
 function renderPanel(overrides: Partial<Parameters<typeof HighInjuryNetworkPanel>[0]> = {}) {
   const props: Parameters<typeof HighInjuryNetworkPanel>[0] = {
+    canWriteReports: true,
     network: network(),
     sourceLabel: "Statewide crash file",
     showOnMap: true,
@@ -103,6 +121,32 @@ function renderPanel(overrides: Partial<Parameters<typeof HighInjuryNetworkPanel
 }
 
 afterEach(() => cleanup());
+
+describe("a read-only member", () => {
+  it("reads the ranking and the downloads, and is offered nothing to save", () => {
+    renderPanel();
+    expect(screen.getByTestId("safety-hin-save")).toBeInTheDocument();
+    cleanup();
+
+    renderPanel({ canWriteReports: false });
+    expect(screen.getAllByTestId("safety-hin-row")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Network table (CSV)" })).toBeEnabled();
+    expect(screen.queryByTestId("safety-hin-save")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Choose or create/ })).toBeNull();
+    expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
+    const treatments = within(screen.getAllByTestId("safety-hin-treatments")[0]);
+    expect(treatments.queryAllByRole("checkbox", { hidden: true })).toEqual([]);
+    expect(treatments.getAllByRole("listitem", { hidden: true }).length).toBeGreaterThan(0);
+  });
+
+  it("is not offered a new report either", () => {
+    renderPanel({ canWriteReports: false, reports: [], projectId: "project-1" });
+    expect(screen.queryByTestId("safety-hin-create-report")).toBeNull();
+    cleanup();
+    renderPanel({ reports: [], projectId: "project-1" });
+    expect(screen.getByTestId("safety-hin-create-report")).toBeInTheDocument();
+  });
+});
 
 describe("the ranked table", () => {
   it("opens a compatible report instead of the first unrelated report", () => {

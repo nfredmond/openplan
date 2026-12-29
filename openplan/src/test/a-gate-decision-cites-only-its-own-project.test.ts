@@ -1,0 +1,99 @@
+import { describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { projectMayCiteRun, readCitableProjectRuns } from "@/lib/stage-gates/project-runs";
+import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
+
+/** Two projects in one workspace. A gate decision on one may not rest on the other's runs. */
+const project = { id: "sidewalk", workspace_id: "ws" };
+const neighbour = { id: "bridge", workspace_id: "ws" };
+
+const modelRun = (id: string, links: Record<string, unknown>) => ({
+  id, workspace_id: "ws", project_id: null, model_id: "model-none", scenario_set_id: null,
+  run_title: id, status: "succeeded", created_at: "2026-12-01T00:00:00Z", ...links,
+});
+const db: Db = {
+  scenario_sets: [
+    { id: "set-sidewalk", project_id: "sidewalk" },
+    { id: "set-bridge", project_id: "bridge" },
+  ],
+  scenario_entries: [
+    { scenario_set_id: "set-sidewalk", attached_run_id: "study-attached", attached_model_run_id: "attached" },
+    { scenario_set_id: "set-bridge", attached_run_id: "study-bridge", attached_model_run_id: "bridge-attached" },
+  ],
+  models: [
+    { id: "model-sidewalk", project_id: "sidewalk" },
+    { id: "model-shared", project_id: "bridge" },
+  ],
+  model_links: [{ model_id: "model-shared", link_type: "project_record", linked_id: "sidewalk" }],
+  model_runs: [
+    modelRun("made-for-it", { project_id: "sidewalk" }),
+    modelRun("attached", {}),
+    modelRun("in-its-set", { scenario_set_id: "set-sidewalk" }),
+    modelRun("of-its-model", { model_id: "model-sidewalk" }),
+    modelRun("of-a-shared-model", { model_id: "model-shared" }),
+    modelRun("unfinished", { project_id: "sidewalk", status: "running" }),
+    modelRun("bridge-attached", {}),
+    modelRun("made-for-bridge", { project_id: "bridge" }),
+    modelRun("linked-to-nothing", {}),
+    modelRun("another-agency", { project_id: "sidewalk", workspace_id: "other" }),
+  ],
+  runs: [
+    { id: "study", workspace_id: "ws", project_id: "sidewalk", title: "study", created_at: "2026-12-01T00:00:00Z" },
+    { id: "study-attached", workspace_id: "ws", project_id: null, title: "study-attached", created_at: "2026-12-01T00:00:00Z" },
+    { id: "study-bridge", workspace_id: "ws", project_id: "bridge", title: "study-bridge", created_at: "2026-12-01T00:00:00Z" },
+  ],
+  county_runs: [
+    { id: "county-wide", workspace_id: "ws", project_id: null },
+    { id: "county-bridge", workspace_id: "ws", project_id: "bridge" },
+  ],
+};
+const client = (failures: Record<string, string> = {}) =>
+  createFakeSupabase(db, failures).client as unknown as Pick<SupabaseClient, "from">;
+
+describe("the runs a gate decision may cite", () => {
+  it("offers the finished model runs linked to this project and no other", async () => {
+    const { data, error } = await readCitableProjectRuns(client(), project, "modelRunId");
+    expect(error).toBeNull();
+    expect(data?.map((run) => run.title).sort()).toEqual(
+      ["attached", "in-its-set", "made-for-it", "of-a-shared-model", "of-its-model"]
+    );
+  });
+
+  it("offers a project with no runs of its own nothing", async () => {
+    const empty = { id: "gap", workspace_id: "ws" };
+    expect((await readCitableProjectRuns(client(), empty, "modelRunId")).data).toEqual([]);
+    expect((await readCitableProjectRuns(client(), empty, "runId")).data).toEqual([]);
+  });
+
+  it("offers only this project's analysis runs", async () => {
+    const { data } = await readCitableProjectRuns(client(), project, "runId");
+    expect(data?.map((run) => run.id).sort()).toEqual(["study", "study-attached"]);
+  });
+
+  it.each([
+    ["modelRunId", "attached", true],
+    ["modelRunId", "made-for-bridge", false],
+    ["modelRunId", "linked-to-nothing", false],
+    ["modelRunId", "another-agency", false],
+    ["runId", "study", true],
+    ["runId", "study-bridge", false],
+    ["countyRunId", "county-wide", true],
+    ["countyRunId", "county-bridge", false],
+  ] as const)("answers %s %s with %s", async (kind, id, allowed) => {
+    expect(await projectMayCiteRun(client(), project, kind, id)).toEqual({ allowed, error: null });
+  });
+
+  it("follows the project it is asked about", async () => {
+    expect((await projectMayCiteRun(client(), neighbour, "modelRunId", "made-for-bridge")).allowed).toBe(true);
+    expect((await projectMayCiteRun(client(), neighbour, "modelRunId", "made-for-it")).allowed).toBe(false);
+  });
+
+  it.each(["scenario_sets", "models", "model_links", "model_runs"])("never allows a run when %s cannot be read", async (table) => {
+    const failing = client({ [table]: "permission denied" });
+    expect(await projectMayCiteRun(failing, project, "modelRunId", "attached")).toMatchObject({
+      allowed: false, error: { message: "permission denied" },
+    });
+    expect((await readCitableProjectRuns(failing, project, "modelRunId")).data).toBeNull();
+  });
+});

@@ -101,7 +101,7 @@ describe("one invoice figure, two surfaces", () => {
     ]);
     createClientMock.mockResolvedValue(db);
     const { container } = render(await InvoicingCashStrip({ workspaceId: "w1" }));
-    expect(db.select).toHaveBeenCalledWith("id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code", { count: "exact" });
+    expect(db.select).toHaveBeenCalledWith("id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id)", { count: "exact" });
     expect(db.eq).toHaveBeenCalledWith("workspace_id", "w1");
     expect(container.textContent).toContain("Outstanding reimbursements");
     expect(container.textContent).toContain("$360.00");
@@ -113,19 +113,50 @@ describe("one invoice figure, two surfaces", () => {
     const bound = { status: "submitted", amount: "100.01", retention_percent: 0, retention_amount: "0.00", net_amount: "100.01", due_date: "2020-01-01", award_handoff_revision_id: "r1", currency_code: "EUR" };
     createClientMock.mockResolvedValue(supabaseReturning([bound]));
     const exact = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent?.replace(/\u00a0/g, " ");
-    expect(exact).toContain("EUR 100.01");
-    expect(exact).toContain("1 overdue totaling EUR 100.01");
+    expect(exact).toContain("€100.01");
+    expect(exact).toContain("1 overdue totaling €100.01");
     expect(exact).not.toMatch(/\$|Not recorded/);
     createClientMock.mockResolvedValue(supabaseReturning([bound, INVOICE_RECORDS[0]]));
     const mixed = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent?.replace(/\u00a0/g, " ");
-    expect(mixed).toContain("$12,000.34EUR 100.01");
-    expect(mixed).toContain("1 overdue totaling EUR 100.01.");
-    expect(mixed).toContain("Requests under recorded award terms are totaled separately, by currency.");
+    expect(mixed).toContain("€100.01$12,000.34");
+    expect(mixed).toContain("1 overdue totaling €100.01.");
+    expect(mixed).toContain("Totals in different currencies are not added together.");
     expect(mixed).not.toMatch(/Not recorded|[Uu]nassessed/);
     createClientMock.mockResolvedValue(supabaseReturning([{ ...bound, net_amount: "90.00" }, INVOICE_RECORDS[0]]));
     const broken = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent;
-    expect(broken).toContain("$12,000.34Unassessed");
-    expect(broken).toContain("Some requests have an amount, currency or status that cannot be used, so their total is not shown.");
+    expect(broken).toContain("$12,000.342 requests in review");
+    expect(broken).toContain("1 request left out: amount missing or not valid.");
+    // Recorded before its award's terms were applied: nothing says which currency it is in.
+    const early = { ...bound, award_handoff_revision_id: null, currency_code: null, funding_award_id: "a1", funding_awards: { id: "a1", latest_handoff_revision_id: "r1", current_handoff_revision_id: "r1" } };
+    createClientMock.mockResolvedValue(supabaseReturning([early, INVOICE_RECORDS[0]]));
+    const unbound = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent;
+    expect(unbound).toContain("$12,000.342 requests in review");
+    expect(unbound).toContain("1 request left out: no award terms or currency to add it under.");
+  });
+
+  // Walk defect 259: an overdue draft was counted after "1 request in review",
+  // though it is in neither that count nor the amount above it.
+  it("counts the same overdue requests as the register, and never a draft", async () => {
+    const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
+    const draft = { status: "draft", amount: 900.45, retention_percent: 0, retention_amount: 0, due_date: "2020-01-01" };
+    const text = async (records: unknown[]) => {
+      createClientMock.mockResolvedValue(supabaseReturning(records));
+      const view = render(await InvoicingCashStrip({ workspaceId: "w1" }));
+      const content = view.container.textContent?.replace(/\u00a0/g, " ") ?? "";
+      view.unmount();
+      return content;
+    };
+    expect(await text([INVOICE_RECORDS[0], draft])).toContain(
+      "$12,000.341 request in review, submitted or approved for payment · none overdue."
+    );
+    expect(await text([{ ...INVOICE_RECORDS[0], due_date: "2020-01-01" }, draft, draft])).toContain(
+      "1 request in review, submitted or approved for payment · 1 overdue totaling $12,000.34."
+    );
+    // The register's filter and its counts read the same rule.
+    const { filterBillingInvoiceRecordsByOverdueStatus, summarizeBillingInvoiceRecords } = await import("@/lib/invoicing/invoice-records");
+    const late = { ...INVOICE_RECORDS[0], due_date: "2020-01-01" };
+    expect(filterBillingInvoiceRecordsByOverdueStatus([late, draft, draft], "overdue", null)).toEqual([late]);
+    expect(summarizeBillingInvoiceRecords([late, draft, draft]).overdueCount).toBe(1);
   });
 
   it.each([null, 4])("withholds a partial amount when the complete count is %s", async (count) => {
@@ -143,7 +174,7 @@ describe("one invoice figure, two surfaces", () => {
     expect(naive).not.toContain("$1,234.50");
   });
 
-  it("renders the ledger to the cent and the plan summary rounded, and the plan summary says it rounds", async () => {
+  it("renders the ledger and plan summary to the same cent", async () => {
     const { summarizeBillingInvoiceRecords } = await import("@/lib/invoicing/invoice-records");
     const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
     const { RtpRegistryOverview } = await import("@/app/(app)/rtp/_components/rtp-registry-overview");
@@ -170,6 +201,8 @@ describe("one invoice figure, two surfaces", () => {
         fundedProjectCount={0}
         likelyCoveredProjectCount={0}
         unfundedProjectCount={1}
+        gapCountAtMost={false}
+        needNotSetProjectCount={0}
         paidReimbursementTotal={summary.paidNetAmount}
         outstandingReimbursementTotal={summary.outstandingNetAmount}
         uninvoicedAwardTotal={0}
@@ -179,16 +212,9 @@ describe("one invoice figure, two surfaces", () => {
 
     // The ledger is exact.
     expect(ledgerText).toContain("$12,345.67");
-    // The plan summary rounds…
-    expect(planText).toContain("$12,346");
-    expect(planText).not.toContain("$12,345.67");
-    // …and therefore must say so, on the screen, beside the figures.
-    expect(planText).toContain(ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER);
-
-    // Stated as the rule rather than as two literals, so a future surface that
-    // switches to exact cents also passes — reconcile OR disclose.
-    const reconciles = ledgerText.includes("$12,345.67") && planText.includes("$12,345.67");
-    expect(reconciles || planText.includes(ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER)).toBe(true);
+    expect(planText).toContain("$12,345.67");
+    expect(planText).not.toContain("$12,346");
+    expect(planText).not.toContain(ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER);
   });
 
   it("writes both figures in the pinned locale even though the browser's is de-DE", async () => {
@@ -212,6 +238,8 @@ describe("one invoice figure, two surfaces", () => {
         fundedProjectCount={0}
         likelyCoveredProjectCount={0}
         unfundedProjectCount={1}
+        gapCountAtMost={false}
+        needNotSetProjectCount={0}
         paidReimbursementTotal={summary.paidNetAmount}
         outstandingReimbursementTotal={summary.outstandingNetAmount}
         uninvoicedAwardTotal={0}
@@ -221,8 +249,8 @@ describe("one invoice figure, two surfaces", () => {
     // de-DE would render "12.345,67 $" — a different string entirely.
     expect(ledger.textContent).toContain("$12,345.67");
     expect(ledger.textContent).not.toContain("12.345,67");
-    expect(plan.textContent).toContain("$12,346");
-    expect(plan.textContent).not.toContain("12.346");
+    expect(plan.textContent).toContain("$12,345.67");
+    expect(plan.textContent).not.toContain("12.345,67");
   });
 });
 

@@ -1,4 +1,4 @@
-import { assertCompleteFundingRead } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { generateText } from "ai";
@@ -35,7 +35,7 @@ import {
 import { formatReportTypeLabel, sectionSupportsAiNarrative, titleize } from "@/lib/reports/catalog";
 import {
   buildReportSectionFacts,
-  factsHash,
+  reportSectionFactsHash,
   type ReportSectionFactsInput,
   type ReportSectionFactsRun,
 } from "@/lib/reports/narrative-drafts";
@@ -270,7 +270,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           () =>
             supabase
               .from("funding_awards")
-              .select("id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",{count:"exact"})
+              .select(`id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`,{count:"exact"})
               .eq("project_id", report.project_id),
           [] as Array<Record<string, unknown>>
         ),
@@ -400,16 +400,16 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
       const sectionFacts = buildReportSectionFacts(factsInput, sectionKey);
 
-      // The hash fingerprints the DETERMINISTIC section facts only — the exact
-      // list `buildReportSectionFacts` returns — because that is what the
-      // generate route recomputes to decide whether an accepted block went
-      // stale. Knowledge Base excerpts are retrieved at drafting time and the
-      // packet does not render them, so folding them into the hash would mark
+      // The hash fingerprints the DETERMINISTIC section facts only, with each
+      // run's summary as it was saved, because that is what the generate route
+      // recomputes to decide whether an accepted block went stale. Knowledge
+      // Base excerpts are retrieved at drafting time and the packet does not
+      // render them, so folding them into the hash would mark
       // every accepted draft stale at the next generation with nothing having
       // changed: a permanent false alarm is not a safety belt. Which excerpts
       // were citable stays on the record regardless — the full fact list,
       // including every KB claim, is persisted in `grounding_json.facts`.
-      const draftFactsHash = factsHash(sectionFacts);
+      const draftFactsHash = reportSectionFactsHash(factsInput, sectionKey);
 
       // Knowledge Base grounding: the agency's own uploaded plans and policies,
       // matched against this packet. Without this the same document could be

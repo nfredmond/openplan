@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { hashFlightPlanParams, type FlightPlanHashInput } from "@/lib/aerial/camera-registry";
+import { hashFlightPlanParams } from "@/lib/aerial/camera-registry";
 import {
   buildDjiWpmlKmz,
   buildGenericKml,
@@ -10,8 +10,12 @@ import {
   flightExportContentType,
   flightExportFilename,
   isFlightExportFormat,
-  parseFlightPlanSnapshot,
 } from "@/lib/aerial/flight-exports";
+import {
+  flightLinesForSettings,
+  flightPlanHashInput,
+  type FlightSettingsRow,
+} from "@/lib/aerial/flight-settings";
 
 /**
  * GET ?format=wpml|litchi|kml — download the mission's SAVED flight plan as a
@@ -24,7 +28,8 @@ import {
  *      the one the snapshot was generated under, including the mission AOI)
  *      → 409. A file a crew flies must be the plan somebody reviewed, not a
  *      grid computed from settings that have since changed.
- *   3. Unparseable snapshot → 409 naming why, instead of a best-effort file.
+ *   3. Unparseable snapshot, or lines that cannot be shown to come from the
+ *      saved area and settings → 409 naming why, instead of a best-effort file.
  *
  * Read-only members MAY export: downloading is a read. Membership is still
  * required — the mission row and membership check mirror the sibling aerial
@@ -37,24 +42,8 @@ const paramsSchema = z.object({
 
 type RouteContext = { params: Promise<{ missionId: string }> };
 
-/** PostgREST returns NUMERIC as a JSON string; the fingerprint needs numbers. */
-function asNumber(value: number | string | null | undefined): number | null {
-  if (value === null || value === undefined) return null;
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-type FlightPlanRow = {
-  camera_key: string;
-  target_gsd_cm_per_px: number | string | null;
-  altitude_agl_m: number | string | null;
-  front_overlap_pct: number | string;
-  side_overlap_pct: number | string;
-  speed_m_s: number | string | null;
-  gimbal_pitch_deg: number | string | null;
-  cross_grid: boolean;
-  boundary_margin_m: number | string | null;
-  corridor_width_m: number | string | null;
+type FlightPlanRow = FlightSettingsRow & {
+  rth_altitude_m: number | string | null;
   generated_plan: unknown;
   generated_with: string | null;
 };
@@ -128,7 +117,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       .select(
         "camera_key, target_gsd_cm_per_px, altitude_agl_m, front_overlap_pct, side_overlap_pct, " +
           "speed_m_s, gimbal_pitch_deg, cross_grid, boundary_margin_m, corridor_width_m, " +
-          "generated_plan, generated_with"
+          "rth_altitude_m, generated_plan, generated_with"
       )
       .eq("mission_id", mission.id)
       .maybeSingle();
@@ -155,30 +144,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
     // Staleness: the snapshot must have been generated from the parameters
     // (and mission AOI) as they stand NOW, or the crew flies something nobody
     // reviewed in its current form.
-    const hashInput: FlightPlanHashInput = {
-      aoiGeojson: mission.aoi_geojson ?? null,
-      cameraKey: row.camera_key,
-      targetGsdCmPerPx: asNumber(row.target_gsd_cm_per_px),
-      altitudeAglM: asNumber(row.altitude_agl_m),
-      frontOverlapPct: asNumber(row.front_overlap_pct) ?? 0,
-      sideOverlapPct: asNumber(row.side_overlap_pct) ?? 0,
-      speedMS: asNumber(row.speed_m_s),
-      gimbalPitchDeg: asNumber(row.gimbal_pitch_deg),
-      crossGrid: row.cross_grid,
-      boundaryMarginM: asNumber(row.boundary_margin_m),
-      corridorWidthM: asNumber(row.corridor_width_m),
-    };
-    if (hashFlightPlanParams(hashInput) !== row.generated_with) {
+    const settings = flightPlanHashInput(row, mission.aoi_geojson);
+    if (hashFlightPlanParams(settings) !== row.generated_with) {
       return NextResponse.json(
         {
           error:
-            "The saved plan predates these settings: the flight-plan parameters (or the mission AOI) changed after the grid was generated. Regenerate and save the flight plan, then export.",
+            "The saved plan predates these settings: the flight-plan parameters (or the mission area) changed after the grid was generated. Regenerate and save the flight plan, then export.",
         },
         { status: 409 }
       );
     }
 
-    const parsedSnapshot = parseFlightPlanSnapshot(row.generated_plan);
+    const parsedSnapshot = flightLinesForSettings(row.generated_plan, settings);
     if (!parsedSnapshot.ok) {
       audit.warn("aerial_flight_plan_snapshot_unusable", {
         missionId: mission.id,
@@ -191,7 +168,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
 
     const snapshot = parsedSnapshot.snapshot;
-    const gimbalPitchDeg = asNumber(row.gimbal_pitch_deg);
+    const { gimbalPitchDeg } = settings;
 
     let body: Uint8Array | string;
     if (format === "wpml") {
@@ -199,7 +176,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     } else if (format === "litchi") {
       body = buildLitchiCsv({ snapshot, gimbalPitchDeg });
     } else {
-      body = buildGenericKml({ missionTitle: mission.title, snapshot });
+      body = buildGenericKml({ missionTitle: mission.title, snapshot, returnHomeM: row.rth_altitude_m });
     }
 
     audit.info("aerial_flight_plan_exported", {

@@ -1,5 +1,5 @@
 "use client";
-import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
+import { readRequestAmounts } from "@/lib/invoicing/typed-request-amounts";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -14,7 +14,9 @@ import {
   useGuidedFlow,
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
+import { RESCINDED_AWARD_REQUEST_MESSAGE } from "@/lib/grants/award-handoff";
 import { BILLING_BASIS_OPTIONS, SUPPORTING_DOCS_OPTIONS } from "@/lib/invoicing/invoice-records";
+import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import type { ReimbursementProfileBinding } from "@/lib/invoicing/reimbursement-profile-binding";
 import { formatMoney } from "@/lib/money/format";
 import { todayIn, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -31,6 +33,7 @@ type FundingAwardOption = {
   title: string;
   projectId: string | null;
   managed?: boolean;
+  rescinded?: boolean;
 };
 
 type InvoiceRecordComposerProps = {
@@ -90,6 +93,9 @@ type InvoiceValues = {
 };
 
 const selectClassName = "module-select";
+
+/** A blank retention means none is held back. */
+const typedAmounts = (values: InvoiceValues) => readRequestAmounts(values.amount, values.retentionPercent || "0");
 
 type TermsRead = {key:string;status:"ready";data:InvoiceAwardTerms}|{key:string;status:"error";message:string};
 
@@ -166,9 +172,9 @@ function InvoiceRecordComposerSession({
   const moneyFor=useCallback((value:number|string|null,values:InvoiceValues)=>{
     if(!values.fundingAwardId)return formatMoney(value,{precision:"cents"});
     const current=termsFor(values);
-    if(!current)return "Currency unassessed";
+    if(!current)return "Not known yet";
     if(!current.award.latest_handoff_revision_id)return formatMoney(value,{precision:"cents"});
-    return current.award.currency_code ? formatMoney(value,{precision:"cents",currency:current.award.currency_code,currencyDisplay:"code"}) : "Currency unassessed";
+    return current.award.currency_code ? formatMoney(value,{precision:"cents",currency:current.award.currency_code,currencyDisplay:"code"}) : "No currency stated";
   },[termsFor]);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -185,7 +191,7 @@ function InvoiceRecordComposerSession({
       <p>Saving will assign this invoice to the award’s project, {projects.find((project) => project.id === current.award.project_id)?.name ?? "name unavailable"}.</p>
     ) : null;
     if (!current.award.latest_handoff_revision_id) {
-      return <>{projectNotice}<p>No retained award conditions are recorded. Award applicability remains unassessed.</p></>;
+      return <>{projectNotice}<p>This award has no recorded terms to check the request against.</p></>;
     }
     if (!current.award.current_handoff_revision_id) {
       return <p role="alert">No effective award terms are available. Reimbursement cannot be saved against this managed award.</p>;
@@ -221,10 +227,11 @@ function InvoiceRecordComposerSession({
           {
             name: "invoiceNumber",
             label: "an invoice number",
+            maxLength: 120,
             required: true,
             requiredMessage: "Give the invoice number before you log it.",
           },
-          { name: "consultantName", label: "a consultant" },
+          { name: "consultantName", label: "a consultant", maxLength: 160 },
           { name: "billingBasis", label: "a billing basis" },
         ],
         render: (flow) => (
@@ -264,6 +271,8 @@ function InvoiceRecordComposerSession({
           { name: "projectId", label: "a project" },
           { name: "fundingAwardId", label: "a funding award" },
         ],
+        check: (values) => fundingAwards.some((award) => award.id === values.fundingAwardId && award.rescinded)
+          ? { field: "fundingAwardId", message: RESCINDED_AWARD_REQUEST_MESSAGE } : null,
         render: (flow) => {
           const visibleFundingAwards = fundingAwards.filter(
             (award) =>
@@ -309,8 +318,8 @@ function InvoiceRecordComposerSession({
                 <select className={selectClassName} {...flow.text("fundingAwardId")} onChange={(event)=>{invalidateSelection();flow.setValues({fundingAwardId:event.target.value});}}>
                   <option value="">No linked funding award</option>
                   {visibleFundingAwards.map((award) => (
-                    <option key={award.id} value={award.id}>
-                      {award.title}
+                    <option key={award.id} value={award.id} disabled={award.rescinded}>
+                      {award.rescinded ? `${award.title} (rescinded)` : award.title}
                     </option>
                   ))}
                 </select>
@@ -332,37 +341,21 @@ function InvoiceRecordComposerSession({
             requiredMessage: "Give the gross amount before you log it.",
           },
           { name: "retentionPercent", label: "a retention percentage" },
-          { name: "submittedTo", label: "who it was submitted to" },
+          { name: "submittedTo", label: "who it was submitted to", maxLength: 160 },
           { name: "supportingDocsStatus", label: "a supporting-documents status" },
           ...(reimbursementProfile
             ? [{ name: "reimbursementPosture" as const, label: "a reimbursement posture" }]
             : []),
         ],
         check: (values) => {
-          for (const [field, raw, label] of [
-            ["amount", values.amount, "gross amount"],
-            ["retentionPercent", values.retentionPercent, "retention percentage"],
-          ] as const) {
-            if (!raw.trim()) continue;
-            const parsed = Number.parseFloat(raw);
-            if (!Number.isFinite(parsed)) {
-              return {
-                field,
-                message: `Give the ${label} as a plain number, with no commas or currency sign.`,
-              };
-            }
-            // A minus sign is a plain number too, so the refusal names the real reason (lane 84).
-            if (parsed < 0) {
-              return { field, message: `The ${label} cannot be less than zero.` };
-            }
-          }
-          return null;
+          // Everything Save would refuse about these two boxes is refused here, at the box.
+          const typed = typedAmounts(values);
+          return typed.ok ? null : { field: typed.field, message: typed.message };
         },
         render: (flow) => {
-          const amountValue = flow.values.amount;
-          const retentionPercentValue = flow.values.retentionPercent || "0";
-          let retentionAmountPreview: number|string|null=null, netAmountPreview:number|string|null=null;
-          try { const amounts=exactInvoiceAmounts(amountValue,retentionPercentValue);retentionAmountPreview=amounts.retentionAmount;netAmountPreview=amounts.netAmount; } catch { /* Invalid input remains unassessed until corrected. */ }
+          // An entry that cannot be saved previews as not recorded, never as a rounded figure.
+          const typed = typedAmounts(flow.values);
+          const preview = typed.ok ? typed.exact : null;
 
           return (
             <>
@@ -372,7 +365,7 @@ function InvoiceRecordComposerSession({
               </GuidedFlowRow>
 
               <GuidedFlowRow flow={flow} name="retentionPercent" label="Retention %">
-                <Input {...flow.text("retentionPercent")} type="number" min="0" step="0.01" />
+                <Input {...flow.text("retentionPercent")} type="text" inputMode="decimal" />
               </GuidedFlowRow>
 
               {/* THE LIVE MONEY PANEL, KEPT WHOLE — including the gross row and
@@ -387,21 +380,17 @@ function InvoiceRecordComposerSession({
                 <p className="text-label font-semibold text-muted-foreground">
                   Net request preview
                 </p>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Updates live from the gross amount and retention fields so the billing request
-                  math stays visible before save.
-                </p>
                 <dl className="mt-4 space-y-3 text-sm text-muted-foreground">
                   <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-3">
                     <dt>Gross amount</dt>
                     <dd className="font-semibold text-foreground">
-                      {moneyFor(amountValue,flow.values)}
+                      {moneyFor(preview?.amount ?? null,flow.values)}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-3">
-                    <dt>Retention ({retentionPercentValue}%)</dt>
+                    <dt>Retention ({flow.values.retentionPercent || "0"}%)</dt>
                     <dd className="font-semibold text-foreground">
-                      {moneyFor(retentionAmountPreview,flow.values)}
+                      {moneyFor(preview?.retentionAmount ?? null,flow.values)}
                     </dd>
                   </div>
                   <div className="space-y-1 pt-1">
@@ -412,7 +401,7 @@ function InvoiceRecordComposerSession({
                       className="text-2xl font-semibold tracking-tight text-foreground"
                       data-testid="invoice-net-request"
                     >
-                      {moneyFor(netAmountPreview,flow.values)}
+                      {moneyFor(preview?.netAmount ?? null,flow.values)}
                     </dd>
                   </div>
                 </dl>
@@ -497,7 +486,7 @@ function InvoiceRecordComposerSession({
           { name: "periodEnd", label: "a period end" },
           { name: "invoiceDate", label: "an invoice date" },
           { name: "dueDate", label: "a due date" },
-          { name: "notes", label: "notes" },
+          { name: "notes", label: "notes", maxLength: 4000 },
         ],
         check: (values) => {
           if (values.periodStart && values.periodEnd && values.periodEnd < values.periodStart) {
@@ -506,7 +495,8 @@ function InvoiceRecordComposerSession({
               message: "The period cannot end before it starts.",
             };
           }
-          return null;
+          const problem = invoiceDateOrderProblem(values);
+          return problem ? { field: "dueDate", message: problem } : null;
         },
         render: (flow) => (
           <>
@@ -564,9 +554,8 @@ function InvoiceRecordComposerSession({
     },
     steps,
     onSubmit: async (values) => {
-      const amountValue = values.amount;
-      const retentionPercentValue = values.retentionPercent || "0";
-      exactInvoiceAmounts(amountValue,retentionPercentValue);
+      const typed = typedAmounts(values);
+      if (!typed.ok) throw new Error(typed.message);
       if(!canWrite || !active.current)throw new Error("Invoice entry is unavailable.");
       const requestEpoch=selectionEpoch;
       let bound=values.fundingAwardId ? termsFor(values) : null;
@@ -615,8 +604,8 @@ function InvoiceRecordComposerSession({
           dueDate: values.dueDate || undefined,
           awardHandoffRevisionId:bound?.award.current_handoff_revision_id ?? undefined,
           currencyCode:bound?.award.currency_code ?? undefined,
-          amount: amountValue,
-          retentionPercent: retentionPercentValue,
+          amount: typed.amount,
+          retentionPercent: typed.retentionPercent,
           supportingDocsStatus: values.supportingDocsStatus,
           submittedTo: values.submittedTo,
           // Deliberately no reimbursementProfileId: see the prop doc — the
@@ -703,6 +692,8 @@ function InvoiceRecordComposerSession({
       <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
+          // A long label wraps inside a narrow box instead of running past its edge.
+          className="h-auto min-h-10 max-w-full whitespace-normal"
           onClick={() => {
             setMessage(null);
             invalidateSelection();
@@ -727,10 +718,10 @@ function InvoiceRecordComposerSession({
         <span className="mt-0.5 flex h-10 w-10 items-center justify-center border border-emerald-300/40 bg-emerald-500/10 text-emerald-700 dark:border-emerald-700/30 dark:text-emerald-300">
           <FileSpreadsheet className="h-5 w-5" />
         </span>
-        <div>
+        <div className="min-w-0">
           <p className="text-label font-semibold text-muted-foreground">Invoice entry</p>
           <h2 className="text-lg font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">{titleLabel}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+          <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{description}</p>
         </div>
       </div>
 

@@ -14,6 +14,7 @@ import { POST as createOpportunity } from "@/app/api/funding-opportunities/route
 import { PATCH as decision } from "@/app/api/funding-opportunities/[opportunityId]/route";
 import { PATCH as invoice } from "@/app/api/invoicing/invoices/[invoiceId]/route";
 import { hashAssistantActionPayload } from "@/lib/assistant/action-approval-server";
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { executeAction } from "@/lib/runtime/action-registry";
 
 const projectId = "44444444-4444-4444-8444-444444444444", workspaceId = "33333333-3333-4333-8333-333333333333";
@@ -104,7 +105,11 @@ describe("financial routes bind the complete agent write to the registered actio
     expect(f.consumed).toBe(true); expect(f.writes).toHaveLength(1);
     expect(f.audits).toMatchObject([{ actor_kind: "planner_agent", outcome: "succeeded", approval_id: approvalId }]);
     expect(f.selects.find(s => s.table === "assistant_action_approvals")?.columns).toBe("id, workspace_id, user_id, action_kind, input_hash, expires_at, consumed_at, created_at");
-    if (lane === "profile") expect(f.writes[0]).toMatchObject({ operation: "insert", value: { notes: "Approved note", funding_need_amount: null, local_match_need_amount: null } });
+    if (lane === "profile") {
+      expect(f.writes[0]).toMatchObject({ operation: "insert", value: { notes: "Approved note" } });
+      expect(f.writes[0].value).not.toHaveProperty("funding_need_amount");
+      expect(f.writes[0].value).not.toHaveProperty("local_match_need_amount");
+    }
     if (lane === "invoice") {
       expect(f.writes[0].value).toEqual({ project_id: projectId, funding_award_id: fundingAwardId, status: undefined });
       expect(f.filters).toEqual([
@@ -113,8 +118,8 @@ describe("financial routes bind the complete agent write to the registered actio
         ["billing_invoice_records", "workspace_id", "eq", workspaceId], ["billing_invoice_records", "amount", "eq", "400.00"],
         ["billing_invoice_records", "invoice_date", "is", null],
       ]);
-      expect(f.selects).toContainEqual({ table: "billing_invoice_records", columns: "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, updated_at" });
-      expect(f.selects).toContainEqual({ table: "funding_awards", columns: "id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status" });
+      expect(f.selects).toContainEqual({ table: "billing_invoice_records", columns: "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at" });
+      expect(f.selects).toContainEqual({ table: "funding_awards", columns: `id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status, ${CURRENT_TERMS_SELECT}` });
     }
     if (lane === "decision") expect(Object.keys(f.writes[0].value).sort()).toEqual(["decided_at", "decision_state"]);
     if (lane === "opportunity") expect(f.writes[0].value).toMatchObject({ opportunity_status: "upcoming", decision_state: "monitor", expected_award_amount: null });
@@ -127,7 +132,7 @@ describe("financial routes bind the complete agent write to the registered actio
       return route("profile", new NextRequest("http://localhost/api/synthetic", init));
     });
     await executeAction(action, { onCompleted() {} }, { approvalEvidence: { approvalId, inputHash: f.inputHash, executionSource: "planner_agent_quick_link" } });
-    expect(f.writes[0].value.notes).toBeNull(); expect(f.consumed).toBe(true);
+    expect(f.writes[0].value).not.toHaveProperty("notes"); expect(f.consumed).toBe(true);
   });
   it("writes the closing date the planner approved, and refuses a different one", async () => {
     // The Planner Agent could not carry a due date before 2026-10-11; a planner

@@ -156,7 +156,7 @@ const storedDraft = {
   opportunity_id: OPPORTUNITY_ID,
   section_id: SECTION_ID,
   draft_markdown: "Drafted section prose.",
-  model: "claude-opus-5-5",
+  model: "claude-opus-5-6",
   grounding_json: {},
   grounded_sentence_count: 0,
   total_sentence_count: 1,
@@ -278,7 +278,7 @@ describe("/api/funding-opportunities/[opportunityId]/sections/[sectionId]/draft"
       bucketKey: "grant_narrative_draft",
       eventKey: "grant_section_draft",
       sourceRoute: "/api/funding-opportunities/[opportunityId]/sections/[sectionId]/draft",
-      metadataJson: { model: "claude-opus-5-5", sectionId: SECTION_ID },
+      metadataJson: { model: "claude-opus-5-6", sectionId: SECTION_ID },
     });
     expect(meter.insert).toHaveBeenCalledTimes(1);
     expect(meter.insert.mock.invocationCallOrder[0]).toBeLessThan(generateTextMock.mock.invocationCallOrder[0]);
@@ -396,7 +396,10 @@ describe("/api/funding-opportunities/[opportunityId]/sections/[sectionId]/draft"
 
   it("drafts a section with scoped facts, guidance, and emphasis, then meters and stores", async () => {
     const sectionLoadChain = makeQuery({ data: baseSectionRow, error: null });
-    const statusBumpChain = makeQuery({ data: null, error: null });
+    const statusBumpChain = makeQuery({
+      data: { ...baseSectionRow, status: "drafting", updated_at: "2026-07-27T00:05:00.000Z" },
+      error: null,
+    });
     const draftInsertChain = makeQuery({ data: storedDraft, error: null });
 
     installTables({
@@ -424,7 +427,7 @@ describe("/api/funding-opportunities/[opportunityId]/sections/[sectionId]/draft"
       opportunity_id: OPPORTUNITY_ID,
       section_id: SECTION_ID,
       draft_markdown: "Drafted section prose.",
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       revision_of: null,
       revision_instructions: null,
       created_by: USER_ID,
@@ -432,6 +435,10 @@ describe("/api/funding-opportunities/[opportunityId]/sections/[sectionId]/draft"
 
     // A first draft moves the section into 'drafting'.
     expect(statusBumpChain.update.mock.calls[0][0]).toMatchObject({ status: "drafting" });
+    // The next save names a version of the section, so the caller gets the moved one.
+    expect((await response.json()).section).toMatchObject({ status: "drafting", updated_at: "2026-07-27T00:05:00.000Z" });
+    // Unless somebody finalized the section while the draft was being written.
+    expect(statusBumpChain.eq).toHaveBeenCalledWith("status", "not_started");
 
     expect(meter.insert).toHaveBeenCalledTimes(1);
     expect(reserveAiUsageMock).toHaveBeenCalledWith(

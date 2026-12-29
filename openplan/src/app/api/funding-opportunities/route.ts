@@ -14,7 +14,8 @@ import {
   type FundingOpportunityDecision,
   type FundingOpportunityStatus,
 } from "@/lib/programs/catalog";
-import { PURSUIT_MIGRATION, looksLikePendingPursuitSchema } from "@/lib/grants/pursuit";
+import { CLOSES_BEFORE_OPENS_MESSAGE, closesBeforeOpens } from "@/lib/grants/deadline-edit";
+import { PURSUIT_SCHEMA_PENDING_MESSAGE, looksLikePendingPursuitSchema } from "@/lib/grants/pursuit";
 
 const FUNDING_OPPORTUNITY_STATUSES = FUNDING_OPPORTUNITY_STATUS_OPTIONS.map((option) => option.value) as [
   string,
@@ -295,12 +296,6 @@ export async function GET(request: NextRequest) {
       openCount: opportunities.filter((item) => item.opportunity_status === "open").length,
       upcomingCount: opportunities.filter((item) => item.opportunity_status === "upcoming").length,
       pursueCount: opportunities.filter((item) => item.decision_state === "pursue").length,
-      likelyAmount: opportunities.reduce((sum, item) => {
-        if (item.decision_state !== "pursue" || item.opportunity_status === "awarded" || item.opportunity_status === "archived") {
-          return sum;
-        }
-        return sum + Number(item.expected_award_amount ?? 0);
-      }, 0),
     };
 
     audit.info("funding_opportunities_listed", {
@@ -340,6 +335,10 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
       return NextResponse.json({ error: "Invalid funding opportunity payload" }, { status: 400 });
+    }
+
+    if (closesBeforeOpens(parsed.data)) {
+      return NextResponse.json({ error: CLOSES_BEFORE_OPENS_MESSAGE }, { status: 400 });
     }
 
     const supabase = await createClient();
@@ -472,12 +471,7 @@ export async function POST(request: NextRequest) {
           parsed.data.questionsDueAt) &&
         looksLikePendingPursuitSchema(message)
       ) {
-        return NextResponse.json(
-          {
-            error: `This deployment's database predates proposal pursuits. Apply migration ${PURSUIT_MIGRATION}, then retry.`,
-          },
-          { status: 503 }
-        );
+        return NextResponse.json({ error: PURSUIT_SCHEMA_PENDING_MESSAGE }, { status: 503 });
       }
       audit.error("funding_opportunity_insert_failed", {
         userId: user.id,

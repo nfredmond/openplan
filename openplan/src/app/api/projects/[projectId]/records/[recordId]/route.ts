@@ -1,3 +1,5 @@
+import { checkObligationDate } from "@/lib/projects/award-obligation";
+import { submittalAwardRefusal } from "@/lib/projects/submittal-award";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -5,9 +7,10 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows, saveFailedResponse } from "@/lib/http/write-outcome";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
-import { UTC_TIME_ZONE, instantFromWallClock, latestTodayAnywhere, loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
+import { instantFromWallClock, isAfterToday, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { futureOutcomeRefusal, recordDaySchema } from "@/lib/projects/record-outcome-day";
 
 const paramsSchema = z.object({
   projectId: z.string().uuid(),
@@ -44,19 +47,15 @@ const paramsSchema = z.object({
  * who may send them.
  */
 
-/** A day that exists. `2026-02-31` has the right shape and is no day. */
-function isCalendarDay(value: string): boolean {
-  return instantFromWallClock(`${value}T00:00`, UTC_TIME_ZONE) !== null;
-}
-
 /**
- * Wording and dates. A person edits these on the project page; no approved
- * assistant action covers them, so a request that is not manual is refused.
+ * Wording and dates, plus the day a submittal was sent, its review cycle and
+ * the day a decision was made: naming any one of them is a real edit.
  */
 const EDIT_FIELDS = [
   "title", "summary", "description", "mitigation", "severity",
   "ownerLabel", "agencyLabel", "referenceNumber", "targetDate", "dueDate",
-  "notes", "meetingAt", "attendeesSummary",
+  "notes", "meetingAt", "attendeesSummary", "fundingAwardId",
+  "submittedOn", "reviewCycle", "decidedOn",
 ] as const;
 
 /**
@@ -65,15 +64,7 @@ const EDIT_FIELDS = [
  * planner should have to read, so the route answers first. Owner, notes,
  * status and the outcome dates stay editable there.
  */
-const AWARD_OWNED_FIELDS = ["title", "summary", "targetDate", "dueDate", "agencyLabel", "referenceNumber"] as const;
-
-/**
- * What only a person sends: wording and dates, plus the day a submittal was
- * sent and its review cycle, which the status control asks for, and the day a
- * decision was made, which every decision request carries. No assistant action
- * may record that something was approved or rejected.
- */
-const MANUAL_ONLY_FIELDS = [...EDIT_FIELDS, "submittedOn", "reviewCycle", "decidedOn"] as const;
+const AWARD_OWNED_FIELDS = ["title", "summary", "targetDate", "dueDate", "agencyLabel", "referenceNumber", "fundingAwardId"] as const;
 
 function namesAny(data: object, fields: readonly string[]): boolean {
   return fields.some((field) => (data as Record<string, unknown>)[field] !== undefined);
@@ -84,9 +75,9 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
     recordType: z.literal("milestone"),
     title: z.string().trim().min(1).max(160).optional(),
     summary: z.string().trim().max(2000).optional(),
-    targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).nullable().optional(),
+    targetDate: recordDaySchema.nullable().optional(),
     ownerLabel: z.string().trim().max(120).optional(),
-    actualDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    actualDate: recordDaySchema.nullable().optional(),
     status: z.enum(["not_started", "scheduled", "in_progress", "blocked", "complete"]).optional(),
     note: z.string().trim().max(2000).optional(),
     assigneeUserId: z.string().uuid().nullable().optional(),
@@ -94,13 +85,14 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
   z.object({
     recordType: z.literal("submittal"),
     title: z.string().trim().min(1).max(160).optional(),
-    dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).nullable().optional(),
+    dueDate: recordDaySchema.nullable().optional(),
     agencyLabel: z.string().trim().max(160).optional(),
     referenceNumber: z.string().trim().max(160).optional(),
+    fundingAwardId: z.string().uuid().nullable().optional(),
     submittedAt:z.string().datetime({offset:true}).nullable().optional(),
     // The day it was sent, as the planner names it. Stored as noon that day on
     // the workspace's calendar, so it reads as the same day there.
-    submittedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).optional(),
+    submittedOn: recordDaySchema.optional(),
     reviewCycle: z.number().int().min(1).max(99).optional(),
     status: z.enum(["draft", "internal_review", "submitted", "accepted", "revise_and_resubmit"]).optional(),
     note: z.string().trim().max(4000).optional(),
@@ -110,7 +102,7 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
     recordType: z.literal("deliverable"),
     title: z.string().trim().min(1).max(160).optional(),
     summary: z.string().trim().max(2000).optional(),
-    dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).nullable().optional(),
+    dueDate: recordDaySchema.nullable().optional(),
     ownerLabel: z.string().trim().max(120).optional(),
     status: z.enum(["not_started", "in_progress", "blocked", "complete"]).optional(),
     // NUMERIC(14,2) not-to-exceed budget; only written when provided.
@@ -145,7 +137,7 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
   z.object({
     recordType: z.literal("decision"),
     status: z.enum(["approved", "rejected"]),
-    decidedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay),
+    decidedOn: recordDaySchema,
     rationale: z.string().trim().min(1).max(2000).optional(),
     impactSummary: z.string().trim().max(2000).optional(),
   }),
@@ -167,7 +159,7 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
     ("note" in value && value.note !== undefined) ||
     ("budgetAmount" in value && value.budgetAmount !== undefined) ||
     ("percentComplete" in value && value.percentComplete !== undefined) ||
-    namesAny(value, MANUAL_ONLY_FIELDS);
+    namesAny(value, EDIT_FIELDS);
 
   // Two answers to "when was it sent" in one request is a request to guess.
   if ("submittedOn" in value && value.submittedOn !== undefined && value.submittedAt !== undefined) {
@@ -197,6 +189,15 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (!parsedParams.success) {
       audit.warn("params_validation_failed", { issues: parsedParams.error.issues });
       return NextResponse.json({ error: "Invalid record id" }, { status: 400 });
+    }
+
+    // The registered action only creates a submittal. No action changes a record.
+    if (readAssistantExecutionSource(request) !== "manual") {
+      audit.warn("planner_agent_execution_refused", { ...parsedParams.data });
+      return NextResponse.json(
+        { error: "Editing a project record is not a registered Planner Agent action. Edit it on the project." },
+        { status: 403 }
+      );
     }
 
     const payloadBody = await readJsonOrNullWithLimit(request, BODY_LIMITS.normalJson);
@@ -240,27 +241,30 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const writeAccess = await requireWorkspaceWriteAccess(supabase, user.id, project.workspace_id);
     if (!writeAccess.ok) return writeAccess.response;
 
-    const manual = readAssistantExecutionSource(request) === "manual";
-    if (!manual && namesAny(parsed.data, MANUAL_ONLY_FIELDS)) {
-      audit.warn("record_edit_not_manual", { projectId: project.id, recordId: parsedParams.data.recordId });
-      return NextResponse.json({ error: "Editing a record's wording or dates requires manual entry. No approved action covers this mutation." }, { status: 403 });
-    }
     let recordFundingAwardId: string | null = null;
     if (parsed.data.recordType === "milestone" || parsed.data.recordType === "submittal") {
       const table = parsed.data.recordType === "milestone" ? "project_milestones" : "project_submittals";
       const origin = await supabase.from(table).select("id, project_id, funding_award_id, handoff_origin_revision_id").eq("id",parsedParams.data.recordId).eq("project_id",project.id).maybeSingle();
       if (origin.error) return NextResponse.json({error:"Record origin unavailable"},{status:503});
       if (!origin.data) return NextResponse.json({error:"Record not found"},{status:404});
-      if (!manual && origin.data.handoff_origin_revision_id) return NextResponse.json({error:"Managed award outcomes require manual entry. No approved action covers this mutation."},{status:403});
       if (origin.data.handoff_origin_revision_id && namesAny(parsed.data, AWARD_OWNED_FIELDS)) {
-        return NextResponse.json({ error: "This record comes from the award terms, so its title and dates cannot be edited here." }, { status: 409 });
+        return NextResponse.json({ error: "This record comes from the award terms, so its title, dates and award cannot be edited here." }, { status: 409 });
       }
       recordFundingAwardId = origin.data.funding_award_id ?? null;
     }
 
+    if (parsed.data.recordType === "submittal" && parsed.data.fundingAwardId) {
+      const refusal = await submittalAwardRefusal(supabase, project, parsed.data.fundingAwardId);
+      if (refusal) {
+        audit.warn("submittal_award_refused", { projectId: project.id, recordId: parsedParams.data.recordId, fundingAwardId: parsed.data.fundingAwardId, status: refusal.status });
+        return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+      }
+    }
+
     // KI-2026-11-16-140: completing an award's obligation milestone records the
     // date it was obligated, so the Funding scan can stop counting its due date.
-    if (parsed.data.recordType === "milestone" && parsed.data.status === "complete" && !parsed.data.actualDate) {
+    let checkedObligationDay: string | null = null;
+    if (parsed.data.recordType === "milestone" && (parsed.data.status === "complete" || parsed.data.actualDate)) {
       const kind = await supabase
         .from("project_milestones")
         .select("milestone_type, actual_date")
@@ -268,10 +272,19 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         .eq("project_id", project.id)
         .maybeSingle();
       if (kind.error) return NextResponse.json({ error: "Record origin unavailable" }, { status: 503 });
-      if (kind.data?.milestone_type === "obligation" && !kind.data.actual_date) {
-        return NextResponse.json({ error: "Completing an obligation milestone needs the date the award was obligated." }, { status: 400 });
+      if (kind.data?.milestone_type === "obligation") {
+        const day = parsed.data.actualDate === undefined ? kind.data.actual_date : parsed.data.actualDate;
+        if (!day) {
+          return NextResponse.json({ error: "Completing an obligation milestone needs the date the award was obligated." }, { status: 400 });
+        }
+        const refusal = await checkObligationDate(supabase, project.workspace_id, day);
+        if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+        checkedObligationDay = day;
       }
     }
+
+    const futureOutcome = await futureOutcomeRefusal(supabase, project.workspace_id, parsed.data);
+    if (futureOutcome) return NextResponse.json({ error: futureOutcome }, { status: 400 });
 
     // Reassignment carries the same membership rule as first assignment, and
     // for the same reason it is enforced here rather than by a CHECK: the
@@ -331,7 +344,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         : {};
 
     if (parsed.data.recordType === "milestone") {
-      const mutation = supabase
+      const { data, error } = await supabase
         .from("project_milestones")
         .update({
           ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
@@ -346,9 +359,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         })
         .eq("id", parsedParams.data.recordId)
         .eq("project_id", project.id)
-        .select("id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, created_at, updated_at");
-      if (!manual) mutation.is("handoff_origin_revision_id",null);
-      const { data, error } = await mutation.maybeSingle();
+        .select("id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, created_at, updated_at")
+        .maybeSingle();
 
       if (error && isWriteFailure(error)) {
         audit.error("project_record_update_failed", {
@@ -357,7 +369,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           recordType: "milestone",
           message: error.message,
         });
-        return NextResponse.json({ error: "Failed to update milestone", details: error.message }, { status: 500 });
+        return saveFailedResponse(error, "Failed to update milestone");
       }
 
       // The read above verified the PROJECT, never this record: the recordId
@@ -377,7 +389,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       // row, the worksheet and the pre-obligation warning read one date. A date
       // already on the award is never overwritten.
       let awardObligatedOn: { saved: boolean; date: string } | null = null;
-      if (data.milestone_type === "obligation" && data.status === "complete" && data.actual_date && recordFundingAwardId) {
+      if (data.milestone_type === "obligation" && data.status === "complete" && checkedObligationDay && data.actual_date === checkedObligationDay && recordFundingAwardId) {
         const awardWrite = await supabase
           .from("funding_awards")
           .update({ obligated_on: data.actual_date })
@@ -429,7 +441,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           recordType: "deliverable",
           message: error.message,
         });
-        return NextResponse.json({ error: "Failed to update deliverable", details: error.message }, { status: 500 });
+        return saveFailedResponse(error, "Failed to update deliverable");
       }
 
       if (writeMatchedNoRows({ data, error }) || !data) {
@@ -478,7 +490,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           recordType: "risk",
           message: error.message,
         });
-        return NextResponse.json({ error: "Failed to update risk", details: error.message }, { status: 500 });
+        return saveFailedResponse(error, "Failed to update risk");
       }
 
       if (writeMatchedNoRows({ data, error }) || !data) {
@@ -526,7 +538,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           recordType: "issue",
           message: error.message,
         });
-        return NextResponse.json({ error: "Failed to update issue", details: error.message }, { status: 500 });
+        return saveFailedResponse(error, "Failed to update issue");
       }
 
       if (writeMatchedNoRows({ data, error }) || !data) {
@@ -563,12 +575,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         NextResponse.json({ error: "This decision already has an outcome. Add a new decision to change it." }, { status: 409 });
       if (current.data.status !== "proposed") return alreadyDecided();
 
-      // An outcome is something that happened. Without a workspace time zone
-      // the latest day anywhere is the bound, so nobody's today is refused.
       const calendar = await loadWorkspaceCalendar(supabase, project.workspace_id);
-      const today = calendar.source === "utc_fallback" ? latestTodayAnywhere() : todayIn(calendar.timeZone);
       const decidedAt = instantFromWallClock(`${parsed.data.decidedOn}T12:00`, calendar.timeZone);
-      if (!decidedAt || parsed.data.decidedOn > today) {
+      if (!decidedAt || isAfterToday(parsed.data.decidedOn, calendar)) {
         return NextResponse.json({ error: "Enter the date it was decided, today or earlier." }, { status: 400 });
       }
 
@@ -674,13 +683,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (!sentAt) return NextResponse.json({ error: "Enter the date it was sent." }, { status: 400 });
     }
 
-    const mutation = supabase
+    const { data, error } = await supabase
       .from("project_submittals")
       .update({
         ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
         ...(parsed.data.dueDate !== undefined ? { due_date: parsed.data.dueDate } : {}),
         ...(parsed.data.agencyLabel !== undefined ? { agency_label: parsed.data.agencyLabel || null } : {}),
         ...(parsed.data.referenceNumber !== undefined ? { reference_number: parsed.data.referenceNumber || null } : {}),
+        ...(parsed.data.fundingAwardId !== undefined ? { funding_award_id: parsed.data.fundingAwardId } : {}),
         ...(sentAt !== undefined ? { submitted_at: sentAt } : {}),
         ...(parsed.data.reviewCycle !== undefined ? { review_cycle: parsed.data.reviewCycle } : {}),
         ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
@@ -690,9 +700,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       })
       .eq("id", parsedParams.data.recordId)
       .eq("project_id", project.id)
-      .select("id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, created_at, updated_at");
-    if (!manual) mutation.is("handoff_origin_revision_id",null);
-    const { data, error } = await mutation.maybeSingle();
+      .select("id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, funding_award_id, due_date, submitted_at, review_cycle, notes, created_at, updated_at")
+      .maybeSingle();
 
     if (error && isWriteFailure(error)) {
       audit.error("project_record_update_failed", {
@@ -701,7 +710,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         recordType: "submittal",
         message: error.message,
       });
-      return NextResponse.json({ error: "Failed to update submittal", details: error.message }, { status: 500 });
+      return saveFailedResponse(error, "Failed to update submittal");
     }
 
     if (writeMatchedNoRows({ data, error }) || !data) {

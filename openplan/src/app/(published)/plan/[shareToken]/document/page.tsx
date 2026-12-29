@@ -54,14 +54,14 @@ import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
 import {
-  formatRtpChapterStatusLabel,
   formatRtpCycleStatusLabel,
   formatRtpPortfolioRoleLabel,
-  titleizeRtpValue,
 } from "@/lib/rtp/catalog";
 import {
-  buildRtpFiscalConstraint,
+  buildRtpPlanFiscalConstraint,
   describeRtpFiscalConstraint,
+  RTP_FINANCIAL_ELEMENT_UNPUBLISHED,
+  rtpFinancialElementIsUnpublished,
   rtpFiscalVerdictLabel,
   type RtpFiscalConstraintSummary,
 } from "@/lib/rtp/fiscal-constraint";
@@ -75,6 +75,7 @@ import {
   type RtpTranscriptionSupabaseLike,
 } from "@/lib/rtp/extraction/provenance-queries";
 import { ExtractionProvenanceCitation } from "@/components/rtp/extraction-provenance-chip";
+import { RtpFinancialTable } from "@/components/rtp/rtp-financial-table";
 import { formatMoney } from "@/lib/money/format";
 import { keepLinksInsideWorkspace } from "@/lib/rtp/link-workspace-scope";
 import {
@@ -82,6 +83,12 @@ import {
   type PublicCommentLink,
   type PublicCommentLinkSupabaseLike,
 } from "@/lib/engagement/public-comment-link";
+import {
+  isSettledPlanStatus,
+  publicPlanInvitesComments,
+  publicReviewWindowState,
+  type PublicReviewWindowState,
+} from "@/lib/rtp/public-review-window";
 
 /**
  * The columns the gate needs. `workspace_id` scopes the project-link read; the
@@ -115,7 +122,7 @@ const CYCLE_COLUMNS_BEFORE_FINANCIAL_ELEMENT =
  * process notes inside the plan they are being asked to comment on.
  */
 const CHAPTER_COLUMNS =
-  "id, chapter_key, title, section_type, status, summary, content_markdown, sort_order, required";
+  "id, chapter_key, title, status, summary, content_markdown, sort_order";
 
 /** `projects.workspace_id` is read so a project from another workspace can be dropped. */
 const LINK_COLUMNS =
@@ -169,12 +176,10 @@ type ChapterRow = {
   id: string;
   chapter_key: string;
   title: string;
-  section_type: string;
   status: string;
   summary: string | null;
   content_markdown: string | null;
   sort_order: number;
-  required: boolean;
 };
 
 type ProjectRef = { id: string; workspace_id: string | null; name: string; summary: string | null };
@@ -274,14 +279,10 @@ const PLAN_KIND = "Regional Transportation Plan";
  * Page export field". The window logic is therefore proven through the rendered
  * page — which is where it has to be right anyway.
  *
- * IF A SECOND SURFACE NEEDS THIS (the comment-intake lane is the obvious one),
- * MOVE IT TO `src/lib/rtp/` RATHER THAN COPYING IT. A shared capability living
- * inside one of its callers gets reimplemented wrongly by the next one, and
- * "would my comment count?" is not a question two surfaces may answer
- * differently.
+ * The decision itself (open, not yet open, closed, not scheduled) lives in
+ * `src/lib/rtp/public-review-window.ts`, because the staff plan page asks the
+ * same question. Only the sentences are here.
  */
-type PublicReviewWindowState = "open" | "not_yet_open" | "closed" | "not_scheduled";
-
 interface PublicReviewWindowDisclosure {
   state: PublicReviewWindowState;
   headline: string;
@@ -319,22 +320,12 @@ function describePublicReviewWindow({
   closeAt: string | null;
   now: Date;
 }): PublicReviewWindowDisclosure {
-  const opensAt = openAt ? new Date(openAt) : null;
-  const closesAt = closeAt ? new Date(closeAt) : null;
-  const opens = opensAt && !Number.isNaN(opensAt.getTime()) ? opensAt : null;
-  const closes = closesAt && !Number.isNaN(closesAt.getTime()) ? closesAt : null;
   const opensLabel = formatInstant(openAt);
   const closesLabel = formatInstant(closeAt);
 
-  const state: PublicReviewWindowState = !opens && !closes
-    ? "not_scheduled"
-    : opens && now < opens
-      ? "not_yet_open"
-      : closes && now > closes
-        ? "closed"
-        : "open";
+  const state = publicReviewWindowState({ openAt, closeAt, now });
 
-  const settled = status === "adopted" || status === "archived";
+  const settled = isSettledPlanStatus(status);
   const conflict =
     settled && state === "open"
       ? "The agency has recorded this plan as adopted or archived, but the review dates on record say the comment period is still open. These two facts disagree. Contact the agency before relying on either."
@@ -704,28 +695,19 @@ export default async function PublicRtpDocumentPage({
   */
   const fiscalReadable = !linksFailed && !bandsFailed && !ledgerFailed;
   const fiscal: RtpFiscalConstraintSummary | null = fiscalReadable
-    ? buildRtpFiscalConstraint({
-        // `?? null` because the pre-migration fallback projection does not carry
-        // these two, and the engine's answer to "no basis year" is already the
-        // honest one: it reports constant dollars of an unstated base year.
-        cycleFinancialBasisYear: cycle.financial_basis_year ?? null,
-        annualInflationRate: cycle.annual_inflation_rate ?? null,
-        bands: financial.bands,
-        lines: financial.lines,
-        projects: links.map((link) => ({
-          linkId: link.id,
-          projectId: normalizeProject(link.projects)?.id ?? link.id,
-          projectName: normalizeProject(link.projects)?.name ?? null,
-          portfolioRole: link.portfolio_role,
-          horizonBandId: link.horizon_band_id,
-          estimatedCost: link.estimated_cost,
-          costBasisYear: link.cost_basis_year,
-        })),
-      })
+    ? buildRtpPlanFiscalConstraint(cycle, financial, links.map((link) => ({
+        linkId: link.id,
+        projectId: normalizeProject(link.projects)?.id ?? link.id,
+        projectName: normalizeProject(link.projects)?.name ?? null,
+        portfolioRole: link.portfolio_role,
+        horizonBandId: link.horizon_band_id,
+        estimatedCost: link.estimated_cost,
+        costBasisYear: link.cost_basis_year,
+      })))
     : null;
 
   /*
-    Projects grouped by the period that pays for them. A project in no period is
+    Projects grouped by funding period. A project in no period is
     not hidden — it gets its own group, because a plan that programmes a cost
     against no period is something a reviewer should be able to see.
 
@@ -775,7 +757,12 @@ export default async function PublicRtpDocumentPage({
     disclosed like every other one: no link here does not mean there is none.
   */
   const commentLinksRead =
-    !planStatus.settled && reviewWindow.state === "open"
+    publicPlanInvitesComments({
+      status: cycle.status,
+      openAt: cycle.public_review_open_at,
+      closeAt: cycle.public_review_close_at,
+      now,
+    })
       ? await loadPublicCommentLinks(supabase as unknown as PublicCommentLinkSupabaseLike, {
           cycleId: cycle.id,
           workspaceId: cycle.workspace_id,
@@ -812,7 +799,8 @@ export default async function PublicRtpDocumentPage({
       ? `${cycle.horizon_start_year}–${cycle.horizon_end_year}`
       : null;
 
-  const anyAssumedExpenditureYear = fiscal?.bands.some((band) => band.expenditureYearAssumed) ?? false;
+  const anyAssumedExpenditureYear =
+    fiscal?.dollarBasis === "year_of_expenditure" && fiscal.bands.some((band) => band.expenditureYearAssumed);
 
   return (
     <article className={PAGE_COLUMN}>
@@ -921,6 +909,13 @@ export default async function PublicRtpDocumentPage({
               <p className={`mt-3 ${PROSE} text-muted-foreground`}>
                 The comment page could not be loaded. Try again shortly.
               </p>
+            ) : commentLinksRead ? (
+              // Review is open and nothing is taking comments right now. That
+              // is all that was checked: a comment page may exist and be
+              // view-only or not open yet, so this does not say there is none.
+              <p className={`mt-3 ${PROSE} text-foreground`}>
+                This plan is not taking comments online right now. To comment, contact the agency that published it.
+              </p>
             ) : null}
             <p className="mt-3 text-[0.95rem] text-muted-foreground">
               The whole draft is readable below whether or not the comment period is open.
@@ -947,80 +942,56 @@ export default async function PublicRtpDocumentPage({
           <div className="mt-3">
             <Notice tone="warning" headingLevel={3} title="Financial summary unavailable">
               <p>
-                Part of the financial record could not be read, so no funding total and no fiscal
-                verdict is shown. A total calculated from a partial read could report this plan as
+                Part of the financial record could not be read, so no funding total or comparison of
+                costs and revenue is shown. A total calculated from a partial read could report this plan as
                 affordable when it is not, which is worse than showing nothing.
               </p>
               <p>This is not a finding that the plan has no revenue, no costs, or no funding periods.</p>
             </Notice>
           </div>
+        ) : rtpFinancialElementIsUnpublished(fiscal) ? (
+          // No periods and no projects. One plain line, not a verdict box about
+          // a comparison nobody has set up, and never the planner's instructions.
+          <p className={`mt-4 ${PROSE} text-muted-foreground`}>{RTP_FINANCIAL_ELEMENT_UNPUBLISHED}</p>
         ) : (
           <>
             <div className="mt-3 rounded-lg border border-border bg-background/60 p-4">
               <p className={`${NOTICE_HEADING} text-foreground`}>
-                {rtpFiscalVerdictLabel(fiscal.verdict)}
+                {rtpFiscalVerdictLabel(fiscal)}
               </p>
               {/*
                 The engine's own sentence, not a re-worded one. It carries the
                 dollar basis with the number — constant dollars presented as
                 year-of-expenditure is the misstatement 23 CFR 450.324(f)(11)(iv)
-                is about — and on `not_determined` it names every reason.
+                is about — and on `not_determined` it names every reason, in the
+                engine's words for a resident: what is missing, never what a
+                planner should do about it.
               */}
-              <p className={`mt-2 ${PROSE} text-muted-foreground`}>{describeRtpFiscalConstraint(fiscal)}</p>
+              <p className={`mt-2 ${PROSE} text-muted-foreground`}>
+                {describeRtpFiscalConstraint(fiscal, { audience: "public" })}
+              </p>
               <p className={`mt-3 text-[0.95rem] leading-[1.6] text-muted-foreground`}>
                 {fiscal.constrainedProjectCount === 1
-                  ? "1 project is in the fiscally constrained programme"
-                  : `${fiscal.constrainedProjectCount} projects are in the fiscally constrained programme`}
+                  ? "1 project is in the constrained program"
+                  : `${fiscal.constrainedProjectCount} projects are in the constrained program`}
                 {fiscal.illustrativeProjectCount > 0
                   ? `, and ${fiscal.illustrativeProjectCount} ${
                       fiscal.illustrativeProjectCount === 1 ? "is" : "are"
-                    } on the illustrative list (projects the agency would build if more funding became available, which are outside the constrained programme by regulation)`
+                    } on the illustrative list (projects the agency would build if more funding became available, which are outside the constrained program by regulation)`
                   : ""}
                 .
               </p>
             </div>
 
-            {fiscal.bands.length > 0 ? (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[34rem] border-collapse text-sm">
-                  <caption className="sr-only">
-                    Revenue, cost, and balance for each period of this plan
-                  </caption>
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                      <th scope="col" className="py-2 pr-3 font-medium">Period</th>
-                      <th scope="col" className="py-2 pr-3 font-medium">Revenue</th>
-                      <th scope="col" className="py-2 pr-3 font-medium">Cost</th>
-                      <th scope="col" className="py-2 pr-3 font-medium">Balance</th>
-                      <th scope="col" className="py-2 font-medium">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {fiscal.bands.map((band) => (
-                      <tr key={band.bandId} className="border-b border-border/50 align-top">
-                        <td className="py-2 pr-3">
-                          <span className="font-medium text-foreground">{band.label}</span>
-                          <span className="block text-xs text-muted-foreground">
-                            {band.startYear}–{band.endYear}
-                          </span>
-                        </td>
-                        <td className="py-2 pr-3 tabular-nums">{formatMoney(band.revenue, { precision: "whole" })}</td>
-                        <td className="py-2 pr-3 tabular-nums">{formatMoney(band.totalCost, { precision: "whole" })}</td>
-                        <td className="py-2 pr-3 tabular-nums">{formatMoney(band.balance, { precision: "whole" })}</td>
-                        <td className="py-2 text-xs text-muted-foreground">
-                          {rtpFiscalVerdictLabel(band.verdict)}
-                          {band.blockers.map((blocker) => (
-                            <span key={blocker.code} className="block">
-                              {blocker.detail}
-                            </span>
-                          ))}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
+            {/* Eight columns need 72rem, so on a desktop the table leaves the
+                33.5rem text column by half the difference on each side. */}
+            <div className="xl:-mx-[19.25rem]">
+              <RtpFinancialTable bands={fiscal.bands} audience="public" />
+            </div>
+
+            <p className="mt-3 text-[0.95rem] leading-[1.6] text-muted-foreground">
+              These funding figures do not establish legal compliance or authorize spending.
+            </p>
 
             {anyAssumedExpenditureYear ? (
               <p className="mt-2 text-xs text-muted-foreground">
@@ -1091,7 +1062,7 @@ export default async function PublicRtpDocumentPage({
       <section id="project-lists" className="mt-14">
         <h2 className={SECTION_HEADING}>Project lists</h2>
         <p className={`mt-3 ${PROSE} text-muted-foreground`}>
-          What this plan commits to, grouped by the period that pays for it. Money totals for each
+          The projects linked to this plan, grouped by funding period. Money totals for each
           period are in the financial element above.
         </p>
 
@@ -1115,8 +1086,7 @@ export default async function PublicRtpDocumentPage({
                 {group.label === null ? (
                   <p className={`${PROSE} text-muted-foreground`}>
                     The funding periods for this plan could not be read, so these projects are
-                    listed without the period that pays for them. This does not mean they have no
-                    period.
+                    listed without a period. This does not mean they have none.
                   </p>
                 ) : (
                   <h3 className={SECTION_HEADING}>
@@ -1143,7 +1113,7 @@ export default async function PublicRtpDocumentPage({
                               <span className="text-muted-foreground">No cost recorded</span>
                             ) : (
                               <>
-                                {formatMoney(cost, { precision: "whole" })}
+                                {formatMoney(cost, { precision: "auto" })}
                                 {link.cost_basis_year ? (
                                   <span className="ml-1 text-xs text-muted-foreground">
                                     ({link.cost_basis_year} dollars)
@@ -1222,20 +1192,17 @@ export default async function PublicRtpDocumentPage({
               {chapters.map((chapter, index) => (
                 <section key={chapter.id} id={slugify(chapter.chapter_key || chapter.title)}>
                   <p className="text-xs font-semibold text-muted-foreground">
-                    Chapter {index + 1} · {titleizeRtpValue(chapter.section_type)}
+                    Chapter {index + 1}
                   </p>
                   <h3 className={`mt-3 ${SECTION_HEADING}`}>{chapter.title}</h3>
                   {/*
-                    The chapter's drafting state is disclosed rather than hidden.
-                    A reviewer who cannot tell a finished chapter from an empty
-                    one cannot tell whether a subject is missing from the plan or
-                    simply not written yet — and only one of those is worth a
-                    comment.
+                    A reviewer must be able to tell a chapter that is still being
+                    written from a finished one. The agency's own checklist words
+                    (its status names, and which chapters are required) stay out.
                   */}
-                  <p className="mt-2 text-[0.95rem] text-muted-foreground">
-                    {formatRtpChapterStatusLabel(chapter.status)}
-                    {chapter.required ? " · Required section" : ""}
-                  </p>
+                  {!planStatus.settled && (chapter.status === "not_started" || chapter.status === "in_progress") ? (
+                    <p className="mt-2 text-[0.95rem] text-muted-foreground">Still being written</p>
+                  ) : null}
 
                   {chapter.content_markdown?.trim() ? (
                     // Sanitised by `renderChapterMarkdownToHtml`, which strips

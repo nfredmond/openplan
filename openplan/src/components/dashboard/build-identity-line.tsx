@@ -4,12 +4,8 @@ import { buildIdentity } from "@/lib/runtime/app-version";
  * THE ONE PLACE A RUNNING INSTANCE SAYS WHAT IT IS.
  *
  * Deliberately always rendered, and deliberately not part of
- * `DeploymentHealthPanel` — that panel returns null when nothing is wrong,
- * which is exactly the deployment whose version somebody will eventually need.
- * A healthy instance that cannot name itself is the common case, not the rare
- * one.
- *
- * Shown to every member rather than only to managers. The person who hits a bug
+ * `DeploymentHealthPanel`: that panel is shown only to owners and admins, and
+ * this line is for every member. The person who hits a bug
  * is whoever hits it, and asking them to find an admin before they can report
  * which version they were using loses the report.
  *

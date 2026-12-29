@@ -84,8 +84,35 @@ describe("buildRepresentativeness", () => {
     expect(result.tractCount).toBe(1);
     for (const metric of result.metrics) {
       expect(metric.status).toBe("insufficient");
+      expect(metric.representationRatio).toBeNull();
     }
     expect(result.underRepresented).toEqual([]);
+  });
+
+  it("gives no ratio for a measure only one tract reported, and keeps the others", () => {
+    const result = buildRepresentativeness(
+      [
+        tract("A", { pctBelowPoverty: 100, pctMinority: 20 }),
+        tract("B", {
+          pctMinority: 60,
+          overlayAvailability: { pctMinority: true, pctBelowPoverty: false, zeroVehiclePct: true, transitCommutePct: true },
+        }),
+      ],
+      new Map([["A", 1], ["B", 9]])
+    );
+    const metric = (key: string) => result.metrics.find((m) => m.key === key);
+    expect(metric("belowPoverty")).toMatchObject({ baselinePct: 100, respondentPct: 100, representationRatio: null, status: "insufficient" });
+    expect(metric("minority")).toMatchObject({ baselinePct: 40, respondentPct: 56, representationRatio: 1.4, status: "over" });
+  });
+
+  it("averages tract rates by residents, so answers in proportion to population read 1.00", () => {
+    // 1,000 residents each. Poverty is known for 100 of A's and all of B's, so the census rate is 100 of 1,100, or 9.1%.
+    const area = [
+      tract("A", { pctBelowPoverty: 100, povertyUniverse: 100, popBelowPoverty: 100 }),
+      tract("B", { pctBelowPoverty: 0, povertyUniverse: 1000 }),
+    ];
+    const poverty = buildRepresentativeness(area, new Map([["A", 5], ["B", 5]])).metrics.find((m) => m.key === "belowPoverty");
+    expect(poverty).toMatchObject({ baselinePct: 50, respondentPct: 50, representationRatio: 1, status: "balanced" });
   });
 
   it("marks metrics insufficient when no respondents fall in a tract", () => {

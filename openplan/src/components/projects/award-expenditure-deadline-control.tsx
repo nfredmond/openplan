@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarClock, Loader2 } from "lucide-react";
 
@@ -51,10 +52,13 @@ type SaveState =
 
 export function AwardExpenditureDeadlineControl({
   awardId,
+  updatedAt,
   expenditureDeadlineAt,
   canWrite,
 }: {
   awardId: string;
+  /** The award version on screen. The route refuses a save over a newer one. */
+  updatedAt: string;
   /**
    * `undefined` means the page did not select the column — a different fact
    * from `null` (no lapse date recorded), and it is disclosed rather than
@@ -68,6 +72,7 @@ export function AwardExpenditureDeadlineControl({
   const router = useRouter();
   const [draft, setDraft] = useState(() => isoInstantToLapseDate(expenditureDeadlineAt));
   const [state, setState] = useState<SaveState>({ kind: "idle" });
+  const dateRef = useRef<HTMLInputElement>(null);
 
   if (expenditureDeadlineAt === undefined) {
     return (
@@ -84,7 +89,7 @@ export function AwardExpenditureDeadlineControl({
       const response = await fetch(`/api/funding-awards/${awardId}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ expenditureDeadlineAt: lapseDateToIsoInstant(draft) }),
+        body: JSON.stringify({ expenditureDeadlineAt: lapseDateToIsoInstant(draft), expectedUpdatedAt: updatedAt }),
       });
 
       const payload = (await response.json().catch(() => null)) as
@@ -102,6 +107,8 @@ export function AwardExpenditureDeadlineControl({
       }
 
       setState({ kind: "saved" });
+      // Save is disabled again once the saved date matches, so focus cannot stay on it.
+      dateRef.current?.focus();
       router.refresh();
     } catch (error) {
       setState({
@@ -121,11 +128,12 @@ export function AwardExpenditureDeadlineControl({
     <div className="mt-1.5">
       <p className="text-label text-muted-foreground">
         <CalendarClock className="mr-1 inline h-3 w-3" aria-hidden />
-        Funds must be spent by{" "}
         {recorded ? (
-          <span className="font-semibold text-foreground">{recorded}</span>
+          <>
+            Funds must be spent by <span className="font-semibold text-foreground">{formatWorkDeadlineDate(recorded)}</span>
+          </>
         ) : (
-          <span>no lapse date recorded: no expenditure reminder will be sent for this award</span>
+          "No lapse date recorded. No reminder will be sent for this award."
         )}
       </p>
 
@@ -134,6 +142,7 @@ export function AwardExpenditureDeadlineControl({
           <label className="flex items-center gap-1.5 text-label text-muted-foreground">
             Lapse date
             <input
+              ref={dateRef}
               type="date"
               aria-label="Award lapse date"
               value={draft}

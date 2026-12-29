@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildCampaignReportHtml, buildReportHtml, type CampaignReportGenerationData, type ReportGenerationData } from "@/lib/reports/html";
+import { buildModelRunResultSummary } from "@/lib/models/run-launch";
 import { createDefaultReportSections } from "@/lib/reports/catalog";
 import { safetyReportData } from "./fixtures/grants/safety-exports";
 
@@ -42,7 +43,7 @@ function report(overrides: Partial<ReportGenerationData> = {}): Document {
 }
 
 const text = (node: Element | null) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
-const appLinks = (doc: Document) => [...doc.querySelectorAll("a")].filter((link) => link.textContent!.startsWith("Open "));
+const appLinks = (doc: Document) => [...doc.querySelectorAll("a")];
 
 beforeEach(() => {
   for (const name of ["NEXT_PUBLIC_SITE_URL", "VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_URL"]) vi.stubEnv(name, "");
@@ -61,10 +62,47 @@ describe("an analysis summary report", () => {
     expect(map).toContain("Crash layerHidden");
   });
 
+  it("says beside the accessibility score how many tracts it leaves out", () => {
+    const note = "2 of 12 census tracts have a withheld commute count and are left out of the accessibility score.";
+    const leftOut = report({ runs: [run({ accessibilityTractsLeftOut: 2, tractCount: 12 })] });
+    expect(text(leftOut.querySelector("#key_metrics"))).toContain(note);
+    expect(text(report().querySelector("#key_metrics"))).not.toContain("left out of");
+  });
+
+  it("says the same under a cited model run", () => {
+    const cited = (metrics: Record<string, unknown>) => [{
+      id: "m1", run_title: "Model run", engine_key: "deterministic_corridor_v1", status: "succeeded",
+      result_summary_json: buildModelRunResultSummary({ runId: "run-1", metrics }),
+    }];
+    const cards = (metrics: Record<string, unknown>) => [
+      report({ citedModelRuns: cited(metrics) }).querySelector("#run_summaries"),
+      ...["#run_summaries", "#key_metrics"].map((id) => campaignReport(cited(metrics)).querySelector(id)),
+    ].map(text);
+    const note = "2 of 12 census tracts have a withheld commute count and are left out of the accessibility score.";
+    for (const card of cards({ accessibilityScore: 39, accessibilityTractsLeftOut: 2, tractCount: 12 })) {
+      expect(card).toContain(`Accessibility 39/100 ${note}`);
+    }
+    for (const card of cards({ accessibilityScore: 39, tractCount: 12 })) expect(card).not.toContain("left out of");
+    // With no score to show, the counts are not printed as if they were results.
+    const none = text(report({ citedModelRuns: cited({ accessibilityTractsLeftOut: 12, tractCount: 12 }) }).querySelector("#run_summaries"));
+    expect(none).toContain("No KPI summary is recorded for this run. 12 of 12 census tracts have");
+  });
+
   it("says so in one line when no run saved a map view", () => {
     const line = "Attached map and artifact context No map view is saved with the runs in this report.";
     expect(text(report().querySelector("#artifacts_context"))).toBe(line);
     expect(text(report({ runs: [] }).querySelector("#artifacts_context"))).toBe(line);
+  });
+
+  it("says why a run has no overall score, and names a missing item in plain words", () => {
+    const doc = report({ runs: [run({ overallScore: null, rawScores: { overallScore: 41 },
+      scorePresentation: { overall: { eligible: false, value: null, withheldReason: "No transit source answered." } } })] });
+    const card = text(doc.querySelector("#run_summaries"));
+    expect(card).toContain("Overall score withheld. No transit source answered.");
+    expect(card).not.toContain("the overall score, or the reason it was withheld");
+    expect(card).toContain("the date transit data was read");
+    expect(card).not.toMatch(/metrics\.|41\/100/);
+    expect(text(report().querySelector("#run_summaries"))).not.toContain("withheld");
   });
 
   it("prints the question outside any disclosure", () => {
@@ -107,12 +145,16 @@ describe("links into OpenPlan", () => {
   });
 });
 
-it("holds a campaign report to the same rules", () => {
-  const doc = new DOMParser().parseFromString(buildCampaignReportHtml({
+function campaignReport(citedModelRuns: unknown[]): Document {
+  return new DOMParser().parseFromString(buildCampaignReportHtml({
     report: { ...safetyReportData().report, report_type: "analysis_summary" }, generatedAt: "2026-12-01T09:30:00.000Z",
     workspace: null, engagement, sections: [...sections, { id: "e", section_key: "engagement_summary", title: "Engagement", enabled: true, sort_order: 9, config_json: {} }],
-    citedModelRuns: [{ id: "m1", run_title: "Model run", engine_key: "aequilibrae", status: "succeeded", result_summary_json: { vmt: 1200 } }],
+    citedModelRuns,
   } as CampaignReportGenerationData), "text/html");
+}
+
+it("holds a campaign report to the same rules", () => {
+  const doc = campaignReport([{ id: "m1", run_title: "Model run", engine_key: "aequilibrae", status: "succeeded", result_summary_json: { vmt: 1200 } }]);
   expect(text(doc.querySelector("#key_metrics"))).toContain("Model run");
   // A campaign report cites model runs, which save no map, so the map section is left out.
   expect(doc.querySelector("#artifacts_context")).toBeNull();

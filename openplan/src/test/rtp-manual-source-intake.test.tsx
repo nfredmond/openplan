@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ManualSourceIntake } from "@/app/(app)/rtp/[rtpCycleId]/extraction/_components/manual-source-intake";
-import { RTP_EXTRACTION_TARGET_KINDS } from "@/lib/rtp/extraction/contract";
+import { EXTRACTION_FIELD_LABELS } from "@/lib/rtp/extraction/display";
+import { RTP_EXTRACTION_TARGET_KINDS, RTP_EXTRACTION_TARGETS } from "@/lib/rtp/extraction/contract";
 
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -10,7 +11,7 @@ const document = "44444444-4444-4444-8444-444444444444";
 const extraction = "55555555-5555-4555-8555-555555555555";
 const quote = "Improve access to daily destinations.";
 const page = { documentId: document, extractionId: extraction, checksum: "original-v1", contentSha256: "pages-v1", page: 112, pageCount: 140, source: "text_layer", text: quote };
-const props = { rtpCycleId: "cycle", actorId: "actor", documents: [{ id: document, title: "SYNTHETIC prior plan" }], canWrite: true };
+const props = { rtpCycleId: "cycle", actorId: "actor", documents: [{ id: document, title: "SYNTHETIC prior plan" }], canWrite: true, calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" as const } };
 function show(canWrite = true) {
   const view = render(<ManualSourceIntake {...props} canWrite={canWrite} />);
   fireEvent.click(screen.getByText("Manual source entry"));
@@ -20,6 +21,8 @@ async function openPage() {
   fireEvent.change(screen.getByLabelText("Source document"), { target: { value: document } });
   fireEvent.click(screen.getByRole("button", { name: "Load retained versions" }));
   await waitFor(() => expect(screen.getByLabelText("Retained text version").querySelectorAll("option")).toHaveLength(2));
+  // Read at midnight UTC, which is the evening before on the workspace's clock.
+  expect(screen.getByRole("option", { name: /^October 17, 2026 at 17:00 \(America\/Los_Angeles\) · 140 pages/ })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Retained text version"), { target: { value: extraction } });
   fireEvent.change(screen.getByLabelText("PDF page number"), { target: { value: "112" } });
   fireEvent.click(screen.getByRole("button", { name: "Open retained page" }));
@@ -38,7 +41,21 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 // Real component and transport bodies, mocked HTTP. Blind: layout, keyboard,
 // actual server authorization/SQL, retained source fidelity and browser custody.
-describe("manual source form (source tests, not executed in this lane)", () => {
+describe("manual source form", () => {
+  it("shows staff labels and keeps extraction codes as option values", () => {
+    const { container } = show();
+    expect(screen.getByText(/Enter the year only if it appears on this page/)).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Operations and maintenance" })).toHaveValue("operations_maintenance");
+    for (const kind of RTP_EXTRACTION_TARGET_KINDS) {
+      fireEvent.change(screen.getByLabelText("Source record"), { target: { value: kind } });
+      for (const field of RTP_EXTRACTION_TARGETS[kind].fields) {
+        expect(EXTRACTION_FIELD_LABELS[field.key]).toBeTruthy();
+        expect(container.textContent).not.toContain(field.describe);
+      }
+      expect(container.textContent).not.toMatch(/ONLY if|operations_maintenance|other_cost|write 412000000|write 24000000/);
+    }
+  });
+
   it("MANUAL_UI_SIX: offers all six existing record kinds without raw JSON entry", () => {
     show();
     const kinds = screen.getByLabelText("Source record") as HTMLSelectElement;

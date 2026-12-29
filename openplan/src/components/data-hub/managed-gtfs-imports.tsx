@@ -1,10 +1,11 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useRouter } from "next/navigation";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { GtfsClientController, type GtfsClientJob, type GtfsClientSnapshot } from "@/lib/gtfs/managed-client-controller";
 import type { GtfsClientIntent, GtfsClientScope } from "@/lib/gtfs/managed-client";
-import type { GtfsAdoptionReview } from "@/lib/gtfs/managed-human-command";
+import { RouteChangeReview } from "./gtfs-route-changes";
 import type { readGtfsClientProgress } from "@/lib/gtfs/managed-progress";
 
 export type ManagedGtfsImportsHandle = {
@@ -15,7 +16,7 @@ export type ManagedGtfsVersion = { feedId: string; versionId: string; label: str
 const button = "rounded-md border border-border px-3 py-2 text-sm disabled:opacity-50";
 const empty: GtfsClientSnapshot = { jobs: [], decisions: [], busy: [], error: null };
 type Progress = ReturnType<typeof readGtfsClientProgress>;
-function message(error: unknown) { return error instanceof Error ? error.message : "Transit progress is unavailable."; }
+function message(error: unknown) { return errorText(error, "Transit progress is unavailable."); }
 function progressLabel(progress: Progress | null, error: string | null) {
  if (error) return "Progress unavailable";
  if (progress?.cancellation) return "Cancelled";
@@ -35,7 +36,7 @@ function progressLabel(progress: Progress | null, error: string | null) {
  */
 export function failureMessage(status: Pick<NonNullable<Progress["status"]>, "failureCode" | "failureDetail"> | null | undefined) {
  if (status?.failureCode === "not_a_zip") return "This file could not be opened as a ZIP archive. Choose the agency's GTFS ZIP file and start a new import.";
- return status?.failureDetail ?? (status?.failureCode ? `Processing failed. Diagnostic code: ${status.failureCode}. No additional failure detail was recorded.` : null);
+ return status?.failureDetail ?? (status?.failureCode ? "The import failed without a reason. Check the feed and try again." : null);
 }
 
 function CancelRequest({ requestId, controller, disabled, report }: { requestId: string; controller: GtfsClientController; disabled: boolean; report: (error: unknown) => void }) {
@@ -49,7 +50,7 @@ function CancelRequest({ requestId, controller, disabled, report }: { requestId:
 }
 
 function VersionView({ version, controller, readOnly, deciding, report }: { version: ManagedGtfsVersion; controller: GtfsClientController; readOnly: boolean; deciding: boolean; report: (error: unknown) => void }) {
- const [view, setView] = useState<{ progress: Progress | null; review: GtfsAdoptionReview | null; error: string | null; loading: boolean }>({ progress: null, review: null, error: null, loading: true });
+ const [view, setView] = useState<{ progress: Progress | null; review: Awaited<ReturnType<GtfsClientController["review"]>> | null; error: string | null; loading: boolean }>({ progress: null, review: null, error: null, loading: true });
  const [accept, setAccept] = useState(false);
  const generation = useRef(0), alive = useRef(true);
  const reload = useCallback(() => {
@@ -81,6 +82,7 @@ function VersionView({ version, controller, readOnly, deciding, report }: { vers
   {review && <div className="space-y-2 text-sm">
    <p>Completed schedule: {review.basis.routeCount} routes and {review.basis.stopCount} stops. These are parser counts, not derived service rows or measured coverage.</p>
    {review.basis.previousVersionId ? <p>Reviewed predecessor: {review.basis.previousRouteCount} routes and {review.basis.previousStopCount} stops. Version {review.basis.previousVersionId}.</p> : <p>No predecessor is currently in use.</p>}
+   {review.basis.previousVersionId && !review.isCurrent && <RouteChangeReview changes={review.changes} />}
    {review.materialShrinkage && <label className="flex items-start gap-2"><input type="checkbox" checked={accept} disabled={readOnly || deciding} onChange={event => setAccept(event.target.checked)} /><span>I accept the reduction greater than 20 percent in routes or stops for this reviewed version.</span></label>}
    {review.isCurrent ? <p>This version is currently in use.</p> : <button type="button" className={button} disabled={readOnly || deciding || view.loading || (review.materialShrinkage && !accept)} onClick={() => {
     void controller.decide({ operation: "adopt", commandId: crypto.randomUUID(), versionId: version.versionId, basis: review.basis, acceptMaterialShrinkage: accept }).then(() => { setView(previous => ({ ...previous, loading: true })); return reload(); }).catch(report);
@@ -152,7 +154,7 @@ export const ManagedGtfsImports = forwardRef<ManagedGtfsImportsHandle, { scope: 
  }));
  return <section className="mt-5 space-y-3" aria-label="Managed transit imports" data-testid="gtfs-managed-imports">
   <h3 className="font-semibold">Import progress and completed-version review</h3>
-  <p className="text-sm text-muted-foreground">Imports continue in the installed worker after this page closes. Processing completion does not put a version into use. Review its completed counts before adopting it. Service results describe published schedules, not observed operations.</p>
+  <p className="text-sm text-muted-foreground">Imports continue in the installed worker after this page closes. Processing completion does not put a version into use. Review route changes before adoption. These schedules describe planned service.</p>
   <p className="text-sm text-muted-foreground">This browser retains request and command identities for this installation, selected planning team and account. Removing an entry from this browser does not cancel processing or retract a decision. ZIP bytes are retained privately on the installation, not in browser history.</p>
   {(error || snapshot.error) && <p role="alert" className="module-note text-sm">{error ?? snapshot.error}</p>}
   {!controller && !error && <p className="text-sm">Reading retained import history</p>}

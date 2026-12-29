@@ -149,16 +149,13 @@ function sharePercent(share: number): number {
  * because GTFS records a mode on the route and not on the stop. A narrative
  * built beside the numbers cannot fall behind them.
  *
- * The unobserved branch keeps its instruction to the model verbatim. That
- * sentence is what stops the AI narrative asserting a stop count for a corridor
- * nothing was measured in.
+ * This is printed for planners, so it holds no instruction to the AI. The rule
+ * that an unmeasured figure may not be stated is in the system prompt in
+ * `lib/ai/interpret.ts`.
  */
 export function describeTransitAccess(core: TransitAccessCore): string {
   if (!core.observed) {
-    return (
-      `**Transit Access:** Not measured. ${core.unavailableReason ?? ""} Do not state or imply a transit ` +
-      `stop count, density, or access tier for this corridor.`
-    );
+    return `**Transit Access:** Not measured. ${core.unavailableReason ?? ""}`.trim();
   }
 
   const parts: string[] = [

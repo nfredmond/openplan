@@ -33,10 +33,12 @@ import {
   summarizeCensusTracts,
   type CensusTractData,
 } from "@/lib/data-sources/census";
+import { presentedSummaryText, shortRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { buildInterpretationFacts } from "@/lib/ai/interpret";
 import { describeCrashSafety, type CrashSummary } from "@/lib/data-sources/crashes";
 import { notDeterminedJustice40 } from "@/lib/data-sources/equity-designation/types";
 import { CORRIDOR_DECISION_USE_STATUS } from "@/lib/analysis/decision-use";
+import { evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
 
 const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
 const USER_ID = "33333333-3333-4333-8333-333333333333";
@@ -288,6 +290,7 @@ beforeEach(() => {
     source: "none",
     observed: false,
     unavailableReason: "No transit source answered for this study area.",
+    narrativeLine: "**Transit Access:** Not measured. No transit source answered for this study area.",
   });
   fetchLODESForCorridorMock.mockResolvedValue({
     totalJobs: 0,
@@ -322,6 +325,10 @@ describe("census measurement coverage (real summarizer, real boundary)", () => {
       race: false,
       poverty: false,
       commuteMode: false,
+      transitCommute: false,
+      walkCommute: false,
+      bikeCommute: false,
+      wfhCommute: false,
       vehicleAccess: false,
       income: false,
     });
@@ -362,6 +369,14 @@ describe("unmeasured census figures are uncitable (real grounding fact builder)"
     expect(ids).not.toContain("m_pctZeroVehicle");
   });
 
+  it("keeps a count of flagged tracts with the limits on that count in one fact", () => {
+    const sentence = "0 of 5 tracts flagged, 1 could not be judged.";
+    expect(buildInterpretationFacts({ disadvantagedTracts: 0, proxyUnjudgedTracts: 1,
+      burdenedLowIncomeTracts: 0 }, sentence)).toEqual([
+      { fact_id: "s_1", claim_text: sentence },
+    ]);
+  });
+
   it("still offers a measured zero as a citable fact", () => {
     const reported = censusReportedFigures(summarizeCensusTracts([tract({ transitCommuters: 0 })]));
     const facts = buildInterpretationFacts({ ...reported }, "");
@@ -387,15 +402,42 @@ describe("POST /api/analysis with nothing measured", () => {
   it("narrates the gap instead of narrating the placeholder zeros", async () => {
     const { summary_text: summary } = await runAnalysisWithNoCensusData();
 
-    expect(summary).toContain("**Demographics:** Not measured.");
-    expect(summary).toContain("**Commute Mode Share:** Not measured.");
-    expect(summary).toContain("**Vehicle Access:** Not measured.");
+    expect(summary).toContain("Demographics: Not measured.");
+    expect(summary).toContain("Commute Mode Share: Not measured.");
+    expect(summary).toContain("Vehicle Access: Not measured.");
     expect(summary).toContain("population: not measured");
 
     // The exact sentences that used to ship for an unread corridor.
     expect(summary).not.toContain("0% transit");
     expect(summary).not.toContain("0% minority");
     expect(summary).not.toContain("0% of households have zero vehicles");
+  });
+
+  it("names every figure a partly measured run is missing in its short summary", async () => {
+    fetchCensusForCorridorMock.mockResolvedValue(
+      summarizeCensusTracts([tract({ medianIncome: null, raceUniverse: 0, overlayAvailability: { pctMinority: false, pctBelowPoverty: true, zeroVehiclePct: true, transitCommutePct: false } })])
+    );
+    await postAnalysis(analysisRequest());
+    const { summary_text: summary, metrics } = runsInsertMock.mock.calls[0][0] as PersistedRun;
+    const short = shortRunSummary(presentedSummaryText({ summary_text: summary, metrics }) ?? "");
+
+    // Walk, bike and vehicle figures were read, so the walk/bike tier stands and is not listed.
+    expect(summary).toContain("Walk/Bike Access (baseline): Tier");
+    expect(short.text).not.toContain("\n");
+    expect(short.notMeasured).toBe(
+      "Not measured: Median household income, Minority share, transit commute share, Transit Access, " +
+        "Crash data, Equity, Federal Justice40 / CEJST determination."
+    );
+  });
+
+  it("names whole missing sections once, and a jobs ratio on its own", async () => {
+    fetchLODESForCorridorMock.mockResolvedValue({ totalJobs: 40, jobsPerResident: 0, source: "lodes" });
+    const { summary_text: summary, metrics } = await runAnalysisWithNoCensusData();
+
+    expect(shortRunSummary(presentedSummaryText({ summary_text: summary, metrics }) ?? "").notMeasured).toBe(
+      "Not measured: Demographics, Commute Mode Share, Vehicle Access, Jobs per resident, Transit Access, " +
+        "Walk/Bike Access, Crash data, Equity, Federal Justice40 / CEJST determination."
+    );
   });
 
   it("never writes the literal word null into the deterministic summary", async () => {
@@ -450,14 +492,14 @@ describe("the results board a planner actually sees, fed by what the API persist
     expect(screen.queryByText("null")).not.toBeInTheDocument();
   });
 
-  it("says the safety score was not measured, and why", async () => {
+  it("says the safety score is withheld, and why", async () => {
     const persisted = await runAnalysisWithNoCensusData();
     renderBoard(boardResultFrom(persisted));
 
     const safetyTile = screen.getByText("Safety").closest("div")?.parentElement as HTMLElement;
-    expect(within(safetyTile).getByText("Not measured")).toBeInTheDocument();
+    expect(within(safetyTile).getByText("Withheld")).toBeInTheDocument();
     expect(
-      screen.getByText(/No crash source covered this study area, so no safety score was produced/)
+      within(safetyTile).getByText(/No crash source covers this study area\..*An unmeasured corridor is not a safe one/)
     ).toBeInTheDocument();
   });
 
@@ -487,12 +529,21 @@ describe("the results board a planner actually sees, fed by what the API persist
     );
 
     const safetyTile = screen.getByText("Safety").closest("div")?.parentElement as HTMLElement;
-    expect(within(safetyTile).getByText("Not measured")).toBeInTheDocument();
+    expect(within(safetyTile).getByText("Withheld")).toBeInTheDocument();
     expect(
-      screen.getByText(/NHTSA Fatality Analysis Reporting System \(FARS\) could not be reached/)
+      within(safetyTile).getByText(/NHTSA Fatality Analysis Reporting System \(FARS\) could not be reached/)
     ).toBeInTheDocument();
     // The cause this run did not have.
-    expect(screen.queryByText(/No crash source covered this study area/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No crash source cover(s|ed) this study area/)).not.toBeInTheDocument();
+  });
+
+  it("saves why no designation was looked up, not a gap in coverage", async () => {
+    resolveJustice40ForTractsMock.mockResolvedValue(notDeterminedJustice40(0, "tracts_not_read"));
+    const { metrics } = await runAnalysisWithNoCensusData();
+    expect((metrics.sourceSnapshots as Record<string, unknown>).equityDesignation).toMatchObject({
+      note: "Not determined: no census tracts were read.",
+      determinedTracts: null,
+    });
   });
 
   it("says the demographics were not measured rather than showing a zero", async () => {
@@ -504,7 +555,7 @@ describe("the results board a planner actually sees, fed by what the API persist
     expect(within(populationTile).getByText("Not measured")).toBeInTheDocument();
     expect(within(populationTile).queryByText("0")).not.toBeInTheDocument();
     expect(
-      screen.getByText(/This is an unanswered read, not a count of zero/)
+      screen.getByText("No resolvable study-area geography or ACS data; demographic figures are empty.", { selector: "[data-source-card='Census / ACS'] *" })
     ).toBeInTheDocument();
   });
 
@@ -539,6 +590,8 @@ describe("the results board a planner actually sees, fed by what the API persist
     expect(persisted.metrics.accessibilityScore).toBeNull();
     expect(typeof (persisted.metrics.rawScores as Record<string, unknown>).equityScore).toBe("number");
     expect(typeof (persisted.metrics.rawScores as Record<string, unknown>).accessibilityScore).toBe("number");
+    // The run is finished, so a withheld score is no reason to refuse its report.
+    expect(evaluateReportArtifactGate(persisted).missingArtifacts).not.toContain("metrics.overallScore");
 
     renderBoard(boardResultFrom(persisted));
 

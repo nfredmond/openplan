@@ -1,23 +1,24 @@
 import { addDays, type ComingUpItem, type ComingUpKind } from "@/lib/dashboard/coming-up";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
-import { calendarDayOf, instantFromWallClock } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, instantFromWallClock, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 /**
  * Dates My Work does not carry: when an RTP cycle's public review closes, when
- * its adoption is targeted, and when a public comment period ends. A small
- * agency's calendar is built on these, so Coming up reads them directly.
+ * an RTP cycle's or program's adoption is targeted, when a program's
+ * nominations are due, and when a public comment period ends. A small agency's
+ * calendar is built on these, so Coming up reads them directly.
  *
  * Each date is read twice, like My Work: the window ahead, and the dates
- * already missed by a cycle or campaign that is still open. A missed date is
+ * already missed by a cycle, program or campaign that is still open. A missed date is
  * the one a "what is due" view most needs to show. The missed read looks back
  * a year, so a stale draft cycle does not fill the list with old history.
  *
  * Each read is capped; a capped or failed read is reported by label so the
  * dashboard can say so instead of showing a quiet calendar.
  *
- * Days are the workspace's. The adoption target is a DATE and is used as it
- * is. A review close and a comment period end are TIMESTAMPTZ: each is shown
+ * Days are the workspace's. An RTP adoption target is a DATE and is used as it
+ * is. The others are TIMESTAMPTZ: each is shown
  * on its day in the workspace's zone, and the window's day bounds become that
  * zone's midnights, so a period ending at 8 p.m. Pacific on the 14th (03:00
  * UTC on the 15th) is due on the 14th and is read in the window that holds
@@ -72,6 +73,7 @@ async function boundedRead(
   bounds: { from: string; before?: string; until?: string },
   instant: boolean,
   timeZone: string,
+  cap: number,
   ascending = true
 ): Promise<ReadOutcome> {
   try {
@@ -79,14 +81,14 @@ async function boundedRead(
     if (bounds.before) bounded = bounded.lt(column, dayStart(bounds.before, instant, timeZone));
     // Through the end of `until`: before the next day starts.
     if (bounds.until) bounded = bounded.lt(column, dayStart(addDays(bounds.until, 1), instant, timeZone));
-    const result = await bounded.order(column, { ascending }).limit(WORKSPACE_DATES_CAP);
+    const result = await bounded.order(column, { ascending }).limit(cap);
     // Missing tables cannot establish an empty calendar.
     if (result.error && looksLikePendingSchema(result.error.message)) {
       return { rows: [], failed: false, pending: true, capped: false };
     }
     if (result.error) return { rows: [], failed: true, pending: false, capped: false };
     const rows = (result.data ?? []) as Row[];
-    return { rows, failed: false, pending: false, capped: rows.length >= WORKSPACE_DATES_CAP };
+    return { rows, failed: false, pending: false, capped: rows.length >= cap };
   } catch {
     return { rows: [], failed: true, pending: false, capped: false };
   }
@@ -112,8 +114,11 @@ export async function loadWorkspaceDates(
   from: string,
   until: string,
   now: Date,
-  timeZone: string
+  calendar: WorkspaceCalendar,
+  /** Rows read per date. A read that returns this many is reported as capped. */
+  cap: number = WORKSPACE_DATES_CAP
 ): Promise<WorkspaceDatesResult> {
+  const { timeZone } = calendar;
   const openCycles = ["draft", "public_review"] as const;
   const sources: DateSource[] = [
     {
@@ -147,6 +152,36 @@ export async function loadWorkspaceDates(
           .in("status", openCycles),
     },
     {
+      label: "program nomination deadlines",
+      kind: "nominations",
+      keyPrefix: "program-nominations",
+      column: "nomination_due_at",
+      instant: true,
+      fallbackTitle: "Program",
+      href: (id) => `/programs/${id}`,
+      query: () =>
+        supabase
+          .from("programs")
+          .select("id, title, nomination_due_at")
+          .eq("workspace_id", workspaceId)
+          .in("status", ["draft", "assembling"]),
+    },
+    {
+      label: "program adoption targets",
+      kind: "adoption",
+      keyPrefix: "program-adoption",
+      column: "adoption_target_at",
+      instant: true,
+      fallbackTitle: "Program",
+      href: (id) => `/programs/${id}`,
+      query: () =>
+        supabase
+          .from("programs")
+          .select("id, title, adoption_target_at")
+          .eq("workspace_id", workspaceId)
+          .in("status", ["draft", "assembling", "submitted", "programmed"]),
+    },
+    {
       label: "comment periods",
       kind: "comment-period",
       keyPrefix: "comment-period",
@@ -167,9 +202,9 @@ export async function loadWorkspaceDates(
   const reads = await Promise.all(
     sources.map(async (source) => {
       const [ahead, missed] = await Promise.all([
-        boundedRead(source.query(), source.column, { from, until }, source.instant, timeZone),
+        boundedRead(source.query(), source.column, { from, until }, source.instant, timeZone, cap),
         // Most recent first, so the cap drops the oldest misses, not the latest.
-        boundedRead(source.query(), source.column, { from: missedFrom, before: from }, source.instant, timeZone, false),
+        boundedRead(source.query(), source.column, { from: missedFrom, before: from }, source.instant, timeZone, cap, false),
       ]);
       return { source, ahead, missed };
     })
@@ -189,7 +224,7 @@ export async function loadWorkspaceDates(
           dueOn,
           href: source.href(id),
           projectName: null,
-          overdue: isDeadlinePast(value, now),
+          overdue: isDeadlinePast(value, now, calendar),
         },
       ];
     });

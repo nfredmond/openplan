@@ -109,6 +109,23 @@ export function buildAerialImageryStoragePath(input: {
   return `${input.workspaceId}/${input.missionId}/${input.imageryId}/${sanitizeImageryFilename(input.filename)}`;
 }
 
+/**
+ * The photo files the processing worker reads. It chooses by NAME, so a file
+ * with any other extension is never processed, whatever its bytes are. Kept
+ * equal to IMAGE_EXTENSIONS in workers/odm_worker/intake.py by a test.
+ */
+export const AERIAL_PHOTO_EXTENSIONS = [".jpg", ".jpeg", ".png", ".tif", ".tiff"] as const;
+
+/** The same list as words: ".jpg, .jpeg, .png, .tif or .tiff". */
+export const AERIAL_PHOTO_FILES = AERIAL_PHOTO_EXTENSIONS.join(", ").replace(/, (?=[^,]+$)/, " or ");
+
+/** The worker replaces a name that starts with a dot, and its extension goes with it. */
+export function isProcessablePhotoName(filename: string): boolean {
+  const base = (filename.split(/[\\/]/).pop() ?? "").trim();
+  const dot = base.lastIndexOf(".");
+  return !base.startsWith(".") && dot > 0 && (AERIAL_PHOTO_EXTENSIONS as readonly string[]).includes(base.slice(dot).toLowerCase());
+}
+
 export type SniffedImageFormat = {
   format: "jpeg" | "png" | "tiff";
   contentType: string;
@@ -116,8 +133,9 @@ export type SniffedImageFormat = {
 
 /**
  * What the BYTES are, from their magic numbers — never the Content-Type
- * header, which cameras and transfer tools routinely mislabel. TIFF covers
- * DNG and most aerial raw containers. Returns null for anything else; the
+ * header, which cameras and transfer tools routinely mislabel. DNG and most
+ * camera raw files also start as TIFF, so the name is checked as well
+ * (`isProcessablePhotoName`). Returns null for anything else; the
  * upload route refuses those by naming what it saw, because a "photo" that no
  * photogrammetry pipeline can read is a mistake worth catching at the door.
  */

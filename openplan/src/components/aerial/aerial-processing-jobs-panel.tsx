@@ -1,3 +1,4 @@
+import { RecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { AlertTriangle } from "lucide-react";
 
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -49,23 +50,10 @@ import { formatFileSize } from "@/lib/models/evidence-packet";
  * shows is exactly what the database answered.
  */
 
-function formatTimestamp(value: string | null | undefined): string {
-  if (!value) return "—";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "—";
-  return parsed.toLocaleString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 function ProgressMeter({ percent }: { percent: number }) {
   return (
     <div
-      className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+      className="h-1.5 w-full overflow-hidden rounded-full bg-placeholder"
       role="progressbar"
       aria-valuenow={percent}
       aria-valuemin={0}
@@ -94,13 +82,13 @@ function JobIdentifiers({ job }: { job: AerialProcessingJobRow }) {
       <div className="flex gap-1.5">
         <dt className="font-medium">Last callback</dt>
         <dd>
-          {job.last_callback_at ? formatTimestamp(job.last_callback_at) : "none received"}
+          {job.last_callback_at ? <RecordStamp value={job.last_callback_at} /> : "none received"}
           {job.last_callback_id ? <span className="font-mono"> · {job.last_callback_id}</span> : null}
         </dd>
       </div>
       <div className="flex gap-1.5">
         <dt className="font-medium">Requested</dt>
-        <dd>{formatTimestamp(job.created_at)}</dd>
+        <dd><RecordStamp value={job.created_at} /></dd>
       </div>
     </dl>
   );
@@ -208,9 +196,9 @@ function ArtifactList({
             </div>
             <p className="mt-1 text-label text-muted-foreground">
               {entry.expired === true ? (
-                <>Worker link expired {formatTimestamp(entry.expiresAt)}.</>
+                <>Worker link expired <RecordStamp value={entry.expiresAt} />.</>
               ) : entry.expired === false ? (
-                <>Worker link expires {formatTimestamp(entry.expiresAt)}.</>
+                <>Worker link expires <RecordStamp value={entry.expiresAt} />.</>
               ) : entry.downloadUrl ? (
                 <>The worker gave a link with no usable expiry, so whether it still works is unknown.</>
               ) : (

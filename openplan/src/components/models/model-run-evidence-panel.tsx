@@ -1,5 +1,7 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
+import { inWords } from "@/lib/text/words";
 import { modelRelaunchNotice, type ModelRecoveryStatus } from "@/lib/models/recovery-status";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -432,6 +434,8 @@ function formatServiceFound(provenance: TransitFeedProvenance): string | null {
 }
 
 type ModelRunEvidencePanelProps = {
+  /** models.write, as the relaunch route checks. */
+  canWrite: boolean;
   modelId: string;
   modelRunId: string;
   runTitle: string;
@@ -458,6 +462,7 @@ type ModelRunEvidencePanelProps = {
 };
 
 export function ModelRunEvidencePanel({
+  canWrite,
   modelId,
   modelRunId,
   runTitle,
@@ -468,6 +473,7 @@ export function ModelRunEvidencePanel({
   claimStatus: claimStatusProp = null,
   claimStatusReason = null,
 }: ModelRunEvidencePanelProps) {
+  const stamp = useRecordStamp();
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -529,7 +535,7 @@ export function ModelRunEvidencePanel({
    */
   const relaunchNotice = modelRelaunchNotice(recovery);
   const canRelaunch =
-    relaunchNotice === null && isWorkerExecutedRunMode(engineKey) && routeAcceptsRelaunchOfStatus(runStatus);
+    canWrite && relaunchNotice === null && isWorkerExecutedRunMode(engineKey) && routeAcceptsRelaunchOfStatus(runStatus);
   const packetHref = `/api/models/${modelId}/runs/${modelRunId}/evidence-packet`;
   const runMode = useMemo(() => getManagedRunModeDefinition(engineKey), [engineKey]);
 
@@ -756,7 +762,7 @@ export function ModelRunEvidencePanel({
               ? "What went into this run and what came out: inputs, sources, results, and caveats. Refresh it after the worker runs again."
               : canRelaunch
                 ? "This worker run can be reset and queued again without leaving the model page."
-                : isWorkerExecutedRunMode(engineKey) && routeAcceptsRelaunchOfStatus(runStatus)
+                : relaunchNotice !== null && isWorkerExecutedRunMode(engineKey) && routeAcceptsRelaunchOfStatus(runStatus)
                   ? relaunchNotice
                   : "Evidence becomes available after the run completes successfully."}
           </p>
@@ -916,10 +922,10 @@ export function ModelRunEvidencePanel({
                     <dt className="text-amber-900/70 dark:text-amber-200/70">Run window</dt>
                     <dd className="text-right font-medium">
                       {evidence.provenance.run_started_at
-                        ? new Date(evidence.provenance.run_started_at).toLocaleString("en-US")
+                        ? stamp(evidence.provenance.run_started_at)
                         : "—"}
                       {evidence.provenance.run_completed_at
-                        ? ` → ${new Date(evidence.provenance.run_completed_at).toLocaleString("en-US")}`
+                        ? ` → ${stamp(evidence.provenance.run_completed_at)}`
                         : ""}
                     </dd>
                   </div>
@@ -1128,7 +1134,7 @@ export function ModelRunEvidencePanel({
                       >
                         When the transit skim ran
                         {transitProvenance.feedExpiryEvaluatedAt
-                          ? ` (${new Date(transitProvenance.feedExpiryEvaluatedAt).toLocaleString("en-US")})`
+                          ? ` (${stamp(transitProvenance.feedExpiryEvaluatedAt)})`
                           : ""}
                         , this feed&apos;s published schedule had already ended. The service modeled here
                         is that schedule.
@@ -1150,7 +1156,7 @@ export function ModelRunEvidencePanel({
                       >
                         This feed&apos;s published schedule was still current when the transit skim ran
                         {transitProvenance.feedExpiryEvaluatedAt
-                          ? ` (${new Date(transitProvenance.feedExpiryEvaluatedAt).toLocaleString("en-US")})`
+                          ? ` (${stamp(transitProvenance.feedExpiryEvaluatedAt)})`
                           : ""}
                         .
                       </p>
@@ -1365,11 +1371,11 @@ export function ModelRunEvidencePanel({
                   <dl className="mt-3 space-y-2 text-sm text-muted-foreground">
                     <div className="flex items-start justify-between gap-3">
                       <dt>Generated</dt>
-                      <dd className="text-right text-foreground">{new Date(evidence.generated_at).toLocaleString("en-US")}</dd>
+                      <dd className="text-right text-foreground">{stamp(evidence.generated_at)}</dd>
                     </div>
                     <div className="flex items-start justify-between gap-3">
                       <dt>Run status</dt>
-                      <dd className="text-right text-foreground">{evidence.provenance.run_status || runStatus}</dd>
+                      <dd className="text-right text-foreground">{inWords(evidence.provenance.run_status || runStatus)}</dd>
                     </div>
                     <div className="flex items-start justify-between gap-3">
                       <dt>Engine version</dt>
@@ -1545,7 +1551,7 @@ export function ModelRunEvidencePanel({
 
                       {evidence.scenario_basis.shared_spine?.latest_indicator_snapshot_at ? (
                         <p className="mt-3 text-xs text-muted-foreground">
-                          Latest indicator snapshot {new Date(evidence.scenario_basis.shared_spine.latest_indicator_snapshot_at).toLocaleString("en-US")}.
+                          Latest indicator snapshot {stamp(evidence.scenario_basis.shared_spine.latest_indicator_snapshot_at)}.
                         </p>
                       ) : null}
                     </div>
@@ -1650,7 +1656,7 @@ export function ModelRunEvidencePanel({
                         {selectedBaselineRun?.completedAt ? (
                           <p className="mt-2 text-xs text-muted-foreground">
                             Comparing <span className="text-foreground">{runTitle}</span> against baseline run from{" "}
-                            <span className="text-foreground">{new Date(selectedBaselineRun.completedAt).toLocaleString("en-US")}</span>.
+                            <span className="text-foreground">{stamp(selectedBaselineRun.completedAt)}</span>.
                           </p>
                         ) : null}
 
@@ -1819,7 +1825,7 @@ export function ModelRunEvidencePanel({
                               <p className="text-muted-foreground">{formatDurationSeconds(stage.duration_s) ?? "Duration unavailable"}</p>
                             </div>
                             <StatusBadge tone={stage.status === "succeeded" ? "success" : stage.status === "failed" ? "warning" : "neutral"}>
-                              {stage.status}
+                              {inWords(stage.status)}
                             </StatusBadge>
                           </div>
                         ))}

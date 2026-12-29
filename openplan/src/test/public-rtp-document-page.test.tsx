@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  *     one and the page has stopped distinguishing anything;
  *   - a failed CHAPTER read must not render as a plan with no text in it;
  *   - a failed PROJECT-LINK read must not let the fiscal engine compute
- *     "Fiscally constrained" out of an empty array — the engine cannot tell a
+ *     "Recorded revenue covers total costs" out of an empty array — the engine cannot tell a
  *     failed read from a plan that programmes nothing, so the page must;
  *   - the review window must be stated in every one of its four states, because
  *     a resident who cannot tell whether their comment counts has been failed by
@@ -45,6 +45,7 @@ const notFoundMock = vi.fn(() => {
 
 vi.mock("next/navigation", () => ({
   notFound: () => notFoundMock(),
+  useRouter: () => ({ refresh: () => {} }),
 }));
 
 // ---------------------------------------------------------------------------
@@ -150,10 +151,14 @@ import PublicRtpDocumentPage, {
   generateMetadata,
 } from "@/app/(published)/plan/[shareToken]/document/page";
 import {
+  loadRtpFinancialElement,
   RTP_FINANCIAL_ASSUMPTION_COLUMNS,
   RTP_HORIZON_BAND_COLUMNS,
   RTP_PERFORMANCE_MEASURE_COLUMNS,
 } from "@/lib/rtp/financial-element-queries";
+
+import { RtpFinancialElementSection } from "@/app/(app)/rtp/[rtpCycleId]/_components/rtp-financial-element-section";
+import { buildRtpCycleExportInput, renderRtpExportDocumentHtml } from "@/lib/rtp/export-input";
 
 const SHARE_TOKEN = "public-share-token-1";
 /** The id every child read must be scoped to — shared with the fixture below. */
@@ -187,7 +192,7 @@ function seed() {
       status: "public_review",
       geography_label: "Example Region",
       horizon_start_year: 2026,
-      horizon_end_year: 2050,
+      horizon_end_year: 2035,
       summary: "A draft plan published for public review.",
       public_review_open_at: LAST_MONTH,
       public_review_close_at: NEXT_MONTH,
@@ -375,12 +380,10 @@ describe("public RTP document page — it asks the database for the columns it r
     for (const column of [
       "chapter_key",
       "title",
-      "section_type",
       "status",
       "summary",
       "content_markdown",
       "sort_order",
-      "required",
     ]) {
       expect(projection, `rtp_cycle_chapters select lost "${column}"`).toContain(column);
     }
@@ -388,6 +391,8 @@ describe("public RTP document page — it asks the database for the columns it r
     // would put internal process instructions inside the draft a resident is
     // being asked to comment on.
     expect(projection).not.toContain("guidance");
+    expect(projection).not.toContain("required");
+    expect(projection).not.toContain("section_type");
   });
 
   it("selects the per-plan cost columns, which are what make the money on this page real", async () => {
@@ -584,8 +589,10 @@ describe("public RTP document page — links stay inside the plan's workspace", 
     expect(screen.queryByText(/Another agency's rationale/)).toBeNull();
     // Counted, its $900,000 would push capital plus O&M past the $1,000,000 of
     // revenue and change the published verdict.
-    expect(screen.getAllByText("Fiscally constrained").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Recorded revenue covers total costs").length).toBeGreaterThan(0);
     expect(screen.getByText("Main Street complete street")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Other costs" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Total cost" })).toBeTruthy();
   });
 });
 
@@ -724,6 +731,14 @@ describe("public RTP document page — the chapters are the document", () => {
 
     expect(screen.getByText("Financial element and fiscal constraint")).toBeTruthy();
     expect(screen.getByText(/No draft text has been published for this chapter yet/)).toBeTruthy();
+  });
+
+  it("marks only an unfinished chapter, and shows none of the agency's own checklist words", async () => {
+    const { container } = await renderPage();
+
+    expect(screen.getAllByText("Still being written")).toHaveLength(1);
+    expect(screen.getByText("Chapter 1")).toBeTruthy();
+    expect(container.textContent).not.toMatch(/Required section|Not Started|Complete ·|· Policy/);
   });
 
   it("discloses a failed chapter read instead of publishing an empty document", async () => {
@@ -871,6 +886,14 @@ describe("public RTP document page: it names the plan by its recorded status", (
     const tab = await tabTitle();
     expect(tab.title).toBe("Example Region RTP 2050 · Adopted plan");
     expect(`${tab.title} ${tab.description}`).not.toMatch(/draft/i);
+  });
+
+  it("does not call a chapter of an adopted plan unfinished", async () => {
+    setCycle({ status: "adopted" });
+    await renderPage();
+
+    expect(screen.getByText("Financial element and fiscal constraint")).toBeTruthy();
+    expect(screen.queryByText("Still being written")).toBeNull();
   });
 
   it("calls an archived plan archived", async () => {
@@ -1130,12 +1153,60 @@ describe("public RTP document page: a resident can send a comment while review i
     expect(screen.getByText("Example Region RTP 2050")).toBeTruthy();
     expect(screen.getByText("Vision, goals, and policy framework")).toBeTruthy();
     // A failed campaign read costs the link and nothing else.
-    expect(screen.getAllByText("Fiscally constrained").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Recorded revenue covers total costs").length).toBeGreaterThan(0);
     expect(screen.queryByText("Send a comment")).toBeNull();
     expect(container.innerHTML).not.toContain("/engage/");
     expect(screen.getByText(/could not read the comment page for this plan/)).toBeTruthy();
     expect(screen.getByText("The comment page could not be loaded. Try again shortly.")).toBeTruthy();
     expect(container.textContent ?? "").not.toContain("permission denied");
+    // A failed read is not "none": the page must not say nothing takes comments.
+    expect(screen.queryByText(NO_COMMENT_PAGE)).toBeNull();
+  });
+
+  /*
+    The dead end: "Public review is open", the dates, and no way to comment.
+    A plan with no campaign taking comments now says so and says what to do.
+    It says only what was checked. A campaign can be live and view-only, or
+    open for comments next month, so the line never says no comment page exists.
+  */
+  const NO_COMMENT_PAGE =
+    "This plan is not taking comments online right now. To comment, contact the agency that published it.";
+
+  it.each([
+    ["has no campaign", []],
+    ["has only a closed campaign", [{ status: "closed" }]],
+    ["has only a view-only campaign", [{ allow_public_submissions: false }]],
+    ["has only a campaign whose comment dates start later", [{ participation_starts_at: NEXT_MONTH }]],
+  ])("tells a resident how to comment when the plan %s", async (_name, overridesList) => {
+    tableData.engagement_campaigns = (overridesList as Record<string, unknown>[]).map((overrides) => campaign(overrides));
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("Public review is open")).toBeTruthy();
+    expect(screen.getByText(NO_COMMENT_PAGE)).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/no online comment page/i);
+  });
+
+  it("does not say there is no comment page when there is one", async () => {
+    tableData.engagement_campaigns = [campaign()];
+
+    await renderPage();
+
+    expect(screen.getByRole("link", { name: "Send a comment" })).toBeTruthy();
+    expect(screen.queryByText(NO_COMMENT_PAGE)).toBeNull();
+  });
+
+  it.each([
+    ["closed", { public_review_open_at: LAST_MONTH, public_review_close_at: YESTERDAY }],
+    ["not open yet", { public_review_open_at: NEXT_MONTH, public_review_close_at: NEXT_YEAR }],
+    ["over because the plan is adopted", { status: "adopted" }],
+  ])("does not say it when review is %s", async (_name, fields) => {
+    tableData.engagement_campaigns = [];
+    setCycle(fields);
+
+    await renderPage();
+
+    expect(screen.queryByText(NO_COMMENT_PAGE)).toBeNull();
   });
 });
 
@@ -1150,10 +1221,67 @@ describe("public RTP document page — the fiscal verdict is never computed from
     // The verdict rides on the summary AND on each period's row, so more than
     // one match is expected — a single-match query here would start failing the
     // day a second period was added, which is not a defect.
-    expect(screen.getAllByText("Fiscally constrained").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Recorded revenue covers total costs").length).toBeGreaterThan(0);
     // The engine's own sentence, which carries the basis with the number.
     expect(screen.getByText(/in constant 2026 dollars/)).toBeTruthy();
     expect(screen.getByText(/not year-of-expenditure figures/)).toBeTruthy();
+  });
+
+  /*
+    The public page alone left the plan's horizon out of the check, so residents
+    read "covers total costs" for a plan whose staff page and packet said "Not
+    determined". One plan, every surface.
+  */
+  async function everySurface(): Promise<string[]> {
+    const cycle = tableData.rtp_cycles as Parameters<typeof buildRtpCycleExportInput>[0]["cycle"];
+    cycle.updated_at = LAST_MONTH;
+    const supabase = { from: fromMock } as unknown as Parameters<typeof buildRtpCycleExportInput>[0]["supabase"];
+
+    const pages = [(await renderPage()).container.textContent ?? ""];
+    const { bands, lines } = await loadRtpFinancialElement(
+      supabase as unknown as Parameters<typeof loadRtpFinancialElement>[0], PLAN_ID);
+    pages.push(render(
+      <RtpFinancialElementSection rtpCycleId={PLAN_ID} plan={cycle} bands={bands} lines={lines} measures={[]}
+        projects={[{ linkId: "link-1", projectId: "p1", projectName: "Main Street", portfolioRole: "constrained",
+          horizonBandId: "band-1", estimatedCost: "400000", costBasisYear: 2026 }]}
+        readFailed={false} measuresReadFailed={false} canWrite={false} lineTranscriptions={{}} measureTranscriptions={{}} />
+    ).container.textContent ?? "");
+    for (const composition of [
+      { kind: "whole_plan" as const },
+      { kind: "report_sections" as const, sectionKeys: ["financial_element"] },
+    ]) {
+      const built = await buildRtpCycleExportInput({
+        supabase, cycle, audit: { warn: () => undefined }, packetRecords: { examined: false },
+        presentation: { documentTitle: null, composition },
+      });
+      if (!built.ok) throw new Error(built.refusal.message);
+      pages.push(renderRtpExportDocumentHtml(built.document));
+    }
+
+    expect(pages).toHaveLength(4);
+    return pages;
+  }
+
+  it("gives the staff page, the export, the board packet and the public page one answer when no operations cost is recorded", async () => {
+    tableData.rtp_financial_assumptions = (tableData.rtp_financial_assumptions as Array<{ entry_kind: string }>)
+      .filter((line) => line.entry_kind === "revenue");
+
+    for (const page of await everySurface()) {
+      expect(page).toContain("Not determined");
+      expect(page).toContain("Not recorded");
+      expect(page).toMatch(/operations and maintenance costs[^.]*, so the total cost is incomplete/);
+      expect(page).not.toMatch(/Recorded revenue covers total costs|Costs covered/);
+    }
+  });
+
+  it("gives the staff page, the export, the board packet and the public page one answer when years have no period", async () => {
+    (tableData.rtp_cycles as { horizon_end_year: number }).horizon_end_year = 2050;
+
+    for (const page of await everySurface()) {
+      expect(page).toContain("Not determined");
+      expect(page).toContain("2036–2050");
+      expect(page).not.toContain("Recorded revenue covers total costs");
+    }
   });
 
   it("computes NOTHING when the project links failed — the verdict would be a lie", async () => {
@@ -1162,9 +1290,9 @@ describe("public RTP document page — the fiscal verdict is never computed from
     await renderPage();
 
     // Without the guard the engine sees zero constrained projects against
-    // $1,000,000 of revenue and publishes "Fiscally constrained" on a public
+    // $1,000,000 of revenue and publishes "Recorded revenue covers total costs" on a public
     // page, on the strength of a broken query.
-    expect(screen.queryAllByText("Fiscally constrained")).toEqual([]);
+    expect(screen.queryAllByText("Recorded revenue covers total costs")).toEqual([]);
     expect(screen.getByText(/Financial summary unavailable/)).toBeTruthy();
     expect(screen.getByText(/could report this plan as affordable when it is not/)).toBeTruthy();
     // And the project list says the same thing in its own terms.
@@ -1177,7 +1305,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
 
     await renderPage();
 
-    expect(screen.queryAllByText("Fiscally constrained")).toEqual([]);
+    expect(screen.queryAllByText("Recorded revenue covers total costs")).toEqual([]);
     expect(screen.getByText(/Financial summary unavailable/)).toBeTruthy();
   });
 
@@ -1186,7 +1314,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
 
     await renderPage();
 
-    expect(screen.queryAllByText("Fiscally constrained")).toEqual([]);
+    expect(screen.queryAllByText("Recorded revenue covers total costs")).toEqual([]);
     expect(screen.getByText(/Financial summary unavailable/)).toBeTruthy();
   });
 
@@ -1206,7 +1334,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
     expect(screen.getByText("Main Street complete street")).toBeTruthy();
     expect(screen.getByText("Regional trail extension")).toBeTruthy();
     expect(
-      screen.getByText(/listed without the period that pays for them. This does not mean they have no period/)
+      screen.getByText(/listed without a period. This does not mean they have none/)
     ).toBeTruthy();
   });
 
@@ -1224,8 +1352,70 @@ describe("public RTP document page — the fiscal verdict is never computed from
     await renderPage();
 
     expect(screen.getAllByText("Not determined").length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/has no cost recorded/).length).toBeGreaterThan(0);
-    expect(screen.queryAllByText("Fiscally constrained")).toEqual([]);
+    expect(screen.getAllByText(/has no published cost/).length).toBeGreaterThan(0);
+    // The period row uses the resident sentence too, not the planner's.
+    expect(screen.getByText("1 project in this period has no published cost.")).toBeTruthy();
+    expect(screen.queryAllByText("Recorded revenue covers total costs")).toEqual([]);
+  });
+
+  /*
+    Residents read instructions meant for staff: "Add the periods this plan
+    programmes money across" and "Zero revenue is an empty financial element,
+    not an over-committed plan." A plan with nothing entered now says one plain
+    line, for a draft and for an adopted plan alike.
+  */
+  it.each(["draft", "adopted"])("says one plain line when a %s plan has no financial records", async (status) => {
+    Object.assign(tableData.rtp_cycles as Record<string, unknown>, { status });
+    tableData.rtp_horizon_bands = [];
+    tableData.rtp_financial_assumptions = [];
+    tableData.project_rtp_cycle_links = [];
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("The agency has not published costs and revenue for this plan yet.")).toBeTruthy();
+    expect(screen.getByText("No projects have been published for this plan yet.")).toBeTruthy();
+    const text = container.textContent ?? "";
+    expect(text).not.toMatch(/Add the periods|Zero revenue|horizon bands|could not be compared/);
+    expect(screen.queryByText("Not determined")).toBeNull();
+  });
+
+  /*
+    The one line used to show for every plan with no periods. This plan has no
+    periods and a $400,000 project, so the page said "has not published costs"
+    and then listed that cost under Project lists.
+  */
+  it("does not say no costs are published above a project list that shows a cost", async () => {
+    tableData.rtp_horizon_bands = [];
+    tableData.rtp_financial_assumptions = [];
+
+    const { container } = await renderPage();
+
+    const text = container.textContent ?? "";
+    expect(text).toContain("$400,000");
+    expect(text).not.toContain("The agency has not published costs and revenue for this plan yet.");
+    expect(screen.getByText("Not determined")).toBeTruthy();
+    expect(text).toContain("The agency has not published the periods this plan's money is planned across");
+    expect(text).toContain("1 project in the constrained program is not assigned to a funding period, so its cost is not counted.");
+    expect(text).toContain("1 project is in the constrained program, and 1 is on the illustrative list");
+    expect(text).not.toMatch(/Add the periods|Zero revenue|horizon bands/);
+  });
+
+  it("tells residents what is missing without telling them to fix it", async () => {
+    // Revenue is gone but the periods are still there: a part-entered plan.
+    tableData.rtp_financial_assumptions = [];
+
+    const { container } = await renderPage();
+
+    const text = container.textContent ?? "";
+    expect(text).toContain("The agency has not published expected revenue for this plan yet");
+    expect(text).not.toMatch(/Zero revenue|No revenue assumptions have been recorded|Record an annual/);
+  });
+
+  it("uses American spelling throughout the page", async () => {
+    const { container } = await renderPage();
+
+    expect(container.textContent ?? "").not.toMatch(/programmes?\b|colour|recognis|neighbour/i);
+    expect(container.textContent ?? "").toContain("in the constrained program");
   });
 
   it("shows an unpriced project as unpriced, never as $0", async () => {
@@ -1233,7 +1423,37 @@ describe("public RTP document page — the fiscal verdict is never computed from
 
     // The illustrative project in the fixture has no cost recorded.
     expect(screen.getByText("No cost recorded")).toBeTruthy();
-    expect(screen.queryByText("$0")).toBeNull();
+    // The new Other costs column is legitimately zero. No project may show $0.
+    expect(screen.getByText("$0").closest("tr")).toHaveTextContent("First ten years");
+  });
+
+  it("shows a project's cost to the cent, as the table above it does", async () => {
+    (tableData.project_rtp_cycle_links as Array<Record<string, unknown>>)[0].estimated_cost = "400000.75";
+    await renderPage();
+
+    const heading = screen.getByRole("heading", { name: "Main Street complete street" });
+    expect(heading.closest("li")).toHaveTextContent("$400,000.75");
+    expect(screen.getByRole("region", { name: "Revenue and costs by period" })).toHaveTextContent("$400,000.75");
+  });
+
+  it("states once what the funding figures do not establish", async () => {
+    await renderPage();
+    expect(screen.getAllByText(/do not establish legal compliance or authorize spending/)).toHaveLength(1);
+  });
+
+  it("labels every amount where the column headings are hidden, and gives the table room on a desktop", async () => {
+    await renderPage();
+    const region = screen.getByRole("region", { name: "Revenue and costs by period" });
+    expect(region.querySelector("thead")).toHaveClass("hidden", "@5xl:table-header-group");
+    const cells = [...region.querySelectorAll("tbody tr:first-child td")].map((cell) => cell.firstElementChild?.textContent);
+    expect(cells).toEqual(["Revenue", "Projects", "O&M", "Other costs", "Total cost", "Balance", "Status"]);
+    expect(region.parentElement).toHaveClass("xl:-mx-[19.25rem]");
+  });
+
+  it("does not say an illustrative project is one the plan pays for", async () => {
+    await renderPage();
+    const intro = screen.getByRole("heading", { name: "Project lists" }).nextElementSibling;
+    expect(intro).toHaveTextContent("The projects linked to this plan, grouped by funding period.");
   });
 
   it("renders a measured zero as zero and a negative target as negative, never as absent", async () => {

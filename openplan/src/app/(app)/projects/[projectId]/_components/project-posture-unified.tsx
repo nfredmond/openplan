@@ -1,3 +1,4 @@
+import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
 import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
 import { Compass, Plane } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -67,9 +68,7 @@ export function ProjectPostureUnified({
           <div className="module-section-heading">
             <h2 className="module-section-title">Recorded funding and aerial evidence</h2>
             <p className="module-section-description">
-              These two lines are saved on the project itself, not recalculated when you open the page. So what you read here
-              is exactly what the last closeout, invoice update, or evidence package wrote, the same thing anyone else on your
-              team sees.
+              Saved by the last closeout, invoice update or evidence package. Not recalculated when you open this page.
             </p>
           </div>
         </div>
@@ -91,10 +90,18 @@ export function ProjectPostureUnified({
               </p>
             </div>
             <p className="mt-2 text-sm font-medium leading-relaxed text-foreground">
-              {rtpPosture.comparableFunding ? comparableFundingDisclosure(rtpPosture.comparableFunding) : <>Committed {fmtCurrency(rtpPosture.committedFundingAmount)} · remaining gap{" "}
-              <span className={rtpWarm ? "text-amber-900 dark:text-amber-100" : undefined}>
-                {fmtCurrency(rtpPosture.remainingFundingGap)}
-              </span>{" "}
+              {rtpPosture.comparableFunding ? comparableFundingDisclosure(rtpPosture.comparableFunding) : <>Committed {fmtCurrency(rtpPosture.committedFundingAmount)} ·{" "}
+              {rtpPosture.fundingNeedAmount ? (
+                <>
+                  remaining gap{" "}
+                  <span className={rtpWarm ? "text-amber-900 dark:text-amber-100" : undefined}>
+                    {fmtCurrency(rtpPosture.remainingFundingGap)}
+                  </span>
+                  {rtpWarm ? `, ${GAP_LEAVES_OUT}` : null}
+                </>
+              ) : (
+                "funding need not set"
+              )}{" "}
               · {rtpPosture.awardCount} award{rtpPosture.awardCount === 1 ? "" : "s"} on record</>}
             </p>
             <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{rtpPosture.reason}</p>
@@ -116,9 +123,7 @@ export function ProjectPostureUnified({
                 </span>
                 <p className="text-label font-semibold text-muted-foreground">Aerial evidence</p>
                 <StatusBadge tone={aerialVerificationReadinessTone(aerialPosture.verificationReadiness)}>
-                  {aerialPosture.verificationReadiness === "none"
-                    ? "No missions"
-                    : formatAerialVerificationReadinessLabel(aerialPosture.verificationReadiness)}
+                  {formatAerialVerificationReadinessLabel(aerialPosture.verificationReadiness)}
                 </StatusBadge>
               </div>
               <p className="text-label text-muted-foreground">

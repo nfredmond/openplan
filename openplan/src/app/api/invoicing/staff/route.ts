@@ -5,6 +5,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 const STAFF_SELECT =
   "id, workspace_id, name, title, user_id, default_labor_category, active, created_by, created_at, updated_at";
@@ -198,7 +199,7 @@ export async function POST(request: NextRequest) {
         code: error.code ?? null,
         workspaceId: parsed.data.workspaceId,
       });
-      return NextResponse.json({ error: "Failed to create staff record", details: error.message }, { status: 500 });
+      return saveFailedResponse(error, "Failed to create staff record");
     }
 
     audit.info("invoicing_staff_created", {

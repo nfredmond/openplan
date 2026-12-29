@@ -96,13 +96,31 @@ describe("ProjectIdentityEditor", () => {
 
   it("prints the plan type as a planner's label, read from the record (KI-2026-11-16-036)", () => {
     const { unmount } = render(<ProjectIdentityEditor project={PROJECT} canWrite />);
-    expect(screen.getByText("Corridor Plan")).toBeInTheDocument();
+    expect(screen.getByText("Corridor plan")).toBeInTheDocument();
     expect(screen.queryByText("corridor_plan")).not.toBeInTheDocument();
     unmount();
     // A different stored value gives a different label.
     render(<ProjectIdentityEditor project={{ ...PROJECT, planType: "safety_plan" }} canWrite />);
-    expect(screen.getByText("Safety Plan")).toBeInTheDocument();
-    expect(screen.queryByText("Corridor Plan")).not.toBeInTheDocument();
+    expect(screen.getByText("Safety plan")).toBeInTheDocument();
+    expect(screen.queryByText("Corridor plan")).not.toBeInTheDocument();
+  });
+
+  it("shows the plan type as words while editing, and stores the code behind them", async () => {
+    render(<ProjectIdentityEditor project={{ ...PROJECT, planType: "capital_program" }} canWrite />);
+    const save = async (text: string | null) => {
+      fireEvent.click(screen.getByRole("button", { name: /edit project/i }));
+      const box = screen.getByLabelText("Plan type");
+      expect(box).toHaveValue("Capital program");
+      if (text === null) fireEvent.change(screen.getByLabelText(/^Name$/i), { target: { value: "Renamed" } });
+      else fireEvent.change(box, { target: { value: text } });
+      fireEvent.click(screen.getByRole("button", { name: /save project/i }));
+      await waitFor(() => expect(screen.getByRole("button", { name: /edit project/i })).toBeInTheDocument());
+      return JSON.parse((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.at(-1)![1].body);
+    };
+    // Saving another field leaves the stored code alone.
+    expect(await save(null)).not.toHaveProperty("planType");
+    expect(await save("safety plan")).toMatchObject({ planType: "safety_plan" });
+    expect(await save("Specific plan")).toMatchObject({ planType: "Specific plan" });
   });
 
   it("renames a project through the record PATCH", async () => {
@@ -136,6 +154,22 @@ describe("ProjectIdentityEditor", () => {
       expect(body.place.bbox).toBeUndefined();
       expect(body.place.geometry).toBeUndefined();
     });
+  });
+
+  it("returns the keyboard to the study area button when its editor closes", async () => {
+    render(<ProjectIdentityEditor project={PROJECT} canWrite />);
+    const trigger = () => screen.getByRole("button", { name: /set study area/i });
+
+    fireEvent.click(trigger());
+    fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+    expect(document.activeElement).toBe(trigger());
+
+    trigger().blur();
+    fireEvent.click(trigger());
+    fireEvent.click(screen.getByRole("button", { name: /resolve place/i }));
+    fireEvent.click(screen.getByRole("button", { name: /save study area/i }));
+    await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+    expect(document.activeElement).toBe(trigger());
   });
 
   /**
@@ -458,6 +492,20 @@ describe("ProjectIdentityEditor", () => {
     expect(
       fetchMock.mock.calls.some((call) => call[1]?.method === "DELETE")
     ).toBe(false);
+  });
+
+  it("moves focus into the form, and Escape closes it only while no summary was typed", () => {
+    render(<ProjectIdentityEditor project={PROJECT} canWrite />);
+    const edit = () => screen.getByRole("button", { name: /edit project/i });
+    fireEvent.click(edit());
+    expect(screen.getByLabelText("Name")).toHaveFocus();
+    fireEvent.keyDown(screen.getByLabelText("Name"), { key: "Escape" });
+    expect(edit()).toHaveFocus();
+
+    fireEvent.click(edit());
+    fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "A safer crossing" } });
+    fireEvent.keyDown(screen.getByLabelText("Summary"), { key: "Escape" });
+    expect(screen.getByLabelText("Summary")).toHaveValue("A safer crossing");
   });
 
   it("offers no write controls to a viewer", () => {

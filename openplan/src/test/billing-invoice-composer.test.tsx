@@ -127,6 +127,19 @@ describe("InvoiceRecordComposer", () => {
     expect(screen.getByLabelText("Backup documents")).toHaveValue("pending");
   });
 
+  it("lets a long button label wrap inside a narrow box", () => {
+    render(<InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} workspaceId="w1" canWrite projects={[]} reimbursementProfile={resolvedBinding()} />);
+    expect(screen.getByTestId("invoice-record-composer-open")).toHaveClass("h-auto", "max-w-full", "whitespace-normal");
+    expect(screen.getByTestId("invoice-record-composer-open")).not.toHaveClass("whitespace-nowrap");
+  });
+
+  it("breaks a long award or project name in the description instead of running past the box", () => {
+    const name = "FY2027_Regional_Active_Transportation_Award_Agreement_Final.pdf";
+    render(<InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} workspaceId="w1" canWrite projects={[]} description={name} reimbursementProfile={resolvedBinding()} />);
+    expect(screen.getByText(name)).toHaveClass("[overflow-wrap:anywhere]");
+    expect(screen.getByText(name).parentElement).toHaveClass("min-w-0");
+  });
+
   it("explains read-only access without offering invoice entry", () => {
     render(<InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} workspaceId="w1" canWrite={false} projects={[]} />);
     expect(screen.getByText("Read-only invoice access")).toBeInTheDocument();
@@ -326,7 +339,7 @@ describe("InvoiceRecordComposer", () => {
     openReview();
     expect(await screen.findByRole("alert")).toHaveTextContent(invalidTermsMessage(kind));
     expect(screen.queryByLabelText(/I reviewed this exact current terms version/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/No retained award conditions are recorded/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/This award has no recorded terms/)).not.toBeInTheDocument();
     finishReviewForm();
     expect(await screen.findByText("Load and review award terms before saving.")).toBeInTheDocument();
     expect(fetchMock.mock.calls.filter(([url]) => url === "/api/invoicing/invoices")).toHaveLength(0);
@@ -345,7 +358,7 @@ describe("InvoiceRecordComposer", () => {
     const acknowledgement = await screen.findByLabelText(/I reviewed this exact current terms version/);
     expect(screen.getByText(`Current version: ${handoffId(11)}. Currency: USD.`)).toBeInTheDocument();
     for (const text of [
-      "Recorded award ceiling: 100.01 USD. Required match: 0.00 USD.",
+      "Recorded award ceiling: $100.01. Required match: $0.00.",
       "Scope: Source-entered scope", "Award applicability: Unresolved, no geographic default",
       "Submission and receipt evidence: External receipt not recorded", "Spending authorization: not recorded.",
       "Authorization amount not recorded.", "Authorization amount basis and limits: Authorization amount not recorded",
@@ -374,7 +387,7 @@ describe("InvoiceRecordComposer", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<InvoiceRecordComposer {...reviewProps} />);
     openReview();
-    expect(await screen.findByText("No retained award conditions are recorded. Award applicability remains unassessed.")).toBeInTheDocument();
+    expect(await screen.findByText("This award has no recorded terms to check the request against.")).toBeInTheDocument();
     expect(screen.queryByLabelText(/I reviewed this exact current terms version/)).not.toBeInTheDocument();
     finishReviewForm();
     await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());
@@ -427,7 +440,7 @@ describe("InvoiceRecordComposer", () => {
     fireEvent.change(screen.getByLabelText("Funding award"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("Funding award"), { target: { value: handoffId(3) } });
     expect(await screen.findByRole("alert")).toHaveTextContent("Retained conditions for this managed award are unavailable.");
-    expect(screen.queryByText(/No retained award conditions are recorded/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/This award has no recorded terms/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/I reviewed this exact current terms version/)).not.toBeInTheDocument();
   });
 

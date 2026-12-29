@@ -175,7 +175,7 @@ describe("AppCopilot", () => {
   }
 
   async function openPanel() {
-    render(<AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
+    render(<AppCopilot userId="planner" workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Planner Agent" }));
 
@@ -189,7 +189,7 @@ describe("AppCopilot", () => {
     const context = new Promise<Response>(resolve => { resolveContext = resolve; });
     const originalFetch = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation((input, init) => String(input).startsWith("/api/assistant/context") ? context : originalFetch(input, init));
-    render(<AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
+    render(<AppCopilot userId="planner" workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
     fireEvent.click(screen.getByRole("button", { name: "Planner Agent" }));
     const input = screen.getByPlaceholderText(/Ask about project status/);
     fireEvent.change(input, { target: { value: "Keep this question while loading" } });
@@ -203,7 +203,7 @@ describe("AppCopilot", () => {
   });
 
   it("clears the old case's draft at a context switch while preserving a newly typed question", async () => {
-    const view = render(<AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
+    const view = render(<AppCopilot userId="planner" workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
     fireEvent.click(screen.getByRole("button", { name: "Planner Agent" }));
     await screen.findAllByText("Grounded workspace summary.");
     const input = screen.getByPlaceholderText(/Ask about project status/);
@@ -212,18 +212,48 @@ describe("AppCopilot", () => {
     const context = new Promise<Response>(resolve => { resolveContext = resolve; });
     const originalFetch = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation((url, init) => String(url).startsWith("/api/assistant/context") ? context : originalFetch(url, init));
-    view.rerender(<AppCopilot workspaceId="33333333-3333-4333-8333-333333333333" workspaceName="New case" />);
+    view.rerender(<AppCopilot userId="planner" workspaceId="33333333-3333-4333-8333-333333333333" workspaceName="New case" />);
     await waitFor(() => expect(input).toHaveValue(""));
     fireEvent.change(input, { target: { value: "New case question" } });
     await act(async () => resolveContext(jsonResponse({ preview: { ...previewFixture, title: "New case" } })));
     expect(input).toHaveValue("New case question");
   });
 
+  it("keeps one person's pins, snoozes and notes from the next person on this browser", async () => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    const openAs = async (userId: string) => {
+      const view = render(<AppCopilot userId={userId} workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
+      fireEvent.click(screen.getByRole("button", { name: "Planner Agent" }));
+      await screen.findAllByText("Grounded workspace summary.");
+      return view;
+    };
+    const note = () => screen.queryByLabelText(`Note on ${approvalQuickLink.label}`);
+    let view = await openAs("planner");
+    fireEvent.click(screen.getByRole("button", { name: "Pin" }));
+    fireEvent.change(note()!, { target: { value: "Wait for the board" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Until I bring it back" })[0]);
+    view.unmount();
+
+    view = await openAs("colleague");
+    expect(note()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Snooze for now" }));
+    expect(note()).toHaveValue("");
+    view.unmount();
+
+    await openAs("planner");
+    expect(note()).toHaveValue("Wait for the board");
+    expect(screen.getByRole("button", { name: "Unpin" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bring back" })).toBeInTheDocument();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+
   describe("loading the page summary", () => {
     const contextCalls = () => fetchMock.mock.calls.filter((call) => String(call[0]).startsWith("/api/assistant/context"));
     const closeDrawer = () => fireEvent.click(screen.getByRole("button", { name: "Close Planner Agent" }));
     // A new element each time: handing React the same one again skips the render, and the page change with it.
-    const copilot = () => <AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />;
+    const copilot = () => <AppCopilot userId="planner" workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />;
 
     function deferContext(when: (url: string) => boolean) {
       let release!: (response: Response) => void;
@@ -401,7 +431,7 @@ describe("AppCopilot", () => {
     expect(chatBody.kind).toBe("workspace");
     // The server dates the agent's "today" in this zone, not in UTC.
     expect(chatBody.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
-    expect(screen.queryByText(/get a standard summary until/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No AI key is set for this chat/)).not.toBeInTheDocument();
     expect(screen.getByText(/Typed questions go to the AI/)).toBeInTheDocument();
   });
 
@@ -413,7 +443,7 @@ describe("AppCopilot", () => {
       fireEvent.change(screen.getByPlaceholderText(/Ask about project status/), { target: { value: question } });
       fireEvent.click(screen.getByRole("button", { name: /Send/ }));
     };
-    const keyNote = () => screen.queryByText(/Typed questions here get a standard summary until an owner or admin/);
+    const keyNote = () => screen.queryByText(/No AI key is set for this chat/);
     const contextCalls = () => fetchMock.mock.calls.filter((call) => String(call[0]).startsWith("/api/assistant/context"));
     const closeDrawer = () => fireEvent.click(screen.getByRole("button", { name: "Close Planner Agent" }));
     // jsdom cannot follow a link. The drawer's own handler still runs.
@@ -465,7 +495,7 @@ describe("AppCopilot", () => {
       fetchMock.mockImplementation(async (input, init) => String(input).startsWith("/api/assistant/context")
         ? jsonResponse({ preview: previewFixture, chatAvailable: keySaved })
         : baseFetch(input, init));
-      const copilot = () => <AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />;
+      const copilot = () => <AppCopilot userId="planner" workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />;
       navigation.pathname = "/dashboard";
       const view = render(copilot());
       const launcher = screen.getByRole("button", { name: "Planner Agent" });
@@ -522,6 +552,86 @@ describe("AppCopilot", () => {
       await waitFor(() => expect(calls("/api/assistant")).toHaveLength(2));
       expect(calls("/api/assistant/chat"), "the refusal is remembered").toHaveLength(1);
     });
+  });
+
+  describe("a built-in reply", () => {
+    const reply = {
+      workflowId: "workspace-funding", label: "Funding", title: "Funding for Foothill COG",
+      summary: "1 project has awards not fully invoiced.", note: "No AI read this question.",
+      findings: ["Finish the work in [Main Street](/projects/p1#project-invoices)."],
+      nextSteps: ["Open [the report](/reports/r1) to check the packet."], evidence: [],
+      quickLinks: ["One", "Two", "Three", "Four"].map((name) => ({ id: name, label: `Open page ${name}`, href: `/grants?view=${name}` })),
+    };
+    const answerWith = (response: unknown) => {
+      const baseFetch = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (input, init) => {
+        if (String(input).startsWith("/api/assistant/context")) return jsonResponse({ preview: previewFixture, chatAvailable: false });
+        return String(input) === "/api/assistant" ? (response instanceof Response ? response : jsonResponse({ response })) : baseFetch(input, init);
+      });
+    };
+    const ask = (question: string) => {
+      fireEvent.change(screen.getByPlaceholderText(/Ask about project status/), { target: { value: question } });
+      fireEvent.click(screen.getByRole("button", { name: /Send/ }));
+    };
+    const scrolledTo = () => vi.mocked(Element.prototype.scrollIntoView).mock.contexts.map((element) => (element as Element).textContent);
+
+    it("comes into view with its question, and a screen reader hears both steps", async () => {
+      answerWith(reply);
+      await openPanel();
+      const status = within(screen.getByRole("dialog")).getAllByRole("status").find((element) => element.classList.contains("sr-only"))!;
+      expect(status).toHaveTextContent("");
+      expect(scrolledTo(), "opening the drawer stays at the top").toEqual([]);
+
+      ask("What is unpaid?");
+      expect(status).toHaveTextContent("Preparing a reply.");
+      expect(scrolledTo()).toEqual([expect.stringContaining("What is unpaid?")]);
+
+      await screen.findByText("Funding for Foothill COG");
+      expect(status).toHaveTextContent("Reply ready: Funding for Foothill COG");
+      // The scroll is an effect, so it can land just after the reply's text.
+      await waitFor(() =>
+        expect(scrolledTo()).toEqual([expect.stringContaining("What is unpaid?"), expect.stringContaining("What is unpaid?")])
+      );
+    });
+
+    it("shows named links that close the drawer, no raw address, no empty section and three actions first", async () => {
+      answerWith(reply);
+      await openPanel();
+      ask("What is unpaid?");
+      await screen.findByText("No AI read this question.");
+      const dialog = screen.getByRole("dialog");
+      expect(dialog.textContent).not.toContain("/reports/r1");
+      expect(dialog.textContent).not.toContain("](");
+      expect(screen.getByRole("link", { name: "the report" })).toHaveAttribute("href", "/reports/r1");
+      expect(screen.queryByText("What this is based on")).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Open: Open page Four" }).closest("details"), "the first three show").toBeNull();
+      expect(screen.getByRole("link", { name: "Open: Open page Two" }).closest("details"), "the last is folded").not.toBeNull();
+
+      const link = screen.getByRole("link", { name: "Main Street" });
+      expect(link).toHaveAttribute("href", "/projects/p1#project-invoices");
+      link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+      fireEvent.click(link);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("shows a failure beside the question, and keeps the typed text", async () => {
+      answerWith(jsonResponse({ error: "Could not build the summary. Try again." }, 500));
+      await openPanel();
+      ask("What is unpaid?");
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("Could not build the summary. Try again.");
+      expect(scrolledTo().at(-1)).toContain("Could not build the summary.");
+      const asked = screen.getByText("What is unpaid?", { selector: "p" });
+      expect(asked.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByPlaceholderText(/Ask about project status/)).toHaveValue("What is unpaid?");
+    });
+  });
+
+  it("lists suggested actions without counters of nothing or internal terms", async () => {
+    await openPanel();
+    const text = screen.getByRole("dialog").textContent ?? "";
+    expect(text).toContain("Suggested actions");
+    expect(text).not.toMatch(/Operations summary|Execution status|navigation surface|Navigate only|tracked operation|Local queue|Pinned · 0|Snoozed · 0|Triage/i);
   });
 
   it("shows a retry affordance when the stream fails mid-reply", async () => {
@@ -917,7 +1027,7 @@ describe("AppCopilot", () => {
   });
 
   it("does not swallow Escape when the Planner Agent has no pending approval", async () => {
-    render(<AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
+    render(<AppCopilot userId="planner" workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
     const launcher = screen.getByRole("button", { name: "Planner Agent" });
     launcher.focus();
     fireEvent.click(launcher);
@@ -993,10 +1103,10 @@ describe("AppCopilot", () => {
       return originalFetch(input, init);
     });
     await openPanel();
-    fireEvent.click(screen.getByRole("button", { name: "Project task · choose provider" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask about this project with your own AI" }));
     fireEvent.click(await screen.findByRole("button", { name: "Review draft submittal in conversation" }));
     expect(fetchMock.mock.calls.filter(call => (call[1] as RequestInit | undefined)?.method === "POST")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Project task · choose provider" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask about this project with your own AI" }));
     fireEvent.click(await screen.findByRole("button", { name: "Review draft submittal in conversation" }));
     expect(screen.getAllByRole("button", { name: "Approve & run" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Approve & run" }));

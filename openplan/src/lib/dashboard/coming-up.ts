@@ -1,5 +1,7 @@
-import type { MyWorkItem, MyWorkSourceId } from "@/lib/my-work/types";
+import { MY_WORK_DATED_BLOCKS, type MyWorkItem, type MyWorkSourceId } from "@/lib/my-work/types";
 import { calendarDayOf } from "@/lib/time/workspace-calendar";
+
+export { addDays } from "@/lib/time/workspace-calendar";
 
 /**
  * The dashboard's two lists, built from My Work and a few workspace dates.
@@ -8,9 +10,10 @@ import { calendarDayOf } from "@/lib/time/workspace-calendar";
  * person, undated tasks). Coming up holds dated work. An item lands in one list
  * only, so the same obligation never appears twice on one screen.
  *
- * Dates are compared as calendar days. A due date of the 14th is not overdue
- * until the 14th has ended on the workspace's calendar. The page uses one
- * workspace day for the read boundaries, the rail and the deadline chart.
+ * Each item carries the overdue answer of the shared rule (`isDeadlinePast`),
+ * and every list here splits on that answer rather than comparing days again.
+ * The page uses one workspace day for the read boundaries, the rail and the
+ * deadline chart.
  */
 
 export type ComingUpKind =
@@ -19,12 +22,15 @@ export type ComingUpKind =
   | "submittal"
   | "grant"
   | "application-due"
-  | "award"
+  | "questions-due"
+  | "award-obligation"
+  | "award-spend-by"
   | "invoice"
   | "plan-action"
   | "plan-review"
   | "public-review"
   | "adoption"
+  | "nominations"
   | "comment-period"
   | "contract-task"
   | "work-program-review";
@@ -35,11 +41,18 @@ export type ComingUpItem = {
   title: string;
   /** Calendar date, `YYYY-MM-DD`. */
   dueOn: string;
+  /** The record's other date in words, as My Work says it ("Call closes Jan 5, 2027"). */
+  otherDate?: string | null;
   href: string;
   projectName: string | null;
-  /** The source's deadline status. The rail groups items by the workspace day. */
+  /** Whether the deadline has passed (`isDeadlinePast`). It decides which list the item is in. */
   overdue: boolean;
+  /** Said in place of a countdown when the date has passed and the work is not overdue (`MyWorkItem`). */
+  datePassedNote?: string | null;
 };
+
+/** A date still to come, or due today. */
+export const isDateAhead = (item: ComingUpItem) => !item.overdue && !item.datePassedNote;
 
 export type NeedsYouItem = {
   key: string;
@@ -62,8 +75,9 @@ const KIND_BY_SOURCE: Partial<Record<MyWorkSourceId, ComingUpKind>> = {
   land_use_plan_review_closing: "plan-review",
   grant_decisions: "grant",
   grant_application_due: "application-due",
-  award_obligations: "award",
-  award_expenditures: "award",
+  proposal_questions_due: "questions-due",
+  award_obligations: "award-obligation",
+  award_expenditures: "award-spend-by",
   invoice_windows: "invoice",
   contract_tasks: "contract-task",
   work_program_reviews: "work-program-review",
@@ -76,29 +90,24 @@ export const COMING_UP_KIND_LABELS: Record<ComingUpKind, string> = {
   submittal: "Submittal",
   grant: "Grant decision",
   "application-due": "Application due",
-  award: "Award deadline",
-  invoice: "Invoice window",
+  "questions-due": "Questions due",
+  "award-obligation": "Award obligation due",
+  "award-spend-by": "Award spend-by date",
+  invoice: "Invoice due",
   "plan-action": "Plan action",
   "plan-review": "Plan review closes",
   "public-review": "Public review closes",
   adoption: "Adoption target",
+  nominations: "Nominations due",
   "comment-period": "Comment period ends",
   "contract-task": "Contract task",
   "work-program-review": "Work program review",
 };
 
-const DATED_BLOCKS = new Set(["deadlines", "workspace_deadlines"]);
-
-/** Whether a calendar date is before today. String order is date order for `YYYY-MM-DD`. */
-export function isCalendarDayPast(dueOn: string, today: string): boolean {
-  return dueOn < today;
-}
-
-/** Shift a `YYYY-MM-DD` date by whole days. */
-export function addDays(date: string, days: number): string {
-  const [year, month, day] = date.split("-").map(Number);
-  const shifted = new Date(Date.UTC(year, month - 1, day + days));
-  return shifted.toISOString().slice(0, 10);
+/** What kind of date a dated My Work item carries, in the words shown beside it. */
+export function dueKindLabel(item: MyWorkItem): string {
+  const kind = KIND_BY_SOURCE[item.sourceId];
+  return kind ? COMING_UP_KIND_LABELS[kind] : item.badge.label;
 }
 
 /**
@@ -113,16 +122,18 @@ export function comingUpFromMyWork(items: readonly MyWorkItem[], timeZone: strin
   return items.flatMap((item) => {
     const dueOn = calendarDayOf(item.dueOn, timeZone);
     const kind = KIND_BY_SOURCE[item.sourceId];
-    if (!DATED_BLOCKS.has(item.block) || !dueOn || !kind) return [];
+    if (!MY_WORK_DATED_BLOCKS.includes(item.block) || !dueOn || !kind) return [];
     return [
       {
         key: `${item.sourceId}:${item.id}`,
         kind,
         title: item.title,
         dueOn,
+        otherDate: item.otherDate ?? null,
         href: item.href,
         projectName: item.projectName,
         overdue: item.isOverdue,
+        datePassedNote: item.datePassedNote ?? null,
       },
     ];
   });
@@ -177,6 +188,17 @@ export function sortComingUp(items: readonly ComingUpItem[]): ComingUpItem[] {
     );
 }
 
+/** Each project's soonest date that has not passed, whatever kind of work it is. */
+export function nextDateByProject(items: readonly MyWorkItem[], timeZone: string): Map<string, ComingUpItem> {
+  const projectByKey = new Map(items.map((item) => [`${item.sourceId}:${item.id}`, item.projectId]));
+  const next = new Map<string, ComingUpItem>();
+  for (const entry of sortComingUp(comingUpFromMyWork(items, timeZone))) {
+    const projectId = projectByKey.get(entry.key);
+    if (projectId && isDateAhead(entry) && !next.has(projectId)) next.set(projectId, entry);
+  }
+  return next;
+}
+
 /** Items due on or before `until`, inclusive. */
 export function withinWindow(items: readonly ComingUpItem[], until: string): ComingUpItem[] {
   return items.filter((item) => item.dueOn <= until);
@@ -194,7 +216,7 @@ export function cappedSourcesSentence(capped: readonly CappedSource[]): string |
   return `More ${named} may be due than are shown here. Check My Work for additional items.`;
 }
 
-/** Count from the workspace's current day through the last month shown. */
+/** Count the dates still ahead, from this month through the last month shown. */
 export function deadlinesByMonth(
   items: readonly ComingUpItem[],
   from: string,
@@ -211,7 +233,7 @@ export function deadlinesByMonth(
   });
   const byMonth = new Map(buckets.map((bucket) => [bucket.month, bucket]));
   for (const item of items) {
-    if (item.dueOn < from) continue;
+    if (!isDateAhead(item)) continue;
     const bucket = byMonth.get(item.dueOn.slice(0, 7));
     if (bucket) bucket.count += 1;
   }

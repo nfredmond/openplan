@@ -15,6 +15,7 @@ import {
 } from "@/lib/aerial/aoi-seed";
 import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
+import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
 
 /** Mapbox with a public key, else MapLibre with the operator's open style. */
@@ -49,11 +50,11 @@ const KEYBOARD_PAN_STEP_PX = 64;
  */
 export function MissionAoiEditor({
   missionId,
+  onApply,
   initialPolygon,
   seedSources = [],
   onSaved,
 }: {
-  missionId: string;
   initialPolygon: AoiPolygon | null;
   /**
    * Shapes the mission's project already holds (study-area boundary,
@@ -63,7 +64,10 @@ export function MissionAoiEditor({
    */
   seedSources?: AoiSeedSource[];
   onSaved?: (polygon: AoiPolygon | null) => void;
-}) {
+} & (
+  | { missionId: string; onApply?: never }
+  | { missionId?: never; onApply: (polygon: AoiPolygon) => void }
+)) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   // The browser could not start the map library (no WebGL), or MapLibre never arrived.
@@ -221,6 +225,8 @@ export function MissionAoiEditor({
         attributionControl: false,
       });
 
+      const stopSizing = keepMapSizedToContainer(map, container);
+
       // The wrapping <div> is the single keyboard widget; pan/zoom comes from
       // our handler so there is no duplicate tab stop or double-handled key.
       map.keyboard.disable();
@@ -295,6 +301,7 @@ export function MissionAoiEditor({
       mapRef.current = map;
 
       return () => {
+        stopSizing();
         map.remove();
         mapRef.current = null;
       };
@@ -394,6 +401,11 @@ export function MissionAoiEditor({
       return;
     }
 
+    if (onApply) {
+      if (polygon) onApply(polygon);
+      else setError("Draw and close the new boundary first.");
+      return;
+    }
     setSaving(true);
     try {
       const response = await fetch(`/api/aerial/missions/${missionId}`, {
@@ -405,10 +417,10 @@ export function MissionAoiEditor({
         const body = await response.json().catch(() => ({}));
         throw new Error(body?.error ?? `Save failed (${response.status})`);
       }
-      setSavedMessage(polygon ? "AOI saved." : "AOI cleared.");
+      setSavedMessage(polygon ? "Area saved." : "Area cleared.");
       onSaved?.(polygon);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error while saving AOI.");
+      setError(err instanceof Error ? err.message : "Unknown error while saving the area.");
     } finally {
       setSaving(false);
     }
@@ -488,7 +500,7 @@ export function MissionAoiEditor({
           ref={mapContainerRef}
           role="application"
           tabIndex={0}
-          aria-roledescription="Interactive AOI drawing map"
+          aria-roledescription="Interactive area drawing map"
           aria-label="Mission area-of-interest drawing map"
           aria-describedby={instructionsId}
           onKeyDown={handleMapKeyDown}
@@ -529,7 +541,7 @@ export function MissionAoiEditor({
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" onClick={save} disabled={saving}>
-          {saving ? "Saving…" : status === "closed" ? "Save AOI" : "Save (closes polygon)"}
+          {onApply ? "Use this boundary" : saving ? "Saving…" : status === "closed" ? "Save area" : "Save (closes polygon)"}
         </Button>
         <Button type="button" variant="outline" onClick={clear} disabled={saving}>
           Clear

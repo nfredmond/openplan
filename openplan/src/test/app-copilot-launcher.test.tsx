@@ -42,7 +42,7 @@ beforeEach(() => {
 // it only goes from failed to cold to loaded once.
 it("fetches the drawer on the first press, says so while waiting, and recovers from a failed fetch", async () => {
   panelCode.fail = true;
-  render(<AppCopilot workspaceId={null} workspaceName="Foothill COG" />);
+  render(<AppCopilot userId="planner" workspaceId={null} workspaceName="Foothill COG" />);
   const launcher = screen.getByRole("button", { name: "Planner Agent" });
   expect(launcher).toHaveClass("op-cart-copilot-launch");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

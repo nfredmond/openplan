@@ -6,7 +6,10 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/components/invoicing/contracts/project-contracts", () => ({ ProjectContracts: () => null }));
 vi.mock("@/components/projects/project-identity-editor", () => ({ ProjectIdentityEditor: () => null }));
 vi.mock("@/components/projects/project-stage-gate-board", () => ({ ProjectStageGateBoard: () => null }));
-vi.mock("@/app/(app)/projects/[projectId]/_components/project-posture-header", () => ({ ProjectPostureHeader: () => null }));
+vi.mock("@/app/(app)/projects/[projectId]/_components/project-posture-header", () => ({
+  ProjectPostureHeader: () => null, ProjectReportStatus: () => null, ProjectPlanLinks: () => null,
+}));
+vi.mock("@/app/(app)/projects/[projectId]/_components/project-jurisdiction-readiness", () => ({ ProjectJurisdictionReadiness: () => null }));
 vi.mock("@/app/(app)/projects/[projectId]/_components/project-posture-unified", () => ({ ProjectPostureUnified: () => null }));
 vi.mock("@/app/(app)/projects/[projectId]/_components/project-spine-board", () => ({ ProjectSpineBoard: () => null }));
 

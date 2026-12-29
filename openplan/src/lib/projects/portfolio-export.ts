@@ -1,3 +1,4 @@
+import { todayIn } from "@/lib/time/workspace-calendar";
 import * as XLSX from "xlsx";
 import JSZip from "jszip";
 import { formatReviewWorkbook } from "@/lib/export/review-workbook-layout";
@@ -46,11 +47,21 @@ function text(value: string | number | null | undefined): string {
   return value == null ? "" : String(value);
 }
 
+/** Excel retains 15 significant digits. Keep the original text if conversion could lose cents. */
+function costCell(amount: PortfolioRoundTripProject["estimated_cost_amount"]) {
+  if (amount == null) return null;
+  const raw = String(amount);
+  const decimal = raw.includes(".") ? raw.replace(/0+$/, "").replace(/\.$/, "") : raw;
+  const digits = decimal.replace(".", "").replace(/^0+|0+$/g, "");
+  const value = Number(decimal);
+  return digits.length <= 15 && Number.isFinite(value) && String(value) === decimal ? value : raw;
+}
+
 const projectWidths = [32, 40, 44, 22, 16, 18, 22, 14, 18, 32, 18, 16, 24, 16, 20, 40, 30, 30, 30];
 
 /** Reserve space for wrapped text, explicit line breaks and wide glyphs at 11 points. */
-function rowHeight(row: string[], widths: number[]): { hpt: number } {
-  const lines = row.map((value, index) => value.split("\n").reduce((sum, line) =>
+function rowHeight(row: (string | number | null)[], widths: number[]): { hpt: number } {
+  const lines = row.map((value, index) => text(value).split("\n").reduce((sum, line) =>
     sum + Math.max(1, Math.ceil(Array.from(line).reduce((width, char) =>
       width + (char.codePointAt(0)! >= 0x2e80 ? 2 : 1), 0) / (widths[index] - 2))), 0));
   return { hpt: Math.min(409, Math.max(24, ...lines.map(count => count * 15 + 8))) };
@@ -59,7 +70,7 @@ function rowHeight(row: string[], widths: number[]): { hpt: number } {
 /**
  * Build a literal-value workbook that mirrors the reviewed portfolio importer.
  * Strings beginning with spreadsheet operators remain text cells; no formulas
- * are emitted, and decimal costs stay strings so large values are not rounded.
+ * are emitted.
  */
 export async function buildPortfolioRoundTripWorkbook(input: {
   workspaceId: string;
@@ -75,9 +86,9 @@ export async function buildPortfolioRoundTripWorkbook(input: {
     text(project.name),
     text(project.id),
     text(project.summary),
-    text(project.estimated_cost_amount),
+    costCell(project.estimated_cost_amount),
     text(project.estimated_cost_currency),
-    text(project.estimated_cost_basis_year),
+    project.estimated_cost_basis_year,
     text(project.plan_type),
     text(project.status),
     text(project.delivery_phase),
@@ -92,6 +103,8 @@ export async function buildPortfolioRoundTripWorkbook(input: {
     text(project.created_at),
     text(project.updated_at),
   ]);
+  // A spreadsheet total skips text without saying so, so the Read me sheet names these rows.
+  const textCostRows = projectRows.flatMap((row, index) => typeof row[PORTFOLIO_ROUND_TRIP_MAPPING.estimatedCost] === "string" ? [index + 2] : []);
   const projectsSheet = XLSX.utils.aoa_to_sheet([
     [...PORTFOLIO_ROUND_TRIP_HEADERS],
     ...projectRows,
@@ -110,7 +123,9 @@ export async function buildPortfolioRoundTripWorkbook(input: {
     ["Project rows", String(input.projects.length)],
     ["Import worksheet", PORTFOLIO_ROUND_TRIP_SHEET],
     ["Header row", "1"],
-    ["Cost scale", "Units"],
+    ["Cost scale", textCostRows.length
+      ? `Units. Costs beyond Excel precision stay as text, and a column total leaves them out: ${PORTFOLIO_ROUND_TRIP_SHEET} row${textCostRows.length === 1 ? "" : "s"} ${textCostRows.join(", ")}.`
+      : "Units"],
     ["Import behavior", "Create only. Every row starts as Skip and must be explicitly reviewed."],
     ["Geography limit", "Source-location text is retained for review but does not create a project boundary or map point."],
     ["Reference columns", "Place identity, cost provenance, and timestamps are exported for inspection but are not imported as project fields."],
@@ -156,6 +171,6 @@ export async function buildPortfolioRoundTripWorkbook(input: {
   return new Uint8Array(await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
 }
 
-export function portfolioRoundTripFilename(workspaceName: string, generatedAt: Date): string {
-  return `openplan-${workspaceFileSlug(workspaceName)}-projects-${generatedAt.toISOString().slice(0, 10)}.xlsx`;
+export function portfolioRoundTripFilename(workspaceName: string, generatedAt: Date, timeZone: string): string {
+  return `openplan-${workspaceFileSlug(workspaceName)}-projects-${todayIn(timeZone, generatedAt)}.xlsx`;
 }

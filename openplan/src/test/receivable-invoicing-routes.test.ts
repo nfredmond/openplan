@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { COUNTED_INVOICE_COLUMNS, countedInvoicesQuery, type CountedInvoiceFixture } from "./helpers/counted-invoices-fake";
 import { NextRequest } from "next/server";
 import { WORKSPACE_CALENDAR_COLUMNS } from "@/lib/time/workspace-calendar";
 
@@ -57,9 +58,11 @@ let timeEntryStampResult:
   | null = null;
 const timeEntrySelectInMock = vi.fn();
 const timeEntrySelectMock = vi.fn(() => ({ in: timeEntrySelectInMock }));
+const stampFilters = { eq: vi.fn().mockReturnThis(), gte: vi.fn().mockReturnThis(), lte: vi.fn().mockReturnThis() };
 const timeEntryUpdateInMock = vi.fn((_column: unknown, ids: unknown) => ({
   then: (resolve: (value: unknown) => void) => resolve({ error: null }),
   is: vi.fn(() => ({
+    ...stampFilters,
     select: vi.fn(async () =>
       timeEntryStampResult
         ? timeEntryStampResult(ids as string[])
@@ -86,7 +89,10 @@ const invoiceQueryChain: InvoiceQueryChain = {
   single: invoiceDetailSingleMock,
   then: (resolve) => resolve(invoiceListResultMock()),
 };
-const invoiceSelectMock = vi.fn(() => invoiceQueryChain);
+/** The invoices the engagement summary counted, read for their currencies. */
+let countedInvoices: CountedInvoiceFixture[] = [];
+const invoiceSelectMock = vi.fn((columns?: string) =>
+  columns === COUNTED_INVOICE_COLUMNS ? countedInvoicesQuery(countedInvoices) : invoiceQueryChain);
 const invoiceInsertSingleMock = vi.fn();
 const invoiceInsertSelectMock = vi.fn(() => ({ single: invoiceInsertSingleMock }));
 const invoiceInsertMock = vi.fn(() => ({ select: invoiceInsertSelectMock }));
@@ -223,11 +229,17 @@ function jsonRequest(url: string, method: string, payload: unknown) {
   });
 }
 
+const sourceTime = {
+  id: TIME_ENTRY, workspace_id: WORKSPACE, engagement_id: ENGAGEMENT,
+  billed_line_item_id: null, billable: true, entry_date: "2026-12-01",
+};
+
 const invoicePayload = {
   workspaceId: WORKSPACE,
   clientId: CLIENT,
   engagementId: ENGAGEMENT,
   invoiceNumber: "INV-001",
+  allDates: true,
   lineItems: [
     {
       description: "Corridor study, July",
@@ -246,6 +258,7 @@ function summarySnapshot(ceiling: string | null = null, billed = "0.00", draft =
 
 beforeEach(() => {
   vi.clearAllMocks();
+  countedInvoices = [];
   createApiAuditLoggerMock.mockReturnValue(mockAudit);
   summaryRpcMock.mockReset().mockReturnValue(summarySnapshot());
 
@@ -297,7 +310,7 @@ beforeEach(() => {
   milestonesInMock.mockResolvedValue({ data: [], error: null });
 
   timeEntrySelectInMock.mockResolvedValue({
-    data: [{ id: TIME_ENTRY, workspace_id: WORKSPACE, engagement_id: ENGAGEMENT, billed_line_item_id: null }],
+    data: [sourceTime],
     error: null,
   });
   timeEntryStampResult = null;
@@ -310,6 +323,7 @@ beforeEach(() => {
       project_id: PROJECT,
       status: "draft",
       retention_percent: 0,
+      invoice_date: "2026-10-01",
     },
     error: null,
   });
@@ -466,7 +480,7 @@ describe("PATCH /api/invoicing/clients/[clientId]", () => {
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({
       error: "The client was not saved",
-      details: expect.stringContaining("row-level security policy"),
+      details: expect.stringContaining("not be allowed to make this change"),
     });
     expect(mockAudit.error).toHaveBeenCalledWith(
       "invoicing_client_update_matched_no_rows",
@@ -574,8 +588,8 @@ describe("PATCH /api/invoicing/engagements/[engagementId]", () => {
 
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({
-      error: "The engagement was not saved",
-      details: expect.stringContaining("row-level security policy"),
+      error: "The contract was not saved",
+      details: expect.stringContaining("not be allowed to make this change"),
     });
     expect(mockAudit.error).toHaveBeenCalledWith(
       "invoicing_engagement_update_matched_no_rows",
@@ -594,6 +608,14 @@ describe("POST /api/invoicing/client-invoices", () => {
     );
 
     expect(response.status).toBe(401);
+  });
+
+  it("refuses a viewer before looking up or linking any invoice hours", async () => {
+    membersMaybeSingleMock.mockResolvedValueOnce({ data: { workspace_id: WORKSPACE, role: "viewer" }, error: null });
+    const response = await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", invoicePayload));
+    expect(response.status).toBe(403);
+    expect(timeEntrySelectMock).not.toHaveBeenCalled();
+    expect(invoiceInsertMock).not.toHaveBeenCalled();
   });
 
   it("rejects a client from another workspace", async () => {
@@ -628,7 +650,7 @@ describe("POST /api/invoicing/client-invoices", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      error: "Engagement does not belong to the selected client",
+      error: "Contract does not belong to the selected client",
     });
     expect(invoiceInsertMock).not.toHaveBeenCalled();
   });
@@ -654,6 +676,68 @@ describe("POST /api/invoicing/client-invoices", () => {
     expect(invoiceInsertMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [{ entry_date: "2026-11-30" }, 409],
+    [{ entry_date: "2027-01-01" }, 409],
+    [{ billable: false }, 409],
+    [{ workspace_id: OTHER_WORKSPACE }, 400],
+    [{ id: OTHER_LINE_ITEM }, 400],
+  ] as const)("checks saved sources against the final period and ownership %j", async (change, status) => {
+    timeEntrySelectInMock.mockResolvedValueOnce({ data: [{ ...sourceTime, ...change }], error: null });
+    const response = await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", {
+      ...invoicePayload, allDates: false, periodStart: "2026-12-01", periodEnd: "2026-12-31",
+    }));
+    expect(response.status).toBe(status);
+    expect(timeEntrySelectMock).toHaveBeenCalledWith("id, workspace_id, engagement_id, billed_line_item_id, entry_date, billable");
+    expect(invoiceInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("requires a complete period or explicit all dates for time, even when a pull is bypassed", async () => {
+    for (const dates of [{ allDates: false }, { periodEnd: "2026-12-01" }, { allDates: false, periodStart: "2026-12-01" }]) {
+      const response = await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", {
+        ...invoicePayload, ...dates,
+      }));
+      expect(response.status).toBe(400);
+    }
+    expect(invoiceInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("rechecks scope and both inclusive boundaries when linking the hours", async () => {
+    const response = await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", {
+      ...invoicePayload, allDates: false, periodStart: "2026-12-01", periodEnd: "2026-12-01",
+    }));
+    expect(response.status).toBe(201);
+    expect(stampFilters.eq.mock.calls).toEqual([["workspace_id", WORKSPACE], ["engagement_id", ENGAGEMENT], ["billable", true]]);
+    expect(stampFilters.gte).toHaveBeenCalledWith("entry_date", "2026-12-01");
+    expect(stampFilters.lte).toHaveBeenCalledWith("entry_date", "2026-12-01");
+  });
+
+  it("checks every batch before writing and refuses a failed last read", async () => {
+    const ids = Array.from({ length: 1001 }, (_, i) => `99999999-9999-4999-8999-${String(i).padStart(12, "0")}`);
+    timeEntrySelectInMock.mockImplementation(async (_key: string, batch: string[]) => batch.includes(ids[1000])
+      ? { data: null, error: { message: "offline" } }
+      : { data: batch.map((id) => ({ ...sourceTime, id })), error: null });
+    const response = await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", {
+      ...invoicePayload,
+      lineItems: [0, 500, 1000].map((i) => ({ description: "Planning", amount: 1, sourceTimeEntryIds: ids.slice(i, i + 500) })),
+    }));
+    expect(response.status).toBe(500);
+    expect(timeEntrySelectInMock.mock.calls.flatMap(([, batch]) => batch)).toEqual(ids);
+    expect(timeEntrySelectInMock.mock.calls.every(([, batch]) => batch.length <= 100)).toBe(true);
+    expect(invoiceInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("names the line whose source hour was deleted before the save", async () => {
+    timeEntrySelectInMock.mockResolvedValueOnce({ data: [sourceTime], error: null });
+    const response = await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", {
+      ...invoicePayload,
+      lineItems: [...invoicePayload.lineItems, { description: "Deleted hour", amount: 1, sourceTimeEntryIds: [OTHER_LINE_ITEM.toUpperCase()] }],
+    }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ timeLine: 1, error: expect.stringContaining("Remove the affected line") });
+    expect(invoiceInsertMock).not.toHaveBeenCalled();
+  });
+
   it("rejects a time entry from another engagement", async () => {
     timeEntrySelectInMock.mockResolvedValueOnce({
       data: [{ id: TIME_ENTRY, workspace_id: WORKSPACE, engagement_id: OTHER_ENGAGEMENT, billed_line_item_id: null }],
@@ -666,7 +750,8 @@ describe("POST /api/invoicing/client-invoices", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      error: "Time entry does not belong to the invoice's engagement",
+      error: "Time does not belong to the invoice's contract. Remove the affected line and pull time again.",
+      timeLine: 0,
     });
     expect(invoiceInsertMock).not.toHaveBeenCalled();
   });
@@ -684,7 +769,7 @@ describe("POST /api/invoicing/client-invoices", () => {
     );
 
     expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ error: expect.stringContaining("already billed") });
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining("already billed"), timeLine: 0 });
     expect(invoiceInsertMock).not.toHaveBeenCalled();
   });
 
@@ -697,6 +782,48 @@ describe("POST /api/invoicing/client-invoices", () => {
   it("refuses malformed invoice currency before writing an invoice",async()=>{
     const response=await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices","POST",{...invoicePayload,currencyCode:"dollars"}));
     expect(response.status).toBe(400);expect(invoiceInsertMock).not.toHaveBeenCalled();
+  });
+
+  // An invoice once saved with Invoice date 2026-12-10 and Due 2026-12-01.
+  // These dates have no edit path after the create, so the create refuses.
+  it("refuses a due date before the invoice date, and a period that ends before it starts", async () => {
+    const send = (dates: Record<string, string>) =>
+      postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, ...dates }));
+
+    const due = await send({ invoiceDate: "2026-12-10", dueDate: "2026-12-01" });
+    expect(due.status).toBe(422);
+    expect((await due.json()).error).toBe("The due date cannot be before the invoice date.");
+    const period = await send({ periodStart: "2026-12-15", periodEnd: "2026-12-14" });
+    expect(period.status).toBe(422);
+    expect((await period.json()).error).toBe("The billing period cannot end before it starts.");
+    expect(invoiceInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("accepts a due date on the invoice date, a due date alone and blank dates", async () => {
+    for (const dates of [
+      { invoiceDate: "2026-12-10", dueDate: "2026-12-10" },
+      { dueDate: "2026-12-01" },
+      { invoiceDate: "2026-12-10", dueDate: "", periodStart: "2026-12-01", periodEnd: "2026-12-01" },
+    ]) {
+      const response = await postClientInvoice(
+        jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, ...dates, allDates: !dates.periodStart })
+      );
+      expect(response.status).toBe(201);
+      expect(invoiceInsertMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ invoice_date: dates.invoiceDate ?? null, due_date: dates.dueDate || null })
+      );
+    }
+  });
+
+  it("refuses a date that is not a calendar day before writing", async () => {
+    for (const value of ["2026-02-29", "12/10/2026", "soon"]) {
+      const response = await postClientInvoice(
+        jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, dueDate: value })
+      );
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toContain("valid calendar date");
+    }
+    expect(invoiceInsertMock).not.toHaveBeenCalled();
   });
 
   it("creates the invoice, computes line amounts server-side, and stamps source time entries", async () => {
@@ -741,7 +868,7 @@ describe("POST /api/invoicing/client-invoices", () => {
 
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({
-      error: expect.stringContaining("concurrent invoice"),
+      error: expect.stringContaining("concurrent invoice"), timeLine: 0,
     });
     // The whole create is undone — no half-billed invoice survives the race.
     expect(serviceInvoiceDeleteMock).toHaveBeenCalled();
@@ -797,6 +924,7 @@ describe("POST /api/invoicing/client-invoices", () => {
       error: null,
     });
     summaryRpcMock.mockReturnValueOnce(summarySnapshot("10000", "8000"));
+    countedInvoices = [{ engagement_id: ENGAGEMENT, status: "paid", subtotal_amount: 8000, currency_code: null }];
 
     const response = await postClientInvoice(
       jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", {
@@ -814,6 +942,20 @@ describe("POST /api/invoicing/client-invoices", () => {
     expect(rpcMock).toHaveBeenCalledWith("engagement_billed_summaries_v1", { p_workspace_id: WORKSPACE, p_engagement_id: ENGAGEMENT, p_exclude_invoice_id: null });
     expect(rpcMock.mock.invocationCallOrder[0]).toBeLessThan(invoiceInsertMock.mock.invocationCallOrder[0]);
   });
+  it("names the other unsent drafts beside the warning and leaves them out of its figures", async () => {
+    engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, workspace_id: WORKSPACE, client_id: CLIENT, project_id: null, not_to_exceed_amount: 1000 }, error: null });
+    summaryRpcMock.mockReturnValueOnce(summarySnapshot("1000", "100", "451.88"));
+    countedInvoices = [
+      { engagement_id: ENGAGEMENT, invoice_number: "INV-A", status: "sent", subtotal_amount: "100", currency_code: null },
+      { engagement_id: ENGAGEMENT, invoice_number: "INV-B", status: "draft", subtotal_amount: "400", currency_code: null },
+      { engagement_id: ENGAGEMENT, invoice_number: "INV-C", status: "draft", subtotal_amount: "51.88", currency_code: null },
+    ];
+    const body = await (await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, lineItems: [{ description: "New work", amount: 1000 }] }))).json();
+    expect(body.nteWarning).toEqual({
+      basis: "legacy_terms_unassessed", billedToDate: 100, projectedBilledToDate: 1100, notToExceed: 1000, overBy: 100,
+      otherDrafts: { invoiceNumbers: ["INV-B", "INV-C"], amount: 451.88 },
+    });
+  });
   for (const [count, projectedCents, overCents] of [
     [45, "4500000000000056", "4400000000000057"],
     [91, "9100000000000010", "9000000000000011"],
@@ -821,6 +963,7 @@ describe("POST /api/invoicing/client-invoices", () => {
   ] as const) {
     it(`serializes exact projected warning cents from ${count} legitimate rows`, async () => {
       engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, workspace_id: WORKSPACE, client_id: CLIENT, project_id: null, not_to_exceed_amount: "999999999999.99" }, error: null });
+      countedInvoices = Array.from({ length: count }, () => ({ engagement_id: ENGAGEMENT, status: "sent", subtotal_amount: "999999999999.99", currency_code: "EUR" }));
       const totals = { 45: "44999999999999.55", 91: "90999999999999.09", 100: "99999999999999.00" };
       summaryRpcMock.mockReturnValueOnce(summarySnapshot("999999999999.99", totals[count]));
       const response = await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, currencyCode: "EUR", lineItems: [{ description: "New work", amount: 1.01 }] }));
@@ -837,7 +980,8 @@ describe("POST /api/invoicing/client-invoices", () => {
       expect(body.nteWarning.basis).toBe("legacy_terms_unassessed");
       expect(body.nteWarning).not.toHaveProperty("currencyCode");
       expect(rpcMock).toHaveBeenCalledWith("engagement_billed_summaries_v1", { p_workspace_id: WORKSPACE, p_engagement_id: ENGAGEMENT, p_exclude_invoice_id: null });
-      expect(invoiceSelectMock).not.toHaveBeenCalled();
+      // The invoice rows verify the currency and reconcile the two reads.
+      expect(invoiceSelectMock.mock.calls).toEqual([[COUNTED_INVOICE_COLUMNS], [COUNTED_INVOICE_COLUMNS]]);
       expect(engagementSelectMock).toHaveBeenCalledWith("id, workspace_id, client_id, project_id, not_to_exceed_amount");
       expect(invoiceInsertMock).toHaveBeenCalled();
     });
@@ -845,14 +989,56 @@ describe("POST /api/invoicing/client-invoices", () => {
 
   it.each(["EUR", "JPY"])("keeps %s on the invoice without asserting a warning currency", async (currencyCode) => {
     engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, workspace_id: WORKSPACE, client_id: CLIENT, project_id: null, not_to_exceed_amount: "10.00" }, error: null });
+    countedInvoices = [{ engagement_id: ENGAGEMENT, status: "sent", subtotal_amount: "10.01", currency_code: currencyCode }];
     summaryRpcMock.mockReturnValueOnce(summarySnapshot("10.00", "10.01"));
     const response = await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, currencyCode, lineItems: [{ description: "New work", amount: 1.01 }] }));
     expect(response.status).toBe(201);
     expect((await response.json()).nteWarning).toEqual({ basis: "legacy_terms_unassessed", billedToDate: 10.01, projectedBilledToDate: 11.02, notToExceed: 10, overBy: 1.02 });
     expect(invoiceInsertMock).toHaveBeenCalledWith(expect.objectContaining({ currency_code: currencyCode }));
     expect(rpcMock).toHaveBeenCalledWith("engagement_billed_summaries_v1", { p_workspace_id: WORKSPACE, p_engagement_id: ENGAGEMENT, p_exclude_invoice_id: null });
-    expect(invoiceSelectMock).not.toHaveBeenCalled();
+    expect(invoiceSelectMock.mock.calls).toEqual([[COUNTED_INVOICE_COLUMNS], [COUNTED_INVOICE_COLUMNS]]);
     expect(engagementSelectMock).toHaveBeenCalledWith("id, workspace_id, client_id, project_id, not_to_exceed_amount");
+  });
+
+  // US$8,000 billed plus a C$5,000 invoice came back as 13,000 against the not-to-exceed.
+  it.each([
+    ["states another currency than the invoices already billed", [{ id: "a", engagement_id: ENGAGEMENT, status: "sent", currency_code: "USD", subtotal_amount: "8000" }], "CAD"],
+    ["joins invoices that already state two currencies", [
+      { id: "a", engagement_id: ENGAGEMENT, status: "sent", currency_code: "USD", subtotal_amount: "4000" },
+      { id: "b", engagement_id: ENGAGEMENT, status: "paid", currency_code: "CAD", subtotal_amount: "4000" },
+    ], "USD"],
+  ])("makes no over-limit comparison when the invoice %s", async (_case, counted, currencyCode) => {
+    engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, workspace_id: WORKSPACE, client_id: CLIENT, project_id: null, not_to_exceed_amount: 10000 }, error: null });
+    summaryRpcMock.mockReturnValueOnce(summarySnapshot("10000", "8000"));
+    countedInvoices = counted;
+    const response = await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, currencyCode, lineItems: [{ description: "Model calibration", quantity: 10, unitAmount: 500 }] }));
+    expect(response.status).toBe(201);
+    const body = await response.json();
+    expect(body.nteWarning).toBeUndefined();
+    expect(body.nteNotCompared).toEqual({ currencies: ["CAD", "USD"] });
+    expect(mockAudit.warn).toHaveBeenCalledWith("nte_not_compared_mixed_currency", expect.objectContaining({ currencies: ["CAD", "USD"] }));
+  });
+
+  it("does not mention a comparison when the engagement has no not-to-exceed", async () => {
+    engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, workspace_id: WORKSPACE, client_id: CLIENT, project_id: null, not_to_exceed_amount: null }, error: null });
+    summaryRpcMock.mockReturnValueOnce(summarySnapshot(null, "8"));
+    countedInvoices = [{ engagement_id: ENGAGEMENT, status: "paid", subtotal_amount: 8, currency_code: "USD" }];
+    const body = await (await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, currencyCode: "CAD" }))).json();
+    expect(body.nteWarning).toBeUndefined();
+    expect(body.nteNotCompared).toBeUndefined();
+  });
+
+  it.each([
+    ["the one currency already billed", "USD", "USD"], ["a currency the older invoices do not", null, "USD"],
+    ["no currency", "USD", undefined],
+  ])("still warns when the invoice states %s", async (_case, currency_code, currencyCode) => {
+    engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, workspace_id: WORKSPACE, client_id: CLIENT, project_id: null, not_to_exceed_amount: 10000 }, error: null });
+    summaryRpcMock.mockReturnValueOnce(summarySnapshot("10000", "8000"));
+    countedInvoices = [{ id: "a", engagement_id: ENGAGEMENT, status: "sent", currency_code, subtotal_amount: "8000" }];
+    const response = await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, currencyCode, lineItems: [{ description: "Model calibration", quantity: 10, unitAmount: 500 }] }));
+    const body = await response.json();
+    expect(body.nteWarning).toMatchObject({ projectedBilledToDate: 13000, overBy: 3000 });
+    expect(body.nteNotCompared).toBeUndefined();
   });
 
   it("audits unavailable billed position and still accepts invoice creation", async () => {
@@ -1095,6 +1281,26 @@ describe("PATCH /api/invoicing/client-invoices/[invoiceId]", () => {
     });
   });
 
+  it.each([
+    ["keeps its own hour inside the period", "2026-12-01", { billed_line_item_id: LINE_ITEM_1 }, 200],
+    ["keeps its own hour outside the period", "2026-12-01", { billed_line_item_id: LINE_ITEM_1, entry_date: "2026-12-02" }, 200],
+    ["keeps its own hour with one period date", null, { billed_line_item_id: LINE_ITEM_1 }, 200],
+    ["refuses a new hour outside the period", "2026-12-01", { entry_date: "2026-12-02" }, 409],
+    ["refuses a new hour with one period date", null, {}, 400],
+    ["refuses another invoice's hour", "2026-12-01", { billed_line_item_id: OTHER_LINE_ITEM }, 409],
+  ])("a replaced draft %s", async (_case, periodEnd, change, status) => {
+    invoiceDetailSingleMock.mockResolvedValueOnce({ data: {
+      id: INVOICE, workspace_id: WORKSPACE, engagement_id: ENGAGEMENT, project_id: PROJECT, status: "draft",
+      retention_percent: 0, period_start: "2026-12-01", period_end: periodEnd,
+    }, error: null });
+    timeEntrySelectInMock.mockResolvedValueOnce({ data: [{ ...sourceTime, ...change }], error: null });
+    const response = await patchClientInvoice(jsonRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}`,
+      "PATCH", { workspaceId: WORKSPACE, lineItems: invoicePayload.lineItems }), context);
+    expect(response.status).toBe(status);
+    expect(invoiceSelectMock).toHaveBeenCalledWith(expect.stringContaining("period_start, period_end"));
+    expect(rpcMock).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+  });
+
   it("passes computed line amounts, time links and retention totals to the function", async () => {
     invoiceDetailSingleMock.mockResolvedValueOnce({
       data: {
@@ -1244,7 +1450,7 @@ describe("PATCH /api/invoicing/client-invoices/[invoiceId]", () => {
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({
       error: "The invoice was not saved",
-      details: expect.stringContaining("row-level security policy"),
+      details: expect.stringContaining("not be allowed to make this change"),
     });
     expect(mockAudit.error).toHaveBeenCalledWith(
       "client_invoice_update_matched_no_rows",
@@ -1380,6 +1586,39 @@ describe("PATCH /api/invoicing/client-invoices/[invoiceId]: an entered sent or p
     const response = await patch({ status: "sent", sentDate: "2026-10-01" });
     expect(response.status).toBe(200);
     expect(invoiceUpdateMock).toHaveBeenCalledWith({ status: "sent", sent_date: "2026-10-01" });
+  });
+
+  it("never lets an invoice go out without an invoice date, and stores the one entered with it", async () => {
+    const undated = { status: "draft", invoice_date: null, due_date: "2026-10-31" };
+    for (const [body, status, error] of [
+      [{ sentDate: "2026-10-05" }, 422, "Enter the invoice date before marking this invoice sent."],
+      [{}, 422, "Enter the invoice date before marking this invoice sent."],
+      [{ sentDate: "2026-10-05", invoiceDate: "2026-11-01" }, 422, "The due date cannot be before the invoice date."],
+      [{ sentDate: "2026-10-05", invoiceDate: "2026-10-06" }, 422, "The sent date cannot be before the invoice date."],
+      [{ sentDate: "2026-10-05", invoiceDate: "2026-02-30" }, 400, "Use a valid invoice date."],
+    ] as const) {
+      invoiceIs(undated);
+      const response = await patch({ status: "sent", ...body });
+      expect(response.status, JSON.stringify(body)).toBe(status);
+      expect(await response.json()).toEqual({ error });
+      invoiceDetailSingleMock.mockReset();
+    }
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+
+    invoiceIs(undated);
+    expect((await patch({ status: "sent", sentDate: "2026-10-05", invoiceDate: "2026-10-01" })).status).toBe(200);
+    expect(invoiceUpdateMock).toHaveBeenCalledWith({ status: "sent", sent_date: "2026-10-05", invoice_date: "2026-10-01" });
+  });
+
+  it("does not replace an invoice date already on the draft, or take one with another step", async () => {
+    invoiceIs({ status: "draft", invoice_date: "2026-09-30" });
+    const response = await patch({ status: "sent", sentDate: "2026-10-05", invoiceDate: "2026-10-01" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "This invoice already has an invoice date. Reload to see it." });
+    const wrongStep = await patch({ status: "paid", paidDate: "2026-10-05", invoiceDate: "2026-10-01" });
+    expect(wrongStep.status).toBe(400);
+    expect(await wrongStep.json()).toEqual({ error: "Enter an invoice date only when marking an invoice sent." });
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
   });
 
   it("records the paid date the planner entered", async () => {

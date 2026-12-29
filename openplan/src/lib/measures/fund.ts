@@ -152,6 +152,8 @@ export type MeasureRecipientRecord = {
   external_reference: string | null;
   is_active: boolean;
   inactive_note: string | null;
+  created_at?: string;
+  updated_at?: string;
 };
 
 export type MeasureRecipientBasisValueRecord = {
@@ -163,6 +165,7 @@ export type MeasureRecipientBasisValueRecord = {
   basis_source_note: string;
   stated_by?: string | null;
   stated_on?: string | null;
+  created_at?: string;
 };
 
 export type MeasureAllocationRecord = {
@@ -177,6 +180,7 @@ export type MeasureAllocationRecord = {
   rationale: string | null;
   stated_by: string | null;
   stated_on: string | null;
+  created_at?: string;
 };
 
 /* ------------------------------------------------------------------ *
@@ -210,11 +214,11 @@ export const MEASURE_ALLOCATION_RULE_COLUMNS =
   "id, measure_fund_id, rule, effective_from, adopted_note, stated_by, stated_on";
 
 export const MEASURE_RECIPIENT_COLUMNS =
-  "id, measure_fund_id, name, recipient_kind, external_reference, is_active, inactive_note";
+  "id, measure_fund_id, name, recipient_kind, external_reference, is_active, inactive_note, created_at, updated_at";
 
 /** `basis_source_note` is never optional in a read: a figure with no source is not usable. */
 export const MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS =
-  "id, recipient_id, basis_id, vintage_label, basis_value, basis_source_note, stated_by, stated_on";
+  "id, recipient_id, basis_id, vintage_label, basis_value, basis_source_note, stated_by, stated_on, created_at";
 
 /**
  * `computation_basis` and `rationale` are in the projection because the rule
@@ -223,7 +227,7 @@ export const MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS =
  */
 export const MEASURE_ALLOCATION_COLUMNS =
   "id, measure_fund_id, period_id, category_id, recipient_id, allocation_rule_id, amount, " +
-  "computation_basis, rationale, stated_by, stated_on";
+  "computation_basis, rationale, stated_by, stated_on, created_at";
 
 /**
  * What a period gave up before the categories were cut (20260812000014).

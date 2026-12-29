@@ -47,6 +47,10 @@ function builderFor(table: string) {
   for (const method of ["select", "order", "in", "eq", "limit", "or", "not", "range"]) {
     builder[method] = vi.fn(chain);
   }
+  builder.range = async (from: number, to: number) => {
+    const result = resultFor(table);
+    return { ...result, data: result.data?.slice(from, to + 1) ?? null, count: result.data?.length };
+  };
   builder.maybeSingle = vi.fn(() => Promise.resolve(resultFor(table)));
   builder.single = vi.fn(() => Promise.resolve(resultFor(table)));
   builder.then = (onFulfilled: unknown, onRejected: unknown) =>
@@ -79,6 +83,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
+  loadWorkspaceContext: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
   loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
 }));
 
@@ -95,7 +100,9 @@ vi.mock("@/components/engagement/engagement-campaign-creator", () => ({
 }));
 
 vi.mock("@/app/(app)/models/_components/network-packages-panel", () => ({
-  NetworkPackagesPanel: () => <div data-testid="network-packages-panel" />,
+  NetworkPackagesPanel: ({ canWrite }: { canWrite: boolean }) => (
+    <div data-testid="network-packages-panel" data-can-write={String(canWrite)} />
+  ),
 }));
 
 vi.mock("@/components/cartographic/cartographic-selection-link", () => ({
@@ -294,6 +301,28 @@ describe("models catalog opened for one project", () => {
   }) {
     render(await ModelsPage({ searchParams: Promise.resolve(filters) }));
   }
+
+  it.each([
+    ["member", true],
+    ["viewer", false],
+  ])("offers a %s the create and comparison controls: %s", async (role, offered) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "Workspace" },
+    });
+    setTable("models", { data: [], error: null });
+    setTable("projects", { data: [projectRow()], error: null });
+
+    await renderModels({});
+
+    expect(document.querySelectorAll("#create-model")).toHaveLength(offered ? 1 : 0);
+    expect(screen.queryAllByRole("link", { name: "Create a model" })).toHaveLength(offered ? 1 : 0);
+    expect(screen.queryAllByRole("link", { name: "Start project comparison" })).toHaveLength(offered ? 1 : 0);
+    expect(screen.queryAllByTestId("project-comparison-project-picker")).toHaveLength(offered ? 1 : 0);
+    expect(screen.getByTestId("network-packages-panel")).toHaveAttribute("data-can-write", String(offered));
+    expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(offered ? 0 : 1);
+    expect(screen.getByText("No models yet")).toBeInTheDocument();
+  });
 
   it("confines the model page to one shrinkable mobile grid track", async () => {
     setTable("models", { data: [], error: null });

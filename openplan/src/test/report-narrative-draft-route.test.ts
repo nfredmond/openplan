@@ -1,3 +1,4 @@
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { createAiUsageMeterFake, reserveThroughFakeMeter } from "./helpers/ai-usage-meter-fake";
 import { exactCountResult } from "./helpers/exact-count-result";
 import { sortedSelectColumns } from "./helpers/sorted-select-columns";
@@ -158,7 +159,7 @@ function installClient(overrides?: {
             {
               id: "run-1",
               title: "Corridor screening",
-              summary_text: "Screening summary text.",
+              summary_text: "**Screening** summary text.",
               metrics: { overallScore: 72, confidence: "medium" },
               created_at: "2026-07-01T00:00:00.000Z",
             },
@@ -179,7 +180,7 @@ function installClient(overrides?: {
 }
 
 const FINANCIAL_PROJECTIONS: Record<FinancialTable, string> = {
-  funding_awards: "id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",
+  funding_awards: CURRENT_TERMS_SELECT + ", id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",
   funding_opportunities: "id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance",
   billing_invoice_records: "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
 };
@@ -350,7 +351,7 @@ describe("/api/reports/[reportId]/narrative-draft", () => {
       bucketKey: "document_narrative_draft",
       eventKey: "report_section_narrative_draft",
       sourceRoute: "/api/reports/[reportId]/narrative-draft",
-      metadataJson: { model: "claude-opus-5-5", sectionKey: "executive_summary" },
+      metadataJson: { model: "claude-opus-5-6", sectionKey: "executive_summary" },
     });
     expect(meter.insert).toHaveBeenCalledTimes(1);
     expect(meter.insert.mock.invocationCallOrder[0]).toBeLessThan(generateTextMock.mock.invocationCallOrder[0]);
@@ -689,6 +690,24 @@ describe("/api/reports/[reportId]/narrative-draft", () => {
     ).facts_hash;
 
     expect(withKb).toBe(withoutKb);
+  });
+
+  it("shows the model a run's summary in plain words and hashes it as saved", async () => {
+    installClient({ report: { ...baseReport, report_type: "analysis_summary" } });
+    const response = await postNarrativeDraft(jsonRequest({ sectionKey: "run_summaries" }), routeContext());
+    expect(response.status).toBe(201);
+    const prompt = (generateTextMock.mock.calls[0][0] as { prompt: string }).prompt;
+    expect(prompt).toContain("Saved run summary: Screening summary text.");
+    const row = (draftInsertMock.mock.calls[0] as unknown[])[0] as {
+      facts_hash: string;
+      grounding_json: { facts: Array<{ fact_id: string; claim_text: string }> };
+    };
+    const { factsHash } = await import("@/lib/reports/narrative-drafts");
+    const saved = row.grounding_json.facts.map((fact) => ({
+      ...fact,
+      claim_text: fact.claim_text.replace("Screening summary", "**Screening** summary"),
+    }));
+    expect(row.facts_hash).toBe(factsHash(saved));
   });
 
   it("does not instruct the model about uploaded-document facts it was not given", async () => {

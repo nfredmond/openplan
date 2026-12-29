@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { ProgramCreator } from "@/components/programs/program-creator";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { PROGRAM_FUNDING_CLASSIFICATION_OPTIONS } from "@/lib/programs/catalog";
 
 /**
@@ -49,8 +50,8 @@ function next() {
 }
 
 /** Fill the two required answers and land on the dates step. */
-function openToDates() {
-  render(<ProgramCreator projects={PROJECTS} calendar={CHICAGO} />);
+function openToDates(calendar: WorkspaceCalendar | null = CHICAGO) {
+  render(<ProgramCreator projects={PROJECTS} calendar={calendar} />);
   fireEvent.click(screen.getByTestId("program-creator-open"));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "2027 RTIP package" } });
   fireEvent.change(screen.getByLabelText("Funding cycle"), {
@@ -63,9 +64,26 @@ function openToDates() {
 
 describe("the program creator", () => {
   it("gives the page its column back", () => {
-    render(<ProgramCreator projects={PROJECTS} />);
+    render(<ProgramCreator projects={PROJECTS} calendar={CHICAGO} />);
     expect(screen.getByTestId("program-creator-open")).toBeInTheDocument();
     expect(screen.queryByLabelText("Name")).toBeNull();
+  });
+
+  it("offers one Overall Work Program choice", () => {
+    render(<ProgramCreator projects={PROJECTS} calendar={CHICAGO} />);
+    fireEvent.click(screen.getByTestId("program-creator-open"));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "FY 2027-28 OWP" } });
+    fireEvent.change(screen.getByLabelText("Funding cycle"), { target: { value: "FY 2027-28" } });
+    next();
+    const choices = Array.from((screen.getByLabelText("Program type") as HTMLSelectElement).options);
+    expect(choices.filter((option) => /OWP|UPWP/.test(option.text)).map((option) => option.value)).toEqual(["owp_upwp"]);
+    expect(choices.at(-1)?.text).toBe("Other program");
+    expect(screen.queryByText(/work-program preparation/)).toBeNull();
+  });
+
+  it("says the calendar is unavailable, not unset, when it could not be read", () => {
+    openToDates(null);
+    expect(screen.getByLabelText("Nominations due (UTC, workspace calendar unavailable)")).toBeInTheDocument();
   });
 
   it("posts every field the inline form posted", async () => {
@@ -125,7 +143,7 @@ describe("the program creator", () => {
   });
 
   it("will not create a program without a name or a cycle", () => {
-    render(<ProgramCreator projects={PROJECTS} />);
+    render(<ProgramCreator projects={PROJECTS} calendar={CHICAGO} />);
     fireEvent.click(screen.getByTestId("program-creator-open"));
     next();
 

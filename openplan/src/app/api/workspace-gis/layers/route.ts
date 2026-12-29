@@ -31,7 +31,7 @@ const createLayerSchema = z
     // sends none produces the same layer the database would.
     color: z
       .string()
-      .regex(/^#[0-9a-fA-F]{6}$/, "A layer colour is a #rrggbb hex value.")
+      .regex(/^#[0-9a-fA-F]{6}$/, "A layer color is a #rrggbb hex value.")
       .optional(),
     opacity: z.number().gt(0).max(1).optional(),
     lineWidth: z.number().gt(0).max(12).optional(),
@@ -74,7 +74,9 @@ export async function GET(request: NextRequest) {
       notes: layer.currentVersion ? describeWorkspaceLayerVersion(layer.currentVersion) : [],
     }));
 
-    return NextResponse.json({ layers: listings }, { status: 200 });
+    return NextResponse.json({ workspaceId: membership.workspace_id, layers: listings }, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (error) {
     audit.error("workspace_gis_layers_unhandled_error", { error });
     return NextResponse.json(

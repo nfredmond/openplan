@@ -71,11 +71,13 @@ import {
   type PortfolioLaneOutcome,
   type ProjectPortfolioInputs,
 } from "@/lib/projects/portfolio-queries";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   CLOSED_DELIVERABLE_STATUS,
   CLOSED_MILESTONE_STATUS,
   isDeadlinePast,
-  submittalHolder,
+  isDraftInvoice,
+  submittalDeadline,
 } from "@/lib/work/deadlines";
 
 /** The project facts the table shows that the page already has in hand. */
@@ -87,7 +89,7 @@ export type PortfolioProjectFacts = {
   updatedAt: string;
 };
 
-export type PortfolioDeadlineKind = "deliverable" | "milestone" | "submittal";
+export type PortfolioDeadlineKind = "deliverable" | "milestone" | "submittal" | "invoice";
 
 export type PortfolioNextDeadline = {
   kind: PortfolioDeadlineKind;
@@ -167,15 +169,17 @@ type DatedCandidate = { kind: PortfolioDeadlineKind; title: string; dueOn: strin
 function buildDeadlineColumn(
   inputs: ProjectPortfolioInputs,
   projectId: string,
-  now: Date
+  now: Date,
+  calendar: WorkspaceCalendar
 ): PortfolioDeadlineColumn {
   const reason = firstReason([
     laneReason(inputs.deliverables.outcome, "This workspace's deliverables"),
     laneReason(inputs.milestones.outcome, "This workspace's milestones"),
     laneReason(inputs.submittals.outcome, "This workspace's submittals"),
+    laneReason(inputs.projectInvoices.outcome, "This workspace's project invoices"),
   ]);
 
-  // ALL THREE OR NONE. A "next deadline" computed from two of three lanes is
+  // ALL OR NONE. A "next deadline" computed from some of the lanes is
   // not a smaller answer, it is a wrong one: the true next item may be the one
   // in the lane that failed, and the cell has no room to say so.
   if (reason) {
@@ -189,19 +193,26 @@ function buildDeadlineColumn(
     candidates.push({ kind: "deliverable", title: row.title ?? "(untitled deliverable)", dueOn: row.due_date });
   }
   for (const row of inputs.milestones.byProjectId.get(projectId) ?? []) {
-    if (row.status === CLOSED_MILESTONE_STATUS || !row.target_date) continue;
+    if (row.status === CLOSED_MILESTONE_STATUS || row.withdrawn || !row.target_date) continue;
     candidates.push({ kind: "milestone", title: row.title ?? "(untitled milestone)", dueOn: row.target_date });
   }
   for (const row of inputs.submittals.byProjectId.get(projectId) ?? []) {
-    // A sent packet is with its reviewer, so its due date is no longer this agency's.
-    if (submittalHolder(row.status) !== "ours" || !row.due_date) continue;
-    candidates.push({ kind: "submittal", title: row.title ?? "(untitled submittal)", dueOn: row.due_date });
+    // A sent or returned packet has no date this agency owes.
+    const dueOn = submittalDeadline(row);
+    if (!dueOn) continue;
+    candidates.push({ kind: "submittal", title: row.title ?? "(untitled submittal)", dueOn });
+  }
+
+  for (const row of inputs.projectInvoices.byProjectId.get(projectId) ?? []) {
+    // A draft past its date owes no payment, as on the project's own page.
+    if (!row.due_date || (isDraftInvoice(row.status) && isDeadlinePast(row.due_date, now, calendar))) continue;
+    candidates.push({ kind: "invoice", title: `Invoice ${row.invoice_number ?? "(unnumbered)"}`, dueOn: row.due_date });
   }
 
   const sorted = [...candidates].sort(
     (left, right) => new Date(left.dueOn).getTime() - new Date(right.dueOn).getTime()
   );
-  const overdueCount = sorted.filter((item) => isDeadlinePast(item.dueOn, now)).length;
+  const overdueCount = sorted.filter((item) => isDeadlinePast(item.dueOn, now, calendar)).length;
   const first = sorted[0] ?? null;
 
   return {
@@ -211,7 +222,7 @@ function buildDeadlineColumn(
     // top because a person works it top-down; one cell showing "next" means the
     // next date on the calendar, and re-ordering it would make a project with an
     // old miss appear to have nothing coming up.
-    next: first ? { ...first, isOverdue: isDeadlinePast(first.dueOn, now) } : null,
+    next: first ? { ...first, isOverdue: isDeadlinePast(first.dueOn, now, calendar) } : null,
     openDatedCount: sorted.length,
     overdueCount,
   };
@@ -291,10 +302,23 @@ function buildBurnColumn(inputs: ProjectPortfolioInputs, projectId: string): Por
   };
 }
 
-export const PORTFOLIO_BURN_BASIS_LABELS: Record<PortfolioBurnBasis, string> = {
-  stated_budget: "of the project budget",
-  deliverable_budgets: "of the deliverable budgets",
-};
+/** Everything read, and no budget that covers the project. Not the same as a read that failed. */
+export function hasNoProjectBudget(burn: PortfolioBurnColumn): boolean {
+  return burn.budgetAmount === null && burn.actualToDate !== null;
+}
+
+/** All the project's spending, including what no deliverable carries. */
+export function projectSpend(burn: PortfolioBurnColumn): ExactMoneyAmount | null {
+  return burn.actualToDate === null ? null : sumMoney([burn.actualToDate, burn.unlinkedSpend ?? 0]);
+}
+
+/** A whole percent that never rounds spending away or moves it across the budget. */
+export function percentUsedText(percent: number): string {
+  if (percent > 0 && percent < 1) return "Under 1%";
+  if (percent > 99 && percent < 100) return "99%";
+  if (percent > 100 && percent < 101) return "Over 100%";
+  return `${Math.round(percent)}%`;
+}
 
 /**
  * One row per project, in the order the caller listed them.
@@ -306,17 +330,20 @@ export function buildProjectPortfolioSummary({
   projects,
   inputs,
   now,
+  calendar,
 }: {
   projects: readonly PortfolioProjectFacts[];
   inputs: ProjectPortfolioInputs;
   now: Date;
+  /** The workspace's calendar. It decides when a due day has passed and which day a packet was sent. */
+  calendar: WorkspaceCalendar;
 }): ProjectPortfolioSummary {
   const covered = new Set(inputs.projectIds);
   const rows = projects
     .filter((project) => covered.has(project.id))
     .map((project) => ({
       ...project,
-      deadlines: buildDeadlineColumn(inputs, project.id, now),
+      deadlines: buildDeadlineColumn(inputs, project.id, now, calendar),
       burn: buildBurnColumn(inputs, project.id),
     }));
 
@@ -404,6 +431,7 @@ export function describePortfolioDisclosures(
     deliverables: inputs.deliverables.outcome,
     milestones: inputs.milestones.outcome,
     submittals: inputs.submittals.outcome,
+    "project invoices": inputs.projectInvoices.outcome,
     "spend ledgers": inputs.spendEntries.outcome,
     "client invoices": inputs.billedLines.outcome,
   })

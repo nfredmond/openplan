@@ -26,10 +26,10 @@ describe("a program's dates read on the workspace clock", () => {
         calendar={{ timeZone: "America/Los_Angeles", source: "workspace_setting" }}
       />
     );
-    expect(screen.getByText("Jul 31, 2027, 5:00 PM PDT")).toBeInTheDocument();
-    expect(screen.getByText("Dec 15, 2027, 6:30 PM PST")).toBeInTheDocument();
-    expect(screen.getByText("Created Jan 4, 2027, 11:15 PM PST")).toBeInTheDocument();
-    expect(screen.getByText("Updated Unknown")).toBeInTheDocument();
+    expect(screen.getByText("July 31, 2027 at 17:00 (America/Los_Angeles)")).toBeInTheDocument();
+    expect(screen.getByText("December 15, 2027 at 18:30 (America/Los_Angeles)")).toBeInTheDocument();
+    expect(screen.getByText("Created January 4, 2027 at 23:15 (America/Los_Angeles)")).toBeInTheDocument();
+    expect(screen.getByText("Updated date not recorded")).toBeInTheDocument();
   });
 
   it("names UTC for a workspace with no zone, and says a missing date is not set", () => {
@@ -40,7 +40,7 @@ describe("a program's dates read on the workspace clock", () => {
         calendar={{ timeZone: "UTC", source: "utc_fallback" }}
       />
     );
-    expect(screen.getByText("Aug 1, 2027, 12:00 AM UTC")).toBeInTheDocument();
+    expect(screen.getByText("August 1, 2027 at 00:00 (UTC, no workspace time zone set)")).toBeInTheDocument();
     expect(screen.getByText("Adoption target").nextElementSibling).toHaveTextContent("Not set");
   });
 });

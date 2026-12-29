@@ -33,11 +33,23 @@ export interface CensusTractOverlayAvailability {
   pctBelowPoverty: boolean;
   zeroVehiclePct: boolean;
   transitCommutePct: boolean;
+  /** The other commute shares. No map field, but a corridor share skips a tract without its count. */
+  walkCommutePct?: boolean;
+  bikeCommutePct?: boolean;
+  wfhCommutePct?: boolean;
 }
 
 export interface CensusTractData {
   /** Present on current ACS reads; absent on older saved inputs. */
   overlayAvailability?: CensusTractOverlayAvailability;
+  /**
+   * Shares the ACS gave people, households or commuters for, but no count. A
+   * share whose universe is empty has no reading either, and is not listed:
+   * nobody there can carry that burden.
+   */
+  withheldShares?: Array<keyof CensusTractOverlayAvailability>;
+  /** The ACS gave no commuter total, which reads as 0 in `totalCommuters`. */
+  commutersWithheld?: boolean;
   geoid: string;
   state: string;
   county: string;
@@ -78,6 +90,9 @@ export interface CensusTractData {
    * the denominator `pctMinority` was computed against. Kept for the same reason
    * as `povertyUniverse`: the corridor-level minority share is a sum of counts
    * over a sum of universes, never a mean of tract percentages.
+   *
+   * Both universes are 0 for a tract whose count the ACS withheld, so the tract
+   * has no rate and adds to neither side of a corridor rate.
    */
   raceUniverse: number;
 }
@@ -148,13 +163,13 @@ export function censusIncompleteNote(clip: CensusClipProvenance): string | null 
     );
   }
   if (clip.countiesNotRead) {
-    return `The census read did not finish for ${of(clip.countiesNotRead)}, so census figures are withheld. Run the analysis again.`;
+    return `The census read did not finish for ${of(clip.countiesNotRead)}, so census figures are withheld. Try again.`;
   }
   if (clip.countiesWithoutFigures) {
     return `Census returned no figures for ${of(clip.countiesWithoutFigures)}, so census figures are withheld.`;
   }
   if (clip.countyLookupFailed) {
-    return "The county lookup did not finish for this study area, so census figures are withheld. Run the analysis again.";
+    return "The county lookup did not finish for this study area, so census figures are withheld. Try again.";
   }
   return null;
 }
@@ -204,6 +219,15 @@ export interface CensusMeasuredUniverses {
   poverty: boolean;
   /** Commute universe (B08301 total) — the denominator for every mode share. */
   commuteMode: boolean;
+  /**
+   * Whether any tract gave both its commuters and that mode's count. False is a
+   * mode the ACS withheld in every tract: its share is unknown, not 0%. Absent
+   * on runs saved before these were kept.
+   */
+  transitCommute?: boolean;
+  walkCommute?: boolean;
+  bikeCommute?: boolean;
+  wfhCommute?: boolean;
   /** Household universe (B25044 total) — the denominator for zero-vehicle share. */
   vehicleAccess: boolean;
   /** At least one tract reported a median income AND had population to weight it. */
@@ -263,10 +287,10 @@ export function censusReportedFigures(census: CensusSummary): CensusReportedFigu
   return {
     totalPopulation: measured.tracts ? census.totalPopulation : null,
     medianIncome: measured.income ? census.medianIncomeWeighted : null,
-    pctTransit: measured.commuteMode ? census.pctTransit : null,
-    pctWalk: measured.commuteMode ? census.pctWalk : null,
-    pctBike: measured.commuteMode ? census.pctBike : null,
-    pctWfh: measured.commuteMode ? census.pctWfh : null,
+    pctTransit: measured.commuteMode && measured.transitCommute !== false ? census.pctTransit : null,
+    pctWalk: measured.commuteMode && measured.walkCommute !== false ? census.pctWalk : null,
+    pctBike: measured.commuteMode && measured.bikeCommute !== false ? census.pctBike : null,
+    pctWfh: measured.commuteMode && measured.wfhCommute !== false ? census.pctWfh : null,
     pctZeroVehicle: measured.vehicleAccess ? census.pctZeroVehicle : null,
     // Each share is withheld on ITS OWN universe. These used to ride on
     // `population`, which is a third universe again — so a tract set with people
@@ -324,6 +348,10 @@ const NOTHING_MEASURED: CensusMeasuredUniverses = {
   race: false,
   poverty: false,
   commuteMode: false,
+  transitCommute: false,
+  walkCommute: false,
+  bikeCommute: false,
+  wfhCommute: false,
   vehicleAccess: false,
   income: false,
 };
@@ -351,13 +379,21 @@ export const ACS_RETRIEVAL_URL = `${CENSUS_BASE}/${ACS_YEAR}/${ACS_DATASET}`;
 // The key itself is attached by `withCensusApiKey` — the single place that
 // knows how, so a new call site cannot omit it (see census-api-key.ts).
 
-// TIGERweb tract/block-group layer used to corridor-clip the tract set. Layer 8
-// returns 12-digit block-group-like GEOIDs + centroids; truncating to 11 digits
-// gives the tract GEOID. Same layer the AequilibraE worker uses
-// (workers/aequilibrae_worker/data_pipeline.py), so the app-side sketch lane
-// sees the SAME corridor-scale study area.
-const TIGER_TRACT_LAYER =
-  "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Census2020/MapServer/8/query";
+// TIGERweb's layers for the ACS year's own geography, so a county or tract id
+// read here is one the ACS answers to. ACS 2023 and tigerWMS_ACS2023 are both
+// the January 1, 2023 vintage (api.census.gov/data/2023/acs/acs5/geography.json
+// and the service description, read 2026-12-28). The 2020 census layers and the
+// FCC block lookup still file Connecticut under eight counties the ACS dropped
+// in 2022. Layer numbers differ by service: check `?f=json` when ACS_YEAR changes.
+const TIGER_ACS_LAYERS = `https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_ACS${ACS_YEAR}/MapServer`;
+/** Census tracts with their outlines. */
+export const TIGER_ACS_TRACT_LAYER = `${TIGER_ACS_LAYERS}/8/query`;
+// Block groups with their center points, used to clip the tract set to the
+// corridor. Truncating the 12-digit GEOID to 11 digits gives the tract. The
+// AequilibraE worker reads the 2020 layer: the same tracts outside Connecticut,
+// with center points that differ by meters.
+const TIGER_TRACT_LAYER = `${TIGER_ACS_LAYERS}/10/query`;
+const TIGER_ACS_COUNTY_LAYER = `${TIGER_ACS_LAYERS}/82/query`;
 
 const VARIABLES = [
   "B01003_001E", // total pop
@@ -425,61 +461,60 @@ export function bboxFromGeojson(geojson: { type: string; coordinates: number[][]
 }
 
 /**
- * Determine which FIPS state+county codes overlap the bounding box.
- * Uses the Census geocoder to look up the four corners.
+ * The counties holding the bounding box's corners and center, under the codes
+ * the ACS year uses. One request.
  *
- * `lookupsFailed` counts the points whose request did not come back. A point
- * that was answered with no county (open water) is not one of them.
+ * `lookupFailed` is a request that did not come back. Points over open water
+ * are answered with no county, which is not a failure.
  */
 async function resolveCountiesFromBbox(
   bbox: BBox
-): Promise<{ counties: Array<{ state: string; county: string }>; lookupsFailed: number }> {
-  // Use the FCC Census Block API for fast point-to-FIPS lookups
-  const corners = [
-    [bbox.minLon, bbox.minLat],
-    [bbox.maxLon, bbox.minLat],
-    [bbox.minLon, bbox.maxLat],
-    [bbox.maxLon, bbox.maxLat],
-    [(bbox.minLon + bbox.maxLon) / 2, (bbox.minLat + bbox.maxLat) / 2], // centroid
-  ];
-
-  const seen = new Set<string>();
-  const results: Array<{ state: string; county: string }> = [];
-  let lookupsFailed = 0;
-
-  for (const [lon, lat] of corners) {
-    const url = `https://geo.fcc.gov/api/census/block/find?latitude=${lat}&longitude=${lon}&format=json`;
-    const data = await fetchJsonWithRetry<{ Block?: { FIPS?: string } }>(url, undefined, {
-      timeoutMs: 6000,
+): Promise<{ counties: Array<{ state: string; county: string }>; lookupFailed: boolean }> {
+  const params = new URLSearchParams({
+    geometry: JSON.stringify({
+      points: [
+        [bbox.minLon, bbox.minLat],
+        [bbox.maxLon, bbox.minLat],
+        [bbox.minLon, bbox.maxLat],
+        [bbox.maxLon, bbox.maxLat],
+        [(bbox.minLon + bbox.maxLon) / 2, (bbox.minLat + bbox.maxLat) / 2],
+      ],
+      spatialReference: { wkid: 4326 },
+    }),
+    geometryType: "esriGeometryMultipoint",
+    inSR: "4326",
+    spatialRel: "esriSpatialRelIntersects",
+    outFields: "GEOID",
+    returnGeometry: "false",
+    f: "json",
+  });
+  const payload = await fetchJsonWithRetry<{ features?: Array<{ attributes?: { GEOID?: string } }>; error?: unknown }>(
+    `${TIGER_ACS_COUNTY_LAYER}?${params.toString()}`,
+    undefined,
+    {
+      timeoutMs: 20000,
       retries: 1,
       cacheTtlMs: 24 * 60 * 60 * 1000,
-      cacheKey: `fcc:${lat.toFixed(4)}:${lon.toFixed(4)}`,
-    });
-
-    if (!data) {
-      lookupsFailed += 1;
-      continue;
+      cacheKey: `tiger-counties:${ACS_YEAR}:${bbox.minLon.toFixed(4)}:${bbox.minLat.toFixed(4)}:${bbox.maxLon.toFixed(4)}:${bbox.maxLat.toFixed(4)}`,
+      // An answer naming no county is asked again on the next run.
+      cacheWhen: (answer) => Boolean((answer as { features?: unknown[] } | null)?.features?.length),
     }
-    const fips = data.Block?.FIPS;
-    if (!fips || fips.length < 5) continue;
+  );
+  if (!payload || payload.error || !Array.isArray(payload.features)) return { counties: [], lookupFailed: true };
 
-    const state = fips.substring(0, 2);
-    const county = fips.substring(2, 5);
-    const key = `${state}${county}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      results.push({ state, county });
-    }
-  }
-
-  return { counties: results, lookupsFailed };
+  const geoids = new Set(payload.features.map((feature) => String(feature.attributes?.GEOID ?? "")));
+  return {
+    counties: Array.from(geoids)
+      .filter((geoid) => /^\d{5}$/.test(geoid))
+      .map((geoid) => ({ state: geoid.slice(0, 2), county: geoid.slice(2) })),
+    lookupFailed: false,
+  };
 }
 
 /**
  * One county's tracts. Null is a read that failed. An empty list is the Census
  * answering that it has no tract rows under this county code, which a second
- * run will not change: Connecticut's eight old counties, which the county and
- * tract lookups here still return, are planning regions in this ACS vintage.
+ * run will not change.
  */
 async function fetchAcsForCounty({
   state,
@@ -520,13 +555,34 @@ async function fetchAcsForCounty({
     };
 
     const totalPop = num("B01003_001E");
-    const totalPopRace = num("B03002_001E");
-    const whiteNonHisp = num("B03002_003E");
-    const povertyTotal = num("B17001_001E");
-    const belowPoverty = num("B17001_002E");
-    const zeroVehOwner = num("B25044_003E");
-    const zeroVehRenter = num("B25044_010E");
+    // A SUPPRESSED COUNT IS NOT A ZERO. Reading a withheld white non-Hispanic
+    // count as 0 made the tract 100% minority, and a withheld poverty count
+    // made it 0% poor. A tract the ACS gave no count for has no reading for
+    // that share: its universe here is 0, so it adds to neither side of the
+    // rate in the corridor totals or in the stored tract table.
+    const whiteCount = numOrNull("B03002_003E");
+    const whiteNonHisp = whiteCount ?? 0;
+    const totalPopRace = whiteCount === null ? 0 : num("B03002_001E");
+    const povertyCount = numOrNull("B17001_002E");
+    const belowPoverty = povertyCount ?? 0;
+    const povertyTotal = povertyCount === null ? 0 : num("B17001_001E");
+    const zeroVehOwner = numOrNull("B25044_003E");
+    const zeroVehRenter = numOrNull("B25044_010E");
+    const totalCommuters = num("B08301_001E");
+    const transit = numOrNull("B08301_010E");
+    const walk = numOrNull("B08301_019E");
+    const bike = numOrNull("B08301_018E");
+    const wfh = numOrNull("B08301_021E");
     const totalHH = num("B25044_001E");
+    const withheld: Partial<Record<keyof CensusTractOverlayAvailability, boolean>> = {
+      pctMinority: num("B03002_001E") > 0 && whiteCount === null,
+      pctBelowPoverty: num("B17001_001E") > 0 && povertyCount === null,
+      zeroVehiclePct: totalHH > 0 && (zeroVehOwner === null || zeroVehRenter === null),
+      transitCommutePct: totalCommuters > 0 && transit === null,
+      walkCommutePct: totalCommuters > 0 && walk === null,
+      bikeCommutePct: totalCommuters > 0 && bike === null,
+      wfhCommutePct: totalCommuters > 0 && wfh === null,
+    };
 
     const stFips = row[colIndex("state")];
     const coFips = row[colIndex("county")];
@@ -539,12 +595,12 @@ async function fetchAcsForCounty({
       tract: trFips,
       population: totalPop,
       medianIncome: numOrNull("B19013_001E"),
-      totalCommuters: num("B08301_001E"),
-      transitCommuters: num("B08301_010E"),
-      walkCommuters: num("B08301_019E"),
-      bikeCommuters: num("B08301_018E"),
-      wfhCommuters: num("B08301_021E"),
-      zeroVehicleHouseholds: zeroVehOwner + zeroVehRenter,
+      totalCommuters,
+      transitCommuters: transit ?? 0,
+      walkCommuters: walk ?? 0,
+      bikeCommuters: bike ?? 0,
+      wfhCommuters: wfh ?? 0,
+      zeroVehicleHouseholds: (zeroVehOwner ?? 0) + (zeroVehRenter ?? 0),
       totalHouseholds: totalHH,
       pctMinority: totalPopRace > 0 ? Math.round(((totalPopRace - whiteNonHisp) / totalPopRace) * 1000) / 10 : 0,
       pctBelowPoverty: povertyTotal > 0 ? Math.round((belowPoverty / povertyTotal) * 1000) / 10 : 0,
@@ -553,11 +609,16 @@ async function fetchAcsForCounty({
       povertyUniverse: povertyTotal,
       raceUniverse: totalPopRace,
       overlayAvailability: {
-        pctMinority: totalPopRace > 0 && numOrNull("B03002_003E") !== null,
-        pctBelowPoverty: povertyTotal > 0 && numOrNull("B17001_002E") !== null,
-        zeroVehiclePct: totalHH > 0 && numOrNull("B25044_003E") !== null && numOrNull("B25044_010E") !== null,
-        transitCommutePct: num("B08301_001E") > 0 && numOrNull("B08301_010E") !== null,
+        pctMinority: totalPopRace > 0,
+        pctBelowPoverty: povertyTotal > 0,
+        zeroVehiclePct: totalHH > 0 && zeroVehOwner !== null && zeroVehRenter !== null,
+        transitCommutePct: totalCommuters > 0 && transit !== null,
+        walkCommutePct: totalCommuters > 0 && walk !== null,
+        bikeCommutePct: totalCommuters > 0 && bike !== null,
+        wfhCommutePct: totalCommuters > 0 && wfh !== null,
       },
+      commutersWithheld: numOrNull("B08301_001E") === null,
+      withheldShares: (Object.keys(withheld) as Array<keyof typeof withheld>).filter((share) => withheld[share]),
     } satisfies CensusTractData;
   });
 }
@@ -573,6 +634,51 @@ export async function fetchAcsForCounties(
 ): Promise<CensusTractData[]> {
   return (await Promise.all(counties.map(fetchAcsForCounty))).flatMap((tracts) => tracts ?? []);
 }
+
+const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : 0);
+
+const COMMUTE_SHARES = {
+  pctTransit: ["transitCommutePct", (t: CensusTractData) => t.transitCommuters],
+  pctWalk: ["walkCommutePct", (t: CensusTractData) => t.walkCommuters],
+  pctBike: ["bikeCommutePct", (t: CensusTractData) => t.bikeCommuters],
+  pctWfh: ["wfhCommutePct", (t: CensusTractData) => t.wfhCommuters],
+} as const;
+
+/** Only tracts reporting every requested mode belong in the same denominator. */
+export function commonCommuteTracts(tracts: CensusTractData[], keys: readonly (keyof typeof COMMUTE_SHARES)[]) {
+  const complete = (t: CensusTractData) => keys.every((key) => t.overlayAvailability?.[COMMUTE_SHARES[key][0]] !== false);
+  const group = tracts.filter((t) => t.totalCommuters > 0 && complete(t));
+  return {
+    group,
+    tractsLeftOut: tracts.filter((t) => t.commutersWithheld || (t.totalCommuters > 0 && !complete(t))).length,
+  };
+}
+
+/**
+ * Commute shares of one group of commuters: the tracts that gave their commuter
+ * total and every count asked for. Only shares from one call may be added or
+ * subtracted. The shares on `CensusSummary` each stand on their own tracts, so
+ * two of them can describe different people and pass 100% together.
+ *
+ * `shares` is null when no tract gave everything, or nobody commutes. Each is
+ * rounded to a tenth like the single shares, so where no count is withheld a
+ * sum of them is the sum of the shares on the page.
+ */
+export function combinedCommuteShares<K extends keyof typeof COMMUTE_SHARES>(
+  tracts: CensusTractData[],
+  keys: readonly K[]
+): { shares: Record<K, number> | null; tractsLeftOut: number } {
+  const { group, tractsLeftOut } = commonCommuteTracts(tracts, keys);
+  const commuters = group.reduce((s, t) => s + t.totalCommuters, 0);
+  const share = (key: K) => pct(group.reduce((s, t) => s + COMMUTE_SHARES[key][1](t), 0), commuters);
+  return {
+    shares: commuters > 0 ? (Object.fromEntries(keys.map((key) => [key, share(key)])) as Record<K, number>) : null,
+    tractsLeftOut,
+  };
+}
+
+/** The commute shares the accessibility score adds together. */
+export const ACCESSIBILITY_COMMUTE_SHARES = ["pctTransit", "pctWalk", "pctBike"] as const;
 
 /**
  * Summarize tract-level data into corridor-level statistics.
@@ -604,12 +710,9 @@ export function summarizeCensusTracts(
 
   const totalPop = tracts.reduce((s, t) => s + t.population, 0);
   const totalCommuters = tracts.reduce((s, t) => s + t.totalCommuters, 0);
-  const totalTransit = tracts.reduce((s, t) => s + t.transitCommuters, 0);
-  const totalWalk = tracts.reduce((s, t) => s + t.walkCommuters, 0);
-  const totalBike = tracts.reduce((s, t) => s + t.bikeCommuters, 0);
-  const totalWfh = tracts.reduce((s, t) => s + t.wfhCommuters, 0);
-  const totalZeroVeh = tracts.reduce((s, t) => s + t.zeroVehicleHouseholds, 0);
-  const totalHH = tracts.reduce((s, t) => s + t.totalHouseholds, 0);
+  const vehicleTracts = tracts.filter((t) => t.overlayAvailability?.zeroVehiclePct !== false);
+  const totalZeroVeh = vehicleTracts.reduce((s, t) => s + t.zeroVehicleHouseholds, 0);
+  const totalHH = vehicleTracts.reduce((s, t) => s + t.totalHouseholds, 0);
 
   // Population-weighted median income
   const incomeTracts = tracts.filter((t) => t.medianIncome !== null && t.population > 0);
@@ -621,7 +724,12 @@ export function summarizeCensusTracts(
         )
       : null;
 
-  const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : 0);
+  // A share shown by itself skips only the tracts that lack its own count.
+  const ownShare = (key: keyof typeof COMMUTE_SHARES) => combinedCommuteShares(tracts, [key]).shares?.[key] ?? null;
+  const pctTransit = ownShare("pctTransit");
+  const pctWalk = ownShare("pctWalk");
+  const pctBike = ownShare("pctBike");
+  const pctWfh = ownShare("pctWfh");
 
   // MINORITY AND POVERTY ARE SUMS OF COUNTS OVER SUMS OF UNIVERSES — never means
   // of per-tract percentages.
@@ -656,10 +764,10 @@ export function summarizeCensusTracts(
     totalPopulation: totalPop,
     totalCommuters,
     medianIncomeWeighted: weightedIncome,
-    pctTransit: pct(totalTransit, totalCommuters),
-    pctWalk: pct(totalWalk, totalCommuters),
-    pctBike: pct(totalBike, totalCommuters),
-    pctWfh: pct(totalWfh, totalCommuters),
+    pctTransit: pctTransit ?? 0,
+    pctWalk: pctWalk ?? 0,
+    pctBike: pctBike ?? 0,
+    pctWfh: pctWfh ?? 0,
     pctZeroVehicle: pct(totalZeroVeh, totalHH),
     pctMinority: weightedMinority,
     pctBelowPoverty: weightedPoverty,
@@ -673,6 +781,10 @@ export function summarizeCensusTracts(
       race: totalRaceUniverse > 0,
       poverty: totalPovertyUniverse > 0,
       commuteMode: totalCommuters > 0,
+      transitCommute: pctTransit !== null,
+      walkCommute: pctWalk !== null,
+      bikeCommute: pctBike !== null,
+      wfhCommute: pctWfh !== null,
       vehicleAccess: totalHH > 0,
       income: incomeTracts.length > 0,
     },
@@ -705,7 +817,7 @@ async function fetchCorridorTractGeoids(
       timeoutMs: 20000,
       retries: 1,
       cacheTtlMs: 24 * 60 * 60 * 1000,
-      cacheKey: `tiger-tracts:${bbox.minLon.toFixed(3)}:${bbox.minLat.toFixed(3)}:${bbox.maxLon.toFixed(3)}:${bbox.maxLat.toFixed(3)}`,
+      cacheKey: `tiger-block-group-centers:${ACS_YEAR}:${bbox.minLon.toFixed(3)}:${bbox.minLat.toFixed(3)}:${bbox.maxLon.toFixed(3)}:${bbox.maxLat.toFixed(3)}`,
     });
 
     if (!payload || payload.error || !Array.isArray(payload.features)) return null;
@@ -717,7 +829,7 @@ async function fetchCorridorTractGeoids(
       const attrs = feat.attributes ?? {};
       const rawGeoid = String(attrs.GEOID ?? "");
       if (!rawGeoid) continue;
-      // Layer 8 serves 12-digit block-group ids; truncate to the 11-digit tract.
+      // The layer serves 12-digit block-group ids; truncate to the 11-digit tract.
       const tractGeoid = rawGeoid.length > 11 ? rawGeoid.slice(0, 11) : rawGeoid;
       const lat = Number.parseFloat(String(attrs.CENTLAT ?? "").replace("+", ""));
       const lon = Number.parseFloat(String(attrs.CENTLON ?? "").replace("+", ""));
@@ -849,12 +961,9 @@ export async function fetchCensusForCorridor(
   if (!bbox) {
     return summarizeCensusTracts([]);
   }
-  const { counties, lookupsFailed } = await resolveCountiesFromBbox(bbox);
-
-  // Every lookup answered and none named a county: there is nothing to read.
-  if (counties.length === 0 && lookupsFailed === 0) {
-    return summarizeCensusTracts([]);
-  }
+  // An answer naming no county is not trusted alone: the tract lookups below
+  // find the counties of their own tracts.
+  const { counties, lookupFailed } = await resolveCountiesFromBbox(bbox);
 
   // Each county's tracts, or null when its read did not come back.
   const acsByCounty = new Map<string, CensusTractData[] | null>();
@@ -920,8 +1029,8 @@ export async function fetchCensusForCorridor(
   const countiesNotRead = neededCounties.filter((key) => acsByCounty.get(key) === null).length;
   const countiesWithoutFigures = neededCounties.filter((key) => acsByCounty.get(key)?.length === 0).length;
   // The fallback finds its counties from the corner points alone, so a failed
-  // corner lookup can hide a county. The other two find theirs from tract ids.
-  const countyLookupFailed = !keptGeoids && lookupsFailed > 0;
+  // lookup hides them. The other two find theirs from tract ids.
+  const countyLookupFailed = !keptGeoids && lookupFailed;
   if (countiesNotRead > 0 || countiesWithoutFigures > 0 || countyLookupFailed) {
     return summarizeCensusTracts([], {
       status: "empty",
@@ -935,6 +1044,10 @@ export async function fetchCensusForCorridor(
     });
   }
 
+  // No lookup named a county: there is nothing to read.
+  if (acsByCounty.size === 0) {
+    return summarizeCensusTracts([]);
+  }
   const allTracts = countyTracts();
 
   // Keep the county set when both lookups yield nothing so a run never errors —

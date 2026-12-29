@@ -4,14 +4,17 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Save, Settings2 } from "lucide-react";
 import { ProgramProjectPicker } from "@/components/programs/program-project-picker";
+import { changedFields } from "@/lib/api/changed-fields";
+import { changedLinks } from "@/lib/api/link-changes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { PROGRAM_STATUS_OPTIONS, PROGRAM_TYPE_OPTIONS } from "@/lib/programs/catalog";
 import {
   dateTimeInputOf,
-  instantFromWallClock,
-  timeZoneInputLabel,
+  typedInstant,
+  UTC_TIME_ZONE,
+  workspaceZoneLabel,
   type WorkspaceCalendar,
 } from "@/lib/time/workspace-calendar";
 
@@ -53,8 +56,8 @@ type ProgramDetailControlsProps = {
   };
   /** The program's links could not be read, so `selectedLinks` is empty rather than true. */
   linksUnreadable: boolean;
-  /** The workspace's calendar. Dates here are shown and entered on its clock. */
-  calendar: WorkspaceCalendar;
+  /** Dates are shown and entered on the workspace calendar. Null when it could not be read; the dates are then UTC. */
+  calendar: WorkspaceCalendar | null;
 };
 
 /** The details as the inputs hold them: text, with dates on the workspace's clock. */
@@ -76,8 +79,8 @@ function detailsOf(program: ProgramDetailControlsProps["program"], timeZone: str
 type Details = ReturnType<typeof detailsOf>;
 
 const DATE_FIELDS: Partial<Record<keyof Details, string>> = {
-  nominationDueAt: "Nomination due",
-  adoptionTargetAt: "Adoption target",
+  nominationDueAt: "the nomination deadline",
+  adoptionTargetAt: "the adoption target",
 };
 
 /**
@@ -89,27 +92,13 @@ function storedValue(field: keyof Details, value: string, timeZone: string): str
   if (!text) return null;
   if (field === "fiscalYearStart" || field === "fiscalYearEnd") return Number(text);
   const dateLabel = DATE_FIELDS[field];
-  if (dateLabel) {
-    const instant = instantFromWallClock(text, timeZone);
-    if (!instant || dateTimeInputOf(instant, timeZone) !== text) {
-      throw new Error(`${dateLabel} is not a valid date and time in ${timeZone}. Choose another.`);
-    }
-    return instant;
-  }
-  return text;
+  return dateLabel ? typedInstant(text, timeZone, dateLabel) : text;
 }
 
 /** The kinds of link this form edits. The picker saves projects on its own. */
-const LINK_KINDS = ["plan", "report", "engagement_campaign"] as const;
-type LinkKind = (typeof LINK_KINDS)[number];
+type LinkKind = "plan" | "report" | "engagement_campaign";
 
 type Links = Record<LinkKind, string[]>;
-
-/** The links in `left` that are not in `right`. */
-const linksOnlyIn = (left: Links, right: Links) =>
-  LINK_KINDS.flatMap((kind) =>
-    left[kind].filter((id) => !right[kind].includes(id)).map((linkedId) => ({ linkType: kind, linkedId }))
-  );
 
 export function ProgramDetailControls({
   program,
@@ -120,11 +109,13 @@ export function ProgramDetailControls({
   engagementCampaigns,
   selectedLinks,
   linksUnreadable,
-  calendar,
+  calendar: pageCalendar,
 }: ProgramDetailControlsProps) {
   const router = useRouter();
-  const { timeZone } = calendar;
-  const zoneLabel = timeZoneInputLabel(calendar);
+  // The clock the dates were first shown on, which is the one a typed date is read on.
+  const [calendar] = useState(pageCalendar);
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const zoneLabel = workspaceZoneLabel(calendar);
   const [details, setDetails] = useState(() => detailsOf(program, timeZone));
   const [savedDetails, setSavedDetails] = useState(details);
   const [links, setLinks] = useState<Links>({
@@ -161,14 +152,10 @@ export function ProgramDetailControls({
     try {
       // Only what was changed here is sent. Anything another person saved since
       // this page loaded stays, and so does a date's stored time to the second.
-      const changes: Record<string, unknown> = {};
-      for (const field of Object.keys(details) as Array<keyof Details>) {
-        if (details[field] !== savedDetails[field]) changes[field] = storedValue(field, details[field], timeZone);
+      const changes: Record<string, unknown> = changedLinks(savedLinks, links);
+      for (const [field, value] of Object.entries(changedFields(savedDetails, details, { fiscalYearStart: "number", fiscalYearEnd: "number" }))) {
+        changes[field] = storedValue(field as keyof Details, value, timeZone);
       }
-      const addLinks = linksOnlyIn(links, savedLinks);
-      const removeLinks = linksOnlyIn(savedLinks, links);
-      if (addLinks.length > 0) changes.addLinks = addLinks;
-      if (removeLinks.length > 0) changes.removeLinks = removeLinks;
       if (Object.keys(changes).length === 0) {
         setMessage("No changes to save.");
         return;
@@ -221,7 +208,7 @@ export function ProgramDetailControls({
           </span>
         </div>
 
-        <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+        <form className="mt-5" onSubmit={handleSubmit}><fieldset disabled={isSaving} className="min-w-0 space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="program-control-title" className="text-compact font-semibold">
               Title
@@ -463,7 +450,7 @@ export function ProgramDetailControls({
             {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             Save program record
           </Button>
-        </form>
+        </fieldset></form>
       </article>
     </div>
   );

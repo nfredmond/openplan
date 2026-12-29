@@ -62,14 +62,13 @@ export function ProjectMapPresencePanel({
     <article id="project-map-presence" className="module-section-surface scroll-mt-24">
       <div className="module-section-header">
         <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-[color:var(--pine)]/10 text-[color:var(--pine)]">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[0.5rem] bg-[color:var(--pine)]/10 text-[color:var(--pine)]">
             <MapIcon className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
             <h2 className="module-section-title">Project location</h2>
             <p className="module-section-description">
-              Review the saved project boundary, site marker and corridors together. Draw or upload a
-              location or corridor below. Save changes to include them on this map and in exports.
+              Draw or upload a location or corridor below. Saved shapes appear on this map and in exports.
             </p>
           </div>
         </div>

@@ -163,7 +163,7 @@ describe("project GeoPackage", () => {
   });
 
   it("creates a filesystem-safe, dated filename", () => {
-    expect(projectGeoPackageFilename("  Côte / Main St.  ", new Date("2026-08-26T20:00:00Z")))
+    expect(projectGeoPackageFilename("  Côte / Main St.  ", new Date("2026-08-27T01:00:00Z"), "America/Chicago"))
       .toBe("openplan-cote-main-st-2026-08-26.gpkg");
   });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
 import { summarizeCorridorText } from "@/lib/models/study-area";
@@ -8,6 +9,9 @@ import { GtfsRouteFrequency } from "./gtfs-route-frequency";
 import { failureMessage, ManagedGtfsImports, type ManagedGtfsImportsHandle } from "./managed-gtfs-imports";
 import type { GtfsManagedClientMode } from "@/lib/gtfs/managed-ui-config";
 import type { GtfsClientIntent } from "@/lib/gtfs/managed-client";
+import { FEED_ADDRESS_PROBLEM, FEED_NAME_MAX_LENGTH, isHttpAddress } from "@/lib/data-sources/record-input";
+import { hasZipDirectory, ZIP_DIRECTORY_TAIL_BYTES } from "@/lib/files/zip-directory";
+import { counted, inWords } from "@/lib/text/words";
 
 /** Read workspace feeds and per-feed history through their scoped APIs. Catalog
  * search uses geometry from the shared study-area picker and keeps each result
@@ -136,6 +140,23 @@ type RegistryState =
       caveatsByFeedId: Record<string, string[]>;
     };
 
+/** Where a feed came from, as its chip says it. */
+function feedSource(kind: string | null): string {
+  if (kind === "upload") return "Uploaded file";
+  if (kind === "url") return "From an address";
+  if (kind === "catalog") return "From the catalog";
+  return "Source not recorded";
+}
+
+/** What an import holds. A count nobody stored is said, never read as zero. */
+function feedContents(version: VersionRow): string {
+  const tally = (count: number | null | undefined, one: string) =>
+    typeof count === "number" ? counted(count, one) : `${one}s not recorded`;
+  return inWords(
+    [tally(version.route_count, "route"), tally(version.stop_count, "stop"), tally(version.trip_count, "trip")].join(", ")
+  );
+}
+
 /** What the last write said. Never carries a row count, see the header. */
 type Outcome = {
   tone: "ok" | "warn" | "bad";
@@ -143,9 +164,13 @@ type Outcome = {
   lines: string[];
   /** Set when a refetch was withheld for collapse, so adoption can be offered. */
   collapsedFeedId?: string;
+  /** A failed write: the feed list was read again, and the outcome says what it found. */
+  rereadAfterFailure?: boolean;
 };
 
 type Door = "catalog" | "url" | "upload";
+
+const FEED_URL_INPUT_ID = "gtfs-feed-address";
 
 /**
  * Every ingest attempt on ONE feed, read from `/api/gtfs/feeds/[feedId]`.
@@ -197,19 +222,17 @@ function describeWithheldReason(withheld: WithheldFeed): string {
   switch (withheld.reason) {
     case "superseded":
       return (
-        "The catalog has withdrawn this entry. It usually names a replacement, and OpenPlan follows that " +
-        "redirect automatically when the entry is ingested, so this agency may still be reachable."
+        "The catalog has withdrawn this entry. It usually names a replacement."
       );
     case "requires_api_key":
       return (
-        "This feed is published behind an API key that this OpenPlan deployment does not hold. Ask the agency " +
-        `for access${withheld.entry.feedContactEmail ? ` (${withheld.entry.feedContactEmail})` : ""}, then bring the ` +
-        "feed in through the feed-address door with the key in the URL."
+        "This feed is behind an API key. Ask the agency " +
+        `for access${withheld.entry.feedContactEmail ? ` (${withheld.entry.feedContactEmail})` : ""}, then paste its ` +
+        "address with the key in it."
       );
     case "no_download_url":
       return (
-        "The catalog lists this agency and publishes no download address for their feed. Ask them where they " +
-        "publish their GTFS, then use the feed-address or upload door."
+        "The catalog publishes no download address for this feed. Ask the agency for the address or the file."
       );
   }
 }
@@ -274,6 +297,8 @@ export function GtfsIngestPanel({
   const [registry, setRegistry] = useState<RegistryState>({ status: "loading" });
   const [door, setDoor] = useState<Door>("catalog");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  /** The feed the last write was about; null for one that adds a feed. */
+  const [outcomeFeedId, setOutcomeFeedId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
 
@@ -288,6 +313,8 @@ export function GtfsIngestPanel({
   >({ status: "idle" });
 
   const [feedUrl, setFeedUrl] = useState("");
+  /** What is wrong with the typed address, shown beside it. Nothing is sent while it is set. */
+  const [feedUrlProblem, setFeedUrlProblem] = useState<string | null>(null);
   const [feedLabel, setFeedLabel] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [uploadLabel, setUploadLabel] = useState("");
@@ -363,7 +390,12 @@ export function GtfsIngestPanel({
    * The re-read happens on both paths and its result is what every number on
    * screen comes from. See the header.
    */
-  async function settleIngest(response: Response, body: IngestBody, what: string): Promise<void> {
+  async function settleIngest(
+    response: Response,
+    body: IngestBody,
+    what: string,
+    refusedBeforeReading = false
+  ): Promise<void> {
     await loadRegistry();
     // An open ingest history is a read of the same rows this write just changed.
     // Leaving it on screen would show the state before the attempt, beside an
@@ -371,15 +403,16 @@ export function GtfsIngestPanel({
     if (openHistoryRef.current) await loadHistory(openHistoryRef.current);
 
     if (!response.ok) {
-      const lines = [body.detail ?? "", body.code ? `Failure code: ${body.code}.` : ""].filter(Boolean);
+      const reason = failureMessage({ failureCode: body.code ?? null, failureDetail: body.detail ?? null });
+      const lines = reason ? [reason] : [];
       if (response.status === 413 && typeof body.maxBytes === "number") {
         lines.push(`This deployment accepts uploads up to ${(body.maxBytes / (1024 * 1024)).toFixed(0)} MB.`);
       }
-      lines.push("The feed list above was re-read after the failure, so it shows what is actually stored.");
       setOutcome({
         tone: "bad",
         headline: body.error || `${what} failed (${response.status}).`,
         lines,
+        rereadAfterFailure: !refusedBeforeReading,
       });
       return;
     }
@@ -397,10 +430,10 @@ export function GtfsIngestPanel({
     if (adoption && !adoption.adopted && adoption.reason === "promotion_failed") {
       setOutcome({
         tone: "warn",
-        headline: `${what} succeeded, and this workspace is still analysing with the previous feed.`,
+        headline: `${what} succeeded, and this workspace is still analyzing with the previous feed.`,
         lines: [
           adoption.detail,
-          "The new ingest is stored and complete; only the statement that switches it into use did not land. Try again.",
+          "The new version is stored. Only the switch to it failed. Try again.",
         ],
       });
       return;
@@ -413,7 +446,7 @@ export function GtfsIngestPanel({
         tone: "warn",
         headline: `${what} succeeded${body.displayName ? `, ${body.displayName}` : ""}, and a copy of the feed was NOT kept.`,
         lines: [
-          "This feed's service levels, routes and stops are complete according to the recorded import. The registry above shows stored counts.",
+          "This feed's service levels, routes and stops are complete according to the recorded import. The feed list shows stored counts.",
           "What is missing is the archive itself. A model run is handed the exact bytes OpenPlan parsed, " +
             "verified against their checksum, rather than an address the modeling worker refetches, so a " +
             "run that names this feed will refuse to model transit from it until the feed is brought in again.",
@@ -428,7 +461,7 @@ export function GtfsIngestPanel({
     setOutcome({
       tone: "ok",
       headline: `${what} succeeded${body.displayName ? `, ${body.displayName}` : ""}.`,
-      lines: ["The feed list above is re-read from the database, so its figures are what is stored rather than what the ingest reported."],
+      lines: [],
     });
   }
 
@@ -440,6 +473,7 @@ export function GtfsIngestPanel({
     const area = currentArea;
     setSearch({ status: "searching", area });
     setOutcome(null);
+    setOutcomeFeedId(null);
     try {
       const params = new URLSearchParams({
         workspaceId,
@@ -495,13 +529,13 @@ export function GtfsIngestPanel({
       setHistory(
         response.ok
           ? { status: "ready", versions: body.versions ?? [] }
-          : { status: "failed", message: body.error || `This feed's ingests could not be read (${response.status}).` }
+          : { status: "failed", message: body.error || `The server answered ${response.status}.` }
       );
     } catch (error) {
       if (openHistoryRef.current !== feedId) return;
       setHistory({
         status: "failed",
-        message: error instanceof Error ? error.message : "This feed's ingests could not be read.",
+        message: error instanceof Error ? error.message : "The request failed.",
       });
     }
   }
@@ -521,7 +555,7 @@ export function GtfsIngestPanel({
       if (!managed.enabled || !("scope" in managed) || !managedRef.current) throw new Error("Managed transit import history is unavailable. Nothing was sent.");
       await managedRef.current.submit(intent, archive);
     } catch (error) {
-      setOutcome({ tone: "warn", headline: "Check retained import progress before retrying.", lines: [error instanceof Error ? error.message : "Transit acknowledgement is unavailable."] });
+      setOutcome({ tone: "warn", headline: "Check retained import progress before retrying.", lines: [errorText(error, "Transit acknowledgement is unavailable.")] });
     } finally { setBusy(null); }
   }
 
@@ -533,6 +567,7 @@ export function GtfsIngestPanel({
     feedId?: string;
     label?: string;
   }): Promise<void> {
+    setOutcomeFeedId(input.feedId ?? null);
     if (input.file.size > maxUploadBytes) {
       setOutcome({
         tone: "bad",
@@ -545,6 +580,18 @@ export function GtfsIngestPanel({
       return;
     }
     if (managed.enabled) {
+      // The server refuses a new feed from a file with no ZIP directory before
+      // an import starts. Say so here: a saved request could never be confirmed.
+      const tail = input.feedId ? null
+        : await input.file.slice(-ZIP_DIRECTORY_TAIL_BYTES).arrayBuffer().catch(() => null);
+      if (tail && !hasZipDirectory(new Uint8Array(tail))) {
+        setOutcome({
+          tone: "bad",
+          headline: "That file is not a ZIP archive.",
+          lines: ["Choose the agency's GTFS ZIP file. Nothing was uploaded."],
+        });
+        return;
+      }
       await submitManaged({ source: "upload", workspaceId, filename: input.file.name, ...(input.feedId ? { feedId: input.feedId } : {}), ...(input.label ? { label: input.label } : {}) }, input.busyKey, input.file);
       return;
     }
@@ -574,7 +621,7 @@ export function GtfsIngestPanel({
         contentType?: string;
       };
       if (!start.ok || !started.uploadUrl || !started.objectPath) {
-        await settleIngest(start, started, input.what);
+        await settleIngest(start, started, input.what, true);
         return;
       }
 
@@ -618,6 +665,7 @@ export function GtfsIngestPanel({
   }
 
   async function ingestFromCatalog(catalogId: string): Promise<void> {
+    setOutcomeFeedId(null);
     if (managed.enabled) { await submitManaged({ source: "catalog", workspaceId, catalogId, ...(bbox ? { area: bbox } : {}) }, `catalog:${catalogId}`); return; }
     setBusy(`catalog:${catalogId}`);
     setOutcome(null);
@@ -633,12 +681,12 @@ export function GtfsIngestPanel({
         }),
       });
       const body = (await response.json().catch(() => ({}))) as IngestBody;
-      await settleIngest(response, body, "Ingesting this catalog feed");
+      await settleIngest(response, body, "Reading this catalog feed");
     } catch (error) {
       await loadRegistry();
       setOutcome({
         tone: "bad",
-        headline: "The ingest request could not be sent.",
+        headline: "The request could not be sent.",
         lines: [error instanceof Error ? error.message : "Unknown error."],
       });
     } finally {
@@ -649,6 +697,14 @@ export function GtfsIngestPanel({
   async function ingestFromUrl(): Promise<void> {
     const url = feedUrl.trim();
     if (!url) return;
+    // Checked here, beside the field, because the server can only answer with a
+    // message under the whole panel.
+    if (!isHttpAddress(url)) {
+      setFeedUrlProblem(FEED_ADDRESS_PROBLEM);
+      document.getElementById(FEED_URL_INPUT_ID)?.focus();
+      return;
+    }
+    setOutcomeFeedId(null);
     if (managed.enabled) { await submitManaged({ source: "url", workspaceId, url, ...(feedLabel.trim() ? { label: feedLabel.trim() } : {}) }, "url"); return; }
     setBusy("url");
     setOutcome(null);
@@ -669,7 +725,7 @@ export function GtfsIngestPanel({
       await loadRegistry();
       setOutcome({
         tone: "bad",
-        headline: "The ingest request could not be sent.",
+        headline: "The request could not be sent.",
         lines: [error instanceof Error ? error.message : "Unknown error."],
       });
     } finally {
@@ -705,6 +761,7 @@ export function GtfsIngestPanel({
   }
 
   async function refreshFeed(feedId: string, adoptDespiteCollapse = false): Promise<void> {
+    setOutcomeFeedId(feedId);
     if (managed.enabled) { await submitManaged({ source: "refresh", workspaceId, feedId }, `refresh:${feedId}`); return; }
     setBusy(`refresh:${feedId}`);
     setOutcome(null);
@@ -729,6 +786,7 @@ export function GtfsIngestPanel({
   }
 
   async function deleteFeed(feedId: string): Promise<void> {
+    setOutcomeFeedId(feedId);
     setBusy(`delete:${feedId}`);
     setOutcome(null);
     try {
@@ -784,6 +842,41 @@ export function GtfsIngestPanel({
     return map;
   }, [registry]);
 
+  // On the feed's own card while that card is on screen, otherwise under the list.
+  const outcomeCardId =
+    registry.status === "ready" ? registry.feeds.find((feed) => feed.id === outcomeFeedId)?.id : undefined;
+  const outcomeBox = outcome ? (
+    <div
+      className={outcomeCardId ? "module-note mt-3 text-sm" : "module-note mt-5 text-sm"}
+      role="status"
+      data-testid="gtfs-ingest-outcome"
+    >
+      <p className="font-semibold">{outcome.headline}</p>
+      {outcome.lines.map((line) => (
+        <p key={line} className="mt-1 text-muted-foreground">
+          {line}
+        </p>
+      ))}
+      {outcome.rereadAfterFailure && registry.status === "ready" && !outcomeCardId ? (
+        <p className="mt-1 text-muted-foreground">
+          {registry.feeds.length > 0
+            ? "The feed list above was re-read after the failure, so it shows what is actually stored."
+            : "The feed list was re-read after the failure. No transit feed is stored."}
+        </p>
+      ) : null}
+      {outcome.collapsedFeedId && !readOnly && (
+        <button
+          type="button"
+          className="module-inline-item mt-2"
+          disabled={busy !== null}
+          onClick={() => void refreshFeed(outcome.collapsedFeedId as string, true)}
+        >
+          I have checked the agency&apos;s feed, adopt the smaller version anyway
+        </button>
+      )}
+    </div>
+  ) : null;
+
   return (
     <article className="module-section-surface [overflow-wrap:anywhere]" data-testid="gtfs-ingest-panel">
       <div className="module-section-header">
@@ -791,9 +884,8 @@ export function GtfsIngestPanel({
           <p className="module-section-label">Transit feeds (GTFS)</p>
           <h2 className="module-section-title">Published transit schedules</h2>
           <p className="module-section-description">
-            OpenPlan reads a GTFS feed and keeps how often service runs, trip counts, headways and a derived peak
-            hour. It deliberately does not store individual departure times, so it can never tell a rider when the
-            next vehicle leaves.
+            OpenPlan keeps trip counts, headways and a derived peak hour from each feed, not individual departure
+            times.
           </p>
         </div>
       </div>
@@ -818,16 +910,15 @@ export function GtfsIngestPanel({
           <div className="module-note text-sm">
             <p className="font-semibold">The transit feed registry could not be read.</p>
             <p className="mt-1 text-muted-foreground">{registry.message}</p>
-            <p className="mt-1 text-muted-foreground">
-              Nothing here states whether this workspace has a feed, a question the database did not answer is not
-              an answer of none.
-            </p>
           </div>
         )}
 
         {registry.status === "ready" && registry.feeds.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            No transit feed has been ingested for this workspace yet. Use one of the three doors below.
+            {/* A viewer cannot add one, and the note below says so. */}
+            {readOnly
+              ? "No transit feed added yet."
+              : "No transit feed added yet. Search the catalog, paste an address or upload a file below."}
           </p>
         )}
 
@@ -849,10 +940,10 @@ export function GtfsIngestPanel({
               <div key={feed.id} className="module-subpanel" data-testid={`gtfs-feed-${feed.id}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-semibold">{(feed.agency_name ?? "").trim() || "Unnamed feed"}</p>
-                  <span className="module-record-chip">{feed.status?.trim() === "pending" && !feed.current_version_id
+                  <span className="module-record-chip">{feed.status === "failed" ? "Import failed" : feed.status?.trim() === "pending" && !feed.current_version_id
                     ? "Not adopted"
-                    : (feed.status ?? "").trim() || "no recorded status"}</span>
-                  <span className="module-record-chip">{(feed.source_kind ?? "unknown source").trim()}</span>
+                    : inWords((feed.status ?? "").trim() || "Status not recorded")}</span>
+                  <span className="module-record-chip">{feedSource(feed.source_kind)}</span>
                   {window?.state === "expired" && (
                     <span className="module-record-chip text-amber-700 dark:text-amber-300">Schedule expired</span>
                   )}
@@ -862,9 +953,7 @@ export function GtfsIngestPanel({
                   <>
                     <p className="mt-2 text-sm text-muted-foreground">{window?.text}</p>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {version.route_service_level_rows ?? "not recorded"} route and {version.stop_service_level_rows ?? "not recorded"} stop
-                      service-level rows derived from {version.route_count ?? "not recorded"} routes, {version.stop_count ?? "not recorded"}{" "}
-                      stops and {version.trip_count ?? "not recorded"} trips.
+                      {feedContents(version)}
                     </p>
                   </>
                 ) : (
@@ -877,7 +966,7 @@ export function GtfsIngestPanel({
 
                 {failure && (
                   <p className="mt-1 text-sm text-amber-700 dark:text-amber-300">
-                    The most recent ingest did not complete ({failure.failure_code ?? "no code"}).{" "}
+                    The last import did not finish.{" "}
                     {failureMessage({ failureCode: failure.failure_code, failureDetail: failure.failure_detail })}
                   </p>
                 )}
@@ -921,9 +1010,7 @@ export function GtfsIngestPanel({
                       onClick={() => void toggleHistory(feed.id)}
                       aria-expanded={historyFeedId === feed.id}
                     >
-                      {historyFeedId === feed.id
-                        ? "Hide this feed's ingest history"
-                        : "Show every ingest of this feed"}
+                      Import history
                     </button>
                   </div>
                 )}
@@ -931,21 +1018,17 @@ export function GtfsIngestPanel({
                 {historyFeedId === feed.id && (
                   <div className="mt-2 text-sm" data-testid={`gtfs-feed-history-${feed.id}`}>
                     {history.status === "loading" && (
-                      <p className="text-muted-foreground">Reading this feed&apos;s ingests…</p>
+                      <p className="text-muted-foreground">Reading the import history…</p>
                     )}
                     {history.status === "failed" && (
                       <div className="module-note">
-                        <p className="font-semibold">This feed&apos;s ingests could not be read.</p>
+                        <p className="font-semibold">The import history could not be read.</p>
                         <p className="mt-1 text-muted-foreground">{history.message}</p>
-                        <p className="mt-1 text-muted-foreground">
-                          Nothing here says how many times this feed has been ingested, a question the database did
-                          not answer is not an answer of none.
-                        </p>
                       </div>
                     )}
                     {history.status === "ready" && history.versions.length === 0 && (
                       <p className="text-muted-foreground">
-                        This feed has no recorded ingest attempts at all, so nothing has ever been read from it.
+                        No imports recorded.
                       </p>
                     )}
                     {history.status === "ready" && history.versions.length > 0 && (
@@ -953,14 +1036,13 @@ export function GtfsIngestPanel({
                         {history.versions.map((historyVersion) => (
                           <li key={historyVersion.id} className="text-muted-foreground">
                             <span className="font-medium">
-                              {(historyVersion.created_at ?? "").slice(0, 10) || "undated"}
-                            </span>{" "}
-                            , recorded status: {(historyVersion.status ?? "").trim() || "no recorded status"}
+                              {(historyVersion.created_at ?? "").slice(0, 10) || "Undated"}
+                            </span>
+                            : {inWords((historyVersion.status ?? "").trim() || "Status not recorded")}
                             {historyVersion.id === feed.current_version_id ? " (in use)" : ""}
                             {historyVersion.status === "failed"
-                              ? `, ${historyVersion.failure_code ?? "no code"}. ${failureMessage({ failureCode: historyVersion.failure_code, failureDetail: historyVersion.failure_detail }) ?? ""}`
-                              : `, ${historyVersion.route_service_level_rows ?? "not recorded"} route and ` +
-                                `${historyVersion.stop_service_level_rows ?? "not recorded"} stop service-level rows.`}
+                              ? `. ${failureMessage({ failureCode: historyVersion.failure_code, failureDetail: historyVersion.failure_detail }) ?? ""}`
+                              : `. ${feedContents(historyVersion)}`}
                             {managed.enabled && "scope" in managed && isOwn && <button type="button" className="ml-2 rounded-md border border-border px-2 py-1 text-xs" onClick={() => managedRef.current?.openVersion(feed.id, historyVersion.id)}>Open managed progress</button>}
                           </li>
                         ))}
@@ -973,26 +1055,20 @@ export function GtfsIngestPanel({
                   <div className="mt-3 flex flex-wrap gap-2">
                     {feed.source_kind === "upload" ? (
                       /*
-                        THE SENTENCE AND THE CONTROL, TOGETHER.
-
-                        This read "Upload a newer archive to this feed to
-                        refresh it" and offered no way to do it, the only
-                        upload control on the page creates a NEW feed. A planner
-                        who followed it ended up with two rows for one agency.
-                        This picker sends `feedId`, so the archive becomes
-                        another version of THIS feed and is compared against the
-                        version in use before anything is adopted.
+                        This picker sends `feedId`, so the file becomes another
+                        version of THIS feed and is compared against the version
+                        in use before anything is adopted. The upload tab below
+                        creates a NEW feed, and says so there.
                       */
                       <div className="flex w-full flex-col gap-2">
-                        <span className="text-xs text-muted-foreground">
-                          An uploaded feed has no address to refetch, so a newer archive is how it is refreshed.
-                          Choose one here and it becomes a new version of this feed, uploading it through the door
-                          below would register a second feed for the same agency instead.
-                        </span>
+                        <label htmlFor={`gtfs-newer-file-${feed.id}`} className="text-xs text-muted-foreground">
+                          Newer GTFS file
+                          <span className="sr-only"> for {(feed.agency_name ?? "").trim() || "this feed"}</span>
+                        </label>
                         <input
+                          id={`gtfs-newer-file-${feed.id}`}
                           type="file"
                           accept=".zip,application/zip"
-                          aria-label={`Newer GTFS archive for ${(feed.agency_name ?? "").trim() || "this feed"}`}
                           className="block w-full min-w-0 max-w-full text-sm"
                           onChange={(event) => {
                             const chosen = event.target.files?.[0] ?? null;
@@ -1005,9 +1081,7 @@ export function GtfsIngestPanel({
                           disabled={busy !== null || newArchive?.feedId !== feed.id}
                           onClick={() => void uploadNewVersion(feed.id)}
                         >
-                          {busy === `upload:${feed.id}`
-                            ? "Reading the archive…"
-                            : "Upload a newer archive to this feed"}
+                          {busy === `upload:${feed.id}` ? "Reading the file…" : "Update this feed"}
                         </button>
                       </div>
                     ) : (
@@ -1024,8 +1098,7 @@ export function GtfsIngestPanel({
                     {confirmingDelete === feed.id ? (
                       <>
                         <span className="text-xs text-muted-foreground">
-                          Removing this feed deletes every service level derived from it. Anything reading its
-                          frequencies will have nothing to read.
+                          This also deletes the service frequencies worked out from it.
                         </span>
                         <button
                           type="button"
@@ -1052,10 +1125,11 @@ export function GtfsIngestPanel({
                   </div>
                 )}
 
+                {outcomeCardId === feed.id && outcomeBox}
+
                 {!readOnly && !isOwn && (
                   <p className="mt-2 text-xs text-muted-foreground">
-                    This is a shared preloaded feed. Every workspace on this deployment reads it, so it is refreshed
-                    and removed by whoever operates the deployment.
+                    Shared with every workspace here. Only the site&apos;s administrator can change it.
                   </p>
                 )}
               </div>
@@ -1067,26 +1141,7 @@ export function GtfsIngestPanel({
       {/* The outcome of the last write                                     */}
       {/* ---------------------------------------------------------------- */}
 
-      {outcome && (
-        <div className="module-note mt-5 text-sm" role="status" data-testid="gtfs-ingest-outcome">
-          <p className="font-semibold">{outcome.headline}</p>
-          {outcome.lines.map((line) => (
-            <p key={line} className="mt-1 text-muted-foreground">
-              {line}
-            </p>
-          ))}
-          {outcome.collapsedFeedId && !readOnly && (
-            <button
-              type="button"
-              className="module-inline-item mt-2"
-              disabled={busy !== null}
-              onClick={() => void refreshFeed(outcome.collapsedFeedId as string, true)}
-            >
-              I have checked the agency&apos;s feed, adopt the smaller version anyway
-            </button>
-          )}
-        </div>
-      )}
+      {!outcomeCardId && outcomeBox}
 
       {/* ---------------------------------------------------------------- */}
       {/* The three doors                                                   */}
@@ -1094,8 +1149,7 @@ export function GtfsIngestPanel({
 
       {readOnly ? (
         <p className="module-note mt-5 text-sm">
-          You have read-only access to this workspace, so you can see which feeds are loaded and search the public
-          catalog, but not ingest one. An editor or owner can add a feed.
+          You have read-only access to this workspace. An editor or owner can add a feed.
         </p>
       ) : null}
 
@@ -1132,9 +1186,7 @@ export function GtfsIngestPanel({
       {door === "catalog" && (
         <div className="mt-4 space-y-4">
           <p className="text-sm text-muted-foreground">
-            Choose the area you are studying. OpenPlan searches a public transit feed catalog for operators whose
-            own published service area covers it, the catalog does not know which agency is yours, so it offers
-            candidates rather than picking one.
+            Choose your area to find public feeds whose published service area covers it.
           </p>
 
           <StudyAreaPicker
@@ -1157,7 +1209,7 @@ export function GtfsIngestPanel({
           </button>
           {!bbox && (
             <p className="text-xs text-muted-foreground">
-              Pick or draw an area first, the search is by geography and there is nothing to search without one.
+              Pick or draw an area first.
             </p>
           )}
 
@@ -1182,23 +1234,38 @@ export function GtfsIngestPanel({
       {door === "url" && (
         <div className="mt-4 space-y-3">
           <p className="text-sm text-muted-foreground">
-            If you already know where the agency publishes their GTFS, paste the address of the .zip. OpenPlan
-            downloads it from the server, so an address only reachable inside your own network will be refused.
+            Paste the address of the agency&apos;s GTFS .zip. It must be on the public internet.
           </p>
           <label className="block text-sm">
             <span className="text-muted-foreground">GTFS feed address</span>
             <input
+              id={FEED_URL_INPUT_ID}
               type="url"
               className="mt-1 w-full rounded-[0.4rem] border px-3 py-2 text-sm"
               placeholder="https://example.org/gtfs.zip"
               value={feedUrl}
-              onChange={(event) => setFeedUrl(event.target.value)}
+              aria-invalid={feedUrlProblem ? true : undefined}
+              aria-describedby={feedUrlProblem ? `${FEED_URL_INPUT_ID}-problem` : undefined}
+              onChange={(event) => {
+                setFeedUrl(event.target.value);
+                setFeedUrlProblem(null);
+              }}
             />
           </label>
+          {feedUrlProblem ? (
+            <p
+              id={`${FEED_URL_INPUT_ID}-problem`}
+              role="alert"
+              className="text-compact font-medium text-red-700 dark:text-red-300"
+            >
+              {feedUrlProblem}
+            </p>
+          ) : null}
           <label className="block text-sm">
             <span className="text-muted-foreground">What to call it until the feed names itself (optional)</span>
             <input
               type="text"
+              maxLength={FEED_NAME_MAX_LENGTH}
               className="mt-1 w-full rounded-[0.4rem] border px-3 py-2 text-sm"
               value={feedLabel}
               onChange={(event) => setFeedLabel(event.target.value)}
@@ -1218,9 +1285,8 @@ export function GtfsIngestPanel({
       {door === "upload" && (
         <div className="mt-4 space-y-3">
           <p className="text-sm text-muted-foreground">
-            Upload the agency&apos;s GTFS archive directly. This is the door for a feed that is emailed, sits behind
-            a login, or is not published on the open web at all. Up to{" "}
-            {(maxUploadBytes / (1024 * 1024)).toFixed(0)} MB.
+            Adds a new feed, up to {(maxUploadBytes / (1024 * 1024)).toFixed(0)} MB. To update a feed already listed
+            above, use its own entry.
           </p>
           <input
             type="file"
@@ -1233,6 +1299,7 @@ export function GtfsIngestPanel({
             <span className="text-muted-foreground">What to call it until the feed names itself (optional)</span>
             <input
               type="text"
+              maxLength={FEED_NAME_MAX_LENGTH}
               className="mt-1 w-full rounded-[0.4rem] border px-3 py-2 text-sm"
               value={uploadLabel}
               onChange={(event) => setUploadLabel(event.target.value)}
@@ -1273,9 +1340,8 @@ function CatalogOutcome({
         <p className="font-semibold">OpenPlan could not read the transit feed catalog.</p>
         <p className="mt-1 text-muted-foreground">{body.detail}</p>
         <p className="mt-1 text-muted-foreground">
-          This is a statement about this deployment&apos;s own connection, and says NOTHING about whether transit
-          serves your area. Try again shortly, or use the feed-address or upload door if you already know where the
-          agency publishes.
+          This says nothing about whether transit serves your area. Try again shortly, or paste the feed&apos;s
+          address or upload its file.
         </p>
       </div>
     );
@@ -1299,8 +1365,6 @@ function CatalogOutcome({
      * explanation and no button. The headline is qualified rather than dropped,
      * because "feeds cover this area" is still the fact that matters most.
      */
-    const followable = body.withheld.filter((withheld) => withheld.reason === "superseded");
-
     return (
       <div className="module-note text-sm" data-testid="catalog-outcome-covered_but_unusable">
         <p className="font-semibold">
@@ -1308,16 +1372,8 @@ function CatalogOutcome({
           the catalog did not offer {body.withheld.length === 1 ? "it" : "any of them"} directly.
         </p>
         <p className="mt-1 text-muted-foreground">
-          Your area has transit. The catalog simply did not hand OpenPlan {body.withheld.length === 1 ? "this feed" : "these feeds"}, and each one has a
-          different next step.
+          Your area has transit. The next step for each feed is below.
         </p>
-        {followable.length > 0 && (
-          <p className="mt-1 text-muted-foreground">
-            {followable.length === 1 ? "One of them was" : `${followable.length} of them were`} withdrawn from the
-            catalog rather than made unreachable. A withdrawn entry usually names its replacement and OpenPlan follows
-            that redirect, so {followable.length === 1 ? "it" : "they"} can still be tried from here.
-          </p>
-        )}
         <ul className="mt-3 space-y-3">
           {body.withheld.map((withheld) => (
             <li key={`${withheld.entry.catalogId}-${withheld.reason}`}>
@@ -1332,8 +1388,8 @@ function CatalogOutcome({
                   onClick={() => void onIngest(withheld.entry.catalogId)}
                 >
                   {busy === `catalog:${withheld.entry.catalogId}`
-                    ? "Following the catalog's redirect…"
-                    : "Follow the catalog's redirect and ingest this feed"}
+                    ? "Trying its replacement…"
+                    : "Try its replacement"}
                 </button>
               )}
             </li>
@@ -1349,10 +1405,8 @@ function CatalogOutcome({
       <div className="module-note text-sm" data-testid="catalog-outcome-no_covering_feed">
         <p className="font-semibold">Nothing in the catalog publishes a service area covering this area.</p>
         <p className="mt-1 text-muted-foreground">
-          Every entry the catalog does place on a map was checked and none of their published service areas contain
-          this area. That is the catalog&apos;s coverage, not a certainty about the ground: an operator who does not
-          list their feed, or lists it without a service area, would not appear. If you know your agency publishes a
-          GTFS feed, use the feed-address or upload door.
+          An operator who does not list a feed, or lists it without a service area, would not appear. If your agency
+          has a GTFS feed, paste its address or upload its file.
         </p>
         <Disclosure disclosure={body.disclosure} catalogUrl={body.catalogUrl} />
       </div>
@@ -1383,7 +1437,7 @@ function CatalogOutcome({
               disabled={readOnly || busy !== null}
               onClick={() => void onIngest(ranked.entry.catalogId)}
             >
-              {busy === `catalog:${ranked.entry.catalogId}` ? "Reading this feed…" : "Ingest this feed"}
+              {busy === `catalog:${ranked.entry.catalogId}` ? "Reading this feed…" : "Add this feed"}
             </button>
           </li>
         ))}

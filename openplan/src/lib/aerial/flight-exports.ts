@@ -41,6 +41,7 @@
  */
 
 import type { SurveyGridSuccess } from "@/lib/aerial/survey-grid";
+import { escapeXml } from "@/lib/export/html-escape";
 
 /**
  * Version tag written into aerial_flight_plans.generated_plan by the editor
@@ -69,6 +70,9 @@ export type FlightSnapshotLine = {
 
 export type ParsedFlightSnapshot = {
   schemaVersion: string;
+  /** Fingerprint of the area and settings the lines were made from. Null on
+   *  plans saved before the editor recorded it. */
+  paramsHash: string | null;
   altitudeM: number;
   gsdCm: number;
   lines: FlightSnapshotLine[];
@@ -206,6 +210,7 @@ export function parseFlightPlanSnapshot(value: unknown): SnapshotParseResult {
     ok: true,
     snapshot: {
       schemaVersion: FLIGHT_SNAPSHOT_SCHEMA_VERSION,
+      paramsHash: typeof raw.paramsHash === "string" ? raw.paramsHash : null,
       altitudeM: raw.altitudeM,
       gsdCm: raw.gsdCm,
       lines,
@@ -246,13 +251,16 @@ function flattenWaypoints(snapshot: ParsedFlightSnapshot): Waypoint[] {
   return waypoints;
 }
 
-function escapeXml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
+/**
+ * No export carries the return-to-home altitude. The DJI and Litchi files send
+ * the aircraft home at whatever its controller is set to, so the pilot is told.
+ */
+export function returnHomeNote(returnHomeM: number | string | null, where: "this file" | "these files"): string {
+  const instruction =
+    returnHomeM === null
+      ? "No return-to-home altitude is recorded. Set one on the controller."
+      : `Set the return-to-home altitude to ${Number(returnHomeM)} m on the controller.`;
+  return `${instruction} It is not in ${where}.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -495,6 +503,8 @@ export function buildLitchiCsv(input: LitchiBuildInput): string {
 export type KmlBuildInput = {
   missionTitle: string;
   snapshot: ParsedFlightSnapshot;
+  /** aerial_flight_plans.rth_altitude_m, as PostgREST returns it. */
+  returnHomeM: number | string | null;
 };
 
 /** Plain KML 2.2: one LineString placemark per flight line, one Point per
@@ -502,10 +512,11 @@ export type KmlBuildInput = {
  *  relative) vary by viewer, and a wrong vertical datum shown confidently is
  *  worse than none; the description states the planned AGL height instead. */
 export function buildGenericKml(input: KmlBuildInput): string {
-  const { missionTitle, snapshot } = input;
+  const { missionTitle, snapshot, returnHomeM } = input;
   const description =
     `Survey flight plan: ${snapshot.lineCount} lines, ${snapshot.photoCount} photo trigger points. ` +
-    `Planned height ${snapshot.altitudeM} m above the takeoff/ground plane (not encoded in the geometry, see the flight plan for vertical assumptions).`;
+    `Planned height ${snapshot.altitudeM} m above the takeoff/ground plane (not encoded in the geometry, see the flight plan for vertical assumptions). ` +
+    returnHomeNote(returnHomeM, "this file");
   const lines = [...snapshot.lines]
     .sort((a, b) => a.index - b.index)
     .map((line) =>

@@ -1,5 +1,6 @@
 "use client";
 
+import { inWords } from "@/lib/text/words";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,7 @@ const POLL_MS = 10_000;
  * result, the review gates and the download. The page reads the record again
  * every ten seconds until the package stops changing.
  */
-export function MapPackageView({ initial, initialFiles }: { initial: MapPackageViewRecord; initialFiles: MapPackageViewFile[] }) {
+export function MapPackageView({ canStop, initial, initialFiles }: { canStop: boolean; initial: MapPackageViewRecord; initialFiles: MapPackageViewFile[] }) {
   const [record, setRecord] = useState(initial);
   const [files, setFiles] = useState(initialFiles);
   const [stopping, setStopping] = useState(false);
@@ -78,7 +79,7 @@ export function MapPackageView({ initial, initialFiles }: { initial: MapPackageV
       {confirmDialog}
       <div className="flex flex-wrap items-center gap-3">
         <StatusBadge tone={mapPackageStateTone(record.state)}>{mapPackageStateLabel(record.state)}</StatusBadge>
-        {active ? <Button type="button" variant="outline" size="sm" disabled={stopping} onClick={() => void stop()}>Stop</Button> : null}
+        {canStop && active ? <Button type="button" variant="outline" size="sm" disabled={stopping} onClick={() => void stop()}>Stop</Button> : null}
         {zip ? (
           <a className="module-inline-action" href={`/api/map-packages/${record.id}/files/${encodeURIComponent(zip.name)}`}>
             Download package ({formatBytes(zip.bytes)})
@@ -115,7 +116,7 @@ export function MapPackageView({ initial, initialFiles }: { initial: MapPackageV
           <h2 id="map-package-gates" className="text-base font-semibold">Review status</h2>
           <ul className="flex flex-wrap gap-2 text-xs">
             {gates.map(([gate, status]) => (
-              <li key={gate}><StatusBadge tone={status === "passed" ? "success" : "neutral"}>{gate.replaceAll("_", " ")}: {status}</StatusBadge></li>
+              <li key={gate}><StatusBadge tone={status === "passed" ? "success" : "neutral"}>{inWords(gate)}: {inWords(status)}</StatusBadge></li>
             ))}
           </ul>
         </section>

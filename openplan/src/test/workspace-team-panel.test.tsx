@@ -70,12 +70,129 @@ describe("WorkspaceTeamPanel members management", () => {
     expect(fetchCalls).toHaveLength(0);
   });
 
+  it("refreshes a private, read-only sheet and returns to the individual controls", async () => {
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" canManage />);
+    await screen.findByText("owner@agency.gov");
+    const live = { id: "1", email: "live@example.org", role: "viewer", status: "pending", expires_at: "2027-01-01T00:00:00Z" };
+    invitationsBody = {
+      memberCount: 1, reviewedAt: "2026-12-29T00:00:00Z",
+      invitations: [live, { ...live, id: "2", email: "expired@example.org", expires_at: "2026-12-29T00:00:00Z" }],
+    };
+    membersBody = { members: [{ userId: OWNER_ID, email: null, role: "owner", joinedAt: null }] };
+    fireEvent.click(screen.getByText("Review access"));
+    const sheet = await screen.findByRole("region", { name: "Workspace access review" });
+    expect(screen.getByRole("heading", { name: "Team access review" })).toHaveFocus();
+    await screen.findByText("Print review");
+    expect(sheet).toHaveTextContent("Foothill COG");
+    expect(sheet).toHaveTextContent("Unknown email");
+    expect(sheet).toHaveTextContent("live@example.org");
+    expect(sheet).not.toHaveTextContent("expired@example.org");
+    expect(sheet).toHaveTextContent("public links");
+    expect(sheet).toHaveTextContent("contract information with separate restrictions");
+    expect(sheet).toHaveTextContent("Read everything, change nothing.");
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(fetchCalls.some(({ url }) => url.includes("pendingOnly=1"))).toBe(true);
+    invitationsBody = { memberCount: 1, reviewedAt: "2026-12-29T01:00:00Z", invitations: [{ ...live, status: "revoked" }] };
+    fireEvent.click(screen.getByText("Refresh review"));
+    await screen.findByText(/No invitations await/);
+    expect(sheet).not.toHaveTextContent("live@example.org");
+    membersBody = {};
+    fireEvent.click(screen.getByText("Refresh review"));
+    await screen.findByRole("alert");
+    expect(screen.queryByText("Print review")).toBeNull();
+    expect(sheet).not.toHaveTextContent("Unknown email");
+    fireEvent.click(screen.getByText("Manage team"));
+    expect(await screen.findByLabelText("Work email")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Team" })).toHaveFocus();
+    expect(fetchCalls.every(({ init }) => !init?.method || init.method === "GET")).toBe(true);
+  });
+
+  it("keeps the list after a refused change, and shows none after a reload that fails", async () => {
+    const noInvitations = /No pending invitations/;
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" canManage />);
+    await screen.findByText(noInvitations);
+
+    mutationResponse = jsonResponse({ error: "Only an owner can do that." }, 403);
+    fireEvent.change(screen.getByLabelText("Role for planner@agency.gov"), { target: { value: "viewer" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Only an owner can do that.");
+    expect(screen.getByText("planner@agency.gov")).toBeInTheDocument();
+    expect(screen.getByText(noInvitations)).toBeInTheDocument();
+
+    // The change is saved, then the list that follows it comes back cut off.
+    mutationResponse = null;
+    invitationsBody = {};
+    fireEvent.change(screen.getByLabelText("Role for planner@agency.gov"), { target: { value: "viewer" } });
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Could not read the whole team"));
+    expect(screen.queryByText("planner@agency.gov")).toBeNull();
+    expect(screen.queryByText(noInvitations)).toBeNull();
+  });
+
   it("lists members with email, role, and a role select", async () => {
     render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     expect(await screen.findByText("owner@agency.gov")).toBeInTheDocument();
     expect(screen.getByText("planner@agency.gov")).toBeInTheDocument();
     expect(screen.getByText("(you)")).toBeInTheDocument();
     expect(screen.getByLabelText("Role for planner@agency.gov")).toHaveValue("member");
+  });
+
+  /**
+   * The rows printed the stored value, "owner" and "member", beside menus that
+   * said "Owner" and "Member".
+   */
+  it("writes a role the same way in the row as in its menu", async () => {
+    invitationsBody = {
+      invitations: [
+        {
+          id: "i-1",
+          email: "open@agency.gov",
+          role: "admin",
+          status: "pending",
+          expires_at: "2099-01-01T00:00:00Z",
+          created_at: "2026-12-01T18:00:00Z",
+          accepted_at: null,
+          declined_at: null,
+          revoked_at: null,
+        },
+        {
+          id: "i-2",
+          email: "declined@agency.gov",
+          role: "viewer",
+          status: "declined",
+          expires_at: "2099-01-01T00:00:00Z",
+          created_at: "2026-12-01T18:00:00Z",
+          accepted_at: null,
+          declined_at: "2026-12-24T18:00:00Z",
+          revoked_at: null,
+        },
+      ],
+    };
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
+
+    const members = await screen.findByRole("list", { name: "Workspace members" });
+    const [ownerRow, memberRow] = within(members).getAllByRole("listitem");
+    expect(within(ownerRow).getByText("Owner", { selector: "span" })).toBeInTheDocument();
+    expect(within(memberRow).getByText("Member", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Pending invitations" })).toHaveTextContent("open@agency.gov · Admin");
+    expect(screen.getByRole("list", { name: "Recent invitations" })).toHaveTextContent(
+      "declined@agency.gov · Viewer · Declined",
+    );
+    for (const stored of ["owner", "member", "admin", "viewer"]) {
+      expect(screen.queryByText(new RegExp(`(^|· )${stored}( ·|$)`))).toBeNull();
+    }
+  });
+
+  /**
+   * The role menu is not full width, so an inline label shared its line and
+   * sat to its left while "Work email" sat above its field.
+   */
+  it("puts both invite labels on their own line above the field", () => {
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
+    for (const id of ["invite-email", "invite-role"]) {
+      const label = document.querySelector(`label[for="${id}"]`);
+      expect(label, id).not.toBeNull();
+      expect(label!.classList.contains("block"), id).toBe(true);
+      expect(label!.nextElementSibling, id).toBe(document.getElementById(id));
+    }
   });
 
   it("offers Viewer in the invite role select with its one-line description", async () => {
@@ -278,6 +395,28 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
     invitation({ id: "i-joined", email: "joined@agency.gov", status: "accepted", accepted_at: "2026-12-20T18:00:00Z" }),
     invitation({ id: "i-lapsed", email: "lapsed@agency.gov", expires_at: "2026-12-10T18:00:00Z" }),
   ];
+
+  it("keeps the withdrawal on record without offering to invite a current member again", async () => {
+    invitationsBody = { invitations: [
+      invitation({ id: "old", email: " Planner@Agency.gov ", status: "revoked" }),
+      invitation({ id: "other", email: "other@agency.gov", status: "revoked" }),
+    ] };
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Agency" canManage />);
+    const recent = within(await screen.findByRole("list", { name: "Recent invitations" }));
+    expect(recent.getAllByText(/Withdrawn/)).toHaveLength(2);
+    const button = recent.getByRole("button", { name: "Invite again" });
+    expect(button.closest("li")).toHaveTextContent("other@agency.gov");
+  });
+
+  it("dates pending and recent invitations alike on the workspace day", async () => {
+    invitationsBody = { invitations: [
+      invitation({ id: "open", email: "open@agency.gov", expires_at: "2099-01-08T01:00:00Z" }),
+      invitation({ id: "old", email: "old@agency.gov", status: "revoked", revoked_at: "2026-12-25T01:00:00Z" }),
+    ] };
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Agency" canManage timeZone="America/Chicago" />);
+    expect(await screen.findByText(/expires Jan 7, 2099/)).toBeVisible();
+    expect(screen.getByText(/Withdrawn Dec 24, 2026/)).toBeVisible();
+  });
 
   it("says what became of each invitation and keeps a lapsed one out of pending", async () => {
     invitationsBody = { invitations: FOUR_OUTCOMES };

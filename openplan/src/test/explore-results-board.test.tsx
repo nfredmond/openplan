@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { crashes } from "./fixtures/complete-crash-snapshot";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Run } from "@/components/runs/RunHistory";
@@ -80,7 +81,7 @@ function buildAnalysisResult(overrides: Partial<AnalysisResult> = {}): AnalysisR
           fetchedAt: "2026-04-20T08:00:00.000Z",
         },
         transit: { source: "osm-overpass", note: "OpenStreetMap stop proxy." },
-        crashes: { source: "ccrs-ca", label: "CCRS (California)", note: "Observed CCRS crash records." },
+        crashes: { ...crashes, source: "ccrs-ca", label: "CCRS (California)", note: "Observed CCRS crash records." },
         lodes: { source: "lodes-api", note: "LODES API extract." },
         equity: { source: "cejst-proxy-census", note: "Proxy equity screen." },
       },
@@ -112,6 +113,7 @@ function buildComparisonRun(overrides: Partial<Run> = {}): Run {
       // headline delta below would be null — which is the correct behaviour and
       // is asserted on its own further down, not accidentally here.
       sourceSnapshots: {
+        crashes: { ...crashes, source: "ccrs-ca" },
         transit: { source: "osm-overpass", observed: true, note: "OpenStreetMap stop proxy." },
       },
       mapViewState: {
@@ -270,6 +272,35 @@ describe("ExploreResultsBoard", () => {
     expect(screen.getAllByText(/Transit stop inventory unavailable, area-based estimate\./).length).toBeGreaterThanOrEqual(1);
   });
 
+  it("says how many tracts the accessibility score leaves out", () => {
+    const result = buildAnalysisResult();
+    result.metrics = { ...result.metrics, tractCount: 12, accessibilityTractsLeftOut: 3 };
+    render(<ExploreResultsBoard analysisResult={result} comparisonRun={null} queryText="Access"
+      currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+    expect(screen.getByText(/jobs-access posture\. 3 of 12 census tracts have a withheld commute count and are left out of this score\.$/)).toBeInTheDocument();
+  });
+
+  it("never calls two datasets with one name like for like", () => {
+    const board = (datasetId: string) => {
+      const current = buildAnalysisResult();
+      current.metrics = { ...current.metrics, pctDisadvantaged: 10 };
+      render(<ExploreResultsBoard analysisResult={current} queryText="Access" currentMapViewState={currentMapViewState}
+        comparisonRun={buildComparisonRun({ metrics: { ...current.metrics, mapViewState: {
+          ...currentMapViewState, activeDatasetOverlayId: datasetId, activeOverlayContext: { ...currentMapViewState.activeOverlayContext!, datasetId },
+        } } })} onClearComparison={vi.fn()} onError={vi.fn()} />);
+    };
+    board("dataset-1");
+    expect(screen.getByText("Like for like")).toBeInTheDocument();
+    cleanup();
+    board("dataset-2");
+    expect(screen.queryByText("Like for like")).not.toBeInTheDocument();
+    expect(screen.getByText("Equity overlay · Poverty share (another dataset)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Export Comparison CSV" }));
+    expect(downloadMocks.downloadRecordsCsv.mock.calls[0][0]).toContainEqual(expect.objectContaining({
+      rowType: "map_view", label: "Project overlay", baseline: "Equity overlay · Poverty share (another dataset)", changed: true,
+    }));
+  });
+
   it("renders comparison context and clears the pinned baseline", () => {
     const onClearComparison = vi.fn();
 
@@ -287,11 +318,56 @@ describe("ExploreResultsBoard", () => {
     expect(screen.getByText("Run comparison")).toBeInTheDocument();
     expect(screen.getAllByText("Baseline package").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Pinned baseline").length).toBeGreaterThan(0);
-    expect(screen.getByText("Metric movement is present, but the evidence frame changed.")).toBeInTheDocument();
-    expect(screen.getAllByText("Different").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^\d of \d .*figures changed\.?$/).length).toBeGreaterThan(0);
+    expect(screen.getByText("Different")).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole("button", { name: "Clear baseline" })[0]);
     expect(onClearComparison).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([undefined, { ...crashes, source: "ccrs-ca", yearsQueried: [2021] }])(
+    "keeps the crash refusal in both exports and leaves the other measures on the card", snapshot => {
+      const baseline = buildComparisonRun();
+      baseline.metrics = { ...baseline.metrics, sourceSnapshots: { transit: { source: "osm-overpass", observed: true }, crashes: snapshot } };
+      render(<ExploreResultsBoard analysisResult={buildAnalysisResult()} comparisonRun={baseline}
+        queryText="Check the corridor" currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+      expect(screen.getAllByText(/Baseline: no crash source recorded|different crash years/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/2021, 2022 · all severities · complete read/).length).toBeGreaterThan(0);
+      fireEvent.click(screen.getByRole("button", { name: "Export Comparison CSV" }));
+      fireEvent.click(screen.getByRole("button", { name: "Export Comparison JSON" }));
+      const payload = JSON.parse(downloadMocks.downloadText.mock.calls[0][0]);
+      for (const rows of [downloadMocks.downloadRecordsCsv.mock.calls[0][0], payload.metricDeltas]) {
+        for (const key of ["totalFatalCrashes", "safetyScore", "overallScore"]) {
+          expect(rows).toContainEqual(expect.objectContaining({ key, delta: null, deltaPct: null, incomparableReason: expect.stringMatching(/crash/i) }));
+        }
+        expect(rows).toContainEqual(expect.objectContaining({ key: "equityScore", delta: 4 }));
+        expect(rows).toContainEqual(expect.objectContaining({ key: "totalTransitStops", delta: 6 }));
+      }
+    }
+  );
+
+  it("credits AI for the baseline only when AI wrote its text, and names the zone of its time", () => {
+    const board = (source: string) => render(<ExploreResultsBoard analysisResult={buildAnalysisResult({ aiInterpretationSource: "fallback" })}
+      comparisonRun={buildComparisonRun({ ai_interpretation: "Baseline summary", metrics: { ...buildComparisonRun().metrics, aiInterpretationSource: source } })}
+      queryText="Access" currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+    board("summary-fallback");
+    expect(screen.queryAllByText(/AI-assisted/)).toHaveLength(0);
+    expect(screen.getAllByText(/Apr 19, 2026, 9:00\sAM UTC/).length).toBeGreaterThan(0);
+    cleanup();
+    board("ai");
+    expect(screen.queryAllByText(/AI-assisted/).length).toBeGreaterThan(0);
+  });
+
+  it("says nothing could be compared when no figure or map setting was in both runs", () => {
+    const baseline = buildComparisonRun();
+    baseline.metrics = {};
+    render(<ExploreResultsBoard analysisResult={buildAnalysisResult()} comparisonRun={baseline}
+      queryText="Check the corridor" currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+    expect(screen.getAllByText("Nothing could be compared").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Map settings not recorded").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/No measured differences|No change|settings match|settings differ|aligned/i)).toBeNull();
+    expect(screen.queryByText("N/A")).toBeNull();
+    expect(screen.getByText("Compare with care")).toBeInTheDocument();
   });
 
   it("exports comparison artifacts with metric deltas and map-context rows", () => {

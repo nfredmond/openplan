@@ -1,14 +1,19 @@
 "use client";
 
+import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { useEffect, useRef, useState, useTransition, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
 import { BILLING_BASIS_OPTIONS, SUPPORTING_DOCS_OPTIONS } from "@/lib/invoicing/invoice-records";
+import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
+import { readRequestAmounts } from "@/lib/invoicing/typed-request-amounts";
 import { formatMoney } from "@/lib/money/format";
 import { moneyCents } from "@/lib/money/optional-amount";
+import { describeRequestFailure } from "@/lib/http/request-failure";
+import { useRegisterNotice } from "./register-with-notice";
 
 /** The saved request, as the register read it. */
 export type EditableInvoiceRequest = {
@@ -76,9 +81,12 @@ export function draftRequestChanges(
   draft: Draft
 ): { changes: Partial<Draft>; problem: string | null } {
   const saved = draftFrom(opened);
+  const gross = readTypedDecimal(draft.amount, "gross amount");
+  if (!gross.ok) return { changes: {}, problem: gross.message };
+  const amount = gross.value ?? "";
   const changes: Partial<Draft> = {};
   for (const field of Object.keys(saved) as Array<keyof Draft>) {
-    const value = draft[field].trim();
+    const value = field === "amount" ? amount : draft[field].trim();
     const isMoney = (MONEY_FIELDS as readonly string[]).includes(field);
     if (isMoney ? !sameMoney(value, saved[field]) : value !== saved[field].trim()) changes[field] = value;
   }
@@ -86,17 +94,12 @@ export function draftRequestChanges(
   let problem: string | null = null;
   if (!draft.invoiceNumber.trim()) problem = "Enter the request number.";
   else if (changes.amount !== undefined || changes.retentionPercent !== undefined) {
-    try {
-      if (!(Number(exactInvoiceAmounts(draft.amount.trim(), draft.retentionPercent.trim()).amount) > 0)) {
-        problem = "Enter a gross amount above zero.";
-      }
-    } catch {
-      problem = "Enter the gross amount as a plain number, such as 1050.00, and retention from 0 to 100.";
-    }
+    const typed = readRequestAmounts(draft.amount, draft.retentionPercent);
+    if (!typed.ok) problem = typed.message;
   }
-  if (!problem && draft.periodStart && draft.periodEnd && draft.periodEnd < draft.periodStart) {
-    problem = "The period cannot end before it starts.";
-  }
+  // A due date saved before its invoice date does not hold back the other fields.
+  const datesEntered = changes.invoiceDate !== undefined || changes.dueDate !== undefined;
+  problem ??= invoiceDateOrderProblem(datesEntered ? draft : { periodStart: draft.periodStart, periodEnd: draft.periodEnd });
   return { changes, problem };
 }
 
@@ -111,7 +114,7 @@ function Field({ id, label, ...input }: { id: string; label: string } & Componen
 
 /**
  * Corrections to a saved reimbursement request. A draft can be edited in
- * place; the database fixes its money once it leaves draft. The document
+ * place or deleted; the database fixes its money once it leaves draft. The document
  * status can move until the request is paid or rejected.
  */
 export function InvoiceRequestEditor({
@@ -124,6 +127,7 @@ export function InvoiceRequestEditor({
   canWrite: boolean;
 }) {
   const router = useRouter();
+  const announceInRegister = useRegisterNotice();
   const [isRefreshing, startRefresh] = useTransition();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -132,6 +136,8 @@ export function InvoiceRequestEditor({
   // compared with that copy, and the server refuses if the request has changed.
   const [editing, setEditing] = useState<{ opened: EditableInvoiceRequest; draft: Draft } | null>(null);
   const [docsStatus, setDocsStatus] = useState<string | null>(null);
+  const [isDeleted, setIsDeleted] = useState(false);
+  const { confirm, confirmDialog } = useConfirmDialog();
   const firstField = useRef<HTMLInputElement>(null);
   const docsField = useRef<HTMLSelectElement>(null);
   const actions = useRef<HTMLDivElement>(null);
@@ -168,7 +174,32 @@ export function InvoiceRequestEditor({
       setMessage([done, ...(payload.warnings ?? []).map((warning) => warning.message)].filter(Boolean).join(" "));
       startRefresh(() => router.refresh());
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "The request was not saved. Try again.");
+      setError(describeRequestFailure(saveError, "save the request"));
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function deleteDraft(updatedAt: string) {
+    start(() => undefined);
+    const confirmed = await confirm({
+      headline: `Delete draft ${request.invoice_number}?`,
+      consequence: "The request, its amounts and its notes are removed. This cannot be undone.",
+      confirmLabel: "Delete draft",
+    });
+    if (!confirmed) return;
+    setIsSaving(true);
+    try {
+      const params = new URLSearchParams({ workspaceId, updatedAt });
+      const response = await fetch(`/api/invoicing/invoices/${request.id}?${params}`, { method: "DELETE" });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(payload.error || "The draft was not deleted. Try again.");
+      setIsDeleted(true);
+      announceInRegister(`Draft ${request.invoice_number} deleted.`);
+      startRefresh(() => router.refresh());
+    } catch (deleteError) {
+      setError(describeRequestFailure(deleteError, "delete the draft"));
+      actions.current?.focus();
     } finally {
       setIsSaving(false);
     }
@@ -203,11 +234,10 @@ export function InvoiceRequestEditor({
       opened.currency_code
         ? formatMoney(value, { precision: "cents", currency: opened.currency_code, currencyDisplay: "code" })
         : formatMoney(value, { precision: "cents" });
-    let preview = "Retention and net need a valid amount.";
-    try {
-      const exact = exactInvoiceAmounts(draft.amount.trim(), draft.retentionPercent.trim());
-      preview = `Retention ${money(exact.retentionAmount)} · Net ${money(exact.netAmount)}`;
-    } catch { /* The problem line says what to correct. */ }
+    const typed = readRequestAmounts(draft.amount, draft.retentionPercent);
+    const preview = typed.ok
+      ? `Retention ${money(typed.exact.retentionAmount)} · Net ${money(typed.exact.netAmount)}`
+      : "Retention and net need a valid amount.";
 
     return (
       <form
@@ -257,7 +287,7 @@ export function InvoiceRequestEditor({
 
   return (
     <div ref={actions} tabIndex={-1} role="group" aria-label={`Actions for ${request.invoice_number}`} className="flex flex-col gap-2">
-      {docsStatus === null ? (
+      {isDeleted ? null : docsStatus === null ? (
         <div className="flex flex-wrap gap-2">
           {isDraft && request.updated_at ? (
             <Button
@@ -265,7 +295,7 @@ export function InvoiceRequestEditor({
               variant="outline"
               size="sm"
               aria-label={`Edit ${request.invoice_number}`}
-              disabled={isRefreshing}
+              disabled={isRefreshing || isSaving}
               onClick={() => start(() => setEditing({ opened: request, draft: draftFrom(request) }))}
             >
               Edit
@@ -275,11 +305,23 @@ export function InvoiceRequestEditor({
             type="button"
             variant="ghost"
             size="sm"
-            disabled={isRefreshing}
+            disabled={isRefreshing || isSaving}
             onClick={() => start(() => setDocsStatus(request.supporting_docs_status))}
           >
             Update document status
           </Button>
+          {isDraft && request.updated_at ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={`Delete draft ${request.invoice_number}`}
+              disabled={isRefreshing || isSaving}
+              onClick={() => void deleteDraft(request.updated_at!)}
+            >
+              {isSaving ? "Deleting…" : "Delete draft"}
+            </Button>
+          ) : null}
         </div>
       ) : (
         <form
@@ -304,6 +346,7 @@ export function InvoiceRequestEditor({
         </form>
       )}
       {outcome}
+      {confirmDialog}
     </div>
   );
 }

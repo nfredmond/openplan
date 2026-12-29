@@ -16,10 +16,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import type { ProjectBcaScreeningSummary } from "@/lib/grants/bca-evidence";
 import type { ProjectEngagementEvidence } from "@/lib/grants/engagement-evidence";
 import {
-  formatFundingOpportunityDecisionLabel,
-  formatFundingOpportunityStatusLabel,
-  fundingOpportunityDecisionTone,
-  fundingOpportunityStatusTone,
+  fundingOpportunityBadges,
 } from "@/lib/programs/catalog";
 import {
   buildGrantDecisionModelingSupport,
@@ -28,6 +25,7 @@ import {
   type ProjectGrantDualDemandAgreementEvidence,
 } from "@/lib/grants/modeling-evidence";
 import { AGREEMENT_METHOD_SENSITIVITY_STATEMENT } from "@/lib/models/verified-dual-demand-agreement";
+import { formatDeadline, fundingOpening } from "@/lib/grants/deadline-edit";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   buildGrantEvidenceReadinessCues,
@@ -37,7 +35,6 @@ import {
   type FundingOpportunityRow,
   PURSUIT_KIND_LABELS,
   buildRecordAwardHref,
-  formatDeadline,
   isOpportunityClosingSoon,
   opportunityDecisionTiming,
   resolveOpportunityPursuitKind,
@@ -75,7 +72,7 @@ export function GrantsOpportunityRegistryCard({
   draftUnavailable = false,
   projectLinkOptions = null,
   calendar,
-  awardRecorded = false,
+  viewerId = null,
 }: {
   opportunity: NormalizedOpportunity;
   activeFocusedOpportunityId: string | null;
@@ -86,12 +83,12 @@ export function GrantsOpportunityRegistryCard({
   engagementEvidence?: ProjectEngagementEvidence | null;
   latestNarrativeDraft?: FundingOpportunityNarrativeDraftRow | null;
   draftUnavailable?: boolean;
-  /** Workspace projects for the link control; null hides it, the details form and the award link (read-only callers). */
+  /** Workspace projects for the link control; null means the caller may not write grants, and hides every control that would. */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
   /** The workspace's calendar. Dates and times are shown and edited on its clock. */
   calendar?: WorkspaceCalendar | null;
-  /** An award record already names this opportunity. */
-  awardRecorded?: boolean;
+  /** The signed-in person, so unsaved application text can be kept for them alone. */
+  viewerId?: string | null;
 }) {
   const timeZone = calendar?.timeZone;
   const projectHref = opportunity.project
@@ -103,6 +100,7 @@ export function GrantsOpportunityRegistryCard({
   const closesSoon = isOpportunityClosingSoon(opportunity);
   const decisionTiming = opportunityDecisionTiming(opportunity);
   const pursuitKind = resolveOpportunityPursuitKind(opportunity);
+  const formatRules = pursuitKind === "proposal" ? opportunity.submission_format_note : null;
   const modelingReadiness = describeProjectGrantModelingReadiness(projectGrantModelingEvidence, modelingReadUnavailable);
   const decisionModelingSupport = buildGrantDecisionModelingSupport(
     projectGrantModelingEvidence,
@@ -121,6 +119,7 @@ export function GrantsOpportunityRegistryCard({
     pursuitKind === "grant"
       ? catalogKeyTrackedAs({ title: opportunity.title, agencyName: opportunity.agency_name })
       : null;
+  const canWrite = projectLinkOptions !== null;
   const isFocused =
     activeFocusedOpportunityId === opportunity.id && opportunity.opportunity_status !== "awarded";
 
@@ -138,13 +137,10 @@ export function GrantsOpportunityRegistryCard({
           <StatusBadge tone={pursuitKind === "proposal" ? "info" : "neutral"}>
             {PURSUIT_KIND_LABELS[pursuitKind]}
           </StatusBadge>
-          <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
-            {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
-          </StatusBadge>
-          <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
-            {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
-          </StatusBadge>
-          {isFocused ? <StatusBadge tone="info">Selected workspace priority</StatusBadge> : null}
+          {fundingOpportunityBadges(opportunity).map((badge) => (
+            <StatusBadge key={badge.label} tone={badge.tone}>{badge.label}</StatusBadge>
+          ))}
+          {isFocused ? <StatusBadge tone="info">Selected</StatusBadge> : null}
           {closesSoon ? <StatusBadge tone="warning">Closing soon</StatusBadge> : null}
           {decisionTiming === "soon" ? <StatusBadge tone="warning">Decision due soon</StatusBadge> : null}
           {decisionTiming === "overdue" ? <StatusBadge tone="danger">Decision overdue</StatusBadge> : null}
@@ -160,7 +156,7 @@ export function GrantsOpportunityRegistryCard({
           {/* Beside the title: one program can be tracked for several projects. */}
           <p className="text-sm font-semibold text-foreground">Project {opportunity.project?.name ?? "Not linked"}</p>
           <p className="module-record-summary">
-            {opportunity.summary || "No summary recorded yet for this funding opportunity."}
+            {opportunity.summary || "No summary yet."}
           </p>
         </div>
 
@@ -168,13 +164,16 @@ export function GrantsOpportunityRegistryCard({
           {pursuitKind === "proposal" && opportunity.solicitation_number ? (
             <span className="module-record-chip">Solicitation {opportunity.solicitation_number}</span>
           ) : null}
+          {pursuitKind === "proposal" && opportunity.questions_due_at ? (
+            <span className="module-record-chip">Questions due {formatDeadline(opportunity.questions_due_at, "questions", timeZone)}</span>
+          ) : null}
           <span className="module-record-chip">Agency {opportunity.agency_name ?? "Not set"}</span>
           <span className="module-record-chip">Lead contact {opportunity.owner_label ?? "Not set"}</span>
           <span className="module-record-chip">Application frequency {opportunity.cadence_label ?? "Not set"}</span>
           <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
-          <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens", timeZone)}</span>
+          <span className="module-record-chip">Opens {formatDeadline(fundingOpening(opportunity), "opens", timeZone)}</span>
           <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}</span>
-          <span className="module-record-chip">Decision due {formatDeadline(opportunity.decision_due_at, "decision", timeZone)}</span>
+          <span className="module-record-chip">{opportunity.awardRecorded ? "Decision date" : "Decision due"} {formatDeadline(opportunity.decision_due_at, "decision", timeZone)}</span>
           {projectGrantModelingEvidence ? (
             <>
               <span className="module-record-chip">
@@ -205,8 +204,14 @@ export function GrantsOpportunityRegistryCard({
         {/* Only the notes someone wrote. Three "No … recorded yet" rows on
             every card said nothing a planner could act on; the decision form
             below is where the notes are written. */}
-        {opportunity.fit_notes || opportunity.readiness_notes || opportunity.decision_rationale ? (
+        {formatRules || opportunity.fit_notes || opportunity.readiness_notes || opportunity.decision_rationale ? (
           <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm md:grid-cols-[10rem_minmax(0,1fr)]">
+            {formatRules ? (
+              <>
+                <dt className="font-semibold text-foreground">Format rules</dt>
+                <dd className="whitespace-pre-wrap break-words text-muted-foreground">{formatRules}</dd>
+              </>
+            ) : null}
             {opportunity.fit_notes ? (
               <>
                 <dt className="font-semibold text-foreground">Fit notes</dt>
@@ -265,7 +270,7 @@ export function GrantsOpportunityRegistryCard({
 
         {projectGrantDualDemandAgreementEvidence ? (
           <div className="mt-4 border-t border-border/60 pt-4 text-sm">
-            <p className="font-semibold text-foreground">Frozen dual-model agreement evidence</p>
+            <p className="font-semibold text-foreground">Two-model comparison</p>
             <p className="mt-1 text-muted-foreground">
               {projectGrantDualDemandAgreementEvidence.leadReport.title} carries {projectGrantDualDemandAgreementEvidence.leadReport.agreements.length} verified comparison{projectGrantDualDemandAgreementEvidence.leadReport.agreements.length === 1 ? "" : "s"}. {AGREEMENT_METHOD_SENSITIVITY_STATEMENT}
             </p>
@@ -319,18 +324,23 @@ export function GrantsOpportunityRegistryCard({
             <FundingOpportunityNarrativeDraftPanel
               opportunityId={opportunity.id}
               initialDraft={latestNarrativeDraft}
+              canGenerate={canWrite}
+              calendar={calendar ?? null}
             />
           )
         ) : null}
 
-        {pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Save award conditions</Link> : null}
-        {opportunity.has_source_backed_issuance ? <p className="text-sm">Source-backed award issuance is documented. Pursuit and administrative status remain separate.</p> : null}
+        {(projectLinkOptions || opportunity.awardRecorded) && pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Award conditions</Link> : null}
+        {opportunity.has_source_backed_issuance ? <p className="text-sm">An award notice is on file. It does not change the status or decision above.</p> : null}
         <FundingOpportunityApplicationWorkspace
           opportunityId={opportunity.id}
           pursuitKind={pursuitKind}
           linkedProjectId={opportunity.project?.id ?? null}
           // A proposal has no template picker and its set-up refuses a catalog key (review 76).
           trackedCatalogKey={trackedCatalogKey}
+          viewerId={viewerId}
+          canWrite={canWrite}
+          calendar={calendar ?? null}
         />
 
         {projectHref || programHref || projectGrantModelingEvidence || projectGrantDualDemandAgreementEvidence ? (
@@ -362,7 +372,7 @@ export function GrantsOpportunityRegistryCard({
                 <ArrowRight className="h-4 w-4" />
               </Link>
             ) : null}
-            {opportunity.project ? (
+            {canWrite && opportunity.project ? (
               <Link
                 href={`/maps?projectId=${opportunity.project.id}&opportunityId=${opportunity.id}&new=1`}
                 className="inline-flex items-center gap-2 text-[color:var(--pine)] transition hover:text-[color:var(--pine-deep)]"
@@ -403,21 +413,30 @@ export function GrantsOpportunityRegistryCard({
               ownerLabel: opportunity.owner_label,
               cadenceLabel: opportunity.cadence_label,
               summary: opportunity.summary,
+              solicitationNumber: opportunity.solicitation_number ?? null,
+              submissionFormatNote: opportunity.submission_format_note ?? null,
+              questionsDueAt: opportunity.questions_due_at ?? null,
             }}
+            isProposal={pursuitKind === "proposal"}
+            calendar={calendar ?? null}
             fromCatalog={trackedCatalogKey !== null}
             catalogProgramName={grantProgramTrackedAs(opportunity.title)?.name ?? null}
           />
         ) : null}
 
+        {canWrite ? (
         <FundingOpportunityDeadlineEditor
           opportunityId={opportunity.id}
           workspaceId={opportunity.workspace_id}
+          opensAt={fundingOpening(opportunity)}
           closesAt={opportunity.closes_at}
           decisionDueAt={opportunity.decision_due_at}
           decisionState={opportunity.decision_state}
-          calendar={calendar}
+          calendar={calendar ?? null}
         />
+        ) : null}
 
+        {canWrite ? (
         <details className="mt-4" open={isFocused || undefined}>
           <summary className="cursor-pointer text-sm font-semibold text-foreground">Record a decision and notes</summary>
           <div className="mt-3">
@@ -430,13 +449,14 @@ export function GrantsOpportunityRegistryCard({
             initialDecisionRationale={opportunity.decision_rationale}
             modelingSupport={decisionModelingSupport}
             awardHref={
-              awardRecorded || !projectLinkOptions
+              opportunity.awardRecorded
                 ? null
                 : buildRecordAwardHref(opportunity.id, opportunity.project?.id ?? null)
             }
           />
           </div>
         </details>
+        ) : null}
       </div>
     </div>
   );

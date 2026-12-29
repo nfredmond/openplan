@@ -1,3 +1,4 @@
+import { inBatches, readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
@@ -88,7 +89,9 @@ async function loadTargetMembership(
   service: ReturnType<typeof createServiceRoleClient>,
   workspaceId: string,
   userId: string
-): Promise<{ ok: true; role: WorkspaceRole | null } | { ok: false; response: NextResponse }> {
+): Promise<
+  { ok: true; role: WorkspaceRole | null; storedRole: string } | { ok: false; response: NextResponse }
+> {
   const { data, error } = await service
     .from("workspace_members")
     .select("user_id, role")
@@ -102,7 +105,31 @@ async function loadTargetMembership(
   if (!data) {
     return { ok: false, response: NextResponse.json({ error: "Member not found in this workspace" }, { status: 404 }) };
   }
-  return { ok: true, role: normalizeWorkspaceRole((data as { role: string }).role) };
+  const storedRole = (data as { role: string }).role;
+  return { ok: true, role: normalizeWorkspaceRole(storedRole), storedRole };
+}
+
+const CHANGED_MESSAGE = "This team changed while you were working. Reload it and try again.";
+
+/**
+ * The checks above read the actor's and the target's roles; the write below
+ * happens later. This re-reads the actor's own row immediately before the
+ * write, and each write also matches the target role that was checked, so a
+ * role changed in between is a plain conflict instead of a write decided on
+ * old authority. The two steps are not one transaction: only a database
+ * command that locks both rows can close the last instant between them.
+ */
+async function actorRoleChanged(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  workspaceId: string,
+  roleChecked: WorkspaceRole | null
+): Promise<NextResponse | null> {
+  const again = await requireMembership(supabase, userId, workspaceId);
+  if (!again.ok) return again.response;
+  return again.membership.role === roleChecked
+    ? null
+    : NextResponse.json({ error: CHANGED_MESSAGE }, { status: 409 });
 }
 
 const LAST_OWNER_MESSAGE =
@@ -155,12 +182,19 @@ export async function GET(request: NextRequest) {
   // teammate. The owner/admin guard above is what authorizes this read; the
   // workspace filter below is what scopes it.
   const service = createServiceRoleClient();
-  const { data: rows, error } = await service
-    .from("workspace_members")
-    .select("user_id, role, joined_at")
-    .eq("workspace_id", parsed.data.workspaceId)
-    .order("joined_at", { ascending: true })
-    .limit(200);
+  const { data: rows, error } = await readEveryPageAsResult<{
+    user_id: string; role: string; joined_at: string | null;
+  }>(
+    (from, to) => service
+      .from("workspace_members")
+      .select("user_id, role, joined_at", { count: "exact" })
+      .eq("workspace_id", parsed.data.workspaceId)
+      .order("joined_at", { ascending: true })
+      .order("user_id", { ascending: true })
+      .range(from, to),
+    "Incomplete team list",
+    { exactCount: true }
+  );
 
   if (error) {
     audit.warn("workspace_members_list_failed", { message: error.message });
@@ -170,27 +204,23 @@ export async function GET(request: NextRequest) {
   // Emails live in auth.users, which is not readable through the RLS client;
   // the service-role auth admin API is the supported lookup. A failed lookup
   // yields a null email rather than failing the whole list.
-  const members = await Promise.all(
-    ((rows ?? []) as Array<{ user_id: string; role: string; joined_at: string | null }>).map(
-      async (row) => {
-        let email: string | null = null;
-        try {
-          const lookup = await service.auth.admin.getUserById(row.user_id);
-          email = lookup.data.user?.email ?? null;
-        } catch {
-          email = null;
-        }
-        return {
-          userId: row.user_id,
-          email,
-          role: row.role,
-          joinedAt: row.joined_at,
-        };
+  const members = [];
+  for (const batch of inBatches(rows ?? [], 50)) {
+    members.push(...await Promise.all(batch.map(async (row) => {
+      let email: string | null = null;
+      try {
+        const lookup = await service.auth.admin.getUserById(row.user_id);
+        if (!lookup.error) email = lookup.data.user?.email?.trim() || null;
+      } catch {
+        // Keep this member on the sheet even if the directory is unavailable.
       }
-    )
-  );
+      return { userId: row.user_id, email, role: row.role, joinedAt: row.joined_at };
+    })));
+  }
 
-  return NextResponse.json({ members, callerUserId: user.id });
+  return NextResponse.json({ members, callerUserId: user.id }, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }
 
 /** Change a member's role. */
@@ -242,11 +272,16 @@ export async function PATCH(request: NextRequest) {
     }
   }
 
-  const { error: updateError } = await service
+  const changed = await actorRoleChanged(supabase, user.id, parsed.data.workspaceId, actorRole);
+  if (changed) return changed;
+
+  const { data: updatedRows, error: updateError } = await service
     .from("workspace_members")
     .update({ role: newRole })
     .eq("workspace_id", parsed.data.workspaceId)
-    .eq("user_id", parsed.data.userId);
+    .eq("user_id", parsed.data.userId)
+    .eq("role", target.storedRole)
+    .select("user_id");
 
   if (updateError) {
     if (isOwnerFloorViolation(updateError)) {
@@ -258,6 +293,9 @@ export async function PATCH(request: NextRequest) {
     }
     audit.error("workspace_member_role_update_failed", { message: updateError.message });
     return NextResponse.json({ error: "Failed to update the member's role" }, { status: 500 });
+  }
+  if (!updatedRows?.length) {
+    return NextResponse.json({ error: CHANGED_MESSAGE }, { status: 409 });
   }
 
   audit.info("workspace_member_role_updated", {
@@ -316,11 +354,16 @@ export async function DELETE(request: NextRequest) {
     }
   }
 
-  const { error: deleteError } = await service
+  const changed = await actorRoleChanged(supabase, user.id, parsed.data.workspaceId, actorRole);
+  if (changed) return changed;
+
+  const { data: removedRows, error: deleteError } = await service
     .from("workspace_members")
     .delete()
     .eq("workspace_id", parsed.data.workspaceId)
-    .eq("user_id", parsed.data.userId);
+    .eq("user_id", parsed.data.userId)
+    .eq("role", target.storedRole)
+    .select("user_id");
 
   if (deleteError) {
     if (isOwnerFloorViolation(deleteError)) {
@@ -332,6 +375,9 @@ export async function DELETE(request: NextRequest) {
     }
     audit.error("workspace_member_remove_failed", { message: deleteError.message });
     return NextResponse.json({ error: "Failed to remove the member" }, { status: 500 });
+  }
+  if (!removedRows?.length) {
+    return NextResponse.json({ error: CHANGED_MESSAGE }, { status: 409 });
   }
 
   audit.info(removingSelf ? "workspace_member_left" : "workspace_member_removed", {

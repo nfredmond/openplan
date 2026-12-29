@@ -30,6 +30,7 @@ type NormalizedOpportunity = FundingOpportunityRow & {
 };
 
 export function GrantsOpportunityRegistrySection({
+  creator,
   filteredOpportunities,
   opportunitiesCount,
   selectedStatus,
@@ -47,8 +48,9 @@ export function GrantsOpportunityRegistrySection({
   focusedDraftUnavailable = false,
   projectLinkOptions = null,
   calendar,
-  recordedAwardOpportunityIds,
+  viewerId = null,
 }: {
+  creator?: ReactNode;
   filteredOpportunities: NormalizedOpportunity[];
   opportunitiesCount: number;
   selectedStatus: StatusFilter;
@@ -67,9 +69,9 @@ export function GrantsOpportunityRegistrySection({
   /** Workspace projects for the link control; null when the caller may not write grants. */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
   /** The workspace's calendar. Dates and times are shown and edited on its clock. */
-  calendar?: WorkspaceCalendar | null;
-  /** Opportunities that already have an award record. */
-  recordedAwardOpportunityIds?: ReadonlySet<string>;
+  calendar: WorkspaceCalendar | null;
+  /** The signed-in person, passed to each card's application workspace. */
+  viewerId?: string | null;
 }) {
   return (
     <article className="module-section-surface">
@@ -85,6 +87,7 @@ export function GrantsOpportunityRegistrySection({
             </p>
           </div>
         </div>
+        {creator}
         <span className="module-inline-item">
           <Sparkles className="h-3.5 w-3.5" />
           <strong>{filteredOpportunities.length}</strong> shown
@@ -100,11 +103,12 @@ export function GrantsOpportunityRegistrySection({
             return (
               <Link
                 key={`status-${status}`}
+                aria-current={active ? "true" : undefined}
                 href={buildGrantsFilterHref({ status, decision: selectedDecision, kind: selectedKind })}
                 className={[
                   "rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors",
                   active
-                    ? "border-[color:var(--pine)] bg-[color:var(--pine)]/10 text-[color:var(--pine-deep)]"
+                    ? "underline underline-offset-4 border-[color:var(--pine)] bg-[color:var(--pine)]/10 text-[color:var(--pine-deep)]"
                     : "border-border/70 bg-background text-muted-foreground hover:border-primary/35 hover:text-foreground",
                 ].join(" ")}
               >
@@ -119,11 +123,12 @@ export function GrantsOpportunityRegistrySection({
             return (
               <Link
                 key={`decision-${decision}`}
+                aria-current={active ? "true" : undefined}
                 href={buildGrantsFilterHref({ status: selectedStatus, decision, kind: selectedKind })}
                 className={[
                   "rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors",
                   active
-                    ? "border-[color:var(--pine)] bg-[color:var(--pine)]/10 text-[color:var(--pine-deep)]"
+                    ? "underline underline-offset-4 border-[color:var(--pine)] bg-[color:var(--pine)]/10 text-[color:var(--pine-deep)]"
                     : "border-border/70 bg-background text-muted-foreground hover:border-primary/35 hover:text-foreground",
                 ].join(" ")}
               >
@@ -138,11 +143,12 @@ export function GrantsOpportunityRegistrySection({
             return (
               <Link
                 key={`kind-${kind}`}
+                aria-current={active ? "true" : undefined}
                 href={buildGrantsFilterHref({ status: selectedStatus, decision: selectedDecision, kind })}
                 className={[
                   "rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors",
                   active
-                    ? "border-[color:var(--pine)] bg-[color:var(--pine)]/10 text-[color:var(--pine-deep)]"
+                    ? "underline underline-offset-4 border-[color:var(--pine)] bg-[color:var(--pine)]/10 text-[color:var(--pine-deep)]"
                     : "border-border/70 bg-background text-muted-foreground hover:border-primary/35 hover:text-foreground",
                 ].join(" ")}
               >
@@ -155,7 +161,7 @@ export function GrantsOpportunityRegistrySection({
 
       {showModelingCaveat ? (
         <p className="mt-3 text-sm text-muted-foreground">
-          Within the same grant timing and decision status, opportunities with modeling support that appears decision-ready rise ahead of refresh-recommended, thin, or unsupported work. Unassessed evidence stays in review ahead of thin support. Treat that as planning support only, not proof of award likelihood or a replacement for funding-source review.
+          Among opportunities with the same timing and decision, those with stronger modeling support are listed first. Modeling support does not show how likely an award is.
         </p>
       ) : null}
 
@@ -163,19 +169,22 @@ export function GrantsOpportunityRegistrySection({
         <div className="mt-5">
           <EmptyState
             title="No funding opportunities yet"
-            description="Grants tracks the funding your agency pursues: which programs are open, what you decided about each, what you won, and what has been reimbursed. Add the first opportunity you are watching or pursuing."
-            action={
-              <a href="#grants-gap-resolution-lane" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
-                Add a funding opportunity
-              </a>
-            }
+            description={creator ? "Choose New funding opportunity to add the first one." : "No opportunities have been recorded in this workspace."}
           />
         </div>
       ) : filteredOpportunities.length === 0 ? (
         <div className="mt-5">
           <EmptyState
             title="No matching opportunities"
-            description="Try a broader status or decision filter to bring the workspace grants registry back into view."
+            description="No opportunity matches these filters."
+            action={
+              <Link
+                href={buildGrantsFilterHref({ status: "all", decision: "all", kind: "all" })}
+                className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40"
+              >
+                Show all opportunities
+              </Link>
+            }
           />
         </div>
       ) : (
@@ -212,7 +221,7 @@ export function GrantsOpportunityRegistrySection({
               }
               projectLinkOptions={projectLinkOptions}
               calendar={calendar}
-              awardRecorded={recordedAwardOpportunityIds?.has(opportunity.id) ?? false}
+              viewerId={viewerId}
             />
           ))}
         </div>

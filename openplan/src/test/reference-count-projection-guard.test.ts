@@ -96,16 +96,23 @@ const DYNAMIC_TABLE_PROJECTIONS: Record<string, { tables: string[]; reason: stri
     ],
     reason: "source.table comes from DOCUMENT_LIBRARY_SOURCES, whose entries are these.",
   },
-  "src/lib/api/link-replacement.ts": {
-    tables: ["model_links", "plan_links", "program_links"],
-    reason:
-      "replaceLinkSet({ table }) — the three link tables passed by the models, plans and programs routes.",
+  "src/components/workspaces/linked-record-workspace.tsx": {
+    tables: ["aerial_missions", "programs", "rtp_cycles"],
+    reason: "The table parameter's type is the union of exactly these three names.",
   },
-  "src/app/api/stage-gates/decisions/route.ts": {
+  "src/lib/api/public-share-token.ts": {
+    tables: ["measure_funds", "rtp_cycles"],
+    reason: "replacePublicShareToken's `table` parameter is typed as exactly these two, one per share-token route.",
+  },
+  "src/lib/api/link-changes.ts": {
+    tables: ["model_links", "plan_links", "program_links"],
+    reason: "LINK_OWNERS, whose three entries name the link tables of the models, plans and programs routes.",
+  },
+  "src/lib/stage-gates/project-runs.ts": {
     tables: ["runs", "model_runs", "county_runs"],
     reason:
       "RUN_CITATION_TABLES — a gate decision may cite one run, and OpenPlan has three run tables; " +
-      "the route verifies the cited one belongs to the workspace before writing.",
+      "the route verifies the cited one belongs to the workspace and project before writing.",
   },
 };
 
@@ -296,6 +303,17 @@ describe("reference count projections", () => {
     }
   });
 
+  it.each([["active_project_milestones", "project_milestones"], ["active_project_submittals", "project_submittals"]])(
+    "checks every projection over %s against the table it selects whole",
+    (view, table) => {
+      const sql = readFileSync("supabase/migrations/20261018000003_award_condition_handoff.sql", "utf8");
+      expect(sql).toMatch(new RegExp(`CREATE VIEW public\\.${view} WITH\\(security_invoker=true\\) AS\\s+SELECT ([sm])\\.\\* FROM public\\.${table} \\1 `));
+      const sites = selectSites.filter((site) => site.table === view);
+      expect(sites.length).toBeGreaterThan(0);
+      for (const site of sites) expect(missingProjectionColumns([table], site.projection as string), site.file).toEqual([]);
+    }
+  );
+
   it.each([
     "estimated_cost_amount::text",
     "estimated_cost_amount_exact:estimated_cost_amount::text",
@@ -409,12 +427,16 @@ describe("reference count projections", () => {
         db.from("projects").select(MISSING);
         db.from("projects").select(EXTERNAL);
         { const renamed = dynamicColumns(); db.from("projects").select(renamed); }
+        db.from("projects").select(\`id, \${literal}\`);
+        db.from("projects").select(\`id, \${COMPUTED}\`);
+        const LOCAL = \`\${literal}, name\`; db.from("projects").select(LOCAL);
         function read(parameter) { db.from("projects").select(parameter); }
         { db.from("projects").select(beforeInit); let beforeInit; }
       `);
       const sites = collectSupabaseSelectSites({ files: [file] });
       expect(sites.map((site) => site.projection)).toEqual([
-        "id, jurisdiction_context", PROJECT_JURISDICTION_COLUMNS, null, null, null, null, null, null, null, null, null,
+        "id, jurisdiction_context", PROJECT_JURISDICTION_COLUMNS, null, null, null, null, null, null, null,
+        "id, id, jurisdiction_context", null, "id, jurisdiction_context, name", null, null,
       ]);
     } finally {
       rmSync(directory, { recursive: true, force: true });
@@ -610,11 +632,15 @@ describe("reference count projections", () => {
     // unit tests and `decision-package-rls-live.test.ts`.
     // engagement_public_items projections are executed against the installed view
     // under service_role in engagement-public-copy-privacy-rls.test.ts.
+    // The two active record views select every column of their base table, and
+    // each projection over them is checked against that table above.
     // The two award handoff entries have complete definition, column and reader
     // assertions above. Their addition does not grant a general view exemption.
     expect(
       [...new Set(selectSites.filter((site) => site.table && schema.isView(site.table)).map((site) => site.table))].sort()
     ).toEqual([
+      "active_project_milestones",
+      "active_project_submittals",
       "census_tracts_map",
       "contract_participant_my_work",
       "engagement_public_items",

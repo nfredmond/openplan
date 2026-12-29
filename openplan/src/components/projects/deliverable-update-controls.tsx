@@ -1,12 +1,15 @@
 "use client";
 
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RecordStatusAdvanceButton } from "@/components/projects/record-status-advance-button";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { ActionFeedback } from "@/components/ui/action-feedback";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
  * The planner-facing control for an existing deliverable.
@@ -26,7 +29,7 @@ import { ActionFeedback } from "@/components/ui/action-feedback";
  * transition means.
  */
 
-/** Blank means "no value" — an explicit null, which the route accepts. */
+/** The percent box. Blank means "no value" — an explicit null, which the route accepts. */
 function parseOptionalNumber(raw: string): { ok: true; value: number | null } | { ok: false; message: string } {
   const trimmed = raw.trim();
   if (!trimmed) return { ok: true, value: null };
@@ -72,35 +75,27 @@ export function DeliverableUpdateControls({
 
   const budgetFieldId = `deliverable-budget-${deliverableId}`;
   const percentFieldId = `deliverable-percent-complete-${deliverableId}`;
+  const refusal = useFieldRefusal((field: "budget" | "percent") => (field === "budget" ? budgetFieldId : percentFieldId));
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setMessage(null);
+    refusal.clear();
 
-    // Range checks are a fallback, not the active guard: the min/max attributes
-    // on the two number fields make native constraint validation block the
-    // submit event before this handler runs, so these branches are unreachable
-    // while those attributes stand. They are kept so removing an attribute
-    // cannot silently start sending values the route will 400.
-    const parsedBudget = parseOptionalNumber(budget);
+    // The budget is a text box, so this is its only check in the browser. The
+    // percent box also has min and max, which block the submit first.
+    const parsedBudget = readTypedAmount(budget, "budget");
     if (!parsedBudget.ok) {
-      setError(`Budget: ${parsedBudget.message}`);
-      return;
-    }
-    if (parsedBudget.value !== null && parsedBudget.value < 0) {
-      setError("Budget cannot be negative.");
-      return;
+      return refusal.refuse("budget", parsedBudget.message);
     }
 
     const parsedPercent = parseOptionalNumber(percentComplete);
     if (!parsedPercent.ok) {
-      setError(`Percent complete: ${parsedPercent.message}`);
-      return;
+      return refusal.refuse("percent", parsedPercent.message);
     }
     if (parsedPercent.value !== null && (parsedPercent.value < 0 || parsedPercent.value > 100)) {
-      setError("Percent complete must be between 0 and 100.");
-      return;
+      return refusal.refuse("percent", "Percent complete must be between 0 and 100.");
     }
 
     if (!budgetEdited && !percentEdited) {
@@ -116,10 +111,6 @@ export function DeliverableUpdateControls({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           recordType: "deliverable",
-          // The route's deliverable branch requires a status. This re-asserts
-          // the status the server last rendered rather than inventing one, so
-          // saving a budget never silently advances or reverts the lane.
-          status: currentStatus,
           ...(budgetEdited ? { budgetAmount: parsedBudget.value } : {}),
           ...(percentEdited ? { percentComplete: parsedPercent.value } : {}),
         }),
@@ -137,7 +128,7 @@ export function DeliverableUpdateControls({
       setPercentEdited(false);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to update deliverable");
+      setError(describeRequestFailure(submitError, "update the deliverable"));
     } finally {
       setIsSaving(false);
     }
@@ -158,9 +149,8 @@ export function DeliverableUpdateControls({
           </label>
           <Input
             id={budgetFieldId}
-            type="number"
-            min="0"
-            step="0.01"
+            type="text"
+            inputMode="decimal"
             className="h-8 w-36 text-xs"
             value={budget}
             disabled={isSaving}
@@ -169,7 +159,9 @@ export function DeliverableUpdateControls({
               setBudgetEdited(true);
             }}
             placeholder="Blank = none"
+            {...refusal.propsFor("budget")}
           />
+          {refusal.noteFor("budget")}
         </div>
         <div className="space-y-1">
           <label htmlFor={percentFieldId} className="text-label font-medium text-muted-foreground">
@@ -189,7 +181,9 @@ export function DeliverableUpdateControls({
               setPercentEdited(true);
             }}
             placeholder="Blank = none"
+            {...refusal.propsFor("percent")}
           />
+          {refusal.noteFor("percent")}
         </div>
         <Button type="submit" variant="outline" size="sm" disabled={isSaving}>
           {isSaving ? (

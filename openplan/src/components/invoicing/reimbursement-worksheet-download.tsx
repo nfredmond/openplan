@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
+import { describeReadFailure } from "@/lib/http/request-failure";
 
 /**
  * The caller for `GET /api/funding-awards/[awardId]/drawdown-worksheet`.
@@ -148,10 +149,7 @@ export function ReimbursementWorksheetDownload({
     } catch (error) {
       setState({
         kind: "failed",
-        message:
-          error instanceof Error && error.message
-            ? `The reimbursement worksheet could not be generated: ${error.message}`
-            : "The reimbursement worksheet could not be generated.",
+        message: describeReadFailure(error, "download the reimbursement worksheet"),
       });
     }
   }
@@ -210,7 +208,7 @@ export function ReimbursementWorksheetDownload({
       */}
       <p className="mt-2 text-xs text-muted-foreground">
         Leave both dates empty for every recorded cost to date. The award totals always cover the
-        whole award; the itemised costs and the invoice list both follow the period, and an invoice
+        whole award; the itemized costs and the invoice list both follow the period, and an invoice
         with no date on it is left out and counted in the packet.
       </p>
 

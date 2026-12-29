@@ -8,9 +8,9 @@
  * citable facts. It did not fix the SCORES, and the scores are the largest
  * numbers on the board.
  *
- * `computeAccessibility` reads `census.pctTransit + census.pctWalk +
- * census.pctBike` and `census.pctZeroVehicle` straight off the summary, where an
- * unanswered read leaves placeholder zeros. `computeEquity` reads a tract screen
+ * `computeAccessibility` adds the transit, walk and bike shares and reads
+ * `census.pctZeroVehicle` straight off the summary, where an unanswered read
+ * leaves placeholder zeros. `computeEquity` reads a tract screen
  * over zero tracts. Driving the real `POST /api/analysis` with an empty ACS
  * result produces, today: **Accessibility 5, Equity 0, Overall 3** — three
  * headline numbers, none of them measurements, one of them the literal 0 that a
@@ -103,8 +103,23 @@ export function resolveCensusScoreInputCoverage(metrics: MetricsLike): CensusSco
   if (typeof tractCount === "number" && Number.isFinite(tractCount)) {
     return tractCount > 0 ? MEASURED : NOT_MEASURED;
   }
+  // Null is how a run says its tracts were not read.
+  if (tractCount === null) return NOT_MEASURED;
 
   return UNKNOWN;
+}
+
+/**
+ * Why the run has no census figures, in the words it saved. Null when it has
+ * them, or did not record either way.
+ */
+export function censusNotMeasuredReason(metrics: MetricsLike): string | null {
+  if (resolveCensusScoreInputCoverage(metrics).measured !== false) return null;
+  const snapshots = (metrics as { sourceSnapshots?: { census?: { clipStatus?: unknown; note?: unknown } } }).sourceSnapshots;
+  const { clipStatus, note } = snapshots?.census ?? {};
+  return clipStatus === "empty" && typeof note === "string" && note.trim()
+    ? note.trim()
+    : "No census figures were read for this run.";
 }
 
 /**
@@ -114,4 +129,19 @@ export function resolveCensusScoreInputCoverage(metrics: MetricsLike): CensusSco
  */
 export function withCensusInputCaveat(note: string, coverage: CensusScoreInputCoverage): string {
   return coverage.caveat ? `${note} ${coverage.caveat}` : note;
+}
+
+/** What a reader is told beside a figure built from combined commute shares. Empty when no tract was left out. */
+export function commuteTractsLeftOutNote(figure: string, tractsLeftOut: unknown, tractCount: unknown): string {
+  if (typeof tractsLeftOut !== "number" || tractsLeftOut <= 0) return "";
+  const one = tractsLeftOut === 1;
+  const of = typeof tractCount === "number" ? ` of ${tractCount}` : "";
+  const tracts = (typeof tractCount === "number" ? tractCount : tractsLeftOut) === 1 ? "tract" : "tracts";
+  // The count comes first. "accessibility score: 3 of 100" would read as a score to presentRunSummary.
+  return `${tractsLeftOut}${of} census ${tracts} ${one ? "has" : "have"} a withheld commute count and ${one ? "is" : "are"} left out of ${figure}.`;
+}
+
+/** The same note for a run's accessibility score, from its metrics or a model run's saved summary. */
+export function accessibilityLeftOutNote(metrics: Record<string, unknown> | null | undefined): string {
+  return commuteTractsLeftOutNote("the accessibility score", metrics?.accessibilityTractsLeftOut, metrics?.tractCount);
 }

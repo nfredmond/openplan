@@ -1,8 +1,12 @@
 "use client";
 
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { OBLIGATION_DATE_MESSAGE } from "@/lib/projects/award-obligation";
+import { todayIn } from "@/lib/time/workspace-calendar";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
  * The date an award was obligated, authorized or allocated
@@ -13,28 +17,39 @@ import { Loader2 } from "lucide-react";
  */
 export function AwardObligatedOnControl({
   awardId,
+  updatedAt,
+  timeZone,
   obligatedOn,
   canWrite,
 }: {
   awardId: string;
+  /** The award version on screen. The route refuses a save over a newer one. */
+  updatedAt: string;
   obligatedOn: string | null | undefined;
+  /** The workspace's zone, which the route checks the date against. */
+  timeZone: string;
   canWrite: boolean;
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState(obligatedOn ?? "");
-  const [state, setState] = useState<{ kind: "idle" | "saving" | "saved" } | { kind: "failed"; message: string }>({ kind: "idle" });
+  const [state, setState] = useState<{ kind: "idle" | "saving" } | { kind: "saved"; warning?: string } | { kind: "failed"; message: string }>({ kind: "idle" });
 
   if (obligatedOn === undefined) return null;
 
+  const today = todayIn(timeZone);
   async function save() {
+    if (draft > todayIn(timeZone)) {
+      setState({ kind: "failed", message: OBLIGATION_DATE_MESSAGE });
+      return;
+    }
     setState({ kind: "saving" });
     try {
       const response = await fetch(`/api/funding-awards/${awardId}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ obligatedOn: draft || null }),
+        body: JSON.stringify({ obligatedOn: draft || null, expectedUpdatedAt: updatedAt }),
       });
-      const payload = (await response.json().catch(() => null)) as { error?: string; details?: string } | null;
+      const payload = (await response.json().catch(() => null)) as { error?: string; details?: string; warning?: string } | null;
       if (!response.ok) {
         setState({
           kind: "failed",
@@ -44,10 +59,10 @@ export function AwardObligatedOnControl({
         });
         return;
       }
-      setState({ kind: "saved" });
+      setState({ kind: "saved", warning: payload?.warning });
       router.refresh();
     } catch (error) {
-      setState({ kind: "failed", message: error instanceof Error ? error.message : "The obligated date could not be sent." });
+      setState({ kind: "failed", message: describeRequestFailure(error, "save the obligated date") });
     }
   }
 
@@ -56,12 +71,13 @@ export function AwardObligatedOnControl({
   return (
     <div className="mt-1.5">
       <p className="text-label text-muted-foreground">
-        Obligated on <span className="font-semibold text-foreground">{obligatedOn ?? "Not recorded"}</span>
+        {obligatedOn && obligatedOn > today ? "Check future obligation date" : "Obligated on"} <span className="font-semibold text-foreground">{formatWorkDeadlineDate(obligatedOn) ?? "Not recorded"}</span>
       </p>
       {canWrite ? (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <input
             type="date"
+            max={today}
             aria-label="Date the award was obligated, authorized or allocated"
             value={draft}
             onChange={(event) => {
@@ -80,6 +96,7 @@ export function AwardObligatedOnControl({
             Save obligated date
           </button>
           {state.kind === "saved" ? <span role="status" className="text-xs text-muted-foreground">Saved.</span> : null}
+          {state.kind === "saved" && state.warning ? <span role="alert" className="text-xs text-amber-800 dark:text-amber-200">{state.warning}</span> : null}
           {state.kind === "failed" ? <span role="alert" className="text-xs text-destructive">{state.message}</span> : null}
         </div>
       ) : null}

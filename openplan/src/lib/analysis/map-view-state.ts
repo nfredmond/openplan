@@ -1,3 +1,5 @@
+import { titleize } from "@/lib/ui/value-label";
+
 export type CrashSeverityFilter = "all" | "fatal" | "severe_injury" | "injury";
 export type CrashUserFilter = "all" | "pedestrian" | "bicycle" | "vru";
 
@@ -21,25 +23,15 @@ export type MapViewState = {
   activeOverlayContext?: ActiveOverlayContext | null;
 };
 
-export function titleizeMapViewValue(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
 export function formatCrashUserFilterLabel(value: CrashUserFilter | undefined): string {
   if (value === "vru") {
-    return "Ped or bike";
+    return "Walking or biking";
   }
   if (value === "pedestrian") {
-    return "Ped only";
+    return "Walking only";
   }
   if (value === "bicycle") {
-    return "Bike only";
+    return "Biking only";
   }
   return "All users";
 }
@@ -57,7 +49,7 @@ export function formatGeometryAttachmentLabel(value: string | null | undefined):
   if (!value || value === "none") {
     return "None";
   }
-  return titleizeMapViewValue(value);
+  return titleize(value);
 }
 
 export function formatOverlayModeLabel(value: ActiveOverlayContext["overlayMode"] | null | undefined): string {
@@ -116,40 +108,66 @@ export function normalizeMapViewState(value: unknown): Partial<MapViewState> | n
   return Object.keys(state).length > 0 ? state : null;
 }
 
+/** A setting the run never saved. Printing the usual default would state a setting nobody recorded. */
+export const NOT_RECORDED = "Not recorded";
+
+/**
+ * Which dataset and measure an overlay showed. Two datasets can share a name,
+ * so runs are compared on this and never on the label. A part the run did not
+ * save is null; the coverage footprint has no measure and says so.
+ */
+export type OverlayIdentity = { dataset: string; measure: string | null };
+
+function overlayIdentity(value: Partial<MapViewState>): OverlayIdentity | undefined {
+  const context = value.activeOverlayContext;
+  if (context) {
+    const measure = context.overlayMode === "thematic_overlay" ? context.thematicMetricKey : "coverage_footprint";
+    return { dataset: context.datasetId, measure };
+  }
+  return typeof value.activeDatasetOverlayId === "string" ? { dataset: value.activeDatasetOverlayId, measure: null } : undefined;
+}
+
 export function summarizeMapViewState(
   value: Partial<MapViewState> | null | undefined
-): Array<{ label: string; value: string }> {
+): Array<{ label: string; value: string; overlay?: OverlayIdentity }> {
   if (!value) {
     return [];
   }
 
+  const overlay = overlayIdentity(value);
   return [
     {
       label: "Tract theme",
-      value: titleizeMapViewValue(value.tractMetric ?? "unknown"),
+      value: value.tractMetric ? titleize(value.tractMetric) : NOT_RECORDED,
     },
     {
       label: "Census tracts",
-      value: value.showTracts === false ? "Hidden" : "Visible",
+      value: value.showTracts === undefined ? NOT_RECORDED : value.showTracts ? "Visible" : "Hidden",
     },
     {
       label: "Crash layer",
-      value: value.showCrashes === false ? "Hidden" : "Visible when available",
+      value: value.showCrashes === undefined ? NOT_RECORDED : value.showCrashes ? "Visible when available" : "Hidden",
     },
     {
       label: "Crash filter",
-      value: `${titleizeMapViewValue(value.crashSeverityFilter ?? "all")} · ${formatCrashUserFilterLabel(value.crashUserFilter ?? "all")}`,
+      value:
+        value.crashSeverityFilter && value.crashUserFilter
+          ? `${titleize(value.crashSeverityFilter)} · ${formatCrashUserFilterLabel(value.crashUserFilter)}`
+          : NOT_RECORDED,
     },
     {
       label: "Project overlay",
       value:
         value.activeOverlayContext?.datasetName
           ? value.activeOverlayContext.overlayMode === "thematic_overlay"
-            ? `${value.activeOverlayContext.datasetName} · ${value.activeOverlayContext.thematicMetricLabel || titleizeMapViewValue(value.activeOverlayContext.thematicMetricKey)}`
+            ? `${value.activeOverlayContext.datasetName} · ${value.activeOverlayContext.thematicMetricLabel || titleize(value.activeOverlayContext.thematicMetricKey)}`
             : value.activeOverlayContext.datasetName
           : typeof value.activeDatasetOverlayId === "string"
             ? "Selected"
-            : "None",
+            : value.activeDatasetOverlayId === undefined
+              ? NOT_RECORDED
+              : "None",
+      ...(overlay ? { overlay } : {}),
     },
     ...(value.activeOverlayContext
       ? [

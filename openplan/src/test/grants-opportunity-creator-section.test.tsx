@@ -23,6 +23,7 @@ describe("GrantsOpportunityCreatorSection", () => {
   it("renders the default title and description when no project is focused", () => {
     render(
       <GrantsOpportunityCreatorSection
+        calendar={null}
         fundingOpportunityCreatorProject={null}
         fundingOpportunityCreatorMode="default"
         focusedFundingGapProject={null}
@@ -35,14 +36,15 @@ describe("GrantsOpportunityCreatorSection", () => {
 
     expect(screen.getByTestId("creator-title")).toHaveTextContent("New funding opportunity");
     expect(screen.getByTestId("creator-description")).toHaveTextContent(
-      /Create a shared grant record/
+      "Add a grant or proposal, and link it to a project or program."
     );
-    expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected")).not.toBeInTheDocument();
   });
 
   it("uses sourcing-mode title when focused on a sourcing project", () => {
     render(
       <GrantsOpportunityCreatorSection
+        calendar={null}
         fundingOpportunityCreatorProject={baseProject}
         fundingOpportunityCreatorMode="sourcing"
         focusedFundingGapProject={null}
@@ -56,7 +58,7 @@ describe("GrantsOpportunityCreatorSection", () => {
     expect(screen.getByTestId("creator-title")).toHaveTextContent(
       "Funding opportunity for Grass Valley Corridor"
     );
-    expect(screen.getByText("Selected workspace priority")).toBeInTheDocument();
+    expect(screen.getByText("Selected")).toBeInTheDocument();
     expect(screen.getByText(/Funding need \$300,000/)).toBeInTheDocument();
     expect(screen.getByText(/Local match \$50,000/)).toBeInTheDocument();
   });
@@ -64,6 +66,7 @@ describe("GrantsOpportunityCreatorSection", () => {
   it("uses gap-mode title and remaining-gap callout when focused on a gap project", () => {
     render(
       <GrantsOpportunityCreatorSection
+        calendar={null}
         fundingOpportunityCreatorProject={baseProject}
         fundingOpportunityCreatorMode="gap"
         focusedFundingGapProject={{
@@ -88,9 +91,28 @@ describe("GrantsOpportunityCreatorSection", () => {
     expect(screen.getByText(/Need \$200,000/)).toBeInTheDocument();
   });
 
+  it("says the gap is at most that figure when a pursued call has no amount", () => {
+    render(
+      <GrantsOpportunityCreatorSection
+        calendar={null}
+        fundingOpportunityCreatorProject={baseProject}
+        fundingOpportunityCreatorMode="gap"
+        focusedFundingGapProject={{
+          summary: { unfundedAfterLikelyAmount: 120000, likelyFundingAmount: 80000, fundingNeedAmount: 200000, pursuedWithoutAmountCount: 1, gapAtMost: true },
+        }}
+        focusedFundingSourcingProject={null}
+        activeFocusedProjectId="project-1"
+        programOptions={emptyOptions.programs}
+        projectOptions={emptyOptions.projects}
+      />
+    );
+    expect(screen.getByText("Remaining gap at most $120,000.00 (no amount on 1 pursued call), not counting local match · Pursued at least $80,000.00 · Need $200,000.00")).toBeInTheDocument();
+  });
+
   it("does not show focused callout when creator project is not the active focused project", () => {
     render(
       <GrantsOpportunityCreatorSection
+        calendar={null}
         fundingOpportunityCreatorProject={baseProject}
         fundingOpportunityCreatorMode="sourcing"
         focusedFundingGapProject={null}
@@ -101,6 +123,6 @@ describe("GrantsOpportunityCreatorSection", () => {
       />
     );
 
-    expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected")).not.toBeInTheDocument();
   });
 });

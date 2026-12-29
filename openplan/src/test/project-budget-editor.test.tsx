@@ -40,12 +40,26 @@ describe("project budget editor", () => {
     fireEvent.change(amount(), { target: { value: "560000.50" } });
     fireEvent.click(screen.getByRole("button", { name: "Change budget" }));
     expect(screen.getByRole("alert")).toHaveTextContent("reason");
+    expect(screen.getByLabelText("Date approved")).toHaveFocus();
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Reason for the change"), { target: { value: "Added a signal" } });
     fireEvent.change(screen.getByLabelText("Date approved"), { target: { value: "2026-12-01" } });
     fireEvent.click(screen.getByRole("button", { name: "Change budget" }));
     await screen.findByRole("status");
     expect(sent()).toEqual({ budgetAmount: 560000.5, budgetReplaces: "500000", budgetChangeReason: "Added a signal", budgetApprovedOn: "2026-12-01" });
+  });
+
+  it("records the reason and day after a clear without offering to clear again", async () => {
+    render(<ProjectBudgetEditor projectId="p1" currentBudget={null} previouslyCleared canWrite />);
+    expect(screen.queryByText("Clear budget")).toBeNull();
+    fireEvent.change(amount(), { target: { value: "560000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save budget" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Reason for the change"), { target: { value: "Reinstated" } });
+    fireEvent.change(screen.getByLabelText("Date approved"), { target: { value: "2026-12-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save budget" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("recorded in project decisions");
+    expect(sent()).toEqual({ budgetAmount: 560000, budgetReplaces: null, budgetChangeReason: "Reinstated", budgetApprovedOn: "2026-12-01" });
   });
 
   it("keeps everything typed when a save fails", async () => {
@@ -91,11 +105,13 @@ describe("project budget editor", () => {
     await waitFor(() => expect(sent().budgetAmount).toBeNull());
   });
 
-  it.each(["", "5,00", "1.005", "abc", "-5", "1e6"])("does not send an amount it cannot read exactly: %j", (value) => {
+  it.each(["", "0", "$0.00", "5,00", "1.005", "abc", "-5", "1e6"])("does not send an amount it cannot read exactly: %j", (value) => {
     render(<ProjectBudgetEditor projectId="p1" currentBudget={null} canWrite />);
     fireEvent.change(amount(), { target: { value } });
     fireEvent.click(screen.getByRole("button", { name: "Save budget" }));
     expect(screen.getByRole("alert")).toHaveTextContent("whole cents");
+    expect(amount()).toHaveFocus();
+    expect(amount()).toBeInvalid();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

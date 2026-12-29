@@ -304,12 +304,12 @@ describe("the ledger read model asks for the authorship columns", () => {
           attempted.push(columns);
           return {
             eq: () => ({
-              order: () => ({
-                limit: async () =>
+              order: () => ({ order: () => ({
+                range: async () =>
                   columns.includes("actor_kind")
                     ? { data: null, error: { message: 'column "actor_kind" does not exist' } }
-                    : { data: [{ id: "row-1" }], error: null },
-              }),
+                    : { data: [{ id: "row-1", workspace_id: WORKSPACE_ID }], count: 1, error: null },
+              }) }),
             }),
           };
         },

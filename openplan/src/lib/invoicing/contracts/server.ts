@@ -3,10 +3,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { normalizeContractCommand } from "./calculation";
-import { contractCommandSchema } from "./schema";
+import { ContractReadError, normalizeContractCommand } from "./calculation";
+import { currentSettlementEvents } from "./closeout";
+import { currentActuals } from "./reconciliation";
+import { contractCommandSchema, type ContractCommand, type ContractState } from "./schema";
+import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
+import { refuseFutureDate } from "@/lib/time/refuse-future-date";
+import { plainRefusal, refusedForm } from "@/lib/programs/work-program/refusals";
 import { reportingError } from "@/lib/programs/work-program/reporting-server";
 import { isUuid } from "@/lib/uuid";
+import { SIGNED_IN_AS_ANOTHER, signedInAsAnother } from "@/lib/http/expected-user";
 /**
  * Whether the contract read refused the reader itself. `read_contract_management_v046`, the innermost
  * layer of the read, raises this one message with 42501 both for a contract that does not exist and for a
@@ -16,25 +22,58 @@ import { isUuid } from "@/lib/uuid";
 function contractReadRefusedReader(error: { code?: string; message: string }): boolean {
  return error.code === "42501" && error.message === "Contract access denied";
 }
-export async function contractAccess(engagementId: string) {
- if (!isUuid(engagementId)) return { response: NextResponse.json({ error: "Invalid engagement id" }, { status: 400 }), refusedReader: false };
+/** Give `request` wherever something is saved, so a save made by someone else on this browser is refused. */
+export async function contractAccess(engagementId: string, request?: NextRequest) {
+ if (!isUuid(engagementId)) return { response: NextResponse.json({ error: "Invalid contract id" }, { status: 400 }), refusedReader: false };
  const client = await createClient();
  const { data: { user } } = await client.auth.getUser();
  if (!user) return { response: NextResponse.json({ error: "Sign in to manage this contract" }, { status: 401 }), refusedReader: false };
+ if (request && signedInAsAnother(request.headers, user.id)) return { response: NextResponse.json(SIGNED_IN_AS_ANOTHER, { status: 409 }), refusedReader: false };
  const service = createServiceRoleClient();
  const result = await service.rpc("read_contract_management", { p_engagement_id: engagementId, p_actor_id: user.id });
  if (result.error) return { response: reportingError(result.error), refusedReader: contractReadRefusedReader(result.error) };
  return { user, client, service, state: result.data };
 }
+/**
+ * The date a command gives money as paid, when that date starts counting now. Only the current version of
+ * money already counted as the same kind on the same date is left unchecked: an excluded event, an earlier
+ * version or another kind was never counted on that date, so bringing it in is a new payment date.
+ */
+function enteredPaymentDate(command: ContractCommand, state: ContractState): string | null {
+ if (command.kind === "settlement") {
+  const { eventId, kind, state: eventState, date } = command.content;
+  if ((kind !== "payment" && kind !== "refund") || eventState !== "recorded") return null;
+  const counted = currentSettlementEvents(state.closeout?.settlements ?? []).some(saved => saved.content.eventId === eventId && saved.content.kind === kind && saved.content.date === date);
+  return counted ? null : date;
+ }
+ if (command.kind !== "actual" || command.category !== "payment" || command.status === "excluded") return null;
+ const counted = currentActuals(state.actuals).some(saved => saved.entry_id === command.entryId && saved.command.category === "payment" && saved.command.status === "approved" && saved.command.entryDate === command.entryDate);
+ return counted ? null : command.entryDate;
+}
+/**
+ * Refuse a payment dated after the workspace's day. The calendar is read with the service client, as the
+ * contract page does, because a person with contract access may not be a workspace member.
+ */
+export async function refuseFuturePayment(service: NonNullable<Awaited<ReturnType<typeof contractAccess>>["service"]>, state: ContractState, commands: ContractCommand[]) {
+ return refuseFutureDate(service, state.engagement.workspace_id, commands.flatMap(command => enteredPaymentDate(command, state) ?? []), "payment date");
+}
 export async function saveContractCommand(request: NextRequest, engagementId: string, input: unknown) {
  const audit = createApiAuditLogger("invoicing.contract.command", request);
- const access = await contractAccess(engagementId);
+ const access = await contractAccess(engagementId, request);
  if (access.response) return access.response;
  if (readAssistantExecutionSource(request) !== "manual") return NextResponse.json({ error: "Contract management is not a registered Planner Agent action. Use the contract management page." }, { status: 403 });
  const command = contractCommandSchema.safeParse(input);
- if (!command.success) return NextResponse.json({ error: "Check required dates, source evidence, exact amounts and allocations", issues: command.error.issues }, { status: 400 });
+ if (!command.success) return NextResponse.json(refusedForm(command.error.issues), { status: 400 });
+ const dateOrderProblem = command.data.kind === "bill" ? invoiceDateOrderProblem(command.data) : null;
+ if (dateOrderProblem) return NextResponse.json({ error: dateOrderProblem }, { status: 422 });
+ const futurePayment = await refuseFuturePayment(access.service!, access.state as ContractState, [command.data]);
+ if (futurePayment) return futurePayment;
  let normalized:unknown;
- try{normalized=await normalizeContractCommand(access.service!,engagementId,access.user!.id,command.data);}catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Contract calculation unavailable"},{status:400});}
+ try{normalized=await normalizeContractCommand(access.service!,engagementId,access.user!.id,command.data);}catch(error){
+  // A failed read says nothing about an earlier try of this save, so it answers like any lost save.
+  if(error instanceof ContractReadError){audit.warn("contract_sources_unread",{engagementId,kind:command.data.kind});return reportingError(error);}
+  return NextResponse.json(plainRefusal(error instanceof Error?error.message:"This could not be calculated."),{status:400});
+ }
  const result = await access.service!.rpc("record_contract_command", { p_engagement_id: engagementId, p_actor_id: access.user!.id, p_command: normalized });
  if (result.error) audit.warn("contract_command_refused", { engagementId, kind: command.data.kind, code: result.error.code });
  else audit.info("contract_command_saved", { engagementId, kind: command.data.kind, requestId: command.data.requestId });

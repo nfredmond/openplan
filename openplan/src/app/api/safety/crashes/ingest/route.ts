@@ -14,7 +14,7 @@ import { placeGeoidStringSchema, placeKindSchema, refinePlaceReference } from "@
 import {
   confirmCrashStudyPlace,
   crashStatesFromPlaceOfRecord,
-  crashStatesFromTribalAreaStates,
+  crashStatesForTribalBoundary,
   crashStatesOfSavedTribalArea,
   type CrashTribalAreaStates,
 } from "@/lib/safety/study-area-states";
@@ -41,10 +41,10 @@ type ProjectStudyAreaBounds = {
   place_geometry_geojson?: unknown;
 };
 
-function bboxMatchesProjectStudyArea(
+function compareWithProjectStudyArea(
   bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number },
   project: ProjectStudyAreaBounds,
-): boolean {
+): "match" | "different" | "no_project_area" {
   const expected = [
     project.place_min_lon,
     project.place_min_lat,
@@ -52,14 +52,14 @@ function bboxMatchesProjectStudyArea(
     project.place_max_lat,
   ];
   if (!expected.every((value): value is number => typeof value === "number" && Number.isFinite(value))) {
-    return false;
+    return "no_project_area";
   }
   return studyAreaBboxesMatch(bbox, {
     minLon: expected[0],
     minLat: expected[1],
     maxLon: expected[2],
     maxLat: expected[3],
-  });
+  }) ? "match" : "different";
 }
 
 const ingestSchema = z.object({
@@ -203,11 +203,14 @@ export async function POST(request: NextRequest) {
       if (!project) {
         return NextResponse.json({ error: "Linked project not found" }, { status: 404 });
       }
-      if (!bboxMatchesProjectStudyArea(bbox, project as ProjectStudyAreaBounds)) {
+      const areaMatch = compareWithProjectStudyArea(bbox, project as ProjectStudyAreaBounds);
+      if (areaMatch !== "match") {
         return NextResponse.json(
           {
-            error:
-              "This crash study area does not match the linked project's stored study area. Open Safety from that project, or clear the project context before retrieving crashes.",
+            areaMatch,
+            error: areaMatch === "no_project_area"
+              ? "This project has no study area. Set one on the project, or retrieve crashes without a project."
+              : "This crash study area does not match the linked project's stored study area. Open Safety from that project, or clear the project context before retrieving crashes.",
           },
           { status: 409 },
         );
@@ -218,14 +221,14 @@ export async function POST(request: NextRequest) {
         subdivisionCode: projectPlace.place_subdivision_code,
       });
       // A saved tribal area carries no state of its own, so the Census Bureau
-      // is asked which states its saved id lies in. One state can reach that
-      // state's crash file; several, none or no answer keep the national file.
+      // is asked which states its saved id lies in. The resolved boundary can
+      // distinguish a reservation from its out-of-state trust land.
       tribalArea = await crashStatesOfSavedTribalArea({
         source: projectPlace.place_source,
         kind: projectPlace.place_kind,
         ref: projectPlace.place_ref,
-      });
-      if (tribalArea) stateFips = crashStatesFromTribalAreaStates(tribalArea.censusStateFips);
+      }, projectPlace.place_geometry_geojson);
+      if (tribalArea) stateFips = crashStatesForTribalBoundary(tribalArea);
       if (projectPlace.place_geometry_geojson) {
         const drawn = projectPlace.place_source === DRAWN_PLACE_SOURCE || projectPlace.place_source === UPLOADED_PLACE_SOURCE;
         boundary = { geometry: projectPlace.place_geometry_geojson, source: drawn ? "drawn_area" : "project_place" };

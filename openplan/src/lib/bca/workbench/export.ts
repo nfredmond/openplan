@@ -8,6 +8,7 @@ import {
 } from "./engine";
 import { getBcaProfile } from "./profiles";
 import { BCA_PLACE_LIMIT, bcaPlaceDescription, bcaPlaceReview, bcaPlaceReviewLabel, type BcaPlaceReview } from "./project-place";
+import { escOr } from "@/lib/export/html-escape";
 
 function exportPlaceReview(doc: BcaDocument, review?: BcaPlaceReview) {
   return review ?? bcaPlaceReview(doc, { status: "unavailable", message: "No live project read accompanied this export." });
@@ -17,8 +18,8 @@ function placeLines(doc: BcaDocument, review?: BcaPlaceReview): string[] {
   return [
     `Project-place comparison: ${bcaPlaceReviewLabel(value.status)} (${value.status}).`,
     value.retained ? `Retained place: ${bcaPlaceDescription(value.retained)}`
-      : value.current.status === "available" ? "Unbound legacy analysis. The original geography text is retained; no project-place binding is inferred."
-        : "This analysis has no place. The original geography text is retained; no project-place binding is inferred.",
+      : value.current.status === "available" ? "This analysis was saved without a project place. Its written area is unchanged."
+        : "This analysis has no place. Its written area is unchanged.",
     ...(value.retained ? [
       `Retained project revision: ${value.retained.projectUpdatedAt}; place set at: ${value.retained.placeSetAt ?? "unset"}.`,
       `Retained jurisdiction context (separate declaration): ${JSON.stringify(value.retained.jurisdiction)}.`,
@@ -29,14 +30,7 @@ function placeLines(doc: BcaDocument, review?: BcaPlaceReview): string[] {
   ];
 }
 
-const escaped = (text: unknown) =>
-  String(text ?? "").replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ]!,
-  );
+const escaped = (text: unknown) => escOr(text, "");
 const money = (value: number | null) =>
   value === null
     ? "Not calculated"

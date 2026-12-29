@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -65,9 +66,11 @@ export const OBSERVED_COUNTS_NO_WORKER_NOTE =
 
 export function CountyRunObservedCounts({
   countyRunId,
+  canWrite,
   workerConfigured = null,
 }: {
   countyRunId: string;
+  canWrite: boolean;
   workerConfigured?: boolean | null;
 }) {
   const [table, setTable] = useState<CountyValidationScaffoldTable | null>(null);
@@ -93,7 +96,7 @@ export function CountyRunObservedCounts({
     } catch (cause) {
       // A failed load is not "no counts to enter". Saying so would send an
       // operator to check a file that is present and readable.
-      setError(cause instanceof Error ? cause.message : "Could not open the counts for this run.");
+      setError(errorText(cause, "Could not open the counts for this run."));
       setTable(null);
     } finally {
       setLoading(false);
@@ -127,7 +130,7 @@ export function CountyRunObservedCounts({
       // from what this screen believes it wrote.
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save these counts.");
+      setError(errorText(cause, "Could not save these counts."));
     } finally {
       setSaving(false);
     }
@@ -139,9 +142,8 @@ export function CountyRunObservedCounts({
         <div className="module-section-heading">
           <h2 className="module-section-title">Observed counts</h2>
           <p className="module-section-description">
-            The counts this run is checked against. Fill in what your agency or the state
-            measured at each station; a station needs a volume and a source before it can be
-            used.
+            The counts this run is checked against.{canWrite ? " Fill in what your agency or the state measured at each station;" : ""}{" "}
+            {canWrite ? "a" : "A"} station needs a volume and a source before it can be used.
           </p>
         </div>
         <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}>
@@ -182,7 +184,7 @@ export function CountyRunObservedCounts({
                   <tr key={row.station_id || rowIndex} data-testid={`counts-row-${row.station_id}`}>
                     {table.header.map((column) => (
                       <td key={column} className="px-2 py-1 align-top">
-                        {EDITABLE.has(column) ? (
+                        {canWrite && EDITABLE.has(column) ? (
                           <input
                             className="w-full rounded border bg-transparent px-1 py-0.5"
                             aria-label={`${column.replace(/_/g, " ")} for station ${row.station_id}`}
@@ -201,9 +203,11 @@ export function CountyRunObservedCounts({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" onClick={() => void save()} disabled={saving || !dirty}>
-              {saving ? "Saving…" : "Save counts"}
-            </Button>
+            {canWrite ? (
+              <Button type="button" onClick={() => void save()} disabled={saving || !dirty}>
+                {saving ? "Saving…" : "Save counts"}
+              </Button>
+            ) : null}
             <Button type="button" variant="ghost" onClick={() => setShowRaw((value) => !value)}>
               {showRaw ? "Hide the file" : "Show the file"}
             </Button>

@@ -6,7 +6,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, Loader2, MapPin, Pencil, Trash2, X } from "lucide-react";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
+import { changedFields } from "@/lib/api/changed-fields";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { StateBlock } from "@/components/ui/state-block";
@@ -21,6 +23,7 @@ import {
   PROJECT_PLAN_TYPE_OPTIONS,
   PROJECT_SUMMARY_MAX_LENGTH,
   PROJECT_STATUS_LABELS,
+  projectPlanTypeFromText,
   projectPlanTypeLabel,
   type ProjectDeliveryPhase,
   type ProjectStatus,
@@ -105,6 +108,9 @@ type DeleteRefusal = {
 type DeletePreflight = DeleteRefusal & { deletable: boolean };
 
 
+/** The plan type as words for its box, which stays empty when none is stored. */
+const planTypeWords = (stored: string) => (stored.trim() ? projectPlanTypeLabel(stored) : "");
+
 export function ProjectIdentityEditor({
   project,
   canWrite,
@@ -125,8 +131,10 @@ export function ProjectIdentityEditor({
   const [name, setName] = useState(project.name);
   const [summary, setSummary] = useState(project.summary ?? "");
   const [status, setStatus] = useState(project.status);
-  const [planType, setPlanType] = useState(project.planType);
+  const [planTypeText, setPlanTypeText] = useState(planTypeWords(project.planType));
   const [deliveryPhase, setDeliveryPhase] = useState(project.deliveryPhase);
+  // The project as it stood when the form opened.
+  const [opened, setOpened] = useState(project);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -148,11 +156,20 @@ export function ProjectIdentityEditor({
   const [uploadedBoundary, setUploadedBoundary] = useState<unknown>(null);
   const [savingPlace, setSavingPlace] = useState(false);
 
+  // Escape closes the form only while there is no typed summary to lose.
+  const focus = useInlineFormFocus<HTMLButtonElement>(editing, () => {
+    if (!saving && summary === (project.summary ?? "")) resetToRecord();
+  });
+
+  // No Escape here: the picker and the file reader hold work it would discard.
+  const placeFocus = useInlineFormFocus<HTMLButtonElement, HTMLDivElement>(editingPlace);
+
   function resetToRecord() {
+    setOpened(project);
     setName(project.name);
     setSummary(project.summary ?? "");
     setStatus(project.status);
-    setPlanType(project.planType);
+    setPlanTypeText(planTypeWords(project.planType));
     setDeliveryPhase(project.deliveryPhase);
     setError(null);
     setEditing(false);
@@ -161,19 +178,28 @@ export function ProjectIdentityEditor({
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    // Only what was changed here, so an older page does not undo a colleague's edit.
+    const changes = changedFields(
+      {
+        name: opened.name,
+        summary: opened.summary,
+        status: opened.status,
+        planType: opened.planType,
+        deliveryPhase: opened.deliveryPhase,
+      },
+      { name, summary: summary.trim() || null, status, planType: projectPlanTypeFromText(planTypeText, opened.planType), deliveryPhase }
+    );
+    if (Object.keys(changes).length === 0) {
+      setEditing(false);
+      return;
+    }
     setSaving(true);
 
     try {
       const response = await fetch(`/api/projects/${project.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          name,
-          summary: summary.trim() ? summary : null,
-          status,
-          planType,
-          deliveryPhase,
-        }),
+        body: JSON.stringify(changes),
       });
 
       if (!response.ok) {
@@ -353,7 +379,7 @@ export function ProjectIdentityEditor({
           </div>
         </div>
         {canWrite && !editing ? (
-          <Button variant="outline" onClick={() => setEditing(true)}>
+          <Button ref={focus.triggerRef} variant="outline" onClick={() => { resetToRecord(); setEditing(true); }}>
             <Pencil className="h-4 w-4" />
             Edit project
           </Button>
@@ -391,7 +417,7 @@ export function ProjectIdentityEditor({
           ) : null}
         </dl>
       ) : (
-        <form className="mt-4 grid gap-4 md:grid-cols-2" onSubmit={handleSave}>
+        <form ref={focus.formRef} onKeyDown={focus.onKeyDown} className="mt-4" onSubmit={handleSave}><fieldset disabled={saving} className="grid min-w-0 gap-4 md:grid-cols-2">
           <div className="space-y-2 md:col-span-2">
             <label className="text-sm font-medium text-foreground" htmlFor="project-name">
               Name
@@ -460,8 +486,8 @@ export function ProjectIdentityEditor({
             </label>
             <Input
               id="project-plan-type"
-              value={planType}
-              onChange={(event) => setPlanType(event.target.value)}
+              value={planTypeText}
+              onChange={(event) => setPlanTypeText(event.target.value)}
               list="project-plan-type-options"
               maxLength={PROJECT_PLAN_TYPE_MAX_LENGTH}
             />
@@ -469,7 +495,7 @@ export function ProjectIdentityEditor({
                 the kinds of plan an agency runs vary by agency and country. */}
             <datalist id="project-plan-type-options">
               {PROJECT_PLAN_TYPE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value} label={option.label} />
+                <option key={option.value} value={option.label} />
               ))}
             </datalist>
           </div>
@@ -484,7 +510,7 @@ export function ProjectIdentityEditor({
               Cancel
             </Button>
           </div>
-        </form>
+        </fieldset></form>
       )}
 
       {error ? (
@@ -502,7 +528,7 @@ export function ProjectIdentityEditor({
             </p>
           </div>
           {canWrite && !editingPlace ? (
-            <Button variant="outline" onClick={() => setEditingPlace(true)}>
+            <Button ref={placeFocus.triggerRef} variant="outline" onClick={() => setEditingPlace(true)}>
               <MapPin className="h-4 w-4" />
               {project.place.label ? "Change area" : "Set study area"}
             </Button>
@@ -546,7 +572,7 @@ export function ProjectIdentityEditor({
             )}
           </div>
         ) : (
-          <div className="mt-3 space-y-3">
+          <div ref={placeFocus.formRef} className="mt-3 space-y-3">
             <StudyAreaPicker
               corridorText={placeText}
               onCorridorChange={(text) => {

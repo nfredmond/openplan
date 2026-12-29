@@ -1,5 +1,6 @@
 "use client";
 
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { useMemo, useState } from "react";
 import {
   Check,
@@ -49,24 +50,13 @@ export type ReportNarrativeDraftSection = {
   title: string;
 };
 
-function formatCreatedAt(value: string | null | undefined): string {
-  if (!value) return "unknown time";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 export function ReportNarrativeDraftPanel({
+  calendar = null,
   reportId,
   sections,
   initialDrafts,
 }: {
+  calendar?: WorkspaceCalendar | null;
   reportId: string;
   sections: ReportNarrativeDraftSection[];
   initialDrafts: Record<string, ReportNarrativeDraftRow | null>;
@@ -81,9 +71,8 @@ export function ReportNarrativeDraftPanel({
         <div className="module-section-heading">
           <h2 className="module-section-title">Section narrative drafts</h2>
           <p className="module-section-description">
-            Draft the summary section as grounded prose, review every flagged sentence, then accept
-            or dismiss. Only accepted drafts appear in generated packets, always labeled as
-            AI-assisted; everything else in the packet stays deterministic.
+            Draft the summary with AI, check every flagged sentence, then accept or dismiss it. Only
+            accepted drafts appear in the report, always labeled as AI-assisted.
           </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-violet-500/12 text-violet-700 dark:text-violet-300">
@@ -94,6 +83,7 @@ export function ReportNarrativeDraftPanel({
       <div className="mt-5 space-y-5">
         {sections.map((section) => (
           <SectionDraftCard
+            calendar={calendar}
             key={section.sectionKey}
             reportId={reportId}
             section={section}
@@ -106,10 +96,12 @@ export function ReportNarrativeDraftPanel({
 }
 
 function SectionDraftCard({
+  calendar = null,
   reportId,
   section,
   initialDraft,
 }: {
+  calendar?: WorkspaceCalendar | null;
   reportId: string;
   section: ReportNarrativeDraftSection;
   initialDraft: ReportNarrativeDraftRow | null;
@@ -219,12 +211,7 @@ function SectionDraftCard({
       data-testid={`narrative-draft-section-${section.sectionKey}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-foreground">{section.title}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Section key <code>{section.sectionKey}</code>
-          </p>
-        </div>
+        <p className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{section.title}</p>
         <StatusBadge tone={statusTone}>{statusLabel}</StatusBadge>
       </div>
 
@@ -287,7 +274,7 @@ function SectionDraftCard({
       {draft ? (
         <div className="mt-3 space-y-2">
           <p className="text-label font-semibold text-foreground/70">
-            AI draft{draft.model ? ` · ${draft.model}` : ""} · {formatCreatedAt(draft.created_at)}
+            AI draft{draft.model ? ` · ${draft.model}` : ""} · {formatWorkspaceRecordTime(draft.created_at, calendar)}
           </p>
           <DraftGroundingLine draft={draft} anchorId={`narrative-grounding-line-${section.sectionKey}`} />
           {draft.status === "draft" ? (

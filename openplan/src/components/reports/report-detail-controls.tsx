@@ -1,11 +1,13 @@
 "use client";
 
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { useState } from "react";
 import { GuidedComparisonPicker } from "@/components/reports/guided-comparison-picker";
 import type { GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, FileCog, Loader2, Save, WandSparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { changedFields } from "@/lib/api/changed-fields";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
 import type { ReportArtifactFormat } from "@/lib/reports/client";
 import { titleize } from "@/lib/reports/catalog";
@@ -81,6 +83,7 @@ function sourceReviewPostureClassName(state: ReportSourceReviewPosture["state"])
 }
 
 export function ReportDetailControls({
+  calendar = null,
   report,
   metadataOnly = false,
   driftSummary,
@@ -99,6 +102,7 @@ export function ReportDetailControls({
   initialSafetyIngestId = null,
   guidedComparison,
 }: {
+  calendar?: WorkspaceCalendar | null;
   report: {
     id: string;
     title: string;
@@ -195,6 +199,7 @@ export function ReportDetailControls({
   const textErrors = reportTextErrors(title, summary);
   const hasTextError = Boolean(textErrors.title || textErrors.summary);
   const [isSaving, setIsSaving] = useState(false);
+  const [nothingToSave, setNothingToSave] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   // The generate route has accepted "pdf" since the module shipped; the UI
   // hardcoded "html", so the PDF path was unreachable from the app.
@@ -221,6 +226,8 @@ export function ReportDetailControls({
       return;
     }
     setError(null);
+    setNothingToSave(!hasUnsavedChanges);
+    if (!hasUnsavedChanges) return;
     setIsSaving(true);
 
     try {
@@ -244,9 +251,11 @@ export function ReportDetailControls({
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          title: draft.title,
-          summary: draft.summary || null,
-          status,
+          // So an older page does not undo a colleague's edit.
+          ...changedFields(
+            { title: savedDraft.title, summary: savedDraft.summary || null, status: savedDraft.status },
+            { title: draft.title, summary: draft.summary || null, status: draft.status }
+          ),
           ...(resealGuided || draft.guidedSnapshotId !== savedDraft.guidedSnapshotId
             ? { guidedComparisonSelectionV1: draft.guidedSnapshotId ? { snapshotId: draft.guidedSnapshotId } : null } : {}),
           ...(modelRunSelectionChanged ? { modelRunIds: selectedModelRunIds } : {}),
@@ -324,7 +333,7 @@ export function ReportDetailControls({
   }
 
   return (
-    <article className="rounded-[0.75rem] border border-border/70 bg-card/90 p-6 shadow-[0_24px_60px_rgba(4,12,20,0.08)]">
+    <article className="print:hidden rounded-[0.75rem] border border-border/70 bg-card/90 p-6 shadow-[0_24px_60px_rgba(4,12,20,0.08)]">
       <div className="flex items-center gap-3">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[0.5rem] bg-sky-500/10 text-sky-700 dark:text-sky-300">
           <FileCog className="h-5 w-5" />
@@ -344,11 +353,10 @@ export function ReportDetailControls({
         <fieldset disabled={isGenerating} className="space-y-4">
         {!metadataOnly && guidedComparison ? <div className="space-y-2">
           <GuidedComparisonPicker projectId={guidedComparison.projectId} value={guidedSnapshotId} onChange={setGuidedSnapshotId} />
-          {guidedComparison.bindingSha256 ? <p className="break-all text-sm">Saved comparison binding SHA-256: {guidedComparison.bindingSha256}</p> : null}
-          {guidedComparison.includedRunIds.length ? <p className="break-all text-sm">Included by the saved comparison: {guidedComparison.includedRunIds.join(", ")}. These citations follow the snapshot selection.</p> : null}
-          {guidedComparison.problem ? <p role="alert">{guidedComparison.problem} Historical files retain their original bytes. Clear or review and save the selection before generating again.</p> : null}
-          {guidedComparison.problem && guidedSnapshotId ? <Button type="button" variant="outline" onClick={() => setResealGuided(true)}>Review and save this exact snapshot again</Button> : null}
-          {guidedComparison.problem ? <Button type="button" variant="outline" onClick={() => { setGuidedSnapshotId(null); setResealGuided(true); }}>Clear saved comparison selection</Button> : null}
+          {guidedComparison.includedRunIds.length ? <p className="text-sm">The saved comparison also cites {guidedComparison.includedRunIds.length} model run{guidedComparison.includedRunIds.length === 1 ? "" : "s"}.</p> : null}
+          {guidedComparison.problem ? <p role="alert">{guidedComparison.problem} Older downloads do not change. Review or clear the comparison before generating again.</p> : null}
+          {guidedComparison.problem && guidedSnapshotId ? <Button type="button" variant="outline" onClick={() => setResealGuided(true)}>Review and save this comparison again</Button> : null}
+          {guidedComparison.problem ? <Button type="button" variant="outline" onClick={() => { setGuidedSnapshotId(null); setResealGuided(true); }}>Clear the comparison</Button> : null}
         </div> : null}
         {/* Title */}
         <div className="space-y-1.5">
@@ -410,17 +418,14 @@ export function ReportDetailControls({
             onChange={(event) => setStatus(event.target.value)}
           >
             {status === "generated" ? (
-              metadataOnly ? <option value="generated">Files saved</option> : <option value="generated">Generated from artifact output</option>
+              metadataOnly ? <option value="generated">Files saved</option> : <option value="generated">Generated</option>
             ) : null}
             <option value="draft">Draft</option>
             <option value="archived">Archived</option>
           </select>
           {metadataOnly ? <p className="text-xs leading-relaxed text-muted-foreground">Filing status helps organize this report. Changing it keeps the saved files and their history.</p> : <p className="text-xs leading-relaxed text-muted-foreground">
-            Artifact generation moves a report into the generated state.
-            Metadata edits can keep it in draft or archive it after review.
-            {report.hasGeneratedArtifact
-              ? " Existing artifact history remains attached to this record."
-              : ""}
+            Generating a file marks the report generated.
+            {report.hasGeneratedArtifact ? " Saved files stay when the status changes." : ""}
           </p>}
         </div>
 
@@ -440,7 +445,7 @@ export function ReportDetailControls({
               <option value="">Do not include crash evidence</option>
               {safetyIngestOptions.map((option) => (
                 <option key={option.id} value={option.id}>
-                  {option.sourceLabel} · {option.crashCount.toLocaleString("en-US")} reported · {new Date(option.createdAt).toLocaleDateString("en-US")}
+                  {option.sourceLabel} · {option.crashCount.toLocaleString("en-US")} reported · {formatWorkspaceRecordTime(option.createdAt, calendar)}
                 </option>
               ))}
             </select>
@@ -596,14 +601,14 @@ export function ReportDetailControls({
         {aerialOrthoCatalog ? (
           <div className="space-y-3 rounded-xl border border-border/70 bg-background/70 p-4" data-testid="report-aerial-ortho-panel">
             <div>
-              <p className="text-label font-semibold text-muted-foreground">Held orthophoto evidence</p>
+              <p className="text-label font-semibold text-muted-foreground">Aerial image</p>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Choose one held preview only when it belongs in this report. Nothing is selected automatically, and generation does not publish the image publicly.
+                Choose an image to print in this report. This does not make it public.
               </p>
             </div>
             <label className="flex cursor-pointer gap-3 rounded-lg border border-border/60 px-3 py-2">
               <input type="radio" name="aerial-ortho" checked={selectedAerialCustodyId === null} onChange={() => setSelectedAerialCustodyId(null)} />
-              <span className="text-xs"><span className="block font-semibold text-foreground">Do not include aerial imagery</span><span className="text-muted-foreground">The generated report will contain no orthophoto preview.</span></span>
+              <span className="text-xs"><span className="block font-semibold text-foreground">Do not include aerial imagery</span><span className="text-muted-foreground">The report will have no aerial image.</span></span>
             </label>
             {aerialOrthoCatalog.layers.map((layer) => (
               <label key={layer.custodyId} className="flex cursor-pointer gap-3 rounded-lg border border-border/60 px-3 py-2">
@@ -611,16 +616,15 @@ export function ReportDetailControls({
                 <span className="min-w-0 text-xs">
                   <span className="block font-semibold text-foreground">{layer.missionTitle}</span>
                   <span className="block text-muted-foreground">
-                    {layer.collectedAt ? `Captured ${new Date(layer.collectedAt).toLocaleDateString("en-US")} · ` : "Capture date not recorded · "}
-                    {layer.pixelSizeM ? `${layer.pixelSizeM.toLocaleString("en-US")} m/pixel · ` : "Resolution not recorded · "}
-                    SHA-256 {layer.checksumSha256.slice(0, 12)}…
+                    {layer.collectedAt ? `Captured ${formatWorkspaceRecordTime(layer.collectedAt, calendar)} · ` : "Capture date not recorded · "}
+                    {layer.pixelSizeM ? `${layer.pixelSizeM.toLocaleString("en-US")} m/pixel` : "Resolution not recorded"}
                   </span>
                 </span>
               </label>
             ))}
             {aerialOrthoCatalog.state !== "verified" ? (
               <p className="rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
-                {aerialOrthoCatalog.notes[0] ?? "No verified held preview is available for this project."}
+                {aerialOrthoCatalog.notes[0] ?? "This project has no checked aerial image."}
               </p>
             ) : null}
             <p className="text-xs leading-relaxed text-muted-foreground">Orientation only; not survey-grade and not evidence of property boundaries or legal location.</p>
@@ -745,6 +749,7 @@ export function ReportDetailControls({
             {metadataOnly ? <span>Unsaved report details. Save metadata to keep these edits. Saved file contents stay unchanged.</span> : <span>Unsaved report edits or evidence choices. Save metadata before generating. Existing downloads still contain the previously saved version.</span>}
           </p>
         ) : null}
+        {nothingToSave && !hasUnsavedChanges ? <p role="status" className="text-sm text-foreground">No changes to save.</p> : null}
         <div className="flex flex-wrap gap-3 border-t border-border/50 pt-4">
           <Button type="submit" disabled={isSaving || isGenerating}>
             {isSaving ? (

@@ -7,6 +7,7 @@ import { Loader2, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { fixedAwardLinkMessage, invoiceAwardLinkIsFixed } from "@/lib/invoicing/invoice-records";
+import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 import { InvoiceAwardTermsReview, readInvoiceAwardTerms, type InvoiceAwardTerms } from "./invoice-award-terms";
 
 type FundingAwardOption = {
@@ -16,6 +17,8 @@ type FundingAwardOption = {
   spendingStatus?: string | null;
   closureBasis?: string | null;
   managed?: boolean;
+  /** The funder rescinded it: a saved link stays readable, and no other request may be put on it. */
+  rescinded?: boolean;
 };
 
 type InvoiceFundingAwardLinkerProps = {
@@ -44,6 +47,7 @@ function isLinkProtected(award: FundingAwardOption) {
 }
 
 function awardLabel(award: FundingAwardOption) {
+  if (award.rescinded) return `${award.title} (rescinded)`;
   if (award.spendingStatus === "fully_spent") {
     return `${award.title} (closed${isLinkProtected(award) ? "" : "; historical entry"})`;
   }
@@ -106,10 +110,11 @@ function InvoiceFundingAwardLinkerSession({
   const currentAward = fundingAwards.find((award) => award.id === currentFundingAwardId);
   const currentAwardUnavailable = Boolean(currentFundingAwardId && !currentAward);
   const selectedAward = visibleFundingAwards.find((award) => award.id === selectedFundingAwardId);
+  const cannotBeChosen = (award: FundingAwardOption) => isLinkProtected(award) || Boolean(award.rescinded && award.id !== currentFundingAwardId);
   const currentAwardClosed = Boolean(currentAward && isLinkProtected(currentAward));
   const linkFixed = invoiceAwardLinkIsFixed(requestStatus, currentFundingAwardId);
   const currentLinkProtected = currentAwardClosed || linkFixed;
-  const selectedLinkProtected = Boolean(selectedAward && isLinkProtected(selectedAward));
+  const selectedLinkProtected = Boolean(selectedAward && cannotBeChosen(selectedAward));
   const linkChangeBlocked = currentAwardUnavailable || currentLinkProtected || selectedLinkProtected || Boolean(selectedFundingAwardId && !selectedAward);
 
   useEffect(() => {
@@ -131,7 +136,7 @@ function InvoiceFundingAwardLinkerSession({
 
   const hasChanges = (selectedFundingAwardId || null) !== (currentFundingAwardId || null);
   const exactMatchAward = exactMatchFundingAwardId
-    ? visibleFundingAwards.find((award) => award.id === exactMatchFundingAwardId && isOpenAward(award)) ?? null
+    ? visibleFundingAwards.find((award) => award.id === exactMatchFundingAwardId && isOpenAward(award) && !award.rescinded) ?? null
     : null;
   const exactMatchSelected = Boolean(exactMatchAward && selectedFundingAwardId === exactMatchAward.id);
   const showSelectedAward = hasChanges && (!exactMatchSelected || Boolean(currentFundingAwardId));
@@ -174,7 +179,7 @@ function InvoiceFundingAwardLinkerSession({
           }
         })
         .catch((loadError) => {
-          if (!cancelled) setError(loadError instanceof Error ? loadError.message : "Award conditions could not be loaded.");
+          if (!cancelled) setError(describeReadFailure(loadError, "load the award conditions"));
         });
     }
     return () => { cancelled = true; };
@@ -191,7 +196,7 @@ function InvoiceFundingAwardLinkerSession({
   function selectAward(awardId: string) {
     if (linkConflict || isSaving || ceilingWhy || currentLinkProtected || currentAwardUnavailable) return;
     const nextAward = visibleFundingAwards.find((award) => award.id === awardId);
-    if (awardId && (!nextAward || isLinkProtected(nextAward))) return;
+    if (awardId && (!nextAward || cannotBeChosen(nextAward))) return;
     setHasManualSelection(true);
     if (awardId === selectedFundingAwardId) return;
     setSelectedFundingAwardId(awardId);
@@ -260,7 +265,7 @@ function InvoiceFundingAwardLinkerSession({
       }
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to update invoice funding award link");
+      setError(describeRequestFailure(submitError, "update the award link"));
     } finally {
       setIsSaving(false);
     }
@@ -312,7 +317,7 @@ function InvoiceFundingAwardLinkerSession({
               <option value="">No linked funding award</option>
               {currentFundingAwardId && !currentAward ? <option value={currentFundingAwardId}>Saved award details unavailable</option> : null}
               {visibleFundingAwards.map((award) => (
-                <option key={award.id} value={award.id} disabled={isLinkProtected(award)}>
+                <option key={award.id} value={award.id} disabled={cannotBeChosen(award)}>
                   {awardLabel(award)}
                 </option>
               ))}

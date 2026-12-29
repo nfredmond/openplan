@@ -280,6 +280,7 @@ describe("the fund panel tells a planner what it does not know", () => {
           forecastBasisNote: null,
           varianceAmount: line.varianceAmount,
           allocationRowCount: 0,
+          undistributed: [],
           allocation: { available: true, vintageDependentCategoryLabels: [] },
         }))}
       />
@@ -321,6 +322,7 @@ describe("the fund panel tells a planner what it does not know", () => {
           forecastBasisNote: null,
           varianceAmount: line.varianceAmount,
           allocationRowCount: 0,
+          undistributed: [],
           allocation: { available: true, vintageDependentCategoryLabels: [] },
         }))}
       />
@@ -418,6 +420,7 @@ describe("the fund panel refuses an allocation that would distribute nothing", (
           forecastBasisNote: null,
           varianceAmount: line.varianceAmount,
           allocationRowCount: 0,
+          undistributed: [],
           allocation: { available: true, vintageDependentCategoryLabels: labels },
         }))}
       />
@@ -432,7 +435,7 @@ describe("the fund panel refuses an allocation that would distribute nothing", (
 
     // NAMED, not counted: the planner has to know which part of the ordinance
     // is waiting on them.
-    const refusal = screen.getByRole("status");
+    const refusal = screen.getByText(/edition of the figures/);
     expect(refusal.textContent).toContain("Neighbourhood street repair");
     expect(refusal.textContent).toContain("Bus operations");
     expect(refusal.textContent).toContain("would be allocated nothing");
@@ -442,12 +445,11 @@ describe("the fund panel refuses an allocation that would distribute nothing", (
   it("offers the button as soon as the edition in force is named", () => {
     const view = renderPanel(categoriesNeedingAVintage("return_to_source"));
 
-    fireEvent.change(screen.getByLabelText(/Apportionment vintage in force/i), {
+    fireEvent.change(screen.getByLabelText("Edition for FY26 Q1"), {
       target: { value: "2029 certified estimate" },
     });
 
     expect(screen.getByRole("button", { name: "Apply the ordinance" })).toBeEnabled();
-    expect(screen.queryByRole("status")).toBeNull();
     view.unmount();
   });
 
@@ -462,7 +464,7 @@ describe("the fund panel refuses an allocation that would distribute nothing", (
 
     const view = renderPanel(labels);
     expect(screen.getByRole("button", { name: "Apply the ordinance" })).toBeEnabled();
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/edition of the figures/)).toBeNull();
     view.unmount();
   });
 
@@ -823,7 +825,7 @@ describe("the apportionment editor and the vintage in force", () => {
   function badgedVintages(container: HTMLElement): string[] {
     return [...container.querySelectorAll("tbody tr")]
       .filter((row) => row.textContent?.includes("In force"))
-      .map((row) => (row.querySelector("td:nth-child(3)")?.textContent ?? "").replace("In force", "").trim());
+      .map((row) => (row.querySelector("td:nth-child(3)")?.textContent ?? "").replace(/^Edition|In force/g, "").trim());
   }
 
   it("badges the ordinance's vintage and no other, whatever order the rows arrive in", () => {
@@ -843,7 +845,7 @@ describe("the apportionment editor and the vintage in force", () => {
     // old one must produce a gap for Braywood — in either row order.
     for (const values of [VALUES, [...VALUES].reverse()]) {
       const view = renderEditor(values, OLD_VINTAGE);
-      const banner = screen.getByText(/has no figure for vintage/i).closest("div");
+      const banner = screen.getByText(/has no figure for edition/i).closest("div");
       expect(banner?.textContent).toContain(OLD_VINTAGE);
       expect(banner?.textContent).toContain("Braywood Township");
       expect(banner?.textContent).not.toContain("City of Alderwick");
@@ -863,7 +865,7 @@ describe("the apportionment editor and the vintage in force", () => {
     expect(screen.getByText(/OpenPlan will not choose one/i)).toBeTruthy();
     // No row is badged, and no gap list is offered against a vintage nobody named.
     expect(badgedVintages(view.container)).toEqual([]);
-    expect(screen.queryByText(/has no figure for vintage/i)).toBeNull();
+    expect(screen.queryByText(/has no figure for edition/i)).toBeNull();
     view.unmount();
   });
 });

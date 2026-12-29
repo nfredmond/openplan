@@ -150,7 +150,7 @@ describe("KI-2026-09-05-027: the crash-location ranking can be retried alone", (
       })
     );
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         latestIngest={ingest()}
         studyArea={STUDY_AREA}
@@ -176,7 +176,7 @@ describe("KI-2026-09-05-027: the crash-location ranking can be retried alone", (
     await act(async () => {
       releaseSecondRetry(json({ part: "ksi_concentrations", ksiConcentrations: [CONCENTRATION] }));
     });
-    expect(await screen.findByRole("heading", { name: /Highest observed KSI concentrations/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Highest concentrations of killed or seriously injured/ })).toBeInTheDocument();
     expect(screen.getByText(/4 KSI crashes/)).toBeInTheDocument();
     expect(screen.queryByText(FAILED_RANKING_TEXT)).toBeNull();
     // The totals loaded once and were not re-requested.
@@ -209,7 +209,7 @@ describe("KI-2026-09-05-027: the crash-location ranking can be retried alone", (
           : json(crashBody({ ksiConcentrations: null }))
       )
     );
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} studyArea={STUDY_AREA} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={STUDY_AREA} />);
     fireEvent.click(await screen.findByRole("button", { name: "Try the ranking again" }));
 
     expect(await screen.findByText("Still unavailable.")).toBeInTheDocument();
@@ -231,14 +231,14 @@ describe("KI-2026-09-05-027: the crash-location ranking can be retried alone", (
           : Promise.resolve(json(crashBody({ ksiConcentrations: null })))
       )
     );
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} studyArea={STUDY_AREA} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={STUDY_AREA} />);
     fireEvent.click(await screen.findByRole("button", { name: "Try the ranking again" }));
     fireEvent.click(screen.getByText("pick-other-area"));
     await act(async () => {
       release(json({ ksiConcentrations: [CONCENTRATION] }));
     });
 
-    expect(screen.queryByRole("heading", { name: /Highest observed KSI concentrations/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /Highest concentrations of killed or seriously injured/ })).toBeNull();
   });
 
   it("offers no retry when the acquisition itself is unavailable", async () => {
@@ -246,7 +246,7 @@ describe("KI-2026-09-05-027: the crash-location ranking can be retried alone", (
       "fetch",
       vi.fn(async () => json(crashBody({ ksiConcentrations: null, custodyWarning: "Acquisition custody is incomplete." })))
     );
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} studyArea={STUDY_AREA} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={STUDY_AREA} />);
     expect(await screen.findByText(FAILED_RANKING_TEXT)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try the ranking again" })).toBeNull();
   });
@@ -259,7 +259,7 @@ describe("KI-2026-08-31-015: a retrieval with no project is warned about first",
     const fetchMock = vi.fn(async () => json(crashBody()));
     vi.stubGlobal("fetch", fetchMock);
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         latestIngest={null}
         projects={[{ id: "project-1", name: "Rural Roads", status: "active" }]}
@@ -274,13 +274,13 @@ describe("KI-2026-08-31-015: a retrieval with no project is warned about first",
   });
 
   it("warns a workspace that has no project to choose", () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     expect(screen.getByTestId("safety-no-project-warning")).toHaveTextContent(WARNING);
   });
 
   it("does not warn once a project is chosen", () => {
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         latestIngest={null}
         openedForProject={{ id: "project-1", name: "Rural Roads" }}
@@ -312,7 +312,7 @@ describe("KI-2026-08-31-014: each fatal-or-serious total names its own scope", (
 
   function renderWith(network: HighInjuryNetwork, over: Partial<SafetyIngestSummary> = {}) {
     vi.stubGlobal("fetch", vi.fn(async () => json(crashBody({ highInjuryNetwork: network }))));
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest(over)} studyArea={STUDY_AREA} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest(over)} studyArea={STUDY_AREA} />);
   }
 
   it("labels both totals with their scope and reconciles them in one line", async () => {

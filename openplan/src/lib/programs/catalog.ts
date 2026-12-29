@@ -1,4 +1,7 @@
-import { isDeadlinePast } from "@/lib/work/deadlines";
+import { formatMoney } from "@/lib/money/format";
+import { isTimestampPast } from "@/lib/time/workspace-calendar";
+import { noAmountNote, sumLikelyFunding, type FundingAwardLike } from "@/lib/projects/funding";
+import { titleize } from "@/lib/ui/value-label";
 
 export const PROGRAM_TYPE_OPTIONS = [
   { value: "rtip", label: "RTIP" },
@@ -8,7 +11,7 @@ export const PROGRAM_TYPE_OPTIONS = [
   { value: "local_measure", label: "Local Measure" },
   // UPWP is the federal name (23 CFR 450.308); California calls it the OWP.
   { value: "owp_upwp", label: "Overall Work Program (OWP/UPWP)" },
-  { value: "other", label: "Other Program Lane" },
+  { value: "other", label: "Other program" },
 ] as const;
 
 export const PROGRAM_STATUS_OPTIONS = [
@@ -52,6 +55,23 @@ export const FUNDING_AWARD_MATCH_POSTURE_OPTIONS = [
 ] as const;
 
 /**
+ * `funding_awards.match_amount` is NOT NULL DEFAULT 0, so a typed zero cannot
+ * be told from a match nobody entered unless the status says none is required.
+ * A surface prints `fundingAwardMatchZeroOrBlankText` for such a match instead
+ * of claiming either.
+ */
+export function isFundingAwardMatchZeroOrBlank(
+  amount: number | string | null | undefined,
+  posture: string | null | undefined
+): boolean {
+  return Number(amount ?? 0) === 0 && posture !== "not_required";
+}
+
+export function fundingAwardMatchZeroOrBlankText(currency?: string | null): string {
+  return `${formatMoney(0, { precision: "cents", currency })} or not entered`;
+}
+
+/**
  * The spending statuses a planner may set directly, on a create form or an edit.
  *
  * `fully_spent` is deliberately NOT one of them. It is not a status like the
@@ -63,7 +83,7 @@ export const FUNDING_AWARD_MATCH_POSTURE_OPTIONS = [
  * forever.
  *
  * So the closed status is reached by an act, never by a value: either the
- * close-out route earns it, or an explicit "recorded as closed on import" intent
+ * close-out route earns it, or an explicit "recorded as already closed" intent
  * asserts it and says so on the record. Anything offering a status choice to a
  * user should offer THIS list.
  */
@@ -94,7 +114,7 @@ export const FUNDING_AWARD_SPENDING_STATUS_OPTIONS = [
  * was earned to the dollar against paid invoices and the other typed in by
  * whoever created the record. These three values are what tell them apart, and
  * the labels are written so that the difference survives being read quickly:
- * "Closed out on invoice coverage" is a finding, "Recorded as closed on import"
+ * "Closed out on invoice coverage" is a finding, "Recorded as already closed"
  * is an assertion, and "Closure basis not recorded" is an admission.
  *
  * `unrecorded_legacy` is written only by the migration's backfill, for awards
@@ -104,7 +124,7 @@ export const FUNDING_AWARD_SPENDING_STATUS_OPTIONS = [
 export const FUNDING_AWARD_CLOSURE_BASIS_OPTIONS = [
   { value: "earned_coverage", label: "Closed out on invoice coverage" },
   { value: "reconciled_with_balance", label: "Closed with balance released" },
-  { value: "recorded_on_import", label: "Recorded as closed on import" },
+  { value: "recorded_on_import", label: "Recorded as already closed" },
   { value: "unrecorded_legacy", label: "Closure basis not recorded" },
 ] as const;
 
@@ -120,6 +140,9 @@ export const PROGRAM_LINK_TYPE_OPTIONS = [
   { value: "engagement_campaign", label: "Engagement Campaign" },
   { value: "project_record", label: "Project Record" },
 ] as const;
+
+/** The most projects one request can add to a program or remove from it. */
+export const PROGRAM_PROJECTS_PER_REQUEST = 200;
 
 export type ProgramType = (typeof PROGRAM_TYPE_OPTIONS)[number]["value"];
 export type ProgramStatus = (typeof PROGRAM_STATUS_OPTIONS)[number]["value"];
@@ -173,91 +196,64 @@ export type ProgramWorkflowSummary = {
   reviewNotes: string[];
 };
 
-export function titleizeProgramValue(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
 export function formatProgramTypeLabel(value: string | null | undefined): string {
-  return PROGRAM_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return PROGRAM_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatProgramStatusLabel(value: string | null | undefined): string {
-  return PROGRAM_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
-}
-
-export function formatProgramLinkTypeLabel(value: string | null | undefined): string {
-  return PROGRAM_LINK_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return PROGRAM_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatProgramFundingClassificationLabel(value: string | null | undefined): string {
   return (
-    PROGRAM_FUNDING_CLASSIFICATION_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value)
+    PROGRAM_FUNDING_CLASSIFICATION_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value)
   );
 }
 
 export function formatFundingOpportunityStatusLabel(value: string | null | undefined): string {
-  return FUNDING_OPPORTUNITY_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_OPPORTUNITY_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatFundingOpportunityDecisionLabel(value: string | null | undefined): string {
-  return FUNDING_OPPORTUNITY_DECISION_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_OPPORTUNITY_DECISION_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 /**
  * Likely dollars across the calls a team is pursuing. A call with no amount is
  * not $0: `amount` is null when calls are pursued and none has one, and `note`
- * says how many amounts stand behind a partial total. A call with an award
- * notice on file is no longer likely money, so every caller must read that
- * flag: the programs list once left it out and counted such calls.
+ * says how many have none. Which calls count is
+ * `likelyFundingOpportunities`, so every caller must read the award notice flag
+ * and the awards naming these calls.
  */
 export function summarizePursuedDollars(
   opportunities: Array<{
+    id: string;
     decision_state: string;
     opportunity_status: string;
     expected_award_amount: number | string | null;
-    has_source_backed_issuance: boolean | null;
-  }>
+    has_source_backed_issuance: boolean;
+  }>,
+  awards: ReadonlyArray<Pick<FundingAwardLike, "funding_opportunity_id">>
 ): { amount: number | null; note: string } {
-  const pursued = opportunities.filter(
-    (opportunity) =>
-      opportunity.decision_state === "pursue" &&
-      !opportunity.has_source_backed_issuance &&
-      opportunity.opportunity_status !== "awarded" &&
-      opportunity.opportunity_status !== "archived"
-  );
-  if (pursued.length === 0) return { amount: 0, note: "No calls are being pursued." };
-
-  const amounts = pursued
-    .map((opportunity) => opportunity.expected_award_amount)
-    .filter((value) => value !== null && value !== "")
-    .map(Number)
-    .filter(Number.isFinite);
-  if (amounts.length === pursued.length) {
-    return { amount: amounts.reduce((sum, value) => sum + value, 0), note: "For calls you are pursuing." };
-  }
+  const { amount, pursuedCount, withoutAmountCount } = sumLikelyFunding(opportunities, awards);
   return {
-    amount: amounts.length > 0 ? amounts.reduce((sum, value) => sum + value, 0) : null,
-    note: `${amounts.length} of ${pursued.length} pursued calls have an amount.`,
+    amount,
+    note: withoutAmountCount > 0
+      ? `${noAmountNote(withoutAmountCount)}.`
+      : pursuedCount > 0 ? "For pursued calls with no award yet." : "No pursued calls without an award.",
   };
 }
 
 export function formatFundingAwardMatchPostureLabel(value: string | null | undefined): string {
-  return FUNDING_AWARD_MATCH_POSTURE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_AWARD_MATCH_POSTURE_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatFundingAwardSpendingStatusLabel(value: string | null | undefined): string {
-  return FUNDING_AWARD_SPENDING_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_AWARD_SPENDING_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatFundingAwardRiskFlagLabel(value: string | null | undefined): string {
-  return FUNDING_AWARD_RISK_FLAG_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_AWARD_RISK_FLAG_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 /**
@@ -273,7 +269,7 @@ export function formatFundingAwardClosureBasisLabel(value: string | null | undef
   if (!value) return "Closure basis not loaded";
   return (
     FUNDING_AWARD_CLOSURE_BASIS_OPTIONS.find((option) => option.value === value)?.label ??
-    titleizeProgramValue(value)
+    titleize(value)
   );
 }
 
@@ -359,6 +355,31 @@ export function fundingOpportunityDecisionTone(
   return "neutral";
 }
 
+/**
+ * The status and decision chips for one opportunity. "Awarded" is a value of
+ * both fields, so a card that printed each showed the same word twice. Once an
+ * award is linked, neither says anything still to act on.
+ */
+export function fundingOpportunityBadges(opportunity: {
+  opportunity_status: string | null | undefined;
+  decision_state: string | null | undefined;
+  awardRecorded?: boolean;
+  has_source_backed_issuance?: boolean;
+}) {
+  if (opportunity.awardRecorded) return [{ label: "Award linked", tone: "success" as const }];
+  // The funder's notice is on file, whatever the call's own status still says.
+  if (opportunity.has_source_backed_issuance) return [{ label: "Awarded", tone: "success" as const }];
+  const status = {
+    label: formatFundingOpportunityStatusLabel(opportunity.opportunity_status),
+    tone: fundingOpportunityStatusTone(opportunity.opportunity_status),
+  };
+  const decision = {
+    label: formatFundingOpportunityDecisionLabel(opportunity.decision_state),
+    tone: fundingOpportunityDecisionTone(opportunity.decision_state),
+  };
+  return status.label === decision.label ? [status] : [status, decision];
+}
+
 export function fundingAwardMatchPostureTone(
   posture: string | null | undefined
 ): "info" | "success" | "warning" | "danger" | "neutral" {
@@ -387,17 +408,12 @@ export function fundingAwardRiskFlagTone(
   return "neutral";
 }
 
-export function formatProgramDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
 export function formatFiscalWindow(
   fiscalYearStart: number | null | undefined,
   fiscalYearEnd: number | null | undefined
 ): string {
   if (typeof fiscalYearStart === "number" && typeof fiscalYearEnd === "number") {
+    if (fiscalYearStart === fiscalYearEnd) return `FY ${fiscalYearStart}`;
     return `FY ${fiscalYearStart}-${String(fiscalYearEnd).slice(-2)}`;
   }
 
@@ -439,7 +455,7 @@ export function buildProgramReadiness({
       key: "cycle_name",
       label: "Cycle label",
       ready: Boolean(cycleName?.trim()),
-      detail: cycleName?.trim() ? cycleName.trim() : "Name the programming cycle or package lane.",
+      detail: cycleName?.trim() ? cycleName.trim() : "Name the programming cycle.",
     },
     {
       key: "project",
@@ -614,10 +630,12 @@ export function buildProgramWorkflowSummary({
 
   return {
     label: programStatus === "assembling" ? "Assembling package" : "Needs package setup",
-    reason: readiness.reason,
+    // A count, not the first missing item: every page that shows this also lists
+    // the items, so naming one here printed it twice.
+    reason: `${readiness.missingCheckCount} of ${readiness.totalCheckCount} items still missing.`,
     tone: readiness.readyCheckCount >= 4 ? "warning" : "neutral",
-    packageLabel: "Transparent gaps remain",
-    packageDetail: "This module shows what is missing instead of implying a complete programming packet.",
+    packageLabel: "Items still missing",
+    packageDetail: "What this program has on file and what it still needs.",
     packageTone: readiness.readyCheckCount >= 4 ? "warning" : "neutral",
     actionItems,
     reviewNotes,
@@ -658,7 +676,7 @@ export function fundingAwardObligationStanding(
   },
   now: Date,
 ): FundingAwardObligationStanding {
-  const pastDue = isDeadlinePast(award.obligationDueAt, now);
+  const pastDue = isTimestampPast(award.obligationDueAt, now);
   if (award.spendingStatus !== FUNDING_AWARD_CLOSED_SPENDING_STATUS) return { state: "open", pastDue };
   const closedAt = award.closedAt ? Date.parse(award.closedAt) : Number.NaN;
   const dueAt = award.obligationDueAt ? Date.parse(award.obligationDueAt) : Number.NaN;

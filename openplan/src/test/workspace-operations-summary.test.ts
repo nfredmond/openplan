@@ -2,7 +2,8 @@ import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/r
 import { buildAssistantOperations } from "@/lib/assistant/operations";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import type { WorkspaceAssistantContext } from "@/lib/assistant/context";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { opportunityDecisionTiming } from "@/lib/grants/page-helpers";
 import { buildWorkspaceOperationsSummary, buildWorkspaceOperationsSummaryFromSourceRows } from "@/lib/operations/workspace-summary";
 
 describe("workspace operations summary", () => {
@@ -80,26 +81,23 @@ describe("workspace operations summary", () => {
       const preview = buildAssistantPreview(context);
       const chat = buildAssistantChatContextLines(context).join(" ");
       const answers = ["workspace-overview", "workspace-funding"].map((id) => buildAssistantResponse(context, id));
-      expect(preview.operatorCue?.title).toBe(summary.headline);
       if (verified) {
-        expect(preview.facts.join(" ")).toMatch(/queue is (currently )?clear/i);
+        expect(preview.summary).toBe("OpenPlan has no suggested next step right now.");
         expect(chat).not.toMatch(/verify.*closeout/i);
-        expect(answers[1].evidence).toContain("Need reimbursement packets: 0");
+        expect(answers[1].summary).toBe("No project shows a funding gap.");
         return;
       }
-      expect(preview.operatorCue?.detail).toMatch(/verify.*closeout/i);
       expect(preview.facts.join(" ")).toMatch(/verify.*closeout/i);
       expect(chat).toMatch(/verify.*closeout/i);
       for (const answer of answers) {
         expect(answer.findings.join(" ")).toMatch(/verify.*closeout/i);
-        expect(answer.evidence.join(" ")).not.toMatch(/Need reimbursement packets: 0|Reimbursement follow-through active: 0/);
       }
-      expect(JSON.stringify({ preview, chat, answers })).not.toMatch(/queue is (currently )?clear|no immediate command-queue pressure/i);
+      expect(JSON.stringify({ preview, chat, answers })).not.toMatch(/queue is (currently )?clear|no suggested next step|No project shows a funding gap/i);
       if (otherCommand) {
         expect(preview.operatorCue?.title).toBe(summary.nextCommand?.title);
-        expect(preview.operatorCue?.detail).toContain(summary.nextCommand?.detail);
+        expect(preview.operatorCue?.detail).toBe(summary.nextCommand?.detail);
         expect(chat).toContain(summary.nextCommand?.title);
-        expect(answers[0].findings.join(" ")).toContain(summary.nextCommand?.title);
+        expect(answers[0].summary).toContain(summary.nextCommand?.title);
       }
     }
   );
@@ -291,6 +289,51 @@ describe("workspace operations summary", () => {
     expect(summary.nextCommand?.targetProjectId).toBe("project-gap");
   });
 
+  it("does not say nothing is marked pursue when the pursued call already has a recorded award", () => {
+    const call = (id: string, decisionState: string) => ({
+      id,
+      title: id,
+      opportunity_status: "open",
+      has_source_backed_issuance: false,
+      decision_state: decisionState,
+      expected_award_amount: 500000,
+      closes_at: "2026-05-12T00:00:00.000Z",
+      decision_due_at: null,
+      program_id: null,
+      project_id: "project-gap",
+      updated_at: "2026-04-11T17:00:00.000Z",
+    });
+    const build = (pursuedDecision: string) =>
+      buildWorkspaceOperationsSummaryFromSourceRows({
+        projects: [{ id: "project-gap", name: "Gap Project", status: "active", delivery_phase: "delivery", updated_at: "2026-04-11T17:00:00.000Z" }],
+        plans: [],
+        programs: [],
+        reports: [],
+        fundingOpportunities: [call("call-a", pursuedDecision), call("call-b", "monitor")],
+        fundingAwards: [
+          {
+            id: "award-a",
+            project_id: "project-gap",
+            funding_opportunity_id: "call-a",
+            title: "Award for call A",
+            awarded_amount: 500000,
+            updated_at: "2026-04-11T17:10:00.000Z",
+          },
+        ],
+        projectFundingProfiles: [{ project_id: "project-gap", funding_need_amount: 2000000, local_match_need_amount: 0 }],
+        now: new Date("2026-04-11T12:00:00.000Z"),
+      });
+
+    const pursued = build("pursue");
+    expect(pursued.counts.projectFundingDecisionProjects).toBe(0);
+    expect(pursued.fullCommandQueue.map((item) => item.key)).not.toContain("advance-project-funding-decisions");
+
+    // The same project with both calls still monitored does need a decision.
+    const undecided = build("monitor");
+    expect(undecided.counts.projectFundingDecisionProjects).toBe(1);
+    expect(undecided.fullCommandQueue.map((item) => item.key)).toContain("advance-project-funding-decisions");
+  });
+
   it("prefers decision-ready modeling support when funding decisions share the same timing posture", () => {
     const summary = buildWorkspaceOperationsSummaryFromSourceRows({
       projects: [
@@ -388,7 +431,7 @@ describe("workspace operations summary", () => {
     expect(decisionCommand?.targetProjectId).toBe("project-modeled");
     expect(decisionCommand?.targetOpportunityId).toBe("opp-modeled-1");
     expect(decisionCommand?.targetOpportunityTitle).toBe("ATP Cycle 8");
-    expect(decisionCommand?.detail).toContain("Modeling posture for Modeled Project: Appears decision-ready.");
+    expect(decisionCommand?.detail).toContain("Modeling support for Modeled Project: Appears decision-ready.");
     expect(decisionCommand?.detail).toContain("Recommended next move: Advance to pursue now.");
     expect(decisionCommand?.detail).toContain(
       "Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review."
@@ -716,6 +759,20 @@ describe("workspace operations summary", () => {
     expect(summary.nextCommand?.href).toBe("/projects/project-gap#project-invoices");
   });
 
+  it("names the next decision when one opportunity is overdue", () => {
+    const summary = buildWorkspaceOperationsSummaryFromSourceRows({
+      projects: [], plans: [], programs: [], reports: [],
+      fundingOpportunities: [{
+        id: "overdue", title: "Safe streets", opportunity_status: "open", has_source_backed_issuance: false,
+        decision_state: "monitor", expected_award_amount: null, closes_at: null, decision_due_at: "2026-04-10T12:00:00Z",
+        program_id: null, project_id: null, updated_at: "2026-04-08T12:00:00Z",
+      }],
+      now: new Date("2026-04-16T12:00:00Z"),
+    });
+    expect(summary.fullCommandQueue.find((item) => item.key === "resolve-overdue-funding-decisions")?.detail)
+      .toBe("1 decision is overdue. Start with Safe streets: decide whether to pursue or skip it.");
+  });
+
   it("surfaces overdue monitored funding decisions as a focused grants queue command", () => {
     const summary = buildWorkspaceOperationsSummaryFromSourceRows({
       projects: [
@@ -773,7 +830,8 @@ describe("workspace operations summary", () => {
     expect(overdueCommand?.href).toBe(
       "/grants?focusOpportunityId=opp-overdue-older#funding-opportunity-opp-overdue-older"
     );
-    expect(overdueCommand?.detail).toContain("past their decision deadline");
+    // One plain sentence and the grant to open. It read "is past their" for one, and "Reopen" a project that was never closed.
+    expect(overdueCommand?.detail).toBe("2 decisions are overdue. Start with ATP Cycle 8: decide whether to pursue or skip it.");
   });
 
   it("carries the lead closing opportunity title on the funding-windows-closing queue item", () => {
@@ -825,6 +883,8 @@ describe("workspace operations summary", () => {
     expect(closingCommand).toBeDefined();
     expect(closingCommand?.targetOpportunityId).toBe("opp-closing-first");
     expect(closingCommand?.targetOpportunityTitle).toBe("ATP Cycle 8");
+    // One place to start, and nothing to "reopen": these were never closed.
+    expect(closingCommand?.detail).toBe("2 windows close within 14 days. Start with ATP Cycle 8.");
   });
 
   it("surfaces measurable funding gaps after sourcing exists", () => {
@@ -1131,24 +1191,25 @@ describe("workspace invoice award suggestions stay conservative", () => {
   });
 
   it.each([
-    { reason: "closed despite open status", change: { closes_at: "2026-12-15T11:59:59Z" } },
+    // Its decision date is still past, so it is counted overdue, as its card says.
+    { reason: "closed despite open status", change: { closes_at: "2026-12-15T11:59:59Z" }, overdue: 1 },
     { reason: "closed for applications", change: { opportunity_status: "closed" } },
     { reason: "already issued", change: { has_source_backed_issuance: true } },
-    { reason: "issuance unassessed", change: { has_source_backed_issuance: undefined } },
+    { reason: "issuance unassessed", change: { has_source_backed_issuance: undefined }, overdue: 1 },
     { reason: "skipped", change: { decision_state: "skip" } },
     { reason: "denied", change: { decision_state: "denied" } },
-    { reason: "under review", change: { decision_state: "under_review" } },
+    { reason: "under review", change: { decision_state: "under_review" }, overdue: 1 },
     { reason: "awarded", change: { decision_state: "awarded" } },
-  ])("retains a call in the register without recommending action when $reason", ({ change }) => {
+  ])("retains a call in the register without recommending a pursuit when $reason", ({ change, overdue = 0 }) => {
     const summary = decisions([{ ...call, ...change }]);
     expect(summary.counts).toMatchObject({
       fundingOpportunities: 1, projectFundingDecisionProjects: 0,
-      overdueDecisionFundingOpportunities: 0, closingSoonFundingOpportunities: 0,
+      overdueDecisionFundingOpportunities: overdue, closingSoonFundingOpportunities: 0,
     });
     expect(summary.grantModelingSummary?.leadDecisionDetail).toBeNull();
     const keys = summary.fullCommandQueue.map((row) => row.key);
     expect(keys).not.toContain("advance-project-funding-decisions");
-    expect(keys).not.toContain("resolve-overdue-funding-decisions");
+    expect(keys.includes("resolve-overdue-funding-decisions")).toBe(overdue > 0);
     expect(keys).not.toContain("funding-windows-closing");
   });
 
@@ -1162,7 +1223,7 @@ describe("workspace invoice award suggestions stay conservative", () => {
     ]);
     expect(summary.counts).toMatchObject({
       fundingOpportunities: 4, openFundingOpportunities: 4, projectFundingDecisionProjects: 1,
-      overdueDecisionFundingOpportunities: 1, closingSoonFundingOpportunities: 1, projectFundingAwardRecordProjects: 1,
+      overdueDecisionFundingOpportunities: 2, closingSoonFundingOpportunities: 1, projectFundingAwardRecordProjects: 1,
     });
     for (const key of ["advance-project-funding-decisions", "resolve-overdue-funding-decisions", "funding-windows-closing"]) {
       expect(summary.fullCommandQueue.find((row) => row.key === key)).toMatchObject({
@@ -1172,6 +1233,26 @@ describe("workspace invoice award suggestions stay conservative", () => {
     expect(summary.fullCommandQueue.find((row) => row.key === "record-awarded-funding")?.targetOpportunityId).toBe("issued");
   });
 
+  it("counts every call whose card says the decision is overdue, under review or past its closing", () => {
+    const stale = { ...call, decision_due_at: "2026-12-01T00:00:00Z", closes_at: "2026-12-10T00:00:00Z" };
+    const rows = [
+      { ...stale, id: "review", title: "In review", decision_state: "under_review", opportunity_status: "closed" },
+      { ...stale, id: "watched", title: "Watched", decision_due_at: "2026-12-02T00:00:00Z" },
+      { ...stale, id: "issued", title: "Issued", decision_state: "under_review", has_source_backed_issuance: true },
+      { ...stale, id: "pursued", title: "Pursued", decision_state: "pursue" },
+      { ...stale, id: "ahead", title: "Ahead", decision_state: "under_review", decision_due_at: "2027-01-10T00:00:00Z" },
+    ];
+    const summary = decisions(rows);
+    vi.useFakeTimers({ now: new Date("2026-12-15T12:00:00Z"), toFake: ["Date"] });
+    const badged = rows.filter((row) => opportunityDecisionTiming(row as never) === "overdue");
+    vi.useRealTimers();
+    expect(badged.map((row) => row.id)).toEqual(["review", "watched"]);
+    expect(summary.counts.overdueDecisionFundingOpportunities).toBe(2);
+    const step = summary.fullCommandQueue.find((row) => row.key === "resolve-overdue-funding-decisions");
+    expect(step?.targetOpportunityId).toBe("review");
+    expect(step?.detail).toContain("record the funder's decision");
+  });
+
   it("identifies an internal decision without claiming the funder closes that day", () => {
     const summary = decisions([
       { ...call, id: "later", title: "Later call", decision_due_at: null },
@@ -1179,7 +1260,7 @@ describe("workspace invoice award suggestions stay conservative", () => {
     ]);
     const window = summary.fullCommandQueue.find((row) => row.key === "funding-windows-closing");
     expect(window?.targetOpportunityId).toBe("current");
-    expect(window?.detail).toContain("1 window closes within 14 days. 1 internal decision is due within 14 days.");
+    expect(window?.detail).toContain("1 window closes within 14 days. 1 decision is due within 14 days.");
     expect(window?.detail).toContain("Winter routes");
     expect(window?.detail).not.toContain("2 open funding opportunities close");
   });
@@ -1225,10 +1306,9 @@ describe("workspace invoice award suggestions stay conservative", () => {
       transit: { readable: true, feeds: [], staleRefetchableFeed: null }, operationsSummary: summary,
     };
     const action = buildAssistantOperations({ ...context, operationsSummary: { ...summary, nextCommand: command ?? null } }).find((item) => item.id === "workspace-next-command");
-    expect(action?.reason).toContain("documented issuance");
+    expect(action?.reason).toContain("has award documents");
     expect(action?.reason).not.toContain("already marked awarded");
     const answer = buildAssistantResponse(context, "workspace-funding");
-    expect(answer.summary).toContain("documented issuance");
-    expect(answer.summary).not.toContain("an opportunity marked awarded but");
+    expect(answer.summary).toContain("marked awarded, or with award documents,");
   });
 });

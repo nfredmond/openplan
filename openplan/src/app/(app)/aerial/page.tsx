@@ -1,3 +1,4 @@
+import { singleParam } from "@/lib/http/search-params";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -7,6 +8,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SurfaceBesideTheMap } from "@/components/cartographic/surface-beside-the-map";
 import { AerialMissionShowOnMap } from "@/components/aerial/aerial-mission-show-on-map";
 import { fitInstructionFromGeometry, type FitInstruction } from "@/lib/cartographic/geometry-bbox";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
@@ -45,12 +48,6 @@ export const metadata = moduleMetadata("Aerial imagery");
  * register, and says that is what it is showing.
  */
 type AerialIndexSearchParams = Promise<{ projectId?: string | string[] }>;
-
-/** First value of a repeatable query parameter, trimmed, or null. */
-function singleParam(value: string | string[] | undefined): string | null {
-  const first = Array.isArray(value) ? value[0] : value;
-  return first?.trim() || null;
-}
 
 type AerialMissionRow = {
   id: string;
@@ -96,6 +93,8 @@ export default async function AerialIndexPage({
   }
 
   const workspaceId = membership.workspace_id;
+  // programs.write, as the mission create route checks.
+  const canCreateMission = canAccessWorkspaceAction("programs.write", membership.role);
   const requestedProjectId = singleParam((await searchParams)?.projectId);
 
   // Every read on this page feeds either a count or a list, and both of those
@@ -277,12 +276,12 @@ export default async function AerialIndexPage({
       ) : focusLabel ? (
         <EmptyState
           title={`No aerial missions for ${focusLabel}`}
-          description="This register was narrowed to one project; other missions may exist in this workspace. Create a mission for this project, or clear the filter to see the whole register."
+          description={`This register was narrowed to one project; other missions may exist in this workspace. ${canCreateMission ? "Create a mission for this project, or clear" : "Clear"} the filter to see the whole register.`}
         />
       ) : (
         <EmptyState
           title="No aerial missions"
-          description="Start the first one below. It will appear here with its evidence packages and its area on the map."
+          description={canCreateMission ? "Start the first one below. It will appear here with its evidence packages and its area on the map." : "Missions appear here with their evidence packages and their area on the map."}
         />
       )
     ) : (
@@ -343,9 +342,13 @@ export default async function AerialIndexPage({
         title="Aerial imagery"
         description="Drone missions and the imagery they brought back. Each mission's area is drawn on the map."
         actions={
-          <a href="#aerial-mission-launcher" className="module-inline-action">
-            New mission
-          </a>
+          canCreateMission ? (
+            <a href="#aerial-mission-launcher" className="module-inline-action">
+              New mission
+            </a>
+          ) : (
+            <ReadOnlyAccessNote />
+          )
         }
       >
         <dl className="grid grid-cols-4 gap-3">
@@ -398,22 +401,24 @@ export default async function AerialIndexPage({
         {missionList}
       </section>
 
-      <section id="aerial-mission-launcher" aria-labelledby="aerial-launcher-heading" className="scroll-mt-6 space-y-2">
-        <h2 id="aerial-launcher-heading" className="text-base font-semibold text-foreground">
-          Mission setup
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {focusLabel
-            ? `The form starts on ${focusLabel} because this page was opened for it; any project in this workspace can be chosen instead.`
-            : "Every mission belongs to a project. Choose which one this flight is for."}
-        </p>
-        <AerialMissionLauncher
-          projects={launcherProjects}
-          projectsUnreadable={projectListUnreadable}
-          projectListTruncatedAt={launcherProjects.length >= PROJECT_PICKER_LIMIT ? PROJECT_PICKER_LIMIT : null}
-          initialProjectId={focusProject?.id ?? null}
-        />
-      </section>
+      {canCreateMission ? (
+        <section id="aerial-mission-launcher" aria-labelledby="aerial-launcher-heading" className="scroll-mt-6 space-y-2">
+          <h2 id="aerial-launcher-heading" className="text-base font-semibold text-foreground">
+            Mission setup
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {focusLabel
+              ? `The form starts on ${focusLabel} because this page was opened for it; any project in this workspace can be chosen instead.`
+              : "Every mission belongs to a project. Choose which one this flight is for."}
+          </p>
+          <AerialMissionLauncher
+            projects={launcherProjects}
+            projectsUnreadable={projectListUnreadable}
+            projectListTruncatedAt={launcherProjects.length >= PROJECT_PICKER_LIMIT ? PROJECT_PICKER_LIMIT : null}
+            initialProjectId={focusProject?.id ?? null}
+          />
+        </section>
+      ) : null}
     </section>
   );
 }

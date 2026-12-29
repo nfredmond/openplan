@@ -47,9 +47,23 @@ describe("ForgotPasswordPage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("says an address is not valid instead of saying a link is on its way", async () => {
+    resetPasswordForEmailMock.mockResolvedValue({
+      error: { status: 400, code: "validation_failed", message: "Unable to validate email address: invalid format" },
+    });
+    await request("planner@agency");
+    expect(await screen.findByRole("alert")).toHaveTextContent("That is not a valid email address.");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("still reports a failure the person can act on", async () => {
     resetPasswordForEmailMock.mockResolvedValue({ error: { status: 500, message: "Error sending recovery email" } });
     await request("planner@example.invalid");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Error sending recovery email");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not send the email. Try again in a few minutes.");
+    // The provider's own wording stays off the page, as on the other auth forms.
+    expect(alert).not.toHaveTextContent("Error sending recovery email");
+    // The typed address is kept for the retry.
+    expect(screen.getByLabelText("Work email")).toHaveValue("planner@example.invalid");
   });
 });

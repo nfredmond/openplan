@@ -22,6 +22,7 @@ import {
   type CrashFilterSelection,
   type CrashQueryBuilderLike,
 } from "@/lib/safety/crash-filters";
+import { describeCrashExportFilters } from "@/lib/safety/crash-export";
 import { toLiveCrashCollection } from "@/lib/safety/ingest";
 import type { CrashRecord } from "@/lib/safety/sources/types";
 
@@ -350,7 +351,7 @@ function liveLaneSelection(selection: CrashFilterSelection): string[] {
 }
 
 /**
- * Selections to try per facet: nothing, one value, two values, and everything.
+ * Selections to try per facet: absent, emptied, one value, two values, and everything.
  *
  * "Everything" is not padding — it is the case that proves ticking every box
  * cannot hide more than ticking none, which is the rule that keeps a NULL
@@ -360,7 +361,7 @@ function facetSelections(facetId: CrashFacetId): Array<readonly string[] | undef
   const facet = CRASH_FILTER_FACETS.find((candidate) => candidate.id === facetId);
   if (!facet) throw new Error(`no facet ${facetId}`);
   const values = facetValues(facet);
-  return [undefined, [values[0]], [values[0], values[values.length - 1]], values];
+  return [undefined, [], [values[0]], [values[0], values[values.length - 1]], values];
 }
 
 function allSelections(): CrashFilterSelection[] {
@@ -422,9 +423,22 @@ describe("what the filters mean, stated directly", () => {
     if (!lighting) throw new Error("no lighting facet");
     const all = facetValues(lighting);
 
-    expect(narrowedChoice(lighting, all)).toEqual([]);
+    expect(narrowedChoice(lighting, all)).toBeNull();
     expect(storedLaneSelection({ lighting: all })).toEqual(CORPUS.map((entry) => entry.name));
     expect(liveLaneSelection({ lighting: all })).toEqual(CORPUS.map((entry) => entry.name));
+  });
+
+  it("switching off every severity matches nothing, and says so on the way to the route", () => {
+    const none: CrashFilterSelection = { severity: [] };
+    expect(storedLaneSelection(none)).toEqual([]);
+    expect(liveLaneSelection(none)).toEqual([]);
+    expect(crashFilterSearchParams(none)).toEqual([["severity", ""]]);
+    const params = new URLSearchParams(crashFilterSearchParams(none));
+    expect(parseCrashFilterSelection((key) => params.get(key))).toEqual(none);
+    expect(describeCrashExportFilters(none)[0]).toMatch(/: none chosen$/);
+    // The other filters open with nothing on, so clearing one shows everything.
+    expect(liveLaneSelection({ lighting: [] })).toHaveLength(CORPUS.length);
+    expect(crashFilterSearchParams({ lighting: [] })).toEqual([]);
   });
 
   it("a narrowing selection excludes a crash whose source has no such field", () => {

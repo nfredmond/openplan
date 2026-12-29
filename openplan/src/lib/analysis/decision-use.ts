@@ -95,7 +95,7 @@ export function resolveDecisionUseDisclosure(
     label: `Decision use: ${raw}`,
     detail:
       `This run recorded a decision-use status ("${raw}") that this version of OpenPlan does not ` +
-      "recognise. Treat it as screening-grade until someone who knows the vocabulary says otherwise.",
+      "recognize. Treat it as screening-grade until someone who knows the vocabulary says otherwise.",
     notRecorded: false,
   };
 }

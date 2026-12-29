@@ -1,4 +1,4 @@
-import { readEveryPage } from "@/lib/supabase/paged-read";
+import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowRight, FolderKanban } from "lucide-react";
@@ -12,6 +12,8 @@ const ENGAGEMENT_STATUS_FILTER_OPTIONS = [
   { value: "archived", label: "Archived" },
 ] as const;
 import { EngagementCampaignCreator } from "@/components/engagement/engagement-campaign-creator";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { EngagementPortalStatusChip } from "@/components/engagement/portal-status-chip";
 import { PageHeader } from "@/components/ui/page-header";
 import { navLabel } from "@/components/nav/nav-registry";
@@ -25,8 +27,8 @@ import {
 } from "@/lib/engagement/campaign-projects";
 import { getEngagementHandoffReadiness } from "@/lib/engagement/readiness";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
-import { createClient } from "@/lib/supabase/server";
-import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
+import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
@@ -86,6 +88,8 @@ type CampaignRow = {
   share_token: string | null;
   allow_public_submissions: boolean;
   submissions_closed_at: string | null;
+  participation_starts_at: string | null;
+  participation_ends_at: string | null;
   created_at: string;
   updated_at: string;
   projects: { id: string; name: string } | Array<{ id: string; name: string }> | null;
@@ -115,28 +119,19 @@ type CampaignCategoryRow = {
   updated_at: string | null;
 };
 
-function fmtDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
 export default async function EngagementPage({
   searchParams,
 }: {
   searchParams: EngagementPageSearchParams;
 }) {
   const filters = await searchParams;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
 
   if (!user) {
     redirect("/sign-in");
   }
 
-  const { membership, workspace } = await loadCurrentWorkspaceMembership(supabase, user.id);
+  const { membership, workspace } = await getRenderWorkspace(supabase, user.id);
 
   if (!membership || !workspace) {
     return (
@@ -166,83 +161,6 @@ export default async function EngagementPage({
   // cannot tell a quotation from the defect. That is deliberate on its part.)
   const reads = new ReadFailureLog();
 
-  const [campaignsResult, projectsResult] = await Promise.all([
-    supabase
-      .from("engagement_campaigns")
-      .select("id, workspace_id, project_id, title, summary, status, engagement_type, share_token, allow_public_submissions, submissions_closed_at, created_at, updated_at, projects(id, name)")
-      .eq("workspace_id", membership.workspace_id)
-      .order("updated_at", { ascending: false }),
-    supabase.from("projects").select("id, name").eq("workspace_id", membership.workspace_id).order("updated_at", { ascending: false }),
-  ]);
-
-  const campaignsUnreadable = reads.check("your engagement campaigns", campaignsResult);
-  const projectsUnreadable = reads.check("this workspace's projects", projectsResult);
-  const campaignsData = campaignsResult.data;
-  const projectsData = projectsResult.data;
-
-  const campaignIds = ((campaignsData ?? []) as { id: string }[]).map((campaign) => campaign.id);
-  const [itemsResult, categoriesResult] = await Promise.all([
-    // PAGED: these rows become every campaign tile's comment count at once, so
-    // a read capped at `max_rows` understates the whole catalogue rather than
-    // one campaign. PostgREST caps with `error = null`, so nothing here looked
-    // wrong. An unfinished read is handed to `reads.check` as an error, which
-    // makes the tiles say the count could not be read instead of printing a low
-    // one.
-    campaignIds.length
-      ? readEveryPage<CampaignItemSummaryRow>(
-          (from, toInclusive) =>
-            supabase
-              .from("engagement_items")
-              .select("id, campaign_id, category_id, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at")
-              .in("campaign_id", campaignIds)
-              .order("created_at", { ascending: true })
-              // The tiebreak makes the order total across page requests.
-              .order("id", { ascending: true })
-              .range(from, toInclusive) as PromiseLike<{
-              data: CampaignItemSummaryRow[] | null;
-              error: { message: string } | null;
-            }>
-        ).then((read) =>
-          read.complete
-            ? { data: read.rows, error: null }
-            : {
-                data: null,
-                error: read.error ?? {
-                  message:
-                    "the comment read could not be completed, so these counts would understate the campaigns",
-                },
-              }
-        )
-      : Promise.resolve({ data: [], error: null }),
-    campaignIds.length
-      ? supabase
-          .from("engagement_categories")
-          .select("id, campaign_id, label, slug, description, sort_order, created_at, updated_at")
-          .in("campaign_id", campaignIds)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
-
-  // Counted per campaign in the rows below. A failure here is not a campaign
-  // with nothing in it, and the tiles say so rather than rendering a zero.
-  const itemsUnreadable = reads.check("comments on these campaigns", itemsResult);
-  const categoriesUnreadable = reads.check("comment categories on these campaigns", categoriesResult);
-  const itemsData = itemsResult.data;
-  const categoriesData = categoriesResult.data;
-
-  const itemsByCampaign = new Map<string, CampaignItemSummaryRow[]>();
-  for (const item of (itemsData ?? []) as CampaignItemSummaryRow[]) {
-    const current = itemsByCampaign.get(item.campaign_id) ?? [];
-    current.push(item);
-    itemsByCampaign.set(item.campaign_id, current);
-  }
-
-  const categoriesByCampaign = new Map<string, CampaignCategoryRow[]>();
-  for (const category of (categoriesData ?? []) as CampaignCategoryRow[]) {
-    const current = categoriesByCampaign.get(category.campaign_id) ?? [];
-    current.push(category);
-    categoriesByCampaign.set(category.campaign_id, current);
-  }
-
   const projectFilterId = filters.projectId?.trim() || null;
   const statusFilter = filters.status?.trim() || null;
   const hasActiveFilters = Boolean(projectFilterId || statusFilter);
@@ -253,48 +171,118 @@ export default async function EngagementPage({
   // the join table does not exist yet (lead-only is yesterday's behaviour); a
   // REAL failure is disclosed, because a filter that silently dropped joined
   // campaigns would present a shrunken list as the project's whole record.
-  const projectFilterCoverage = projectFilterId
-    ? await loadCampaignIdsCoveringProject(
-        supabase as unknown as CampaignProjectsSupabaseLike,
-        projectFilterId
-      )
-    : null;
+  const [campaignsResult, projectsResult, workspaceCalendar, projectFilterCoverage] = await Promise.all([
+    readEveryPageAsResult<CampaignRow>(
+      (from, to) => supabase.from("engagement_campaigns")
+        .select("id, workspace_id, project_id, title, summary, status, engagement_type, share_token, allow_public_submissions, submissions_closed_at, participation_starts_at, participation_ends_at, created_at, updated_at, projects(id, name)", { count: "exact" })
+        .eq("workspace_id", membership.workspace_id)
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to),
+      "The campaign list could not be completed.",
+      { exactCount: true }
+    ),
+    readEveryPageAsResult<{ id: string; name: string }>(
+      (from, to) => supabase.from("projects")
+        .select("id, name", { count: "exact" })
+        .eq("workspace_id", membership.workspace_id)
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to),
+      "The project list could not be completed.",
+      { exactCount: true }
+    ),
+    loadWorkspaceCalendar(supabase, membership.workspace_id),
+    projectFilterId
+      ? loadCampaignIdsCoveringProject(
+          supabase as unknown as CampaignProjectsSupabaseLike,
+          projectFilterId
+        )
+      : null,
+  ]);
+
+  const campaignsUnreadable = reads.check("your engagement campaigns", campaignsResult) || projectFilterCoverage?.failed;
+  const projectsUnreadable = reads.check("this workspace's projects", projectsResult);
+  const campaignsData = campaignsResult.data;
+  const projectsData = projectsResult.data;
+
+  // Count every status in the project, but fetch children only for visible tiles.
+  const coveredCampaignIds = new Set(projectFilterCoverage?.campaignIds ?? []);
+  const campaignsInScope = (campaignsData ?? []).filter((campaign) =>
+    !projectFilterId || campaign.project_id === projectFilterId || coveredCampaignIds.has(campaign.id)
+  );
+  const visible = campaignsInScope.filter((campaign) => !statusFilter || campaign.status === statusFilter);
+  const campaignIds = visible.map((campaign) => campaign.id);
+  const [itemsResult, categoriesResult] = await Promise.all([
+    readEveryPageByIds<CampaignItemSummaryRow>(
+      campaignIds,
+      (batch, from, to) => supabase.from("engagement_items")
+        .select("id, campaign_id, category_id, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at", { count: "exact" })
+        .in("campaign_id", batch)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+      "the comment read could not be completed, so these counts would understate the campaigns",
+      { exactCount: true }
+    ),
+    readEveryPageByIds<CampaignCategoryRow>(
+      campaignIds,
+      (batch, from, to) => supabase.from("engagement_categories")
+        .select("id, campaign_id, label, slug, description, sort_order, created_at, updated_at", { count: "exact" })
+        .in("campaign_id", batch)
+        .order("id", { ascending: true })
+        .range(from, to),
+      "The comment categories could not be read in full.",
+      { exactCount: true }
+    ),
+  ]);
+
+  // Counted per campaign in the rows below. A failure here is not a campaign
+  // with nothing in it, and the tiles say so rather than rendering a zero.
+  const itemsUnreadable = reads.check("comments on these campaigns", itemsResult);
+  const categoriesUnreadable = reads.check("comment categories on these campaigns", categoriesResult);
+  const itemsData = itemsResult.data;
+  const categoriesData = categoriesResult.data;
+
+  const itemsByCampaign = new Map<string, CampaignItemSummaryRow[]>();
+  for (const item of itemsData ?? []) {
+    const current = itemsByCampaign.get(item.campaign_id) ?? [];
+    current.push(item);
+    itemsByCampaign.set(item.campaign_id, current);
+  }
+
+  const categoriesByCampaign = new Map<string, CampaignCategoryRow[]>();
+  for (const category of categoriesData ?? []) {
+    const current = categoriesByCampaign.get(category.campaign_id) ?? [];
+    current.push(category);
+    categoriesByCampaign.set(category.campaign_id, current);
+  }
+
   if (projectFilterCoverage?.failed) {
     reads.check("campaigns covering the filtered project", {
       data: null,
       error: { message: projectFilterCoverage.errorMessage ?? "no message reported" },
     });
   }
-  const coveredCampaignIds = new Set(projectFilterCoverage?.campaignIds ?? []);
 
-  const campaignsInScope = ((campaignsData ?? []) as CampaignRow[])
-    .map((campaign) => {
-      const categoryCount = (categoriesByCampaign.get(campaign.id) ?? []).length;
-      const counts = summarizeEngagementItems(categoriesByCampaign.get(campaign.id) ?? [], itemsByCampaign.get(campaign.id) ?? []);
-      const project = Array.isArray(campaign.projects) ? campaign.projects[0] ?? null : campaign.projects ?? null;
+  const campaigns = visible.map((campaign) => {
+    const categoryCount = (categoriesByCampaign.get(campaign.id) ?? []).length;
+    const counts = summarizeEngagementItems(categoriesByCampaign.get(campaign.id) ?? [], itemsByCampaign.get(campaign.id) ?? []);
+    const project = Array.isArray(campaign.projects) ? campaign.projects[0] ?? null : campaign.projects ?? null;
 
-      return {
-        ...campaign,
-        project,
+    return {
+      ...campaign,
+      project,
+      categoryCount,
+      counts,
+      readiness: getEngagementHandoffReadiness({
+        campaignStatus: campaign.status,
+        projectLinked: Boolean(project),
         categoryCount,
         counts,
-        readiness: getEngagementHandoffReadiness({
-          campaignStatus: campaign.status,
-          projectLinked: Boolean(project),
-          categoryCount,
-          counts,
-        }),
-      };
-    })
-    .filter((campaign) =>
-      projectFilterId
-        ? campaign.project_id === projectFilterId || coveredCampaignIds.has(campaign.id)
-        : true
-    );
-
-  const campaigns = campaignsInScope.filter((campaign) =>
-    statusFilter ? campaign.status === statusFilter : true
-  );
+      }),
+    };
+  });
 
   // The status tabs count within the project scope but BEFORE the status filter.
   // They used to count every campaign in the workspace, so a project-scoped list
@@ -311,14 +299,14 @@ export default async function EngagementPage({
   // able to supply; the id is the filter, and is disclosed instead when the name
   // is missing, so the reader can still tell WHICH project is in scope.
   const projectFilterName = projectFilterId
-    ? ((projectsData ?? []) as Array<{ id: string; name: string | null }>)
+    ? (projectsData ?? [])
         .find((project) => project.id === projectFilterId)
         ?.name?.trim() || null
     : null;
   const planningContext = resolvePlanningContext(
     projectFilterId,
     projectFilterId
-      ? ((projectsData ?? []) as Array<{ id: string; name: string }>).find(
+      ? (projectsData ?? []).find(
           (project) => project.id === projectFilterId
         ) ?? null
       : null,
@@ -341,6 +329,10 @@ export default async function EngagementPage({
   const totalCategories = campaigns.reduce((sum, campaign) => sum + campaign.categoryCount, 0);
   const recentActivityItems = campaigns.reduce((sum, campaign) => sum + campaign.counts.recentActivity.count, 0);
 
+  // The same check the campaign create route makes, so the button is only
+  // offered to a member whose request would be accepted.
+  const canCreateCampaign = canAccessWorkspaceAction("engagement.write", membership.role);
+
   return (
     <section className="module-page">
       <PlanningContextStrip context={planningContext} className="mb-4" />
@@ -358,12 +350,16 @@ export default async function EngagementPage({
         actions={
           // The id stays on this wrapper, which the page owns, so links to
           // #create-campaign from the empty state still land on the button.
-          <div id="create-campaign" className="scroll-mt-24 text-right">
-            <EngagementCampaignCreator
-              projects={(projectsData ?? []) as Array<{ id: string; name: string }>}
-              initialProjectId={planningContext.status === "active" ? planningContext.project.id : null}
-            />
-          </div>
+          canCreateCampaign ? (
+            <div id="create-campaign" className="scroll-mt-24 text-right">
+              <EngagementCampaignCreator
+                projects={projectsData ?? []}
+                initialProjectId={planningContext.status === "active" ? planningContext.project.id : null}
+              />
+            </div>
+          ) : (
+            <ReadOnlyAccessNote />
+          )
         }
       >
         {projectFilterId ? (
@@ -492,10 +488,10 @@ export default async function EngagementPage({
                 description={
                   hasActiveFilters
                     ? `This catalog is filtered to ${activeFilterLabels.join(", ")}. Clear the filters to see every campaign in this workspace. An empty filtered list is not a statement that none exist.`
-                    : "Engagement is where your agency hears from the public: campaigns collect map comments, survey answers, and feedback on draft plans, and nothing a resident writes appears publicly until you approve it. Create your first campaign to open a public comment window."
+                    : `Engagement is where your agency hears from the public: campaigns collect map comments, survey answers, and feedback on draft plans, and nothing a resident writes appears publicly until you approve it.${canCreateCampaign ? " Create your first campaign to open a public comment window." : ""}`
                 }
                 action={
-                  hasActiveFilters ? undefined : (
+                  hasActiveFilters || !canCreateCampaign ? undefined : (
                     <a href="#create-campaign" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
                       Create a campaign
                     </a>
@@ -531,7 +527,12 @@ export default async function EngagementPage({
                       <StatusBadge tone={engagementStatusTone(campaign.status)}>
                         {titleizeEngagementValue(campaign.status)}
                       </StatusBadge>
-                      <EngagementPortalStatusChip campaign={campaign} />
+                      <EngagementPortalStatusChip campaign={campaign} timeZone={workspaceCalendar.timeZone} />
+                      {campaign.counts.moderationQueue.actionableCount > 0 ? (
+                        <StatusBadge tone="warning">
+                          {campaign.counts.moderationQueue.actionableCount} comment{campaign.counts.moderationQueue.actionableCount === 1 ? "" : "s"} waiting for review
+                        </StatusBadge>
+                      ) : null}
                       <span className="module-record-chip"><span>Type</span><strong>{titleizeEngagementValue(campaign.engagement_type)}</strong></span>
                     </div>
 
@@ -540,7 +541,7 @@ export default async function EngagementPage({
                         <h3 className="module-record-title transition group-hover:text-primary">
                           {campaign.title}
                         </h3>
-                        <p className="module-record-stamp shrink-0">Updated {fmtDateTime(campaign.updated_at)}</p>
+                        <p className="module-record-stamp shrink-0">Updated {formatWorkspaceRecordTime(campaign.updated_at, verifiedCalendar(workspaceCalendar))}</p>
                       </div>
                       <p className="module-record-summary line-clamp-2">
                         {campaign.summary || "No summary yet."}
@@ -549,8 +550,6 @@ export default async function EngagementPage({
                         {campaign.project?.name ?? "No project linked"}
                         {campaign.categoryCount > 0 ? ` · ${campaign.categoryCount} categor${campaign.categoryCount === 1 ? "y" : "ies"}` : ""}
                         {campaign.counts.totalItems > 0 ? ` · ${campaign.counts.totalItems} item${campaign.counts.totalItems === 1 ? "" : "s"}` : ""}
-                        {campaign.counts.statusCounts.flagged > 0 ? ` · ${campaign.counts.statusCounts.flagged} flagged` : ""}
-                        {campaign.counts.geolocatedItems > 0 ? ` · ${campaign.counts.geolocatedItems} geolocated` : ""}
                       </p>
                     </div>
                   </div>

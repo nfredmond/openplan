@@ -43,6 +43,7 @@ type CrashBoundarySource = "project_place" | "picked_place" | "drawn_area";
  */
 export type CrashTribalAreaCoverage = {
   censusStateFips: string[] | null;
+  boundaryStateFips?: string[] | null;
   stateFileUsed: boolean;
 };
 
@@ -262,7 +263,11 @@ function readTribalAreaCoverage(value: unknown): CrashTribalAreaCoverage | null 
     Array.isArray(states) && states.every((code): code is string => typeof code === "string" && /^\d{2}$/.test(code))
       ? [...states]
       : null;
-  return { censusStateFips, stateFileUsed: raw.stateFileUsed === true };
+  const boundary = raw.boundaryStateFips;
+  const boundaryStateFips = Array.isArray(boundary) && boundary.every((code) => typeof code === "string" && /^\d{2}$/.test(code))
+    ? [...boundary] : null;
+  return { censusStateFips, stateFileUsed: raw.stateFileUsed === true,
+    ...(boundary === undefined ? {} : { boundaryStateFips }) };
 }
 
 /** The study-area entry with the tribal-area facts of this read added. */
@@ -332,8 +337,14 @@ function listed(items: string[]): string {
 export function describeCrashTribalArea(studyArea: CrashStudyAreaCoverage): string | null {
   const tribalArea = studyArea.tribalArea;
   if (!tribalArea) return null;
-  if (tribalArea.stateFileUsed) return TRIBAL_AREA_STATE_FILE_SENTENCE;
   const states = tribalArea.censusStateFips;
+  const boundary = tribalArea.boundaryStateFips;
+  if (states && states.length > 1 && boundary?.length === 1 && states.includes(boundary[0])) {
+    const name = stateUspsFromFips(boundary[0]) ?? boundary[0];
+    const source = tribalArea.stateFileUsed ? TRIBAL_AREA_STATE_FILE_SENTENCE : "Only the national fatal-crash file was read.";
+    return `The study boundary lies in ${name}. The Census list covers the wider tribal area, including trust land. ${source}`;
+  }
+  if (tribalArea.stateFileUsed) return TRIBAL_AREA_STATE_FILE_SENTENCE;
   if (states === null) {
     return "The Census Bureau's record of the states this tribal area lies in could not be read when the crashes were retrieved, so only the national fatal-crash file was read. Retrieving again may reach a state's crash file.";
   }

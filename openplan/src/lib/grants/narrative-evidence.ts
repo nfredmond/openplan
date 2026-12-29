@@ -1,4 +1,5 @@
-import { assertCompleteFundingRead, comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, assertCompleteFundingRead, comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import { counted } from "@/lib/text/words";
 /**
  * Opportunity evidence assembly for grounded grant drafting.
  *
@@ -66,7 +67,10 @@ import {
   type NearbyCrashRow,
 } from "@/lib/engagement/crash-corroboration";
 import {
+  GAP_LEAVES_OUT,
   buildProjectFundingStackSummary,
+  fundingGapText,
+  likelyFundingText,
   type FundingAwardLike,
   type FundingInvoiceLike,
   type FundingOpportunityLike,
@@ -84,6 +88,7 @@ import {
 } from "@/lib/grants/narrative-grounding";
 import type { GrantApplicationEvidenceKind } from "@/lib/grants/program-catalog";
 import { formatMoney } from "@/lib/money/format";
+import { fundingClosing } from "@/lib/operations/funding-decision-status";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 
 /** Fields of the funding-opportunity row the evidence assembly reads. */
@@ -266,9 +271,11 @@ function fundingSummaryClaims(
     summary.localMatchNeedAmount > 0
       ? `${projectLabel} local match need: ${formatAmount(summary.localMatchNeedAmount)}`
       : null,
-    `${projectLabel} committed award dollars: ${formatAmount(summary.committedFundingAmount)} across ${summary.awardCount} award record(s)`,
-    `${projectLabel} pursued (likely) opportunity dollars: ${formatAmount(summary.likelyFundingAmount)} across ${summary.pursuedOpportunityCount} pursued opportunit(ies)`,
-    `${projectLabel} remaining gap after committed + pursued dollars: ${formatAmount(summary.unfundedAfterLikelyAmount)}`,
+    `${projectLabel} committed award dollars: ${formatAmount(summary.committedFundingAmount)} across ${counted(summary.awardCount, "award")}`,
+    `${projectLabel} pursued (likely) opportunity dollars: ${likelyFundingText(formatAmount(summary.likelyFundingAmount), summary)} across ${counted(summary.pursuedOpportunityCount, "pursued opportunity", "pursued opportunities")}`,
+    summary.hasTargetNeed
+      ? `${projectLabel} remaining gap after committed + pursued dollars, ${GAP_LEAVES_OUT}: ${fundingGapText(formatAmount(summary.unfundedAfterLikelyAmount), summary)}`
+      : `${projectLabel} has no funding need set, so its remaining gap is not known`,
     `${projectLabel} reimbursement posture: ${summary.reimbursementLabel}. ${summary.reimbursementReason}`,
   ].filter((claim): claim is string => claim !== null);
 }
@@ -340,7 +347,7 @@ export async function assembleOpportunityEvidence(
         .maybeSingle(),
       client
         .from("funding_awards")
-        .select("id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",{count:"exact"})
+        .select(`id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`,{count:"exact"})
         .eq("project_id", opportunity.project_id),
       client
         .from("funding_opportunities")
@@ -809,11 +816,12 @@ function opportunityDateClaims(
 ): string[] {
   const claims: string[] = [];
   const today = now ? todayIn(timeZone, now) : null;
-  const close = recordedMoment(opportunity.closes_at, timeZone);
+  const closing = fundingClosing(opportunity.closes_at);
+  const close = recordedMoment(closing, timeZone);
   if (close) {
     if (!now || !today) {
       claims.push(`The recorded close date for this opportunity is ${close.text}.`);
-    } else if (isTimestampPast(opportunity.closes_at, now)) {
+    } else if (isTimestampPast(closing, now)) {
       const stale = opportunity.opportunity_status === "open" ? ` even though its recorded status still reads "open"` : "";
       claims.push(
         close.time

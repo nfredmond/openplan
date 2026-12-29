@@ -1,3 +1,4 @@
+import { ShowAllRecords } from "@/components/projects/show-all-records";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ChartShareBar } from "@/components/ui/chart-share-bar";
 import { SURVEY_QUESTION_TYPES, SURVEY_SMALL_SAMPLE_N } from "@/lib/engagement/survey";
@@ -5,6 +6,11 @@ import type { SurveyQuestionAggregation } from "@/lib/engagement/survey-response
 
 // Presentational only — the page computes aggregateCampaignSurvey() with a
 // service-role client (the sensitive reads stay confined to survey-responses.ts).
+//
+// These cards show each answer's exact count, small ones too. They are on a
+// staff page where every response can be opened, and reviewing responses needs
+// the counts. The comparison table below hides small groups; why the two differ
+// is written on `SurveyComparison`.
 
 type Agg = { n: number; lowN: boolean };
 
@@ -12,7 +18,7 @@ function Bar({ label, value, pct, muted }: { label: string; value: string; pct: 
   return <ChartShareBar label={label} valueText={value} fraction={pct} tone={muted ? "reference" : "series"} />;
 }
 
-function pctText(pct: number): string {
+export function pctText(pct: number): string {
   return `${(pct * 100).toFixed(0)}%`;
 }
 
@@ -52,6 +58,24 @@ function QuestionResult({ q }: { q: SurveyQuestionAggregation }) {
       ) : null}
 
       <div className="mt-3 space-y-2.5">{renderBody(q)}</div>
+    </div>
+  );
+}
+
+function WrittenAnswers({ texts, total }: { texts: string[]; total: number }) {
+  const first = texts.slice(0, WRITTEN_ANSWERS_SHOWN);
+  const rest = texts.slice(WRITTEN_ANSWERS_SHOWN, WRITTEN_ANSWERS_ON_PAGE);
+  const notOnPage = total - first.length - rest.length;
+  const item = (text: string, i: number) => <li key={i} className="break-words rounded-md border border-border/50 px-2 py-1">{text}</li>;
+  return (
+    <div className="space-y-1 text-sm text-muted-foreground">
+      <ul className="space-y-1">{first.length === 0 ? <li>No responses yet.</li> : first.map(item)}</ul>
+      {rest.length > 0 ? (
+        <ShowAllRecords label={notOnPage > 0 ? `Show the first ${first.length + rest.length} of ${total}` : `Show all ${total}`}>
+          <ul className="space-y-1">{rest.map((text, i) => item(text, i + first.length))}</ul>
+        </ShowAllRecords>
+      ) : null}
+      {notOnPage > 0 ? <p className="text-xs">{notOnPage} more in Export survey answers.</p> : null}
     </div>
   );
 }
@@ -119,33 +143,28 @@ function renderBody(q: SurveyQuestionAggregation) {
       );
     }
     case "map_point": {
-      const a = q.aggregation as { points: [number, number][]; clusterCount: number };
-      return <p className="text-sm text-muted-foreground">{a.points.length} mapped point{a.points.length === 1 ? "" : "s"} in {a.clusterCount} area{a.clusterCount === 1 ? "" : "s"}, each about a third of a mile across.</p>;
+      const a = q.aggregation as { points: [number, number][]; clusterCount: number; described?: string[] };
+      const described = a.described ?? [];
+      return (
+        <>
+          {a.points.length > 0 || described.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{a.points.length} mapped point{a.points.length === 1 ? "" : "s"} in {a.clusterCount} area{a.clusterCount === 1 ? "" : "s"}, each about a third of a mile across.</p>
+          ) : null}
+          {described.length > 0 ? (
+            <>
+              <p className="text-sm text-muted-foreground">{described.length} described in words, not on the map:</p>
+              <WrittenAnswers texts={described} total={described.length} />
+            </>
+          ) : null}
+        </>
+      );
     }
     case "free_text":
     case "file_upload": {
       const a = q.aggregation as { answered: number; sample: string[]; texts?: string[] };
       // Every approved answer, when the summary carries them; older summaries
       // carry only the first ten.
-      const all = a.texts ?? a.sample;
-      const first = all.slice(0, WRITTEN_ANSWERS_SHOWN);
-      const rest = all.slice(WRITTEN_ANSWERS_SHOWN, WRITTEN_ANSWERS_ON_PAGE);
-      const notOnPage = a.answered - first.length - rest.length;
-      const item = (text: string, i: number) => <li key={i} className="break-words rounded-md border border-border/50 px-2 py-1">{text}</li>;
-      return (
-        <div className="space-y-1 text-sm text-muted-foreground">
-          <ul className="space-y-1">{first.length === 0 ? <li>No responses yet.</li> : first.map(item)}</ul>
-          {rest.length > 0 ? (
-            <details>
-              <summary className="cursor-pointer py-1 text-sm font-medium text-foreground">
-                {notOnPage > 0 ? `Show the first ${first.length + rest.length} of ${a.answered}` : `Show all ${a.answered}`}
-              </summary>
-              <ul className="mt-1 space-y-1">{rest.map((text, i) => item(text, i + first.length))}</ul>
-            </details>
-          ) : null}
-          {notOnPage > 0 ? <p className="text-xs">{notOnPage} more in Export survey answers.</p> : null}
-        </div>
-      );
+      return <WrittenAnswers texts={a.texts ?? a.sample} total={a.answered} />;
     }
     default:
       return null;
@@ -154,9 +173,12 @@ function renderBody(q: SurveyQuestionAggregation) {
 
 export function EngagementSurveyResults({
   approvedResponseCount,
+  waitingForReviewCount = 0,
   questions,
 }: {
   approvedResponseCount: number;
+  /** Responses staff have not decided on. They are not in these results. */
+  waitingForReviewCount?: number;
   questions: SurveyQuestionAggregation[];
 }) {
   return (
@@ -167,6 +189,9 @@ export function EngagementSurveyResults({
           <h2 className="module-section-title">Response summary</h2>
           <p className="module-section-description">
             {approvedResponseCount} approved response{approvedResponseCount === 1 ? "" : "s"}. These are the people who chose to answer, not a sample of the whole community.
+            {waitingForReviewCount > 0
+              ? ` ${waitingForReviewCount} more ${waitingForReviewCount === 1 ? "is" : "are"} waiting for review.`
+              : ""}
           </p>
         </div>
       </div>

@@ -24,6 +24,7 @@
  * may not make it.
  */
 import Link from "next/link";
+import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Quote } from "lucide-react";
 
@@ -147,9 +148,7 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
   }
 
   const cycle = cycleResult.data as { id: string; workspace_id: string; title: string } | null;
-  if (!cycle) {
-    notFound();
-  }
+  if (!cycle) return offerRecordWorkspaceSwitch("rtp_cycles", rtpCycleId, user.id, membership.workspace_id);
 
   const canWrite = canAccessWorkspaceAction("plans.write", membership.role);
   const reads = new ReadFailureLog();
@@ -306,7 +305,7 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
               <p className="module-section-description">
                 {waitingViews.length} block{waitingViews.length === 1 ? "" : "s"} of copied text.
                 One decision each. OpenPlan does not guess which chapter a statement belongs in. That
-                is a judgement about your plan, not about the document.
+                is a judgment about your plan, not about the document.
               </p>
             </div>
           </div>

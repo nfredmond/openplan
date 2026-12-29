@@ -1,5 +1,7 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
+import { inWords } from "@/lib/text/words";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatReviewCancelled, advanceRetainedChatProgress, type RetainedChatProgress } from "@/lib/assistant/chat-stream";
 import type { AssistantChatAcceptedGrantV1 } from "@/lib/assistant/provider-chat-task";
@@ -80,7 +82,7 @@ export function ProviderChatPanel({ workspaceId, projectId, onReview }: { worksp
       rememberRead(turnId, withheld.state);
       retainedCursor.current = null;
       setPrepared(null); setAcknowledged(false);
-      setError(reason instanceof Error ? reason.message : "Retained chat could not be read.");
+      setError(errorText(reason, "Retained chat could not be read."));
     } finally { reading.current = false; }
   }, [workspaceId, rememberRead]);
   useEffect(() => {
@@ -129,7 +131,7 @@ export function ProviderChatPanel({ workspaceId, projectId, onReview }: { worksp
           selectedProjectIds: [...new Set(ids)].sort(), includeWorkspaceIndex: includeIndex } } });
       if (!response.canonical || !response.digest) throw new Error("The disclosure preview was withheld.");
       setPrepared(response);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Disclosure preparation failed."); }
+    } catch (reason) { setError(errorText(reason, "Disclosure preparation failed.")); }
     finally { setBusy(false); }
   }
   async function accept() {
@@ -171,7 +173,7 @@ export function ProviderChatPanel({ workspaceId, projectId, onReview }: { worksp
         setCancelledReviewFocus({ control, turnId });
       } else {
         setUncertain(old => ({ ...old, [intentId]: true }));
-        setError(reason instanceof Error ? reason.message : "Check the original approval and result.");
+        setError(errorText(reason, "Check the original approval and result."));
       }
     } finally { await checkIntent(intentId); if (active) await refresh(active); setBusy(false); }
   }
@@ -227,8 +229,8 @@ export function ProviderChatPanel({ workspaceId, projectId, onReview }: { worksp
         <label className="flex gap-2"><input type="checkbox" checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} />I accept this exact disclosure and possible unknown provider charges for this selected API/model and installation.</label>
         <button type="button" disabled={busy || !acknowledged} onClick={() => { void accept(); }}>Accept disclosure and start once</button>
       </div> : null}
-      {retainedTurns.size ? <label className="block">Saved chats<select aria-label="Saved chats" value={active ?? ""} onChange={e => { chooseTurn(e.target.value || null); invalidate(); }} className="block w-full border border-border bg-background text-foreground"><option value="">Choose a saved chat</option>{[...retainedTurns.values()].map(t => <option key={t.id} value={t.id}>{t.id} · {t.state}</option>)}</select></label> : null}
-      {view ? <div aria-live="polite" className="space-y-2"><p>Status: {view.state}. {view.complete ? "Checked completion retained." : "No complete answer is confirmed."}</p>
+      {retainedTurns.size ? <label className="block">Saved chats<select aria-label="Saved chats" value={active ?? ""} onChange={e => { chooseTurn(e.target.value || null); invalidate(); }} className="block w-full border border-border bg-background text-foreground"><option value="">Choose a saved chat</option>{[...retainedTurns.values()].map(t => <option key={t.id} value={t.id}>{t.id} · {inWords(t.state)}</option>)}</select></label> : null}
+      {view ? <div aria-live="polite" className="space-y-2"><p>Status: {inWords(view.state)}. {view.complete ? "Checked completion retained." : "No complete answer is confirmed."}</p>
         {view.released && view.state === "accepted" && active ? <button type="button" disabled={busy} onClick={() => { setBusy(true); void post(chatUrl, { operation: "drive", turnId: active }).catch(() => setError("Start outcome is uncertain. Read retained status.")).finally(() => setBusy(false)); }}>Start this accepted turn once</button> : null}
         {active ? <button type="button" onClick={() => { void post(chatUrl, { operation: "cancel", turnId: active }).then(() => refresh(active)).catch(() => setError("Cancellation could not be confirmed. Read retained status.")); }}>Cancel further work</button> : null}
         {view.released ? <>
@@ -239,12 +241,12 @@ export function ProviderChatPanel({ workspaceId, projectId, onReview }: { worksp
           <ol aria-label="Retained tool and model progress">{view.events?.filter(e => !["scope_checked", "text_delta"].includes(e.kind)).map(e => <li key={e.sequence}>{e.sequence}. {e.kind.replace(/_/g, " ")}</li>)}</ol>
           {view.intents?.map(i => { const status = statuses[i.intentId], state = status?.state ?? i.state, bound = Boolean(status?.originalApprovalId ?? i.originalApprovalId);
             const reviewable = view.complete && state === "proposed" && !bound && (status?.executionState ?? i.executionState) === "not_requested" && !uncertain[i.intentId];
-            return <div key={i.intentId} className="space-y-2 border border-border p-2"><p>Draft proposal {i.intentId}. State: {state}. Receipt: {status?.receiptState ?? i.receiptState}.</p>
+            return <div key={i.intentId} className="space-y-2 border border-border p-2"><p>Draft proposal {i.intentId}. State: {inWords(state)}. Receipt: {inWords(status?.receiptState ?? i.receiptState)}.</p>
               {reviewable ? <button type="button" disabled={busy} onClick={event => { void reviewIntent(i.intentId, event.currentTarget); }}>Review exact draft submittal</button> : <p>Recovering the original approval/result. No fresh approval or execution is offered.</p>}
               <button type="button" disabled={busy} onClick={() => { void checkIntent(i.intentId); }}>Check original approval</button>
               <button type="button" disabled={busy || !bound} onClick={() => { void reconcile(i.intentId); }}>Reconcile original result</button>
               <a className="block underline" href={status?.recoveryHref ?? i.recoveryHref}>Open approved-submittal recovery</a>
-              {bound ? <><label className="flex gap-2"><input type="checkbox" checked={repeatAcknowledged[i.intentId] ?? false} onChange={e => setRepeatAcknowledged(old => ({ ...old, [i.intentId]: e.target.checked }))} />Request a separate intentional repeat. Prior state: {state}. This can create another record even when the prior result is uncertain.</label>
+              {bound ? <><label className="flex gap-2"><input type="checkbox" checked={repeatAcknowledged[i.intentId] ?? false} onChange={e => setRepeatAcknowledged(old => ({ ...old, [i.intentId]: e.target.checked }))} />Request a separate intentional repeat. Prior state: {inWords(state)}. This can create another record even when the prior result is uncertain.</label>
                 <button type="button" disabled={busy || !repeatAcknowledged[i.intentId]} onClick={() => { setBusy(true); repeatRequests.current[i.intentId] ??= crypto.randomUUID(); void post(`${chatUrl}/intents`, { operation: "repeat", intentId: i.intentId, repeatRequestId: repeatRequests.current[i.intentId], acknowledgePossibleDuplicate: true })
                   .then(() => { delete repeatRequests.current[i.intentId]; setRepeatAcknowledged(old => ({ ...old, [i.intentId]: false })); if (active) return refresh(active); }).catch(() => setError("Repeat request is uncertain. Read retained intents before requesting another." )).finally(() => setBusy(false)); }}>Request separate repeat draft</button></> : null}
             </div>; })}

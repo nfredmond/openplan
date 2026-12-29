@@ -61,6 +61,8 @@ def run(repo,out):
             'Actual storage deadline did not close SDK connection'),
         ('process-deadline',route,'closes the actual Node process read at its deadline',without_cleanup,
             'Actual processes deadline did not close SDK connection'),
+        ('job-deadline',route,'closes the scheduled job read at its deadline',without_cleanup,
+            'Actual jobs deadline did not close SDK connection'),
     ]
     def restore():
         for path,raw in original.items():path.write_bytes(raw)
@@ -78,8 +80,8 @@ def run(repo,out):
     records=[]
     def positive(label):
         code,data,failed=execute(label)
-        if code or not data['success'] or failed or data['numPassedTests']!=9:raise AssertionError(label+' positive differs')
-        records.append({'control':label,'outcome':'survived','cases':9});print(label+' survived',flush=True)
+        if code or not data['success'] or failed or data['numPassedTests']!=10:raise AssertionError(label+' positive differs')
+        records.append({'control':label,'outcome':'survived','cases':10});print(label+' survived',flush=True)
     try:
         positive('baseline')
         for path in (route,):path.write_bytes(original[path]+b'\n// Harmless health transport recovery note.\n')

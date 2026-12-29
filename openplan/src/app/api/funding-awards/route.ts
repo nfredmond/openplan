@@ -1,4 +1,6 @@
+import { checkObligationDate } from "@/lib/projects/award-obligation";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -13,7 +15,7 @@ import {
   FUNDING_AWARD_RISK_FLAG_OPTIONS,
 } from "@/lib/programs/catalog";
 import { calendarDayOf, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { actOnFundingAwardClosure, type CloseableFundingAward } from "./[awardId]/award-closure";
+import { actOnFundingAwardClosure, obligationMilestoneRow, type CloseableFundingAward } from "./[awardId]/award-closure";
 
 const FUNDING_AWARD_MATCH_POSTURES = FUNDING_AWARD_MATCH_POSTURE_OPTIONS.map((option) => option.value) as [
   string,
@@ -87,7 +89,7 @@ const createFundingAwardSchema = z.object({
    */
   expenditureDeadlineAt: z.string().datetime().optional(),
   /** The date the award was obligated, authorized or allocated. Never derived. */
-  obligatedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  obligatedOn: z.string().date().optional(),
   spendingStatus: z.enum(FUNDING_AWARD_OPEN_SPENDING_STATUSES).optional(),
   riskFlag: z.enum(FUNDING_AWARD_RISK_FLAGS).optional(),
   notes: z.string().trim().max(4000).optional(),
@@ -194,6 +196,14 @@ export async function POST(request: NextRequest) {
   const startedAt = Date.now();
 
   try {
+    if (readAssistantExecutionSource(request) !== "manual") {
+      audit.warn("planner_agent_execution_refused");
+      return NextResponse.json(
+        { error: "Recording an award is not a registered Planner Agent action. Record it on the project." },
+        { status: 403 }
+      );
+    }
+
     const payloadBody = await readJsonOrNullWithLimit(request, BODY_LIMITS.normalJson);
     if (!payloadBody.ok) return payloadBody.response;
     const payload = payloadBody.data;
@@ -240,7 +250,7 @@ export async function POST(request: NextRequest) {
         {
           error: "Conflicting spending-status intents",
           details:
-            "This request both sets a spending status and records the award as closed on import. Send " +
+            "This request both sets a spending status and marks the award as already closed. Send " +
             "one or the other, so the record states what was actually decided.",
         },
         { status: 400 }
@@ -293,6 +303,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: linkRefusal.error }, { status: linkRefusal.status });
     }
 
+    if (parsed.data.obligatedOn) {
+      const refusal = await checkObligationDate(supabase, access.project.workspace_id, parsed.data.obligatedOn);
+      if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+    }
     const importedClosure = parsed.data.recordClosedOnImport ?? null;
 
     const { data: award, error } = await supabase
@@ -390,19 +404,16 @@ export async function POST(request: NextRequest) {
         audit.warn("workspace_calendar_unreadable", { awardId: award.id, message: calendar.readError });
       }
       const obligationTargetDate = calendarDayOf(parsed.data.obligationDueAt, calendar.timeZone);
-      const { error: milestoneError } = await supabase.from("project_milestones").insert({
-        project_id: access.project.id,
-        funding_award_id: award.id,
-        title: `Obligation: ${parsed.data.title.trim()}`,
-        summary: "Auto-generated from funding award obligation deadline.",
-        milestone_type: "obligation",
-        phase_code: "programming",
-        // An award entered as already obligated has met this deadline.
-        status: parsed.data.obligatedOn ? "complete" : "scheduled",
-        target_date: obligationTargetDate,
-        ...(parsed.data.obligatedOn ? { actual_date: parsed.data.obligatedOn } : {}),
-        created_by: user.id,
-      });
+      const { error: milestoneError } = await supabase.from("project_milestones").insert(
+        obligationMilestoneRow({
+          projectId: access.project.id,
+          awardId: award.id,
+          awardTitle: parsed.data.title.trim(),
+          targetDate: obligationTargetDate,
+          obligatedOn: parsed.data.obligatedOn ?? null,
+          userId: user.id,
+        })
+      );
 
       if (milestoneError) {
         audit.warn("funding_award_obligation_milestone_failed", {
@@ -466,7 +477,7 @@ export async function POST(request: NextRequest) {
           ? {
               details:
                 "Created and recorded as closed on your statement. No invoice coverage was checked and " +
-                "no close-out milestone was filed, and this award will read as an imported closure " +
+                "no close-out milestone was filed, and this award reads \"Recorded as already closed\" " +
                 "wherever it is shown.",
             }
           : {}),

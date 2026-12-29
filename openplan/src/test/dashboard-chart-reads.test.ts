@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 
 import {
   COMMENT_READ_CAP,
+  INVOICE_READ_CAP,
   loadDashboardChartRows,
   RUN_READ_CAP,
   RUN_READ_COLUMNS,
@@ -129,14 +131,16 @@ describe("the dashboard's chart reads", () => {
     await loadDashboardChartRows(client, "workspace-1", SINCE);
 
     const awards = calls.find((call) => call.table === "funding_awards");
+    expect(awards?.range).toEqual([[0, 199]]);
+    expect(awards?.order).toEqual([["id", true]]);
     expect(awards?.eq).toContainEqual(["workspace_id", "workspace-1"]);
-    expect(awards?.select).toBe("id, title, awarded_amount");
+    expect(awards?.select).toBe(`id, title, awarded_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, ${CURRENT_TERMS_SELECT}`);
 
     const invoices = calls.find((call) => call.table === "billing_invoice_records");
     expect(invoices?.eq).toContainEqual(["workspace_id", "workspace-1"]);
     // Every column the drawdown builder reads. A missing one is a runtime
     // undefined that silently becomes "not drawn".
-    expect(invoices?.select).toBe("funding_award_id, amount, status");
+    expect(invoices?.select).toBe("funding_award_id, amount, status, currency_code, award_handoff_revision_id, handoff_applicable_revision_id");
   });
 
   it("hands a failed read back as failed, not as an empty list", async () => {
@@ -218,6 +222,18 @@ describe("the dashboard's chart reads", () => {
 
     expect(rows.comments.failed).toBe(true);
     expect(rows.comments.rows).toEqual([]);
+  });
+
+  it.each([
+    [1200, false],
+    [INVOICE_READ_CAP, true],
+  ])("reads %i reimbursement requests in full, or says the read was cut off", async (length, truncated) => {
+    const data = Array.from({ length }, (_, i) => ({ funding_award_id: "award-1", amount: i, status: "paid" }));
+    const { client, calls } = fakeClient({ billing_invoice_records: { data, error: null } });
+    const rows = await loadDashboardChartRows(client, "workspace-1", SINCE);
+
+    expect(rows.invoices).toEqual({ rows: data, failed: false, pending: false, truncated });
+    expect(calls.find((call) => call.table === "billing_invoice_records")?.order).toEqual([["id", true]]);
   });
 
   /**

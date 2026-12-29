@@ -40,6 +40,7 @@ import {
 } from "@/lib/grants/application-html";
 import { loadOpportunityPursuitContext } from "@/lib/grants/pursuit";
 import {
+  hasSameWords,
   isNarrativeExportable,
   listFlaggedNarrativeSentences,
   parseStoredNarrativeGrounding,
@@ -155,11 +156,11 @@ function resolveSectionProvenance(
   const safetySeed = readSafetySeedOrigin(draft);
   const grounding = parseStoredNarrativeGrounding(draft.grounding_json);
   if (safetySeed) return {
-    origin: draft.draft_markdown === section.final_markdown ? "safety_seed_unedited" : "safety_seed_operator_edited",
+    origin: hasSameWords(draft.draft_markdown, section.final_markdown) ? "safety_seed_unedited" : "safety_seed_operator_edited",
     model: null, groundedSentenceCount: null, totalSentenceCount: null, finalizedBy, finalizedAt, safetySeed,
   };
   return {
-    origin: draft.draft_markdown === section.final_markdown ? "ai_draft_unedited" : "ai_draft_edited",
+    origin: hasSameWords(draft.draft_markdown, section.final_markdown) ? "ai_draft_unedited" : "ai_draft_edited",
     model: draft.model,
     groundedSentenceCount: grounding?.grounded_sentence_count ?? null,
     totalSentenceCount: grounding?.total_sentence_count ?? null,
@@ -310,7 +311,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         return NextResponse.json({ error: "Safety seed provenance is malformed; export refused." }, { status: 422 });
       }
       if (readSafetySeedOrigin(draft)) continue;
-      if (draft.draft_markdown !== section.final_markdown) continue; // operator-edited: human authority
+      if (!hasSameWords(draft.draft_markdown, section.final_markdown)) continue; // operator-edited: human authority
       const grounding = parseStoredNarrativeGrounding(draft.grounding_json);
       if (!grounding || !isNarrativeExportable(grounding)) {
         offendingSections.push({
@@ -331,7 +332,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json(
         {
           error:
-            "This application cannot be exported: section(s) were finalized unedited from AI drafts that are not fully grounded and faithfulness-checked. Review the flagged sentences, edit the text, and re-finalize.",
+            "This application cannot be exported: some sections were finalized unedited from AI drafts that are not fully grounded and faithfulness-checked. Review the flagged sentences, edit the text, and re-finalize.",
           offendingSections,
         },
         { status: 422 }

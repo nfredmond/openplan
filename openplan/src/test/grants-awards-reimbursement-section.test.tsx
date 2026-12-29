@@ -3,16 +3,18 @@ import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
 import { summarizeGrantsReimbursement } from "@/lib/grants/reimbursement-summary";
-import { awardBalancesByAward, summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records";
-import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { registerFigureNotes, registerFigures } from "@/app/(app)/invoicing/_components/invoicing-page-helpers";
+import { awardBalancesByAward } from "@/lib/invoicing/invoice-records";
+import { awardForNextObligation, buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { matchLeftOutText } from "@/lib/grants/award-handoff";
 import { GrantsAwardsReimbursementSection } from "@/components/grants/grants-awards-reimbursement-section";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 // Keep the section, money calculations, badges, links and closeout panel real.
 // The composer is a separate write workflow; expose the exact targets passed to it.
 vi.mock("@/components/invoicing/invoice-record-composer", () => ({
-  InvoiceRecordComposer: (props: { fundingAwards: { id: string; managed?: boolean }[]; defaultFundingAwardId: string }) => (
-    <div data-testid="composer" data-default-award={props.defaultFundingAwardId}>
+  InvoiceRecordComposer: (props: { fundingAwards: { id: string; managed?: boolean }[]; defaultFundingAwardId: string; titleLabel: string; description: string }) => (
+    <div data-testid="composer" data-default-award={props.defaultFundingAwardId} data-title={props.titleLabel} data-description={props.description}>
       {props.fundingAwards.map((award) => <span key={award.id} data-managed={String(award.managed)}>{award.id}</span>)}
     </div>
   ),
@@ -53,11 +55,10 @@ function stack(awards = [award()], linkedInvoices = requests): Props["fundingPro
   };
 }
 function props(item = stack()): Props {
-  const invoices = summarizeBillingInvoiceRecords(item.linkedInvoices);
   return {
     fundingAwardsCount: item.awards.length, fundingProjectStacks: [item], committedAwardAmount: item.summary.committedFundingAmount,
     trackedMatchAmount: item.summary.committedMatchAmount, uninvoicedCommittedAmount: item.summary.uninvoicedAwardAmount,
-    awardWatchCount: 0, linkedInvoiceSummary: invoices,
+    matchLeftOut: matchLeftOutText(item.awards), awardWatchCount: 0, linkedInvoices: item.linkedInvoices, fundingAwards: item.awards,
     reimbursementComposerStack: null, reimbursementProfile: null, activeFocusedProjectId: null,
     workspaceCalendar: { timeZone: "UTC", source: "utc_fallback" },
     workspaceId: "workspace-1", canWriteInvoices: true, canCloseOutAwards: true,
@@ -84,6 +85,11 @@ describe("Grants reimbursement closure presentation", () => {
     expect(screen.getByText("Released balance $95,000.00")).toBeInTheDocument();
   });
 
+  it("opens the award deadline sheet from its header", () => {
+    render(<GrantsAwardsReimbursementSection {...props()} />);
+    expect(screen.getByRole("link", { name: "Deadline sheet" })).toHaveAttribute("href", "/grants/deadlines");
+  });
+
   it("distinguishes the UTC calendar from a failed workspace read on the award card", () => {
     const view = render(<GrantsAwardsReimbursementSection {...props()} />);
     expect(screen.getByText("Closed December 12, 2026 at 01:00 (UTC, no workspace time zone set)")).toBeInTheDocument();
@@ -104,6 +110,30 @@ describe("Grants reimbursement closure presentation", () => {
     view.rerender(<GrantsAwardsReimbursementSection {...props({ ...item, obligationDatesUnavailable: true })} workspaceCalendar={calendar} />);
     expect(screen.getByText("Obligation dates unavailable")).toBeInTheDocument();
     expect(screen.queryByText(/Next obligation Synthetic/)).toBeNull();
+  });
+
+  it("still names the next deadline when another award keeps its dates in its award conditions", () => {
+    const open = award({ id: "open", title: "Open award", spending_status: "active", closure_basis: null, closed_at: null, obligation_due_at: "2027-01-07T17:00:00Z" });
+    const managed = award({ id: "managed", title: "Award with terms", currency_code: "USD", current_handoff_revision_id: "revision", latest_handoff_revision_id: "revision", obligation_due_at: "2027-01-02T17:00:00Z" });
+    const item = stack([managed, open]);
+    item.nextObligationAward = awardForNextObligation(item.awards, item.summary.nextObligationAt);
+    render(<GrantsAwardsReimbursementSection {...props(item)} />);
+    expect(screen.getByText("Next obligation Open award · January 7, 2027 at 17:00 (UTC, no workspace time zone set). Check the award conditions for other dates")).toBeInTheDocument();
+  });
+
+  it("does not repeat the awards left out of match beside the section's totals when an award has conditions", () => {
+    const managed = award({ id: "managed", currency_code: "USD", current_handoff_revision_id: "revision", latest_handoff_revision_id: "revision" });
+    render(<GrantsAwardsReimbursementSection {...props(stack([managed, award({ id: "blank", match_amount: 0, match_posture: "partial" })]))} />);
+    // Once over the whole section and once in the project's own row.
+    expect(document.body.textContent?.match(/1 award left out of match/g)).toHaveLength(2);
+    expect(card("Match tracked")).not.toHaveTextContent("left out of match");
+  });
+
+  it("does not print $0.00 when no award states its match", () => {
+    render(<GrantsAwardsReimbursementSection {...props(stack([award({ match_amount: 0, match_posture: "partial" })]))} trackedMatchAmount={Number.NaN} />);
+    expect(card("Match tracked")).not.toHaveTextContent("$0.00");
+    expect(card("Match tracked")).toHaveTextContent("1 award left out of match: zero or not entered.");
+    expect(screen.queryByText("Match $0.00")).toBeNull();
   });
 
   it("renders the released rehearsal as financially closed without changing requested or paid money", () => {
@@ -140,7 +170,26 @@ describe("Grants reimbursement closure presentation", () => {
     expect(card("Uninvoiced")).toHaveTextContent("$7,000.00");
     expect(screen.getByText("Requested $108,000.00")).toBeInTheDocument();
     expect(inline("1 active reimbursement")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Review in-flight reimbursement in billing triage" })).toHaveAttribute("href", expect.stringContaining("focusInvoiceId=open-request"));
+    expect(screen.getByRole("link", { name: "Check the pending request in Invoicing" })).toHaveAttribute("href", expect.stringContaining("focusInvoiceId=open-request"));
+  });
+
+  it("counts a project whose award has recorded terms, so the line adds up to every project", () => {
+    const plain = stack([award({ spending_status: "active", closure_basis: null, closed_at: null })], []);
+    const managed = stack([award({ id: "terms-award", spending_status: "active", closure_basis: null, closed_at: null,
+      current_handoff_revision_id: "revision-1", latest_handoff_revision_id: "revision-1" })], []);
+    const other = { ...managed, project: { id: "project-2", name: "Second project" } };
+    const view = render(<GrantsAwardsReimbursementSection {...props(plain)} fundingProjectStacks={[plain, other]} fundingAwardsCount={2} />);
+    expect(inline("1 not started")).toBeInTheDocument();
+    expect(inline("1 not assessed")).toBeInTheDocument();
+    view.rerender(<GrantsAwardsReimbursementSection {...props(stack())} />);
+    expect(inline("1 financially closed")).toBeInTheDocument();
+    expect(screen.queryByText("not assessed", { exact: false, selector: ".module-inline-item" })).toBeNull();
+    // Counted under the label its row shows, though its open award is active too.
+    const unverified = stack([award({ closure_basis: null }), award({ id: "open-award", spending_status: "active", closure_basis: null, closed_at: null })],
+      [invoice({ id: "open-request", funding_award_id: "open-award", status: "submitted", amount: 3000 })]);
+    view.rerender(<GrantsAwardsReimbursementSection {...props(unverified)} />);
+    expect(inline("1 closure needs verification")).toBeInTheDocument();
+    expect(inline("0 active reimbursement")).toBeInTheDocument();
   });
 
   it("does not count money paid on closed awards as progress against an untouched open award", () => {
@@ -223,13 +272,13 @@ describe("Grants reimbursement closure presentation", () => {
     // A stale finite legacy total cannot authorize comparison of version-bound terms.
     expect(summarizeGrantsReimbursement({ ...item, summary: { ...item.summary, outstandingReimbursementAmount: 0 } }).financiallyClosed).toBe(false);
     render(<GrantsAwardsReimbursementSection {...props(item)} />);
-    expect(screen.getByText("Review version-bound award ledger")).toBeInTheDocument();
+    expect(screen.getByText("See each award's reimbursements")).toBeInTheDocument();
     expect(screen.getByText("Check obligation dates in the award conditions")).toBeInTheDocument();
     expect(screen.queryByText("Next obligation date not recorded")).toBeNull();
     expect(screen.queryByText(/Check currency, cost year and award terms/)).toBeNull();
     if (field === "current_handoff_revision_id") {
-      expect(screen.getByText("Recorded award ceilings 200000 CAD")).toBeInTheDocument();
-      expect(screen.getByText("Match 50000 CAD")).toBeInTheDocument();
+      expect(screen.getByText("Recorded award ceilings CA$200,000.00")).toBeInTheDocument();
+      expect(screen.getByText("Match CA$50,000.00")).toBeInTheDocument();
     } else {
       expect(screen.getByText(/^Recorded award ceilings Unassessed/)).toBeInTheDocument();
     }
@@ -311,6 +360,70 @@ describe("Grants reimbursement closure presentation", () => {
   });
 });
 
+/**
+ * Grants > Awards said "Start reimbursement packet", "Advance draft
+ * reimbursement in billing triage" and "Record the first invoice against this
+ * award" above three awards, named none of them, quoted the registry's own
+ * sentence about an "interim default profile", and printed the same close-out
+ * paragraph in every card.
+ */
+describe("the awards list speaks plainly", () => {
+  const open = (id: string, title: string) =>
+    award({ id, title, spending_status: "active", closure_basis: null, closed_at: null, closure_note: null, closure_released_amount: null });
+  const other = { id: "project-2", name: "Cedar Flat synthetic paving" };
+
+  function twoProjects(): Props {
+    const first = stack([open("award-a", "Trail award")], []);
+    const second = { ...stack([open("award-b", "Paving award")], []), project: other };
+    return { ...props(first), fundingAwardsCount: 2, fundingProjectStacks: [first, second] };
+  }
+
+  it("says the close-out guidance once, however many awards are listed", () => {
+    render(<GrantsAwardsReimbursementSection {...twoProjects()} />);
+    expect(screen.getAllByText("Award close-out")).toHaveLength(2);
+    expect(screen.getAllByText(/Keep the award open while the funder holds retention/)).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Close out award" })).toHaveLength(2);
+  });
+
+  it("names what a new request is against", () => {
+    const input = twoProjects();
+    const [first] = input.fundingProjectStacks;
+    input.reimbursementComposerStack = { project, awards: first.awards, summary: { uninvoicedAwardAmount: 200000 }, nextObligationAward: null };
+    const view = render(<GrantsAwardsReimbursementSection {...input} />);
+    expect(screen.getByTestId("composer")).toHaveAttribute("data-title", "New reimbursement request");
+    expect(screen.getByTestId("composer")).toHaveAttribute("data-description", `Trail award, ${project.name}`);
+
+    const both = [...first.awards, open("award-c", "Bridge award")];
+    input.fundingProjectStacks = [stack(both, []), input.fundingProjectStacks[1]];
+    input.reimbursementComposerStack = { project, awards: both, summary: { uninvoicedAwardAmount: 400000 }, nextObligationAward: null };
+    view.rerender(<GrantsAwardsReimbursementSection {...input} />);
+    expect(screen.getByTestId("composer")).toHaveAttribute("data-description", project.name);
+  });
+
+  it("marks the selected project with one word and no build notes", () => {
+    const input = twoProjects();
+    input.reimbursementComposerStack = { project, awards: input.fundingProjectStacks[0].awards, summary: { uninvoicedAwardAmount: 200000 }, nextObligationAward: null };
+    input.reimbursementProfile = {
+      profileId: "generic", profileName: "Synthetic general process", postureOptions: [], defaultPostureId: "", selection: "interim_unconfigured_default",
+      interimDefaultReason: "no_profile_for_jurisdiction", submittedToHint: null,
+    } as unknown as Props["reimbursementProfile"];
+    const { container } = render(<GrantsAwardsReimbursementSection {...input} activeFocusedProjectId={project.id} />);
+    const text = container.textContent ?? "";
+    for (const phrase of ["workspace priority", "pre-targeted", "command board", "packet", "postures", "interim default", "billing triage", "this award"]) {
+      expect(text, phrase).not.toContain(phrase);
+    }
+    expect(screen.getByText("Selected")).toBeInTheDocument();
+    expect(container.querySelector("#grants-reimbursement-composer")?.className).toContain("ring-2");
+    expect(screen.getByText("OpenPlan has no reimbursement process for where this workspace works yet, so stages follow Synthetic general process.")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Start a reimbursement request" })).toHaveLength(2);
+  });
+
+  it("gives someone who cannot write a request a place to look, not a task", () => {
+    render(<GrantsAwardsReimbursementSection {...twoProjects()} canWriteInvoices={false} />);
+    expect(screen.queryByRole("link", { name: "Start a reimbursement request" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: "View reimbursement requests" })).toHaveLength(2);
+  });
+});
 
 describe("Grants award project counts", () => {
   it.each([1, 2])("labels %i projects without implementation terms", (count) => {
@@ -334,7 +447,8 @@ describe("Grants award project counts", () => {
     render(<GrantsAwardsReimbursementSection {...input} />);
     expect(screen.getByText("0 projects")).toBeInTheDocument();
     expect(screen.getByText("No recorded awards yet", { selector: "p" })).toBeInTheDocument();
-    expect(screen.getByText("Record an award to track its project's reimbursement requests, invoices and obligation dates here.")).toBeInTheDocument();
+    expect(screen.getByText("Record an award on a project's Funding tab to track its requests, invoices and obligation dates here.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Choose a project" })).toHaveAttribute("href", "/projects");
     expect(screen.queryByText("Projects unavailable")).toBeNull();
   });
 
@@ -348,5 +462,72 @@ describe("Grants award project counts", () => {
     expect(screen.getByText("Award records exist, but their project summaries are unavailable in this view.")).toBeInTheDocument();
     expect(screen.queryByText("No recorded awards yet")).toBeNull();
     expect(screen.queryByText("0 projects")).toBeNull();
+  });
+
+  const open = { spending_status: "active", closure_basis: null, closed_at: null, closure_released_amount: null };
+  const terms = (state: string, currency_code: string | null) => ({
+    ...open, current_handoff_revision_id: "revision-1", latest_handoff_revision_id: "revision-1", currency_code, current_terms: { state },
+  });
+
+  it("adds the awards that share a currency and names each one left out", () => {
+    const item = stack([
+      award({ ...terms("source_confirmed", "USD"), id: "with-terms", awarded_amount: "100000.00", match_amount: "10000.00" }),
+      award({ ...open, id: "plain", awarded_amount: "50000.00", match_amount: "5000.00" }),
+      award({ ...terms("source_confirmed", null), id: "no-currency", awarded_amount: "7000.00", match_amount: "0.00" }),
+      award({ ...terms("rescinded", "USD"), id: "rescinded", title: "Rescinded award", awarded_amount: "900000.00", match_amount: "0.00" }),
+    ], [invoice({ funding_award_id: "plain", amount: 20000, net_amount: 20000 })]);
+    render(<GrantsAwardsReimbursementSection {...props(item)} reimbursementComposerStack={item} />);
+    for (const [label, total] of [["Committed dollars", "$150,000.00"], ["Uninvoiced", "$130,000.00"]]) {
+      expect(card(label).querySelector(".module-summary-value")).toHaveTextContent(new RegExp(`^${total.replace(/[$.]/g, "\\$&")}$`));
+      expect(card(label)).toHaveTextContent("1 award left out: rescinded by the funder.");
+      expect(card(label)).toHaveTextContent("1 award left out: no currency in current award terms.");
+    }
+    expect(card("Match tracked")).toHaveTextContent("$15,000.00");
+    expect(screen.getByText("1 rescinded")).toBeInTheDocument();
+    expect(within(screen.getByTestId("composer")).queryByText("rescinded")).toBeNull();
+  });
+
+  it("totals requests by currency, names one it cannot add, and agrees with the invoicing register", () => {
+    const bound = { award_handoff_revision_id: "revision-1", funding_award_id: "with-terms" };
+    const linked = [
+      invoice({ id: "ordinary", funding_award_id: "plain", status: "submitted", amount: "20000.10", net_amount: "20000.10" }),
+      invoice({ ...bound, id: "bound-paid", currency_code: "USD", amount: "1000.00", retention_amount: "50.00", net_amount: "950.00" }),
+      invoice({ ...bound, id: "bound-cad", currency_code: "CAD", status: "submitted", amount: "300.00", net_amount: "300.00" }),
+      invoice({ ...bound, id: "bad", currency_code: "USD", status: "submitted", amount: "80.00", net_amount: "70.00" }),
+      invoice({ ...bound, id: "refused", currency_code: "USD", status: "rejected", amount: "9.00", net_amount: "9.00" }),
+    ];
+    const item = stack([award({ ...terms("source_confirmed", "USD"), id: "with-terms" }), award({ ...open, id: "plain" })], linked);
+    render(<GrantsAwardsReimbursementSection {...props(item)} />);
+    const figures = { requested: "CA$300.00 and $20,950.10", paid: "CA$0.00 and $950.00", outstanding: "CA$300.00 and $20,000.10" };
+    expect(card("Requested").querySelector(".module-summary-value")).toHaveTextContent(figures.requested);
+    expect(card("Requested")).toHaveTextContent("1 request left out: amount missing or not valid.");
+    expect(card("Requested")).toHaveTextContent("CA$0.00 and $9.00 across 1 rejected record");
+    expect(inline(`${figures.paid} paid`)).toBeInTheDocument();
+    expect(inline(`${figures.outstanding} outstanding`)).toBeInTheDocument();
+    expect(screen.getByText(`Requested ${figures.requested}`)).toBeInTheDocument();
+    expect(screen.getByText(`Paid ${figures.paid}`)).toBeInTheDocument();
+    expect(screen.getByText(`Outstanding ${figures.outstanding}`)).toBeInTheDocument();
+    for (const figure of ["requested", "paid", "outstanding"] as const) {
+      expect(registerFigures(linked, figure, item.awards).join(" and ")).toBe(figures[figure]);
+    }
+    expect(registerFigureNotes(linked, item.awards)).toContain("1 request left out: amount missing or not valid.");
+  });
+
+  it("leaves a request recorded before its award's terms out of the totals, and says so", () => {
+    const item = stack([award({ ...terms("source_confirmed", "CAD"), id: "with-terms" })], [invoice({ funding_award_id: "with-terms", status: "submitted", amount: "300.00", net_amount: "300.00" })]);
+    render(<GrantsAwardsReimbursementSection {...props(item)} />);
+    expect(card("Requested")).toHaveTextContent("1 request left out: no award terms or currency to add it under.");
+    expect(inline("Unassessed outstanding")).toBeInTheDocument();
+    expect(screen.getByText("Outstanding Unassessed")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("$300.00");
+  });
+
+  it("shows a rescinded award as rescinded and does not offer to close it out", () => {
+    const view = render(<GrantsAwardsReimbursementSection {...props(stack([award(terms("rescinded", "USD"))], []))} />);
+    expect(screen.getByText("Rescinded by the funder")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /close out award/i })).toBeNull();
+    view.rerender(<GrantsAwardsReimbursementSection {...props(stack([award(terms("source_confirmed", "USD"))], []))} />);
+    expect(screen.queryByText("Rescinded by the funder")).toBeNull();
+    expect(screen.getByRole("button", { name: /close out award/i })).toBeInTheDocument();
   });
 });

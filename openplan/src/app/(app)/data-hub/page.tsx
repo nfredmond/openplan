@@ -27,6 +27,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
+  datasetMapFacts,
   resolveDatasetDependentOutputContext,
   toneForDatasetDependentOutputLevel,
 } from "@/lib/data-sources/dataset-dependent-output-context";
@@ -35,7 +36,7 @@ import {
   toneForDatasetLineageReadiness,
 } from "@/lib/data-sources/dataset-lineage-readiness";
 import { resolveDatasetTrustLabel, toneForDatasetTrustLevel } from "@/lib/data-sources/dataset-provenance";
-import { describeRefreshJobStatus } from "@/lib/data-sources/refresh-log";
+import { datasetCheck, describeRefreshJobStatus } from "@/lib/data-sources/refresh-log";
 import { createClient } from "@/lib/supabase/server";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
@@ -50,7 +51,14 @@ import {
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureLog, type ReadResultLike } from "@/lib/ui/read-failures";
-import { todayInWorkspace } from "@/lib/time/workspace-calendar";
+import {
+  formatHandoutDay,
+  formatWorkspaceRecordTime,
+  verifiedCalendar,
+  todayInWorkspace,
+  type WorkspaceCalendar,
+} from "@/lib/time/workspace-calendar";
+import { titleize } from "@/lib/ui/value-label";
 
 export const metadata = moduleMetadata("Data hub");
 
@@ -141,20 +149,14 @@ type ProjectRow = {
   updated_at: string;
 };
 
-function titleize(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
-function fmtDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
+/**
+ * A stored time on the workspace's clock, with the zone named. Formatting on
+ * the server's own clock showed 10:00 a.m. as 8:00 a.m. to a planner two zones
+ * east of the server, with nothing to say which clock it was.
+ */
+function recordTimeFormatter(calendar: WorkspaceCalendar | null) {
+  return (value: string | null | undefined): string =>
+    value ? formatWorkspaceRecordTime(value, calendar) : "Unknown";
 }
 
 function toneForConnectorStatus(status: string): "info" | "success" | "warning" | "danger" | "neutral" {
@@ -192,7 +194,9 @@ function FoldedRecordList({ rows, limit, noun }: { rows: ReactNode[]; limit: num
   );
 }
 
-export default async function DataHubPage() {
+export default async function DataHubPage({ searchParams }: {
+  searchParams?: Promise<{ checks?: string | string[] }>;
+}) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -437,16 +441,27 @@ export default async function DataHubPage() {
   const datasetMap = new Map(datasets.map((dataset) => [dataset.id, dataset]));
   const projectMap = new Map(projects.map((project) => [project.id, project]));
   const datasetLinksByDataset = new Map<string, Array<{ project: ProjectRow; relationshipType: string }>>();
+  const incompleteLinks = new Set<string>();
   const latestRefreshJobByDataset = new Map<string, RefreshJobRow>();
+  const completedByDataset = new Map<string, string[]>();
 
   refreshJobs.forEach((job) => {
+    if (job.dataset_id && job.status === "succeeded") {
+      const moment = job.completed_at ?? job.created_at;
+      const moments = completedByDataset.get(job.dataset_id);
+      if (moments) moments.push(moment);
+      else completedByDataset.set(job.dataset_id, [moment]);
+    }
     if (!job.dataset_id || latestRefreshJobByDataset.has(job.dataset_id)) return;
     latestRefreshJobByDataset.set(job.dataset_id, job);
   });
 
   (datasetLinksResult.data ?? []).forEach((link) => {
     const project = projectMap.get(link.project_id);
-    if (!project) return;
+    if (!project) {
+      incompleteLinks.add(link.dataset_id);
+      return;
+    }
     const current = datasetLinksByDataset.get(link.dataset_id) ?? [];
     current.push({ project, relationshipType: link.relationship_type });
     datasetLinksByDataset.set(link.dataset_id, current);
@@ -471,7 +486,23 @@ export default async function DataHubPage() {
    * whether the schedule in the adopted feed has expired.
    */
   // Whether a schedule has ended is judged on the workspace's calendar day.
-  const todayIso = (await todayInWorkspace(supabase, workspaceId)).today;
+  const loadedCalendar = await todayInWorkspace(supabase, workspaceId);
+  const todayIso = loadedCalendar.today;
+  // A calendar that could not be read is UTC and says so, in the list and in
+  // the run form alike.
+  const workspaceCalendar: WorkspaceCalendar | null = loadedCalendar.readError
+    ? null
+    : { timeZone: loadedCalendar.timeZone, source: loadedCalendar.source };
+  const fmtDateTime = recordTimeFormatter(workspaceCalendar);
+  const checkCalendar = verifiedCalendar(loadedCalendar);
+  const dueOnly = (await searchParams)?.checks === "due";
+  const checked = datasets.map(dataset => ({
+    dataset,
+    check: datasetCheck(dataset, refreshJobsUnread ? null : completedByDataset.get(dataset.id) ?? [], todayIso, checkCalendar?.timeZone ?? null),
+  }));
+  const due = checked.filter(row => row.check.state === "due");
+  const unknownDates = checked.filter(row => row.check.state === "unknown").length;
+  const visibleDatasets = dueOnly ? due : checked;
   const transitFeedCard = describeTransitFeedRegistry({
     workspaceId,
     readFailed: Boolean(transitFeedsResult.error),
@@ -479,7 +510,7 @@ export default async function DataHubPage() {
     // BOTH READS REPORT THEIR OWN FAILURE, because they are two statements
     // against two tables and either can fail alone. This page passed only the
     // first, and collapsed the second with `data ?? []` — so a failed version
-    // read printed "No ingest of this feed has been adopted yet" beside a green
+    // read printed "No version of this feed is in use yet" beside a green
     // "loaded" badge and silently dropped the expired-schedule warning. A
     // question the database did not answer is not an answer of none, and that
     // is as true of the version table as of the feed table.
@@ -518,8 +549,8 @@ export default async function DataHubPage() {
         transitFeedCard.state === "feed-present"
           ? null
           : transitFeedCard.state === "read-failed"
-            ? "Registry could not be read"
-            : "No feed ingested yet. Add one below",
+            ? "Could not be read"
+            : "No feed added yet",
     },
     {
       label: "Crash / safety inputs",
@@ -552,7 +583,7 @@ export default async function DataHubPage() {
           {
             label: "Refreshes recorded",
             value: refreshJobsUnread ? null : refreshJobs.length,
-            note: `${runningJobs} queued or running`,
+            note: `${runningJobs} planned or in progress`,
           },
         ]}
       />
@@ -723,12 +754,12 @@ export default async function DataHubPage() {
           )}
         </article>
 
-        <article className="module-section-surface xl:col-span-2">
+        <article id="datasets" className="module-section-surface min-w-0 scroll-mt-24 xl:col-span-2">
           <div className="module-section-header">
             <div className="module-section-heading">
               <h2 className="module-section-title">Datasets and sources</h2>
               <p className="module-section-description">
-                Registered datasets, their sources, coverage, refresh status, and linked outputs.
+                Check the source on the date shown. A reminder does not confirm an update or change the status your team set.
               </p>
             </div>
             <Link href="/projects" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground transition hover:text-primary">
@@ -736,6 +767,22 @@ export default async function DataHubPage() {
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
+
+          {!datasetsUnread && datasets.length > 0 ? (
+            <nav aria-label="Dataset checks" className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+              <Link href="/data-hub#datasets" aria-current={!dueOnly ? "page" : undefined}
+                className="underline underline-offset-4 aria-[current=page]:font-semibold">
+                All datasets ({datasets.length})
+              </Link>
+              <Link href="/data-hub?checks=due#datasets" aria-current={dueOnly ? "page" : undefined}
+                className="underline underline-offset-4 aria-[current=page]:font-semibold">
+                Due to check ({due.length})
+              </Link>
+              {unknownDates > 0 ? <span className="text-muted-foreground">
+                {unknownDates} with no known check date. {!checkCalendar || refreshJobsUnread ? "Reload to try again." : readOnly ? "" : "Log a refresh run that succeeded to set one."}
+              </span> : null}
+            </nav>
+          ) : null}
 
           {datasetsUnread ? (
             <div className="module-empty-state mt-5 text-sm">Datasets are unavailable.</div>
@@ -750,26 +797,23 @@ export default async function DataHubPage() {
                 </div>
               )}
             </div>
+          ) : visibleDatasets.length === 0 ? (
+            <p className="module-empty-state mt-5 text-sm">No known check dates are due. Choose All datasets to review other sources.</p>
           ) : (
             <FoldedRecordList
               limit={10}
               noun="dataset"
-              rows={datasets.map((dataset) => {
+              rows={visibleDatasets.map(({ dataset, check }) => {
                 const connector = dataset.connector_id ? connectorMap.get(dataset.connector_id) : null;
                 const links = datasetLinksByDataset.get(dataset.id) ?? [];
+                const impactUnknown = linksUnread || incompleteLinks.has(dataset.id);
                 const latestRefreshJob = latestRefreshJobByDataset.get(dataset.id);
-                const overlayReady =
-                  dataset.status === "ready" &&
-                  ["point", "route", "corridor", "tract", "county", "region", "statewide", "national"].includes(
-                    dataset.geography_scope
-                  );
-                const thematicReady =
-                  dataset.status === "ready" &&
-                  Boolean(dataset.thematic_metric_key) &&
-                  ((dataset.geography_scope === "tract" && dataset.geometry_attachment === "analysis_tracts") ||
-                    ((dataset.geography_scope === "corridor" || dataset.geography_scope === "route") &&
-                      dataset.geometry_attachment === "analysis_corridor") ||
-                    (dataset.geography_scope === "point" && dataset.geometry_attachment === "analysis_crash_points"));
+                const latestResult = latestRefreshJob && describeRefreshJobStatus(latestRefreshJob.status, latestRefreshJob.refresh_mode);
+                // What the record holds, apart from its status: a Draft dataset
+                // with a geography needs Ready status, not a geography.
+                const mapFacts = datasetMapFacts(dataset);
+                const overlayReady = dataset.status === "ready" && mapFacts.hasMappableGeography;
+                const thematicReady = dataset.status === "ready" && mapFacts.hasMapLayerAndColor;
                 const trustLabel = resolveDatasetTrustLabel({
                   connectorId: dataset.connector_id,
                   citationText: dataset.citation_text,
@@ -793,12 +837,11 @@ export default async function DataHubPage() {
                   geometryAttachment: dataset.geometry_attachment,
                 });
                 // Without its links and refreshes, what a dataset is ready for is unknown.
-                const dependentOutputContext = linksUnread || refreshJobsUnread ? null : resolveDatasetDependentOutputContext({
+                const dependentOutputContext = impactUnknown || refreshJobsUnread ? null : resolveDatasetDependentOutputContext({
                   status: dataset.status,
                   linkedProjectCount: links.length,
                   lineageLevel: lineageReadiness.level,
-                  overlayReady,
-                  thematicReady,
+                  ...mapFacts,
                   latestRefreshStatus: latestRefreshJob?.status,
                   latestRefreshAt: latestRefreshJob?.completed_at || latestRefreshJob?.started_at || latestRefreshJob?.created_at,
                 });
@@ -811,9 +854,9 @@ export default async function DataHubPage() {
                           <StatusBadge tone={toneForDatasetStatus(dataset.status)}>{titleize(dataset.status)}</StatusBadge>
                           <StatusBadge tone="info">{titleize(dataset.geography_scope)}</StatusBadge>
                           <StatusBadge tone={overlayReady ? "success" : "neutral"}>
-                            {overlayReady ? "Overlay-ready" : "Coverage-only"}
+                            {overlayReady ? "Can be mapped" : "Not mapped"}
                           </StatusBadge>
-                          {thematicReady ? <StatusBadge tone="warning">Thematic-ready</StatusBadge> : null}
+                          {thematicReady ? <StatusBadge tone="warning">Can color a map</StatusBadge> : null}
                           <StatusBadge tone={toneForDatasetTrustLevel(trustLabel.level)}>{trustLabel.label}</StatusBadge>
                           <StatusBadge tone={toneForDatasetLineageReadiness(lineageReadiness.level)}>
                             {lineageReadiness.label}
@@ -852,7 +895,7 @@ export default async function DataHubPage() {
                         <span className="module-record-chip">Rows {dataset.row_count.toLocaleString("en-US")}</span>
                       ) : null}
                       {dataset.geometry_attachment !== "none" ? (
-                        <span className="module-record-chip">Geometry {titleize(dataset.geometry_attachment)}</span>
+                        <span className="module-record-chip">Map layer {titleize(dataset.geometry_attachment)}</span>
                       ) : null}
                       {dataset.thematic_metric_key ? (
                         <span className="module-record-chip">
@@ -861,6 +904,20 @@ export default async function DataHubPage() {
                       ) : null}
                     </div>
 
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <StatusBadge tone={check.state === "due" ? "warning" : "neutral"} className="whitespace-normal">
+                        {check.state === "unscheduled" ? "No scheduled check" : check.state === "unknown" ? "Check date unknown"
+                          : `${check.state === "due" ? "Due to check" : "Next check"} · ${formatHandoutDay(check.day, checkCalendar)}`}
+                      </StatusBadge>
+                      {refreshJobsUnread ? <span>Latest job unknown. Reload to try again.</span> : latestResult && latestRefreshJob ? (
+                        <StatusBadge tone={latestResult.tone} className="whitespace-normal">
+                          Latest {titleize(latestRefreshJob.job_type).toLowerCase()} entry · {latestResult.label}
+                        </StatusBadge>
+                      ) : <span className="text-muted-foreground">No job logged</span>}
+                    </div>
+                    {impactUnknown ? (
+                      <p className="text-sm">Project impact unknown. Reload to check the links.</p>
+                    ) : links.length === 0 && check.state === "due" ? <p className="text-sm">No linked projects.</p> : null}
                     {links.length > 0 ? (
                       <div className="module-note">
                         <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -888,7 +945,7 @@ export default async function DataHubPage() {
                       <summary>Source, outputs and refresh details</summary>
                     <div className="module-record-detail-grid cols-3 mt-3">
                       <div className="module-note text-sm">
-                        <p className="font-medium text-foreground">Linked output requirements</p>
+                        <p className="font-medium text-foreground">Use in reports and maps</p>
                         <p className="mt-2">
                           {dependentOutputContext?.detail ?? "Project links or refreshes could not be read."}
                         </p>
@@ -898,23 +955,23 @@ export default async function DataHubPage() {
                           </p>
                         ) : null}
                         <p className="mt-2 text-xs text-muted-foreground">
-                          Map availability: {thematicReady
+                          Maps: {thematicReady
                             ? dataset.geometry_attachment === "analysis_corridor"
-                              ? `Thematic-ready via ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)} on analysis corridor geometry.`
+                              ? `colors the analysis corridor by ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)}.`
                               : dataset.geometry_attachment === "analysis_crash_points"
-                                ? `Thematic-ready via ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)} on analysis crash-point geometry.`
-                                : `Thematic-ready via ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)} on analysis tracts.`
+                                ? `colors crash points by ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)}.`
+                                : `colors census tracts by ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)}.`
                             : overlayReady
-                              ? "Drawable in Corridor analysis as a coverage footprint."
-                              : "Registry only for now; not drawable in Corridor analysis yet."}
+                              ? "drawn in Corridor analysis as a coverage area."
+                              : "not drawn in Corridor analysis yet."}
                         </p>
                       </div>
                       <div className="module-note text-sm">
-                        <p className="font-medium text-foreground">Provenance</p>
-                        <p className="mt-2">{dataset.citation_text || dataset.source_url || "No provenance note captured yet."}</p>
+                        <p className="font-medium text-foreground">Source</p>
+                        <p className="mt-2 [overflow-wrap:anywhere]">{dataset.citation_text || dataset.source_url || "No citation or source address yet."}</p>
                         <p className="mt-2 text-xs text-muted-foreground">{trustLabel.detail}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          Lineage readiness: {lineageReadiness.readyCount}/{lineageReadiness.totalCount} fields captured.
+                          Details recorded: {lineageReadiness.readyCount} of {lineageReadiness.totalCount}.
                           {lineageReadiness.missing.length > 0 ? ` Missing ${lineageReadiness.missing.join(", ")}.` : ""}
                         </p>
                       </div>
@@ -981,7 +1038,9 @@ export default async function DataHubPage() {
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <h3 className="module-record-title">{job.job_name}</h3>
-                            <p className="module-record-stamp">Started {fmtDateTime(job.started_at || job.created_at)}</p>
+                            <p className="module-record-stamp">
+                              {job.started_at ? "Started" : "Logged"} {fmtDateTime(job.started_at || job.created_at)}
+                            </p>
                           </div>
                           <p className="module-record-summary line-clamp-2">
                             {dataset
@@ -1005,8 +1064,6 @@ export default async function DataHubPage() {
                       ) : null}
                       {job.triggered_by_label ? <span className="module-record-chip">Triggered by {job.triggered_by_label}</span> : null}
                     </div>
-
-                    <p className="text-xs text-muted-foreground">{statusDescriptor.caveat}</p>
 
                     {job.error_summary ? (
                       <p className="text-sm text-amber-800 dark:text-amber-200">{job.error_summary}</p>
@@ -1046,6 +1103,7 @@ export default async function DataHubPage() {
                       connectorId: dataset.connector_id,
                     }))
               }
+              calendar={workspaceCalendar}
             />
           </div>
         )}

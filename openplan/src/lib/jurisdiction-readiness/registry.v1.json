@@ -490,12 +490,12 @@
     {
       "id": "federal-grant-adapter",
       "path": "openplan/src/lib/grants/programs/us-federal.ts",
-      "sha256": "58a5d66fe829da3df3e5443ad261f55fad3d77c26a0c50b41b2c295247c38ade"
+      "sha256": "c6e9dae56dd40ab576f5ac68739c829883525ddd195d88326d2a2360a057bd3d"
     },
     {
       "id": "california-grant-adapter",
       "path": "openplan/src/lib/grants/programs/us-ca.ts",
-      "sha256": "738fecb2312e2e4611eabf8e6caac069a514b7dbb7741e0a0ae78ff87fdd193d"
+      "sha256": "a72161b59ca7d7fcd5c643ddcd0cf34cfaeef44a526e797d6664640b18d0a16b"
     },
     {
       "id": "comparable-observation-proof-v041",
@@ -520,7 +520,7 @@
     {
       "id": "ddot-dc-source-adapter",
       "path": "openplan/src/lib/safety/sources/ddot-dc.ts",
-      "sha256": "1de8737f7c1ab871f8d2769b367a515ebf0016f75c4008ed05dcd7e15afab188"
+      "sha256": "4673529928193fb9c55e527914d2f21de1923dd3f6353df2ee039d77e351213a"
     },
     {
       "id": "state-injury-crash-source-review-20261101",
@@ -590,7 +590,7 @@
     {
       "id": "us-federal-generic-reimbursement",
       "path": "openplan/src/lib/invoicing/profiles/us-federal-generic.ts",
-      "sha256": "3c6d2fa903b69383db8272fe86c0550cee8de985c07a26f7f23d3d6a32b14627"
+      "sha256": "c26d7efb016dbbae0278381a765bc74d81caf944097fbce1cc95f922ae9cc15a"
     },
     {
       "id": "california-lapm-reimbursement",

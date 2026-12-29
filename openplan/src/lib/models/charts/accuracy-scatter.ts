@@ -25,6 +25,7 @@
  * point is; they do not propose a fix.
  */
 import { CHART_PALETTE, type ChartMode } from "./palette";
+import { escapeXml } from "@/lib/export/html-escape";
 
 export type AccuracyPoint = {
   stationId: string;
@@ -56,12 +57,6 @@ function niceLogTicks(min: number, max: number): number[] {
 function formatTick(value: number): string {
   if (value >= 1000) return `${value / 1000}k`;
   return String(value);
-}
-
-function escapeXml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char] ?? char
-  );
 }
 
 /**
@@ -108,7 +103,7 @@ export function accuracyScatterSvg(
   const parts: string[] = [];
 
   parts.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Modelled traffic volume against observed count, one point per station, logarithmic scale">`
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Modeled traffic volume against observed count, one point per station, logarithmic scale">`
   );
   parts.push(`<rect width="${width}" height="${height}" fill="${colors.surface}"/>`);
 
@@ -159,14 +154,14 @@ export function accuracyScatterSvg(
     const fill = ratio > 2 || ratio < 0.5 ? colors.critical : colors.series[0];
     parts.push(
       `<circle cx="${x(point.observed).toFixed(1)}" cy="${y(point.modelled).toFixed(1)}" r="4" fill="${fill}" fill-opacity="0.72" stroke="${colors.surface}" stroke-width="1">`,
-      `<title>${escapeXml(point.label || point.stationId)}: observed ${Math.round(point.observed).toLocaleString("en-US")}, modelled ${Math.round(point.modelled).toLocaleString("en-US")} (${ratio.toFixed(2)}×)</title>`,
+      `<title>${escapeXml(point.label || point.stationId)}: observed ${Math.round(point.observed).toLocaleString("en-US")}, modeled ${Math.round(point.modelled).toLocaleString("en-US")} (${ratio.toFixed(2)}×)</title>`,
       `</circle>`
     );
   }
 
   parts.push(
     `<text x="${PADDING.left + plotWidth / 2}" y="${height - 8}" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="${colors.textSecondary}">Observed count (vehicles per day)</text>`,
-    `<text transform="translate(14 ${PADDING.top + plotHeight / 2}) rotate(-90)" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="${colors.textSecondary}">Modelled volume</text>`,
+    `<text transform="translate(14 ${PADDING.top + plotHeight / 2}) rotate(-90)" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="${colors.textSecondary}">Modeled volume</text>`,
     `</svg>`
   );
 

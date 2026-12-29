@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { ProjectFundingPanel } from "@/app/(app)/projects/[projectId]/_components/project-funding-panel";
+import { ProjectPostureUnified } from "@/app/(app)/projects/[projectId]/_components/project-posture-unified";
 import { summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records";
 import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 
@@ -68,21 +69,26 @@ function award(matchAmount: string, matchPosture: string) {
   };
 }
 
-function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial" }: { need: number | null; matchAmount?: string; matchPosture?: string }) {
+function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial", awardsReadFailed = false, callsReadFailed = false, calls = [75000] }: { need: number | null; matchAmount?: string; matchPosture?: string; awardsReadFailed?: boolean; callsReadFailed?: boolean; calls?: Array<number | null> }) {
+  const opportunities = calls.map((amount, index) => ({
+    id: `call-${index}`, title: `Call ${index}`, opportunity_status: "open", decision_state: "pursue", expected_award_amount: amount, has_source_backed_issuance: false,
+  }));
   const awards = [award(matchAmount, matchPosture)];
   const profile = need === null ? null : { funding_need_amount: need, local_match_need_amount: 0, notes: null };
-  const summary = buildProjectFundingStackSummary(profile as Loose, awards as Loose, [], []);
+  const summary = buildProjectFundingStackSummary(profile as Loose, awards as Loose, opportunities as Loose, [], { opportunitiesUnread: callsReadFailed });
   return render(
-    <ProjectFundingPanel timeZone="UTC"
+    <ProjectFundingPanel calendar={null} timeZone="UTC"
       projectId={PROJECT_ID}
       workspaceId={WORKSPACE_ID}
       canWriteAwards
       projectFundingProfile={profile as Loose}
       projectFundingProfilePending={false}
       fundingAwardsPending={false}
+      fundingAwardsReadFailed={awardsReadFailed}
       fundingOpportunitiesPending={false}
       fundingAwards={awards as Loose}
-      fundingOpportunities={[]}
+      fundingOpportunities={opportunities as Loose}
+      fundingOpportunitiesReadFailed={callsReadFailed}
       fundingStackSummary={summary}
       fundingNeedAmount={summary.fundingNeedAmount}
       committedFundingAmount={summary.committedFundingAmount}
@@ -94,7 +100,6 @@ function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial" 
       pursueFundingCount={0}
       monitorFundingCount={0}
       skipFundingCount={0}
-      pursuedFundingAmount={0}
       openFundingCount={0}
       invoiceSummaryByFundingAwardId={new Map([[AWARD_ID, summarizeBillingInvoiceRecords([])]])}
       invoiceRecordsByFundingAwardId={new Map([[AWARD_ID, []]]) as Loose}
@@ -126,7 +131,7 @@ describe("the Funding tab says Not recorded for money nobody entered", () => {
   });
 
   it("prints the need and the gap when a need is saved", () => {
-    renderPanel({ need: 300000 });
+    renderPanel({ need: 300000, calls: [] });
     expect(cardValue("Funding need")).toBe("$300,000.00");
     expect(cardValue("Still unfunded")).toBe("$100,000.00");
   });
@@ -141,15 +146,85 @@ describe("the Funding tab says Not recorded for money nobody entered", () => {
     renderPanel({ need: null, matchAmount: "0.00", matchPosture: "partial" });
     expect(awardLine()).toContain("Match $0.00 or not entered");
     expect(awardLine()).not.toContain("not recorded");
+    expect(cardValue("Match tracked")).toBe("Unassessed");
+    expect(screen.getByText("1 award left out of match: zero or not entered.")).toBeInTheDocument();
   });
 
   it("says not required when the posture records that no match is needed", () => {
     renderPanel({ need: null, matchAmount: "0.00", matchPosture: "not_required" });
     expect(awardLine()).toContain("Match not required");
+    expect(cardValue("Match tracked")).toBe("$0.00");
   });
 
   it("prints a recorded match as its amount", () => {
     renderPanel({ need: null, matchAmount: "50000.00", matchPosture: "partial" });
     expect(awardLine()).toContain("Match $50,000.00");
+  });
+
+  it("gives no likely total when the awards that could already cover those calls did not load", () => {
+    const loaded = renderPanel({ need: 300000 });
+    expect(cardValue("Likely dollars")).toBe("$75,000.00");
+    loaded.unmount();
+    renderPanel({ need: 300000, awardsReadFailed: true });
+    expect(cardValue("Likely dollars")).toBe("Unknown");
+  });
+
+  it("counts a pursued call with no amount apart, on both cards, and never as $0", () => {
+    const partial = renderPanel({ need: 300000, calls: [75000, null] });
+    for (const label of ["Likely dollars", "Likely pursued"]) expect(cardValue(label)).toBe("$75,000.00");
+    expect(screen.getAllByText("No amount on 1 pursued call.")).toHaveLength(2);
+    expect(cardValue("Still unfunded")).toBe("At most $25,000.00");
+    expect(screen.getAllByText("Possible gap").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Gap remains")).toBeNull();
+    expect(screen.getByText("At least 92% covered by committed + likely funding")).toBeInTheDocument();
+    expect(screen.getByText("$200,000.00 committed, at least $75,000.00 likely, leaving at most $25,000.00 still unfunded, not counting local match, against a $300,000.00 target need.")).toBeInTheDocument();
+    partial.unmount();
+
+    const none = renderPanel({ need: 300000, calls: [null] });
+    for (const label of ["Likely dollars", "Likely pursued"]) expect(cardValue(label)).toBe("Not recorded");
+    expect(screen.getAllByText("No amount on 1 pursued call.")).toHaveLength(2);
+    expect(screen.getByText(/likely amount not recorded, leaving at most \$100,000\.00/)).toBeInTheDocument();
+    expect(screen.getByText("At most $100,000.00 still unfunded, not counting local match")).toBeInTheDocument();
+    none.unmount();
+
+    // A typed $0 is an amount.
+    renderPanel({ need: 300000, calls: [0] });
+    expect(cardValue("Likely dollars")).toBe("$0.00");
+    expect(cardValue("Still unfunded")).toBe("$100,000.00");
+    expect(screen.getByText("67% covered by committed + likely funding")).toBeInTheDocument();
+    expect(screen.getAllByText("Gap remains").length).toBeGreaterThan(0);
+  });
+
+  it("does not say there are no pursued calls when the calls did not load", () => {
+    renderPanel({ need: 300000, calls: [], callsReadFailed: true });
+    expect(cardValue("Likely dollars")).toBe("Unknown");
+    expect(screen.queryByText(/No pursued calls/)).toBeNull();
+    expect(screen.getByText("$200,000.00 committed, likely amount unknown, leaving at most $100,000.00 still unfunded, not counting local match, against a $300,000.00 target need.")).toBeInTheDocument();
+    expect(cardValue("Still unfunded")).toBe("At most $100,000.00");
+    expect(screen.getByText("At least 67% covered by committed + likely funding")).toBeInTheDocument();
+    expect(screen.queryByText("Gap remains")).toBeNull();
+    expect(screen.getByText("$200,000 committed, likely amount unknown, against a $300,000 target.")).toBeInTheDocument();
+    expect(screen.getAllByText("Funding calls could not be read. Reload the page to confirm the gap.").length).toBeGreaterThan(0);
+  });
+});
+
+describe("the saved funding line on the project overview", () => {
+  function savedLine(fundingNeedAmount: number) {
+    const { container } = render(
+      <ProjectPostureUnified
+        timeZone="UTC"
+        rtpPosture={{ fundingNeedAmount, committedFundingAmount: 200000, remainingFundingGap: Math.max(fundingNeedAmount - 200000, 0), awardCount: 1 } as Loose}
+        rtpPostureUpdatedAt="2026-11-16T00:00:00.000Z"
+        aerialPosture={null}
+        aerialPostureUpdatedAt={null}
+      />
+    );
+    return container.textContent ?? "";
+  }
+
+  it("says the need is not set, not a remaining gap of $0", () => {
+    expect(savedLine(0)).toContain("Committed $200,000.00 · funding need not set · 1 award on record");
+    expect(savedLine(0)).not.toContain("remaining gap");
+    expect(savedLine(300000)).toContain("remaining gap $100,000.00, not counting local match");
   });
 });

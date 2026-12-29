@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { buildRtpChapterFacts } from "@/lib/rtp/narrative-facts";
-import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
+import { buildRtpFiscalConstraint, describeRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary } from "@/lib/rtp/catalog";
 
 /**
@@ -49,21 +50,20 @@ const CHAPTER = {
 
 function factsWith(
   fiscalConstraint: Parameters<typeof buildRtpChapterFacts>[0]["fiscalConstraint"],
-  reviewWindow: { public_review_open_at: string | null; public_review_close_at: string | null } = CYCLE
+  overrides: Partial<Pick<Parameters<typeof buildRtpChapterFacts>[0], "cycle" | "calendar" | "portfolioFunding">> = {}
 ) {
-  const cycle = { ...CYCLE, ...reviewWindow };
   const readiness = buildRtpCycleReadiness({
-    geographyLabel: cycle.geography_label,
-    horizonStartYear: cycle.horizon_start_year,
-    horizonEndYear: cycle.horizon_end_year,
-    adoptionTargetDate: cycle.adoption_target_date,
-    publicReviewOpenAt: cycle.public_review_open_at,
-    publicReviewCloseAt: cycle.public_review_close_at,
+    geographyLabel: CYCLE.geography_label,
+    horizonStartYear: CYCLE.horizon_start_year,
+    horizonEndYear: CYCLE.horizon_end_year,
+    adoptionTargetDate: CYCLE.adoption_target_date,
+    publicReviewOpenAt: CYCLE.public_review_open_at,
+    publicReviewCloseAt: CYCLE.public_review_close_at,
   });
 
   return buildRtpChapterFacts({
     chapter: CHAPTER,
-    cycle,
+    cycle: CYCLE,
     calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
     readiness,
     workflow: buildRtpCycleWorkflowSummary({ status: CYCLE.status, readiness }),
@@ -73,6 +73,7 @@ function factsWith(
     modelingEvidence: [],
     fiscalConstraint,
     kbClaims: [],
+    ...overrides,
   }).map((fact) => fact.claim_text);
 }
 
@@ -97,20 +98,35 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
   it("states the verdict as a citable fact", () => {
     const claims = factsWith(EMPTY_PLAN_VERDICT);
 
-    const fiscal = claims.find((claim) => claim.startsWith("Fiscal constraint finding"));
+    const fiscal = claims.find((claim) => claim.startsWith("Recorded costs and revenue"));
     expect(fiscal).toBeDefined();
     expect(fiscal).toMatch(/not determined/i);
   });
 
   it("tells the model not to claim constraint while the finding is undetermined", () => {
     const fiscal = factsWith(EMPTY_PLAN_VERDICT).find((claim) =>
-      claim.startsWith("Fiscal constraint finding")
+      claim.startsWith("Recorded costs and revenue")
     );
 
     // The exact sentence the draft produced is what this prohibition exists to
     // stop, so the prohibition has to name that claim, not gesture at it.
     expect(fiscal).toMatch(/Do not state or imply that this plan is fiscally constrained/);
     expect(fiscal).toMatch(/revenues cover programmed costs/);
+  });
+
+  /*
+    A chapter is written for the published plan. The fact used the planner's
+    sentence, so "Add the periods this plan programs money across" could be
+    drafted into a chapter while the packet and the public page said it in
+    words for residents.
+  */
+  it("gives the model the sentence residents read, with no instruction to staff", () => {
+    const fiscal = factsWith(EMPTY_PLAN_VERDICT).find((claim) =>
+      claim.startsWith("Recorded costs and revenue")
+    );
+
+    expect(fiscal).toContain(describeRtpFiscalConstraint(EMPTY_PLAN_VERDICT, { audience: "public" }));
+    expect(fiscal).not.toMatch(/Add the periods|Zero revenue/);
   });
 
   /**
@@ -121,19 +137,71 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
   it("says nothing about fiscal constraint when the finding is unavailable", () => {
     const claims = factsWith(null);
 
-    expect(claims.some((claim) => claim.startsWith("Fiscal constraint finding"))).toBe(false);
+    expect(claims.some((claim) => claim.startsWith("Recorded costs and revenue"))).toBe(false);
     expect(claims.join(" ")).not.toMatch(/fiscally constrained/i);
   });
 
-  it("does not attach the prohibition to a determined verdict", () => {
+  it("keeps the constraint finding with the agency when recorded revenue covers costs", () => {
     const determined = { ...EMPTY_PLAN_VERDICT, verdict: "constrained" as const };
 
     const fiscal = factsWith(determined).find((claim) =>
-      claim.startsWith("Fiscal constraint finding")
+      claim.startsWith("Recorded costs and revenue")
     );
 
     expect(fiscal).toBeDefined();
-    expect(fiscal).not.toMatch(/Do not state or imply/);
+    expect(fiscal).toMatch(/Do not state or imply that this plan is fiscally constrained/);
+    expect(fiscal).toMatch(/That finding is the agency's/);
+    expect(fiscal).not.toMatch(/revenues cover programmed costs/);
+  });
+
+  /**
+   * The funding fact once opened with the count of projects that had any
+   * funding record and ended with a count over every linked project, so a plan
+   * with 2 needs and 7 blanks read "Across 2 tracked project(s): ... 7 with no
+   * funding need set".
+   */
+  it("counts the funding fact over every linked project, so its parts add up", () => {
+    const short = { profile: { funding_need_amount: 100 }, awards: [] };
+    const pursued = {
+      ...short,
+      opportunities: [{ decision_state: "pursue", opportunity_status: "open", expected_award_amount: 100 }],
+    };
+    const unset = { profile: null, awards: [] };
+    const funding = (projects: Parameters<typeof buildPortfolioFundingSnapshot>[0]["projects"]) =>
+      factsWith(null, { portfolioFunding: buildPortfolioFundingSnapshot({ projects }) }).find((claim) => claim.startsWith("Across "));
+
+    const mixed = funding([short, short, ...Array.from({ length: 7 }, () => unset)]);
+    expect(mixed).toMatch(/^Across 9 linked projects: /);
+    expect(mixed).toContain("; 0 funded, 0 likely covered, 2 with a funding gap, 7 with no funding need set");
+
+    const none = funding([{ ...unset, awards: [{ awarded_amount: 100 }] }]);
+    expect(none).toContain("the amount uncovered after likely dollars not known; 0 funded");
+    expect(none).toContain("1 with no funding need set");
+
+    const known = funding([short, pursued]);
+    expect(known).toMatch(/^Across 2 linked projects: /);
+    expect(known).toMatch(/; 0 funded, 1 likely covered, 1 with a funding gap\.$/);
+
+    const unpriced = funding([pursued, { ...short, opportunities: [{ decision_state: "pursue", expected_award_amount: null }] }]);
+    expect(unpriced).toContain("pursued-likely at least $100 (no amount on 1 pursued call), at most $100 uncovered after likely dollars; 0 funded, 1 likely covered, at most 1 with a funding gap");
+  });
+});
+
+describe("the dates a chapter draft may cite", () => {
+  it("are the workspace's days, with the zone named for the review window", () => {
+    const claims = factsWith(null, {
+      cycle: {
+        ...CYCLE,
+        adoption_target_date: "2026-10-01",
+        public_review_open_at: "2026-05-01T15:00:00+00:00",
+        public_review_close_at: "2026-06-16T05:00:00+00:00",
+      },
+      calendar: { timeZone: "America/Denver", source: "workspace_setting" },
+    });
+    expect(claims).toContain("The target board adoption date on record is October 1, 2026.");
+    expect(claims).toContain(
+      "The public review window on record runs May 1, 2026 at 09:00 to June 15, 2026 at 23:00 (America/Denver)."
+    );
   });
 });
 
@@ -141,8 +209,11 @@ describe("RTP chapter facts state the public review window on the workspace cloc
   // The drafting model read "through 8/1/2027" for a review closing at 5 p.m. Pacific on July 31.
   it("gives the closing day and time the planner entered, with the zone named", () => {
     const claims = factsWith(null, {
-      public_review_open_at: "2027-07-01T16:00:00.000Z",
-      public_review_close_at: "2027-08-01T00:00:00.000Z",
+      cycle: {
+        ...CYCLE,
+        public_review_open_at: "2027-07-01T16:00:00.000Z",
+        public_review_close_at: "2027-08-01T00:00:00.000Z",
+      },
     });
     expect(claims).toContain(
       "The public review window on record runs July 1, 2027 at 09:00 to July 31, 2027 at 17:00 (America/Los_Angeles)."

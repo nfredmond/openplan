@@ -57,6 +57,7 @@ import type {
   WorkspaceGisAttributeField,
   WorkspaceGisSourceFormat,
 } from "@/lib/workspace-gis/types";
+import { counted } from "@/lib/text/words";
 
 import { crsFor, identifyCrsFromPrjText } from "./crs-client";
 import { CrsPicker } from "./crs-picker";
@@ -267,7 +268,7 @@ export function WorkspaceGisUploadWizard({
             message:
               "This shapefile has no .prj file, so nothing in it says which coordinate system its numbers are " +
               "in, and no system was chosen. OpenPlan will not guess: a wrong guess puts the layer tens of " +
-              "kilometres from where it belongs and looks exactly like a right one.",
+              "kilometers from where it belongs and looks exactly like a right one.",
           };
         }
         chosenEntryRef.current = chosen.entry;
@@ -607,7 +608,7 @@ export function WorkspaceGisUploadWizard({
           */}
           <p>
             <strong>{stage.layerName}</strong> is stored and switched on:{" "}
-            {stage.featureCount.toLocaleString("en-US")} shapes. Use{" "}
+            {counted(stage.featureCount, "shape")}. Use{" "}
             <strong>Show on the map</strong> on its row below to go and look at it.
           </p>
           <button type="button" className="op-cart-btn" onClick={reset}>

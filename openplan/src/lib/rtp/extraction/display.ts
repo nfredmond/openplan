@@ -43,11 +43,25 @@ import type {
   ReconciliationRollup,
   ReconciliationVerdict,
 } from "./reconcile";
+import { RTP_PORTFOLIO_ROLE_OPTIONS } from "@/lib/rtp/catalog";
 import { formatMoney } from "@/lib/money/format";
 
 // ---------------------------------------------------------------------------
 // Values, written out.
 // ---------------------------------------------------------------------------
+
+export const ENTRY_KIND_OPTIONS = [
+  { value: "revenue", label: "Revenue" },
+  { value: "operations_maintenance", label: "Operations and maintenance" },
+  { value: "other_cost", label: "Other cost" },
+];
+
+export const COST_BASIS_OPTIONS = [
+  { value: "itemized", label: "Sum of project costs" },
+  { value: "banded", label: "One total for the period" },
+];
+
+const classifications = [...ENTRY_KIND_OPTIONS, ...COST_BASIS_OPTIONS, ...RTP_PORTFOLIO_ROLE_OPTIONS];
 
 const PLAIN_NUMBER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
 
@@ -61,7 +75,10 @@ export const VALUE_NOT_STATED = "Not stated";
 export function formatComparedValue(kind: ComparedValueKind, value: string | number | null): string {
   if (value === null || value === undefined || value === "") return VALUE_NOT_STATED;
   if (kind === "money") {
-    return typeof value === "number" ? formatMoney(value, { precision: "whole" }) : String(value);
+    return typeof value === "number" ? formatMoney(value, { precision: "auto" }) : String(value);
+  }
+  if (kind === "classification") {
+    return classifications.find((option) => option.value === value)?.label ?? String(value);
   }
   if (kind === "year") {
     return String(value);
@@ -257,26 +274,26 @@ export type CandidateFieldView = {
   checkedAgainstQuote: boolean;
 };
 
-const FIELD_LABELS: Record<string, string> = {
-  entryKind: "Kind",
-  sourceName: "Name",
+export const EXTRACTION_FIELD_LABELS: Record<string, string> = {
+  entryKind: "Revenue or cost category",
+  sourceName: "Source or cost item name",
   amount: "Amount",
   amountBasisYear: "Dollar year",
-  horizonBandLabel: "Period, as the document writes it",
+  horizonBandLabel: "Planning period as printed",
   horizonBandId: "Period",
-  label: "Name",
+  label: "Name as printed",
   unit: "Unit",
   baselineValue: "Baseline",
   baselineYear: "Baseline year",
   targetValue: "Target",
   targetYear: "Target year",
-  dataSource: "Source",
+  dataSource: "Measurement source",
   startYear: "First year",
   endYear: "Last year",
   escalationTargetYear: "Escalation year",
   costEstimateBasis: "Cost basis",
-  projectName: "Project, as the document names it",
-  estimatedCost: "Programmed cost",
+  projectName: "Project name as printed",
+  estimatedCost: "Project cost",
   costBasisYear: "Dollar year",
   portfolioRole: "Role in the plan",
   financialBasisYear: "Dollar year for the whole plan",
@@ -336,7 +353,7 @@ export function describeCandidateFields(
       const kind = fieldValueKind(key, fieldSpec?.kind);
       return {
         key,
-        label: FIELD_LABELS[key] ?? key,
+        label: EXTRACTION_FIELD_LABELS[key] ?? key,
         value: formatComparedValue(kind, values[key] as string | number),
         kind,
         checkedAgainstQuote: fieldSpec?.kind !== "classification",

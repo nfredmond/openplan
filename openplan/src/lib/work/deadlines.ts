@@ -35,6 +35,8 @@
  * `latestKnownDate` vs the spine rollup's `latestDate`.
  */
 
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+
 /**
  * A sortable timestamp, with a missing or unparseable date sorting LAST.
  *
@@ -67,35 +69,40 @@ export function latestKnownDate(...values: Array<string | null | undefined>): st
   return valid[0].value;
 }
 
+/** The zone where each calendar day ends last (UTC-12). POSIX `Etc/` names invert the sign. */
+const LAST_TIME_ZONE = "Etc/GMT+12";
+
+/** The earliest due day that has not passed: today on the workspace's calendar, or on the last one with no time zone. */
+export function earliestOpenDay(now: Date, calendar: WorkspaceCalendar | null): string {
+  const known = calendar && calendar.source !== "utc_fallback";
+  return calendarDateInTimeZone(now, known ? calendar.timeZone : LAST_TIME_ZONE);
+}
+
 /**
- * Whether a due date has already passed.
+ * Whether a due date has already passed. Every screen, file and reminder asks
+ * this one question, so a record is never overdue on one and due on another:
+ *
+ *   - A stored day is past once that day has ended on the workspace's
+ *     calendar. It is not midnight UTC, which called a deadline of the 14th
+ *     overdue at 5 pm Pacific on the 13th.
+ *   - With no workspace time zone (a null calendar, or the UTC fallback), a
+ *     stored day is past only once it has ended everywhere. That can be up to
+ *     a day late and is never early.
+ *   - A stored moment is past once that moment has come, in every zone.
  *
  * A missing date is NOT overdue, and neither is an unparseable one: "overdue" is
  * a claim about a deadline, and a record with no deadline has not missed one.
  */
-export function isDeadlinePast(dateInput: string | null | undefined, now: Date): boolean {
-  if (!dateInput) {
-    return false;
-  }
-
-  // A date with no time is a calendar day, not midnight UTC. Read as midnight
-  // UTC, a deadline of the 14th turned overdue at 5 pm Pacific on the 13th.
-  // With no workspace time zone recorded, the day counts as past only once it
-  // has ended everywhere (the end of that date at UTC-12), which is never
-  // early. The browser can be more precise; see `lib/dashboard/coming-up.ts`.
-  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateInput);
-  if (dateOnly) {
-    const [, year, month, day] = dateOnly;
-    const endEverywhere = Date.UTC(Number(year), Number(month) - 1, Number(day) + 1, 12);
-    return Number.isNaN(endEverywhere) ? false : now.getTime() >= endEverywhere;
-  }
-
-  const parsed = new Date(dateInput);
-  if (Number.isNaN(parsed.getTime())) {
-    return false;
-  }
-
-  return parsed.getTime() < now.getTime();
+export function isDeadlinePast(
+  dateInput: string | null | undefined,
+  now: Date,
+  calendar: WorkspaceCalendar | null
+): boolean {
+  if (!dateInput) return false;
+  const parsed = new Date(dateInput).getTime();
+  if (Number.isNaN(parsed)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateInput)) return parsed <= now.getTime();
+  return dateInput < earliestOpenDay(now, calendar);
 }
 
 /**
@@ -187,23 +194,28 @@ export function sortDeadlineItemsBy<T>(
  * on the 14th in the overdue tier at 5 p.m. Pacific on the 13th.
  */
 export function milestonePriority(
-  milestone: { status?: string | null; target_date?: string | null },
-  now: Date
+  milestone: { status?: string | null; target_date?: string | null; withdrawn?: boolean | "rescinded" },
+  now: Date,
+  calendar: WorkspaceCalendar | null
 ): number {
+  if (milestone.withdrawn) return 4;
   if (milestone.status === "blocked") return 0;
-  if (milestone.status !== "complete" && isDeadlinePast(milestone.target_date, now)) return 1;
+  if (milestone.status !== "complete" && isDeadlinePast(milestone.target_date, now, calendar)) return 1;
   if (milestone.status !== "complete") return 2;
   return 3;
 }
 
-/** Who holds a submittal now: this agency, its reviewer, or nobody (accepted). */
-export type SubmittalHolder = "ours" | "reviewer" | "closed";
+/** Who holds a submittal now: this agency (first send or revision), its reviewer, or nobody. */
+export type SubmittalHolder = "ours" | "returned" | "reviewer" | "closed";
+
+/** The reviewer sent the packet back. */
+export const RETURNED_SUBMITTAL_STATUS = "revise_and_resubmit";
 
 /** The `project_submittals.status` CHECK (20260321000033), by who holds the packet. */
 const SUBMITTAL_HOLDER_BY_STATUS: ReadonlyMap<string, SubmittalHolder> = new Map([
   ["draft", "ours"],
   ["internal_review", "ours"],
-  ["revise_and_resubmit", "ours"],
+  [RETURNED_SUBMITTAL_STATUS, "returned"],
   ["submitted", "reviewer"],
   ["accepted", "closed"],
 ]);
@@ -213,27 +225,84 @@ const SUBMITTAL_HOLDER_BY_STATUS: ReadonlyMap<string, SubmittalHolder> = new Map
  *
  * A due date is the day the packet must be sent. Once it is sent the packet
  * is with the reviewer, and a passed due date no longer means this agency is
- * late. A missing or unknown status is still this agency's, so a record is
+ * late. A returned packet needs revision. {@link submittalDeadline} says why
+ * its date does not count.
+ * A missing or unknown status is still this agency's, so a record is
  * never dropped from the overdue count by a status this file has not learned.
  */
 export function submittalHolder(status: string | null | undefined): SubmittalHolder {
   return SUBMITTAL_HOLDER_BY_STATUS.get(status ?? "") ?? "ours";
 }
 
-/** The statuses a deadline read leaves out, for a database filter. */
+/** The statuses whose due date is not a deadline ({@link submittalDeadline}), for a database filter. */
 export const SUBMITTAL_STATUSES_NOT_OURS: readonly string[] = [...SUBMITTAL_HOLDER_BY_STATUS]
   .filter(([, holder]) => holder !== "ours")
   .map(([status]) => status);
 
+/**
+ * The day this agency must send a submittal by, or null when it owes no date.
+ *
+ * A returned packet owes none. Its one due date column may hold the first due
+ * date or a day to resubmit by, and nothing stored tells them apart: no return
+ * day and no earlier value is kept, and a packet sent early has a later due
+ * date either way. So the date is shown and never counted as late. A separate
+ * `resubmit_by` column would be read here.
+ */
+export function submittalDeadline(
+  submittal: { status?: string | null; due_date?: string | null }
+): string | null {
+  return submittalHolder(submittal.status) === "ours" ? submittal.due_date || null : null;
+}
+
 /** Submittal lanes: overdue to send, then open, then accepted. */
 export function submittalPriority(
-  submittal: { status?: string | null; due_date?: string | null },
-  now: Date
+  submittal: { status?: string | null; due_date?: string | null; withdrawn?: boolean },
+  now: Date,
+  calendar: WorkspaceCalendar | null
 ): number {
-  const holder = submittalHolder(submittal.status);
-  if (holder === "ours" && isDeadlinePast(submittal.due_date, now)) return 0;
-  if (holder !== "closed") return 1;
+  if (submittal.withdrawn) return 3;
+  if (isDeadlinePast(submittalDeadline(submittal), now, calendar)) return 0;
+  if (submittalHolder(submittal.status) !== "closed") return 1;
   return 2;
+}
+
+/** Not sent, so no payment is late. A request with no status counts as a draft, as in the register's totals. */
+export function isDraftInvoice(status: string | null | undefined): boolean {
+  return (status || "draft") === "draft";
+}
+
+/** Who a request goes to: "Submitted to" only once it has gone to the agency. Null when no agency is recorded. */
+export function invoiceRecipient(status: string | null | undefined, agency: string | null | undefined): string | null {
+  const name = agency?.trim();
+  if (!name) return null;
+  return isDraftInvoice(status) || status === "internal_review" ? `For ${name}` : `Submitted to ${name}`;
+}
+
+/**
+ * Past its due date and still owed, by the shared {@link isDeadlinePast} rule.
+ * A draft is never overdue. Its money is not outstanding in the register
+ * either. A request in internal review is, so it can be.
+ */
+export function isInvoiceOverdue(
+  status: string | null | undefined,
+  dueDate: string | null | undefined,
+  now: Date,
+  calendar: WorkspaceCalendar | null
+): boolean {
+  return !isDraftInvoice(status) && !SETTLED_INVOICE_STATUSES.includes(status ?? "") && isDeadlinePast(dueDate, now, calendar);
+}
+
+/** How a draft reads once its due date has passed. Nobody is late, so it is never "overdue" or "due". */
+export const DRAFT_DATE_PASSED = "Due date passed, still a draft";
+
+/** {@link DRAFT_DATE_PASSED} for a draft past its due date, else null. */
+export function invoiceDatePassedNote(
+  status: string | null | undefined,
+  dueDate: string | null | undefined,
+  now: Date,
+  calendar: WorkspaceCalendar | null
+): string | null {
+  return isDraftInvoice(status) && isDeadlinePast(dueDate, now, calendar) ? DRAFT_DATE_PASSED : null;
 }
 
 /**
@@ -242,10 +311,11 @@ export function submittalPriority(
  */
 export function invoicePriority(
   invoice: { status?: string | null; due_date?: string | null },
-  now: Date
+  now: Date,
+  calendar: WorkspaceCalendar | null
 ): number {
   const status = invoice.status ?? "";
-  if (!["paid", "rejected"].includes(status) && isDeadlinePast(invoice.due_date, now)) return 0;
+  if (isInvoiceOverdue(status, invoice.due_date, now, calendar)) return 0;
   if (["internal_review", "submitted", "approved_for_payment"].includes(status)) return 1;
   if (status === "draft") return 2;
   return 3;

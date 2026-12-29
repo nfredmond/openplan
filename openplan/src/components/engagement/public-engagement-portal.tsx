@@ -37,7 +37,7 @@ import {
 // catalog for every locale, and an `import type` is erased before the client
 // bundle is built. A participant downloads their own language and nothing else.
 import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
-import type { PortalMapFraming } from "@/lib/engagement/public-portal-data";
+import type { PortalMapFraming, PublicPortalProps } from "@/lib/engagement/public-portal-data";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
 import { LocationDisplayMap } from "./location-display-map";
 import { PortalLanguageNotice, PortalLanguagePicker } from "./portal-language-picker";
@@ -47,6 +47,7 @@ import { countEngagementReview } from "@/lib/engagement/review-counts";
 import { PublicSubscribeForm } from "./public-subscribe-form";
 import { PortalSubmissionForm } from "./portal-submission-form";
 import { PortalPendingCopyNotice } from "./portal-pending-copy-notice";
+import { PORTAL_SECTIONS_ANCHOR, type PortalContextView } from "@/lib/engagement/portal-search-params";
 
 /**
  * WHAT IS STILL ENGLISH ON THIS SURFACE — the honest, and now short, list.
@@ -223,6 +224,7 @@ function PortalTabButton({
   label,
   count,
   bcp47,
+  disabled,
   onClick,
 }: {
   active: boolean;
@@ -231,6 +233,7 @@ function PortalTabButton({
   count?: number;
   /** The participant's locale, so a count is grouped the way they read numbers. */
   bcp47: string;
+  disabled: boolean;
   onClick: () => void;
 }) {
   const ready=useSyncExternalStore(subscribePortalReady,()=>true,()=>false);
@@ -238,13 +241,14 @@ function PortalTabButton({
     <button
       type="button"
       onClick={onClick}
-      disabled={!ready}
+      disabled={!ready || disabled}
       aria-busy={!ready}
       // Which view is open was shown only by an underline; say it to assistive
       // technology too.
       aria-pressed={active}
       className={cn(
         "inline-flex min-h-11 items-center gap-2 border-b-2 px-1 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:ring-offset-2",
+        disabled && "opacity-60",
         active
           ? "border-[color:var(--pine)] text-foreground"
           : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
@@ -270,11 +274,13 @@ export function PublicEngagementPortal({
   surveyQuestions = [],
   closeLoopEntries = [],
   emailUpdatesAvailable = false,
+  timeZone = "UTC",
   mapFraming: framing,
   contextLayers = null,
   locale,
   messages,
   renderLanguagePicker = false,
+  initialView = null,
   previewMode = false,
 }: {
   shareToken: string;
@@ -296,7 +302,7 @@ export function PublicEngagementPortal({
     received them, and a failed close-the-loop read went on hiding the tab that
     proves an agency answered its community.
   */
-  readFailures?: { comments: boolean; categories: boolean; closeLoop: boolean; project: boolean };
+  readFailures?: PublicPortalProps["readFailures"];
   engagementType: string;
   demographicsEnabled?: boolean;
   /**
@@ -314,6 +320,8 @@ export function PublicEngagementPortal({
   surveyQuestions?: PortalSurveyQuestion[];
   closeLoopEntries?: PublicCloseLoopEntry[];
   emailUpdatesAvailable?: boolean;
+  /** The agency's calendar zone, for dates. Absent means UTC. */
+  timeZone?: string;
   /**
    * Where this map opens and why, resolved server-side by
    * `loadPublicPortalBundle` — the campaign's own area, then the linked
@@ -420,17 +428,29 @@ export function PublicEngagementPortal({
    * a different page.
    */
   previewMode?: boolean;
+  /**
+   * The part of the page the link asked for. A resident who pressed "Take the
+   * survey" lands on the survey, not on the comment form. Ignored when the
+   * campaign has no such part.
+   */
+  initialView?: PortalContextView | null;
 }) {
-  const hasSurvey = surveyQuestions.length > 0;
   /*
-    The tab survives a failed read, and that is the whole point of the flag. An
+    A tab survives a failed read, and that is the whole point of the flag. An
     empty list and an unreadable one look identical here, but they say opposite
     things about the agency: one means it has not answered its community yet, the
     other means we could not tell. Hiding the tab on a failure asserts the first.
   */
+  const hasSurvey = surveyQuestions.length > 0 || Boolean(readFailures.survey);
   const hasCloseLoop = closeLoopEntries.length > 0 || readFailures.closeLoop;
   const [activeTab, setActiveTab] = useState<"submit" | "feedback" | "survey" | "closeloop">(
-    acceptingSubmissions ? "submit" : "feedback"
+    initialView === "survey" && hasSurvey
+      ? "survey"
+      : initialView === "closeloop" && hasCloseLoop
+        ? "closeloop"
+        : acceptingSubmissions
+          ? "submit"
+          : "feedback"
   );
   const [sortOrder, setSortOrder] = useState<"newest" | "most_supported">("newest");
   const [supportedItemIds, setSupportedItemIds] = useState<Set<string>>(new Set());
@@ -438,6 +458,8 @@ export function PublicEngagementPortal({
   // E6 — the top-level comment the participant is replying to (null = a new
   // top-level submission). Set from a "Reply" button in the feed.
   const [replyTarget, setReplyTarget] = useState<{ id: string; label: string } | null>(null);
+  // Another tab would take the form, and its receipt, off the page.
+  const [sending, setSending] = useState(false);
   const { translations, translateComment, clearTranslation, checkTranslation, retryTranslation } = usePublicCommentTranslations(shareToken, approvedItems, previewMode);
 
   // Rebuilt from the bundle rather than passed as a function, and memoised so the
@@ -595,7 +617,7 @@ export function PublicEngagementPortal({
               {/* The participant's locale, not the server's: most of the
                   languages this portal carries read 3/7/2026 as a different day
                   than en-US does. */}
-              <span>{formatPortalDate(item.createdAt, bcp47)}</span>
+              <span>{formatPortalDate(item.createdAt, bcp47, timeZone)}</span>
               {/*
                 A resident's own name, alone. "by X" would need a sentence the
                 catalog does not carry yet, and a bare name in a meta row is
@@ -741,7 +763,7 @@ export function PublicEngagementPortal({
         why. It renders on BOTH surfaces (portal route and embed), because the
         embed is the copy most likely to be read without the agency nearby.
       */}
-      {readFailures.comments || readFailures.categories || readFailures.closeLoop || readFailures.project ? (
+      {Object.values(readFailures).some(Boolean) ? (
         <div
           role="status"
           className="rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
@@ -795,7 +817,7 @@ export function PublicEngagementPortal({
             : "w-full max-w-3xl"
         }
       >
-        <div className="public-surface">
+        <div className="public-surface scroll-mt-4" id={PORTAL_SECTIONS_ANCHOR}>
           <div className="public-tab-strip">
             {acceptingSubmissions ? (
               <PortalTabButton
@@ -803,6 +825,7 @@ export function PublicEngagementPortal({
                 icon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
                 label={t("portal.tab.submit")}
                 bcp47={bcp47}
+                disabled={sending}
                 onClick={() => setActiveTab("submit")}
               />
             ) : null}
@@ -811,8 +834,9 @@ export function PublicEngagementPortal({
                 active={activeTab === "survey"}
                 icon={<ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />}
                 label={t("portal.tab.survey")}
-                count={surveyQuestions.length}
+                count={readFailures.survey ? undefined : surveyQuestions.length}
                 bcp47={bcp47}
+                disabled={sending}
                 onClick={() => setActiveTab("survey")}
               />
             ) : null}
@@ -825,6 +849,7 @@ export function PublicEngagementPortal({
                    agency's responses, and we did not get to take it. */
                 count={readFailures.closeLoop ? undefined : reviewCounts.publishedResponses}
                 bcp47={bcp47}
+                disabled={sending}
                 onClick={() => setActiveTab("closeloop")}
               />
             ) : null}
@@ -835,6 +860,7 @@ export function PublicEngagementPortal({
               /* No badge when the read failed: "(0)" would say nobody commented. */
               count={readFailures.comments ? undefined : reviewCounts.byState.approved}
               bcp47={bcp47}
+              disabled={sending}
               onClick={() => setActiveTab("feedback")}
             />
           </div>
@@ -857,16 +883,19 @@ export function PublicEngagementPortal({
                   component.
                 */}
                 <PortalSubmissionForm
+                  className="pt-0"
                   configurationVersionId={configurationVersionId}
                   shareToken={shareToken}
                   acceptingSubmissions={acceptingSubmissions}
                   categories={categories}
                   demographicsEnabled={demographicsEnabled}
+                  timeZone={timeZone}
                   translator={translator}
                   place={{ source: "inline", mapFraming: framing, contextLayers }}
                   parentItemId={replyTarget?.id ?? null}
                   replyingToLabel={replyTarget?.label ?? null}
                   onCancelReply={replyTarget ? () => setReplyTarget(null) : undefined}
+                  onSendingChange={setSending}
                   previewMode={previewMode}
                 />
               </>
@@ -883,12 +912,18 @@ export function PublicEngagementPortal({
             ) : null}
 
             {activeTab === "survey" && hasSurvey ? (
-              acceptingSubmissions ? (
+              acceptingSubmissions && readFailures.survey ? (
+                <>
+                  <h2 className="public-section-title">{t("survey.title")}</h2>
+                  <p className="text-sm text-muted-foreground">{t("survey.unavailable")}</p>
+                </>
+              ) : acceptingSubmissions ? (
                 <PublicSurveyForm
                   configurationVersionId={configurationVersionId}
                   shareToken={shareToken}
                   questions={surveyQuestions}
                   messages={messages}
+                  onSendingChange={setSending}
                   previewMode={previewMode}
                 />
               ) : (
@@ -931,23 +966,22 @@ export function PublicEngagementPortal({
             {activeTab === "feedback" ? (
               <>
                 <h2 className="public-section-title">{t("portal.feedOpen")}</h2>
-                <div className="public-map-frame public-map-frame--display empty:hidden">
-                  <LocationDisplayMap
-                    items={topLevel.map((item) => ({
-                      id: item.id,
-                      latitude: item.latitude,
-                      longitude: item.longitude,
-                      title: item.title,
-                      body: item.body,
-                      geometry: item.geometry,
-                      votesCount: displayedVotes(item),
-                      color: item.categoryId ? categoryColorMap.get(item.categoryId) ?? null : null,
-                    }))}
-                    onSupport={supportItem}
-                    hasVoted={(itemId) => supportedItemIds.has(itemId)}
-                    contextLayers={contextLayers}
-                  />
-                </div>
+                <LocationDisplayMap
+                  items={topLevel.map((item) => ({
+                    id: item.id,
+                    latitude: item.latitude,
+                    longitude: item.longitude,
+                    title: item.title,
+                    body: item.body,
+                    geometry: item.geometry,
+                    votesCount: displayedVotes(item),
+                    color: item.categoryId ? categoryColorMap.get(item.categoryId) ?? null : null,
+                  }))}
+                  onSupport={supportItem}
+                  hasVoted={(itemId) => supportedItemIds.has(itemId)}
+                  contextLayers={contextLayers}
+                  residentNotice={{ title: t("portal.mapMissingTitle"), message: t("portal.mapMissingBody") }}
+                />
 
                 {topLevel.length === 0 ? (
                   <div className="public-success-state text-sm text-muted-foreground">

@@ -45,7 +45,7 @@ describe("the service equity file", () => {
     }
     expect(rows).toContainEqual(["Service day", "Saturday"]);
     expect(rows).toContainEqual(["Policy adopted on", "2026-01-15"]);
-    expect(rows).toContainEqual(["Disparate-impact threshold (%)", "20"]);
+    expect(rows).toContainEqual(["Disparate-impact threshold (% worse than the rest of the service area)", "20"]);
     expect(rows).toContainEqual(["Minority tracts", "At or above 50%"]);
     expect(rows).toContainEqual(["Minority tracts", "1", "1000", "1", "1000", ""]);
     expect(rows).toContainEqual(["Transit feed version", "feed-version-7"]);
@@ -80,7 +80,7 @@ describe("the service equity file", () => {
   });
 
   it("says no threshold is adopted for the half that has none", () => {
-    expect(rows).toContainEqual(["Disproportionate-burden threshold (%)", "No threshold adopted"]);
+    expect(rows).toContainEqual(["Disproportionate-burden threshold (% worse than the rest of the service area)", "No threshold adopted"]);
     for (const row of rows.filter((candidate) => candidate[0] === "Low-income tracts" && candidate.length === 11)) {
       expect(row[7]).toBe("No threshold adopted");
     }
@@ -131,6 +131,20 @@ describe("downloading it from the panel", () => {
     // A newly picked day has nothing to download until its comparison arrives.
     fireEvent.change(screen.getByLabelText("Service day"), { target: { value: "sunday" } });
     await waitFor(() => expect(button()).toBeNull());
+  });
+
+  it("names the measured feed and exclusions on screen and in the CSV", async () => {
+    show();
+    await answerNext(0, { serviceDay: "saturday", feedVersionId: FEED.versionId, feedName: "River Bus",
+      excludedFeeds: ["Hill Shuttle", "Lake Express"], tractServiceComputedAt: FEED.computedAt,
+      policy: POLICY, result: { ok: true, comparison: compare(POLICY) } });
+    expect(screen.getByText(/River Bus/)).toBeInTheDocument();
+    expect(screen.getByText(/Hill Shuttle/)).toBeInTheDocument();
+    fireEvent.click(button()!);
+    const rows = rowsOf(await blobs[0].text());
+    expect(rows).toContainEqual(["Transit feed", "River Bus"]);
+    expect(rows).toContainEqual(["Feed excluded", "Hill Shuttle"]);
+    expect(rows).toContainEqual(["Feed excluded", "Lake Express"]);
   });
 
   it("offers no file when the comparison is refused", async () => {

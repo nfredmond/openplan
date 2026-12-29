@@ -45,6 +45,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("stacks each record on a phone, with every amount beside its column's name", () => {
+  render(
+    <MoeEditor
+      measureId="m"
+      summary={buildMeasureMoeSummary({ records: [{ id: "r1", recipient_id: RECIPIENT, fiscal_year_label: "FY26", required_amount: 1200, reported_amount: 1000 }] })}
+      recipients={[{ id: RECIPIENT, name: "City of Osgood" }]}
+      fiscalYearLabels={["FY26"]}
+      currencyCode="USD"
+      canWrite={false}
+    />
+  );
+  expect(screen.getByRole("table").className).not.toMatch(/min-w-/);
+  const cells = [...screen.getByRole("rowheader", { name: "City of Osgood" }).closest("tr")!.querySelectorAll("td")];
+  expect(cells.map((cell) => cell.querySelector("span")!.textContent)).toEqual(["Fiscal year", "Required", "Reported", "Difference", "Status"]);
+  expect(cells[1].textContent).toMatch(/1,200\.00/);
+});
+
 describe("recording one maintenance-of-effort figure leaves the other alone", () => {
   it("sends no required amount when only the reported figure is typed", async () => {
     const send = renderEditor();
@@ -59,7 +76,7 @@ describe("recording one maintenance-of-effort figure leaves the other alone", ()
 
   it("sends no reported amount when only the required figure is typed", async () => {
     const send = renderEditor();
-    fireEvent.change(screen.getByLabelText("Required"), { target: { value: "1250000.50" } });
+    fireEvent.change(screen.getByLabelText("Required"), { target: { value: "$1,250,000.50" } });
     fireEvent.click(screen.getByRole("button", { name: "Record" }));
 
     await waitFor(() => expect(send).toHaveBeenCalled());
@@ -85,8 +102,8 @@ describe("recording one maintenance-of-effort figure leaves the other alone", ()
 
 describe("a wrong maintenance-of-effort entry is refused, not sent as blank", () => {
   it.each([
-    ["1,250,000", "Give the required amount as a plain number, with no commas or currency sign."],
-    ["1.2.3", "Give the required amount as a plain number, with no commas or currency sign."],
+    ["1,25,000", "Give the required amount in dollars and cents, such as $1,250.50."],
+    ["1.2.3", "Give the required amount in dollars and cents, such as $1,250.50."],
     ["-5000", "The required amount cannot be less than zero."],
   ])("refuses %s, keeps it in the box and sends nothing", (typed, message) => {
     const send = renderEditor();
@@ -105,10 +122,10 @@ describe("a wrong maintenance-of-effort entry is refused, not sent as blank", ()
   it("names the reported box when that is the wrong one", () => {
     const send = renderEditor();
     fireEvent.change(screen.getByLabelText("Required"), { target: { value: "1250000" } });
-    fireEvent.change(screen.getByLabelText("Reported"), { target: { value: "$1310500" } });
+    fireEvent.change(screen.getByLabelText("Reported"), { target: { value: "$$1310500" } });
     fireEvent.click(screen.getByRole("button", { name: "Record" }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Give the reported amount as a plain number");
+    expect(screen.getByRole("alert")).toHaveTextContent("Give the reported amount in dollars and cents");
     expect(send).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Reported")).toHaveFocus();
   });

@@ -17,20 +17,13 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
+import { workspaceNameSchema } from "@/lib/workspaces/workspace-name";
 
 const RENAME_ACTION = "workspace.configure";
 
 const renameSchema = z.object({
   workspaceId: z.string().uuid(),
-  // 120 is the limit workspace creation uses. A name must hold a letter or a
-  // number: invisible characters alone would leave a blank name everywhere.
-  name: z
-    .string()
-    .trim()
-    .min(1)
-    .max(120)
-    .regex(/[\p{L}\p{N}]/u)
-    .regex(/^[^\p{Cc}\u2028\u2029]*$/u),
+  name: workspaceNameSchema,
 });
 
 export async function PATCH(request: NextRequest) {
@@ -56,7 +49,8 @@ export async function PATCH(request: NextRequest) {
 
     const parsed = renameSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Enter a name of 1 to 120 characters." }, { status: 400 });
+      const nameIssue = parsed.error.issues.find((issue) => issue.path[0] === "name");
+      return NextResponse.json({ error: nameIssue?.message ?? "Invalid workspace id" }, { status: 400 });
     }
     const { workspaceId, name } = parsed.data;
 

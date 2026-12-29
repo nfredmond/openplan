@@ -81,6 +81,7 @@ type Scenario = {
   takes: Array<Record<string, unknown>>;
   /** What the ordinance kept back out of each period, across every year the fund has. */
   reserves: Array<Record<string, unknown>>;
+  basisValues?: Array<Record<string, unknown>>;
   updateReturns: Array<Record<string, unknown>>;
   errors: Record<string, { message: string }>;
   /** The workspace's recorded time zone, read by the statement's date line. */
@@ -107,8 +108,11 @@ function rowsFor(table: string): unknown {
       };
     case "measure_fund_periods":
       return scenario.periods;
+    case "measure_recipient_basis_values":
+      return scenario.basisValues ?? [];
     case "measure_recipients":
-      return [{ id: "r-1", measure_fund_id: MEASURE_ID, name: "City of Example Falls", recipient_kind: "municipality" }];
+      return [{ id: "r-1", measure_fund_id: MEASURE_ID, name: "City of Example Falls", recipient_kind: "municipality",
+        created_at: "2025-07-01T09:00:00+00:00", updated_at: "2025-07-01T09:00:00+00:00" }];
     case "measure_allocation_rules":
       return scenario.rules ?? [{ id: "rule-1", rule: ORDINANCE_RULE, effective_from: "2025-01-01" }];
     case "measure_allocations":
@@ -384,11 +388,18 @@ function seedDividedYear() {
   ];
 }
 
-/** The amount inside the figure block headed `heading`, as a number. */
-function figureAmount(html: string, heading: string): number {
+/** The words inside the figure block headed `heading`, with any flag beside them. */
+function figureText(html: string, heading: string): string {
   const at = html.indexOf(`<h2>${heading}</h2>`);
   expect(at, `the statement has no figure headed "${heading}"`).toBeGreaterThan(-1);
-  const amount = /<p class="figure">([^<]+)/.exec(html.slice(at))?.[1] ?? "";
+  const figure = /<p class="figure">([^]*?)<\/p>/.exec(html.slice(at))?.[1] ?? "";
+  return figure.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** The amount inside the figure block headed `heading`, as a number. */
+function figureAmount(html: string, heading: string): number {
+  const amount = figureText(html, heading);
+  expect(amount, `"${heading}" holds no amount`).toMatch(/[0-9]/);
   return Number(amount.replace(/[^0-9.-]/g, ""));
 }
 
@@ -640,7 +651,7 @@ describe("the annual statement route", () => {
     const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
     expect(response.status).toBe(200);
     const html = (await response.text()).replaceAll("\u00a0", " ");
-    expect(figureAmount(html, MEASURE_OVERSIGHT_COPY.divisionTakenOutHeading)).toBe(0);
+    expect(figureText(html, MEASURE_OVERSIGHT_COPY.divisionTakenOutHeading)).toBe("Not recorded");
     expect(html).toContain("The ordinance may call for no deduction.");
     expect(html).toContain("Check the ordinance and period records to confirm which applies.");
     expect(html).toContain("A matching total does not show whether the agency recorded all receipts, deductions and reserves.");
@@ -670,6 +681,55 @@ describe("the annual statement route", () => {
       { ...earlier, id: "denied", period_id: "p-2026b", category_id: "access", amount: "50.00", status: "denied" },
     ];
   }
+
+  function holdStreets() {
+    scenario.rules![1].rule = { version: 1, offTheTop: [], reserves: [],
+      basisDefinitions: [{ id: "population", label: "Population", statedSourceNote: "State estimate" }],
+      categories: [{ id: "streets", label: "Street repairs", percentOfAllocable: 100,
+        distribution: { kind: "return_to_source", basisId: "population" } }] };
+    for (const line of scenario.allocations) {
+      Object.assign(line, { recipient_id: null, created_at: "2025-10-02T09:00:00+00:00" });
+    }
+  }
+
+  it("says a year with nothing reported is not reported yet, and keeps a reported zero", async () => {
+    const revenue = async () => {
+      const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+      expect(response.status).toBe(200);
+      return figureText(await response.text(), "Measure revenue").replaceAll("\u00a0", " ");
+    };
+    for (const period of scenario.periods.slice(1)) period.received_amount = null;
+    expect(await revenue()).toBe("Not reported yet");
+    scenario.periods[1].received_amount = "0.00";
+    expect(await revenue()).toBe("USD 0.00 At least this much");
+    scenario.periods[2].received_amount = "0.00";
+    expect(await revenue()).toBe("USD 0.00");
+  });
+
+  it("states what the year could not distribute, without moving any total", async () => {
+    amendYear();
+    for (const line of scenario.allocations) line.recipient_id = null;
+    const before = await (await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext())).text();
+    expect(before).not.toContain("Not distributed");
+    expect(capturedSelects.some((read) => read.table === "measure_recipient_basis_values")).toBe(false);
+    holdStreets();
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    const html = await response.text();
+    const [first, second] = purposeRows(html).map((row) => (row.textContent ?? "").replaceAll("\u00a0", " "));
+    expect(first).toContain("Not distributed: USD 1,000.00. Missing Population figure in every edition: City of Example Falls.");
+    expect(second).not.toContain("Not distributed");
+    expect(html.replace(/ <strong class="undistributed">.*?<\/strong>/, "").replace(/\s+/g, " "))
+      .toBe(before.replace(/\s+/g, " "));
+  });
+
+  it("refuses the statement when the figures behind undistributed money cannot be read", async () => {
+    amendYear();
+    holdStreets();
+    scenario.errors.measure_recipient_basis_values = { message: "PRIVATE-FAILURE" };
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toMatch(/<html|PRIVATE-FAILURE/);
+  });
 
   it("reconciles both period rules with the year even when the server returns only one row per page", async () => {
     amendYear();
@@ -1026,15 +1086,14 @@ describe("the annual statement route", () => {
    *
    * No deduction is recorded in the fixture. The ordinance might call for
    * no deduction, or staff might have calculated one outside this record.
-   * The statement must explain both possibilities beside the recorded zero.
+   * The statement must say the record is absent, as the public page does, and
+   * explain both possibilities beside it. It may not print a zero.
    */
-  it("prints a year with no recorded takes as a floor, not as an ordinance that took nothing", async () => {
+  it("prints a year with no recorded takes as not recorded, not as an ordinance that took nothing", async () => {
     const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
     const html = (await response.text()).replaceAll(" ", " ");
 
-    expect(figureAmount(html, MEASURE_OVERSIGHT_COPY.divisionTakenOutHeading)).toBe(0);
-    // The zero never stands alone: the caveat, and the flag that says the
-    // figure is a lower bound, travel with it.
+    expect(figureText(html, MEASURE_OVERSIGHT_COPY.divisionTakenOutHeading)).toBe("Not recorded");
     expect(html).toContain("no amount recorded as taken out");
     expect(html).toContain("The ordinance may call for no deduction.");
     expect(html).toContain("Staff may also have calculated a deduction by hand or before the agency began tracking it here.");
@@ -1209,6 +1268,21 @@ describe("the annual statement route", () => {
 
     expect(response.status).toBe(404);
     expect((await response.json()).error).toContain("FY 2099");
+  });
+
+  it("scopes each empty section to the statement's year instead of speaking for the measure", async () => {
+    scenario.claims = scenario.claims.filter((claim) => claim.fiscal_year_label !== "FY 2026");
+    scenario.allocations = scenario.allocations.filter((line) => line.period_id === "p-2025");
+    expect(scenario.claims.length + scenario.allocations.length).toBeGreaterThan(1);
+
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain("No claims are recorded for FY 2026.");
+    expect(html).toContain("No local-spending commitments are recorded for FY 2026.");
+    expect(html).toContain("No reporting period in FY 2026 has been divided up under the ordinance");
+    expect(html).not.toMatch(/claim against this measure|recorded for this measure|taken out of this measure/);
   });
 
   it("refuses to produce a document at all when a section could not be read", async () => {

@@ -5,11 +5,11 @@ import { navLabel } from "@/components/nav/nav-registry";
 import { PageHeader } from "@/components/ui/page-header";
 import { StateBlock } from "@/components/ui/state-block";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
-import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
-import { createClient } from "@/lib/supabase/server";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole, workspaceRoleLabel } from "@/lib/auth/role-matrix";
+import { getRenderUser } from "@/lib/workspaces/render";
 import {
   CURRENT_WORKSPACE_MEMBERSHIP_SELECT,
-  loadCurrentWorkspaceMembership,
+  selectActiveWorkspace,
   resolveWorkspaceMembershipSelection,
   type WorkspaceMembershipRow,
   unwrapWorkspaceRecord,
@@ -22,7 +22,6 @@ import {
   normalizeInvoicingDirection,
   noticeClass,
   panelClass,
-  titleCase,
   type InvoicingDirection,
 } from "./_components/invoicing-page-helpers";
 import { ReceivablesLane } from "./_components/receivables-lane";
@@ -56,10 +55,7 @@ export default async function InvoicingPage({
   const requestedWorkspaceId = typeof resolvedParams.workspaceId === "string" ? resolvedParams.workspaceId : null;
   const direction = normalizeInvoicingDirection(resolvedParams.direction);
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
 
   if (!user) {
     redirect("/sign-in");
@@ -100,12 +96,12 @@ export default async function InvoicingPage({
   // "Choose a workspace" screen even though the header already named their
   // current workspace; the register now opens on that one and names it.
   // An explicit ?workspaceId still wins, and an invalid one still stops.
-  const membershipCount = (membershipsResult.data ?? []).length;
+  const memberships = (membershipsResult.data ?? []) as WorkspaceMembershipRow[];
   const currentWorkspaceId =
-    requestedWorkspaceId || membershipCount < 2
+    requestedWorkspaceId || memberships.length < 2
       ? null
-      : (await loadCurrentWorkspaceMembership(supabase, user.id)).membership?.workspace_id ?? null;
-  const selection = resolveWorkspaceMembershipSelection(membershipsResult.data as WorkspaceMembershipRow[] | null, {
+      : (await selectActiveWorkspace(memberships)).membership?.workspace_id ?? null;
+  const selection = resolveWorkspaceMembershipSelection(memberships, {
     requestedWorkspaceId: requestedWorkspaceId ?? currentWorkspaceId,
     requireExplicitSelectionForMultiWorkspace: true,
   });
@@ -162,7 +158,7 @@ export default async function InvoicingPage({
                       <h3 className="text-base font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">{workspaceOption?.name ?? "Workspace"}</h3>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      Workspace ID {formatWorkspaceIdSnippet(membershipOption.workspace_id)} · Role {membershipOption.role}
+                      Workspace ID {formatWorkspaceIdSnippet(membershipOption.workspace_id)} · Role {workspaceRoleLabel(membershipOption.role)}
                     </p>
                   </div>
 
@@ -190,7 +186,7 @@ export default async function InvoicingPage({
       <PageHeader title={navLabel("/invoicing")} description={DIRECTION_DESCRIPTIONS[direction]}>
         <p className="text-sm text-muted-foreground">
           Showing <strong className="font-semibold text-foreground">{selection.workspace.name ?? formatWorkspaceIdSnippet(workspaceId)}</strong>.
-          Your role: <strong className="font-semibold text-foreground">{titleCase(membership.role)}</strong>. {ACCESS_NOTE}
+          Your role: <strong className="font-semibold text-foreground">{workspaceRoleLabel(membership.role)}</strong>. {ACCESS_NOTE}
         </p>
       </PageHeader>
 
@@ -222,7 +218,7 @@ export default async function InvoicingPage({
       </nav>
 
       {direction === "receivables" ? (
-        <ReceivablesLane workspaceId={workspaceId} canWriteInvoices={canWriteInvoices} />
+        <ReceivablesLane workspaceId={workspaceId} canWriteInvoices={canWriteInvoices} canOpenContracts={!isReadOnlyWorkspaceRole(membership.role)} />
       ) : (
         <ReimbursementLane workspaceId={workspaceId} canWriteInvoices={canWriteInvoices} resolvedParams={resolvedParams} />
       )}

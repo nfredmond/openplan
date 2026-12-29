@@ -1,9 +1,12 @@
 import Link from "next/link";
+import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, BookOpenText } from "lucide-react";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zone-note";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
@@ -13,7 +16,6 @@ import {
   formatRtpChapterStatusLabel,
   formatRtpCycleStatusLabel,
   formatRtpDate,
-  formatRtpDateTime,
   formatRtpPortfolioRoleLabel,
   formatRtpReviewWindow,
   rtpChapterStatusTone,
@@ -24,8 +26,8 @@ import {
 import { readPlanCampaigns, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
 import { createClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
+import { formatWorkspaceTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isUuid } from "@/lib/uuid";
 
 /**
@@ -204,14 +206,13 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
   }
 
   const cycle = cycleResult.data as RtpCycleRow | null;
-  if (!cycle) notFound();
+  if (!cycle) return offerRecordWorkspaceSwitch("rtp_cycles", rtpCycleId, user.id, membership.workspace_id);
 
   // Collected rather than swallowed, so the assembled document can say which of
   // its sections failed to load instead of reading as a plan that has none.
   const reads = new ReadFailureLog();
 
-  const [calendar, chaptersResult, linksResult, campaignsResult] = await Promise.all([
-    loadWorkspaceCalendar(supabase, cycle.workspace_id),
+  const [chaptersResult, linksResult, campaignsResult, loadedCalendar] = await Promise.all([
     supabase
       .from("rtp_cycle_chapters")
       .select("id, chapter_key, title, section_type, status, summary, guidance, content_markdown, sort_order, required")
@@ -227,7 +228,9 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
       cycle,
       "id, title, status, engagement_type, summary, rtp_cycle_chapter_id"
     ),
+    loadWorkspaceCalendar(supabase, cycle.workspace_id),
   ]);
+  const calendar = verifiedCalendar(loadedCalendar);
 
   const chaptersState = classifyRead(reads, "the chapters of this plan", chaptersResult);
   const chapters = chaptersResult.error ? [] : ((chaptersResult.data ?? []) as ChapterRow[]);
@@ -309,9 +312,9 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
         </p>
         <h1 className="min-w-0 break-words [overflow-wrap:anywhere] mt-3 text-[2rem] font-semibold leading-tight tracking-tight sm:text-[2.35rem]">{cycle.title}</h1>
         <p className={`mt-4 ${READING_PROSE} text-muted-foreground`}>
-          The whole plan on one page: what it covers, the projects it pays for, where the public
-          was asked, and every chapter written so far. To change any of it, go back to the plan&apos;s
-          working page.
+          What this plan covers, its projects, where the public was asked, and every chapter written
+          so far. The financial element is on the plan&apos;s working page and in the web page and PDF
+          versions. To change any of it, go back to the working page.
         </p>
 
         <div className="mt-6 flex flex-wrap gap-2">
@@ -335,7 +338,11 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
           {cycle.summary?.trim() ||
             "No summary yet. On the plan's working page, write a few lines about what this update covers and why it matters. It is the first thing a board member reads."}
         </p>
-        <p className="mt-3 text-sm text-muted-foreground">Last changed {formatRtpDateTime(cycle.updated_at)}</p>
+        <p className="mt-3 text-sm text-muted-foreground">Last changed {formatWorkspaceTime(cycle.updated_at, calendar)}</p>
+        <WorkspaceTimeZoneNote
+          calendar={calendar}
+          canSet={canAccessWorkspaceAction("workspace.configure", membership.role)}
+        />
       </header>
 
       <div className="mt-12 grid gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
@@ -372,14 +379,14 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
             <dl className={`mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2 ${READING_PROSE}`}>
               <div>
                 <dt className="text-sm text-muted-foreground">Area covered</dt>
-                <dd>{cycle.geography_label?.trim() || "Not set yet"}</dd>
+                <dd>{cycle.geography_label?.trim() || "Not set"}</dd>
               </div>
               <div>
                 <dt className="text-sm text-muted-foreground">Years covered</dt>
                 <dd>
                   {typeof cycle.horizon_start_year === "number" && typeof cycle.horizon_end_year === "number"
                     ? `${cycle.horizon_start_year}–${cycle.horizon_end_year}`
-                    : "Not set yet"}
+                    : "Not set"}
                 </dd>
               </div>
               <div>
@@ -389,9 +396,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
               <div>
                 <dt className="text-sm text-muted-foreground">Public review</dt>
                 <dd>
-                  {cycle.public_review_open_at && cycle.public_review_close_at
-                    ? formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar.readError ? null : calendar)
-                    : "Not set yet"}
+                  {formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar)}
                 </dd>
               </div>
             </dl>
@@ -400,7 +405,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
           <section id="projects" className={SECTION_SPACING}>
             <h2 className={SECTION_HEADING}>Plan projects</h2>
             <p className={`mt-3 ${READING_PROSE} text-muted-foreground`}>
-              The projects this plan pays for, and the reason each one is on the list.
+              The projects linked to this plan, each with its role and the reason it is listed.
             </p>
 
             {linksState === "failed" ? (

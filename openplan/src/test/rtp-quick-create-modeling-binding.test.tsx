@@ -26,6 +26,7 @@ vi.mock("@/lib/reports/client", async () => {
 import { RtpReportCreator } from "@/components/rtp/rtp-report-creator";
 import { RtpBoardPacketsUpdate } from "@/components/rtp/rtp-board-packets-update";
 import { RtpRegistryPacketRowAction } from "@/components/rtp/rtp-registry-packet-row-action";
+import { RTP_PACKET_NEEDS_SECTION } from "@/lib/reports/catalog";
 import { buildAssistantOperations } from "@/lib/assistant/operations";
 import type { RtpAssistantContext, RtpRegistryAssistantContext } from "@/lib/assistant/context";
 
@@ -82,6 +83,11 @@ describe("RTP quick-create modeling evidence binding", () => {
     vi.unstubAllGlobals();
   });
 
+  it("lets the public review action grow to a second line", () => {
+    render(<RtpReportCreator rtpCycleId="cycle" defaultTitle="Packet" cycleStatus="public_review" />);
+    expect(screen.getByRole("button", { name: /public review packet/i })).toHaveClass("max-w-full", "whitespace-normal", "h-auto");
+  });
+
   it("binds the RTP detail quick-create button to the default modeling county run", async () => {
     render(
       <RtpReportCreator
@@ -92,7 +98,7 @@ describe("RTP quick-create modeling evidence binding", () => {
       />
     );
 
-    expect(screen.getByText(/Assignment modeling evidence will be attached/i)).toBeInTheDocument();
+    expect(screen.getByText(/It includes the county modeling results/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Create and generate draft packet/i }));
 
@@ -122,7 +128,7 @@ describe("RTP quick-create modeling evidence binding", () => {
     );
     expect(screen.getByText("2 board packets not made yet. 1 board packet out of date.")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+    fireEvent.click(screen.getByRole("button", { name: /\d+ board packets?$/ }));
 
     expect(await screen.findByText("Made 2 board packets. Updated 1 board packet.")).toBeInTheDocument();
     expect(createRtpPacketRecordMock).toHaveBeenCalledExactlyOnceWith({
@@ -148,7 +154,7 @@ describe("RTP quick-create modeling evidence binding", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+    fireEvent.click(screen.getByRole("button", { name: /\d+ board packets?$/ }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Stopped after 1 of 2. Try again to finish the rest."
@@ -157,7 +163,7 @@ describe("RTP quick-create modeling evidence binding", () => {
     expect(refreshMock).toHaveBeenCalled();
     expect(screen.getByRole("button")).toBeDisabled();
     finishRefresh();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Update all board packets" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: /board packets?$/ })).toBeEnabled());
   });
 
   it("resets changed layouts once, before it makes any file", async () => {
@@ -172,7 +178,7 @@ describe("RTP quick-create modeling evidence binding", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+    fireEvent.click(screen.getByRole("button", { name: /\d+ board packets?$/ }));
     expect(await screen.findByText("Updated 2 board packets.")).toBeInTheDocument();
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -189,7 +195,7 @@ describe("RTP quick-create modeling evidence binding", () => {
       <RtpBoardPacketsUpdate missingCycleIds={[]} resetCycleIds={["rtp-1"]} makeReportIds={[]} updateReportIds={["report-1", "report-2"]} />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+    fireEvent.click(screen.getByRole("button", { name: /\d+ board packets?$/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Stopped after 0 of 2.");
     expect(generateReportArtifactMock).not.toHaveBeenCalled();
   });
@@ -207,6 +213,23 @@ describe("RTP quick-create modeling evidence binding", () => {
     expect(screen.getByRole("button")).toBeDisabled();
     finishRefresh();
     await waitFor(() => expect(screen.getByRole("button")).toBeEnabled());
+  });
+
+  it("asks for a section on the row when the packet has none turned on", async () => {
+    generateReportArtifactMock.mockRejectedValueOnce(new Error(RTP_PACKET_NEEDS_SECTION));
+    render(<RtpRegistryPacketRowAction cycleId="rtp-1" reportId="report-1" packetAttention="generate" />);
+    fireEvent.click(screen.getByRole("button", { name: "Make board packet" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Turn on at least one section to make this packet\.$/);
+  });
+
+  it("goes on past a packet with no section turned on, and says how many need one", async () => {
+    generateReportArtifactMock.mockRejectedValueOnce(new Error(RTP_PACKET_NEEDS_SECTION));
+    render(<RtpBoardPacketsUpdate missingCycleIds={[]} resetCycleIds={[]} makeReportIds={["report-1", "report-2"]} updateReportIds={["report-3"]} />);
+    fireEvent.click(screen.getByRole("button", { name: /\d+ board packets?$/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("1 board packet not made. Open it and turn on at least one section.");
+    expect(alert).toHaveTextContent("Made 1 board packet. Updated 1 board packet.");
+    expect(generateReportArtifactMock.mock.calls.map(([id]) => id)).toEqual(["report-1", "report-2", "report-3"]);
   });
 
   it("warns before a changed layout goes back to the standard one, and stays away for a single packet", () => {

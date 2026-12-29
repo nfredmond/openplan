@@ -110,6 +110,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
     if (!layer) return NextResponse.json({ error: "Map layer not found" }, { status: 404 });
 
     const version = layer.currentVersion;
+    const expected = request.nextUrl.searchParams.get("versionId");
+    if (expected !== null && (layer.archivedAt || version?.id !== expected)) {
+      return NextResponse.json({ error: "The map layer changed. Reopen the view." }, { status: 409 });
+    }
     if (!version) {
       // A layer whose upload never finished draws nothing, and says why rather
       // than presenting as an empty layer.

@@ -9,7 +9,7 @@
  * verifies are summed from exactly these rows plus the costs of the constrained
  * projects.
  *
- * FIVE THINGS THIS COMPONENT IS DELIBERATE ABOUT, each because getting them
+ * FOUR THINGS THIS COMPONENT IS DELIBERATE ABOUT, each because getting them
  * wrong produces a plan that looks affordable and is not:
  *
  *   1. **A blank amount is never zero.** An empty amount field is refused with
@@ -22,15 +22,11 @@
  *      than folded into it as a zero. The database forbids the case
  *      (`amount NUMERIC NOT NULL CHECK (amount >= 0)`), which is exactly why a
  *      silent zero here would never be noticed if it ever happened.
- *   3. **Operating and maintaining the system is a cost.** A financial element
- *      holding only capital projects is the commonest way a plan reports itself
- *      affordable, so the absence of any operations-and-maintenance line is
- *      called out in a planner's words rather than left to be noticed.
- *   4. **Which side of the ledger a line is on is visible without reading it.**
+ *   3. **Which side of the ledger a line is on is visible without reading it.**
  *      Revenue and cost are separated inside every period, and each cost names
  *      its kind, because a misfiled line moves the balance in the wrong
  *      direction by twice its own value.
- *   5. **A line can be moved between periods.** `horizon_band_id` is
+ *   4. **A line can be moved between periods.** `horizon_band_id` is
  *      ON DELETE RESTRICT, so removing a period that still carries money is
  *      refused and the horizon-band editor tells the planner to move its lines
  *      first. Without a control that does it, that instruction is unactionable
@@ -62,6 +58,7 @@
  * (`describeRtpFiscalConstraint`). That is a property of this module's current
  * US federal-aid framing, not a global assumption baked into a shared type.
  */
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, PencilLine, Plus, Trash2 } from "lucide-react";
@@ -69,6 +66,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { changedFields } from "@/lib/api/changed-fields";
 import { ExtractionProvenanceChip } from "@/components/rtp/extraction-provenance-chip";
 import {
   transcriptionDocumentHref,
@@ -242,6 +240,18 @@ const EMPTY_DRAFT: LineDraft = {
   notes: "",
 };
 
+/** What a save says about a line: every field, as the ledger stores it. */
+function lineFields(draft: LineDraft, validated: Extract<DraftValidation, { ok: true }>) {
+  return {
+    horizonBandId: draft.horizonBandId,
+    entryKind: draft.entryKind,
+    sourceName: validated.sourceName,
+    amount: validated.amount,
+    amountBasisYear: validated.amountBasisYear,
+    notes: validated.notes,
+  };
+}
+
 function draftFromLine(line: RtpFinancialLedgerLine): LineDraft {
   return {
     horizonBandId: line.horizonBandId,
@@ -252,14 +262,6 @@ function draftFromLine(line: RtpFinancialLedgerLine): LineDraft {
     notes: line.notes ?? "",
   };
 }
-
-/**
- * A non-negative figure written the way money is written: digits, optionally a
- * decimal point, digits. Accepts "1250000", "1250000.75" and ".75"; refuses
- * "1e6", "1,250,000", "$5" and "5." — every spelling `Number()` would happily
- * turn into a figure the planner did not type.
- */
-const PLAIN_DECIMAL_AMOUNT = /^(\d+(\.\d+)?|\.\d+)$/;
 
 /**
  * The route's own caps on the two free-text fields
@@ -292,36 +294,10 @@ function validateDraft(draft: LineDraft): DraftValidation {
     };
   }
 
-  const amount = Number(rawAmount);
-  if (!Number.isFinite(amount) || amount < 0) {
-    return { ok: false, message: "The amount must be a number, and cannot be negative." };
-  }
-
-  // `amount` is NUMERIC(16, 2). Postgres would round a third decimal place
-  // silently, storing a figure the planner never typed into a plan a board
-  // adopts — so it is refused here instead, where the original is still on
-  // screen to correct.
-  //
-  // Two refusals rather than one, because a single regex over both cases told
-  // a planner who typed "1e6" that they had used too many decimal places,
-  // which is a confidently wrong instruction: they had used none. A spelling
-  // this ledger cannot read and a figure finer than a cent are different
-  // mistakes and are corrected differently.
-  if (!PLAIN_DECIMAL_AMOUNT.test(rawAmount)) {
-    return {
-      ok: false,
-      message:
-        "Enter the amount as plain digits, for example 1250000 or 1250000.75. Leave out currency symbols, thousands separators, and scientific notation.",
-    };
-  }
-
-  const [, cents = ""] = rawAmount.split(".");
-  if (cents.length > 2) {
-    return {
-      ok: false,
-      message: "Enter the amount in dollars and cents, with at most two decimal places. The ledger records money to the cent.",
-    };
-  }
+  const entered = readTypedAmount(rawAmount, "amount");
+  if (!entered.ok) return entered;
+  if (entered.value === null) return { ok: false, message: "Enter an amount." };
+  const amount = entered.value;
 
   const rawYear = draft.amountBasisYear.trim();
   let amountBasisYear: number | null = null;
@@ -354,6 +330,8 @@ export function RtpFinancialLedgerEditor({
   const [addingBandId, setAddingBandId] = useState<string | null>(null);
   const [editingLineId, setEditingLineId] = useState<string | null>(null);
   const [draft, setDraft] = useState<LineDraft>(EMPTY_DRAFT);
+  // The line as its form opened on it. A save names only what differs.
+  const [openedDraft, setOpenedDraft] = useState<LineDraft>(EMPTY_DRAFT);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   // The error carries the key of the write it belongs to. A refusal reported at
   // the top of a section can sit above the fold while the planner is looking at
@@ -382,8 +360,6 @@ export function RtpFinancialLedgerEditor({
   // database forbids it (ON DELETE RESTRICT), so this should never fire — say
   // so rather than disappear the money if it ever does.
   const strandedLineCount = lines.filter((line) => !bandIds.has(line.horizonBandId)).length;
-
-  const hasOperationsMaintenance = lines.some((line) => line.entryKind === "operations_maintenance");
 
   // Closing a form takes its refusal with it. `error` carries the key of the
   // write it belongs to, and a refusal whose form is gone falls back to the
@@ -424,6 +400,7 @@ export function RtpFinancialLedgerEditor({
     setAddingBandId(null);
     setEditingLineId(line.id);
     setDraft(draftFromLine(line));
+    setOpenedDraft(draftFromLine(line));
   }
 
   async function submitLedgerWrite(
@@ -466,14 +443,12 @@ export function RtpFinancialLedgerEditor({
       return;
     }
 
-    const saved = await submitLedgerWrite(key, "POST", {
-      horizonBandId: bandId,
-      entryKind: draft.entryKind,
-      sourceName: validated.sourceName,
-      amount: validated.amount,
-      amountBasisYear: validated.amountBasisYear,
-      notes: validated.notes,
-    }, "Failed to add this ledger line");
+    const saved = await submitLedgerWrite(
+      key,
+      "POST",
+      lineFields({ ...draft, horizonBandId: bandId }, validated),
+      "Failed to add this ledger line"
+    );
 
     if (saved) resetForms();
   }
@@ -492,15 +467,20 @@ export function RtpFinancialLedgerEditor({
     // is this cycle's set — and the route re-reads it against the cycle anyway.
     const horizonBandId = bandIds.has(draft.horizonBandId) ? draft.horizonBandId : line.horizonBandId;
 
-    const saved = await submitLedgerWrite(key, "PATCH", {
-      assumptionId: line.id,
-      horizonBandId,
-      entryKind: draft.entryKind,
-      sourceName: validated.sourceName,
-      amount: validated.amount,
-      amountBasisYear: validated.amountBasisYear,
-      notes: validated.notes,
-    }, "Failed to update this ledger line");
+    const typed = lineFields({ ...draft, horizonBandId }, validated);
+    const opened = validateDraft(openedDraft);
+    const changes = opened.ok ? changedFields(lineFields(openedDraft, opened), typed) : typed;
+    if (Object.keys(changes).length === 0) {
+      resetForms();
+      return;
+    }
+
+    const saved = await submitLedgerWrite(
+      key,
+      "PATCH",
+      { assumptionId: line.id, ...changes },
+      "Failed to update this ledger line"
+    );
 
     if (saved) resetForms();
   }
@@ -512,7 +492,7 @@ export function RtpFinancialLedgerEditor({
       headline: "Funding source removal",
       prompt: `Remove “${line.sourceName}” (${formatAmount(line.amount)}) from this plan's financial element?`,
       consequence:
-        "This cannot be undone, and the fiscal-constraint check will be recomputed without it.",
+        "This cannot be undone, and the comparison of costs and revenue will be recomputed without it.",
       confirmLabel: "Remove this line",
     });
     if (!confirmed) return;
@@ -594,9 +574,7 @@ export function RtpFinancialLedgerEditor({
             </label>
             <Input
               id={`${idPrefix}-amount`}
-              type="number"
-              min="0"
-              step="0.01"
+              type="text"
               inputMode="decimal"
               value={draft.amount}
               onChange={(event) => setDraft((current) => ({ ...current, amount: event.target.value }))}
@@ -643,8 +621,8 @@ export function RtpFinancialLedgerEditor({
         <li key={line.id}>
           <form
             onSubmit={(event) => handleUpdate(event, line)}
-            className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"
-          >
+            className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"
+          ><fieldset disabled={isSaving} className="min-w-0 space-y-3">
             <p className="text-xs font-semibold text-muted-foreground">Ledger line details</p>
             {renderScopedError(saveKey)}
             {renderDraftFields(`rtp-ledger-edit-${line.id}`, { allowBandChange: bands.length > 1 })}
@@ -657,7 +635,7 @@ export function RtpFinancialLedgerEditor({
                 Cancel
               </Button>
             </div>
-          </form>
+          </fieldset></form>
         </li>
       );
     }
@@ -781,20 +759,12 @@ export function RtpFinancialLedgerEditor({
         <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">Revenues and costs</h3>
         <p className="text-xs text-muted-foreground">
           What this plan expects to receive, and what it expects to spend, in each period. Subtotals below are the
-          amounts as entered; the fiscal-constraint check restates them in year-of-expenditure dollars when this plan
+          amounts as entered; the comparison above restates them in year-of-expenditure dollars when this plan
           records an inflation rate.
         </p>
       </div>
 
       {errorBanner}
-
-      {!hasOperationsMaintenance ? (
-        <p className="rounded-[0.5rem] border border-amber-400/45 bg-amber-400/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-100">
-          No operating and maintenance costs are recorded yet. A financial plan is expected to cover what it costs to run
-          and maintain the system, not only what it costs to build the projects. Leave that out and the plan can look
-          affordable when it is not.
-        </p>
-      ) : null}
 
       {strandedLineCount > 0 ? (
         <p className="text-label text-muted-foreground">
@@ -824,7 +794,7 @@ export function RtpFinancialLedgerEditor({
                     {band.startYear}–{band.endYear}
                   </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-3 [overflow-wrap:anywhere]">
                   <div className="text-right">
                     <p className="text-label text-muted-foreground">Revenue as entered</p>
                     <p className="text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
@@ -888,8 +858,8 @@ export function RtpFinancialLedgerEditor({
               {isAdding ? (
                 <form
                   onSubmit={(event) => handleCreate(event, band.id)}
-                  className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"
-                >
+                  className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"
+                ><fieldset disabled={isSavingNew} className="min-w-0 space-y-3">
                   <p className="text-xs font-semibold text-muted-foreground">
                     New ledger line for {band.label}
                   </p>
@@ -904,7 +874,7 @@ export function RtpFinancialLedgerEditor({
                       Cancel
                     </Button>
                   </div>
-                </form>
+                </fieldset></form>
               ) : null}
             </article>
           );

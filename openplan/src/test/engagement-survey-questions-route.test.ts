@@ -25,20 +25,40 @@ const validateCampaignCategoryAccessMock = vi.fn();
 
 const questionReadMaybeSingle = vi.fn();
 const questionUpdateSingle = vi.fn();
-const questionUpdateMock = vi.fn(() => ({
-  eq: () => ({ eq: () => ({ select: () => ({ single: questionUpdateSingle }) }) }),
-}));
+const questionUpdateSelect = vi.fn((columns: string) => {
+  void columns;
+  return { single: questionUpdateSingle };
+});
+const questionUpdateMock = vi.fn(() => ({ eq: () => ({ eq: () => ({ select: questionUpdateSelect }) }) }));
 const questionDeleteResolve = vi.fn();
 const questionDeleteMock = vi.fn(() => ({ eq: () => ({ eq: questionDeleteResolve }) }));
 const optionsListResolve = vi.fn();
+/** What the server counts for a head request of the question's active options. */
+const optionCountResolve = vi.fn();
+const optionCountFilters: [string, unknown][] = [];
+const optionCountChain: Record<string, unknown> & { then: PromiseLike<unknown>["then"] } = {
+  eq: (column: string, value: unknown) => {
+    optionCountFilters.push([column, value]);
+    return optionCountChain;
+  },
+  then: (resolve, reject) => Promise.resolve(optionCountResolve()).then(resolve, reject),
+};
+/** One page of a fixture, or its error. */
+async function page(resolve: () => Promise<{ data: unknown[] | null; error: unknown }>, from: number, to: number) {
+  const { data, error } = await resolve();
+  return { data: data?.slice(from, to + 1) ?? null, error };
+}
 // The list is ordered by more than one key, so the double records each key and
 // answers when awaited, however many there are.
 const optionsListOrderMock = vi.fn((key: string) => {
   void key;
   return optionsListChain;
 });
-const optionsListChain: { order: typeof optionsListOrderMock; then: PromiseLike<unknown>["then"] } = {
+const optionsListChain: Record<string, unknown> & { then: PromiseLike<unknown>["then"] } = {
+  eq: () => optionsListChain,
+  in: () => optionsListChain,
   order: optionsListOrderMock,
+  range: (from: number, to: number) => page(optionsListResolve, from, to),
   then: (resolve, reject) => Promise.resolve(optionsListResolve()).then(resolve, reject),
 };
 const optionInsertSingle = vi.fn();
@@ -55,7 +75,7 @@ const optionDeleteMock = vi.fn(() => ({ eq: () => ({ eq: () => ({ eq: optionDele
  * The condition-graph read, which is a DIFFERENT chain on the same table.
  *
  * `readSurveyConditionRefs` runs unmocked here on purpose — it is the seam under
- * test — and it terminates on `.order().order()`, while the question pre-read
+ * test — and it terminates on `.range()`, while the question pre-read
  * terminates on `.maybeSingle()`. Giving each terminal its own vi.fn is what
  * makes "the survey definition failed" a state this harness can actually reach;
  * a client that hands back one fixture for every chain leaves the failure branch
@@ -78,9 +98,10 @@ const mockAudit = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 function questionChain(): Record<string, unknown> {
   const link: Record<string, unknown> = {
     maybeSingle: questionReadMaybeSingle,
-    order: () => ({ order: conditionQuestionsResolve }),
+    range: (from: number, to: number) => page(conditionQuestionsResolve, from, to),
   };
   link.eq = () => link;
+  link.order = () => link;
   return link;
 }
 
@@ -94,7 +115,7 @@ const fromMock = vi.fn((table: string) => {
   }
   if (table === "engagement_survey_question_options") {
     return {
-      select: () => ({ eq: () => ({ eq: () => optionsListChain }) }),
+      select: (_columns: string, options?: { head?: boolean }) => (options?.head ? optionCountChain : optionsListChain),
       insert: optionInsertMock,
       update: optionUpdateMock,
       delete: optionDeleteMock,
@@ -114,6 +135,10 @@ vi.mock("@/lib/engagement/api", () => ({
   validateCampaignCategoryAccess: (...args: unknown[]) => validateCampaignCategoryAccessMock(...args),
 }));
 
+import {
+  GET as listQuestions,
+  POST as createQuestion,
+} from "@/app/api/engagement/campaigns/[campaignId]/survey/questions/route";
 import {
   DELETE as deleteQuestion,
   PATCH as updateQuestion,
@@ -184,6 +209,8 @@ function plainRequest() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  optionCountFilters.length = 0;
+  optionCountResolve.mockResolvedValue({ count: 1, error: null });
 
   createClientMock.mockResolvedValue({
     auth: { getUser: async () => ({ data: { user: { id: "44444444-4444-4444-8444-444444444444" } } }) },
@@ -198,7 +225,7 @@ beforeEach(() => {
   });
 
   questionReadMaybeSingle.mockResolvedValue({
-    data: { id: QUESTION_ID, question_type: "single_choice", prompt: "How do you travel?", sort_order: 0, config_json: {} },
+    data: { id: QUESTION_ID, question_type: "single_choice", prompt: "How do you travel?", sort_order: 0, config_json: {}, is_active: true, status: "published" },
     error: null,
   });
   questionUpdateSingle.mockResolvedValue({
@@ -225,6 +252,8 @@ describe("PATCH /api/engagement/campaigns/[campaignId]/survey/questions/[questio
 
     expect(response.status).toBe(200);
     expect(questionUpdateMock).toHaveBeenCalled();
+    // The builder replaces its copy with this row, so a draft must come back marked as one.
+    expect(questionUpdateSelect.mock.calls[0][0].split(", ")).toContain("status");
   });
 
   it("still 404s when the read SUCCEEDED and this campaign has no such question", async () => {
@@ -529,6 +558,27 @@ describe("POST .../survey/questions/[questionId]/options", () => {
  * never match, and residents are never asked the follow-up. Neither option
  * write looked, so both went through with no word to the planner.
  */
+describe("typed text that is too long is refused with the limit", () => {
+  const long = "x".repeat(2001);
+  const optionCtx = { params: Promise.resolve({ campaignId: CAMPAIGN_ID, questionId: QUESTION_ID, optionId: OPTION_ID }) };
+
+  it("names the limit for an option name, added or renamed, and for a question", async () => {
+    const answers = [
+      [responseOf(await createOption(jsonRequest({ label: "x".repeat(501) }, "POST"), ctx)), "That option name is too long. Use 500 characters or fewer."],
+      [responseOf(await updateOption(jsonRequest({ label: "x".repeat(501) }, "PATCH"), optionCtx)), "That option name is too long. Use 500 characters or fewer."],
+      [responseOf(await updateQuestion(jsonRequest({ prompt: long }, "PATCH"), ctx)), "That question is too long. Use 2,000 characters or fewer."],
+      [responseOf(await updateQuestion(jsonRequest({ helpText: long }, "PATCH"), ctx)), "That help text is too long. Use 2,000 characters or fewer."],
+    ] as const;
+    for (const [response, error] of answers) {
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toBe(error);
+    }
+    // Any other refusal keeps the route's own words.
+    const other = responseOf(await updateOption(jsonRequest({ sortOrder: -1 }, "PATCH"), optionCtx));
+    expect((await other.json()).error).toBe("Invalid survey option update");
+  });
+});
+
 describe("options/[optionId]: an option a show-when rule names", () => {
   const optionCtx = { params: Promise.resolve({ campaignId: CAMPAIGN_ID, questionId: QUESTION_ID, optionId: OPTION_ID }) };
   const optionRequest = (method: string, body?: unknown) =>
@@ -543,8 +593,17 @@ describe("options/[optionId]: an option a show-when rule names", () => {
     ...DEPENDENT_QUESTION,
     config_json: { visible_when: { question_id: QUESTION_ID, operator: "equals", value: OPTION_ID } },
   };
-  const surveyWithRule = () =>
+  const surveyWithRule = () => {
     conditionQuestionsResolve.mockResolvedValue({ data: [SUBJECT_QUESTION, GATED_ON_OPTION], error: null });
+    // A second option, so losing Bus leaves the question answerable.
+    optionsListResolve.mockResolvedValue({
+      data: [
+        { id: OPTION_ID, question_id: QUESTION_ID, label: "Bus" },
+        { id: CATEGORY_ID, question_id: QUESTION_ID, label: "Bike" },
+      ],
+      error: null,
+    });
+  };
 
   it("refuses to archive it, names the question that waits on it, and writes nothing", async () => {
     surveyWithRule();
@@ -573,10 +632,31 @@ describe("options/[optionId]: an option a show-when rule names", () => {
     expect(body.ok).toBeUndefined();
   });
 
+  it("refuses to archive or delete a live question's last option", async () => {
+    const archived = responseOf(await updateOption(optionRequest("PATCH", { isActive: false }), optionCtx));
+    const deleted = responseOf(await deleteOption(optionRequest("DELETE"), optionCtx));
+
+    expect(archived.status).toBe(409);
+    expect(await archived.json()).toEqual({
+      error: "Residents could not answer this question without this option. Add an option. You can also unpublish the question first.",
+      code: "UNANSWERABLE",
+    });
+    expect(deleted.status).toBe(409);
+    expect(optionUpdateMock).not.toHaveBeenCalled();
+    expect(optionDeleteMock).not.toHaveBeenCalled();
+  });
+
   it("archives and deletes an option no rule names", async () => {
-    // The default survey holds the question alone. A rule that only asks
-    // whether the question was answered names no option either.
+    // A rule that only asks whether the question was answered names no option,
+    // and the question keeps another option to choose.
     conditionQuestionsResolve.mockResolvedValue({ data: [SUBJECT_QUESTION, DEPENDENT_QUESTION], error: null });
+    optionsListResolve.mockResolvedValue({
+      data: [
+        { id: OPTION_ID, question_id: QUESTION_ID, label: "Bus" },
+        { id: CATEGORY_ID, question_id: QUESTION_ID, label: "Bike" },
+      ],
+      error: null,
+    });
 
     const archived = responseOf(await updateOption(optionRequest("PATCH", { isActive: false }), optionCtx));
     const deleted = responseOf(await deleteOption(optionRequest("DELETE"), optionCtx));
@@ -607,12 +687,13 @@ describe("options/[optionId]: an option a show-when rule names", () => {
   it("does not hold a rename, a move or a restore to the rule", async () => {
     surveyWithRule();
 
-    for (const body of [{ label: "Bus or coach" }, { sortOrder: 3 }, { isActive: true }]) {
+    for (const body of [{ label: "Bus or coach" }, { sortOrder: 3 }]) {
       const response = responseOf(await updateOption(optionRequest("PATCH", body), optionCtx));
       expect(response.status).toBe(200);
     }
-    // None of the three reads the survey: they cannot break a rule.
+    // Neither reads the survey: they cannot break a rule.
     expect(conditionQuestionsResolve).not.toHaveBeenCalled();
+    expect(responseOf(await updateOption(optionRequest("PATCH", { isActive: true }), optionCtx)).status).toBe(200);
     expect(optionUpdateMock).toHaveBeenCalledTimes(3);
   });
 
@@ -649,5 +730,151 @@ describe("options/[optionId]: an option a show-when rule names", () => {
 
     expect(optionUpdateMock).not.toHaveBeenCalled();
     expect(archived.status).toBe(500);
+  });
+});
+
+/**
+ * A LIVE QUESTION MAY NOT BE GIVEN SETTINGS OR CHOICES NOBODY CAN SATISFY.
+ *
+ * "Pick at least two" with one option left, or "rank everything" with more
+ * options than the most it allows, stops every resident at a required question.
+ */
+describe("a question nobody could answer", () => {
+  const optionCtx = { params: Promise.resolve({ campaignId: CAMPAIGN_ID, questionId: QUESTION_ID, optionId: OPTION_ID }) };
+  const PICK_TWO = { ...SUBJECT_QUESTION, question_type: "multiple_choice", required: true, config_json: { min_select: 2 } };
+  const RANK_ALL = { ...SUBJECT_QUESTION, question_type: "ranking", config_json: { require_full: true, max_ranked: 2 } };
+  const saved = (question: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    questionReadMaybeSingle.mockResolvedValue({ data: { ...question, is_active: true, status: "published", ...extra }, error: null });
+  const live = (question: Record<string, unknown>) => conditionQuestionsResolve.mockResolvedValue({ data: [question], error: null });
+  const options = (count: number) => {
+    optionCountResolve.mockResolvedValue({ count, error: null });
+    optionsListResolve.mockResolvedValue({
+      data: [OPTION_ID, CATEGORY_ID, DEPENDENT_ID].slice(0, count).map((id) => ({ id, question_id: QUESTION_ID, label: id })),
+      error: null,
+    });
+  };
+  const patch = async (body: unknown) => responseOf(await updateQuestion(jsonRequest(body, "PATCH"), ctx));
+
+  it("is not published, and the refusal says what to change", async () => {
+    saved(PICK_TWO, { status: "draft" });
+    options(1);
+    const response = await patch({ status: "published" });
+    expect(questionUpdateMock).not.toHaveBeenCalled();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "Residents could not answer this question. Residents must pick at least 2 but can pick only 1. Add an option or lower the fewest selections.",
+      code: "UNANSWERABLE",
+    });
+    // Counted for this question, and only what residents could pick.
+    expect(optionCountFilters).toEqual([["campaign_id", CAMPAIGN_ID], ["question_id", QUESTION_ID], ["is_active", true]]);
+  });
+
+  it("is published once it has enough options", async () => {
+    saved(PICK_TWO, { status: "draft" });
+    options(2);
+    expect((await patch({ status: "published" })).status).toBe(200);
+  });
+
+  it("is published when the same save fixes it", async () => {
+    saved(PICK_TWO, { status: "draft" });
+    options(1);
+    expect((await patch({ status: "published", config: { min_select: 1 } })).status).toBe(200);
+  });
+
+  it("is not brought back from the archive while published", async () => {
+    saved(PICK_TWO, { is_active: false });
+    options(1);
+    expect((await patch({ isActive: true })).status).toBe(409);
+    expect(questionUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("is not made by changing a live question's settings", async () => {
+    saved({ ...PICK_TWO, config_json: {} });
+    options(1);
+    expect((await patch({ config: { min_select: 2 } })).status).toBe(409);
+    expect(questionUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("may be saved while it is a draft, unpublished or archived", async () => {
+    options(1);
+    saved({ ...PICK_TWO, config_json: {} }, { status: "draft" });
+    expect((await patch({ config: { min_select: 2 } })).status).toBe(200);
+    saved(PICK_TWO);
+    expect((await patch({ status: "draft" })).status).toBe(200);
+    expect((await patch({ isActive: false })).status).toBe(200);
+  });
+
+  it("may still be edited when it was live and already impossible", async () => {
+    saved({ ...PICK_TWO, config_json: { min_select: 3 } });
+    options(1);
+    expect((await patch({ prompt: "Which two?" })).status).toBe(200);
+    expect((await patch({ config: { min_select: 2 } })).status).toBe(200);
+  });
+
+  it("is not published when its options could not be counted", async () => {
+    saved(PICK_TWO, { status: "draft" });
+    optionCountResolve.mockResolvedValue({ count: null, error: { message: "statement timeout" } });
+    const response = await patch({ status: "published" });
+    expect(response.status).toBe(500);
+    expect(questionUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("is not made by archiving or deleting the second of two choices", async () => {
+    live(PICK_TWO);
+    options(2);
+    const archived = responseOf(await updateOption(jsonRequest({ isActive: false }, "PATCH"), optionCtx));
+    const deleted = responseOf(await deleteOption(jsonRequest({}, "DELETE"), optionCtx));
+    for (const response of [archived, deleted]) {
+      expect(response.status).toBe(409);
+      const body = await response.json();
+      expect(body.code).toBe("UNANSWERABLE");
+      expect(body.error).toContain("without this option. Residents must pick at least 2 but can pick only 1.");
+    }
+    expect(optionUpdateMock).not.toHaveBeenCalled();
+    expect(optionDeleteMock).not.toHaveBeenCalled();
+  });
+
+  it("is not made by adding or restoring one option more than a full ranking allows", async () => {
+    saved(RANK_ALL);
+    live(RANK_ALL);
+    options(2);
+    const added = responseOf(await createOption(jsonRequest({ label: "Walk" }, "POST"), ctx));
+    const restored = responseOf(
+      await updateOption(jsonRequest({ isActive: true }, "PATCH"), {
+        params: Promise.resolve({ campaignId: CAMPAIGN_ID, questionId: QUESTION_ID, optionId: DEPENDENT_ID }),
+      })
+    );
+    expect(added.status).toBe(409);
+    expect((await added.json()).error).toContain("Residents must rank all 3 options but can rank only 2.");
+    expect(restored.status).toBe(409);
+    expect(optionInsertMock).not.toHaveBeenCalled();
+    expect(optionUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("does not hold a draft's options to the rule", async () => {
+    // The live survey does not hold a draft, so this read has no such question.
+    saved(RANK_ALL, { status: "draft" });
+    conditionQuestionsResolve.mockResolvedValue({ data: [], error: null });
+    expect(responseOf(await createOption(jsonRequest({ label: "Walk" }, "POST"), ctx)).status).toBe(201);
+    expect(responseOf(await deleteOption(jsonRequest({}, "DELETE"), optionCtx)).status).toBe(200);
+  });
+
+  it("adds no option when the survey could not be read", async () => {
+    conditionQuestionsResolve.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+    expect(responseOf(await createOption(jsonRequest({ label: "Walk" }, "POST"), ctx)).status).toBe(500);
+    expect(optionInsertMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("the question list and a new question, when the survey could not be read", () => {
+  it("say so instead of answering with an empty survey", async () => {
+    conditionQuestionsResolve.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+    const campaignCtx = { params: Promise.resolve({ campaignId: CAMPAIGN_ID }) };
+    const listed = await listQuestions(plainRequest(), campaignCtx);
+    expect(listed.status).toBe(500);
+    expect((await listed.json()).questions).toBeUndefined();
+    const added = await createQuestion(jsonRequest({ questionType: "free_text", prompt: "Why?" }, "POST"), campaignCtx);
+    expect(added.status).toBe(500);
+    expect((await added.json()).error).toBe("Failed to load this campaign's survey");
   });
 });

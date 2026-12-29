@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { date, workProgramDraftSchema, type WorkProgramDraft } from "./schema";
+import { addDays } from "@/lib/dashboard/coming-up";
+import { date, endsAfterStart, workProgramDraftSchema, type WorkProgramDraft } from "./schema";
 import { reconcileStructuredWorkProgram } from "./reconciliation";
 
 const uuid = z.string().uuid();
 const optionalId = uuid.nullable().default(null);
 const note = z.string().trim().max(12000);
-export const decimal = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, "Use a nonnegative number with at most two decimal places");
+export const decimal = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, "Enter a number such as 1250 or 1250.50, with no commas or currency sign.");
 export const allocationSchema = z.object({ elementId: uuid, taskId: optionalId, deliverableId: optionalId, share: z.number().int().positive().max(10000) }).strict();
 export const actualCommandSchema = z.object({
  requestId: uuid, entryId: uuid, expectedVersion: z.number().int().nonnegative(), revisionId: uuid,
@@ -22,9 +23,9 @@ export const progressSchema = z.object({ elementId: uuid, taskId: optionalId, as
 export type PeriodProgress = z.infer<typeof progressSchema>;
 const commandBase = { requestId: uuid, periodId: uuid, expectedVersion: z.number().int().nonnegative() };
 export const managementCommandSchema = z.discriminatedUnion("kind", [
- z.object({ kind: z.literal("period"), ...commandBase, name: note.min(1).max(240), startsOn: date, endsOn: date, baselineId: optionalId, sourceCutoff: z.string().datetime({ offset: true }), progress: z.array(progressSchema).max(3000), note }).strict(),
+ z.object({ kind: z.literal("period"), ...commandBase, name: note.min(1).max(240), startsOn: date, endsOn: date, baselineId: optionalId, sourceCutoff: z.string().datetime({ offset: true }), progress: z.array(progressSchema).max(3000), note }).strict().superRefine(endsAfterStart),
  ...(["review", "return", "issue", "correct"] as const).map(kind => z.object({ kind: z.literal(kind), ...commandBase, note: note.min(1) }).strict()),
- z.object({ kind: z.literal("rate"), requestId: uuid, rateId: uuid, staffId: uuid, startsOn: date, endsOn: date, hourlyCost: decimal, sourceReference: note.min(1) }).strict(),
+ z.object({ kind: z.literal("rate"), requestId: uuid, rateId: uuid, staffId: uuid, startsOn: date, endsOn: date, hourlyCost: decimal, sourceReference: note.min(1) }).strict().superRefine(endsAfterStart),
 ]);
 export type ManagementCommand = z.infer<typeof managementCommandSchema>;
 export type ActualAllocation = { element_id: string; task_id: string | null; deliverable_id: string | null; amount: string | null; hours: string | null; share: number };
@@ -32,6 +33,52 @@ export type ActualVersion = { id: string; entry_id: string; version: number; rev
 export type ReportingPeriod = { id: string; name: string; starts_on: string; ends_on: string; baseline_id: string | null; source_cutoff: string; version: number; state: "draft" | "review" | "returned" | "issued" | "correcting"; progress: PeriodProgress[]; note: string; review_snapshot: ReportSnapshot | null };
 export type ReportSnapshot = { reimbursement?: import("./reimbursement").ReimbursementSnapshot; schemaVersion: 1; workingPreview?: true; period: ReportingPeriod; baseline: { id: string; revision: number; content_sha256: string; content_json: WorkProgramDraft; source_ids: string[] }; actuals: ActualVersion[]; valuationHistory: ActualVersion[]; reviewNote: string; issueNote?: string };
 export type PeriodReport = { id: string; period_id: string; version: number; snapshot: ReportSnapshot; snapshot_hash: string; issued_at: string; corrects_report_id: string | null };
+
+/** Resolve corrections before filtering by date. A later version may move an entry out of the period. */
+export function latestActuals(versions: readonly ActualVersion[]) {
+ const current = new Map<string, ActualVersion>();
+ for (const v of versions) if ((current.get(v.entry_id)?.version ?? 0) < v.version) current.set(v.entry_id, v);
+ return [...current.values()];
+}
+
+/**
+ * An unsaved period. Given the last one, it starts the day after and carries what is still open: the
+ * elements and tasks, their outstanding work and their issues. Completed work and estimates are new
+ * facts, so they start blank. The baseline carries over only while it is still adopted. The cutoff
+ * stays blank until the period is saved, because it means the moment of saving unless someone sets it.
+ */
+export function newReportingPeriod(last?: ReportingPeriod, adopted: ReadonlySet<string> = new Set()): ReportingPeriod {
+ return {
+  id: crypto.randomUUID(), name: "", starts_on: last ? addDays(last.ends_on, 1) : "", ends_on: "",
+  baseline_id: last?.baseline_id && adopted.has(last.baseline_id) ? last.baseline_id : null,
+  source_cutoff: "", version: 0, state: "draft",
+  progress: (last?.progress ?? []).map(({ elementId, taskId, outstanding, issues }) => ({ elementId, taskId, asOf: "", completed: "", outstanding, issues, remainingHours: null, remainingCost: null, estimateBasis: "" })),
+  note: "", review_snapshot: null,
+ };
+}
+/** Whether a budget report on these dates reads an entry: up to its last day, and no earlier than the program year unless it is an opening balance. */
+export function inReportDates(v: ActualVersion, period: Pick<ReportingPeriod, "ends_on">, baseline: ReportSnapshot["baseline"]): boolean {
+ return v.entry_date <= period.ends_on && (v.entry_date >= baseline.content_json.periodStart || v.kind === "opening");
+}
+/** How many entries were saved or changed after a report's cutoff, so the report leaves that out. */
+export function entriesAfterCutoff(versions: readonly ActualVersion[], { period, baseline, actuals }: ReportSnapshot): number {
+ const used = new Set(actuals.map(v => v.entry_id));
+ return new Set(versions.filter(v => Date.parse(v.created_at) > Date.parse(period.source_cutoff) && (used.has(v.entry_id) || inReportDates(v, period, baseline))).map(v => v.entry_id)).size;
+}
+/** Whether a progress row points at an element, and a task if it names one, in this baseline. */
+export function progressInBaseline(row: PeriodProgress, baseline: { content_json: WorkProgramDraft } | undefined): boolean {
+ const element = baseline?.content_json.elements.find(e => e.id === row.elementId);
+ return Boolean(element && (row.taskId === null || element.tasks.some(t => t.id === row.taskId)));
+}
+/** The first progress row that cannot be saved yet, in words, or null. */
+export function progressProblem(progress: readonly PeriodProgress[], baseline: { content_json: WorkProgramDraft } | undefined): string | null {
+ if (progress.length && !baseline) return "Choose an adopted baseline, or remove the progress rows.";
+ for (const [i, row] of progress.entries()) {
+  if (!progressInBaseline(row, baseline)) return `Choose an element for progress row ${i + 1}.`;
+  if (!row.asOf) return `Add an estimate date to progress row ${i + 1}.`;
+ }
+ return null;
+}
 
 /** Fixed decimal arithmetic remains exact beyond JavaScript's safe integer range. */
 export function cents(value: string): bigint {
@@ -47,7 +94,7 @@ export function decimalText(value: bigint): string {
 const metrics = ["incurred", "commitments", "billed", "payments", "hours"] as const;
 type Metrics = Record<typeof metrics[number], string>;
 export type ReportRollup = { key: string; label: string; period: Metrics; cumulative: Metrics };
-function metric(kind: ActualCommand["kind"]): keyof Metrics { return kind === "commitment" ? "commitments" : kind === "billed" ? "billed" : kind === "payment" ? "payments" : "incurred"; }
+export function metric(kind: ActualCommand["kind"]): keyof Metrics { return kind === "commitment" ? "commitments" : kind === "billed" ? "billed" : kind === "payment" ? "payments" : "incurred"; }
 function emptyMetrics(): Metrics { return { incurred: "0.00", commitments: "0.00", billed: "0.00", payments: "0.00", hours: "0.00" }; }
 
 /** All exported views use the same approved source versions. Billing and cash never enter incurred cost. */
@@ -58,7 +105,7 @@ export function summarizeReport(snapshot: ReportSnapshot) {
  const byElement = new Map<string, ReportRollup>(), byTask = new Map<string, ReportRollup>(), byStaff = new Map<string, ReportRollup>(), bySource = new Map<string, ReportRollup>();
  const total: ReportRollup = { key: "total", label: "Total", period: emptyMetrics(), cumulative: emptyMetrics() };
  function add(row: ReportRollup, v: ActualVersion, amount: string | null, hours: string | null) {
-  if (amount === null) throw new Error("Approved record has no cost valuation");
+  if (amount === null) throw new Error("An approved entry has no cost.");
   const key = metric(v.kind);
   const scopes = v.entry_date >= snapshot.period.starts_on && v.kind !== "opening" ? [row.period, row.cumulative] : [row.cumulative];
   for (const target of scopes) {
@@ -68,16 +115,16 @@ export function summarizeReport(snapshot: ReportSnapshot) {
  }
  function group(map: Map<string, ReportRollup>, key: string, label: string) { if (!map.has(key)) map.set(key, { key, label, period: emptyMetrics(), cumulative: emptyMetrics() }); return map.get(key)!; }
  for (const v of actuals) {
-  if (v.entry_date > snapshot.period.ends_on) throw new Error("Actual outside report dates");
-  if (!v.allocations.length || v.allocations.reduce((sum, a) => sum + a.share, 0) !== 10000 || v.allocations.reduce((sum, a) => sum + cents(a.amount ?? "0"), BigInt(0)) !== cents(v.amount ?? "0")) throw new Error("Actual allocations do not reconcile");
+  if (v.entry_date > snapshot.period.ends_on) throw new Error("An entry is dated outside the report.");
+  if (!v.allocations.length || v.allocations.reduce((sum, a) => sum + a.share, 0) !== 10000 || v.allocations.reduce((sum, a) => sum + cents(a.amount ?? "0"), BigInt(0)) !== cents(v.amount ?? "0")) throw new Error("The shares of an entry do not add up.");
   add(total, v, v.amount, v.hours);
-  add(group(byStaff, v.staff_id ?? "no-staff", v.staffName ?? v.staff_id ?? "No staff attribution"), v, v.amount, v.hours);
+  add(group(byStaff, v.staff_id ?? "no-staff", v.staffName ?? v.staff_id ?? "No one named"), v, v.amount, v.hours);
   add(group(bySource, v.source_key, v.source_key), v, v.amount, v.hours);
   for (const a of v.allocations) {
    const e = draft.elements.find(e => e.id === a.element_id);
-   if (!e || (a.task_id && !e.tasks.some(t => t.id === a.task_id))) throw new Error("Actual target is outside report baseline");
+   if (!e || (a.task_id && !e.tasks.some(t => t.id === a.task_id))) throw new Error("An entry names work that is not in this version.");
    add(group(byElement, e.id, `${e.code} ${e.title}`), v, a.amount, a.hours);
-   add(group(byTask, `${e.id}:${a.task_id ?? "unallocated"}`, `${e.code} / ${e.tasks.find(t => t.id === a.task_id)?.description ?? "Element-level work, task unallocated"}`), v, a.amount, a.hours);
+   add(group(byTask, `${e.id}:${a.task_id ?? "unallocated"}`, `${e.code} / ${e.tasks.find(t => t.id === a.task_id)?.description ?? "whole element"}`), v, a.amount, a.hours);
   }
  }
  const structured = draft.preparation ? reconcileStructuredWorkProgram(draft) : null;

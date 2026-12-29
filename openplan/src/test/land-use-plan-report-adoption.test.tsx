@@ -61,7 +61,7 @@ describe("adopted report retained decision and relationships", () => {
     rows.land_use_plan_versions!.state = state;
     await show();
     const section = within(screen.getByRole("region", { name: "Saved adoption decision" }));
-    for (const value of ["SYNTHETIC recorded decision body", "amendment", "SYNTHETIC resolution TEST-2", "2026-10-07", "2026-10-08", "SYNTHETIC no actual vote"]) expect(section.getByText(value)).toBeVisible();
+    for (const value of ["SYNTHETIC recorded decision body", "amendment", "SYNTHETIC resolution TEST-2", "Oct 7, 2026", "Oct 8, 2026", "SYNTHETIC no actual vote"]) expect(section.getByText(value)).toBeVisible();
     expect(section.queryByRole("alert")).toBeNull();
     expect(section.getByText(/These details do not establish legal validity/)).toBeVisible();
     expect(section.getByText(/Later decisions do not replace it here/)).toBeVisible();
@@ -115,7 +115,7 @@ describe("adopted report retained decision and relationships", () => {
     await show();
     const section = within(screen.getByRole("region", { name: "Saved plan relationships" }));
     expect(section.getByRole("heading", { name: "SYNTHETIC predecessor" })).toBeVisible();
-    expect(section.getByText("Relationship saved as: supersedes")).toBeVisible();
+    expect(section.getByText("Relationship saved as: Supersedes")).toBeVisible();
     expect(section.getByText("SYNTHETIC related plan note")).toBeVisible();
     expect(section.queryByRole("link")).toBeNull();
   });
@@ -127,6 +127,6 @@ describe("adopted report retained decision and relationships", () => {
     frozen.relationships = [{ id: "incomplete" }]; anchorArtifact(); manifest.versionContentHash = metadata.contentHash; native().version_content_hash = metadata.contentHash; anchorDecision();
     await show();
     expect(screen.getByText("Related plan label not recorded")).toBeVisible();
-    expect(screen.getByText("Relationship saved as: not recorded")).toBeVisible();
+    expect(screen.getByText("Relationship saved as: Not recorded")).toBeVisible();
   });
 });

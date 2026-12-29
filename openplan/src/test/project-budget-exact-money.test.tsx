@@ -8,6 +8,7 @@ import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { formatMoney, formatMoneyRange } from "@/lib/money/format";
 import { fmtCurrency } from "@/app/(app)/projects/[projectId]/_components/_helpers";
 import { ProjectBudgetPanel } from "@/app/(app)/projects/[projectId]/_components/project-budget-panel";
+import { NO_ZONE } from "./helpers/workspace-calendar";
 
 vi.mock("@/components/projects/project-spend-entry-form", () => ({ ProjectSpendEntryForm: () => null }));
 
@@ -38,11 +39,11 @@ function portfolio(budget: string | null, count = 101, actual = "100999999999998
   const inputs: ProjectPortfolioInputs = {
     projectIds: ["p"], projectsTruncated: false, projectBudgets: lane([{ id: "p", budget_amount: budget }]),
     deliverables: lane(Array.from({ length: count }, (_, index) => ({ id: `d${index}`, project_id: "p", title: "Study", status: null, due_date: null, budget_amount: "999999999999.99" }))),
-    milestones: lane([]), submittals: lane([]),
+    milestones: lane([]), submittals: lane([]), projectInvoices: lane([]),
     spendEntries: lane([{ project_id: "p", deliverable_id: "d0", amount: actual }]),
     billedLines: lane([]), deliverableBudgetColumnsPending: false, reads: new ReadFailureLog(), rowLimitPerLane: 10000,
   };
-  return buildProjectPortfolioSummary({ projects: [{ id: "p", name: "Study", status: "active", deliveryPhase: "planning", updatedAt: "2026-10-16" }], inputs, now: new Date("2026-10-16") }).rows[0].burn;
+  return buildProjectPortfolioSummary({ projects: [{ id: "p", name: "Study", status: "active", deliveryPhase: "planning", updatedAt: "2026-10-16" }], inputs, now: new Date("2026-10-16"), calendar: NO_ZONE }).rows[0].burn;
 }
 
 describe("exact project budget money", () => {

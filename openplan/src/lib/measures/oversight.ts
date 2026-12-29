@@ -14,6 +14,7 @@ import type {
   MeasureReserveRead,
 } from "@/lib/measures/receipts";
 import { formatMoney } from "@/lib/money/format";
+import { joinList } from "@/lib/text/words";
 
 /**
  * THE OVERSIGHT RECORD — what a resident and a citizens' oversight committee
@@ -141,7 +142,7 @@ export const MEASURE_OVERSIGHT_COPY = {
    */
   divisionExplainer:
     "Most measures take an amount out of every payment before the rest is divided up: to collect the " +
-    "tax, to run the programme, or to check how the money is spent. Many also keep an amount back in " +
+    "tax, to run the program, or to check how the money is spent. Many also keep an amount back in " +
     "reserve, either out of the whole payment or out of one of the purposes below. What the ordinance " +
     "took out, what it kept back, and what was left is shown here so the figures on this page can be " +
     "added up and checked.",
@@ -237,13 +238,6 @@ export function formatOversightSpan(start: string | null, end: string | null): s
   return null;
 }
 
-/** English list: "A", "A and B", "A, B and C". */
-function joinList(items: readonly string[]): string {
-  if (items.length === 0) return "";
-  if (items.length === 1) return items[0];
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}
-
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
 }
@@ -295,16 +289,19 @@ export function oversightFigure(input: {
 /**
  * What the received total counted, over what period, and what it is missing.
  *
- * Three distinct shapes, because the three states of a period are the whole
- * design of `measure_fund_periods`: no period opened at all, periods opened and
- * fully reported, periods opened with receipts still unreported. The third also
- * names the periods, because "two periods are missing" sends a committee
+ * Four distinct shapes, because the states of a period are the whole design of
+ * `measure_fund_periods`: no period opened at all, none of them reported, all
+ * reported, and some still unreported. The last also names the periods, because "two periods are missing" sends a committee
  * member to ask which — and the answer is already in the ledger.
  */
 export function receiptCoverageSentence(ledger: MeasureReceiptLedger): string {
   const coverage = ledger.coverage;
   if (coverage.openedPeriodCount === 0) {
     return "No reporting period has been opened for this measure yet, so there is nothing to add up here.";
+  }
+
+  if (coverage.reportedPeriodCount === 0) {
+    return `No amount has been recorded yet for ${joinList(coverage.missingPeriods)}.`;
   }
 
   // The span of the periods that WERE reported, not of every period on the
@@ -344,6 +341,13 @@ export function receiptCoverageSentence(ledger: MeasureReceiptLedger): string {
   }
 
   return parts.join(" ");
+}
+
+/** A year with no claims may not deny the claims filed in other years. */
+export function noClaimsSentence(fiscalYearLabel?: string | null): string {
+  return fiscalYearLabel
+    ? `No claims are recorded for ${fiscalYearLabel}.`
+    : "No city, district or other body has filed a claim against this measure yet.";
 }
 
 /**
@@ -661,6 +665,8 @@ export function buildMeasureDivisionSummary(input: {
   setAsideShownTotal: number | null;
   /** Σ every recorded allocation the claim ledger could place, whatever heading it names. */
   allocatedTotal: number | null;
+  /** The one year the reads were scoped to. An empty year may not speak for the measure. */
+  fiscalYearLabel?: string | null;
 }): OversightSection<OversightDivision> {
   const { currencyCode } = input;
 
@@ -703,10 +709,12 @@ export function buildMeasureDivisionSummary(input: {
       ok: true,
       value: {
         kind: "none",
-        sentence:
-          "No reporting period has been divided up under the ordinance yet, so nothing has been taken out " +
-          "of this measure, nothing has been kept back in reserve, and nothing has been set aside for the " +
-          "purposes below.",
+        sentence: input.fiscalYearLabel
+          ? `No reporting period in ${input.fiscalYearLabel} has been divided up under the ordinance, so no ` +
+            "deductions, reserves or amounts set aside are recorded for that year."
+          : "No reporting period has been divided up under the ordinance yet, so nothing has been taken out " +
+            "of this measure, nothing has been kept back in reserve, and nothing has been set aside for the " +
+            "purposes below.",
       },
     };
   }
@@ -1025,6 +1033,11 @@ export function buildMeasureDivisionSummary(input: {
     ].join(" "),
     isFloor: dividedWithNoTake.length > 0 || unreadableTakeCount > 0,
   });
+  // No deduction row at all is an absent record, not a deduction of zero. Said
+  // here so the public page and the annual statement give the same answer.
+  const takenOutShown: OversightFigure = periodsWithATake.size === 0 && unreadableTakeCount === 0
+    ? { ...takenOutFigure, amountText: "Not recorded", isFloor: false }
+    : takenOutFigure;
 
   /*
    * WHY THIS FIGURE IS NOT A FLOOR WHENEVER A PERIOD HAS NO RESERVE ROW.
@@ -1175,7 +1188,7 @@ export function buildMeasureDivisionSummary(input: {
     value: {
       kind: "divided",
       received: receivedFigure,
-      takenOut: takenOutFigure,
+      takenOut: takenOutShown,
       heldBack: heldBackFigure,
       leftToDivide: leftToDivideFigure,
       clauses,
@@ -1237,6 +1250,8 @@ export type OversightCategoryRow = {
    * and every category printed "Nothing set aside on the record".
    */
   setAsideUnavailable: boolean;
+  /** The part set aside that no recipient was given, and what is missing. */
+  undistributedText?: string;
   /** Σ what has been claimed against it. */
   claimedText: string;
   /** Guard (ii): true when any figure behind this row was typed in by staff. */
@@ -1428,16 +1443,19 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
     };
   } else {
     const ledger = input.receiptResult.ledger;
-    const coverage = receiptCoverageSentence(ledger);
+    const total = oversightFigure({
+      amount: ledger.receivedTotal,
+      currencyCode,
+      coverageSentence: receiptCoverageSentence(ledger),
+      isFloor: ledger.coverage.isFloor,
+    });
     receipts = {
       ok: true,
       value: {
-        total: oversightFigure({
-          amount: ledger.receivedTotal,
-          currencyCode,
-          coverageSentence: coverage,
-          isFloor: ledger.coverage.isFloor,
-        }),
+        // With nothing reported there is no sum. A reported zero is still one.
+        total: ledger.coverage.reportedPeriodCount === 0
+          ? { ...total, amountText: "Not reported yet", isFloor: false }
+          : total,
         unreportedPeriodLabels: [...ledger.coverage.missingPeriods],
         periods: ledger.lines.map((line) => ({
           periodLabel: line.periodLabel,
@@ -1648,6 +1666,7 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
         reserveRead: input.reserveRead,
         setAsideShownTotal: ordinance.kind === "categories" ? setAsideShownTotal : null,
         allocatedTotal: input.claimResult.ok ? input.claimResult.ledger.allocatedTotal : null,
+        fiscalYearLabel: input.fiscalYearLabel,
       });
     }
   }
@@ -1676,7 +1695,9 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
     input.moeUnavailableSentence
       ? input.moeUnavailableSentence
       : input.moeSummary.recordCount === 0
-      ? "No local-spending commitments have been recorded for this measure."
+      ? input.fiscalYearLabel
+        ? `No local-spending commitments are recorded for ${input.fiscalYearLabel}.`
+        : "No local-spending commitments have been recorded for this measure."
       : `${input.moeSummary.comparableCount} of ${input.moeSummary.recordCount} ` +
         `${plural(input.moeSummary.recordCount, "record has", "records have")} both figures recorded and can be ` +
         `compared. ${input.moeSummary.notDeterminedCount} ${plural(

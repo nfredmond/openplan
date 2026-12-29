@@ -1,3 +1,5 @@
+import { matchRecordedStudyArea } from "@/lib/models/study-area";
+import { readCrashStudyAreaCoverage } from "@/lib/safety/crash-study-area";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
@@ -11,7 +13,9 @@ import {
   CRASH_FILTER_FACETS,
   CRASH_QUERY_PROJECTION,
   CRASH_SEVERITY_BANDS,
-  parseFacetParam,
+  facetAvailability,
+  facetValues,
+  parseCrashFilterSelection,
   restrictCrashQueryToSeverityBand,
   type CrashFilterSelection,
 } from "@/lib/safety/crash-filters";
@@ -20,7 +24,7 @@ import {
   readSafetyKsiConcentrations,
   readSafetyKsiEquityTracts,
 } from "@/lib/safety/ksi-concentrations";
-import { CRASH_KSI_SEVERITIES } from "@/lib/safety/vocabulary";
+import { CRASH_DIMENSION_COLUMNS, CRASH_KSI_SEVERITIES } from "@/lib/safety/vocabulary";
 import { ACS_YEAR } from "@/lib/data-sources/census";
 import {
   matchSafetyRoadIdentity,
@@ -84,10 +88,15 @@ import type { HighInjuryNetworkCrash } from "@/lib/safety/high-injury-network";
 const DEFAULT_LIMIT = 2000;
 const MAX_LIMIT = 5000;
 
+// The study-area lookup also restores the coverage banner. Keep this literal
+// schema-checked and test it against the shared evidence projection.
+const AREA_INGEST_COLUMNS = "id, project_id, min_lon, min_lat, max_lon, max_lat, status, source_id, source_label, attribution, severity_completeness, crash_count, geocoded_count, stored_count, truncated, years_requested, created_at, dimension_coverage, party_completeness, party_count, involvement_basis, published_through, published_through_provenance, coverage_state";
+
 const querySchema = z.object({
   workspaceId: z.string().uuid(),
   /** Exact acquisition named by the coverage banner. */
   ingestId: z.string().uuid().optional(),
+  matchArea: z.literal("true").optional(),
   /**
    * Optional project scope. Crashes carry no project link themselves — the
    * INGEST is the acquisition unit — so this filter resolves the project's
@@ -110,31 +119,6 @@ const querySchema = z.object({
    */
   part: z.literal("ksi_concentrations").optional(),
 });
-
-/**
- * THE FACET FILTERS ARE NOT SPELLED HERE.
- *
- * They used to be: a hand-written `severity` refinement and a `mode` enum, whose
- * twin lived in `safety-workspace.tsx` for the live lane and was documented as
- * having been "written to mirror" this one. Both are now generated from
- * `CRASH_FILTER_FACETS`, so a facet cannot be filterable in one lane and dead in
- * the other. `parseFacetParam` returns null — not an empty list — for a value
- * outside the vocabulary, which is what turns a typo into a 400 rather than into
- * a silently unfiltered total.
- *
- * `mode` is gone as a parameter name. It was a single-choice enum over two of
- * the three involvement flags; `involvement` is the multi-select over all three,
- * and motorcyclists are reachable for the first time.
- */
-function parseFacetSelection(params: URLSearchParams): CrashFilterSelection | null {
-  const selection: CrashFilterSelection = {};
-  for (const facet of CRASH_FILTER_FACETS) {
-    const parsed = parseFacetParam(facet, params.get(facet.id));
-    if (parsed === null) return null;
-    if (parsed.length > 0) selection[facet.id] = parsed;
-  }
-  return selection;
-}
 
 function membershipErrorResponse(result: Extract<WorkspaceMembershipResult, { ok: false }>) {
   if (result.kind === "schema_pending") {
@@ -169,7 +153,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Invalid bounding box" }, { status: 400 });
     }
 
-    const facetSelection = parseFacetSelection(request.nextUrl.searchParams);
+    // The filters are declared once, in `CRASH_FILTER_FACETS`, for this route and
+    // the live lane alike. A value outside the vocabulary is a 400, never a
+    // silently unfiltered total.
+    const facetSelection = parseCrashFilterSelection((key) => request.nextUrl.searchParams.get(key));
     if (facetSelection === null) {
       return NextResponse.json({ error: "Invalid crash query parameters" }, { status: 400 });
     }
@@ -199,13 +186,20 @@ export async function GET(request: NextRequest) {
     // union would double-count observed crashes while the banner describes one
     // source pull. The requested id is tenant- and project-scoped; without one,
     // fall back to the newest acquisition in the current context.
-    let ingestLookup = supabase
-        .from("safety_crash_ingests")
-        .select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION)
-        .eq("workspace_id", query.workspaceId)
-        .order("created_at", { ascending: false })
-        .limit(1);
+    const ingests = query.matchArea
+      ? supabase.from("safety_crash_ingests").select(AREA_INGEST_COLUMNS)
+      : supabase.from("safety_crash_ingests").select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION);
+    let ingestLookup = ingests
+      .eq("workspace_id", query.workspaceId)
+      .order("created_at", { ascending: false })
+      .limit(1);
     if (query.ingestId) ingestLookup = ingestLookup.eq("id", query.ingestId);
+    // Search the selected area before taking the newest row, as on page load.
+    // Other map consumers can still request a viewport within a larger import.
+    const matchingArea = !query.ingestId && query.matchArea;
+    if (matchingArea) {
+      ingestLookup = matchRecordedStudyArea(ingestLookup.eq("status", "ready"), query);
+    }
     if (query.projectId) {
       ingestLookup = ingestLookup.eq("project_id", query.projectId);
     } else {
@@ -234,7 +228,11 @@ export async function GET(request: NextRequest) {
             matchedCount: 0,
             undrawableCount: 0,
             severityTotals: null,
-            custodyWarning: "No crash acquisition is available in this context. No crash count has been established.",
+            // A place picked for the first time has no import yet. That is where
+            // the page starts, not a custody failure, so it carries no warning.
+            ...(matchingArea
+              ? { acquisition: null }
+              : { custodyWarning: "No retrieved crashes are available here. No crash count has been established." }),
             ksiConcentrations: null,
             roadContext: [],
             roadContextCoverageLimit: "No crash acquisition is attached to this project, so no concentration can be matched to a road.",
@@ -550,12 +548,28 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const [countResult, rowsResult, bandResults, concentrationResult, equityResult] = await Promise.all([
+    // Reuse the existing severity totals. Each other visible option adds one
+    // predicate to the same scoped query, including overlapping involvement flags.
+    const countFacets = () => Promise.all(CRASH_FILTER_FACETS
+      .filter((facet) => facet.id !== "severity" && !facetAvailability(facet, acquisition.dimensionCoverage).disabled)
+      .map(async (facet) => {
+        const chosen = selection[facet.id];
+        const values = facetValues(facet).filter((value) => !chosen?.length || chosen.includes(value));
+        const counts = await Promise.all(values.map(async (value) => {
+          const scoped = applyFilters(supabase.from("safety_crashes").select("id", { count: "exact", head: true }));
+          const { count, error } = await applyCrashFiltersToQuery(scoped, { [facet.id]: [value] });
+          return [value, !error && Number.isSafeInteger(count) ? count : null];
+        }));
+        return [facet.id, Object.fromEntries(counts)];
+      }));
+
+    const [countResult, rowsResult, bandResults, facetResults, concentrationResult, equityResult] = await Promise.all([
       applyFilters(supabase.from("safety_crashes").select("id", { count: "exact", head: true })),
       applyFilters(supabase.from("safety_crashes").select(CRASH_QUERY_PROJECTION))
         .order("collision_date", { ascending: false, nullsFirst: false })
         .limit(limit),
       Promise.all(CRASH_SEVERITY_BANDS.map((band) => countBand(band))),
+      countFacets(),
       concentrationRequest,
       supabase.rpc("safety_ksi_tract_burden_for_ingests", {
         p_workspace_id: query.workspaceId,
@@ -678,6 +692,9 @@ export async function GET(request: NextRequest) {
         severityCompleteness: acquisition.severityCompleteness,
         bbox: { minLon: query.minLon, minLat: query.minLat, maxLon: query.maxLon, maxLat: query.maxLat },
         years: networkYears,
+        includePatterns: acquisition.severityCompleteness !== "fatal_only" &&
+          CRASH_FILTER_FACETS.some(facet => facet.kind === "in" && facet.column === CRASH_DIMENSION_COLUMNS.collision_type &&
+            ["supplied", "partial"].includes(facetAvailability(facet, acquisition.dimensionCoverage).state)),
         yearFrom: query.yearFrom,
         yearTo: query.yearTo,
         roads: networkRoads,
@@ -741,6 +758,13 @@ export async function GET(request: NextRequest) {
          * them up is exactly the understatement this field exists to end.
          */
         severityTotals,
+        facetTotals: Object.fromEntries(facetResults),
+        acquisition: query.matchArea ? {
+          ...acquisition,
+          coverageState: acquisitionRow?.coverage_state,
+          fetchError: null,
+          studyArea: readCrashStudyAreaCoverage(acquisition.dimensionCoverage),
+        } : undefined,
         ksiConcentrations,
         roadContext,
         roadContextCoverageLimit,

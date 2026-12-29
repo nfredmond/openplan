@@ -117,7 +117,7 @@ describe("the fourth job's controls are the product's", () => {
   it("names Mark rejected, Mark paid, Resubmit, the composer and Close out award", () => {
     expect(button).toContain(`"${RULE.controls.moves.rejected}"`);
     expect(button).toContain(`"${RULE.controls.moves.paid}"`);
-    expect(button).toContain(`>\n        ${RULE.controls.resubmit}\n`);
+    expect(button).toMatch(new RegExp(`>\\s*${RULE.controls.resubmit}\\s*<`));
     expect(code("openplan/src/components/invoicing/invoice-record-composer.tsx")).toContain(`data-testid="${RULE.controls.create}-open"`);
     expect(code("openplan/src/components/grants/funding-award-closeout-control.tsx")).toMatch(new RegExp(`>\\s*${RULE.controls.closeOut}\\s*<`));
   });
@@ -254,7 +254,7 @@ describe("the fourth job's other fixed values are the product's", () => {
     expect(migrations).toContain(`ERRCODE = '${RULE.custody.refusals[1].code}'`);
     expect(RULE.custody.refusals.map((pair: Json) => pair.status)).not.toContain(401);
     const patch = code("openplan/src/app/api/invoicing/invoices/[invoiceId]/route.ts");
-    expect(patch).toContain('if (error?.code === "23514") throw new InvoiceUpdateRefusedError(error.message, 422);');
+    expect(patch).toMatch(/if \(error\?\.code === "23514"\) \{[^;]*;\s*throw new InvoiceUpdateRefusedError\(saveFailureDetails\(error\), 422\);/);
     expect(RULE.productRefusals.list[0].statuses).toEqual([422]);
     expect(code("openplan/src/app/api/funding-awards/[awardId]/closeout/route.ts")).toContain('canAccessWorkspaceAction("awards.close", access.membership.role)');
     expect(patch).toContain('{ error: "Owner or admin role required for invoice writes" }, { status: 403 }');

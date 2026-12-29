@@ -139,6 +139,26 @@ describe("a measured zero survives the screen", () => {
   });
 });
 
+describe("the distance from baseline to target", () => {
+  it.each([
+    ["percent", 11.5, 6, "The target is 5.5 percentage points below the baseline."],
+    ["percent of lane miles in good condition", 60, 61, "The target is 1 percentage point above the baseline."],
+    ["Mode share (%)", "4.0", "7.5", "The target is 3.5 percentage points above the baseline."],
+    ["days above 90%", 12, 8, "The target is 4 days above 90% below the baseline."],
+    ["per year", 9, 6, "The target is 3 per year below the baseline."],
+  ])("describes a measure in %s", (unit, baselineValue, targetValue, sentence) => {
+    render(
+      <RtpPerformanceMeasureEditor
+        rtpCycleId={CYCLE_ID}
+        measures={[measure({ unit, baselineValue, targetValue })]}
+        canWrite={false}
+      />
+    );
+
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+  });
+});
+
 describe("authoring a measure", () => {
   function openCreateForm() {
     render(<RtpPerformanceMeasureEditor rtpCycleId={CYCLE_ID} measures={[measure()]} canWrite />);
@@ -260,7 +280,7 @@ describe("correcting an existing measure", () => {
     fireEvent.click(screen.getByRole("button", { name: /Edit Traffic fatalities/i }));
   }
 
-  it("sends the correction as a PATCH naming the measure, and keeps its zero", async () => {
+  it("sends the correction as a PATCH naming the measure, and leaves its zero alone", async () => {
     openEditForm();
 
     fireEvent.change(screen.getByLabelText(/^Data source/), { target: { value: "CCRS 2025" } });
@@ -269,12 +289,9 @@ describe("correcting an existing measure", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const init = fetchMock.mock.calls[0][1] as RequestInit;
     expect(init.method).toBe("PATCH");
-    const body = sentBody();
-    expect(body.measureId).toBe("measure-1");
-    expect(body.dataSource).toBe("CCRS 2025");
     // The form was seeded from a measured zero; saving an unrelated edit must
-    // not turn it into "not measured".
-    expect(body.baselineValue).toBe(0);
+    // not touch it, so only the edited field is named.
+    expect(sentBody()).toEqual({ measureId: "measure-1", dataSource: "CCRS 2025" });
   });
 
   it("puts a refusal inside the edit form, not only above the list", async () => {

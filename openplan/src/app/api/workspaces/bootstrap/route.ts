@@ -11,20 +11,22 @@ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 // Help page renders the same list this response carries — the bootstrap
 // endpoint is off the real sign-up path (the handle_new_user trigger
 // provisions the workspace), so a list that lived only here was unreachable.
-import { NEW_WORKSPACE_GETTING_STARTED_STEPS } from "@/lib/onboarding/getting-started";
+import { NEW_WORKSPACE_GETTING_STARTED_TEXT } from "@/lib/onboarding/getting-started";
 import {
   createOwnedWorkspace,
   ownedWorkspaceLimitMessage,
   resolveOwnedWorkspaceLimit,
   type OwnedWorkspaceCreation,
 } from "@/lib/workspaces/owned-workspace-limit";
+import { workspaceNameSchema } from "@/lib/workspaces/workspace-name";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 const bootstrapSchema = z.object({
-  workspaceName: z.string().trim().min(1).max(120),
+  workspaceName: workspaceNameSchema,
   stageGateTemplateId: z.string().trim().min(1).max(80).optional(),
 });
 
-const onboardingChecklist = NEW_WORKSPACE_GETTING_STARTED_STEPS;
+const onboardingChecklist = NEW_WORKSPACE_GETTING_STARTED_TEXT;
 
 const DUPLICATE_KEY_CODE = "23505";
 
@@ -73,7 +75,8 @@ export async function POST(request: NextRequest) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+      const nameIssue = parsed.error.issues.find((issue) => issue.path[0] === "workspaceName");
+      return NextResponse.json({ error: nameIssue?.message ?? "Invalid input" }, { status: 400 });
     }
 
     const supabase = await createClient();
@@ -154,13 +157,7 @@ export async function POST(request: NextRequest) {
         code: creation.error.code ?? null,
       });
 
-      return NextResponse.json(
-        {
-          error: "Failed to bootstrap workspace",
-          details: creation.error.message ?? "Unknown workspace insert failure",
-        },
-        { status: 500 }
-      );
+      return saveFailedResponse(creation.error, "Failed to bootstrap workspace");
     }
 
     if (!workspace) {

@@ -5,6 +5,9 @@ import { ArrowLeft, PlaneTakeoff } from "lucide-react";
 import { MissionAoiEditor, type AoiPolygon } from "@/components/aerial/mission-aoi-editor";
 import { StateBlock } from "@/components/ui/state-block";
 import { Worksurface, WorksurfaceSection } from "@/components/ui/worksurface";
+import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
+import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { buildMissionAoiSeedSources, type AoiSeedSource } from "@/lib/aerial/aoi-seed";
 import { isAoiPolygonGeoJson } from "@/lib/aerial/aoi-polygon";
@@ -45,6 +48,8 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
   }
 
   const workspaceId = membership.workspace_id;
+  // The mission update route refuses the same role.
+  const readOnly = isReadOnlyWorkspaceRole(membership.role);
 
   const { data: mission, error } = await supabase
     .from("aerial_missions")
@@ -53,9 +58,8 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
     .eq("workspace_id", workspaceId)
     .maybeSingle();
 
-  if (error || !mission) {
-    notFound();
-  }
+  if (error) notFound();
+  if (!mission) return offerRecordWorkspaceSwitch("aerial_missions", missionId, user.id, workspaceId);
 
   const initialPolygon: AoiPolygon | null = isAoiPolygonGeoJson(mission.aoi_geojson)
     ? mission.aoi_geojson
@@ -121,13 +125,17 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2 text-label text-muted-foreground">
           <PlaneTakeoff className="h-3 w-3" />
-          Mission AOI
+          Aerial mission
         </div>
         <h1 className="text-2xl font-semibold text-foreground">Mission area: {mission.title}</h1>
-        <p className="text-sm text-muted-foreground">
-          Click to add polygon vertices. Double-click to close. Right-click removes the last vertex.
-          Save writes the polygon back to the mission so it can be exported as a DJI waypoint file.
-        </p>
+        {readOnly ? (
+          <ReadOnlyAccessNote />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Click to add polygon vertices. Double-click to close. Right-click removes the last vertex.
+            Save writes the polygon back to the mission so it can be exported as a DJI waypoint file.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -136,20 +144,21 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
     <>
     <PlanningContextStrip context={planningContext} className="mb-4" />
     <Worksurface
-      ariaLabel={`Edit AOI for aerial mission ${mission.title}`}
+      ariaLabel={`Edit area for aerial mission ${mission.title}`}
       header={header}
       worksurface={
+        readOnly ? null : (
         <WorksurfaceSection
           id="aerial-mission-aoi-editor"
           label="Authoring"
-          title="AOI polygon"
+          title="Mission area"
           description="Geometry stored as GeoJSON. Exports convert the outer ring to DJI waypoints."
         >
           {seedLoadFailed ? (
             <StateBlock
               className="mb-4"
               title="Project shapes unavailable"
-              description="This mission's project may have saved boundary or corridor shapes, but they could not be read just now, so no starting shapes are offered. Drawing and saving the AOI by hand still works. Reload the page to try again."
+              description="This mission's project may have saved boundary or corridor shapes, but they could not be read just now, so no starting shapes are offered. Drawing and saving the area by hand still works. Reload the page to try again."
               tone="warning"
               compact
             />
@@ -167,6 +176,7 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
             compact
           />
         </WorksurfaceSection>
+        )
       }
     />
     </>

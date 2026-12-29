@@ -304,8 +304,8 @@ function seed() {
   };
 }
 
-async function renderPage() {
-  const ui = await PublicMeasureOversightPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) });
+async function renderPage(fiscalYearLabel?: string | string[]) {
+  const ui = await PublicMeasureOversightPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }), searchParams: Promise.resolve({ fiscalYearLabel }) });
   render(ui);
   return ui;
 }
@@ -442,6 +442,48 @@ beforeEach(() => {
   notFoundMock.mockClear();
 });
 
+describe("money a purpose holds that no area was given", () => {
+  function holdStreets() {
+    const [version] = tableData.measure_allocation_rules as Array<{ rule: { categories: Array<{ distribution: unknown }>; basisDefinitions: unknown[] } }>;
+    version.rule.categories[0].distribution = { kind: "return_to_source", basisId: "population" };
+    version.rule.basisDefinitions = [{ id: "population", label: "Population", statedSourceNote: "PRIVATE source note" }];
+    const [before, saved] = ["2025-10-01T09:00:00+00:00", "2025-10-02T09:00:00+00:00"];
+    for (const row of tableData.measure_recipients as Array<Record<string, unknown>>) row.created_at = row.updated_at = before;
+    for (const row of tableData.measure_allocations as Array<Record<string, unknown>>) row.created_at = saved;
+    tableData.measure_recipient_basis_values = [{ id: "b1", recipient_id: "r-city", basis_id: "population",
+      vintage_label: "2025", basis_value: "100", basis_source_note: "PRIVATE", created_at: before }];
+  }
+
+  it("says how much, for which purpose, and which area has no figure", async () => {
+    holdStreets();
+    await renderPage();
+    expect(plain(purposeRow("Local streets and roads", "FY26 Q1").textContent)).toContain(
+      "Not distributed: USD 1,905,686.71. Missing Population figure in every edition: Example Valley Transit District.");
+    expect(document.body.textContent).not.toContain("PRIVATE");
+    // What changed after the money was held is told apart by these dates, so each read must ask for them.
+    for (const [table, dates] of [["measure_allocations", ["created_at"]], ["measure_recipient_basis_values", ["created_at"]],
+      ["measure_recipients", ["created_at", "updated_at"]]] as const) {
+      expect(readLog.find((read) => read.table === table)!.columns.split(/,\s*/)).toEqual(expect.arrayContaining([...dates]));
+    }
+  });
+
+  it("still states the amount when the figures cannot be read, and names nobody", async () => {
+    holdStreets();
+    tableErrors.measure_recipient_basis_values = { message: "PRIVATE-FAILURE" };
+    await renderPage();
+    const row = plain(purposeRow("Local streets and roads", "FY26 Q1").textContent);
+    expect(row).toContain("Not distributed: USD 1,905,686.71.");
+    expect(row).not.toContain("Missing");
+    expect(screen.getByText(/Part of this page could not be loaded/)).toBeInTheDocument();
+  });
+
+  it("reads no figures and says nothing when every purpose is held in common", async () => {
+    await renderPage();
+    expect(document.body.textContent).not.toContain("Not distributed");
+    expect(readLog.some((read) => read.table === "measure_recipient_basis_values")).toBe(false);
+  });
+});
+
 describe("the public measure oversight page", () => {
   function retentionClaims() {
     const base = (tableData.measure_claims as Array<Record<string, unknown>>)[1];
@@ -576,13 +618,108 @@ describe("the public measure oversight page", () => {
     const allocation = (tableData.measure_allocations as Array<Record<string, unknown>>)[1];
     tableData.measure_allocations = [{ ...allocation, amount: "4812340.17" }];
     await renderPage();
-    expect(figureAmount("Deductions")).toBe(0);
+    expect(screen.getByText("Deductions").closest("div")?.textContent).toContain("Not recorded");
     expect(screen.getByText(/The ordinance may call for no deduction/)).toBeTruthy();
     expect(screen.getByText(/If a deduction or reserve is missing from these figures, the amount left could be lower/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Because not everything taken out|the amount the purposes below were given/);
     expect(screen.getByText(/Check the ordinance and period records to confirm which applies/)).toBeTruthy();
     expect(screen.getByText(/A matching total does not show whether the agency recorded all receipts, deductions and reserves/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Either those amounts were worked out by hand|nothing these periods received is left unexplained/);
+  });
+
+  it("links a printable year to its own rules, claims, deductions, reserves and commitments", async () => {
+    seedTwoDividedQuarters();
+    const rules = tableData.measure_allocation_rules as Array<{ id: string; effective_from: string; rule: { categories: Array<{ label: string }> } }>;
+    const amendment = structuredClone(rules[0]);
+    amendment.id = "new-rule";
+    amendment.effective_from = "2025-07-01";
+    amendment.rule.categories[0].label = "Bridge repairs";
+    rules.push(amendment);
+    for (const table of ["measure_allocations", "measure_period_reserve", "measure_period_off_the_top"]) {
+      for (const row of tableData[table] as Record<string, unknown>[]) {
+        if (row.period_id === "p1") row.allocation_rule_id = amendment.id;
+      }
+    }
+    const claims = tableData.measure_claims as Record<string, unknown>[];
+    claims.push(...Array.from({ length: 1001 }, (_, i) => ({
+      ...claims[0], id: "extra-" + i, amount: "1.00", category_id: "private-manual-code",
+    })), { ...claims[0], id: "other", measure_fund_id: "other-workspace-fund", amount: "999999999" });
+    claims[0].denial_reason = "private-note";
+    const ui = await renderPage("FY 2025");
+    const current = screen.getByRole("link", { name: "FY 2025" });
+    expect(current.getAttribute("href")).toBe("?fiscalYearLabel=FY%202025");
+    expect(current.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "FY 2026" }).getAttribute("href")).toContain("FY%202026");
+    expect(screen.getByRole("link", { name: "All years" }).getAttribute("href")).toBe("?");
+    expect(screen.getByText("Fiscal year · FY 2025").closest(".print\\:hidden")).toBeNull();
+    expect(figureAmount("Recorded receipts")).toBe(2000000);
+    expect(figureAmount("Recipient claims")).toBe(401001);
+    expect(figureAmount("Deductions")).toBe(20000);
+    expect(figureAmount("Reserves")).toBe(49700);
+    expect(figureAmount("Funds allocated after deductions and reserves")).toBe(1930300);
+    expect(plain(purposeRow("Local streets and roads", "FY25 Q4").textContent)).toContain("USD 776,000.00");
+    expect(document.body.textContent).toContain("in FY 2025");
+    expect(document.body.innerHTML + elementKeys(ui).join()).not.toMatch(/FY26 Q|Bridge repairs|private-note|private-manual-code|465,000|999,999,999/);
+  });
+
+  it.each([[""], ["Unknown year"], [["FY 2025", "FY 2026"]]])("does not broaden an invalid year %j", async (year) => {
+    await renderPage(year);
+    expect(screen.getByRole("link", { name: "All years" })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/USD|Recorded receipts/);
+  });
+
+  it("distinguishes a failed year list from an unknown year", async () => {
+    tableErrors.measure_fund_periods = { message: "PRIVATE" };
+    await renderPage("FY 2025");
+    expect(document.body.textContent).toMatch(/could not be loaded/i);
+    expect(document.body.textContent).not.toMatch(/USD|PRIVATE/);
+  });
+
+  it("does not treat an absent annual deduction as zero", async () => {
+    seedTwoDividedQuarters();
+    tableData.measure_period_off_the_top = [];
+    await renderPage("FY 2025");
+    const card = screen.getByText("Deductions").closest("div")!;
+    expect(card.textContent).toContain("Not recorded");
+    expect(card.textContent).not.toContain("USD");
+  });
+
+  it("does not let an empty year deny what other years recorded", async () => {
+    seedTwoDividedQuarters();
+    const periods = tableData.measure_fund_periods as Record<string, unknown>[];
+    periods.push({ ...periods[3], id: "p4", period_label: "FY27 Q1", fiscal_year_label: "FY 2027",
+      period_start: "2026-07-01", period_end: "2026-09-30" });
+    await renderPage("FY 2027");
+    const receipts = screen.getByText("Recorded receipts").closest("div")!;
+    expect(receipts.textContent).toBe("Recorded receiptsNot reported yetNo amount has been recorded yet for FY27 Q1.");
+    expect(screen.getByText("No claims are recorded for FY 2027.")).toBeTruthy();
+    expect(screen.getByText("No local-spending commitments are recorded for FY 2027.")).toBeTruthy();
+    expect(screen.getByText(
+      "No reporting period in FY 2027 has been divided up under the ordinance, so no deductions, reserves or amounts set aside are recorded for that year."
+    )).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(
+      /filed a claim against this measure|recorded for this measure|taken out of this measure|divided up under the ordinance yet/
+    );
+    expect(document.body.textContent).not.toMatch(/FY26|FY25|Administration|Rainy-day|465,000/);
+  });
+
+  it("keeps a reported zero as an amount", async () => {
+    const periods = tableData.measure_fund_periods as Record<string, unknown>[];
+    periods.push({ ...periods[3], id: "p4", period_label: "FY27 Q1", fiscal_year_label: "FY 2027",
+      period_start: "2026-07-01", period_end: "2026-09-30", received_amount: "0.00" });
+    await renderPage("FY 2027");
+    const receipts = screen.getByText("Recorded receipts").closest("div")!;
+    expect(receipts.textContent).toContain("USD 0.00Adds up the 1 reporting period");
+  });
+
+  it("keeps the whole-measure wording when All years has nothing recorded", async () => {
+    tableData.measure_claims = [];
+    tableData.measure_moe_records = [];
+    tableData.measure_allocations = [];
+    await renderPage();
+    expect(screen.getByText("No city, district or other body has filed a claim against this measure yet.")).toBeTruthy();
+    expect(screen.getByText("No local-spending commitments have been recorded for this measure.")).toBeTruthy();
+    expect(screen.getByText(/No reporting period has been divided up under the ordinance yet, so nothing has been taken out of this measure/)).toBeTruthy();
   });
 
   it("opens only on a token whose fund also has sharing switched on", async () => {
@@ -603,10 +740,10 @@ describe("the public measure oversight page", () => {
     expect(fundRead?.columns).not.toMatch(/\bpublic_share_token\b/);
   });
 
-  it("stops at the fund lookup when sharing is revoked", async () => {
+  it.each([undefined, "FY 2025"])("stops at the fund lookup when sharing is revoked (%s)", async (year) => {
     (tableData.measure_funds as Record<string, unknown>).public_share_enabled = false;
 
-    await expect(renderPage()).rejects.toThrow("notFound");
+    await expect(renderPage(year)).rejects.toThrow("notFound");
     expect(readLog.map((read) => read.table)).toEqual(["measure_funds"]);
   });
 
@@ -890,6 +1027,37 @@ describe("the public measure oversight page", () => {
     // would pass on any of them — including one in a different section about a
     // different amount.
     expect(within(coverage.closest("div") as HTMLElement).getByText("At least this much")).toBeTruthy();
+  });
+
+  it("gives every headline amount a card wide enough on paper, and never cuts the number", async () => {
+    seedTwoDividedQuarters();
+    await renderPage();
+    for (const heading of ["Recorded receipts", "Revenue for these periods"]) {
+      const card = screen.getByText(heading).closest("div") as HTMLElement;
+      // A printed page is wide enough for the sm: layout and too narrow for three cards.
+      expect(card.parentElement!.className).toMatch(/\bsm:grid-cols-2\b/);
+      expect(card.parentElement!.className).not.toMatch(/\bsm:grid-cols-[3-9]|\blg:grid-cols-[4-9]/);
+      // The line may break after the currency code, so a long number keeps to its card.
+      expect(card.querySelector(".tabular-nums")!.textContent).toMatch(/^USD [\d,]+\.\d{2}$/);
+    }
+  });
+
+  it("stacks every table on a phone, with each value beside its column's name", async () => {
+    seedTwoDividedQuarters();
+    await renderPage();
+    const tables = screen.getAllByRole("table");
+    expect(tables).toHaveLength(6);
+    for (const table of tables) {
+      // A least width is what pushed the money columns past the edge of a phone.
+      expect(table.className).not.toMatch(/min-w-/);
+      expect(table.className).toMatch(/\bblock\b/);
+      const headings = [...table.querySelectorAll("thead th")].map((cell) => cell.textContent);
+      for (const row of table.querySelectorAll("tbody tr")) {
+        const cells = [...row.querySelectorAll("td")];
+        expect(cells).toHaveLength(headings.length);
+        expect(cells.slice(1).map((cell) => cell.dataset.label)).toEqual(headings.slice(1));
+      }
+    }
   });
 
   it("names an unreported period as unreported rather than as zero", async () => {

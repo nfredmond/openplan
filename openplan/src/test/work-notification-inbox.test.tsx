@@ -88,6 +88,45 @@ afterEach(() => {
 });
 
 describe("the reminder panel", () => {
+  it("uses each reminder's workspace for the recorded day and identifies UTC fallbacks", async () => {
+    const db = new FakeWorkDb({ tables: {
+      workspaces: [{ id: "west", time_zone: "America/Chicago" }, { id: "unset", time_zone: null }, { id: "explicit", time_zone: "UTC" }],
+      work_notifications: ["west", "unset", "explicit", "missing"].map(id => ({
+        id, recipient_user_id: ALICE, workspace_id: id, is_read: false,
+        kind: "grant_deadline_changed", due_on: null, deadline_change_id: id,
+        created_at: "2026-12-25T00:27:00Z", title: id, body: "",
+      })),
+    } });
+    await renderPanel(await loadWorkNotifications(db, ALICE));
+    expect(db.reads.find(read => read.table === "workspaces")?.select).toBe("id, time_zone, home_country_code");
+    expect(screen.getByText("Recorded Dec 24, 2026").closest(".module-record-head")).toHaveTextContent("west");
+    // An explicit UTC zone is the workspace's own calendar, so it carries no stamp.
+    expect(screen.getByText("Recorded Dec 25, 2026").closest(".module-record-head")).toHaveTextContent("explicit");
+    const stamped = screen.getAllByText("Recorded Dec 25, 2026 (UTC)").map(stamp => stamp.closest(".module-record-head")?.textContent);
+    expect(stamped).toHaveLength(2);
+    expect(stamped.join(" ")).toMatch(/unset.*missing|missing.*unset/);
+    // Each reason once, above the list and not inside a row.
+    for (const reason of [/no workspace time zone is set/, /workspace calendar is unavailable/]) {
+      expect(screen.getByText(reason).closest(".module-record-row")).toBeNull();
+    }
+  });
+
+  it("explains a UTC fallback once however many reminders share it", async () => {
+    const db = new FakeWorkDb({ tables: {
+      workspaces: [{ id: "unset", time_zone: null }],
+      work_notifications: ["first", "second"].map(id => ({
+        id, recipient_user_id: ALICE, workspace_id: "unset", is_read: false,
+        kind: "grant_deadline_changed", due_on: null, deadline_change_id: id,
+        created_at: "2026-12-25T00:27:00Z", title: id, body: "",
+      })),
+    } });
+    await renderPanel(await loadWorkNotifications(db, ALICE));
+    expect(screen.getAllByText("Dates use UTC because no workspace time zone is set.")).toHaveLength(1);
+    // Every row shares the one calendar, so no row needs a stamp.
+    expect(screen.getAllByText("Recorded Dec 25, 2026")).toHaveLength(2);
+    expect([...document.querySelectorAll(".module-record-stamp")].map(stamp => stamp.textContent)).toEqual(Array(2).fill("Recorded Dec 25, 2026"));
+  });
+
   it("lists what the sweep flagged, with the deadline and a plain-language kind", async () => {
     await renderPanel(await inboxFrom(rows()));
 
@@ -108,7 +147,7 @@ describe("the reminder panel", () => {
      * `WORK_NOTIFICATION_KINDS` — the vocabulary the migration's CHECK is
      * pinned to — so adding a kind and forgetting the label fails here.
      *
-     * MUTATION-VERIFIED: deleting `award_expenditure_due` from `KIND_LABELS`
+     * MUTATION-VERIFIED: deleting `award_expenditure_due` from `REMINDER_KIND_LABELS`
      * fails this test with the badge reading "Reminder".
      */
     const everyKind = WORK_NOTIFICATION_KINDS.map((kind, index) => ({
@@ -179,7 +218,9 @@ describe("the reminder panel", () => {
 
     const text = document.body.textContent ?? "";
     expect(text).toContain("not running");
-    expect(text).toContain("listed below");
+    expect(text).toContain("work list above");
+    expect(text).toContain("Ask whoever runs OpenPlan");
+    expect(screen.getByText(/Ask whoever runs OpenPlan/)).not.toHaveTextContent(/deployment/i);
   });
 
   it("warns when the sweep has gone STALE, not silent and not 'never'", async () => {
@@ -189,7 +230,18 @@ describe("the reminder panel", () => {
     // A stopped scheduler must not read as either healthy (silent) or
     // never-configured; it is its own honest state.
     expect(text).toContain("not run recently");
-    expect(text).toContain("listed below");
+    expect(text).toContain("work list above");
+    expect(text).toContain("Ask whoever runs OpenPlan");
+    expect(screen.getByText(/Ask whoever runs OpenPlan/)).not.toHaveTextContent(/deployment/i);
+  });
+
+  it.each(["never", "stale"] as const)("gives a next step with existing reminders when the check is %s", async (state) => {
+    await renderPanel(await inboxFrom(rows()), state);
+    const warning = screen.getByTestId("scheduler-health-warning");
+    expect(warning).toHaveTextContent(state === "never" ? "not running" : "not run recently");
+    expect(warning).toHaveTextContent("Ask whoever runs OpenPlan to check the schedule.");
+    expect(warning).toHaveTextContent("may be out of date");
+    expect(warning).not.toHaveTextContent(/deployment/);
   });
 
   it("keeps stale scheduler health visible over old unread reminders and uses the configured window", async () => {
@@ -222,6 +274,56 @@ describe("the reminder panel", () => {
     expect(text).toContain("pending migrations");
   });
 
+  it("reaches current notices past 200 obsolete ones and stops after the first extra", async () => {
+    const report = { ...rows()[0], kind: "submittal_due", subject_table: "project_submittals", subject_id: "sent" };
+    const old = Array.from({ length: 200 }, (_, i) => ({ ...report, id: `z-${i}` }));
+    const current = ["d", "c", "b", "a"].map(id => ({ ...rows()[0], id }));
+    const db = new FakeWorkDb({ maxRows: 25, tables: {
+      work_notifications: [...current.reverse(), ...old],
+      active_project_submittals: [{ id: "sent", status: "accepted" }],
+    } });
+    const inbox = await loadWorkNotifications(db, ALICE, { limit: 2 });
+    expect(inbox).toMatchObject({ ok: true, truncated: true, rows: [{ id: "d" }, { id: "c" }] });
+    const pages = db.reads.filter(read => read.table === "work_notifications");
+    expect(pages.map(read => read.range?.[0])).toEqual([0, 25, 50, 75, 100, 125, 150, 175, 200]);
+    expect(pages[0].thenBy).toEqual([{ column: "id", ascending: false }]);
+    expect(db.reads.length).toBeLessThan(40);
+  });
+
+  it("reports a failed later page even after reading a notice", async () => {
+    let page = 0;
+    const db = new FakeWorkDb({ maxRows: 1, tables: {
+      get work_notifications() {
+        if (++page > 1) throw new Error("second page failed");
+        return rows();
+      },
+    } });
+    expect(await loadWorkNotifications(db, ALICE)).toMatchObject({ ok: false, message: "second page failed" });
+  });
+
+  it("starts again when a notice was marked read elsewhere between two pages", async () => {
+    const stored = ["c", "b", "a"].map(id => ({ ...rows()[0], id }));
+    let page = 0;
+    const db = new FakeWorkDb({ maxRows: 1, tables: {
+      get work_notifications() {
+        if (++page === 2) stored[0].is_read = true;
+        return stored;
+      },
+    } });
+    expect(await loadWorkNotifications(db, ALICE)).toMatchObject({ ok: true, truncated: false, rows: [{ id: "b" }, { id: "a" }] });
+  });
+
+  it("keeps the notices it found when the scan reaches its page limit, and fails only with none", async () => {
+    const old = Array.from({ length: 101 }, (_, i) => ({
+      ...rows()[0], id: `a-${i}`, kind: "submittal_due", subject_table: "project_submittals", subject_id: "sent",
+    }));
+    const scan = (work_notifications: Array<Record<string, unknown>>) => loadWorkNotifications(new FakeWorkDb({ maxRows: 1, tables: {
+      work_notifications, active_project_submittals: [{ id: "sent", status: "accepted" }],
+    } }), ALICE);
+    expect(await scan([{ ...rows()[0], id: "z" }, ...old])).toMatchObject({ ok: true, truncated: true, rows: [{ id: "z" }] });
+    expect(await scan(old)).toMatchObject({ ok: false, pending: false });
+  });
+
   it("marks one read through the route, then re-reads the page", async () => {
     await renderPanel(await inboxFrom(rows()));
 
@@ -234,14 +336,15 @@ describe("the reminder panel", () => {
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
   });
 
-  it("marks all read with a single request", async () => {
-    await renderPanel(await inboxFrom(rows()));
+  it("marks only the displayed notices with a single request", async () => {
+    const db = new FakeWorkDb({ tables: { work_notifications: rows() } });
+    await renderPanel(await loadWorkNotifications(db, ALICE, { limit: 1 }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark shown read" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(JSON.parse(String(init.body))).toEqual({ markAll: true });
+    expect(JSON.parse(String(init.body))).toEqual({ notificationIds: ["n-overdue"] });
   });
 
   it("says so when the route refuses, and leaves the reminder where it is", async () => {

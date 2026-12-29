@@ -1,7 +1,9 @@
+import { singleParam } from "@/lib/http/search-params";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
+import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { CountyRunsPageClient } from "@/components/county-runs/county-runs-page-client";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
@@ -33,12 +35,6 @@ export const metadata = moduleMetadata("Model validation");
  * workspace home, disclosed as such.
  */
 type CountyRunsPageSearchParams = Promise<{ projectId?: string | string[] }>;
-
-/** First value of a repeatable query parameter, trimmed, or null. */
-function singleParam(value: string | string[] | undefined): string | null {
-  const first = Array.isArray(value) ? value[0] : value;
-  return first?.trim() || null;
-}
 
 type ProjectPlaceRowWithIdentity = Parameters<typeof placeOfRecordFromProject>[0] & {
   id: string;
@@ -86,6 +82,8 @@ export default async function CountyRunsPage({
   }
 
   const workspaceId = membership.workspace_id;
+  // As requireWorkspaceWriteAccess decides in the county run routes.
+  const canWrite = !isReadOnlyWorkspaceRole(membership.role);
   const requestedProjectId = singleParam((await searchParams)?.projectId);
 
   // Both reads are registered, because an area that failed to load must not
@@ -230,6 +228,7 @@ export default async function CountyRunsPage({
 
       <CountyRunsPageClient
         workspaceId={workspaceId}
+        canWrite={canWrite}
         initialStudyArea={{
           corridorText: studyArea.corridorText,
           place: studyArea.place,
@@ -243,6 +242,7 @@ export default async function CountyRunsPage({
         countyOnrampWorkerConfigured={countyOnrampWorkerConfigured}
       >
         <AnalysisSequenceStrip
+          canWrite={canWrite}
           facts={sequenceFacts}
           currentStepId="check"
           projectId={planningContext.status === "active" ? planningContext.project.id : null}

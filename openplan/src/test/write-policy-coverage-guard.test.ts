@@ -310,7 +310,9 @@ const UNVERIFIED_CALLER_WRITES: Record<string, number> = {
   // is the write that marks an award fully spent, so reporting success over zero
   // rows would have told a planner their award was closed when it was not.
   "src/app/api/funding-opportunities/[opportunityId]/application/route.ts": 1,
-  "src/app/api/funding-opportunities/[opportunityId]/sections/[sectionId]/draft/route.ts": 1,
+  // This save adds its compare-and-set filters in a loop, so the scanner cannot
+  // follow it to the .select().single() that does read the row back.
+  "src/app/api/funding-opportunities/[opportunityId]/route.ts": 1,
   "src/app/api/funding-opportunities/[opportunityId]/sections/[sectionId]/route.ts": 1,
   // 4 -> 1: line replacement moved into replace_client_invoice_lines, one
   // transaction that refuses a short stamp count itself. The void release of
@@ -347,10 +349,13 @@ const UNVERIFIED_CALLER_WRITES: Record<string, number> = {
   // 6 -> 0: generation-writeback observes all returned revisions and handles zero rows.
   "src/app/api/reports/[reportId]/route.ts": 4,
   "src/app/api/rtp-cycles/[rtpCycleId]/public-share/route.ts": 1,
+  // The plan and cycle saves read the row back, but through saveOverSeenValues,
+  // which the scanner cannot follow (src/lib/api/replaced-fields.ts).
+  "src/app/api/rtp-cycles/[rtpCycleId]/route.ts": 1,
   "src/app/api/rtp-cycles/packet-presets/route.ts": 1,
   "src/app/api/scenarios/[scenarioSetId]/entries/[entryId]/route.ts": 2,
   "src/app/api/scenarios/[scenarioSetId]/route.ts": 1,
-  "src/lib/api/link-replacement.ts": 2,
+  // 2 -> 0: plan and model saves add and remove named links and read each result (src/lib/api/link-changes.ts).
   "src/lib/engagement/survey-responses.ts": 1,
   "src/lib/models/behavioral-onramp-kpis.ts": 1,
   "src/lib/models/evidence-backbone.ts": 1,
@@ -485,9 +490,14 @@ describe("write policy coverage", () => {
     expect(new Set(writeSites.map((site) => site.command))).toEqual(new Set(["INSERT", "UPDATE", "DELETE"]));
 
     // Dynamic table names, where the projection/policy question cannot be
-    // answered statically. Two helpers, both replace-a-link-set idioms.
+    // answered statically. Two helpers that write sets of links, and the one that
+    // replaces a public link, whose `table` is typed as rtp_cycles or
+    // measure_funds. Both tables take the same update, by literal name, from the
+    // public-share route beside each share-token route, so their policies are
+    // checked there.
     expect([...new Set(writeSites.filter((site) => site.table === null).map((site) => site.file))].sort()).toEqual([
-      "src/lib/api/link-replacement.ts",
+      "src/lib/api/link-changes.ts",
+      "src/lib/api/public-share-token.ts",
       "src/lib/models/evidence-backbone.ts",
     ]);
 

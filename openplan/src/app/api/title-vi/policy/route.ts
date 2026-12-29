@@ -60,8 +60,8 @@ const adoptSchema = z
     lowIncomeDefinitionMethod: z.enum(["service_area_average", "fixed_threshold"]),
     lowIncomeThresholdPct: optionalPct,
 
-    // Unbounded above 100 deliberately: a threshold is a relative difference in
-    // percentage points and an agency may legitimately adopt one over 100.
+    // Unbounded above 100 deliberately: a threshold is how much worse the
+    // group's service is, as a percent of the rest of the service area's, and may pass 100.
     disparateImpactThresholdPct: z.number().min(0).max(1000).nullable().optional(),
     disproportionateBurdenThresholdPct: z.number().min(0).max(1000).nullable().optional(),
 

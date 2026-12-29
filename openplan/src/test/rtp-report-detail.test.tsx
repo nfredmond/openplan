@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -21,6 +21,20 @@ vi.mock("@/components/reports/rtp-report-section-controls", () => ({
 }));
 
 import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
+import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { compareRtpPacketWithPlan, type RtpLivePlan } from "@/lib/reports/rtp-packet-plan";
+
+const CURRENT = { label: PACKET_FRESHNESS_LABELS.CURRENT, tone: "success" as const, detail: "The chapters, costs, projects, dates and counts this packet printed have not changed." };
+const OUT_OF_DATE = { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning" as const, detail: "Changed since this packet was made: Project funding." };
+
+/** The plan as it is now, for a packet made before plan records were kept. */
+function livePlan(overrides: Partial<RtpLivePlan>): RtpLivePlan {
+  return {
+    rows: { plan: [], chapters: [], periods: [], financialLines: [], projects: [], campaigns: [] },
+    sectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"], preset: null, readiness: null, workflow: null,
+    publicReview: null, campaignCounts: null, comments: null, funding: null, ...overrides,
+  };
+}
 
 function buildFundingSnapshot(overrides: Partial<NonNullable<Parameters<typeof RtpReportDetail>[0]["currentContext"]["fundingSnapshot"]>>) {
   return {
@@ -48,11 +62,33 @@ function buildFundingSnapshot(overrides: Partial<NonNullable<Parameters<typeof R
 }
 
 describe("RtpReportDetail", () => {
+  it("compares ready comments only for packets made with the current counting rule", () => {
+    const sectionKeys = ["engagement_posture"];
+    const compare = (planRecord?: unknown, pending = 0) => compareRtpPacketWithPlan({
+      metadata: { sourceContext: {
+        enabledSectionKeys: sectionKeys, planRecord, engagementReadyCommentCount: 0, engagementPendingCommentCount: pending,
+      } },
+      generatedAt: "2026-03-28T18:00:00.000Z",
+      live: livePlan({ sectionKeys, comments: { pending: 0, flagged: 0, approved: 1, ready: 1 } }),
+    });
+    for (const record of [undefined, null, { schema: "unknown" }]) {
+      expect(compare(record).changedLabels).toEqual([]);
+      expect(compare(record).unchecked).toContain("Ready comments");
+      expect(compare(record, 1).changedLabels).toEqual(["Pending comments"]);
+    }
+    for (const schema of ["openplan.rtp-packet-plan.v1", "openplan.rtp-packet-plan.v2"]) {
+      const result = compare({ schema, words: "previous wording" });
+      expect(result.changedLabels).toEqual(["Ready comments"]);
+      expect(result.unchecked).not.toContain("Ready comments");
+    }
+  });
+
   it.each([{}, { canWrite: false }, { canWrite: true }, { canWrite: false, permissionsUnavailable: true }])(
     "isolates packet HTML and prefers the latest artifact timestamp for freshness with permissions %j", (permissions) => {
     const html = "<style>.grid { grid-template-columns: repeat(2, 1fr); }</style><p>Synthetic packet preview</p><script>window.packetScriptRan = true</script>";
     render(
       <RtpReportDetail
+        calendar={null}
         {...permissions}
         report={{
           id: "report-1",
@@ -100,57 +136,42 @@ describe("RtpReportDetail", () => {
         ]}
         comparisonDigest={null}
         latestHtml={html}
+        packetFreshness={CURRENT}
+        planChanges={compareRtpPacketWithPlan({
+          metadata: { sourceContext: { enabledSectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"], engagementPendingCommentCount: 0 } },
+          generatedAt: "2026-03-28T18:00:00.000Z", live: livePlan({ comments: { pending: 0, flagged: 0, approved: 2, ready: 2 }, funding: buildFundingSnapshot({}) }),
+        })}
         generationContext={{
           generatedAt: "2026-03-28T18:00:00.000Z",
-          enabledSectionKeys: ["project_pipeline"],
+          enabledSectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"],
           readinessLabel: "Ready",
-          readinessReason: "Packet is aligned.",
+          readinessReason: "Earlier readiness wording.",
           workflowLabel: "On track",
-          workflowDetail: "All source sections are captured.",
+          workflowDetail: "Older wording for the same status.",
           chapterCount: 8,
           chapterCompleteCount: 8,
           chapterReadyForReviewCount: 8,
           linkedProjectCount: 3,
           engagementCampaignCount: 1,
-          presetStage: null,
           presetLabel: null,
           presetStatusLabel: null,
           presetDetail: null,
-          fundingSnapshot: null,
-          publicReviewLabel: "Comment-response foundation ready",
-          publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
+          // Nobody has set what any linked project needs.
+          fundingSnapshot: buildFundingSnapshot({ fundedProjectCount: 0, committedFundingAmount: 0, label: "Funding needs not set" }),
+          publicReviewLabel: "Approved comments ready",
+          publicReviewDetail: "Earlier public review wording.",
           publicReviewTone: "success",
-          cycleLevelCampaignCount: 1,
-          chapterLevelCampaignCount: 0,
-          pendingCommentCount: 0,
-          approvedCommentCount: 2,
-          readyCommentCount: 2,
         }}
         currentContext={{
-          enabledSectionKeys: ["project_pipeline"],
-          readinessLabel: "Ready",
-          readinessReason: "Packet is aligned.",
-          workflowLabel: "On track",
-          workflowDetail: "All source sections are captured.",
-          chapterCount: 8,
-          chapterCompleteCount: 8,
-          chapterReadyForReviewCount: 8,
-          linkedProjectCount: 3,
-          engagementCampaignCount: 1,
+          enabledSectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"],
           cycleUpdatedAt: "2026-03-28T17:30:00.000Z",
-          presetStage: null,
           presetLabel: null,
           presetStatusLabel: null,
           presetDetail: null,
           fundingSnapshot: null,
-          publicReviewLabel: "Comment-response foundation ready",
-          publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
-          publicReviewTone: "success",
-          cycleLevelCampaignCount: 1,
-          chapterLevelCampaignCount: 0,
-          pendingCommentCount: 0,
-          approvedCommentCount: 2,
-          readyCommentCount: 2,
+          publicReview: { label: "Approved comments ready", detail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.", tone: "success", actionItems: [] },
+          campaignCounts: { wholePlan: 1, oneChapter: 0 },
+          comments: { pending: 0, flagged: 0, ready: 2 },
         }}
       />
     );
@@ -164,8 +185,10 @@ describe("RtpReportDetail", () => {
       expect(screen.queryByTestId("rtp-report-section-controls")).not.toBeInTheDocument();
       expect(screen.getByLabelText("Read-only report details")).toBeInTheDocument();
       expect(document.getElementById("detail-title")).toHaveTextContent("Nevada County RTP Packet");
-      expect(screen.getByText("Project pipeline", { selector: "span" }).parentElement).toHaveTextContent("Included | Order 1");
-      expect(screen.getByText("Saved appendix", { selector: "span" }).parentElement).toHaveTextContent("Excluded | Order 3");
+      expect(screen.getByText("Project pipeline", { selector: "span" }).parentElement).toHaveTextContent(/Included$/);
+      // A standard section takes the name the document prints, whatever an older report saved.
+      expect(screen.getByText("Appendix", { selector: "span" }).parentElement).toHaveTextContent(/Excluded$/);
+      expect(screen.queryByText("Saved appendix")).toBeNull();
     }
     const frame = screen.getByTitle("Latest report preview");
     expect(frame).toHaveAttribute("srcdoc", html);
@@ -174,23 +197,57 @@ describe("RtpReportDetail", () => {
     expect(screen.queryByText("Synthetic packet preview")).not.toBeInTheDocument();
 
 
+    expect(screen.queryByText("Generated with 0, current source is 0.")).not.toBeInTheDocument();
+    expect(screen.getByText("Partly compared")).toBeInTheDocument();
     expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Release review ready").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Next operator move: Open release review\./i)).toBeInTheDocument();
+    expect(screen.getByText(/Next step: Open release review\./i)).toBeInTheDocument();
     expect(screen.queryByText("No packet")).not.toBeInTheDocument();
     expect(screen.getAllByText(/Packet generated/i).length).toBeGreaterThan(0);
-    expect(screen.getByText("Latest packet artifact")).toBeInTheDocument();
-    expect(screen.getByText("Artifact artifact-1")).toBeInTheDocument();
+    expect(screen.getByText("Latest")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/artifact-1|project_pipeline/);
     expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href", "/api/reports/report-1/artifacts/artifact-1/download");
     expect(screen.getByRole("link", { name: "Download PDF" })).toHaveAttribute("href", "/api/reports/report-1/artifacts/artifact-old/download");
+    for (const label of ["Chapter campaigns", "Outstanding reimbursement"]) {
+      const grid = screen.getByText(label).parentElement?.parentElement;
+      expect(grid).toHaveClass("grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]");
+      expect(grid).toHaveClass("[overflow-wrap:anywhere]");
+    }
+    expect(document.querySelector(".module-section-description")).toBeNull();
     expect(screen.getByText("Public comments and responses")).toBeInTheDocument();
-    expect(screen.getAllByText("Comment-response foundation ready").length).toBeGreaterThan(0);
-    expect(screen.getByText("Approved categorized items ready for packet handoff.")).toBeInTheDocument();
+    expect(screen.getByText("Funding gap after likely, not counting local match").parentElement)
+      .toHaveTextContent("Not known3 with no funding need set");
+    expect(screen.getAllByText("Approved comments ready").length).toBeGreaterThan(0);
+    expect(screen.getByText("Approved and sorted by topic.")).toBeInTheDocument();
   });
 
-  it("surfaces the grants follow-through lane when RTP funding posture still needs cross-module work", () => {
+  it.each([true, false, "ceiling", "possible"] as const)("keeps grant actions available with changed review counts: %s", (variant) => {
+    const possible = variant === "possible";
+    const changed = variant === true || possible;
+    // Awards with managed terms carry a recorded ceiling and no assessed dollars.
+    const ceiling = (amount: string) => variant === "ceiling" ? {
+      unfundedAfterLikelyAmount: null, outstandingReimbursementAmount: null,
+      comparableFunding: { state: "exact" as const, amountMeaning: "recorded_award_ceiling" as const, currency: "USD", ceiling: amount, match: "0.00", reasons: [], versions: [] },
+    } : {};
+    const savedFunding = buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
+            ...(changed ? { unfundedAfterLikelyAmount: 3975000.50 } : {}),
+            ...(possible ? { gapAtMost: true, possibleGapProjectCount: 1, gapWithoutAmountCount: 1, pursuedWithoutAmountCount: 3 } : {}), ...ceiling("100.00") });
+    const liveFunding = buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
+            ...(changed ? { unfundedAfterLikelyAmount: 2500000 } : {}), ...ceiling("250.00") });
+    const planChanges = compareRtpPacketWithPlan({
+      metadata: { sourceContext: {
+        enabledSectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"], workflow: { label: "On track" },
+        engagementPendingCommentCount: changed ? 0 : 1, rtpFundingSnapshot: savedFunding,
+      } },
+      generatedAt: "2026-03-28T18:00:00.000Z",
+      live: livePlan({
+        workflow: { label: "On track", detail: "Every source section is captured.", tone: "info", actionItems: [] },
+        comments: { pending: 1, flagged: 0, approved: 2, ready: 2 }, funding: liveFunding,
+      }),
+    });
     render(
       <RtpReportDetail
+        calendar={null}
         report={{
           id: "report-1",
           title: "Nevada County RTP Packet",
@@ -235,9 +292,11 @@ describe("RtpReportDetail", () => {
         ]}
         comparisonDigest={null}
         latestHtml={null}
+        packetFreshness={planChanges.changedLabels.length ? OUT_OF_DATE : CURRENT}
+        planChanges={planChanges}
         generationContext={{
           generatedAt: "2026-03-28T18:00:00.000Z",
-          enabledSectionKeys: ["project_pipeline"],
+          enabledSectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"],
           readinessLabel: "Ready",
           readinessReason: "Packet is aligned.",
           workflowLabel: "On track",
@@ -247,56 +306,65 @@ describe("RtpReportDetail", () => {
           chapterReadyForReviewCount: 8,
           linkedProjectCount: 3,
           engagementCampaignCount: 1,
-          presetStage: null,
           presetLabel: null,
           presetStatusLabel: null,
           presetDetail: null,
-          fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains." }),
-          publicReviewLabel: "Comment-response foundation ready",
+          fundingSnapshot: savedFunding,
+          publicReviewLabel: changed ? "Approved comments ready" : "Public review active",
           publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
           publicReviewTone: "success",
-          cycleLevelCampaignCount: 1,
-          chapterLevelCampaignCount: 0,
-          pendingCommentCount: 0,
-          approvedCommentCount: 2,
-          readyCommentCount: 2,
         }}
         currentContext={{
-          enabledSectionKeys: ["project_pipeline"],
-          readinessLabel: "Ready",
-          readinessReason: "Packet is aligned.",
-          workflowLabel: "On track",
-          workflowDetail: "All source sections are captured.",
-          chapterCount: 8,
-          chapterCompleteCount: 8,
-          chapterReadyForReviewCount: 8,
-          linkedProjectCount: 3,
-          engagementCampaignCount: 1,
+          enabledSectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"],
           cycleUpdatedAt: "2026-03-28T17:30:00.000Z",
-          presetStage: null,
           presetLabel: null,
           presetStatusLabel: null,
           presetDetail: null,
-          fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains." }),
-          publicReviewLabel: "Public review active",
-          publicReviewDetail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.",
-          publicReviewTone: "warning",
-          cycleLevelCampaignCount: 1,
-          chapterLevelCampaignCount: 1,
-          pendingCommentCount: 1,
-          approvedCommentCount: 2,
-          readyCommentCount: 2,
+          fundingSnapshot: liveFunding,
+          publicReview: { label: "Public review active", detail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.", tone: "warning", actionItems: [] },
+          campaignCounts: { wholePlan: 1, oneChapter: 1 },
+          comments: { pending: 1, flagged: 3, ready: 2 },
         }}
       />
     );
 
+    // The "refresh this report" links name the change list.
+    expect(within(document.getElementById("drift-since-generation")!).getByRole("heading", { name: "Changes since packet generation" })).toBeInTheDocument();
+    if (variant !== false) {
+      expect(screen.queryByText("Packet current")).not.toBeInTheDocument();
+      expect(screen.getAllByText("Refresh recommended").length).toBeGreaterThan(0);
+      expect(screen.getByText(/Next step: Refresh packet\./i)).toBeInTheDocument();
+      // Changed amounts read as money, and a changed award ceiling is a change.
+      expect(document.body).toHaveTextContent(changed
+        ? `Uncovered, not counting local match: ${possible ? "at most " : ""}$3,975,000.50 to $2,500,000.`
+        : "Recorded award ceilings: 100.00 USD to 250.00 USD.");
+    } else {
+      expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
+      expect(screen.getByText("Flagged comments: 3")).toBeInTheDocument();
+      expect(screen.getByText(/Next step: Close pending comment review\./i)).toBeInTheDocument();
+    }
+    const gapCard = screen.getByText("Funding gap after likely, not counting local match").parentElement!;
+    if (possible) {
+      expect(gapCard).toHaveTextContent("At most $3,975,000.50No amount on 1 pursued call.");
+      expect(document.body).toHaveTextContent("Generated as Partially funded with at most 1 gap project. The current source is Partially funded with 1 gap project.");
+    } else {
+      expect(gapCard).not.toHaveTextContent(/at most|no amount/i);
+    }
     expect(screen.getByText("Grant actions")).toBeInTheDocument();
+    // An open grant task is not a change to the packet.
+    expect(document.body).not.toHaveTextContent(/Funding posture changed/i);
     expect(screen.getAllByText("Public review active").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Review loop still open").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Next operator move: Close pending comment review\./i)).toBeInTheDocument();
     expect(screen.getAllByText(/1 comment is still waiting for operator review/i).length).toBeGreaterThan(0);
+    // Awards with managed terms have no assessed gap to resolve.
+    if (variant === "ceiling") return;
     const link = screen.getByRole("link", { name: /Open gap resolution/i });
     expect(link).toHaveAttribute("href", "/grants#grants-gap-resolution-lane");
+    // 3 linked, 1 funded, 1 with a gap: the third has no need, so the gap total leaves it out.
+    expect(screen.getByText("Not counting 1 with no funding need set")).toBeInTheDocument();
+    // The workflow detail was reworded since the packet was made. The plan did not change.
+    expect(screen.getByText("Still On track.")).toBeInTheDocument();
+    expect(screen.queryByText("Generated as On track; current source is On track.")).not.toBeInTheDocument();
   });
 
 });

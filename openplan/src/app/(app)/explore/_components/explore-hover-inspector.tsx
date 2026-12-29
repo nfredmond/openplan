@@ -6,7 +6,7 @@ import {
   type CrashSeverityFilter,
   type CrashUserFilter,
 } from "@/lib/analysis/map-view-state";
-import { tractMeasureLabelFor, tractMeasureLegend } from "@/lib/cartographic/tract-measure-classes";
+import { NO_DATA_FILL_COLOR, tractMeasureLabelFor, tractMeasureLegend } from "@/lib/cartographic/tract-measure-classes";
 import { formatCurrency, formatPercent, titleize } from "./_helpers";
 import type { HoveredCrash, HoveredTract, TractLegendItem, TractMetric } from "./_types";
 
@@ -48,6 +48,7 @@ function buildTractLegend(tractMetric: TractMetric): {
       items: [
         { label: "Flagged", color: "#ef4444" },
         { label: "Not flagged", color: "#1f2937" },
+        { label: "No data", color: NO_DATA_FILL_COLOR },
       ],
     };
   }
@@ -57,6 +58,10 @@ function buildTractLegend(tractMetric: TractMetric): {
     note: "Share of residents identified in the current equity-screening minority population field.",
     items: tractMeasureLegend("pctMinority"),
   };
+}
+
+function proxyFlagLabel(flagged: boolean | null): string {
+  return flagged === null ? "No data" : flagged ? "Flagged" : "Not flagged";
 }
 
 function formatHoveredTractMetric(hoveredTract: HoveredTract | null, tractMetric: TractMetric): string {
@@ -73,7 +78,7 @@ function formatHoveredTractMetric(hoveredTract: HoveredTract | null, tractMetric
   }
 
   if (tractMetric === "disadvantaged") {
-    return hoveredTract.isDisadvantaged ? "Flagged" : "Not flagged";
+    return proxyFlagLabel(hoveredTract.isDisadvantaged);
   }
 
   return formatPercent(hoveredTract.pctMinority);
@@ -84,7 +89,7 @@ export function getActiveTractLegendLabel(hoveredTract: HoveredTract | null, tra
     return null;
   }
   if (tractMetric === "disadvantaged") {
-    return hoveredTract.isDisadvantaged ? "Flagged" : "Not flagged";
+    return proxyFlagLabel(hoveredTract.isDisadvantaged);
   }
   // The same classes the map paints, so the marked row is the tract's colour.
   if (tractMetric === "income") return tractMeasureLabelFor("medianIncome", hoveredTract.medianIncome);
@@ -143,7 +148,7 @@ export function ExploreHoverInspector({
                         key={`legend-${item.label}`}
                         className={[
                           "flex items-center justify-between gap-2 rounded-md px-1.5 py-0.5 text-xs",
-                          isActive ? "bg-sky-400/10 text-sky-100 ring-1 ring-sky-300/25" : "text-muted-foreground",
+                          isActive ? "bg-accent/10 text-foreground ring-1 ring-accent/40" : "text-muted-foreground",
                         ].join(" ")}
                       >
                         <span className="flex items-center gap-2">
@@ -153,7 +158,7 @@ export function ExploreHoverInspector({
                           />
                           {item.label}
                         </span>
-                        {isActive ? <span className="text-label text-sky-200/80">hovered</span> : null}
+                        {isActive ? <span className="text-label text-foreground">hovered</span> : null}
                       </div>
                     );
                   })}
@@ -164,7 +169,7 @@ export function ExploreHoverInspector({
                 <div className="analysis-sidepanel-head">
                   <div className="analysis-sidepanel-main">
                     <div className="analysis-sidepanel-kicker">
-                      <span className="analysis-sidepanel-chip">Tract inspector</span>
+                      <span className="analysis-sidepanel-chip">Census tract</span>
                     </div>
                     <p className="analysis-sidepanel-title">{hoveredTract ? hoveredTract.name : "No tract hovered"}</p>
                     <p className="analysis-sidepanel-body">
@@ -179,7 +184,7 @@ export function ExploreHoverInspector({
                   <div className="analysis-sidepanel-stat-grid cols-2">
                     <div className="analysis-sidepanel-stat">
                       <p className="analysis-sidepanel-label">Population</p>
-                      <p className="analysis-sidepanel-value">{hoveredTract.population?.toLocaleString("en-US") ?? "N/A"}</p>
+                      <p className="analysis-sidepanel-value">{hoveredTract.population?.toLocaleString("en-US") ?? "Not measured"}</p>
                     </div>
                     <div className="analysis-sidepanel-stat">
                       <p className="analysis-sidepanel-label">Median income</p>
@@ -194,7 +199,7 @@ export function ExploreHoverInspector({
                       <p className="analysis-sidepanel-value">{formatPercent(hoveredTract.pctBelowPoverty)}</p>
                     </div>
                     <div className="analysis-sidepanel-stat">
-                      <p className="analysis-sidepanel-label">Zero-vehicle HH</p>
+                      <p className="analysis-sidepanel-label">Zero-vehicle households</p>
                       <p className="analysis-sidepanel-value">{formatPercent(hoveredTract.zeroVehiclePct)}</p>
                     </div>
                     <div className="analysis-sidepanel-stat">
@@ -212,13 +217,13 @@ export function ExploreHoverInspector({
               <div className="analysis-sidepanel-head">
                 <div className="analysis-sidepanel-main">
                   <div className="analysis-sidepanel-kicker">
-                    <span className="analysis-sidepanel-chip">Crash inspector</span>
+                    <span className="analysis-sidepanel-chip">Crash</span>
                   </div>
                   <p className="analysis-sidepanel-title">{hoveredCrash ? hoveredCrash.severityLabel : "Crash details"}</p>
                   <p className="analysis-sidepanel-body">
                     {hoveredCrash
                       ? `${titleize(crashSeverityFilter)} / ${formatCrashUserFilterLabel(crashUserFilter)}`
-                      : "Hover a crash point to inspect severity and VRU flags."}
+                      : "Hover a crash point to inspect severity and whether anyone was walking or biking."}
                   </p>
                 </div>
                 <StatusBadge tone={hoveredCrash ? "warning" : "neutral"}>
@@ -237,18 +242,18 @@ export function ExploreHoverInspector({
                   </div>
                   <div className="analysis-sidepanel-stat">
                     <p className="analysis-sidepanel-label">Fatalities</p>
-                    <p className="analysis-sidepanel-value">{hoveredCrash.fatalCount}</p>
+                    <p className="analysis-sidepanel-value">{hoveredCrash.fatalCount ?? "Not recorded"}</p>
                   </div>
                   <div className="analysis-sidepanel-stat">
                     <p className="analysis-sidepanel-label">Injured</p>
-                    <p className="analysis-sidepanel-value">{hoveredCrash.injuryCount}</p>
+                    <p className="analysis-sidepanel-value">{hoveredCrash.injuryCount ?? "Not recorded"}</p>
                   </div>
                   <div className="analysis-sidepanel-stat sm:col-span-2">
-                    <p className="analysis-sidepanel-label">VRU flags</p>
+                    <p className="analysis-sidepanel-label">Walking or biking</p>
                     <p className="analysis-sidepanel-value">
                       {[
-                        hoveredCrash.pedestrianInvolved ? "Ped" : null,
-                        hoveredCrash.bicyclistInvolved ? "Bike" : null,
+                        hoveredCrash.pedestrianInvolved ? "Walking" : null,
+                        hoveredCrash.bicyclistInvolved ? "Biking" : null,
                       ].filter(Boolean).join(" / ") || "None"}
                     </p>
                   </div>

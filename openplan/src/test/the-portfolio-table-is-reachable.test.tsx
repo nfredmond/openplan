@@ -81,12 +81,13 @@ vi.mock("@/lib/supabase/server", () => ({
   createServiceRoleClient: () => ({ serviceRole: true }),
 }));
 
-vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: async () => ({
+vi.mock("@/lib/workspaces/current", () => {
+  const loadWorkspaceContext = async () => ({
     membership: { workspace_id: WORKSPACE_ID, role: "member" },
     workspace: { id: WORKSPACE_ID, name: "Regional Agency" },
-  }),
-}));
+  });
+  return { loadWorkspaceContext, loadCurrentWorkspaceMembership: loadWorkspaceContext };
+});
 
 vi.mock("@/lib/aerial/queries", () => ({
   loadAerialPostureInputsForProjects: async () => ({ missions: [], packages: [] }),
@@ -161,8 +162,8 @@ beforeEach(() => {
         percent_complete: null,
       },
     ],
-    project_milestones: [],
-    project_submittals: [],
+    active_project_milestones: [],
+    active_project_submittals: [],
     project_spend_entries: [
       { project_id: P1, deliverable_id: "d1", amount: "25000.00" },
     ],
@@ -197,7 +198,7 @@ describe("a planner reaches deadlines and budgets on /projects", () => {
   it("writes status, phase and the kind of deadline as words, not stored values", async () => {
     await renderPage();
     const row = screen.getByRole("link", { name: "Corridor Rehabilitation" }).closest("tr");
-    expect(row).toHaveTextContent("Active · Delivery · Corridor Plan");
+    expect(row).toHaveTextContent("Active · Delivery · Corridor plan");
     expect(row).toHaveTextContent("Deliverable · Aug 1, 2026");
   });
 
@@ -230,7 +231,7 @@ describe("a planner reaches deadlines and budgets on /projects", () => {
   });
 
   it("says a lane could not be read instead of rendering zeros over it", async () => {
-    tableErrors.project_submittals = "permission denied for table project_submittals";
+    tableErrors.active_project_submittals = "permission denied for table active_project_submittals";
     await renderPage();
     // The table is still on screen — a failed lane must not remove it — and it
     // shows no overdue chip, because "0 overdue" over an unreadable lane is the

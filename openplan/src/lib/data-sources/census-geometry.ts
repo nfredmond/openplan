@@ -1,6 +1,6 @@
 import { fetchJsonWithRetry } from "./http";
 import { evaluateProxyDisadvantage } from "./equity";
-import type { CensusTractOverlayAvailability } from "./census";
+import { TIGER_ACS_TRACT_LAYER, type CensusTractOverlayAvailability } from "./census";
 
 export type CensusTractOverlayMetrics = {
   overlayAvailability?: CensusTractOverlayAvailability;
@@ -54,13 +54,15 @@ export async function fetchTractOverlayFeatures(
     f: "geojson",
   });
 
-  const url = `https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Tracts_Blocks/MapServer/0/query?${params.toString()}`;
+  const url = `${TIGER_ACS_TRACT_LAYER}?${params.toString()}`;
 
   const data = await fetchJsonWithRetry<TigerGeoJsonResponse>(url, undefined, {
     timeoutMs: 20000,
     retries: 1,
     cacheTtlMs: 30 * 60 * 1000,
-    cacheKey: `tiger-tracts:${bbox.minLon.toFixed(3)}:${bbox.minLat.toFixed(3)}:${bbox.maxLon.toFixed(3)}:${bbox.maxLat.toFixed(3)}`,
+    cacheKey: `tiger-tract-outlines:${bbox.minLon.toFixed(3)}:${bbox.minLat.toFixed(3)}:${bbox.maxLon.toFixed(3)}:${bbox.maxLat.toFixed(3)}`,
+    // An empty list is asked again on the next try, not served for 30 minutes.
+    cacheWhen: (payload) => Boolean((payload as TigerGeoJsonResponse | null)?.features?.length),
   }).catch(() => null);
 
   if (!data?.features?.length) {
@@ -90,11 +92,10 @@ export async function fetchTractOverlayFeatures(
     // were the "same thresholds as screenEquity". They agreed by luck, not by
     // construction: nothing failed if one moved. It now calls the one evaluator,
     // so the shading on the map and the count on the scorecard cannot disagree.
-    const {
-      disadvantaged: isDisadvantaged,
-      zeroVehiclePct,
-      transitCommutePct,
-    } = evaluateProxyDisadvantage(tract);
+    // Shares and flag come back null where the ACS gave no count for them.
+    // Older inputs without that record keep their values.
+    const { disadvantaged, pctMinority, pctBelowPoverty, zeroVehiclePct, transitCommutePct } =
+      evaluateProxyDisadvantage(tract);
 
     overlays.push({
       type: "Feature",
@@ -105,13 +106,11 @@ export async function fetchTractOverlayFeatures(
         name: String(feature.properties?.NAME ?? feature.properties?.BASENAME ?? geoid),
         population: tract.population,
         medianIncome: tract.medianIncome,
-        // Current ACS reads retain suppression and denominator availability.
-        // Older inputs without that provenance retain their recorded values.
-        pctMinority: tract.overlayAvailability?.pctMinority === false ? null : tract.pctMinority,
-        pctBelowPoverty: tract.overlayAvailability?.pctBelowPoverty === false ? null : tract.pctBelowPoverty,
-        zeroVehiclePct: tract.overlayAvailability?.zeroVehiclePct === false ? null : zeroVehiclePct,
-        transitCommutePct: tract.overlayAvailability?.transitCommutePct === false ? null : transitCommutePct,
-        isDisadvantaged: isDisadvantaged ? 1 : 0,
+        pctMinority,
+        pctBelowPoverty,
+        zeroVehiclePct,
+        transitCommutePct,
+        isDisadvantaged: disadvantaged === null ? null : Number(disadvantaged),
       },
     });
   }

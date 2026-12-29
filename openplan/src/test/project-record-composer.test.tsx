@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const refreshMock = vi.fn();
 
@@ -13,6 +13,7 @@ import { ProjectRecordComposer } from "@/components/projects/project-record-comp
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const WORKSPACE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const CALENDAR = { timeZone: "America/Los_Angeles", source: "workspace_setting" } as const;
 
 /**
  * The seven always-open forms became seven buttons, each opening a guided flow.
@@ -59,10 +60,10 @@ describe("ProjectRecordComposer — deliverable budget fields", () => {
   });
 
   it("sends budgetAmount and percentComplete when entered", async () => {
-    render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} />);
+    render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} calendar={CALENDAR} />);
     openDeliverableFlow();
 
-    fireEvent.change(screen.getByLabelText("Budget"), { target: { value: "25000" } });
+    fireEvent.change(screen.getByLabelText("Budget"), { target: { value: "$25,000" } });
     fireEvent.change(screen.getByLabelText("Percent complete"), { target: { value: "40" } });
     fireEvent.click(screen.getByRole("button", { name: "Add the deliverable" }));
 
@@ -90,7 +91,7 @@ describe("ProjectRecordComposer — deliverable budget fields", () => {
    * can send one.
    */
   it("offers the roster on the deliverable form and sends the chosen teammate", async () => {
-    render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} />);
+    render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} calendar={CALENDAR} />);
     // A second flow with its own picker, opened first, so the assertion below
     // is over MORE THAN ONE roster call — one form pointing at the wrong
     // workspace is the bug, and a single call cannot show it.
@@ -138,10 +139,30 @@ describe("ProjectRecordComposer — deliverable budget fields", () => {
     });
   });
 
+  it("labels the teammate menu on screen, mentions an owner only where the form asks for one, and calls the round one thing", async () => {
+    render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} calendar={CALENDAR} />);
+    fireEvent.click(screen.getByTestId("project-record-open-submittal"));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Plan set" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    const picker = await screen.findByLabelText("Assign it to someone");
+    // The words are on the page, tied to the menu, not only read aloud.
+    expect(screen.getByText("Assign it to someone")).toHaveAttribute("for", picker.id);
+    expect(screen.queryByLabelText("Owner")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/owner name above|review cycle/i);
+    expect(screen.getByLabelText("Review round")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Close without saving/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Throw it away/i }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    openDeliverableFlow();
+    expect(screen.getByLabelText("Owner")).toBeInTheDocument();
+    expect(await screen.findByText(/separate from the owner name above/)).toBeInTheDocument();
+  });
+
   it("sends no assignee at all when the planner picked nobody", async () => {
     // Without this the test above would pass on a composer that always sent a
     // value, and "Unassigned" would be unreachable.
-    render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} />);
+    render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} calendar={CALENDAR} />);
     openDeliverableFlow();
 
     fireEvent.click(screen.getByRole("button", { name: "Add the deliverable" }));
@@ -198,7 +219,7 @@ describe("ProjectRecordComposer — deliverable budget fields", () => {
   });
 
   it("omits the fields entirely when left blank — never sends 0", async () => {
-    render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} />);
+    render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} calendar={CALENDAR} />);
     openDeliverableFlow();
 
     fireEvent.click(screen.getByRole("button", { name: "Add the deliverable" }));
@@ -210,4 +231,90 @@ describe("ProjectRecordComposer — deliverable budget fields", () => {
     expect("budgetAmount" in payload).toBe(false);
     expect("percentComplete" in payload).toBe(false);
   });
+});
+
+describe("ProjectRecordComposer — dates of things that have happened", () => {
+  // 6 p.m. on December 24 in Los Angeles, already December 25 in UTC.
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-12-25T02:00:00Z"), toFake: ["Date"] });
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ members: [] }) })));
+    render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} calendar={CALENDAR} />);
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  function openDates(type: string, answers: Record<string, string>) {
+    fireEvent.click(screen.getByTestId(`project-record-open-${type}`));
+    for (const [label, value] of Object.entries(answers)) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+  }
+
+  it("stops a completion date at today in the workspace, and leaves the target date open", () => {
+    openDates("milestone", { Name: "Open to traffic" });
+    expect(screen.getByLabelText("Actual date")).toHaveAttribute("max", "2026-12-24");
+    expect(screen.getByLabelText("Target date")).not.toHaveAttribute("max");
+  });
+
+  it("stops a submission date at the end of today", () => {
+    openDates("submittal", { Name: "Packet" });
+    expect(screen.getByLabelText("Submission date (America/Los_Angeles)")).toHaveAttribute("max", "2026-12-24T23:59");
+  });
+
+  it("stops a decision date at today only once the decision has an outcome", () => {
+    openDates("decision", { "Decision title": "Build the north side", Rationale: "More students walk there." });
+    expect(screen.getByLabelText("Decision date (America/Los_Angeles)")).not.toHaveAttribute("max");
+    fireEvent.change(screen.getByLabelText("Decision status"), { target: { value: "approved" } });
+    expect(screen.getByLabelText("Decision date (America/Los_Angeles)")).toHaveAttribute("max", "2026-12-24T23:59");
+  });
+});
+
+describe("the award a new submittal goes out under", () => {
+  const SAFETY = { id: "award-a", title: "Safety award" };
+  const TRAIL = { id: "award-b", title: "Trail award" };
+
+  async function submitWith(awards: Array<{ id: string; title: string }>, choose?: string) {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, json: async () => ({ members: [] }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} calendar={CALENDAR} awards={awards} />);
+    fireEvent.click(screen.getByTestId("project-record-open-submittal"));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Quarterly report" } });
+    const picker = screen.queryByLabelText("Award") as HTMLSelectElement | null;
+    const shown = picker && { value: picker.value, options: [...picker.options].map((option) => option.text) };
+    if (choose !== undefined) fireEvent.change(picker!, { target: { value: choose } });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add the submittal" }));
+    await waitFor(() => expect(recordCalls(fetchMock)).toHaveLength(1));
+    return { shown, body: JSON.parse(String(recordCalls(fetchMock)[0][1].body)) as Record<string, unknown> };
+  }
+
+  it("chooses none for the planner when there are several, and sends the one they pick", async () => {
+    const { shown, body } = await submitWith([SAFETY, TRAIL], "award-b");
+    expect(shown).toEqual({ value: "", options: ["No award", "Safety award", "Trail award"] });
+    expect(body.fundingAwardId).toBe("award-b");
+  });
+
+  it("starts on the only award, and still takes No award", async () => {
+    const { shown, body } = await submitWith([SAFETY], "");
+    expect(shown).toEqual({ value: "award-a", options: ["No award", "Safety award"] });
+    expect(body).not.toHaveProperty("fundingAwardId");
+  });
+
+  it("asks nothing about awards on a project with none", async () => {
+    const { shown, body } = await submitWith([]);
+    expect(shown).toBeNull();
+    expect(body).not.toHaveProperty("fundingAwardId");
+  });
+});
+
+it("stops a time at the end of the UTC day when that is the clock it is typed on", () => {
+  // December 24 at 6 p.m. in Los Angeles. The field says UTC, where it is already December 25.
+  vi.useFakeTimers({ now: new Date("2026-12-25T02:00:00Z"), toFake: ["Date"] });
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ members: [] }) })));
+  render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} calendar={null} />);
+  fireEvent.click(screen.getByTestId("project-record-open-submittal"));
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Packet" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+  expect(screen.getByLabelText("Submission date (UTC, workspace calendar unavailable)")).toHaveAttribute("max", "2026-12-25T23:59");
+  vi.useRealTimers();
 });

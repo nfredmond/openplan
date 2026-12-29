@@ -8,7 +8,7 @@
   "readinessRegistry": {
     "schema": "openplan.jurisdiction-readiness.v1",
     "path": "openplan/src/lib/jurisdiction-readiness/registry.v1.json",
-    "sha256": "0e2d592fa96b0ef0af2a6fde5b4fbf3b66ae8600f9418b92b3c2c62770d437b6"
+    "sha256": "e3e6773f124244dd2d8466eb926103a9eda8decac4db0d3115897293a0e08b6d"
   },
   "provenJobs": [
     {
@@ -453,7 +453,7 @@
       "issueId": "KI-2026-09-05-051",
       "capability": "capital-programming-prioritization-grants-delivery-and-reimbursement",
       "gap": "Make known workbook costs convenient for calculations without losing the decimal precision currently preserved by text cells, and retain unknown price years",
-      "evidence": "docs/ops/KNOWN_ISSUES.md"
+      "evidence": "docs/ops/KNOWN_ISSUES_CLOSED.md"
     },
     {
       "issueId": "KI-2026-09-05-053",
@@ -489,19 +489,19 @@
       "issueId": "KI-2026-09-05-041",
       "capability": "gis-data-stewardship-documents-reports-and-public-records",
       "gap": "Expose bundle prerequisites earlier and distinguish artifact formats",
-      "evidence": "docs/ops/KNOWN_ISSUES.md"
+      "evidence": "docs/ops/KNOWN_ISSUES_CLOSED.md"
     },
     {
       "issueId": "KI-2026-09-05-042",
       "capability": "capital-programming-prioritization-grants-delivery-and-reimbursement",
       "gap": "Allow invalid source phases to be corrected in the import preview row",
-      "evidence": "docs/ops/KNOWN_ISSUES.md"
+      "evidence": "docs/ops/KNOWN_ISSUES_CLOSED.md"
     },
     {
       "issueId": "KI-2026-09-05-043",
       "capability": "travel-demand-corridor-scenario-and-performance-analysis",
       "gap": "Do not count placeholder model descriptions as completed evidence metadata",
-      "evidence": "docs/ops/KNOWN_ISSUES.md"
+      "evidence": "docs/ops/KNOWN_ISSUES_CLOSED.md"
     },
     {
       "issueId": "KI-2026-09-05-044",
@@ -525,7 +525,7 @@
       "issueId": "KI-2026-09-05-027",
       "capability": "transit-active-transportation-freight-and-safety-planning",
       "gap": "Retry a failed crash-location ranking without another acquisition",
-      "evidence": "docs/ops/KNOWN_ISSUES.md"
+      "evidence": "docs/ops/KNOWN_ISSUES_CLOSED.md"
     },
     {
       "issueId": "KI-2026-09-05-062",
@@ -549,7 +549,7 @@
       "issueId": "KI-2026-09-04-022",
       "capability": "gis-data-stewardship-documents-reports-and-public-records",
       "gap": "Retain county kind in saved geography labels as well as underlying identifiers",
-      "evidence": "docs/ops/KNOWN_ISSUES.md"
+      "evidence": "docs/ops/KNOWN_ISSUES_CLOSED.md"
     }
   ]
 }

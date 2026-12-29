@@ -17,6 +17,7 @@ export function ReportPacketCommandQueue({
   description,
   items,
   total,
+  totalLabel = "Queued",
   headingLevel: Heading = "h3",
   emptyLabel = "No queued packet work.",
 }: {
@@ -24,21 +25,22 @@ export function ReportPacketCommandQueue({
   description: string;
   items: ReportPacketCommandQueueItem[];
   /** How many are waiting in all. Required, because `items` is often only the first few. */
-  total: number;
+  total: number | null;
+  totalLabel?: string;
   /** "h2" where the queue is a section of the page and not part of one. */
   headingLevel?: "h2" | "h3";
   emptyLabel?: string;
 }) {
   return (
     <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Heading className="text-sm font-semibold text-foreground">{title}</Heading>
           <p className="mt-2 text-sm text-muted-foreground">{description}</p>
         </div>
         <span className="module-record-chip">
-          <span>Queued</span>
-          <strong>{total}</strong>
+          <span>{totalLabel}</span>
+          <strong>{total ?? "—"}</strong>
         </span>
       </div>
 
@@ -73,7 +75,7 @@ export function ReportPacketCommandQueue({
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{item.detail}</p>
             </Link>
           ))}
-          {total > items.length ? (
+          {total !== null && total > items.length ? (
             <p className="text-xs text-muted-foreground">Showing the first {items.length}</p>
           ) : null}
         </div>

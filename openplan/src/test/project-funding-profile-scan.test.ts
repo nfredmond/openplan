@@ -6,6 +6,46 @@ import {
 } from "@/lib/projects/funding";
 
 describe("project funding profile scan", () => {
+  it("keeps secured match out of the gap, and says so beside the covered match", () => {
+    const summary = buildProjectFundingStackSummary(
+      { funding_need_amount: 1_840_000, local_match_need_amount: 368_000 },
+      [{ awarded_amount: 1_472_000, match_amount: 368_000, risk_flag: "none" }]
+    );
+    const lanes = buildProjectFundingProfileScan({ summary }).lanes;
+    expect(lanes.find((lane) => lane.id === "funding_target")).toMatchObject({
+      amount: 368_000,
+      amountLabel: "still unfunded, not counting local match",
+      nextAction: expect.stringContaining("Resolve the remaining $368,000 funding gap (not counting local match)"),
+    });
+    expect(lanes.find((lane) => lane.id === "local_match")).toMatchObject({ statusLabel: "Match covered" });
+  });
+
+  it("says the match is not recorded when an award's zero may be a blank field", () => {
+    const lane = (...awards: Array<{ match_amount: number; match_posture: string }>) =>
+      buildProjectFundingProfileScan({
+        summary: buildProjectFundingStackSummary(
+          { funding_need_amount: 500_000, local_match_need_amount: 50_000 },
+          awards.map((award) => ({ ...award, awarded_amount: 100_000, risk_flag: "none" }))
+        ),
+      }).lanes.find((item) => item.id === "local_match");
+    const blank = { match_amount: 0, match_posture: "partial" };
+
+    expect(lane(blank)).toMatchObject({
+      status: "attention",
+      statusLabel: "Match not recorded",
+      detail: "No award records a match toward the $50,000 match need.",
+      amount: null,
+    });
+    expect(lane(blank, { match_amount: 20_000, match_posture: "partial" })).toMatchObject({
+      statusLabel: "Match gap", amount: 30_000, amountLimit: "At most",
+    });
+    // No match required is a recorded zero, and no award at all is no match.
+    for (const none of [lane({ match_amount: 0, match_posture: "not_required" }), lane()]) {
+      expect(none).toMatchObject({ statusLabel: "No match committed", amount: 50_000 });
+      expect(none).not.toHaveProperty("amountLimit");
+    }
+  });
+
   it("surfaces target, match, obligation, reimbursement, closeout, and evidence lanes", () => {
     const summary = buildProjectFundingStackSummary(
       { funding_need_amount: 2_000_000, local_match_need_amount: 400_000 },
@@ -179,6 +219,20 @@ describe("shared report advice funding evidence", () => {
   });
 });
 
+
+describe("an obligation date on the day it passes", () => {
+  const laneAt = (now: string) => {
+    const award = { awarded_amount: 900_000, match_amount: 0, risk_flag: "none", obligation_due_at: "2026-05-20T17:00:00.000Z" };
+    const summary = buildProjectFundingStackSummary({ funding_need_amount: 900_000, local_match_need_amount: 0 }, [award], [], []);
+    return buildProjectFundingProfileScan({ summary, now }).lanes.find((lane) => lane.id === "obligation");
+  };
+
+  it("is due until the moment comes and overdue from then on", () => {
+    expect(laneAt("2026-05-20T16:59:59.999Z")).toMatchObject({ statusLabel: "Due soon" });
+    expect(laneAt("2026-05-20T17:00:00.000Z")).toMatchObject({ statusLabel: "Overdue", detail: "The next obligation date has passed." });
+    expect(laneAt("2026-05-23T17:00:00.000Z")?.detail).toBe("Next obligation date is 3 days overdue.");
+  });
+});
 
 describe("report review scope wording", () => {
   it.each([

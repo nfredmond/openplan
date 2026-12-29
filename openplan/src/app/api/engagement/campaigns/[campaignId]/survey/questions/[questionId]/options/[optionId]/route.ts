@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadCampaignAccess } from "@/lib/engagement/api";
-import { validateSurveyConditionGraph } from "@/lib/engagement/survey";
+import { surveyOptionLabelSchema, surveyQuestionProblem, typedFieldProblem, validateSurveyConditionGraph } from "@/lib/engagement/survey";
 import { readSurveyConditionRefs } from "@/lib/engagement/survey-responses";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
@@ -16,7 +16,7 @@ const paramsSchema = z.object({
 });
 const patchOptionSchema = z
   .object({
-    label: z.string().trim().min(1).max(500).optional(),
+    label: surveyOptionLabelSchema.optional(),
     value: z.string().trim().min(1).max(200).nullable().optional(),
     sortOrder: z.number().int().min(0).max(10000).optional(),
     isActive: z.boolean().optional(),
@@ -40,7 +40,13 @@ async function authorize(request: NextRequest, campaignId: string) {
 }
 
 /**
- * TAKING AN OPTION OFF THE SURVEY CAN SILENCE ANOTHER QUESTION.
+ * AN OPTION CHANGE MAY NOT LEAVE RESIDENTS A QUESTION NOBODY CAN ANSWER, such
+ * as one that asks for two choices and has one left, or a full ranking one
+ * option longer than it allows. The survey read here holds only questions
+ * residents are asked now, so a draft, or one already waiting for a fix, is
+ * free to change.
+ *
+ * TAKING AN OPTION OFF THE SURVEY CAN ALSO SILENCE ANOTHER QUESTION.
  *
  * A question shown only when an earlier answer "is" or "includes" one option
  * names that option by id. Once the option is archived or deleted the public
@@ -56,10 +62,10 @@ async function authorize(request: NextRequest, campaignId: string) {
  * The read must have ANSWERED. An unreadable survey has no rules in it, which
  * would read as permission, so a failed read refuses the write.
  */
-async function refuseWhileARuleNamesOption(
+async function refuseUnsafeOptionChange(
   supabase: Awaited<ReturnType<typeof createClient>>,
   ids: { campaignId: string; questionId: string; optionId: string },
-  action: "archive" | "delete",
+  action: "archive" | "delete" | "restore",
   audit: ReturnType<typeof createApiAuditLogger>
 ): Promise<NextResponse | null> {
   const conditionGraph = await readSurveyConditionRefs(supabase, ids.campaignId);
@@ -71,10 +77,23 @@ async function refuseWhileARuleNamesOption(
   const refs = conditionGraph.refs;
   const key = (problem: { code: string; questionId: string }) => `${problem.code}:${problem.questionId}`;
   const already = new Set(validateSurveyConditionGraph(refs).map(key));
-  const without = refs.map((ref) =>
-    ref.id === ids.questionId ? { ...ref, optionIds: (ref.optionIds ?? []).filter((id) => id !== ids.optionId) } : ref
-  );
-  const broken = validateSurveyConditionGraph(without).filter((problem) => !already.has(key(problem)));
+  const changed = refs.map((ref) => {
+    if (ref.id !== ids.questionId) return ref;
+    const others = (ref.optionIds ?? []).filter((id) => id !== ids.optionId);
+    return { ...ref, optionIds: action === "restore" ? [...others, ids.optionId] : others };
+  });
+  const question = changed.find((ref) => ref.id === ids.questionId);
+  const problem = question && surveyQuestionProblem(question.question_type, question.config, question.optionIds?.length ?? 0);
+  if (problem) {
+    return NextResponse.json(
+      {
+        error: `Residents could not answer this question ${action === "restore" ? "with" : "without"} this option. ${problem} You can also unpublish the question first.`,
+        code: "UNANSWERABLE",
+      },
+      { status: 409 }
+    );
+  }
+  const broken = validateSurveyConditionGraph(changed).filter((problem) => !already.has(key(problem)));
   if (broken.length === 0) return null;
   const dependents = broken.map((problem) => ({
     id: problem.questionId,
@@ -82,7 +101,7 @@ async function refuseWhileARuleNamesOption(
   }));
   return NextResponse.json(
     {
-      error: `Another question is shown based on this option, so residents would stop being asked it. Change when ${dependents
+      error: `Another question is shown based on this option, so it would no longer go to the right residents. Change when ${dependents
         .map((dependent) => `“${dependent.prompt}”`)
         .join(", ")} applies first, then ${action} the option.`,
       code: "CONDITION_DEPENDENTS",
@@ -101,7 +120,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const payloadBody = await readJsonOrNullWithLimit(request, BODY_LIMITS.normalJson);
     if (!payloadBody.ok) return payloadBody.response;
     const parsed = patchOptionSchema.safeParse(payloadBody.data);
-    if (!parsed.success) return NextResponse.json({ error: "Invalid survey option update", issues: parsed.error.issues }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: typedFieldProblem(parsed.error, ["label"], "Invalid survey option update"), issues: parsed.error.issues }, { status: 400 });
 
     const auth = await authorize(request, routeParams.data.campaignId);
     if ("response" in auth) return auth.response;
@@ -114,8 +133,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.isActive !== undefined) updates.is_active = parsed.data.isActive;
     if (parsed.data.metadata !== undefined) updates.metadata_json = parsed.data.metadata;
 
-    if (parsed.data.isActive === false) {
-      const refusal = await refuseWhileARuleNamesOption(supabase, { ...routeParams.data, campaignId: campaign.id }, "archive", audit);
+    if (parsed.data.isActive !== undefined) {
+      const refusal = await refuseUnsafeOptionChange(supabase, { ...routeParams.data, campaignId: campaign.id }, parsed.data.isActive ? "restore" : "archive", audit);
       if (refusal) return refusal;
     }
 
@@ -156,7 +175,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     if ("response" in auth) return auth.response;
     const { supabase, campaign } = auth;
 
-    const refusal = await refuseWhileARuleNamesOption(supabase, { ...routeParams.data, campaignId: campaign.id }, "delete", audit);
+    const refusal = await refuseUnsafeOptionChange(supabase, { ...routeParams.data, campaignId: campaign.id }, "delete", audit);
     if (refusal) return refusal;
 
     // Safe hard delete: answers reference option_id inside answer_json (no FK) and

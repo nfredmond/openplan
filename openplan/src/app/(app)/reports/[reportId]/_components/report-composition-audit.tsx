@@ -1,11 +1,13 @@
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { Clock3, Hash, Sparkles } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/state-block";
-import { formatDateTime, titleize } from "@/lib/reports/catalog";
+import { titleize } from "@/lib/reports/catalog";
 import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import type { LinkedRunRow, ReportArtifact, ReportSectionRow, TypedRunCitation } from "./_types";
 
 type Props = {
+  calendar: WorkspaceCalendar | null;
   reportId: string;
   sectionList: ReportSectionRow[];
   enabledSectionsCount: number;
@@ -20,6 +22,7 @@ type Props = {
 };
 
 export function ReportCompositionAudit({
+  calendar,
   reportId,
   sectionList,
   enabledSectionsCount,
@@ -119,7 +122,7 @@ export function ReportCompositionAudit({
                     {summary.text}
                   </p>
                   <p className="mt-2 text-label text-muted-foreground">
-                    Created {formatDateTime(run.created_at)}
+                    Created {formatWorkspaceRecordTime(run.created_at, calendar)}
                   </p>
                 </div>
                 );
@@ -184,7 +187,7 @@ export function ReportCompositionAudit({
             <p>Saved report files could not be read. Reload this page to try again.</p>
           ) : artifactList.length === 0 ? (
             <EmptyState
-              title="No artifacts yet"
+              title="No files yet"
               description={canWrite
                 ? "Use the generation control to produce the first packet for this report."
                 : "A report editor can generate the first packet."}
@@ -199,10 +202,10 @@ export function ReportCompositionAudit({
               >
                 <div className="min-w-0">
                   <h3 className="text-sm font-semibold tracking-tight">
-                    {artifact.artifact_kind.toUpperCase()} artifact
+                    {artifact.artifact_kind.toUpperCase()} file
                   </h3>
                   <p className="text-label text-muted-foreground">
-                    Generated {formatDateTime(artifact.generated_at)}
+                    Generated {formatWorkspaceRecordTime(artifact.generated_at, calendar)}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
@@ -220,9 +223,6 @@ export function ReportCompositionAudit({
                   >
                     Download {artifact.artifact_kind.toUpperCase()}
                   </a>
-                  <StatusBadge tone="info" className="shrink-0">
-                    {artifact.id.slice(0, 8)}
-                  </StatusBadge>
                 </div>
               </div>
             ))

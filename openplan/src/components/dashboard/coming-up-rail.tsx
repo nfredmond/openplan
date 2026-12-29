@@ -17,6 +17,7 @@ import {
 
 import {
   COMING_UP_KIND_LABELS,
+  isDateAhead,
   type ComingUpItem,
   type ComingUpKind,
 } from "@/lib/dashboard/coming-up";
@@ -27,12 +28,15 @@ const KIND_ICONS: Record<ComingUpKind, LucideIcon> = {
   submittal: ClipboardCheck,
   grant: Landmark,
   "application-due": Landmark,
-  award: CircleDollarSign,
+  "questions-due": MessageSquareText,
+  "award-obligation": CircleDollarSign,
+  "award-spend-by": CircleDollarSign,
   invoice: Receipt,
   "plan-action": ScrollText,
   "plan-review": ScrollText,
   "public-review": MessageSquareText,
   adoption: Gavel,
+  nominations: ClipboardList,
   "comment-period": MessageSquareText,
   "contract-task": Briefcase,
   "work-program-review": ClipboardList,
@@ -56,21 +60,27 @@ function monthLabel(dueOn: string) {
   });
 }
 
-function relativeDays(dueOn: string, today: string): string {
+function relativeDays({ dueOn, overdue, datePassedNote }: ComingUpItem, today: string): string {
+  if (datePassedNote) return datePassedNote;
   const days = Math.round((Date.parse(`${dueOn}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
-  if (days === 0) return "Today";
+  if (overdue) {
+    if (days >= 0) return "Overdue today";
+    return days === -1 ? "1 day overdue" : `${-days} days overdue`;
+  }
+  // With no workspace time zone, a day can still be open somewhere after it ends in UTC.
+  if (days <= 0) return "Today";
   if (days === 1) return "Tomorrow";
-  if (days < 0) return days === -1 ? "1 day overdue" : `${-days} days overdue`;
   return `In ${days} days`;
 }
 
-function Row({ item, today, overdue }: { item: ComingUpItem; today: string; overdue: boolean }) {
+function Row({ item, today }: { item: ComingUpItem; today: string }) {
   const Icon = KIND_ICONS[item.kind];
+  const { overdue } = item;
   return (
     <li className="dashboard-rail-item" data-overdue={overdue ? "true" : undefined}>
       <span className="dashboard-rail-day" aria-hidden="true">
-        {/* Overdue rows sit outside the month headings, so they carry their own month. */}
-        {overdue ? <span className="dashboard-rail-day-month">{shortMonth(item.dueOn)}</span> : null}
+        {/* Passed dates sit outside the month headings, so they carry their own month. */}
+        {!isDateAhead(item) ? <span className="dashboard-rail-day-month">{shortMonth(item.dueOn)}</span> : null}
         {dayNumber(item.dueOn)}
       </span>
       <div className="min-w-0">
@@ -82,8 +92,9 @@ function Row({ item, today, overdue }: { item: ComingUpItem; today: string; over
           <span>{COMING_UP_KIND_LABELS[item.kind]}</span>
           {item.projectName ? <span className="truncate">{item.projectName}</span> : null}
           <span className={overdue ? "dashboard-rail-overdue" : undefined}>
-            {relativeDays(item.dueOn, today)}
+            {relativeDays(item, today)}
           </span>
+          {item.otherDate ? <span>{item.otherDate}</span> : null}
         </p>
       </div>
     </li>
@@ -110,6 +121,7 @@ export function ComingUpRail({
   overdue: readonly ComingUpItem[];
   /** All overdue items found, which may exceed the ones listed. */
   overdueTotal: number;
+  /** Everything not overdue, including drafts whose date has passed. */
   upcoming: readonly ComingUpItem[];
   windowDays: number;
   /** Said when a source returned its read cap. */
@@ -118,7 +130,8 @@ export function ComingUpRail({
   failedSentence: string | null;
   moreHref: string;
 }) {
-  const ahead = upcoming;
+  const ahead = upcoming.filter(isDateAhead);
+  const passed = upcoming.filter((item) => !isDateAhead(item));
   const late = overdue;
   const lateTotal = overdueTotal;
 
@@ -145,10 +158,18 @@ export function ComingUpRail({
           </p>
           <ol className="dashboard-rail">
             {late.slice(0, 3).map((item) => (
-              <Row key={item.key} item={item} today={today} overdue />
+              <Row key={item.key} item={item} today={today} />
             ))}
           </ol>
         </div>
+      ) : null}
+
+      {passed.length > 0 ? (
+        <ol className="dashboard-rail" aria-label="Dates passed">
+          {passed.map((item) => (
+            <Row key={item.key} item={item} today={today} />
+          ))}
+        </ol>
       ) : null}
 
       <ol className="dashboard-rail" aria-label="Upcoming dates">
@@ -157,7 +178,7 @@ export function ComingUpRail({
         </li>
         {ahead.flatMap((item, index) => {
           const month = item.dueOn.slice(0, 7);
-          const row = <Row key={item.key} item={item} today={today} overdue={false} />;
+          const row = <Row key={item.key} item={item} today={today} />;
           if (index > 0 && ahead[index - 1].dueOn.slice(0, 7) === month) return [row];
           return [
             <li key={`month-${month}`} className="dashboard-rail-month">

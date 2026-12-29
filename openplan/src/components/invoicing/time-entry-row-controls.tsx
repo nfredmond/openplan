@@ -3,8 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { useRegisterNotice } from "@/components/invoicing/register-with-notice";
 import { Button } from "@/components/ui/button";
+import { changedFields } from "@/lib/api/changed-fields";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import { describeRequestFailure } from "@/lib/http/request-failure";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 type TimeEntryRowControlsProps = {
   workspaceId: string;
@@ -48,21 +53,41 @@ export function TimeEntryRowControls({
   canWrite,
 }: TimeEntryRowControlsProps) {
   const router = useRouter();
+  const announce = useRegisterNotice();
   const [open, setOpen] = useState(false);
   const [dateDraft, setDateDraft] = useState(entryDate ?? "");
   const [hoursDraft, setHoursDraft] = useState(String(hours));
   const [billableDraft, setBillableDraft] = useState(billable);
+  const typed = { entryDate: dateDraft, hours: Number(hoursDraft), billable: billableDraft };
+  const [saved, setSaved] = useState(typed);
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
+  const [removed, setRemoved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { confirm, confirmDialog } = useConfirmDialog();
 
-  if (!canWrite) return null;
+  if (!canWrite || removed) return null;
   if (workProgramId) {
     return <a className="openplan-inline-label" href={`/programs/${encodeURIComponent(workProgramId)}/work-program#actual-work`}>Correct in work program</a>;
   }
   if (billed) return null;
 
+  /** The entry as the register shows it now. */
+  function resetToEntry() {
+    setError(null);
+    setDateDraft(entryDate ?? "");
+    setHoursDraft(String(hours));
+    setBillableDraft(billable);
+    setSaved({ entryDate: entryDate ?? "", hours, billable });
+  }
+
   async function save() {
     setError(null);
+    // Only what was changed here, so an older page does not undo a colleague's edit.
+    const changes = changedFields(saved, typed);
+    if (Object.keys(changes).length === 0) {
+      setOpen(false);
+      return;
+    }
     setBusy("save");
     try {
       const response = await fetch(`/api/invoicing/time-entries/${timeEntryId}`, {
@@ -70,9 +95,7 @@ export function TimeEntryRowControls({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           workspaceId,
-          entryDate: dateDraft,
-          hours: Number(hoursDraft),
-          billable: billableDraft,
+          ...changes,
         }),
       });
       const payload = (await response.json().catch(() => null)) as
@@ -84,7 +107,7 @@ export function TimeEntryRowControls({
       setOpen(false);
       router.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save this correction.");
+      setError(describeRequestFailure(cause, "save the correction"));
     } finally {
       setBusy(null);
     }
@@ -92,6 +115,12 @@ export function TimeEntryRowControls({
 
   async function remove() {
     setError(null);
+    const confirmed = await confirm({
+      headline: "Remove this time entry?",
+      consequence: `${hours} ${hours === 1 ? "hour" : "hours"}${entryDate ? ` on ${formatWorkDeadlineDate(entryDate)}` : ""}. This cannot be undone.`,
+      confirmLabel: "Remove entry",
+    });
+    if (!confirmed) return;
     setBusy("delete");
     try {
       const response = await fetch(
@@ -102,9 +131,12 @@ export function TimeEntryRowControls({
         const payload = (await response.json().catch(() => null)) as { error?: string } | null;
         throw new Error(payload?.error || "Could not remove this entry.");
       }
+      // The row is about to go, so the table says it.
+      announce("Time entry removed.");
+      setRemoved(true);
       router.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not remove this entry.");
+      setError(describeRequestFailure(cause, "remove the time entry"));
     } finally {
       setBusy(null);
     }
@@ -113,7 +145,7 @@ export function TimeEntryRowControls({
   if (!open) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="openplan-inline-label" onClick={() => setOpen(true)}>
+        <button type="button" className="openplan-inline-label" onClick={() => { resetToEntry(); setOpen(true); }}>
           Correct
         </button>
         <button
@@ -125,12 +157,13 @@ export function TimeEntryRowControls({
           {busy === "delete" ? "Removing…" : "Remove"}
         </button>
         {error ? <span role="alert" className="text-xs text-red-700 dark:text-red-200">{error}</span> : null}
+        {confirmDialog}
       </div>
     );
   }
 
   return (
-    <div className="space-y-2">
+    <fieldset disabled={busy === "save"} className="min-w-0 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Corrected date"
@@ -174,16 +207,13 @@ export function TimeEntryRowControls({
           className="openplan-inline-label openplan-inline-label-muted"
           onClick={() => {
             setOpen(false);
-            setError(null);
-            setDateDraft(entryDate ?? "");
-            setHoursDraft(String(hours));
-            setBillableDraft(billable);
+            resetToEntry();
           }}
         >
           Cancel
         </button>
       </div>
       {error ? <p role="alert" className="text-xs text-red-700 dark:text-red-200">{error}</p> : null}
-    </div>
+    </fieldset>
   );
 }

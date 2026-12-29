@@ -1,5 +1,5 @@
-import { fundingAwardObligationStanding } from "@/lib/programs/catalog";
-import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
+import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded, unsettledObligationFilter } from "@/lib/projects/award-obligation";
+import { SUBMITTAL_AWARD_SELECT, submittalAwardRescinded } from "@/lib/projects/submittal-award";
 /**
  * THE DAILY DEADLINE SWEEP — the one place OpenPlan tells a planner that
  * something is due.
@@ -13,7 +13,7 @@ import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/
  * It does NOT decide what "overdue" means. That lives in `@/lib/work/deadlines`
  * — the module extracted precisely because the same shaping had grown twice and
  * a third copy is how a milestone reads as overdue on one screen and upcoming on
- * another. `isDeadlinePast` and `invoicePriority` are imported and asked; the
+ * another. `isDeadlinePast` is imported and asked, with the workspace's calendar; the
  * only thing this file adds is the WINDOW (seven days ahead), which is a
  * question about reminders, not about lateness.
  *
@@ -108,14 +108,17 @@ import {
   MEASURE_CLAIM_SWEEP_COLUMNS,
 } from "@/lib/measures/claims";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
-import { GRANT_DECISION_LABEL, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
+import { GRANT_DECISION_LABEL, fundingClosing, fundingClosingText, fundingDeadlineFacts, isApplicationOutstanding, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
+import { awardSpendByDue } from "@/lib/my-work/sources";
+import { ID_FILTER_BATCH_SIZE, inBatches, readEveryPage, readEveryPageByIds, type PagedReadOptions, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   CLOSED_DELIVERABLE_STATUS,
   CLOSED_MILESTONE_STATUS,
   formatWorkDeadlineDate,
-  invoicePriority,
   isDeadlinePast,
+  isDraftInvoice,
+  isInvoiceOverdue,
   SETTLED_INVOICE_STATUSES,
   SUBMITTAL_STATUSES_NOT_OURS,
 } from "@/lib/work/deadlines";
@@ -130,16 +133,21 @@ import {
 
 import { addDays } from "@/lib/dashboard/coming-up";
 import {
+  calendarDayOf,
   formatRecordedMoment,
+  isTimestampPast,
   latestTodayAnywhere,
   resolveWorkspaceTimeZone,
+  type WorkspaceCalendar,
   todayIn,
+  UTC_TIME_ZONE,
 } from "@/lib/time/workspace-calendar";
 
 import { enqueueEmail } from "./engagement";
 import { describeDeadlineChange, parseDeadlineChange, withReadableTimes } from "./deadline-change-notice";
-import { loadMetObligationSubjects, loadPastEntryReminderIds, wasPastWhenEntered } from "./reminder-facts";
+import { awardObligationStanding, isApplicationReminderFor, loadRecordReminderFacts, loadGrantReminderFacts, wasPastWhenEntered } from "./reminder-facts";
 import { formatMoney } from "@/lib/money/format";
+import { REMINDER_KIND_LABELS } from "./reminder-kinds";
 import {
   DEFAULT_REMINDER_ADVANCE_DAYS,
   parseReminderPreference,
@@ -183,14 +191,8 @@ export const WORK_NOTIFICATION_IDEMPOTENCY_COLUMNS = [
 /** How far ahead a reminder looks. Everything already overdue is included regardless. */
 export const WORK_DEADLINE_HORIZON_DAYS = 7;
 
-/**
- * Per-source read cap for one sweep. This is a cross-workspace read, so it is
- * the only place in the product where one query spans every tenant — a cap is
- * not optional. Hitting it is DISCLOSED (`truncated`) rather than absorbed: a
- * reminder sweep that silently stopped halfway is worse than one that says it
- * did.
- */
-export const WORK_SWEEP_SOURCE_LIMIT = 2000;
+/** Reminders per write, so a long backlog is not one very large request. */
+const REMINDER_WRITE_BATCH = 500;
 
 export type WorkNotificationRow = {
   workspace_id: string;
@@ -282,7 +284,19 @@ function readReminderWriteOutcomes(data: unknown, requested: readonly WorkNotifi
  * closed award whose obligation deadline a person must check: it is listed for
  * review, never counted as overdue or as due.
  */
-type Candidate = WorkNotificationRow & { isOverdue: boolean; needsReview?: boolean };
+type Candidate = WorkNotificationRow & {
+  isOverdue: boolean;
+  needsReview?: boolean;
+  /**
+   * The day the reminder names, when it is not `due_on`. A grant or an award
+   * date is said on the workspace's calendar but stored under its UTC day:
+   * `due_on` is part of the reminder's identity, and a day that moved with the
+   * workspace's time zone, or with one failed calendar read, would send it again.
+   */
+  dueDay?: string;
+  /** The record's other date, in words. The body already says it; the email line repeats it. */
+  otherDate?: string | null;
+};
 
 export type WorkSweepSourceOutcome = {
   /** Rows the database returned. */
@@ -293,7 +307,11 @@ export type WorkSweepSourceOutcome = {
   pending: boolean;
   failed: boolean;
   message: string | null;
-  /** The read filled its cap, so this sweep saw a floor and not the total. */
+  /**
+   * The read stopped at the page ceiling with rows still coming. The rows are
+   * read latest date first, so what it left out is the oldest overdue work,
+   * reminded long ago, and never a date still ahead.
+   */
   truncated: boolean;
   /**
    * A source that needs a SECOND read (see `loadContext`) could not get it, so
@@ -328,7 +346,7 @@ export type WorkSweepResult = {
   departedRecipients: number;
   /** Workspaces skipped because no roster read succeeded — named, never silent. */
   workspacesWithoutRoster: string[];
-  /** A refused write or untrusted response; no inserted count or digest is claimed. */
+  /** A refused write or untrusted response. Reminders in that batch and later ones are not counted or mailed. */
   writeError: string | null;
   /**
    * The digest names the workspace it is about. True when that read failed, so
@@ -344,6 +362,8 @@ export type WorkSweepResult = {
    * could not be read, so those workspaces were counted on UTC days instead.
    */
   workspaceCalendarsUnavailable: boolean;
+  /** Application reminders not sent because their workspace's calendar could not be read. */
+  applicationRemindersLeftForNextSweep: number;
   emailDigestsDisabled: number;
 };
 
@@ -428,8 +448,7 @@ type SweepSource = {
    */
   loadContext?: (
     client: WorkSweepClient,
-    rows: Array<Record<string, unknown>>,
-    limit: number
+    rows: Array<Record<string, unknown>>
   ) => Promise<SweepSourceContext>;
   /**
    * Rows → candidates. Per-source because two sources filter on shared
@@ -441,12 +460,17 @@ type SweepSource = {
     now: Date,
     context: SweepSourceContext,
     todayFor: WorkspaceToday,
-    timeZoneFor?: (workspaceId: string) => string
+    calendarFor?: WorkspaceCalendarFor
   ) => Candidate[];
 };
 
 /** Today's calendar date, `YYYY-MM-DD`, on one workspace's calendar. */
 type WorkspaceToday = (workspaceId: string) => string;
+
+/** One workspace's calendar, or null when it could not be read. */
+type WorkspaceCalendarFor = (workspaceId: string) => WorkspaceCalendar | null;
+
+const zoneOf = (calendar: WorkspaceCalendar | null) => calendar?.timeZone ?? UTC_TIME_ZONE;
 
 function asString(value: unknown): string | null {
   return typeof value === "string" && value ? value : null;
@@ -480,12 +504,12 @@ export function workDeadlineDueOn(value: string | null | undefined): string | nu
  *
  * The read spans every workspace, so it reaches the last day of the window in
  * the zone furthest ahead (UTC+14). Each workspace's own window is decided
- * afterwards, on its own calendar. A `timestamptz` deadline is dated by its
- * UTC day ({@link workDeadlineDueOn}), so its bound covers that whole day.
+ * afterwards, on its own calendar. A `timestamptz` bound runs to the end of that
+ * day at UTC-12, so an evening deadline in the Americas is not read a day late.
  */
 export function horizonBound(now: Date, horizonDays: number, kind: "date" | "timestamptz"): string {
   const lastDay = addDays(latestTodayAnywhere(now), horizonDays);
-  return kind === "date" ? lastDay : `${addDays(lastDay, 1)}T00:00:00.000Z`;
+  return kind === "date" ? lastDay : `${addDays(lastDay, 1)}T12:00:00.000Z`;
 }
 
 function projectContext(row: Record<string, unknown>): { workspaceId: string | null; projectName: string | null } {
@@ -518,13 +542,13 @@ const deliverablesSource: SweepSource = {
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
   staticFilters: [{ kind: "neq", column: "status", value: CLOSED_DELIVERABLE_STATUS }],
-  toCandidates: (rows, now) =>
+  toCandidates: (rows, now, _context, _todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       const { workspaceId, projectName } = projectContext(row);
       const dueOn = workDeadlineDueOn(asString(row.due_date));
       const recipient = asString(row.assignee_user_id);
       if (!workspaceId || !dueOn || !recipient) return [];
-      const isOverdue = isDeadlinePast(asString(row.due_date), now);
+      const isOverdue = isDeadlinePast(asString(row.due_date), now, calendarFor(workspaceId));
       const title = asString(row.title) ?? "(untitled deliverable)";
       return [
         {
@@ -546,18 +570,18 @@ const deliverablesSource: SweepSource = {
 const milestonesSource: SweepSource = {
   kind: "milestone_due",
   table: "active_project_milestones",
-  select: "id, project_id, title, target_date, status, milestone_type, assignee_user_id, funding_awards(obligated_on), projects!inner(id, name, workspace_id)",
+  select: `id, project_id, title, target_date, status, milestone_type, assignee_user_id, ${MILESTONE_AWARD_SELECT}, projects!inner(id, name, workspace_id)`,
   dateColumn: "target_date",
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
   staticFilters: [{ kind: "neq", column: "status", value: CLOSED_MILESTONE_STATUS }],
-  toCandidates: (rows, now) =>
+  toCandidates: (rows, now, _context, todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       const { workspaceId, projectName } = projectContext(row);
       const dueOn = workDeadlineDueOn(asString(row.target_date));
       const recipient = asString(row.assignee_user_id);
-      if (!workspaceId || !dueOn || !recipient || milestoneObligationMetOn(row)) return [];
-      const isOverdue = isDeadlinePast(asString(row.target_date), now);
+      if (!workspaceId || !dueOn || !recipient || milestoneDateEnded(row, todayFor(workspaceId))) return [];
+      const isOverdue = isDeadlinePast(asString(row.target_date), now, calendarFor(workspaceId));
       return [
         {
           workspace_id: workspaceId,
@@ -575,22 +599,24 @@ const milestonesSource: SweepSource = {
     }),
 };
 
+const RESCISSION_NOTICE = " The funder rescinded its award.";
+
 const submittalsSource: SweepSource = {
   kind: "submittal_due",
   table: "active_project_submittals",
-  select: "id, project_id, title, due_date, status, agency_label, assignee_user_id, projects!inner(id, name, workspace_id)",
+  select: `id, project_id, title, due_date, agency_label, assignee_user_id, ${SUBMITTAL_AWARD_SELECT}, projects!inner(id, name, workspace_id)`,
   dateColumn: "due_date",
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
-  // A sent packet is with its reviewer: no first reminder and no overdue one.
+  // A sent or returned packet has no date this agency owes, so no reminder.
   staticFilters: [{ kind: "notIn", column: "status", values: SUBMITTAL_STATUSES_NOT_OURS }],
-  toCandidates: (rows, now) =>
+  toCandidates: (rows, now, _context, _todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       const { workspaceId, projectName } = projectContext(row);
       const dueOn = workDeadlineDueOn(asString(row.due_date));
       const recipient = asString(row.assignee_user_id);
       if (!workspaceId || !dueOn || !recipient) return [];
-      const isOverdue = isDeadlinePast(asString(row.due_date), now);
+      const isOverdue = isDeadlinePast(asString(row.due_date), now, calendarFor(workspaceId));
       const agency = asString(row.agency_label);
       return [
         {
@@ -607,12 +633,39 @@ const submittalsSource: SweepSource = {
             projectName,
             dueOn,
             isOverdue
-          ),
+          ) + (submittalAwardRescinded(row) ? RESCISSION_NOTICE : ""),
           isOverdue,
         },
       ];
     }),
 };
+
+/**
+ * What a decision reminder says, on the workspace's calendar. The sweep stores
+ * and mails it. The inbox says it again from the grant as it stands now, so an
+ * unread reminder keeps up with a closing that has passed or been changed. The
+ * stored sentence is shown only when the grant cannot be read.
+ */
+function grantDecisionReminder(row: Record<string, unknown>, now: Date, timeZone: string) {
+  const facts = fundingDeadlineFacts(row);
+  const dueDay = calendarDayOf(facts.decisionDueAt, timeZone);
+  if (!dueDay) return null;
+  const isOverdue = isTimestampPast(facts.decisionDueAt, now);
+  const agency = asString(row.agency_name);
+  const otherDate = fundingClosingText(facts, now, timeZone);
+  const sentence = deadlineSentence(
+    agency ? `${GRANT_DECISION_LABEL} on the ${agency} opportunity` : GRANT_DECISION_LABEL,
+    null,
+    dueDay,
+    isOverdue
+  );
+  return {
+    dueDay,
+    isOverdue,
+    otherDate,
+    body: `${sentence}${otherDate ? ` ${otherDate}.` : ""} You recorded this opportunity; grant deadlines carry no assignee.`,
+  };
+}
 
 /**
  * ── THE THREE WORKSPACE-SCOPED SOURCES, AND WHO THEY GO TO ────────────────
@@ -635,31 +688,24 @@ const grantDecisionsSource: SweepSource = {
   kind: "grant_decision_due",
   table: "funding_opportunities",
   select:
-    "id, workspace_id, project_id, title, agency_name, decision_due_at, opportunity_status, decision_state, created_by, created_at",
+    "id, workspace_id, project_id, title, agency_name, decision_due_at, closes_at, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, created_by, created_at",
   dateColumn: "decision_due_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
   staticFilters: [],
-  toCandidates: (rows, now) =>
+  toCandidates: (rows, now, _context, _todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       // The shared predicate, used verbatim. `decision_state` is TEXT NOT NULL
       // DEFAULT 'monitor', so "undecided" is `=== 'monitor'` and never a null
       // check — two surfaces had already got that wrong in opposite ways.
-      if (
-        !isFundingDecisionOutstanding({
-          opportunityStatus: asString(row.opportunity_status),
-          decisionState: asString(row.decision_state),
-        })
-      ) {
-        return [];
-      }
+      if (!isFundingDecisionOutstanding(fundingDeadlineFacts(row))) return [];
       const workspaceId = asString(row.workspace_id);
       const dueOn = workDeadlineDueOn(asString(row.decision_due_at));
       const recipient = asString(row.created_by);
       if (!workspaceId || !dueOn || !recipient) return [];
       if (wasPastWhenEntered(asString(row.decision_due_at), asString(row.created_at))) return [];
-      const isOverdue = isDeadlinePast(asString(row.decision_due_at), now);
-      const agency = asString(row.agency_name);
+      const reminder = grantDecisionReminder(row, now, zoneOf(calendarFor(workspaceId)));
+      if (!reminder) return [];
       return [
         {
           workspace_id: workspaceId,
@@ -670,23 +716,34 @@ const grantDecisionsSource: SweepSource = {
           project_id: asString(row.project_id),
           due_on: dueOn,
           title: asString(row.title) ?? "(untitled opportunity)",
-          body: `${deadlineSentence(
-            agency ? `${GRANT_DECISION_LABEL} on the ${agency} opportunity` : GRANT_DECISION_LABEL,
-            null,
-            dueOn,
-            isOverdue
-          )} You recorded this opportunity; grant deadlines carry no assignee.`,
-          isOverdue,
+          ...reminder,
         },
       ];
     }),
 };
 
+/**
+ * What an application reminder says, on the workspace's calendar. Like `grantDecisionReminder`, the sweep
+ * stores it and the inbox says it again from the call as it stands, so a new time on the same day is shown.
+ */
+function grantApplicationReminder(row: Record<string, unknown>, now: Date, timeZone: string) {
+  const closesAt = fundingClosing(asString(row.closes_at));
+  const dueDay = calendarDayOf(closesAt, timeZone);
+  if (!closesAt || !dueDay) return null;
+  const isOverdue = isTimestampPast(closesAt, now);
+  const closes = formatRecordedMoment(closesAt, timeZone) ?? dueDay;
+  return {
+    dueDay,
+    isOverdue,
+    body: `${isOverdue ? `The call closed ${closes}. Set the decision to Under review if it went in, or Skip.` : `Application closes ${closes}. Check the official notice before submitting.`} You recorded this opportunity; grant deadlines carry no assignee.`,
+  };
+}
+
 /** The existing live My Work pursuit semantics, with creator-only reminders. */
 const grantApplicationsSource: SweepSource = {
   kind: "grant_application_due",
   table: "funding_opportunities",
-  select: "id, workspace_id, project_id, title, opportunity_status, decision_state, closes_at, agency_name, created_by, created_at",
+  select: "id, workspace_id, project_id, title, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, closes_at, agency_name, created_by, created_at",
   dateColumn: "closes_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
@@ -694,17 +751,15 @@ const grantApplicationsSource: SweepSource = {
     { kind: "eq", column: "decision_state", value: "pursue" },
     { kind: "notIn", column: "opportunity_status", values: ["archived", "awarded"] },
   ],
-  toCandidates: (rows, now, _context, _todayFor, timeZoneFor = () => "UTC") => rows.flatMap((row) => {
-    if (row.decision_state !== "pursue" || ["archived", "awarded"].includes(String(row.opportunity_status))) return [];
+  toCandidates: (rows, now, _context, _todayFor, calendarFor = () => null) => rows.flatMap((row) => {
+    if (!isApplicationOutstanding(fundingDeadlineFacts(row))) return [];
     const workspaceId = asString(row.workspace_id);
-    const closesAt = asString(row.closes_at);
+    const dueOn = workDeadlineDueOn(asString(row.closes_at));
     const recipient = asString(row.created_by);
-    if (!workspaceId || !closesAt || !recipient || !Number.isFinite(Date.parse(closesAt))) return [];
-    if (wasPastWhenEntered(closesAt, asString(row.created_at))) return [];
-    const timeZone = timeZoneFor(workspaceId);
-    const dueOn = todayIn(timeZone, new Date(closesAt));
-    const isOverdue = isDeadlinePast(closesAt, now);
-    const closes = formatRecordedMoment(closesAt, timeZone) ?? dueOn;
+    if (!workspaceId || !dueOn || !recipient) return [];
+    if (wasPastWhenEntered(asString(row.closes_at), asString(row.created_at))) return [];
+    const reminder = grantApplicationReminder(row, now, zoneOf(calendarFor(workspaceId)));
+    if (!reminder) return [];
     return [{
       workspace_id: workspaceId,
       recipient_user_id: recipient,
@@ -714,18 +769,42 @@ const grantApplicationsSource: SweepSource = {
       project_id: asString(row.project_id),
       due_on: dueOn,
       title: asString(row.title) ?? "(untitled opportunity)",
-      body: `${isOverdue ? `The call closed ${closes}. Set the decision to Under review if it went in, or Skip.` : `Application closes ${closes}. Check the official notice before submitting.`} You recorded this opportunity; grant deadlines carry no assignee.`,
-      isOverdue,
+      ...reminder,
     }];
   }),
 };
+
+/**
+ * What an obligation reminder says, on the workspace's calendar. Like
+ * `grantDecisionReminder`, the sweep stores it and the inbox says it again from
+ * the award as it stands. Null when the award closed before its date: the date
+ * was met and there is nothing to send.
+ */
+function awardObligationReminder(row: Record<string, unknown>, now: Date, timeZone: string) {
+  const dueDay = calendarDayOf(asString(row.obligation_due_at), timeZone);
+  if (!dueDay) return null;
+  const standing = awardObligationStanding(row, now);
+  if (standing.state === "closed_before_deadline") return null;
+  const review = standing.state === "review" ? standing.sentence : null;
+  // A closed award past its date is a past-due record listed for review,
+  // not counted with the overdue deadlines (see `digestBody`).
+  const isOverdue = standing.pastDue;
+  return {
+    dueDay,
+    isOverdue,
+    needsReview: Boolean(review),
+    body: review
+      ? `Review recorded obligation deadline ${formatWorkDeadlineDate(dueDay) ?? dueDay}${isOverdue ? ", which has passed" : ""}. ${review}`
+      : `${deadlineSentence("Award funds must be obligated", null, dueDay, isOverdue)} You recorded this award; obligation deadlines carry no assignee.`,
+  };
+}
 
 const awardObligationsSource: SweepSource = {
   kind: "award_obligation_due",
   // The base table with the calendar view's own filter: the view predates
   // `obligated_on` and does not carry it.
   table: "funding_awards",
-  select: "id, workspace_id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, created_by, project_milestones(milestone_type, status, actual_date)",
+  select: "id, workspace_id, project_id, title, obligation_due_at, obligated_on, spending_status, closure_basis, closed_at, created_by, project_milestones(milestone_type, status, actual_date)",
   dateColumn: "obligation_due_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
@@ -733,30 +812,16 @@ const awardObligationsSource: SweepSource = {
   // My Work uses, after the read: the test compares two columns.
   staticFilters: [
     { kind: "isNull", column: "current_handoff_revision_id" },
-    { kind: "isNull", column: "obligated_on" },
   ],
-  toCandidates: (rows, now) =>
+  toCandidates: (rows, now, _context, todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
-      if (awardRowObligationMet(row)) return [];
       const workspaceId = asString(row.workspace_id);
+      if (!workspaceId || awardRowObligationMet(row, todayFor(workspaceId))) return [];
       const dueOn = workDeadlineDueOn(asString(row.obligation_due_at));
       const recipient = asString(row.created_by);
-      if (!workspaceId || !dueOn || !recipient) return [];
-      const standing = fundingAwardObligationStanding(
-        {
-          spendingStatus: asString(row.spending_status),
-          closureBasis: asString(row.closure_basis),
-          closedAt: asString(row.closed_at),
-          obligationDueAt: asString(row.obligation_due_at),
-        },
-        now,
-      );
-      // Closed before its obligation date: the date was met, nothing to send.
-      if (standing.state === "closed_before_deadline") return [];
-      const review = standing.state === "review" ? standing.sentence : null;
-      // A closed award past its date is a past-due record listed for review,
-      // not counted with the overdue deadlines (see `digestBody`).
-      const isOverdue = standing.pastDue;
+      if (!dueOn || !recipient) return [];
+      const reminder = awardObligationReminder(row, now, zoneOf(calendarFor(workspaceId)));
+      if (!reminder) return [];
       return [
         {
           workspace_id: workspaceId,
@@ -767,11 +832,7 @@ const awardObligationsSource: SweepSource = {
           project_id: asString(row.project_id),
           due_on: dueOn,
           title: asString(row.title) ?? "(untitled award)",
-          body: review
-            ? `Review recorded obligation deadline ${formatWorkDeadlineDate(dueOn) ?? dueOn}${isOverdue ? ", which has passed" : ""}. ${review}`
-            : `${deadlineSentence("Award funds must be obligated", null, dueOn, isOverdue)} You recorded this award; obligation deadlines carry no assignee.`,
-          isOverdue,
-          needsReview: Boolean(review),
+          ...reminder,
         },
       ];
     }),
@@ -805,8 +866,7 @@ const AWARD_LEDGER_INVOICE_COLUMNS =
 
 async function loadAwardDrawdownLedgers(
   client: WorkSweepClient,
-  rows: Array<Record<string, unknown>>,
-  limit: number
+  rows: Array<Record<string, unknown>>
 ): Promise<SweepSourceContext> {
   const unavailable: SweepSourceContext = {
     awardLedgers: new Map(),
@@ -818,7 +878,7 @@ async function loadAwardDrawdownLedgers(
   if (awardIds.length === 0) return EMPTY_SWEEP_CONTEXT;
 
   try {
-    const result = await client
+    const result = await readEveryPageByIds<Record<string, unknown>>(awardIds, (batch, from, to) => client
       .from("billing_invoice_records")
       // Deliberately NOT `DRAWDOWN_INVOICE_COLUMNS`: this read needs only the
       // four fields the claimed total is built from, and asking for a column
@@ -826,21 +886,18 @@ async function loadAwardDrawdownLedgers(
       // deployment that has one of the two 2026-08-12 migrations and not the
       // other.
       .select(AWARD_LEDGER_INVOICE_COLUMNS)
-      .in("funding_award_id", awardIds)
-      .limit(limit);
+      .in("funding_award_id", batch)
+      .order("id", { ascending: true })
+      .range(from, to), "award invoices have more rows than could be read");
 
     const read = toDrawdownInvoiceRead({
       data: (result.data ?? null) as DrawdownInvoiceLike[] | null,
       error: result.error,
     });
+    // An unfinished invoice read understates what has been claimed and
+    // therefore OVERSTATES what is left to spend. Wrong in the direction that
+    // tells an agency it has money it does not, so it is reported as unread.
     if (!read.ok) return unavailable;
-    // A capped invoice read understates what has been claimed and therefore
-    // OVERSTATES what is left to spend. Wrong in the direction that tells an
-    // agency it has money it does not, so it is reported as unread instead.
-    // The cap counts only the invoices of awards whose lapse date falls inside
-    // the seven-day window — a handful on any ordinary day — so reaching it is
-    // remarkable, and on the day it happens the sweep says so.
-    if (read.invoices.length >= limit) return unavailable;
 
     const byAward = new Map<string, DrawdownInvoiceLike[]>();
     for (const invoice of read.invoices) {
@@ -904,10 +961,12 @@ async function loadAwardCurrencyCodes(
   if (workspaceIds.length === 0) return byAward;
 
   try {
-    const result = await client
+    const result = await readEveryPageByIds<Record<string, unknown>>(workspaceIds, (batch, from, to) => client
       .from("workspaces")
       .select("id, home_geography_source, home_geography_kind, home_geography_ref, home_country_code, home_subdivision_code")
-      .in("id", workspaceIds);
+      .in("id", batch)
+      .order("id", { ascending: true })
+      .range(from, to), "workspaces have more rows than could be read");
 
     if (result.error || !result.data) return byAward;
 
@@ -992,6 +1051,19 @@ export function expenditureAtRiskSentence(
   )}.`;
 }
 
+const spendByNoun = (title: string) => `Funds on ${title} must be expended`;
+const spendBySentence = (title: string, day: string, isOverdue: boolean) =>
+  deadlineSentence(spendByNoun(title), null, day, isOverdue);
+/** Every way `deadlineSentence` has said a date. Until November 2026 a long dash came first. */
+const STORED_DATE = /^(?: \u2014|,)? (?:was )?due [A-Z][a-z]{2} \d{1,2}, \d{4}(?: and is now overdue)?\./;
+
+/** The day an award's money lapses and whether it has passed, as My Work reads the same column. */
+function awardSpendBy(row: Record<string, unknown>, now: Date, calendar: WorkspaceCalendar | null) {
+  const dueAt = awardSpendByDue(asString(row.expenditure_deadline_at));
+  const dueDay = calendarDayOf(dueAt, zoneOf(calendar));
+  return dueDay ? { dueDay, isOverdue: isDeadlinePast(dueAt, now, calendar) } : null;
+}
+
 const awardExpendituresSource: SweepSource = {
   kind: "award_expenditure_due",
   table: "legacy_calendar_funding_awards",
@@ -1004,13 +1076,14 @@ const awardExpendituresSource: SweepSource = {
   // remains separate and does not infer timing from the spending status.
   staticFilters: [{ kind: "neq", column: "spending_status", value: "fully_spent" }],
   loadContext: loadAwardDrawdownLedgers,
-  toCandidates: (rows, now, context) =>
+  toCandidates: (rows, now, context, _todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       const workspaceId = asString(row.workspace_id);
       const dueOn = workDeadlineDueOn(asString(row.expenditure_deadline_at));
       const recipient = asString(row.created_by);
       if (!workspaceId || !dueOn || !recipient) return [];
-      const isOverdue = isDeadlinePast(asString(row.expenditure_deadline_at), now);
+      const due = awardSpendBy(row, now, calendarFor(workspaceId));
+      if (!due) return [];
       const title = asString(row.title) ?? "(untitled award)";
       const awardId = asString(row.id);
       const atRisk = expenditureAtRiskSentence(
@@ -1028,13 +1101,8 @@ const awardExpendituresSource: SweepSource = {
           project_id: asString(row.project_id),
           due_on: dueOn,
           title,
-          body: `${deadlineSentence(
-            `Funds on ${title} must be expended`,
-            null,
-            dueOn,
-            isOverdue
-          )} ${atRisk} You recorded this award; expenditure deadlines carry no assignee.`,
-          isOverdue,
+          body: `${spendBySentence(title, due.dueDay, due.isOverdue)} ${atRisk} You recorded this award; expenditure deadlines carry no assignee.`,
+          ...due,
         },
       ];
     }),
@@ -1048,16 +1116,16 @@ const invoiceWindowsSource: SweepSource = {
   dateColumnKind: "date",
   recipientColumn: "created_by",
   staticFilters: [{ kind: "notIn", column: "status", values: SETTLED_INVOICE_STATUSES }],
-  toCandidates: (rows, now) =>
+  toCandidates: (rows, now, _context, _todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       const workspaceId = asString(row.workspace_id);
       const dueOn = workDeadlineDueOn(asString(row.due_date));
       const recipient = asString(row.created_by);
       if (!workspaceId || !dueOn || !recipient) return [];
-      // The control room's definition, asked rather than re-derived: priority 0
-      // is exactly "unsettled and past its due date".
-      const isOverdue =
-        invoicePriority({ status: asString(row.status), due_date: asString(row.due_date) }, now) === 0;
+      const calendar = calendarFor(workspaceId);
+      // A draft past its date is not a late payment, so nobody is reminded of it.
+      if (isDraftInvoice(asString(row.status)) && isDeadlinePast(asString(row.due_date), now, calendar)) return [];
+      const isOverdue = isInvoiceOverdue(asString(row.status), asString(row.due_date), now, calendar);
       const submittedTo = asString(row.submitted_to);
       return [
         {
@@ -1148,8 +1216,7 @@ export function measureClaimWaitingSentence(input: {
  */
 async function loadMeasureFundCurrencies(
   client: WorkSweepClient,
-  rows: Array<Record<string, unknown>>,
-  limit: number
+  rows: Array<Record<string, unknown>>
 ): Promise<SweepSourceContext> {
   const unavailable: SweepSourceContext = {
     awardLedgers: new Map(),
@@ -1163,11 +1230,12 @@ async function loadMeasureFundCurrencies(
   if (fundIds.length === 0) return EMPTY_SWEEP_CONTEXT;
 
   try {
-    const result = await client
+    const result = await readEveryPageByIds<Record<string, unknown>>(fundIds, (batch, from, to) => client
       .from("measure_funds")
       .select("id, currency_code")
-      .in("id", fundIds)
-      .limit(limit);
+      .in("id", batch)
+      .order("id", { ascending: true })
+      .range(from, to), "measure funds have more rows than could be read");
     if (result.error) return unavailable;
 
     const measureCurrencyCodes = new Map<string, string>();
@@ -1297,11 +1365,12 @@ type SweepQuery = PromiseLike<SweepReadResult> & {
   eq(column: string, value: string): SweepQuery;
   neq(column: string, value: string): SweepQuery;
   is(column: string, value: null): SweepQuery;
+  or(filter: string): SweepQuery;
   not(column: string, operator: string, value: unknown): SweepQuery;
   lte(column: string, value: string): SweepQuery;
   in(column: string, values: readonly string[]): SweepQuery;
   order(column: string, options: { ascending: boolean }): SweepQuery;
-  limit(count: number): SweepQuery;
+  range(from: number, toInclusive: number): SweepQuery;
 };
 
 /**
@@ -1324,7 +1393,8 @@ export type WorkSweepClient = {
 export type SweepWorkDeadlinesOptions = {
   now?: Date;
   horizonDays?: number;
-  limitPerSource?: number;
+  /** Page size and ceiling of each source read. Production uses the shared defaults. */
+  paging?: PagedReadOptions;
   /** Where the email's link points. Taken from the cron request, so no new env var. */
   appOrigin?: string | null;
   /** Injected by the tests; production uses the real roster helper. */
@@ -1343,15 +1413,20 @@ function emptyOutcome(): WorkSweepSourceOutcome {
   };
 }
 
+/**
+ * Every row of one source that is due by the horizon, whichever workspace it
+ * belongs to. A fixed number of the oldest rows once stood in for all of them,
+ * so a long overdue backlog kept every later deadline from being read.
+ */
 async function readSource(
   client: WorkSweepClient,
   source: SweepSource,
   now: Date,
   horizonDays: number,
-  limit: number
+  paging: PagedReadOptions | undefined
 ): Promise<{ rows: Array<Record<string, unknown>>; outcome: WorkSweepSourceOutcome }> {
   const outcome = emptyOutcome();
-  try {
+  const dueByHorizon = () => {
     let query = client
       .from(source.table)
       .select(source.select)
@@ -1369,18 +1444,31 @@ async function readSource(
               ? query.is(filter.column, null)
               : query.not(filter.column, "in", `(${filter.values.join(",")})`);
     }
-
-    const result = await query.order(source.dateColumn, { ascending: true }).limit(limit);
-    if (result.error) {
-      const message = result.error.message ?? "the database returned no reason";
+    return source.kind === "award_obligation_due" ? query.or(unsettledObligationFilter(now)) : query;
+  };
+  try {
+    // Latest first: if the page ceiling ever stops the read, what is left out is
+    // the oldest overdue work, which was reminded long ago.
+    const read = await readEveryPage<Record<string, unknown>, { message?: string | null }>(
+      (from, to) =>
+        dueByHorizon()
+          .order(source.dateColumn, { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to) as PromiseLike<PagedReadPage<Record<string, unknown>, { message?: string | null }>>,
+      paging
+    );
+    if (read.error) {
+      const message = read.error.message ?? "the database returned no reason";
       if (looksLikePendingSchema(message)) outcome.pending = true;
       else outcome.failed = true;
       outcome.message = message;
       return { rows: [], outcome };
     }
-    const rows = (result.data ?? []) as Array<Record<string, unknown>>;
+    // A record added while the pages were read can put one row on two of them.
+    // Turned round, because reminders and digests list the oldest date first.
+    const rows = [...new Map(read.rows.map((row) => [String(row.id), row])).values()].reverse();
     outcome.scanned = rows.length;
-    outcome.truncated = rows.length >= limit;
+    outcome.truncated = !read.complete;
     return { rows, outcome };
   } catch (error) {
     // A thrown read is a failed read, not an empty source.
@@ -1395,7 +1483,9 @@ async function readSource(
  *
  * Candidates are tried in order until the helper accepts one. A refusal
  * (`caller_not_member`) is not a failure — it is the answer that this candidate
- * has left — so the next candidate is tried. A genuine read failure stops the
+ * has left — so the next candidate is tried. When every candidate has left, the
+ * answer is an empty roster: nobody here is reminded, and each counts as a
+ * departed recipient. A genuine read failure returns null and stops the
  * workspace, because continuing would mean guessing at membership.
  */
 async function rosterForWorkspace(
@@ -1409,7 +1499,7 @@ async function rosterForWorkspace(
     if (result.ok) return result.members;
     if (result.reason !== "caller_not_member") return null;
   }
-  return null;
+  return [];
 }
 
 /**
@@ -1444,10 +1534,11 @@ function digestBody(
   appOrigin: string | null
 ): string {
   const { toReview, overdue, upcoming } = digestBuckets(items);
+  // One record can have two dates, so the line says which one this is.
   const line = (item: Candidate) =>
-    `  - ${item.title}: ${formatWorkDeadlineDate(item.due_on) ?? item.due_on}`;
+    `  - ${REMINDER_KIND_LABELS[item.kind]}, ${formatWorkDeadlineDate(item.dueDay ?? item.due_on) ?? item.due_on}: ${item.title}${item.otherDate ? `. ${item.otherDate}` : ""}`;
   const reviewLine = (item: Candidate) =>
-    `  - ${item.title}, obligation deadline ${formatWorkDeadlineDate(item.due_on) ?? item.due_on}${item.isOverdue ? " (passed)" : ""}`;
+    `  - ${item.title}, obligation deadline ${formatWorkDeadlineDate(item.dueDay ?? item.due_on) ?? item.due_on}${item.isOverdue ? " (passed)" : ""}`;
 
   const parts: string[] = [
     workspaceName
@@ -1493,12 +1584,16 @@ export async function sweepWorkDeadlines(
   const preferences = new Map<string, WorkspaceReminderPreference>();
   if (options.horizonDays === undefined) {
     try {
-      const read = await client
-        .from("workspace_reminder_preferences")
-        .select("workspace_id, advance_days, email_digest_enabled");
-      if (read.error) preferencesUnavailable = true;
+      const read = await readEveryPage<Record<string, unknown>>((from, to) =>
+        client
+          .from("workspace_reminder_preferences")
+          .select("workspace_id, advance_days, email_digest_enabled")
+          .order("workspace_id", { ascending: true })
+          .range(from, to) as PromiseLike<PagedReadPage<Record<string, unknown>>>
+      );
+      if (!read.complete) preferencesUnavailable = true;
       else {
-        for (const row of (read.data ?? []) as Array<Record<string, unknown>>) {
+        for (const row of read.rows) {
           const workspaceId = typeof row.workspace_id === "string" ? row.workspace_id : null;
           if (workspaceId) preferences.set(workspaceId, parseReminderPreference(row, workspaceId));
         }
@@ -1511,7 +1606,6 @@ export async function sweepWorkDeadlines(
     DEFAULT_REMINDER_ADVANCE_DAYS,
     ...[...preferences.values()].map((preference) => preference.advanceDays)
   );
-  const limit = options.limitPerSource ?? WORK_SWEEP_SOURCE_LIMIT;
   const appOrigin = options.appOrigin ?? null;
   const loadRoster = options.loadRoster ?? loadWorkspaceRoster;
 
@@ -1550,13 +1644,13 @@ export async function sweepWorkDeadlines(
         continue;
       }
     }
-    const { rows, outcome } = await readSource(client, source, now, horizonDays, limit);
+    const { rows, outcome } = await readSource(client, source, now, horizonDays, options.paging);
     // The second read, when a source declares one, and only when the first
     // found something: a failure here costs the reminder its figure, never the
     // reminder itself.
     const context =
       source.loadContext && rows.length > 0
-        ? await source.loadContext(client, rows, limit)
+        ? await source.loadContext(client, rows)
         : EMPTY_SWEEP_CONTEXT;
     outcome.contextUnavailable = context.unavailable;
     reads.push({ source, rows, outcome, context });
@@ -1569,15 +1663,29 @@ export async function sweepWorkDeadlines(
   );
 
   const candidates: Candidate[] = [];
+  let applicationsLeft = 0;
+  let applicationsAlreadyTold = 0;
   for (const { source, rows, outcome, context } of reads) {
-    const produced = source.toCandidates(rows, now, context, calendars.todayFor, calendars.timeZoneFor);
-    const filtered = produced.filter((candidate) => {
+    const produced = source.toCandidates(rows, now, context, calendars.todayFor, calendars.calendarFor);
+    let filtered = produced.filter((candidate) => {
       if (candidate.isOverdue) return true;
       const preference = preferences.get(candidate.workspace_id);
       const advanceDays = options.horizonDays ?? preference?.advanceDays ?? DEFAULT_REMINDER_ADVANCE_DAYS;
       // Calendar dates, so string order is date order.
-      return candidate.due_on <= addDays(calendars.todayFor(candidate.workspace_id), advanceDays);
+      return (candidate.dueDay ?? candidate.due_on) <= addDays(calendars.todayFor(candidate.workspace_id), advanceDays);
     });
+    if (source.kind === "grant_application_due") {
+      const told = await loadToldApplications(client, filtered, rows, calendars.calendarFor);
+      if (told.error) {
+        outcome.failed = true;
+        outcome.message = told.error;
+      }
+      const owed = filtered.filter((candidate) => !told.candidates.has(candidate));
+      const readable = owed.filter((candidate) => calendars.calendarFor(candidate.workspace_id));
+      applicationsLeft = owed.length - readable.length;
+      filtered = told.error ? [] : readable;
+      applicationsAlreadyTold = told.candidates.size;
+    }
     outcome.candidates = filtered.length;
     perSource[source.kind] = outcome;
     candidates.push(...filtered);
@@ -1588,7 +1696,7 @@ export async function sweepWorkDeadlines(
     horizonDays,
     perSource,
     notificationsCreated: 0,
-    notificationsAlreadyPresent: 0,
+    notificationsAlreadyPresent: applicationsAlreadyTold,
     deferredByOldKey: [],
     digestsComposed: 0,
     emailsDelivered: 0,
@@ -1601,6 +1709,7 @@ export async function sweepWorkDeadlines(
     workspaceNamesUnavailable: false,
     reminderPreferencesUnavailable: preferencesUnavailable,
     workspaceCalendarsUnavailable: calendars.unavailable,
+    applicationRemindersLeftForNextSweep: applicationsLeft,
     emailDigestsDisabled: 0,
   };
 
@@ -1635,34 +1744,37 @@ export async function sweepWorkDeadlines(
 
   if (eligible.length === 0) return result;
 
-  // Classify the complete batch before trusting any inserted count or digest.
-  let created: ReminderWriteOutcome[] = [];
+  // Classify each complete batch before trusting any inserted count or digest.
+  // A batch that fails stops the write, and the reminders already stored are
+  // still mailed: the next sweep finds them present and would never mail them.
+  const outcomes: ReminderWriteOutcome[] = [];
   try {
-    const requested = eligible.map(({ isOverdue: _isOverdue, needsReview: _needsReview, ...row }) => row);
+    const requested = eligible.map(({ isOverdue: _isOverdue, needsReview: _needsReview, dueDay: _dueDay, otherDate: _otherDate, ...row }) => row);
     if (new Set(requested.map(reminderIdentity)).size !== requested.length) {
       throw new Error("The reminder request contains duplicate identities.");
     }
-    const write = await client.rpc("insert_work_notification_reminders", { p_rows: requested });
-    if (write.error) {
-      result.writeError = write.error.message ?? "the database returned no reason";
-      return result;
-    }
-    const outcomes = readReminderWriteOutcomes(write.data, requested);
-    created = outcomes.filter((row) => row.classification === "inserted");
-    result.notificationsAlreadyPresent = outcomes.filter((row) => row.classification === "duplicate").length;
-    result.deferredByOldKey = outcomes.flatMap((row) => row.classification === "deferred_old_key" && row.blocking_kind ? [{
-      workspace_id: row.workspace_id, recipient_user_id: row.recipient_user_id, kind: row.kind,
-      subject_table: row.subject_table, subject_id: row.subject_id, due_on: row.due_on, blockingKind: row.blocking_kind,
-    }] : []);
-    for (const kind of new Set(result.deferredByOldKey.map((row) => row.kind))) {
-      result.perSource[kind].pending = true;
-      result.perSource[kind].message = "Reminders blocked by an existing opposite kind await the separate reminder-kind activation.";
+    for (const batch of inBatches(requested, REMINDER_WRITE_BATCH)) {
+      const write = await client.rpc("insert_work_notification_reminders", { p_rows: batch });
+      if (write.error) {
+        result.writeError = write.error.message ?? "the database returned no reason";
+        break;
+      }
+      outcomes.push(...readReminderWriteOutcomes(write.data, batch));
     }
   } catch (error) {
     result.writeError = error instanceof Error ? error.message : "the reminder write threw";
-    return result;
   }
 
+  const created = outcomes.filter((row) => row.classification === "inserted");
+  result.notificationsAlreadyPresent += outcomes.filter((row) => row.classification === "duplicate").length;
+  result.deferredByOldKey = outcomes.flatMap((row) => row.classification === "deferred_old_key" && row.blocking_kind ? [{
+    workspace_id: row.workspace_id, recipient_user_id: row.recipient_user_id, kind: row.kind,
+    subject_table: row.subject_table, subject_id: row.subject_id, due_on: row.due_on, blockingKind: row.blocking_kind,
+  }] : []);
+  for (const kind of new Set(result.deferredByOldKey.map((row) => row.kind))) {
+    result.perSource[kind].pending = true;
+    result.perSource[kind].message = "Reminders blocked by an existing opposite kind await the separate reminder-kind activation.";
+  }
   result.notificationsCreated = created.length;
   if (created.length === 0) return result;
 
@@ -1755,6 +1867,7 @@ export type WorkNotificationInboxRow = {
   opportunity?: { id: string; workspaceId: string };
   projectId: string | null;
   createdAt: string | null;
+  calendar?: WorkspaceCalendar | null;
 } & (
   | { kind: "grant_deadline_changed"; dueOn: null; eventId: string }
   | { kind: WorkReminderKind | "unknown"; dueOn: string }
@@ -1775,18 +1888,78 @@ export const WORK_NOTIFICATION_INBOX_COLUMNS =
 
 export const WORK_NOTIFICATION_INBOX_LIMIT = 50;
 
-/** Reminders whose record has moved on are left out after the read, so it reaches past the listed number. */
-const INBOX_READ_FACTOR = 4;
+/** Bound the scan even if a server keeps returning the same unread page. */
+const INBOX_MAX_PAGES = 100;
 
 type InboxReadClient = {
-  from(table: string): { select(columns: string): InboxQuery };
+  from(table: string): { select(columns: string, options: { count: "exact" }): InboxQuery };
 };
 
-type InboxQuery = PromiseLike<SweepReadResult> & {
+type InboxQuery = PromiseLike<PagedReadPage<Record<string, unknown>>> & {
   eq(column: string, value: string | boolean): InboxQuery;
   order(column: string, options: { ascending: boolean }): InboxQuery;
-  limit(count: number): InboxQuery;
+  range(from: number, to: number): InboxQuery;
 };
+
+/**
+ * Check the records a page at a time until one more current notice proves there
+ * is another page. A scan stopped by its page limit keeps what it found and says
+ * there is more.
+ */
+async function currentNotices(supabase: unknown, recipientUserId: string, limit: number, now: Date) {
+  const client = supabase as InboxReadClient;
+  const shownApplications = new Set<string>();
+  const seen = new Set<string>();
+  const current = [];
+  let from = 0;
+  let total = 0;
+  for (let page = 0; page < INBOX_MAX_PAGES; page++) {
+    const { data, error, count } = await client
+      .from("work_notifications")
+      .select(WORK_NOTIFICATION_INBOX_COLUMNS, { count: "exact" })
+      .eq("recipient_user_id", recipientUserId)
+      .eq("is_read", false)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + ID_FILTER_BATCH_SIZE - 1);
+    if (error || !data) throw new Error(error?.message ?? "The reminder read returned no records.");
+    // Fewer unread than a page ago: later rows moved up past `from`, so start again.
+    if (typeof count === "number" && count < total) {
+      shownApplications.clear();
+      seen.clear();
+      current.length = 0;
+      from = total = 0;
+      continue;
+    }
+    total = count ?? total;
+    if (!data.length) return { current, truncated: false };
+    const stored = data.filter(row => !seen.has(String(row.id)));
+    const { todayFor, calendarFor } = await loadSweepCalendars(
+      supabase as WorkSweepClient,
+      [...new Set(stored.map(rowWorkspaceId).filter((id): id is string => !!id))],
+      now
+    );
+    const [awards, grants] = await Promise.all([
+      loadRecordReminderFacts(supabase, stored, now, todayFor, calendarFor),
+      loadGrantReminderFacts(supabase, stored, calendarFor, shownApplications),
+    ]);
+    for (const row of stored) {
+      const id = String(row.id);
+      seen.add(id);
+      if (awards.obsoleteIds.has(id) || grants.obsoleteIds.has(id)) continue;
+      const subject = String(row.subject_id);
+      current.push({
+        row, calendar: calendarFor(rowWorkspaceId(row) ?? ""),
+        grant: grants.byId.get(subject), award: awards.byId.get(subject), report: awards.reports.get(subject),
+      });
+      if (current.length > limit) return { current, truncated: true };
+    }
+    from += data.length;
+    if (from === count) return { current, truncated: false };
+  }
+  if (current.length) return { current, truncated: true };
+  throw new Error("The unread reminders could not all be checked.");
+}
 
 /**
  * This person's UNREAD notices, newest first so cleared dates stay visible.
@@ -1805,47 +1978,36 @@ export async function loadWorkNotifications(
     loadRoster?: (workspaceId: string) => Promise<WorkspaceRosterResult>;
   } = {}
 ): Promise<WorkNotificationInbox> {
-  const client = supabase as InboxReadClient;
   const limit = options.limit ?? WORK_NOTIFICATION_INBOX_LIMIT;
   try {
-    const result = await client
-      .from("work_notifications")
-      .select(WORK_NOTIFICATION_INBOX_COLUMNS)
-      // Redundant with the RLS policy and kept anyway: a query that is correct
-      // on its own terms does not depend on a policy staying written.
-      .eq("recipient_user_id", recipientUserId)
-      .eq("is_read", false)
-      .order("created_at", { ascending: false })
-      .limit(limit * INBOX_READ_FACTOR);
-
-    if (result.error) {
-      const message = result.error.message ?? "the database returned no reason";
-      return { ok: false, pending: looksLikePendingSchema(message), message };
-    }
-
-    const stored = (result.data ?? []) as Array<Record<string, unknown>>;
-    const { timeZoneFor } = await loadSweepCalendars(
-      supabase as WorkSweepClient,
-      [...new Set(stored.map(rowWorkspaceId).filter((id): id is string => !!id))],
-      new Date()
-    );
-    const [metObligations, pastEntries] = await Promise.all([
-      loadMetObligationSubjects(supabase, stored),
-      loadPastEntryReminderIds(supabase, stored, timeZoneFor),
-    ]);
-    const current = stored.filter(
-      (row) => !metObligations.has(`${row.kind}:${row.subject_id}`) && !pastEntries.has(String(row.id))
-    );
+    const now = new Date();
+    const { current, truncated } = await currentNotices(supabase, recipientUserId, limit, now);
     const listed = current.slice(0, limit);
-    const actorName = await loadActorNames(listed, recipientUserId, options.loadRoster);
+    const actorName = await loadActorNames(listed.map(item => item.row), recipientUserId, options.loadRoster);
 
-    const rows = listed.map((row): WorkNotificationInboxRow => {
+    const rows = listed.map(({ row, calendar, grant, award, report }): WorkNotificationInboxRow => {
       const kind = asString(row.kind);
-      const dueOn = asString(row.due_on);
+      const timeZone = zoneOf(calendar);
+      const said = grant && kind === "grant_decision_due"
+        ? grantDecisionReminder(grant, now, timeZone)
+        : grant && kind === "grant_application_due"
+        ? grantApplicationReminder(grant, now, timeZone)
+        : award && kind === "award_obligation_due"
+          ? awardObligationReminder(award, now, timeZone)
+          : award && kind === "award_expenditure_due"
+            ? storedSpendByReminder(row, award, now, calendar)
+            : null;
+      const dueOn = said?.dueDay ?? asString(row.due_on);
+      let body = said?.body ?? reminderBody(row, timeZone, actorName);
+      if (kind === "submittal_due" && report) {
+        if (body.endsWith(RESCISSION_NOTICE)) body = body.slice(0, -RESCISSION_NOTICE.length);
+        if (submittalAwardRescinded(report)) body += RESCISSION_NOTICE;
+      }
       const common = {
         id: String(row.id),
         title: asString(row.title) ?? "(untitled reminder)",
-        body: reminderBody(row, timeZoneFor(rowWorkspaceId(row) ?? ""), actorName),
+        calendar,
+        body,
         ...(row.subject_table === "funding_opportunities" && asString(row.subject_id) && asString(row.workspace_id)
           ? { opportunity: { id: String(row.subject_id), workspaceId: String(row.workspace_id) } } : {}),
         projectId: asString(row.project_id),
@@ -1861,11 +2023,35 @@ export async function loadWorkNotifications(
       return { ...common, kind: reminderKind, dueOn };
     });
 
-    return { ok: true, rows, truncated: current.length > limit || stored.length >= limit * INBOX_READ_FACTOR };
+    return { ok: true, rows, truncated };
   } catch (error) {
     const message = error instanceof Error ? error.message : "the reminder read threw";
     return { ok: false, pending: looksLikePendingSchema(message), message };
   }
+}
+
+/**
+ * A stored spend-by reminder with its date said again on the workspace's
+ * calendar. The amount at risk stays as it was stored: it is the ledger's figure
+ * and the inbox does not read invoices.
+ */
+function storedSpendByReminder(
+  row: Record<string, unknown>,
+  award: Record<string, unknown>,
+  now: Date,
+  calendar: WorkspaceCalendar | null
+) {
+  const due = awardSpendBy(award, now, calendar);
+  const body = asString(row.body) ?? "";
+  if (!due) return null;
+  const title = asString(row.title) ?? "";
+  const noun = spendByNoun(title);
+  return {
+    dueDay: due.dueDay,
+    body: body.startsWith(noun)
+      ? noun + body.slice(noun.length).replace(STORED_DATE, () => spendBySentence(title, due.dueDay, due.isOverdue).slice(noun.length))
+      : body,
+  };
 }
 
 type ActorName = (workspaceId: string | null, actorUserId: string) => string;
@@ -1914,23 +2100,67 @@ function rowWorkspaceId(row: Record<string, unknown>): string | null {
   return asString(row.workspace_id) ?? projectContext(row).workspaceId;
 }
 
+/**
+ * The application reminders already stored for the same closing, under whichever
+ * day. The database only refuses a second one stored under the same day.
+ */
+async function loadToldApplications(
+  client: WorkSweepClient,
+  candidates: readonly Candidate[],
+  grants: ReadonlyArray<Record<string, unknown>>,
+  calendarFor: WorkspaceCalendarFor
+): Promise<{ candidates: ReadonlySet<Candidate>; error: string | null }> {
+  const { data, error } = await readEveryPageByIds<Record<string, unknown>>(
+    candidates.map((candidate) => candidate.subject_id),
+    (batch, from, to) =>
+      client
+        .from("work_notifications")
+        .select("id, recipient_user_id, subject_id, due_on, body")
+        .eq("kind", "grant_application_due")
+        .in("subject_id", batch)
+        .order("id", { ascending: true })
+        .range(from, to),
+    "stored reminders have more rows than could be read"
+  ).catch((thrown: unknown) => ({ data: null, error: { message: thrown instanceof Error ? thrown.message : "the stored reminder read threw" } }));
+  if (error || !data) return { candidates: new Set(), error: error?.message ?? "the stored reminder read returned nothing" };
+  const closings = new Map(grants.map((grant) => [String(grant.id), asString(grant.closes_at)]));
+  const byRecipient = new Map<string, Record<string, unknown>[]>();
+  for (const row of data) {
+    const key = `${row.subject_id}::${row.recipient_user_id}`;
+    const previous = byRecipient.get(key) ?? [];
+    previous.push(row);
+    byRecipient.set(key, previous);
+  }
+  const told = candidates.filter((candidate) => {
+    const closesAt = closings.get(candidate.subject_id);
+    const previous = byRecipient.get(`${candidate.subject_id}::${candidate.recipient_user_id}`);
+    return closesAt && previous?.some(row => isApplicationReminderFor(row, closesAt, calendarFor(candidate.workspace_id)));
+  });
+  return { candidates: new Set(told), error: null };
+}
+
 /** Workspace ids per calendar read: well under PostgREST's row cap and a URL's length. */
 const CALENDAR_READ_BATCH = 200;
 
 /**
  * Each workspace's calendar, for the window and the days a claim has waited.
  *
- * A failed read does not withhold anybody's reminders. Those workspaces are
- * counted on UTC days, which is what the sweep did before it read calendars,
- * and the sweep reports `workspaceCalendarsUnavailable` instead of absorbing it.
+ * After a failed read those workspaces are counted on UTC days, which is what
+ * the sweep did before it read calendars, and the sweep reports
+ * `workspaceCalendarsUnavailable` instead of absorbing it. Only application
+ * reminders wait for the next sweep: they tell a planner when a call closes.
  */
 async function loadSweepCalendars(
   client: WorkSweepClient,
   workspaceIds: readonly string[],
   now: Date
-): Promise<{ todayFor: WorkspaceToday; timeZoneFor: (workspaceId: string) => string; unavailable: boolean }> {
+): Promise<{
+  todayFor: WorkspaceToday;
+  calendarFor: WorkspaceCalendarFor;
+  unavailable: boolean;
+}> {
   const todays = new Map<string, string>();
-  const zones = new Map<string, string>();
+  const calendars = new Map<string, WorkspaceCalendar>();
   let unavailable = false;
   for (let start = 0; start < workspaceIds.length; start += CALENDAR_READ_BATCH) {
     const batch = workspaceIds.slice(start, start + CALENDAR_READ_BATCH);
@@ -1947,9 +2177,9 @@ async function loadSweepCalendars(
       for (const row of (data ?? []) as Array<Record<string, unknown>>) {
         const id = asString(row.id);
         if (id) {
-          const zone = resolveWorkspaceTimeZone(row).timeZone;
-          zones.set(id, zone);
-          todays.set(id, todayIn(zone, now));
+          const calendar = resolveWorkspaceTimeZone(row);
+          calendars.set(id, calendar);
+          todays.set(id, todayIn(calendar.timeZone, now));
         }
       }
       // An omitted workspace is still an unavailable calendar, even without an error.
@@ -1959,7 +2189,11 @@ async function loadSweepCalendars(
     }
   }
   const utcToday = todayIn("UTC", now);
-  return { todayFor: (workspaceId) => todays.get(workspaceId) ?? utcToday, timeZoneFor: (workspaceId) => zones.get(workspaceId) ?? "UTC", unavailable };
+  return {
+    todayFor: (workspaceId) => todays.get(workspaceId) ?? utcToday,
+    calendarFor: (workspaceId) => calendars.get(workspaceId) ?? null,
+    unavailable,
+  };
 }
 
 /**
@@ -1978,9 +2212,14 @@ async function loadWorkspaceNames(
   const names = new Map<string, string>();
   if (workspaceIds.length === 0) return { names, failed: false };
   try {
-    const { data, error } = await client.from("workspaces").select("id, name").in("id", workspaceIds);
-    if (error) return { names, failed: true };
-    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+    const { data, error } = await readEveryPageByIds<Record<string, unknown>>(
+      workspaceIds,
+      (batch, from, to) =>
+        client.from("workspaces").select("id, name").in("id", batch).order("id", { ascending: true }).range(from, to),
+      "workspaces have more rows than could be read"
+    );
+    if (error || !data) return { names, failed: true };
+    for (const row of data) {
       const id = asString(row.id);
       const name = asString(row.name);
       if (id && name) names.set(id, name);

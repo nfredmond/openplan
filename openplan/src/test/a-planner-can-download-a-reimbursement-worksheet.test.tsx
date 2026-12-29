@@ -87,7 +87,7 @@ function renderPanel(params: { workspaceId: string; awardId: string; awardTitle:
   const awards = [award({ id: params.awardId, title: params.awardTitle })];
 
   return render(
-    <ProjectFundingPanel timeZone="UTC"
+    <ProjectFundingPanel calendar={null} timeZone="UTC"
       projectId={PROJECT_ID}
       workspaceId={params.workspaceId}
       canWriteAwards
@@ -108,7 +108,6 @@ function renderPanel(params: { workspaceId: string; awardId: string; awardTitle:
       pursueFundingCount={0}
       monitorFundingCount={0}
       skipFundingCount={0}
-      pursuedFundingAmount={0}
       openFundingCount={0}
       invoiceSummaryByFundingAwardId={new Map()}
       invoiceRecordsByFundingAwardId={new Map()}
@@ -271,12 +270,12 @@ describe("the reimbursement worksheet is reachable from the project funding lane
   });
 
   it("reports a transport failure rather than appearing to have downloaded something", async () => {
-    fetchMock.mockRejectedValue(new Error("Network request failed"));
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
 
     renderPanel({ workspaceId: WORKSPACE_A, awardId: AWARD_A, awardTitle: "Corridor construction award" });
     fireEvent.click(screen.getByRole("button", { name: /download worksheet/i }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Network request failed/);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not download the reimbursement worksheet. Check your connection and try again.");
     expect(createdObjectUrls).toBe(0);
   });
 });

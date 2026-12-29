@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { changedFields } from "@/lib/api/changed-fields";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { readTypedAmount } from "@/lib/money/typed-amount";
@@ -73,11 +74,12 @@ export function FundingOpportunityDecisionControls({
 }) {
   const router = useRouter();
   const [decisionState, setDecisionState] = useState(initialDecisionState);
-  const [savedDecisionState, setSavedDecisionState] = useState(initialDecisionState);
   const [expectedAwardAmount, setExpectedAwardAmount] = useState(initialExpectedAwardAmount?.toString() ?? "");
   const [fitNotes, setFitNotes] = useState(initialFitNotes ?? "");
   const [readinessNotes, setReadinessNotes] = useState(initialReadinessNotes ?? "");
   const [decisionRationale, setDecisionRationale] = useState(initialDecisionRationale ?? "");
+  const details = { decisionState, expectedAwardAmount, fitNotes, readinessNotes, decisionRationale };
+  const [savedDetails, setSavedDetails] = useState(details);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +105,16 @@ export function FundingOpportunityDecisionControls({
       amountInput.current?.focus();
       return;
     }
+    // Only what was changed here, so an older page does not undo a colleague's edit.
+    const savedAmount = readTypedAmount(savedDetails.expectedAwardAmount, "likely award amount");
+    const changed = changedFields(
+      { ...savedDetails, expectedAwardAmount: savedAmount.ok ? savedAmount.value : undefined },
+      { ...details, expectedAwardAmount: amount.value }
+    );
+    if (Object.keys(changed).length === 0) {
+      setMessage("No changes to save.");
+      return;
+    }
     setIsSaving(true);
 
     try {
@@ -110,14 +122,10 @@ export function FundingOpportunityDecisionControls({
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          decisionState,
+          ...changed,
           // Newly awarded: the call's own status follows. Saving notes later
           // must not undo a status the planner has since changed.
-          ...(decisionState === "awarded" && savedDecisionState !== "awarded" ? { status: "awarded" } : {}),
-          expectedAwardAmount: amount.value,
-          fitNotes: fitNotes || null,
-          readinessNotes: readinessNotes || null,
-          decisionRationale: decisionRationale || null,
+          ...(changed.decisionState === "awarded" ? { status: "awarded" } : {}),
         }),
       });
 
@@ -129,7 +137,7 @@ export function FundingOpportunityDecisionControls({
         throw new Error(payload.error || "Failed to save funding decision");
       }
 
-      setSavedDecisionState(decisionState);
+      setSavedDetails(details);
       setMessage(
         decisionState !== "awarded" && payload.opportunity?.opportunity_status === "awarded"
           ? "Funding decision saved. The status is still Awarded. Change it under Edit details in Grants."
@@ -144,7 +152,7 @@ export function FundingOpportunityDecisionControls({
   }
 
   return (
-    <div className="rounded-[0.5rem] border border-border/70 bg-background/80 p-4">
+    <fieldset disabled={isSaving} className="min-w-0 rounded-[0.5rem] border border-border/70 bg-background/80 p-4">
       <div className="space-y-3">
         <div className="grid gap-3 md:grid-cols-[180px_220px_minmax(0,1fr)] md:items-start">
           <div className="space-y-1.5">
@@ -307,12 +315,12 @@ export function FundingOpportunityDecisionControls({
         </Button>
         {message ? <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{message}</p> : null}
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-        {awardHref && savedDecisionState === "awarded" ? (
+        {awardHref && savedDetails.decisionState === "awarded" ? (
           <Link href={awardHref} className="text-sm font-semibold underline">
             Record the award
           </Link>
         ) : null}
       </div>
-    </div>
+    </fieldset>
   );
 }

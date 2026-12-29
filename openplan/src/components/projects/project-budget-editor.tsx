@@ -1,21 +1,17 @@
 "use client";
 
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/money/format";
 import { compareMoney, moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
-
-/** Dollars and whole cents, with or without a dollar sign and thousands commas. Null when it cannot be read exactly. */
-function readBudgetAmount(text: string): number | null {
-  const plain = text.trim().replace(/^\$\s*/, "");
-  if (!/^(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.\d{1,2})?$/.test(plain)) return null;
-  return Number(plain.replaceAll(",", ""));
-}
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 function budgetText(amount: ExactMoneyAmount | null): string {
   return amount === null ? "" : String(moneyFromCents(moneyCents(amount)));
@@ -28,11 +24,13 @@ function budgetText(amount: ExactMoneyAmount | null): string {
 export function ProjectBudgetEditor({
   projectId,
   currentBudget,
+  previouslyCleared = false,
   canWrite,
 }: {
   projectId: string;
   currentBudget: ExactMoneyAmount | null;
   canWrite: boolean;
+  previouslyCleared?: boolean;
 }) {
   const router = useRouter();
   const fieldId = useId();
@@ -42,21 +40,22 @@ export function ProjectBudgetEditor({
   const [saving, setSaving] = useState<"save" | "clear" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const refusal = useFieldRefusal((field: "amount" | "reason" | "approved-on") => `${fieldId}-${field}`);
 
   if (!canWrite) return null;
 
   const hasBudget = currentBudget !== null;
+  const needsDecision = hasBudget || previouslyCleared;
 
   async function save(budgetAmount: number | null) {
     setError(null);
     setMessage(null);
+    refusal.clear();
     if (hasBudget && budgetAmount !== null && compareMoney(budgetAmount, currentBudget) === 0) {
-      setError("That is already the project budget.");
-      return;
+      return refusal.refuse("amount", "That is already the project budget.");
     }
-    if (hasBudget && (!reason.trim() || !approvedOn)) {
-      setError("Enter the reason for the change and the date it was approved.");
-      return;
+    if (needsDecision && (!reason.trim() || !approvedOn)) {
+      return refusal.refuse(approvedOn ? "reason" : "approved-on", "Enter the reason for the change and the date it was approved.");
     }
 
     setSaving(budgetAmount === null ? "clear" : "save");
@@ -67,7 +66,7 @@ export function ProjectBudgetEditor({
         body: JSON.stringify({
           budgetAmount,
           budgetReplaces: hasBudget ? budgetText(currentBudget) : null,
-          ...(hasBudget ? { budgetChangeReason: reason.trim(), budgetApprovedOn: approvedOn } : {}),
+          ...(needsDecision ? { budgetChangeReason: reason.trim(), budgetApprovedOn: approvedOn } : {}),
         }),
       }).catch(() => {
         throw new Error("The save could not be confirmed. Check your connection and try again.");
@@ -80,14 +79,14 @@ export function ProjectBudgetEditor({
       setReason("");
       setApprovedOn("");
       setMessage(
-        !hasBudget
+        !needsDecision
           ? "Project budget saved."
           : budgetAmount === null
             ? "Project budget cleared and recorded in project decisions."
             : "Project budget changed and recorded in project decisions."
       );
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "The project budget was not saved. Try again.");
+      setError(describeRequestFailure(saveError, "save the budget"));
     } finally {
       setSaving(null);
     }
@@ -95,13 +94,13 @@ export function ProjectBudgetEditor({
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = readBudgetAmount(amount);
-    if (parsed === null) {
+    const parsed = readTypedAmount(amount, "budget");
+    if (!parsed.ok || parsed.value === null || parsed.value <= 0 || parsed.value >= 1e12) {
       setMessage(null);
-      setError("Enter the budget as dollars and whole cents, such as 560,000.00.");
-      return;
+      setError(null);
+      return refusal.refuse("amount", "Enter a positive budget in dollars and whole cents, such as 560,000.00.");
     }
-    void save(parsed);
+    void save(parsed.value);
   }
 
   const labelClass = "text-label font-semibold text-muted-foreground";
@@ -123,19 +122,22 @@ export function ProjectBudgetEditor({
         <div className="grid gap-3 md:grid-cols-2">
           <div className="space-y-1.5">
             <label htmlFor={`${fieldId}-amount`} className={labelClass}>Budget amount</label>
-            <Input id={`${fieldId}-amount`} value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" autoComplete="off" />
+            <Input id={`${fieldId}-amount`} value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" autoComplete="off" {...refusal.propsFor("amount")} />
+            {refusal.noteFor("amount")}
           </div>
-          {hasBudget ? (
+          {needsDecision ? (
             <div className="space-y-1.5">
               <label htmlFor={`${fieldId}-approved-on`} className={labelClass}>Date approved</label>
-              <Input id={`${fieldId}-approved-on`} type="date" min="1800-01-01" value={approvedOn} onChange={(event) => setApprovedOn(event.target.value)} />
+              <Input id={`${fieldId}-approved-on`} type="date" min="1800-01-01" value={approvedOn} onChange={(event) => setApprovedOn(event.target.value)} {...refusal.propsFor("approved-on")} />
+              {refusal.noteFor("approved-on")}
             </div>
           ) : null}
         </div>
-        {hasBudget ? (
+        {needsDecision ? (
           <div className="space-y-1.5">
             <label htmlFor={`${fieldId}-reason`} className={labelClass}>Reason for the change</label>
-            <Textarea id={`${fieldId}-reason`} rows={2} maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} />
+            <Textarea id={`${fieldId}-reason`} rows={2} maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} {...refusal.propsFor("reason")} />
+            {refusal.noteFor("reason")}
           </div>
         ) : null}
         <div className="flex flex-wrap items-center gap-2">

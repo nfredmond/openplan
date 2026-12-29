@@ -4,7 +4,8 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { assistantActionAuditIdentity, recordAssistantActionExecution } from "@/lib/observability/action-audit";
-import { verifyAssistantActionApproval } from "@/lib/assistant/action-approval-server";
+import { readAssistantExecutionSource, verifyAssistantActionApproval } from "@/lib/assistant/action-approval-server";
+import { refuseOutOfScopeAgentRequest } from "@/lib/assistant/agent-request-scope";
 import {
   createDefaultTargetedReportSections,
   defaultTargetedReportTitle,
@@ -12,7 +13,7 @@ import {
 } from "@/lib/reports/catalog";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
-import { REPORT_SUMMARY_MAX_LENGTH, REPORT_TITLE_MAX_LENGTH } from "@/lib/reports/text-limits";
+import { reportRequestProblem, REPORT_SUMMARY_MAX_LENGTH, REPORT_TITLE_MAX_LENGTH } from "@/lib/reports/text-limits";
 import { guidedComparisonRequestSchema, verifyGuidedComparisonReport } from "@/lib/reports/guided-comparison-server";
 import { writeGuidedComparisonSelection, type GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
 import { writeReportSafetyIngestSelections } from "@/lib/reports/safety-evidence-selection";
@@ -223,11 +224,23 @@ export async function POST(request: NextRequest) {
     const payloadBody = await readJsonOrNullWithLimit(request, BODY_LIMITS.documentJson);
     if (!payloadBody.ok) return payloadBody.response;
     const payload = payloadBody.data;
+    // The registered action creates a plan's packet record. Project and campaign reports are a person's.
+    const scopeRefusal = refuseOutOfScopeAgentRequest({
+      executionSource: readAssistantExecutionSource(request),
+      body: payload,
+      allowedKeys: ["rtpCycleId", "reportType", "modelingCountyRunId"],
+      actionKind: "create_rtp_packet_record",
+    });
+    if (scopeRefusal) {
+      audit.warn("agent_request_out_of_scope", { rejectedKeys: scopeRefusal.rejectedKeys });
+      return NextResponse.json({ error: scopeRefusal.error, details: scopeRefusal.details }, { status: 403 });
+    }
+
     const parsed = createReportSchema.safeParse(payload);
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+      return NextResponse.json({ error: reportRequestProblem(parsed.error.issues, "Invalid input") }, { status: 400 });
     }
 
     const supabase = await createClient();
@@ -526,11 +539,14 @@ export async function POST(request: NextRequest) {
 
     if (reportInsertResult.error && looksLikePendingSchema(reportInsertResult.error.message)) {
       if (guidedSelection || safetyIngestSelections.length > 0) {
+        audit.warn("report_insert_selection_pending_schema", {
+          workspaceId: target.workspaceId,
+          message: reportInsertResult.error.message,
+        });
         return NextResponse.json({
           error: guidedSelection
             ? "The selected comparison needs the complete Reports schema. Creation cannot use a fallback that drops its sealed selection."
             : "Crash evidence needs the complete Reports schema. Creation cannot use a fallback that drops the selection.",
-          details: reportInsertResult.error.message,
         }, { status: 503 });
       }
       if (target.kind === "engagement_campaign") {
@@ -544,7 +560,6 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           {
             error: "Campaign-targeted reports need a database update",
-            details: reportInsertResult.error.message,
             hint: "Apply migration 20260727000008_reports_engagement_campaign_target before creating campaign-scoped reports.",
           },
           { status: 503 }

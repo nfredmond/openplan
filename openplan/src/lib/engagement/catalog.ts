@@ -1,3 +1,5 @@
+export { titleize as titleizeEngagementValue } from "@/lib/ui/value-label";
+
 export const ENGAGEMENT_CAMPAIGN_STATUSES = ["draft", "active", "closed", "archived"] as const;
 export const ENGAGEMENT_TYPES = ["map_feedback", "comment_collection", "meeting_intake"] as const;
 export const ENGAGEMENT_ITEM_STATUSES = ["pending", "approved", "rejected", "flagged"] as const;
@@ -19,26 +21,6 @@ export type EngagementCampaignStatus = (typeof ENGAGEMENT_CAMPAIGN_STATUSES)[num
 export type EngagementType = (typeof ENGAGEMENT_TYPES)[number];
 export type EngagementItemStatus = (typeof ENGAGEMENT_ITEM_STATUSES)[number];
 export type EngagementItemSourceType = (typeof ENGAGEMENT_ITEM_SOURCE_TYPES)[number];
-
-// Retained timestamps must render identically during server and browser hydration.
-export function formatEngagementDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime())
-    ? value
-    : `${parsed.toLocaleString("en-US", { timeZone: "UTC" })} UTC`;
-}
-
-export function titleizeEngagementValue(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
 
 export function normalizeEngagementSlug(value: string): string {
   const normalized = value

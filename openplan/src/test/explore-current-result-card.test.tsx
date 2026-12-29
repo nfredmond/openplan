@@ -1,7 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { describeMovement } from "@/lib/analysis/compare";
+import { analysisRunHref } from "@/lib/analysis/run-link";
 import { ExploreCurrentResultCard } from "@/app/(app)/explore/_components/explore-current-result-card";
 import {
   CORRIDOR_DECISION_USE_STATUS,
@@ -59,8 +61,8 @@ function buildProps(overrides: Partial<Props> = {}): Props {
       },
     ],
     sourceReviewCount: 0,
-    comparisonMetricChangeCount: 0,
-    comparisonViewDifferenceCount: 0,
+    comparisonMovement: describeMovement([]),
+    comparisonMapView: { label: "Map settings match", tone: "success" },
     onExportMetrics: vi.fn(),
     onExportGeojson: vi.fn(),
     ...overrides,
@@ -105,10 +107,11 @@ describe("ExploreCurrentResultCard", () => {
 
     expect(screen.getByRole("heading", { level: 2, name: "Current result" })).toBeInTheDocument();
     expect(screen.getByText("Standalone review")).toBeInTheDocument();
-    expect(screen.getByText("Deterministic narrative")).toBeInTheDocument();
-    expect(screen.getByText("Map context pending")).toBeInTheDocument();
-    expect(screen.getByText("No saved context")).toBeInTheDocument();
-    expect(screen.getByText("1 items to review")).toBeInTheDocument();
+    expect(screen.getByText("Narrative written without AI")).toBeInTheDocument();
+    expect(screen.getByText("Map settings not saved")).toBeInTheDocument();
+    expect(screen.getByText("None saved")).toBeInTheDocument();
+    expect(screen.getByText("Narrative: Fallback")).toBeInTheDocument();
+    expect(screen.getByText("1 item to review")).toBeInTheDocument();
     expect(screen.getByText("Fallback summary is still reviewable.")).toBeInTheDocument();
     expect(screen.queryByText("AI interpretation")).not.toBeInTheDocument();
     expect(screen.queryByText(/Operator-facing/)).not.toBeInTheDocument();
@@ -155,8 +158,8 @@ describe("ExploreCurrentResultCard", () => {
       <ExploreCurrentResultCard
         {...buildProps({
           comparisonActive: true,
-          comparisonMetricChangeCount: 3,
-          comparisonViewDifferenceCount: 2,
+          comparisonMovement: describeMovement([{ delta: 2 }, { delta: 0 }, { delta: null }]),
+          comparisonMapView: { label: "2 map settings differ", tone: "warning" },
           onExportMetrics,
           onExportGeojson,
         })}
@@ -164,9 +167,9 @@ describe("ExploreCurrentResultCard", () => {
     );
 
     expect(screen.getByText("Paired with baseline")).toBeInTheDocument();
-    expect(screen.getByText("3 metric shifts pending review")).toBeInTheDocument();
-    expect(screen.getByText("2 view posture differences")).toBeInTheDocument();
-    expect(screen.getByText("2 context checks saved")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2 compared figures changed")).toBeInTheDocument();
+    expect(screen.getByText("2 map settings differ")).toBeInTheDocument();
+    expect(screen.getByText("2 settings")).toBeInTheDocument();
     expect(screen.getByText("Source checks look good")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Export Metrics CSV" }));
@@ -191,5 +194,34 @@ describe("ExploreCurrentResultCard", () => {
   it("does not offer a project comparison when the run is not attached to a project", () => {
     render(<ExploreCurrentResultCard {...buildProps({ projectId: null })} />);
     expect(screen.queryByTestId("project-effect-answer")).not.toBeInTheDocument();
+  });
+
+  it("shows no AI box when the saved text is only the computed summary again", () => {
+    const { analysisResult } = buildProps();
+    const { rerender } = render(<ExploreCurrentResultCard {...buildProps()} />);
+    expect(screen.getByText("AI interpretation")).toBeInTheDocument();
+    rerender(
+      <ExploreCurrentResultCard
+        {...buildProps({ analysisResult: { ...analysisResult, aiInterpretation: analysisResult.summary, aiInterpretationSource: "summary-fallback" } })}
+      />
+    );
+    expect(screen.queryByText("AI interpretation")).not.toBeInTheDocument();
+    expect(screen.getAllByText(analysisResult.summary)).toHaveLength(1);
+  });
+
+  describe("opened from a link to the run's result", () => {
+    afterEach(() => window.history.replaceState(null, "", "/"));
+
+    it("puts the reader on the result", () => {
+      window.history.replaceState(null, "", analysisRunHref("run-current"));
+      const { container } = render(<ExploreCurrentResultCard {...buildProps()} />);
+      expect(container.querySelector("#analysis-run-result")).toHaveFocus();
+    });
+
+    it("leaves focus alone when no link asked for the result", () => {
+      window.history.replaceState(null, "", "/explore?runId=run-current");
+      render(<ExploreCurrentResultCard {...buildProps()} />);
+      expect(document.body).toHaveFocus();
+    });
   });
 });

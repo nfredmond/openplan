@@ -48,7 +48,10 @@ vi.mock("@/lib/observability/audit", () => ({
   createApiAuditLogger: () => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }),
 }));
 vi.mock("@/lib/engagement/api", () => ({ loadCampaignAccess: (...a: unknown[]) => loadCampaignAccess(...a) }));
-vi.mock("@/lib/data-sources/census", () => ({ fetchCensusForCorridor: (...a: unknown[]) => fetchCensusForCorridor(...a) }));
+vi.mock("@/lib/data-sources/census", async (original) => ({
+  ...(await original<typeof import("@/lib/data-sources/census")>()),
+  fetchCensusForCorridor: (...a: unknown[]) => fetchCensusForCorridor(...a),
+}));
 vi.mock("@/lib/data-sources/census-geometry", () => ({
   fetchTractOverlayFeatures: (...a: unknown[]) => fetchTractOverlayFeatures(...a),
 }));
@@ -119,10 +122,26 @@ describe("POST /api/engagement/campaigns/[campaignId]/representativeness", () =>
   });
 
   it("502 when ACS returns no tracts", async () => {
-    fetchCensusForCorridor.mockResolvedValue({ tracts: [] });
+    fetchCensusForCorridor.mockResolvedValue({
+      tracts: [],
+      clip: { status: "empty", corridorTracts: 0, countyTracts: 0, counties: 1 },
+    });
     const res = await POST(req(), ctx);
     expect(res.status).toBe(502);
-    expect((await res.json()).error).toBe("census_unavailable");
+    expect(await res.json()).toEqual({
+      error: "census_unavailable",
+      message: "The census has no tract figures for this area.",
+    });
+  });
+
+  it("says a missing Census key is the reason, not that a second try will help", async () => {
+    fetchCensusForCorridor.mockResolvedValue({
+      tracts: [],
+      clip: { status: "empty", corridorTracts: 0, countyTracts: 0, counties: 1, countiesNotRead: 1, censusKeyMissing: true },
+    });
+    const { message } = await (await POST(req(), ctx)).json();
+    expect(message).toContain("Census figures need a Census API key and none is set.");
+    expect(message).not.toMatch(/try again/i);
   });
 
   /*

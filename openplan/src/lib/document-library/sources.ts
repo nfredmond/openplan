@@ -208,7 +208,8 @@ const reportArtifactsSource: DocumentLibrarySource = {
 // 3. Grant application exports — workspace_id on the row; project via the
 // opportunity. storage_path is member-INSERTable and is NOT selected. sha256
 // (migration 20261102110100) is the stored PDF's hash as the export route
-// computed it; NULL on older exports, which then show no hash.
+// computed it, and the download route checks the file against it. It is NULL
+// on older exports, which the route cannot check, so the row says so.
 // ---------------------------------------------------------------------------
 
 /** Enough of a SHA-256 to compare by eye; the full value is on the export record. */
@@ -232,7 +233,7 @@ const grantExportsSource: DocumentLibrarySource = {
     const sha256 = asString(row.sha256);
     const detail = [
       pageCount !== null ? `${pageCount} page${pageCount === 1 ? "" : "s"}` : null,
-      sha256 ? `SHA-256 ${sha256.slice(0, EXPORT_HASH_PREFIX_LENGTH)}…` : null,
+      sha256 ? `SHA-256 ${sha256.slice(0, EXPORT_HASH_PREFIX_LENGTH)}…` : "SHA-256 not recorded",
     ].filter((part): part is string => part !== null);
     return {
       sourceId: "grant_application_exports",
@@ -244,7 +245,7 @@ const grantExportsSource: DocumentLibrarySource = {
       hasBytes: true,
       downloadHref: `/api/funding-opportunities/${row.opportunity_id}/application/export/${row.id}/download`,
       badge: { label: "Application PDF", tone: "neutral" },
-      detail: detail.length > 0 ? detail.join(", ") : null,
+      detail: detail.join(", "),
       groundable: false,
     };
   },

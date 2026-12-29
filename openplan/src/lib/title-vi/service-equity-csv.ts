@@ -32,7 +32,7 @@ function tractDefinition(method: TitleViPolicy["minorityDefinitionMethod"], fixe
 export function buildServiceEquityCsv(
   comparison: ServiceEquityComparison,
   policy: TitleViPolicy,
-  feed: { versionId: string | null; computedAt: string | null },
+  feed: { versionId: string | null; computedAt: string | null; feedName?: string; excludedFeeds?: string[] },
 ): string {
   const threshold = (pct: number | null) => pct ?? "No threshold adopted";
   // No tract on either side means the half was never classified. One empty side is a real 0.
@@ -63,6 +63,8 @@ export function buildServiceEquityCsv(
     ["Title VI service equity comparison"],
     ["Not a finding", SERVICE_EQUITY_NOT_A_FINDING],
     ["Service day", comparison.serviceDay[0].toUpperCase() + comparison.serviceDay.slice(1)],
+    ["Transit feed", feed.feedName ?? "Not recorded"],
+    ...(feed.excludedFeeds ?? []).map(name => ["Feed excluded", name]),
     ["Transit feed version", feed.versionId ?? "Not recorded"],
     ["Service by tract computed", feed.computedAt ? `${new Date(feed.computedAt).toISOString().slice(0, 16).replace("T", " ")} UTC` : "Not recorded"],
     ["Policy adopted on", policy.adoptedOn],
@@ -70,8 +72,8 @@ export function buildServiceEquityCsv(
     ["Board action", policy.boardActionReference ?? "Not recorded"],
     ["Minority tracts", tractDefinition(policy.minorityDefinitionMethod, policy.minorityThresholdPct, comparison.serviceAreaMinoritySharePct)],
     ["Low-income tracts", tractDefinition(policy.lowIncomeDefinitionMethod, policy.lowIncomeThresholdPct, comparison.serviceAreaLowIncomeSharePct)],
-    ["Disparate-impact threshold (%)", threshold(policy.disparateImpactThresholdPct)],
-    ["Disproportionate-burden threshold (%)", threshold(policy.disproportionateBurdenThresholdPct)],
+    ["Disparate-impact threshold (% worse than the rest of the service area)", threshold(policy.disparateImpactThresholdPct)],
+    ["Disproportionate-burden threshold (% worse than the rest of the service area)", threshold(policy.disproportionateBurdenThresholdPct)],
     ["Service-area minority share (%)", comparison.serviceAreaMinoritySharePct ?? "Not measurable"],
     ["Service-area low-income share (%)", comparison.serviceAreaLowIncomeSharePct ?? "Not measurable"],
     [],

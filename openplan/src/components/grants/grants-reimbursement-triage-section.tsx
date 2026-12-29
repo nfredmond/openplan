@@ -1,4 +1,5 @@
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -13,10 +14,9 @@ import {
 } from "@/lib/invoicing/invoice-records";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
+import { REQUEST_AMOUNT_NOT_KNOWN, requestAmount } from "@/lib/grants/award-currency";
 import {
-  formatCurrency,
   formatInvoiceQueueReason,
-  isInvoiceOverdue,
   titleize,
   toneForInvoiceStatus,
 } from "@/lib/grants/page-helpers";
@@ -34,6 +34,7 @@ type FundingAwardOption = {
   spendingStatus?: string | null;
   closureBasis?: string | null;
   managed?: boolean;
+  rescinded?: boolean;
 };
 
 type FundingAwardProjectRow = {
@@ -86,7 +87,7 @@ export function GrantsReimbursementTriageSection({
         <div className="module-section-heading">
           <h2 className="module-section-title">Reimbursement follow-up</h2>
           <p className="module-section-description">
-            This list shows up to five invoice follow-ups, including unlinked drafts and possible award matches. Counts cover all invoices loaded for this page. Suggested matches still need a link. Drafts do not count as claims.
+            Up to five invoices to deal with first. The counts cover every invoice loaded.
           </p>
         </div>
         <StatusBadge tone={reimbursementPriorityQueue.length > 0 ? "warning" : "success"}>
@@ -136,8 +137,9 @@ export function GrantsReimbursementTriageSection({
           {reimbursementPriorityQueue.map((entry) => {
             const invoice = entry.record;
             const award = invoice.funding_award_id ? fundingAwardById.get(invoice.funding_award_id) ?? null : null;
+            const net = requestAmount(invoice, award);
             const projectName = invoice.project_id ? projectNameById.get(invoice.project_id) ?? null : null;
-            const overdue = isInvoiceOverdue(invoice.status, invoice.due_date);
+            const overdue = isInvoiceOverdue(invoice.status, invoice.due_date, new Date(), workspaceCalendar);
             const exactMatchFundingAward = resolveExactBillingInvoiceAwardMatch(invoice, fundingInvoices, fundingAwardProjectRows);
             const isFocusedRow = activeFocusedInvoiceId === invoice.id;
             const isJustRelinkedRow = activeRelinkedInvoiceId === invoice.id;
@@ -162,14 +164,14 @@ export function GrantsReimbursementTriageSection({
                     {overdue ? <StatusBadge tone="danger">Overdue</StatusBadge> : null}
                     {entry.isExactRelink ? <StatusBadge tone="info">Possible award link</StatusBadge> : null}
                     {award ? <StatusBadge tone="info" className="max-w-full whitespace-normal">{award.title}</StatusBadge> : null}
-                    {isFocusedRow ? <StatusBadge tone="info">Focused from triage</StatusBadge> : null}
-                    {isJustRelinkedRow && invoice.funding_award_id ? <StatusBadge tone="success">Relink just saved</StatusBadge> : null}
+                    {isFocusedRow ? <StatusBadge tone="info">Selected</StatusBadge> : null}
+                    {isJustRelinkedRow && invoice.funding_award_id && !award ? <StatusBadge tone="success">Award link saved</StatusBadge> : null}
                   </div>
 
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <h3 className="module-record-title min-w-0">{invoice.invoice_number ?? "Draft reimbursement record"}</h3>
-                      <p className="module-record-stamp">{formatCurrency(invoice.net_amount ?? invoice.amount)}</p>
+                      <p className="module-record-stamp">{net ?? REQUEST_AMOUNT_NOT_KNOWN}</p>
                     </div>
                     <p className="module-record-summary">{formatInvoiceQueueReason(entry.reason)}</p>
                   </div>
@@ -192,7 +194,7 @@ export function GrantsReimbursementTriageSection({
                       <span className="module-record-chip">Possible award match {exactMatchFundingAward.title} (not linked)</span>
                     ) : null}
                     <span className="module-record-chip">Due {invoice.due_date ?? "Not set"}</span>
-                    <span className="module-record-chip">Net {formatCurrency(invoice.net_amount ?? invoice.amount)}</span>
+                    {net ? <span className="module-record-chip">Net {net}</span> : null}
                   </div>
 
                   <div className="mt-4 flex min-w-0 flex-wrap items-start gap-3 text-sm font-semibold [&>*]:max-w-full">

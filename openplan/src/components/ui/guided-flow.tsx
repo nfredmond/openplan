@@ -5,6 +5,8 @@ import { ArrowLeft, ArrowRight, Check, Loader2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { describeRequestFailure } from "@/lib/http/request-failure";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { cn } from "@/lib/utils";
 
 /**
@@ -58,7 +60,8 @@ import { cn } from "@/lib/utils";
  * 3. AN ERROR HIDES ON A STEP NOBODY IS LOOKING AT. A red sentence on step 2
  *    while the planner is reading step 4 is the same as no error at all.
  *    Problems are rendered on the step that owns them and the flow moves the
- *    planner there; the footer additionally counts anything outstanding.
+ *    planner there. A refusal is said once, under its field; only one that names
+ *    no field is said above the buttons.
  *
  * 4. A PHONE USER IS TRAPPED IN A BOX. At 390x844 this is a full-height sheet,
  *    not a centred card: the BODY scrolls, the footer never does, and the
@@ -119,6 +122,12 @@ export type GuidedFlowField = {
   required?: boolean;
   /** Overrides the default "Add …" sentence. Say what to do, not what is wrong. */
   requiredMessage?: string;
+  /**
+   * The server's limit for this answer. A longer one stops Next on the step
+   * that owns it, names the field and keeps every typed character. Without it
+   * the limit is met at the last step as an unexplained refusal.
+   */
+  maxLength?: number;
 };
 
 export type GuidedFlowProblem = {
@@ -126,6 +135,9 @@ export type GuidedFlowProblem = {
   field?: string;
   message: string;
 };
+
+/** A problem on screen, with the step it belongs to. */
+type GuidedFlowShownProblem = GuidedFlowProblem & { stepIndex: number };
 
 export type GuidedFlowStep<V extends GuidedFlowValues> = {
   id: string;
@@ -157,8 +169,8 @@ export type GuidedFlowController<V extends GuidedFlowValues> = {
   step: GuidedFlowStep<V> | null;
   stepIndex: number;
   values: V;
-  /** Problems the planner has been shown. Empty until they press Next or Save. */
-  problems: GuidedFlowProblem[];
+  /** Problems the planner has been shown and not yet put right. Empty until they press Next or Save. */
+  problems: GuidedFlowShownProblem[];
   open: () => void;
   /** Open with some answers filled in — a row's current values, say. */
   openWith: (seed: Partial<V>) => void;
@@ -220,14 +232,25 @@ function fieldDomId(flowId: string, name: string): string {
   return `${flowId}-${name}`;
 }
 
+/** "Title: use 160 characters or fewer. It has 204 now." Null when it fits. */
+function tooLongMessage(field: GuidedFlowField, value: unknown): string | null {
+  // Trimmed, because every route trims before it measures.
+  const length = typeof value === "string" ? value.trim().length : 0;
+  if (!field.maxLength || length <= field.maxLength) return null;
+  const label = field.label.replace(/^an? /, "");
+  return `${label.charAt(0).toUpperCase()}${label.slice(1)}: use ${field.maxLength.toLocaleString("en-US")} characters or fewer. It has ${length.toLocaleString("en-US")} now.`;
+}
+
 /** Every problem in the flow, in step order, whatever is mounted. */
 function collectProblems<V extends GuidedFlowValues>(
   steps: GuidedFlowStep<V>[],
   values: V
-): Array<GuidedFlowProblem & { stepIndex: number }> {
-  const found: Array<GuidedFlowProblem & { stepIndex: number }> = [];
+): GuidedFlowShownProblem[] {
+  const found: GuidedFlowShownProblem[] = [];
   steps.forEach((step, stepIndex) => {
     for (const field of step.fields) {
+      const tooLong = tooLongMessage(field, values[field.name]);
+      if (tooLong) found.push({ stepIndex, field: field.name, message: tooLong });
       if (!field.required) continue;
       if (!isBlank(values[field.name])) continue;
       found.push({
@@ -261,7 +284,7 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
   const [values, setValuesState] = React.useState<V>(initialValues);
   const [baseline, setBaseline] = React.useState<V>(initialValues);
   const [stepIndex, setStepIndex] = React.useState(0);
-  const [shown, setShown] = React.useState<GuidedFlowProblem[]>([]);
+  const [shown, setShown] = React.useState<GuidedFlowShownProblem[]>([]);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const { confirm, confirmDialog } = useConfirmDialog();
@@ -321,6 +344,8 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
     () => JSON.stringify(values) !== JSON.stringify(baseline),
     [values, baseline]
   );
+
+  useLeaveWarning(isOpen && (isDirty || alwaysConfirmClose || isSubmitting));
 
   const start = React.useCallback(
     (seed?: Partial<V>) => {
@@ -394,7 +419,7 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
     if (!step) return;
     const here = collectProblems([step], values);
     if (here.length > 0) {
-      setShown(here.map(({ field, message }) => ({ field, message })));
+      setShown(here.map((problem) => ({ ...problem, stepIndex })));
       focusField(here[0].field);
       return;
     }
@@ -414,7 +439,7 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
     const all = collectProblems(steps, values);
     if (all.length > 0) {
       // The step that OWNS the first problem, not the one being looked at.
-      setShown(all.map(({ field, message }) => ({ field, message })));
+      setShown(all);
       setStepIndex(all[0].stepIndex);
       focusField(all[0].field);
       return;
@@ -433,30 +458,38 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
         setIsOpen(false);
         setShown([]);
       } catch (error) {
-        setSubmitError(
-          error instanceof Error && error.message ? error.message : "That did not save. Try again."
-        );
+        setSubmitError(describeRequestFailure(error, "save this"));
       } finally {
         setIsSubmitting(false);
       }
     })();
   }, [focusField, isSubmitting, steps, values]);
 
+  // Only what is still wrong. An answer put right loses its message as it is typed.
+  const problems = React.useMemo(
+    () =>
+      shown.length === 0
+        ? shown
+        : collectProblems(steps, values)
+            .filter((now) => shown.some((was) => (was.field ?? was.message) === (now.field ?? now.message))),
+    [shown, steps, values]
+  );
+
   const problemFor = React.useCallback(
-    (name: keyof V & string) => shown.find((problem) => problem.field === name)?.message ?? null,
-    [shown]
+    (name: keyof V & string) => problems.find((problem) => problem.field === name)?.message ?? null,
+    [problems]
   );
 
   const fieldProps = React.useCallback(
     (name: keyof V & string) => {
-      const problem = shown.find((entry) => entry.field === name);
+      const problem = problemFor(name);
       return {
         id: fieldDomId(id, name),
         "aria-invalid": problem ? true : undefined,
         "aria-describedby": problem ? `${fieldDomId(id, name)}-problem` : undefined,
       };
     },
-    [id, shown]
+    [id, problemFor]
   );
 
   const text = React.useCallback(
@@ -484,7 +517,7 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
     step: steps[Math.min(stepIndex, Math.max(steps.length - 1, 0))] ?? null,
     stepIndex: Math.min(stepIndex, Math.max(steps.length - 1, 0)),
     values,
-    problems: shown,
+    problems,
     open,
     openWith,
     requestClose,
@@ -524,6 +557,7 @@ export function GuidedFlow<V extends GuidedFlowValues>({
   const dialogRef = React.useRef<HTMLDialogElement | null>(null);
   const bodyRef = React.useRef<HTMLDivElement | null>(null);
   const headingRef = React.useRef<HTMLHeadingElement | null>(null);
+  const submitErrorRef = React.useRef<HTMLParagraphElement | null>(null);
   const returnFocusRef = React.useRef<HTMLElement | null>(null);
   const titleId = React.useId();
   const submitReasonId = React.useId();
@@ -560,6 +594,12 @@ export function GuidedFlow<V extends GuidedFlowValues>({
     headingRef.current?.focus();
   }, [isOpen, stepIndex]);
 
+  // The submit button is disabled while it saves, and a disabled button drops
+  // the keyboard onto the page behind. A failed save puts it on the reason.
+  React.useEffect(() => {
+    if (isOpen && flow.submitError) submitErrorRef.current?.focus();
+  }, [isOpen, flow.submitError]);
+
   // A field that is validated but has nowhere to be typed is the defect this
   // primitive exists to make impossible, so it may not survive one render.
   // Outside production this throws; the alternative is a planner who cannot
@@ -579,7 +619,26 @@ export function GuidedFlow<V extends GuidedFlowValues>({
     }
   }, [flow.id, isOpen, step, stepIndex]);
 
-  const stepProblems = flow.problems;
+  // A refusal that names a field is said once, under that field, by
+  // `GuidedFlowFieldProblem`. That holds for a field a step's `check` names
+  // without declaring it. Only one that names no field is said here.
+  const problemsHere = flow.problems.filter((problem) => problem.stepIndex === stepIndex);
+  const stepProblems = problemsHere.filter((problem) => !problem.field);
+  const refusedFields = problemsHere.flatMap((problem) => problem.field ?? []).join(" ");
+
+  // The other half of that rule: a refused field with no sentence under it is a
+  // refusal nobody can read.
+  React.useEffect(() => {
+    if (process.env.NODE_ENV === "production" || !isOpen || !refusedFields) return;
+    const missing = refusedFields
+      .split(" ")
+      .filter((name) => !document.getElementById(`${flow.id}-${name}-problem`));
+    if (missing.length > 0) {
+      throw new Error(
+        `Guided flow "${flow.id}" refused ${missing.join(", ")} but shows no reason there. Use GuidedFlowRow, or render GuidedFlowFieldProblem beside the control.`
+      );
+    }
+  }, [flow.id, isOpen, refusedFields]);
 
   return (
     <>
@@ -699,9 +758,7 @@ export function GuidedFlow<V extends GuidedFlowValues>({
                 data-testid={`guided-flow-${flow.id}-problems`}
                 className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
               >
-                {stepProblems.length === 1
-                  ? stepProblems[0].message
-                  : `${stepProblems.length} things still need an answer. ${stepProblems[0].message}`}
+                {stepProblems.map((problem) => problem.message).join(" ")}
               </p>
             ) : null}
 
@@ -713,9 +770,11 @@ export function GuidedFlow<V extends GuidedFlowValues>({
 
             {flow.submitError ? (
               <p
+                ref={submitErrorRef}
+                tabIndex={-1}
                 role="alert"
                 data-testid={`guided-flow-${flow.id}-error`}
-                className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
+                className="outline-none rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
               >
                 {flow.submitError}
               </p>
@@ -789,6 +848,7 @@ export function GuidedFlowFieldProblem<V extends GuidedFlowValues>({
   return (
     <p
       id={`${flow.id}-${name}-problem`}
+      role="alert"
       className="text-compact font-medium text-red-700 dark:text-red-300"
     >
       {problem}

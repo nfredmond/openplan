@@ -1,3 +1,4 @@
+import { MoneyField } from "@/components/ui/money-field";
 import type { ReactNode } from "react";
 export function Field({
   label,
@@ -33,14 +34,17 @@ export function Field({
   );
 }
 export function NumberField({
+  money,
   label,
   value,
   onChange,
 }: {
   label: string;
+  money?: "cents" | "unitRate" | false;
   value: number | null;
   onChange: (value: number | null) => void;
 }) {
+  if (money) return <MoneyField label={label} value={value} onChange={onChange} precision={money} />;
   return (
     <Field label={label}>
       <input

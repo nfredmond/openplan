@@ -17,8 +17,9 @@
  *      (`interim_unconfigured_default`), carrying the REASON it applied.
  *
  * Case 3 is not a silent fallback and must never be rendered as one: any
- * surface showing postures bound this way discloses
- * `INTERIM_DEFAULT_RATIONALE`, and the selection is persisted on the invoice
+ * surface showing postures bound this way discloses it (a screen through
+ * `interimDefaultNotice`, the printed worksheet through
+ * `INTERIM_DEFAULT_RATIONALE`), and the selection is persisted on the invoice
  * row so the register can keep saying it later.
  */
 
@@ -177,6 +178,28 @@ export function postureLabel(
 }
 
 export { INTERIM_DEFAULT_RATIONALE };
+
+// The first covers a place nobody set and one that could not be read, so it blames neither.
+const INTERIM_DEFAULT_REASON_TEXT: Record<ReimbursementInterimDefaultReason, string> = {
+  no_workspace_jurisdiction: "OpenPlan does not know where this workspace works",
+  no_profile_for_jurisdiction: "OpenPlan has no reimbursement process for where this workspace works yet",
+  ambiguous_jurisdiction_profiles: "More than one reimbursement process covers where this workspace works",
+};
+
+/**
+ * The same disclosure in a planner's words, for screens: why nobody chose this
+ * process, and which one applies. Null when it was chosen or matched. The
+ * printed worksheet carries the full rationale.
+ */
+export function interimDefaultNotice(
+  binding: Pick<ReimbursementProfileBinding, "selection" | "profileName" | "interimDefaultReason"> | null | undefined
+): string | null {
+  if (binding?.selection !== "interim_unconfigured_default") return null;
+  const reason = binding.interimDefaultReason
+    ? INTERIM_DEFAULT_REASON_TEXT[binding.interimDefaultReason]
+    : "No reimbursement process was chosen for this workspace";
+  return `${reason}, so stages follow ${binding.profileName}.`;
+}
 
 function normalizeJurisdictionQuery(
   query: InvoicingJurisdictionQuery | null | undefined

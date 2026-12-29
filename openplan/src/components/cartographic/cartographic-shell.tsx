@@ -1,3 +1,4 @@
+import type { User } from "@supabase/supabase-js";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -5,11 +6,13 @@ import { AppCopilot } from "@/components/assistant/app-copilot";
 import { buildRailGroups } from "@/components/nav/nav-registry";
 import { NavigationProgress } from "@/components/nav/navigation-progress";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
+import { ReaderWorkspacesProvider } from "@/components/workspaces/record-workspace-gate";
+import { workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
-import {
-  loadWorkspaceContext,
-  resolveWorkspaceShellState,
-} from "@/lib/workspaces/current";
+import { getRenderWorkspace } from "@/lib/workspaces/render";
+import { resolveWorkspaceShellState } from "@/lib/workspaces/current";
+import { resolveWorkspaceTimeZone } from "@/lib/time/workspace-calendar";
+import { WorkspaceTimeZoneProvider } from "@/components/workspaces/workspace-time-zone-context";
 import {
   deriveHomeMapView,
   parseWorkspaceHomeGeography,
@@ -72,14 +75,18 @@ async function readHomeMapView(supabase: Awaited<ReturnType<typeof createClient>
   return deriveHomeMapView(parseWorkspaceHomeGeography(data));
 }
 
-export async function CartographicShell({ children }: { children: React.ReactNode }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+export async function CartographicShell({
+  children,
+  supabase,
+  user,
+}: {
+  children: React.ReactNode;
+  /** The layout's client and the user it already checked. */
+  supabase: Awaited<ReturnType<typeof createClient>>;
+  user: User | null;
+}) {
   const { membership, workspace, options: workspaceOptions } = user
-    ? await loadWorkspaceContext(supabase, user.id)
+    ? await getRenderWorkspace(supabase, user.id)
     : { membership: undefined, workspace: null, options: [] };
 
   const shellState = resolveWorkspaceShellState({
@@ -127,6 +134,7 @@ export async function CartographicShell({ children }: { children: React.ReactNod
     );
 
   return (
+    <WorkspaceTimeZoneProvider timeZone={resolveWorkspaceTimeZone(workspace).timeZone}>
     <CartographicProvider>
       <AerialOrthoLayerProvider
         key={membership?.workspace_id ?? "no-workspace"}
@@ -152,7 +160,9 @@ export async function CartographicShell({ children }: { children: React.ReactNod
         />
 
         <CartographicOverviewSurface>
-          {showOnboarding ? <OnboardingWizard defaultWorkspaceName={orgNameHint} /> : children}
+          <ReaderWorkspacesProvider currentWorkspaceId={membership?.workspace_id ?? null} workspaces={workspaceOptions}>
+            {showOnboarding ? <OnboardingWizard defaultWorkspaceName={orgNameHint} /> : children}
+          </ReaderWorkspacesProvider>
         </CartographicOverviewSurface>
 
         {/*
@@ -198,6 +208,8 @@ export async function CartographicShell({ children }: { children: React.ReactNod
             <CartographicLayersPanel workspaceId={membership?.workspace_id ?? null} />
 
             <CartographicMapLegend />
+
+            <CartographicZoomControls />
           </div>
 
           {/*
@@ -211,24 +223,9 @@ export async function CartographicShell({ children }: { children: React.ReactNod
 
         <CartographicInspectorDockConnected />
 
-        {/*
-          Zoom belongs to the same rule as the layers panel and the legend above,
-          and was simply left behind when they moved: it sat outside
-          `MapSurfaceOnly`, so every records page — projects, grants, reports,
-          invoicing — carried a pair of ＋/− buttons in the bottom-right corner
-          for a map being used as wallpaper. Zooming background decoration is not
-          a thing a planner came to the page to do.
-
-          It used to render on `/explore` and be hidden again by CSS. `/explore`
-          is no longer a map surface at all — it draws its own map and ships its
-          own NavigationControl — so this simply does not mount there now.
-        */}
-        <MapSurfaceOnly>
-          <CartographicZoomControls />
-        </MapSurfaceOnly>
-
         <div className="op-cart-copilot-slot">
           <AppCopilot
+            userId={user?.id ?? null}
             workspaceId={membership?.workspace_id ?? null}
             workspaceName={shellState.workspaceName}
           />
@@ -238,7 +235,7 @@ export async function CartographicShell({ children }: { children: React.ReactNod
           <div className="op-cart-account__who">
             <span className="op-cart-account__email">{user?.email ?? "Guest session"}</span>
             <span className="op-cart-account__role">
-              {user ? shellState.workspaceRole : "Preview mode"}
+              {user ? workspaceRoleLabel(shellState.workspaceRole) : "Preview mode"}
             </span>
           </div>
           {accountActions("Password")}
@@ -246,5 +243,6 @@ export async function CartographicShell({ children }: { children: React.ReactNod
       </div>
       </AerialOrthoLayerProvider>
     </CartographicProvider>
+    </WorkspaceTimeZoneProvider>
   );
 }

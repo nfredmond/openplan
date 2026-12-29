@@ -1,14 +1,21 @@
+import { presentRunMetrics } from "@/lib/analysis/run-evidence";
+import { buildMetricDeltas, compareCrashCoverage } from "@/lib/analysis/compare";
 import { queueDepth } from "@/lib/assistant/workspace-queue";
-import type {
-  AssistantContext,
-  ProjectAssistantContext,
-  ProgramAssistantContext,
-  WorkspaceAssistantContext,
+import {
+  PROJECT_RECENT_RUN_LIMIT,
+  type AssistantContext,
+  type ProjectAssistantContext,
+  type ProgramAssistantContext,
+  type WorkspaceAssistantContext,
 } from "@/lib/assistant/context";
 import { excerptPageLabel, type KnowledgeBaseExcerpt } from "@/lib/knowledge-base/retrieval";
 import { KB_OCR_PROVENANCE_NOTICE } from "@/lib/knowledge-base/ocr-availability";
-import { describeFundingDeadlines } from "@/lib/operations/funding-decision-status";
+import { describeFundingDeadlines, fundingClosing } from "@/lib/operations/funding-decision-status";
+import { formatCurrencyTotals } from "@/lib/grants/award-currency";
+import { awardsLeftOutText } from "@/lib/grants/award-handoff";
+import { formatInvoiceTotals } from "@/lib/invoicing/invoice-currency";
 import { formatMoney } from "@/lib/money/format";
+import { GAP_LEAVES_OUT, fundingGapText } from "@/lib/projects/funding";
 import { validTimeZone } from "@/lib/work/deadlines";
 import {
   calendarDayOf,
@@ -108,7 +115,7 @@ function fundingSummaryLines(
   const uninvoiced = fmtCurrency(fundingSummary.uninvoicedAwardAmount);
   const amounts: string[] = [];
   if (need) amounts.push(`need ${need}`);
-  if (gap) amounts.push(`gap ${gap}`);
+  if (gap) amounts.push(`gap ${fundingGapText(gap, fundingSummary)} (${GAP_LEAVES_OUT})`);
   if (uninvoiced) amounts.push(`uninvoiced awards ${uninvoiced}`);
   if (fundingSummary.reimbursementStatus) amounts.push(`reimbursement ${fundingSummary.reimbursementStatus}`);
   if (amounts.length) lines.push(`Funding amounts: ${amounts.join(" · ")}`);
@@ -124,7 +131,7 @@ function fundingSummaryLines(
   if (opportunitiesKnown && fundingSummary.leadOpportunity &&
       !fundingSummary.leadOpportunity.hasSourceBackedIssuance && fundingSummary.leadOpportunity.status !== "awarded") {
     const lead = fundingSummary.leadOpportunity;
-    const closes = day(lead.closesAt);
+    const closes = day(fundingClosing(lead.closesAt));
     lines.push(
       `Lead funding opportunity: "${lead.title}" (status ${lead.status ?? "unknown"}, decision ${lead.decisionState ?? "undecided"}${closes ? `, closes ${closes}` : ""})`
     );
@@ -160,20 +167,23 @@ function moduleLaneLines(context: WorkspaceAssistantContext, day: DayFormatter):
         lines.push(
           `Funding opportunities: ${opp.total} total (${opp.monitor} monitor, ${opp.pursue} pursue, ${opp.skip} skip; ${opp.awaitingDecision} awaiting a decision) · ${describeFundingDeadlines(opp) || "No approaching deadlines or overdue decisions."}`
         );
-        if (opp.lead) {
-          const decision = opp.lead.deadlineKind === "decision";
-          const date = day(decision ? opp.lead.decisionDueAt ?? null : opp.lead.closesAt);
+        for (const deadline of [opp.lead, opp.upcoming]) {
+          if (!deadline) continue;
+          const decision = deadline.deadlineKind === "decision";
+          const date = day(decision ? deadline.decisionDueAt ?? null : fundingClosing(deadline.closesAt));
+          const heading = decision ? (deadline === opp.lead ? "Decision to review" : "Next decision date") : "Next closing opportunity";
           lines.push(
-            `${decision ? "Decision to review" : "Next closing opportunity"}: "${opp.lead.title}" (status ${opp.lead.status ?? "unknown"}, decision ${opp.lead.decisionState ?? "undecided"}${date ? `, ${decision ? "decision due" : "closes"} ${date}` : ""})`
+            `${heading}: "${deadline.title}" (status ${deadline.status ?? "unknown"}, decision ${deadline.decisionState ?? "undecided"}${date ? `, ${decision ? "decision due" : "closes"} ${date}` : ""})`
           );
         }
       }
       if (lane.awards === null) {
         lines.push(laneUnreadableLine("Funding awards"));
       } else {
-        const awardTotal = fmtCurrency(lane.awards.awardedAmount);
+        const { awarded, leftOut } = lane.awards;
+        const money = [...(awarded.length ? [`${formatCurrencyTotals(awarded)} awarded`] : []), ...leftOut.map((item) => awardsLeftOutText(item))];
         lines.push(
-          `Funding awards: ${lane.awards.total} recorded${awardTotal ? ` (${awardTotal} awarded)` : ""} · ${lane.awards.activeSpending} actively spending · ${lane.awards.riskFlagged} risk-flagged`
+          `Funding awards: ${lane.awards.total} recorded${money.length ? ` (${money.join("; ")})` : ""} · ${lane.awards.activeSpending} actively spending · ${lane.awards.riskFlagged} risk-flagged`
         );
       }
       break;
@@ -184,18 +194,19 @@ function moduleLaneLines(context: WorkspaceAssistantContext, day: DayFormatter):
         lines.push(laneUnreadableLine("Grant reimbursement invoices"));
       } else {
         const r = lane.reimbursements;
-        const outstanding = fmtCurrency(r.outstandingNetAmount);
+        const outstanding = r.submitted + r.approvedForPayment === 0 ? null
+          : `${formatCurrencyTotals(r.outstandingNet.totals)} net outstanding${r.outstandingNet.leftOut.length ? ` (${r.outstandingNet.leftOut.map((item) => awardsLeftOutText(item, "request").replace(/\.$/, "")).join("; ")})` : ""}`;
         lines.push(
-          `Funder reimbursements: ${r.invoiceCount} invoices across ${r.awardsWithInvoices} funding awards (${r.invoiceCount - r.linkedToAwardCount} not linked to an award) · ${r.draft} draft, ${r.internalReview} in internal review, ${r.submitted} submitted, ${r.approvedForPayment} approved for payment, ${r.paid} paid, ${r.rejected} rejected${outstanding ? ` · ${outstanding} net outstanding` : ""}`
+          `Funder reimbursements: ${r.invoiceCount} invoices across ${r.awardsWithInvoices} funding awards (${r.invoiceCount - r.linkedToAwardCount} not linked to an award) · ${r.draft} draft, ${r.internalReview} in internal review, ${r.submitted} submitted, ${r.approvedForPayment} approved for payment, ${r.paid} paid, ${r.rejected} rejected${outstanding ? ` · ${outstanding}` : ""}`
         );
       }
       if (lane.receivables === null) {
         lines.push(laneUnreadableLine("Client invoices"));
       } else {
         const c = lane.receivables;
-        const outstanding = fmtCurrency(c.outstandingAmount);
+        const billed = c.sentBilled?.length ? formatInvoiceTotals(c.sentBilled) : null;
         lines.push(
-          `Client receivables: ${c.invoiceCount} invoices (${c.draft} draft, ${c.sent} sent, ${c.paid} paid, ${c.voided} void)${outstanding ? ` · ${outstanding} sent and unpaid` : ""}`
+          `Client receivables: ${c.invoiceCount} invoices (${c.draft} draft, ${c.sent} sent, ${c.paid} paid, ${c.voided} void)${billed ? ` · ${billed} billed on sent invoices, before any payment recorded on a contract` : ""}`
         );
       }
       break;
@@ -324,14 +335,15 @@ function moduleLaneLines(context: WorkspaceAssistantContext, day: DayFormatter):
 
 function operationsSummaryLines(operationsSummary: WorkspaceAssistantContext["operationsSummary"]): string[] {
   const counts = operationsSummary.counts;
+  const gapProjects = `${operationsSummary.possibleGapProjectCount ? "at most " : ""}${counts.projectFundingGapProjects} projects with funding gaps`;
   const lines = [
     `Operations posture: ${operationsSummary.posture}. ${operationsSummary.headline}`,
     ...(operationsSummary.readNotice ? [
       operationsSummary.readNotice,
-      operationsSummary.fundingGapUnassessed ? "Project funding gaps unassessed." : `${counts.projectFundingGapProjects} projects with funding gaps`,
+      operationsSummary.fundingGapUnassessed ? "Project funding gaps unassessed." : gapProjects,
     ] : [
       `Portfolio counts: ${counts.projects} projects (${counts.activeProjects} active) · ${counts.plans} plans (${counts.plansNeedingSetup} needing setup) · ${counts.programs} programs (${counts.activePrograms} active) · ${counts.reports} reports (${counts.reportRefreshRecommended} refresh recommended, ${counts.reportNoPacket} without packets)`,
-      `Funding queue: ${counts.fundingOpportunities} opportunities (${counts.openFundingOpportunities} open, ${counts.closingSoonFundingOpportunities} closing soon, ${counts.overdueDecisionFundingOpportunities} overdue decisions) · ${operationsSummary.fundingGapUnassessed ? "funding gaps unassessed" : `${counts.projectFundingGapProjects} projects with funding gaps`}`,
+      `Funding queue: ${counts.fundingOpportunities} opportunities (${counts.openFundingOpportunities} open, ${counts.closingSoonFundingOpportunities} closing soon, ${counts.overdueDecisionFundingOpportunities} overdue decisions) · ${operationsSummary.fundingGapUnassessed ? "funding gaps unassessed" : gapProjects}`,
       `Command queue depth: ${queueDepth(operationsSummary)} · RTP funding-review packets: ${counts.rtpFundingReviewPackets}`,
     ]),
   ];
@@ -346,6 +358,24 @@ function operationsSummaryLines(operationsSummary: WorkspaceAssistantContext["op
   }
 
   return lines;
+}
+
+/** Give chat the same differences as the card. Keep unsupported operands out of the prompt. */
+function comparisonFacts(current: Record<string, unknown>, baseline: Record<string, unknown>) {
+  const coverage = compareCrashCoverage(current, baseline);
+  const rows = buildMetricDeltas(current, baseline);
+  const facts = (metrics: Record<string, unknown>) => Object.fromEntries(Object.entries(presentRunMetrics(metrics)).filter(
+    ([key, value]) => typeof value !== "object" && !rows.some(row => row.key === key && row.incomparable) &&
+      !(coverage.reason && /crash|fatal|injur|safety|overall/i.test(key) && !rows.some(row => row.key === key && row.delta !== null))
+  ));
+  return {
+    current: facts(current), baseline: facts(baseline), crashesWithheld: coverage.reason !== null,
+    note: [
+      coverage.reason, "Crash records", coverage.current, "Baseline", coverage.baseline,
+      rows.some(row => row.delta !== null) ? "Use only these measured differences" : "Nothing in these two runs could be compared",
+      ...rows.filter(row => row.delta !== null).map(row => row.label + " " + row.delta),
+    ].filter(Boolean).join(" · "),
+  };
 }
 
 export function buildAssistantChatContextLines(
@@ -385,14 +415,17 @@ export function buildAssistantChatContextLines(
             .join(", ")}`
         );
       }
+      const pair = context.currentRun && context.baselineRun
+        ? comparisonFacts(context.currentRun.metrics, context.baselineRun.metrics) : null;
+      if (pair) lines.push(pair.note);
       if (context.currentRun) {
         lines.push(
-          `Current run on surface: "${context.currentRun.title}", metrics ${compactJson(context.currentRun.metrics, 700)}`
+          `Current run on surface: "${context.currentRun.title}", metrics ${compactJson(pair?.current ?? context.currentRun.metrics, 700)}`
         );
       }
       if (context.baselineRun) {
         lines.push(
-          `Baseline run for comparison: "${context.baselineRun.title}", metrics ${compactJson(context.baselineRun.metrics, 700)}`
+          `Baseline run for comparison: "${context.baselineRun.title}", metrics ${compactJson(pair?.baseline ?? context.baselineRun.metrics, 700)}`
         );
       }
       lines.push(...operationsSummaryLines(context.operationsSummary));
@@ -423,7 +456,7 @@ export function buildAssistantChatContextLines(
         );
       }
       lines.push(
-        `Project counts: ${context.counts.deliverables} deliverables · ${context.counts.risks} risks · ${context.counts.issues} issues · ${context.counts.decisions} decisions · ${context.counts.meetings} meetings · ${context.counts.linkedDatasets} linked datasets (${context.counts.overlayReadyDatasets} overlay-ready) · ${context.counts.recentRuns} recent runs`
+        `Project counts: ${context.counts.deliverables} deliverables · ${context.counts.risks} risks · ${context.counts.issues} issues · ${context.counts.decisions} decisions · ${context.counts.meetings} meetings · ${context.counts.linkedDatasets} linked datasets (${context.counts.overlayReadyDatasets} overlay-ready) · ${context.counts.recentRuns >= PROJECT_RECENT_RUN_LIMIT ? "at least " : ""}${context.counts.recentRuns} recent runs`
       );
       lines.push(...fundingSummaryLines(context, day));
       if (context.recentRuns.length) {
@@ -445,7 +478,7 @@ export function buildAssistantChatContextLines(
         `RTP registry: ${context.counts.cycles} cycles (${context.counts.draftCycles} draft, ${context.counts.publicReviewCycles} in public review, ${context.counts.adoptedCycles} adopted, ${context.counts.archivedCycles} archived)`
       );
       lines.push(
-        `RTP packet posture: ${context.counts.packetReports} packet reports · ${context.counts.noPacketCount} cycles without packets · ${context.counts.refreshRecommendedCount} refresh recommended`
+        `RTP packet posture: ${context.counts.packetReports} packet reports · ${context.counts.noPacketCount} cycles without packets · ${context.counts.refreshRecommendedCount} refresh recommended · ${context.counts.unassessedCount ?? 0} unverified`
       );
       if (context.recommendedCycle) {
         lines.push(
@@ -468,7 +501,7 @@ export function buildAssistantChatContextLines(
         `Cycle counts: ${context.counts.chapters} chapters (${context.counts.readyForReviewChapters} ready for review, ${context.counts.completeChapters} complete) · ${context.counts.linkedProjects} linked projects · ${context.counts.engagementCampaigns} engagement campaigns · ${context.counts.packetReports} packet reports`
       );
       lines.push(
-        `Packet posture: ${context.packetSummary.linkedReportCount} linked reports · ${context.packetSummary.noPacketCount} without packets · ${context.packetSummary.refreshRecommendedCount} refresh recommended`
+        `Packet posture: ${context.packetSummary.linkedReportCount} linked reports · ${context.packetSummary.noPacketCount} without packets · ${context.packetSummary.refreshRecommendedCount} refresh recommended · ${context.packetSummary.unassessedCount ?? 0} unverified`
       );
       lines.push(...operationsSummaryLines(context.operationsSummary));
       break;
@@ -545,6 +578,7 @@ export function buildAssistantChatContextLines(
       lines.push(
         `Report: "${context.report.title}", status ${context.report.status}, type ${context.report.reportType}, ${context.enabledSections}/${context.sectionCount} sections enabled, ${context.artifactCount} artifacts${context.latestArtifact ? `, latest artifact ${context.latestArtifact.artifactKind} generated ${day(context.latestArtifact.generatedAt)}` : ", no artifact generated yet"}`
       );
+      lines.push(`Packet check: ${context.report.packetFreshness?.label ?? "Unverified"}. ${context.report.packetFreshness?.detail ?? "Check the sources before release."}`);
       if (context.report.summary) lines.push(`Report summary: ${context.report.summary}`);
       if (context.project) lines.push(`Linked project: "${context.project.name}"`);
       if (context.rtpCycle) lines.push(`Linked RTP cycle: "${context.rtpCycle.title}" (status ${context.rtpCycle.status})`);
@@ -563,11 +597,14 @@ export function buildAssistantChatContextLines(
       lines.push(
         `Analysis run: "${context.run.title}" (created ${day(context.run.createdAt) ?? "unknown"})${context.run.queryText ? `, query: ${context.run.queryText}` : ""}`
       );
-      if (context.run.summary) lines.push(`Run summary: ${context.run.summary}`);
-      lines.push(`Run metrics: ${compactJson(context.run.metrics, 900)}`);
+      const pair = context.baselineRun ? comparisonFacts(context.run.metrics, context.baselineRun.metrics) : null;
+      if (pair) lines.push(pair.note);
+      // The saved prose quotes the run's own crash figures, so it goes when they do.
+      if (!pair?.crashesWithheld && context.run.summary) lines.push(`Run summary: ${context.run.summary}`);
+      lines.push(`Run metrics: ${compactJson(pair?.current ?? context.run.metrics, 900)}`);
       if (context.baselineRun) {
         lines.push(
-          `Baseline run: "${context.baselineRun.title}", metrics ${compactJson(context.baselineRun.metrics, 900)}`
+          `Baseline run: "${context.baselineRun.title}", metrics ${compactJson(pair?.baseline ?? context.baselineRun.metrics, 900)}`
         );
       }
       break;

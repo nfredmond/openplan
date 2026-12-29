@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { INVALID_EMAIL, isInvalidEmail, RESET_REQUEST_FAILED } from "@/lib/auth/auth-form-errors";
 import { recoveryErrorLooksLikeSuccess } from "@/lib/auth/recovery-reply";
 
 function noticeClass(tone: "info" | "success" | "danger") {
@@ -37,11 +38,17 @@ function ForgotPasswordForm() {
 
     setLoading(false);
 
+    // Says nothing about accounts: the address could never have one.
+    if (resetError && isInvalidEmail(resetError)) {
+      setError(INVALID_EMAIL);
+      return;
+    }
+
     // Deliberately NOT branching the visible outcome on whether the address
     // exists, including the rate-limit refusal only a real account gets.
     // Network and server failures still surface, because those are actionable.
     if (resetError && !recoveryErrorLooksLikeSuccess(resetError)) {
-      setError(resetError.message);
+      setError(RESET_REQUEST_FAILED);
       return;
     }
     setSent(true);

@@ -1,10 +1,10 @@
-import { formatCurrency as grantsCurrency } from "@/lib/grants/page-helpers";
+import { formatCurrency as grantsCurrency } from "@/lib/grants/award-currency";
 import { readFileSync } from "node:fs";
 import { blankComments } from "./migrations/read-migrations";
 // Prepared source only. These pure controls cannot prove SQL/RLS/storage, routes or UI.
 import { describe,it,expect } from "vitest";
-import { assertCompleteFundingRead,AWARD_HANDOFF_BODY_LIMIT,serializeHandoffApply,comparableFundingText,awardTermsSchema,comparableAwardFunding,exactInvoiceAmounts,managedInvoiceTotals,storageMoney } from "@/lib/grants/award-handoff";
-import { asPortfolioFundingSnapshot } from "@/app/(app)/reports/[reportId]/_components/_helpers";
+import { assertCompleteFundingRead,AWARD_HANDOFF_BODY_LIMIT,serializeHandoffApply,comparableFundingText,readComparableFunding,awardIssuance,awardTermsSchema,comparableAwardFunding,comparableFundingTotals,matchLeftOutText,statedMatchTotal,exactInvoiceAmounts,managedInvoiceTotals,storageMoney } from "@/lib/grants/award-handoff";
+import { readSavedPortfolioFunding } from "@/lib/reports/rtp-packet-plan";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import { moneyCents } from "@/lib/money/optional-amount";
 import { buildAwardDrawdownLedger } from "@/lib/invoicing/drawdown-ledger";
@@ -60,6 +60,61 @@ describe('source-confirmed award conditions',()=>{
   for(const other of [{...award,currency_code:'EUR'},{...award,currency_code:null},{...award,current_handoff_revision_id:null}]){
    const result=comparableAwardFunding([award,other]);expect(result.state).toBe('unassessed');expect(result.ceiling).toBeNull();
   }
+ });
+ it('adds what one currency allows and names every award left out',()=>{
+  const register={id:id(5),awarded_amount:'50.00',match_amount:'5.00'};
+  const rescinded={...award,id:id(6),awarded_amount:'900.00',current_terms:{state:'rescinded'}};
+  const unknown={...award,id:id(7),currency_code:null};
+  const standing={...award,current_terms:{state:'source_confirmed'}};
+  // An award with no terms was counted in dollars before, so it still adds to recorded US dollars.
+  expect(comparableAwardFunding([standing,register,rescinded])).toMatchObject({
+   state:'exact',currency:'USD',ceiling:150.01,match:5,leftOut:[{reason:'rescinded by the funder',count:1}],
+  });
+  const partial=comparableAwardFunding([standing,register,unknown]);
+  expect(partial).toMatchObject({state:'unassessed',ceiling:null,totals:[{currency:'USD',ceiling:150.01,match:5}],leftOut:[{reason:'no currency in current award terms',count:1}]});
+  expect(comparableFundingText(partial)).toBe('150.01 USD; 1 left out, no currency in current award terms');
+  const mixed=comparableAwardFunding([standing,{...award,id:id(8),currency_code:'CAD',awarded_amount:'70.00'},register]);
+  expect(mixed.ceiling).toBeNull();
+  expect(mixed.totals).toEqual([{currency:'CAD',ceiling:70,match:0},{currency:'USD',ceiling:150.01,match:5}]);
+  expect(mixed.leftOut).toBeUndefined();
+  // A saved snapshot keeps the same totals and the same awards left out.
+  for(const facts of [partial,mixed])expect(readComparableFunding(JSON.parse(JSON.stringify(facts)))).toEqual(facts);
+ });
+ it('leaves a match nobody entered out of the match total, and says so',()=>{
+  const blank={id:id(5),awarded_amount:'50.00',match_amount:'0.00',match_posture:'partial'};
+  const terms={...award,match_posture:'partial'};
+  const facts=comparableAwardFunding([blank,terms]);
+  // The ceiling still covers both. The match covers only the award whose terms state it.
+  expect(facts).toMatchObject({state:'exact',ceiling:150.01,match:null,reasons:['1 award left out of match: zero or not entered.']});
+  expect(comparableFundingTotals(facts,'match')).toEqual([{amount:0,currency:'USD'}]);
+  expect(comparableFundingTotals(facts,'ceiling')).toEqual([{amount:150.01,currency:'USD'}]);
+  expect(readComparableFunding(JSON.parse(JSON.stringify(facts)))).toEqual(facts);
+  const none=comparableAwardFunding([blank]);
+  expect(comparableFundingTotals(none,'match')).toEqual([]);
+  expect(readComparableFunding(JSON.parse(JSON.stringify(none)))).toEqual(none);
+  expect(statedMatchTotal([blank],0)).toBeNaN();
+ });
+ it('keeps a match that is stated as zero, or whose read did not ask, in the total',()=>{
+  const register={id:id(5),awarded_amount:'50.00',match_amount:'0.00'};
+  for(const awards of [[{...register,match_posture:'not_required'},award],[register,award],[{...award,match_posture:'partial'}]]){
+   expect(matchLeftOutText(awards)).toBeNull();
+   expect(comparableAwardFunding(awards)).toMatchObject({state:'exact',match:0,reasons:[]});
+   expect(comparableAwardFunding(awards).totals).toBeUndefined();
+  }
+  expect(statedMatchTotal([{...register,match_posture:'not_required'}],0)).toBe(0);
+ });
+ it('separates the reasons of a snapshot saved before they were sentences',()=>{
+  const saved={...comparableAwardFunding([]),reasons:['Award currency is unassessed','A single comparable currency is not established']};
+  expect(comparableFundingText(saved)).toBe('Unassessed: Award currency is unassessed; A single comparable currency is not established');
+  expect(comparableFundingText({...saved,reasons:['No awards are recorded.','1 award left out: rescinded by the funder.']})).toBe('Unassessed: No awards are recorded; 1 award left out: rescinded by the funder');
+ });
+ it('counts nothing standing as zero when the funder rescinded every award',()=>{
+  expect(comparableAwardFunding([{...award,current_terms:{state:'rescinded'}}])).toMatchObject({state:'exact',currency:'USD',ceiling:0,match:0});
+ });
+ it('never counts an award whose current terms did not arrive',()=>{
+  const unread={...award,current_terms:null};
+  expect(awardIssuance(unread)).toBe('unread');
+  expect(comparableAwardFunding([unread])).toMatchObject({state:'unassessed',totals:[],leftOut:[{reason:'award terms could not be read',count:1}]});
  });
  it('computes exact retention and applicable-version partitions without treating old/unbound rows as current',()=>{
   const amounts=exactInvoiceAmounts('9999999999.99','2.50');
@@ -130,7 +185,7 @@ describe('source-confirmed award conditions',()=>{
  });
 
  it('keeps unassessed stored RTP amounts and routes them to review rather than settled posture',()=>{
-  const snapshot=asPortfolioFundingSnapshot({committedFundingAmount:null,unfundedAfterLikelyAmount:null,outstandingReimbursementAmount:null,uninvoicedAwardAmount:null,comparableFunding:comparableAwardFunding([award])});
+  const snapshot=readSavedPortfolioFunding({committedFundingAmount:null,unfundedAfterLikelyAmount:null,outstandingReimbursementAmount:null,uninvoicedAwardAmount:null,comparableFunding:comparableAwardFunding([award])});
   expect(snapshot?.committedFundingAmount).toBeNull();expect(snapshot?.comparableFunding?.ceiling).toBe(100.01);
   expect(resolveRtpFundingFollowThrough(snapshot)?.title).toContain('unassessed');
  });

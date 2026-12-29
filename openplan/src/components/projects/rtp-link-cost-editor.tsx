@@ -15,12 +15,17 @@
  * cycles, in different periods, at different costs. That is also why the
  * control appears once per linked cycle rather than once on the project.
  */
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
+import { changedFields } from "@/lib/api/changed-fields";
 import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/money/format";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 export type RtpLinkCostBandOption = {
   id: string;
@@ -32,7 +37,7 @@ export type RtpLinkCostBandOption = {
 function numberToInput(value: number | string | null): string {
   if (value === null || value === undefined) return "";
   const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(parsed) ? String(parsed) : "";
+  return Number.isFinite(parsed) ? String(value).trim() : "";
 }
 
 export function RtpLinkCostEditor({
@@ -58,19 +63,36 @@ export function RtpLinkCostEditor({
   const [estimatedCost, setEstimatedCost] = useState(numberToInput(initialEstimatedCost));
   const [costBasisYear, setCostBasisYear] = useState(numberToInput(initialCostBasisYear));
   const [horizonBandId, setHorizonBandId] = useState(initialHorizonBandId ?? "");
+  const storedCost = numberToInput(initialEstimatedCost);
+  const [saved, setSaved] = useState({
+    estimatedCost: storedCost ? Number(storedCost) : null,
+    costBasisYear: initialCostBasisYear,
+    horizonBandId: initialHorizonBandId,
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const refusal = useFieldRefusal((field: "cost") => `rtp-${field}-${linkId}`);
 
-  const storedCost = numberToInput(initialEstimatedCost);
   const band = bands.find((option) => option.id === initialHorizonBandId) ?? null;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    refusal.clear();
 
-    const trimmedCost = estimatedCost.trim();
-    if (trimmedCost && (!Number.isFinite(Number(trimmedCost)) || Number(trimmedCost) < 0)) {
-      setError("A programmed cost must be a number and cannot be negative.");
+    const cost = readTypedAmount(estimatedCost, "programmed cost");
+    if (!cost.ok) {
+      return refusal.refuse("cost", cost.message);
+    }
+
+    const typed = {
+      estimatedCost: cost.value,
+      costBasisYear: costBasisYear.trim() ? Number(costBasisYear) : null,
+      horizonBandId: horizonBandId || null,
+    };
+    const changed = changedFields(saved, typed);
+    if (Object.keys(changed).length === 0) {
+      setIsOpen(false);
       return;
     }
 
@@ -78,48 +100,49 @@ export function RtpLinkCostEditor({
     try {
       // An emptied field sends null, which means UNPRICED — deliberately not 0.
       // A zero here would make the plan's constrained total look complete while
-      // this project's real cost was simply never entered.
+      // this project's real cost was simply never entered. A field left alone
+      // is not named, so an older page does not undo a colleague's edit.
       const response = await fetch(`/api/projects/${projectId}/rtp-links`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          linkId,
-          estimatedCost: trimmedCost ? Number(trimmedCost) : null,
-          costBasisYear: costBasisYear.trim() ? Number(costBasisYear) : null,
-          horizonBandId: horizonBandId || null,
-        }),
+        body: JSON.stringify({ linkId, ...changed }),
       });
 
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(payload.error || "Failed to save this project's programmed cost");
 
+      setSaved(typed);
       setIsOpen(false);
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Failed to save this project's programmed cost");
+      setError(describeRequestFailure(caught, "save the cost"));
     } finally {
       setIsSaving(false);
     }
   }
 
+  const focus = useInlineFormFocus<HTMLButtonElement>(isOpen, () => {
+    if (!isSaving) setIsOpen(false);
+  });
+
   if (!isOpen) {
     return (
-      <div className="flex flex-wrap items-center gap-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2 text-xs [overflow-wrap:anywhere]">
         <span className="text-muted-foreground">
           {storedCost ? (
             <>
-              <span className="font-medium text-foreground">{formatMoney(Number(storedCost), { precision: "whole" })}</span>
+              <span className="font-medium text-foreground">{formatMoney(storedCost, { precision: "auto" })}</span>
               {initialCostBasisYear ? ` in ${initialCostBasisYear} dollars` : null}
               {band ? ` · ${band.label}` : " · no period assigned"}
             </>
           ) : (
             // "Not priced" rather than "$0" — the distinction the whole fiscal
             // check turns on, stated where a planner will act on it.
-            "No cost recorded for this plan, so it is not counted in the plan's fiscal constraint."
+            "No cost recorded for this plan, so it is not counted in the plan's total costs."
           )}
         </span>
         {canWrite ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => setIsOpen(true)}>
+          <Button ref={focus.triggerRef} type="button" variant="outline" size="sm" onClick={() => setIsOpen(true)}>
             {storedCost ? "Edit cost" : "Add cost"}
           </Button>
         ) : null}
@@ -128,7 +151,7 @@ export function RtpLinkCostEditor({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-3">
+    <form ref={focus.formRef} onKeyDown={focus.onKeyDown} onSubmit={handleSubmit} className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-3"><fieldset disabled={isSaving} className="min-w-0 space-y-3">
       {error ? (
         <p role="alert" className="rounded-[0.4rem] border border-red-300/80 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
           {error}
@@ -142,12 +165,13 @@ export function RtpLinkCostEditor({
           </label>
           <Input
             id={`rtp-cost-${linkId}`}
-            type="number"
-            min="0"
-            step="1"
+            type="text"
+            inputMode="decimal"
             value={estimatedCost}
             onChange={(event) => setEstimatedCost(event.target.value)}
+            {...refusal.propsFor("cost")}
           />
+          {refusal.noteFor("cost")}
           <p className="text-label text-muted-foreground">Leave blank if the cost is not known yet.</p>
         </div>
         <div className="space-y-1">
@@ -198,6 +222,6 @@ export function RtpLinkCostEditor({
           Cancel
         </Button>
       </div>
-    </form>
+    </fieldset></form>
   );
 }

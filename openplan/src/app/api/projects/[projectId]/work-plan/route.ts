@@ -8,6 +8,7 @@ import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { buildWorkPlanApplication, parseAnchorDate } from "@/lib/work-plans/apply";
 import { workPlanTemplateRegistry } from "@/lib/work-plans/built-in";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 /**
  * APPLY A WORK-PLAN TEMPLATE TO A PROJECT.
@@ -101,7 +102,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json(
         {
           error:
-            "Applying a work-plan template is not a Planner Agent action. Choosing the template and the anchor date is a professional judgement, and the anchor date is a fact about an agreement that is not in this database.",
+            "Applying a work-plan template is not a Planner Agent action. Choosing the template and the anchor date is a professional judgment, and the anchor date is a fact about an agreement that is not in this database.",
         },
         { status: 403 }
       );
@@ -190,7 +191,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
         {
           error:
             "This project's existing records could not be read, so the template was not applied. Applying it now could duplicate work that is already there.",
-          details: existingReadError.message,
         },
         { status: 500 }
       );
@@ -219,10 +219,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         .select("id");
       if (error) {
         audit.error("deliverable_insert_failed", { projectId: project.id, message: error.message });
-        return NextResponse.json(
-          { error: "Failed to create the work plan's deliverables", details: error.message },
-          { status: 500 }
-        );
+        return saveFailedResponse(error, "Failed to create the work plan's deliverables");
       }
       createdDeliverables = (data ?? []).length;
     }
@@ -246,7 +243,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
         return NextResponse.json(
           {
             error: `The work plan's ${createdDeliverables} deliverable${createdDeliverables === 1 ? "" : "s"} were created, but its milestones were not.`,
-            details: error.message,
             createdDeliverables,
           },
           { status: 500 }

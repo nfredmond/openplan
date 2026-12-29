@@ -7,6 +7,9 @@ import {
   insertSurveyResponse,
   loadApprovedSurveyAnswers,
   loadSurveyAnswersForExport,
+  loadSurveyBuilderDefinition,
+  loadSurveyComparison,
+  loadSurveyDefinition,
   loadSurveyResponseSessions,
   readSurveyConditionRefs,
 } from "@/lib/engagement/survey-responses";
@@ -146,6 +149,8 @@ function mockReadClient(
     serverCap?: number;
     /** Optional recorder: every `.range(from, to)` this client is asked for, by table. */
     ranges?: Map<string, Array<[number, number]>>;
+    /** Optional recorder: every select, filter and order, by table. */
+    calls?: unknown[][];
   } = {}
 ) {
   const rangesByTable = options.ranges ?? new Map<string, Array<[number, number]>>();
@@ -154,7 +159,8 @@ function mockReadClient(
     const fixture = fixtures[table];
     if (!fixture) throw new Error(`unexpected table ${table}`);
     const all = fixture.rows ?? [];
-    const result = { data: fixture.error ? null : all, error: fixture.error ?? null };
+    // The server caps a request that names no range as well, and reports no error.
+    const result = { data: fixture.error ? null : all.slice(0, options.serverCap), error: fixture.error ?? null };
     const builder: Record<string, unknown> = {
       then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
         Promise.resolve(result).then(resolve, reject),
@@ -168,7 +174,9 @@ function mockReadClient(
         return Promise.resolve({ data: all.slice(rangeFrom, rangeFrom + allowed), error: null });
       },
     };
-    for (const method of ["select", "eq", "order", "limit"]) builder[method] = () => builder;
+    for (const method of ["select", "eq", "in", "order", "limit"]) {
+      builder[method] = (...args: unknown[]) => { options.calls?.push([table, method, ...args]); return builder; };
+    }
     return builder;
   };
   return { from } as unknown as SupabaseClient;
@@ -321,7 +329,7 @@ describe("readSurveyConditionRefs — an unreadable survey is not an empty one",
     help_text: null,
     required: false,
     sort_order: 3,
-    config_json: { some: "config" },
+    config_json: { allow_other: true },
     category_id: null,
   };
 
@@ -342,11 +350,25 @@ describe("readSurveyConditionRefs — an unreadable survey is not an empty one",
         id: "q1",
         prompt: "How do you travel?",
         question_type: "single_choice",
-        config: { some: "config" },
+        config: { allow_other: true },
         optionIds: ["o1"],
         sortOrder: 3,
       },
     ]);
+  });
+
+  it("leaves out a choice question with nothing to choose, published or not, and keeps one that takes no options", async () => {
+    const FREE_TEXT = { ...CONDITION_QUESTION, id: "q2", question_type: "free_text", prompt: "Anything else?", config_json: {} };
+    const result = await readSurveyConditionRefs(
+      mockReadClient({
+        engagement_survey_questions: { rows: [CONDITION_QUESTION, FREE_TEXT] },
+        engagement_survey_question_options: { rows: [] },
+      }),
+      "camp-1"
+    );
+
+    expect(result.error).toBeNull();
+    expect(result.refs.map((ref) => ref.id)).toEqual(["q2"]);
   });
 
   it("reports a null error when the campaign genuinely has no active questions", async () => {
@@ -394,6 +416,81 @@ describe("readSurveyConditionRefs — an unreadable survey is not an empty one",
     expect(result.refs).toHaveLength(1);
     expect(result.refs[0].optionIds).toEqual([]);
     expect(result.error?.message).toBe("statement timeout");
+  });
+});
+
+/**
+ * THE PUBLIC SURVEY, READ TO ITS END.
+ *
+ * The server returns at most 1,000 rows and no error. One capped read of a
+ * campaign's options dropped the only choice of a required question, and the
+ * question left the public survey with nothing said.
+ */
+describe("a survey with more rows than one request returns", () => {
+  const question = (id: string, question_type: string, sort_order: number) => ({
+    id, question_type, prompt: id, help_text: null, required: true, sort_order, config_json: {}, category_id: null,
+  });
+  const option = (id: string, question_id: string) => ({ id, question_id, label: id, value: null, sort_order: 0, metadata_json: {} });
+  const PUBLISHED = [question("how", "single_choice", 0), question("why", "free_text", 1)];
+  /** 1,000 choices written for a draft, then the only choice of a published question. */
+  const OPTIONS = [...Array.from({ length: 1000 }, (_, n) => option(`draft-${n}`, "draft")), option("bus", "how")];
+  const survey = (questions: Record<string, unknown>[] = PUBLISHED, options: Record<string, unknown>[] = OPTIONS) => ({
+    engagement_survey_questions: { rows: questions },
+    engagement_survey_question_options: { rows: options },
+  });
+
+  it("keeps a required question whose only choice is row 1,001", async () => {
+    const result = await loadSurveyDefinition(mockReadClient(survey(), { serverCap: 1000 }), "camp-1");
+    expect(result.error).toBeNull();
+    expect(result.questions.map((row) => row.id)).toEqual(["how", "why"]);
+    expect(result.optionsByQuestion.get("how")?.map((row) => row.id)).toEqual(["bus"]);
+  });
+
+  it("reads every question past the first 1,000", async () => {
+    const many = Array.from({ length: 1001 }, (_, n) => question(`q${n}`, "free_text", n));
+    const result = await loadSurveyDefinition(mockReadClient(survey(many, []), { serverCap: 1000 }), "camp-1");
+    expect(result.error).toBeNull();
+    expect(result.questions).toHaveLength(1001);
+  });
+
+  it("asks for the choices of the questions being shown, each list in an order with no ties", async () => {
+    const calls: unknown[][] = [];
+    await loadSurveyDefinition(mockReadClient(survey(), { calls }), "camp-1");
+    const made = (table: string, method: string) => calls.filter((call) => call[0] === table && call[1] === method).map((call) => call.slice(2));
+    expect(made("engagement_survey_question_options", "in")[0]).toEqual(["question_id", ["how"]]);
+    for (const table of ["engagement_survey_questions", "engagement_survey_question_options"]) {
+      expect(made(table, "order").slice(0, 3).map(([key]) => key)).toEqual(["sort_order", "created_at", "id"]);
+    }
+  });
+
+  it.each(["engagement_survey_questions", "engagement_survey_question_options"])("reports an error when %s never reaches an end", async (endless) => {
+    const complete = mockReadClient(survey());
+    const chain: Record<string, unknown> = {
+      range: async (from: number, to: number) => ({
+        data: Array.from({ length: to - from + 1 }, (_, n) => (endless.endsWith("options") ? option(`o${from + n}`, "how") : question(`q${from + n}`, "free_text", 0))),
+        error: null,
+      }),
+    };
+    for (const method of ["select", "eq", "in", "order"]) chain[method] = () => chain;
+    const client = { from: (table: string) => (table === endless ? chain : complete.from(table)) } as unknown as SupabaseClient;
+    expect((await loadSurveyDefinition(client, "camp-1")).error?.message).toContain("stopped before its last page");
+    expect((await readSurveyConditionRefs(client, "camp-1")).error).not.toBeNull();
+    const builder = await loadSurveyBuilderDefinition(client, "camp-1");
+    expect(builder.questions).toEqual([]);
+    expect(builder.error).not.toBeNull();
+  });
+
+  it("gives the builder every question with its choices", async () => {
+    const result = await loadSurveyBuilderDefinition(mockReadClient(survey(), { serverCap: 1000 }), "camp-1");
+    expect(result.error).toBeNull();
+    expect(result.questions.find((row) => row.id === "how")?.options.map((row) => row.id)).toEqual(["bus"]);
+  });
+
+  it("does not ask residents a question that wants more choices than it has", async () => {
+    const pickTwo = { ...question("two", "multiple_choice", 0), config_json: { min_select: 2 } };
+    const load = (options: Record<string, unknown>[]) => loadSurveyDefinition(mockReadClient(survey([pickTwo, PUBLISHED[1]], options)), "camp-1");
+    expect((await load([option("bus", "two")])).questions.map((row) => row.id)).toEqual(["why"]);
+    expect((await load([option("bus", "two"), option("bike", "two")])).questions.map((row) => row.id)).toEqual(["two", "why"]);
   });
 });
 
@@ -568,6 +665,63 @@ describe("aggregateCampaignSurvey — a zero is only a count when the reads succ
 
     expect(result.questions).toEqual([]);
     expect(result.error?.message).toBe("permission denied for relation");
+  });
+});
+
+describe("comparing two questions adds to the results and takes nothing away", () => {
+  const choice = (id: string) => ({
+    id, question_type: "single_choice", prompt: `${id}?`, config_json: {},
+    options: [{ id: `${id}-1`, label: "One" }, { id: `${id}-2`, label: "Two" }],
+  });
+  const saved = (id: string, created_at: string, questions: unknown[]) => ({ id, created_at, definition_json: { questions } });
+  const answer = (id: string, versionId: string) => ({
+    question_id: id, question_type: "single_choice", answer_json: { option_id: `${id}-1` }, question_prompt_snapshot: `${id}?`,
+    engagement_survey_response_sessions: { configuration_version_id: versionId },
+  });
+  const [travel, priority] = [choice("travel"), choice("priority")];
+
+  it("keeps every result card and offers only answered versions with two questions, newest first", async () => {
+    const result = await aggregateCampaignSurvey(mockReadClient({
+      engagement_configuration_versions: { rows: [
+        saved("a-old", "2026-01-01T00:00:00Z", [travel, priority]),
+        saved("b-new", "2026-02-01T00:00:00Z", [travel, { ...priority, prompt: "Now?" }]),
+        saved("c-unanswered", "2026-03-01T00:00:00Z", [travel, priority]),
+        saved("d-one", "2026-04-01T00:00:00Z", [travel]),
+      ] },
+      engagement_survey_response_sessions: { rows: [SESSION_ROW, SESSION_ROW, SESSION_ROW] },
+      engagement_survey_answers: { rows: [
+        answer("travel", "a-old"), answer("priority", "a-old"), answer("travel", "b-new"), answer("priority", "b-new"), answer("travel", "d-one"),
+      ] },
+    }), "camp-1");
+    expect(result.comparable.map((version) => version.id)).toEqual(["b-new", "a-old"]);
+    expect(result.questions.map((card) => [card.prompt, card.answeredCount])).toEqual([["travel?", 3], ["priority?", 1], ["Now?", 1]]);
+    expect(result.questions[0].aggregation).toMatchObject({ rows: [{ label: "One", count: 3 }, { label: "Two", count: 0 }] });
+  });
+
+  const version = { id: "v", questions: [travel, priority] } as unknown as Parameters<typeof loadSurveyComparison>[2]["version"];
+  const [row, column] = version.questions;
+
+  it("counts every approved response to that version past the row cap, and returns no response", async () => {
+    const calls: unknown[][] = [];
+    const rows = Array.from({ length: 1200 }, (_, i) => ({
+      id: `secret-${i}`,
+      engagement_survey_answers: ["travel", "priority"].map((id, side) => ({ question_id: id, answer_json: { option_id: `${id}-${((i >> side) & 1) + 1}` } })),
+    }));
+    const result = await loadSurveyComparison(
+      mockReadClient({ engagement_survey_response_sessions: { rows } }, { serverCap: 1000, calls }), "camp-1", { version, row, column });
+    expect(result).toEqual({ error: null, comparison: {
+      state: "shown", responses: 1200, hidden: false,
+      columns: [{ label: "One", total: 600 }, { label: "Two", total: 600 }],
+      rows: [{ label: "One", total: 600, cells: [300, 300] }, { label: "Two", total: 600, cells: [300, 300] }],
+    } });
+    const filters = calls.filter(([, method]) => method === "eq").map(([, , ...args]) => args);
+    expect(filters).toEqual(expect.arrayContaining([["campaign_id", "camp-1"], ["configuration_version_id", "v"], ["status", "approved"]]));
+  });
+
+  it("hands back a failed read instead of an empty table", async () => {
+    const result = await loadSurveyComparison(
+      mockReadClient({ engagement_survey_response_sessions: { error: { message: "timeout" } } }), "camp-1", { version, row, column });
+    expect(result).toEqual({ comparison: null, error: { message: "timeout" } });
   });
 });
 

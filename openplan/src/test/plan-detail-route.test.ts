@@ -14,7 +14,7 @@ const SCENARIO_EXPLICIT_ID = "66666666-6666-4666-8666-666666666666";
 const planMaybeSingleMock = vi.fn();
 const planEqMock = vi.fn(() => ({ maybeSingle: planMaybeSingleMock }));
 const planSelectMock = vi.fn(() => ({ eq: planEqMock }));
-const planUpdateEqMock = vi.fn().mockResolvedValue({ error: null });
+const planUpdateEqMock = vi.fn(() => ({ select: () => ({ maybeSingle: async () => ({ data: { id: PLAN_ID }, error: null }) }) }));
 const planUpdateMock = vi.fn(() => ({ eq: planUpdateEqMock }));
 
 const membershipMaybeSingleMock = vi.fn();
@@ -34,9 +34,6 @@ const projectSelectMock = vi.fn((columns: string) => {
 
 const planLinksEqMock = vi.fn();
 const planLinksSelectMock = vi.fn(() => ({ eq: planLinksEqMock }));
-const planLinksDeleteEqMock = vi.fn().mockResolvedValue({ error: null });
-const planLinksDeleteMock = vi.fn(() => ({ eq: planLinksDeleteEqMock }));
-const planLinksInsertMock = vi.fn().mockResolvedValue({ error: null });
 
 const scenarioOrderMock = vi.fn();
 const scenarioWorkspaceInMock = vi.fn();
@@ -121,8 +118,6 @@ const fromMock = vi.fn((table: string) => {
   if (table === "plan_links") {
     return {
       select: planLinksSelectMock,
-      delete: planLinksDeleteMock,
-      insert: planLinksInsertMock,
     };
   }
 
@@ -310,7 +305,6 @@ describe("/api/plans/[planId]", () => {
     reportSectionsInMock.mockResolvedValue({ data: [], error: null });
     reportArtifactsInMock.mockResolvedValue({ data: [], error: null });
 
-    planLinksInsertMock.mockResolvedValue({ error: null });
 
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
@@ -420,7 +414,8 @@ describe("/api/plans/[planId]", () => {
     expect(response.status).toBe(500);
   });
 
-  it("PATCH updates plan metadata and replaces plan links", async () => {
+  // Link changes are covered against stored rows in plan-and-model-link-changes.test.ts.
+  it("PATCH updates plan metadata and touches no link", async () => {
     planMaybeSingleMock
       .mockResolvedValueOnce({
         data: {
@@ -460,7 +455,6 @@ describe("/api/plans/[planId]", () => {
           status: "active",
           horizonYear: 2040,
           summary: "Updated basis",
-          links: [{ linkType: "scenario_set", linkedId: SCENARIO_EXPLICIT_ID }],
         }),
       }),
       {
@@ -477,55 +471,6 @@ describe("/api/plans/[planId]", () => {
         summary: "Updated basis",
       })
     );
-    expect(planLinksDeleteMock).toHaveBeenCalled();
-    expect(planLinksInsertMock).toHaveBeenCalledWith([
-      {
-        plan_id: PLAN_ID,
-        link_type: "scenario_set",
-        linked_id: SCENARIO_EXPLICIT_ID,
-        label: "Explicit scenario",
-        created_by: "22222222-2222-4222-8222-222222222222",
-      },
-    ]);
-  });
-
-  it("PATCH restores prior plan links when metadata update fails after link replacement", async () => {
-    planUpdateEqMock.mockResolvedValueOnce({ error: { message: "write failed", code: "23505" } });
-
-    const response = await patchPlanDetail(
-      new NextRequest("http://localhost/api/plans/plan-1", {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          title: "Updated ATP",
-          links: [{ linkType: "scenario_set", linkedId: SCENARIO_EXPLICIT_ID }],
-        }),
-      }),
-      {
-        params: Promise.resolve({ planId: PLAN_ID }),
-      }
-    );
-
-    expect(response.status).toBe(500);
-    expect(await response.json()).toMatchObject({
-      error: "Failed to update plan metadata. Previous links were restored.",
-    });
-    expect(planLinksDeleteMock).toHaveBeenCalledTimes(2);
-    expect(planLinksInsertMock).toHaveBeenNthCalledWith(1, [
-      {
-        plan_id: PLAN_ID,
-        link_type: "scenario_set",
-        linked_id: SCENARIO_EXPLICIT_ID,
-        label: "Explicit scenario",
-        created_by: "22222222-2222-4222-8222-222222222222",
-      },
-    ]);
-    expect(planLinksInsertMock).toHaveBeenNthCalledWith(2, [
-      expect.objectContaining({
-        plan_id: PLAN_ID,
-        link_type: "scenario_set",
-        linked_id: SCENARIO_EXPLICIT_ID,
-      }),
-    ]);
+    expect(fromMock).not.toHaveBeenCalledWith("plan_links");
   });
 });

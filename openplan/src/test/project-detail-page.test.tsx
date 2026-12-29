@@ -5,6 +5,8 @@ import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdicti
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { pagingFake } from "./helpers/paging-fake";
 import { projectBudgetSnapshotFixture, type BudgetAnswer } from "./helpers/project-budget-snapshot";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -106,7 +108,7 @@ const workspaceSelectMock = vi.fn(() => ({ eq: workspaceEqMock }));
 const runsLimitMock = vi.fn();
 const runsOrderMock = vi.fn(() => ({ limit: runsLimitMock }));
 const runsEqMock = vi.fn(() => ({ order: runsOrderMock }));
-const runsSelectMock = vi.fn(() => ({ eq: runsEqMock }));
+const runsSelectMock = vi.fn(() => ({ eq: runsEqMock, in: async () => ({ data: [], error: null }) }));
 
 // Typed loosely (see ProjectReadResult below) so a test can seed real picker rows.
 const modelRunsLimitMock = vi.fn<() => Promise<ProjectReadResult>>(() => Promise.resolve({ data: [], error: null }));
@@ -178,8 +180,10 @@ const engagementCampaignsSelectMock = vi.fn(() => ({
 
 // The coverage join itself: no rows by default, so the lane behaves exactly
 // as it did when campaigns only carried a lead.
-const campaignProjectsEqMock = vi.fn<() => Promise<{ data: Array<{ campaign_id: string }> | null; error: { message: string } | null }>>(async () => ({ data: [], error: null }));
-const campaignProjectsSelectMock = vi.fn(() => ({ eq: campaignProjectsEqMock }));
+const campaignProjectsEqMock = vi.fn<(column: string, id: string) => Promise<{ data: Array<{ campaign_id: string }> | null; error: { message: string } | null }>>(async () => ({ data: [], error: null }));
+const campaignProjectsSelectMock = vi.fn(() => ({
+  eq: (column: string, id: string) => ({ order: () => ({ range: () => campaignProjectsEqMock(column, id) }) }),
+}));
 
 const engagementItemsLimitMock = vi.fn();
 const engagementItemsOrderMock = vi.fn(() => ({ limit: engagementItemsLimitMock }));
@@ -629,8 +633,16 @@ vi.mock("@/lib/supabase/server", () => ({
   createServiceRoleClient: (...args: unknown[]) => createServiceRoleClientMock(...args),
 }));
 
+/** Which runs a project may cite is settled in a-gate-decision-cites-only-its-own-project.test.ts. */
+const citableRunsMock = vi.fn(async (_client: unknown, _project: { id: string; workspace_id: string }, _kind: string) =>
+  ({ data: [] as unknown[], error: null }));
+vi.mock("@/lib/stage-gates/project-runs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/stage-gates/project-runs")>()),
+  readCitableProjectRuns: (...args: Parameters<typeof citableRunsMock>) => citableRunsMock(...args),
+}));
+
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
+  loadWorkspaceContext: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
 }));
 
 vi.mock("@/components/workspaces/workspace-membership-required", () => ({
@@ -639,8 +651,8 @@ vi.mock("@/components/workspaces/workspace-membership-required", () => ({
 
 vi.mock("@/components/projects/project-record-composer", () => ({
   // Observe the actual page's offered types without duplicating composer buttons.
-  ProjectRecordComposer: ({ recordTypes }: { recordTypes?: readonly string[] }) => (
-    <div data-testid="project-record-composer" data-record-types={recordTypes?.join(",")} />
+  ProjectRecordComposer: ({ recordTypes, awards }: { recordTypes?: readonly string[]; awards?: Array<{ id: string; title: string }> }) => (
+    <div data-testid="project-record-composer" data-record-types={recordTypes?.join(",")} data-awards={JSON.stringify(awards)} />
   ),
 }));
 
@@ -725,6 +737,25 @@ import { ProjectMapPresencePanel } from "@/app/(app)/projects/[projectId]/_compo
 import { ProjectDocumentsPanel } from "@/app/(app)/projects/[projectId]/_components/project-documents-panel";
 import { ProjectRiskAndDecisionLog } from "@/app/(app)/projects/[projectId]/_components/project-risk-decision-log";
 import { StateBlock } from "@/components/ui/state-block";
+import { ProjectEvidenceAndActivity } from "@/app/(app)/projects/[projectId]/_components/project-evidence-activity";
+import { ProjectRecordComposer } from "@/components/projects/project-record-composer";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
+import { SUBMITTAL_AWARD_SELECT } from "@/lib/projects/submittal-award";
+
+/** How many of a component the server page composed, including inactive tabs. */
+function pageCountOf(node: ReactNode, component: unknown): number {
+  let count = 0;
+  function visit(child: ReactNode) {
+    if (Array.isArray(child)) {
+      child.forEach(visit);
+    } else if (isValidElement<{ children?: ReactNode }>(child)) {
+      if (child.type === component) count += 1;
+      visit(child.props.children);
+    }
+  }
+  visit(node);
+  return count;
+}
 
 /** Inspect the actual server page's composed props, including inactive tabs. */
 function pagePropsFor(node: ReactNode, component: unknown): Record<string, unknown> {
@@ -877,6 +908,7 @@ describe("ProjectDetailPage", () => {
     });
 
     runsLimitMock.mockResolvedValue({ data: [], error: null });
+    modelRunsProjectLimitMock.mockResolvedValue({ data: [], error: null });
     reportArtifactsOrderMock.mockResolvedValue({
       data: [
         {
@@ -1278,9 +1310,17 @@ describe("ProjectDetailPage", () => {
         map: pagePropsFor(page, ProjectMapPresencePanel).canWrite,
         documents: pagePropsFor(page, ProjectDocumentsPanel).canGenerateEvidenceBundle,
         record: pagePropsFor(page, ProjectRiskAndDecisionLog).canWrite,
+        evidence: pagePropsFor(page, ProjectEvidenceAndActivity).canWrite,
+        composers: pageCountOf(page, ProjectRecordComposer),
+        readOnlyNote: pageCountOf(page, ReadOnlyAccessNote),
       }, "project workspace permission props").toEqual({
         posture: writable, stageGate: writable, identity: writable, delivery: writable,
         cost: writable, budget: writable, funding: writable, map: writable, documents: writable, record: writable,
+        evidence: writable,
+        // Milestones in Delivery, risks in Record: both composers or neither.
+        composers: writable ? 2 : 0,
+        // Said only of a known viewer, never of a role that could not be read.
+        readOnlyNote: projectRole === "viewer" && !readError ? 1 : 0,
       });
       expect(projectMembershipSelectMock, "membership role projection").toHaveBeenCalledExactlyOnceWith("role");
       expect(projectMembershipWorkspaceEqMock, "project workspace filter").toHaveBeenCalledExactlyOnceWith("workspace_id", "workspace-1");
@@ -1318,6 +1358,11 @@ describe("ProjectDetailPage", () => {
     expect(document.querySelector(".module-page")).toHaveClass("min-w-0", "grid-cols-[minmax(0,1fr)]");
   });
 
+  it("prints the project type as the Projects list does", async () => {
+    await renderPage("overview");
+    expect(screen.getByText("Type").closest(".module-record-chip")).toHaveTextContent("Corridor plan");
+  });
+
   it("asks the database for geometry_ref on model_run_kpis (the run-level filter's load-bearing column)", async () => {
     // The KPI read fires only when a link cites an evidence run, so seed one.
     projectRtpLinksOrderMock.mockResolvedValueOnce({
@@ -1339,20 +1384,72 @@ describe("ProjectDetailPage", () => {
     }
   });
 
-  it("asks model_runs for created_at and threads the read's own rows into the stage-gate citation picker", async () => {
-    // A run this page loaded from the database, with a title no component
-    // could invent. If the picker offers it, the page → board → recorder
-    // threading is real, not a fixture the recorder carries itself.
-    modelRunsLimitMock.mockResolvedValueOnce({
+  it("shows a run's summary in plain sentences, without markup or instructions written for the AI", async () => {
+    runsLimitMock.mockResolvedValue({
       data: [
         {
-          id: "5b6c7d8e-1111-4222-8333-944455566677",
-          run_title: "Harbor sketch 2050",
-          engine_key: "sketch_abm",
-          status: "succeeded",
-          created_at: "2026-06-30T12:00:00.000Z",
+          id: "run-plain",
+          title: "Corridor check",
+          created_at: "2026-12-01T00:00:00.000Z",
+          summary_text:
+            "**Transit Access:** Not measured. Do not state or imply a transit stop count, density, or access tier for this corridor.",
+          metrics: null,
         },
       ],
+      error: null,
+    });
+    await renderPage("evidence");
+    expect(screen.getAllByText("Transit Access: Not measured.").length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(/\*\*|Do not state or imply/);
+  });
+
+  it("shows a run's scores in at most three lines and all that was not measured, with a link to its result", async () => {
+    const key = "Census figures need a Census API key and none is set.";
+    runsLimitMock.mockResolvedValue({
+      data: [{
+        id: "run-long",
+        title: "Harbor corridor",
+        created_at: "2026-12-01T00:00:00.000Z",
+        summary_text: [
+          "Corridor Analysis Summary (census tracts not measured, population: not measured)", "",
+          `Demographics: Not measured. ${key}`, `Commute Mode Share: Not measured. ${key}`,
+          "Employment: ~40 jobs in the corridor area. Source: LODES.",
+          "Safety (2022, 2023, Fatality Analysis Reporting System (FARS)): 21 fatal crashes, 26 fatalities.",
+          "Equity (proxy screening): Not measured. No census tracts were read for this run.", "",
+          "OpenPlan screening scores: Accessibility: withheld, Safety: 65/100, Equity: withheld. Overall: The composite is withheld because required inputs are unavailable. No low, medium, or high bands have been validated.",
+        ].join("\n"),
+        metrics: { safetyScore: 65, totalFatalCrashes: 21, totalFatalities: 26 },
+      }],
+      error: null,
+    });
+    for (const tab of ["evidence", "record"] as const) {
+      await renderPage(tab);
+      const link = screen.getByRole("link", { name: "Open full run" });
+      expect(link).toHaveAttribute("href", "/explore?runId=run-long#analysis-run-result");
+      const missing = link.previousElementSibling as HTMLElement;
+      expect(missing.textContent).toBe("Not measured: Demographics, Commute Mode Share, Equity.");
+      expect(missing.className).not.toMatch(/clamp|truncate/);
+      const summary = missing.previousElementSibling as HTMLElement;
+      expect(summary.textContent).toBe("Screening scores: Accessibility: withheld, Safety: 65/100, Equity: withheld.");
+      expect(summary).toHaveClass("line-clamp-3");
+      expect(document.body.textContent).not.toContain(key);
+      cleanup();
+    }
+  });
+
+  it("offers the gate decision this project's own runs, not every run in the workspace", async () => {
+    modelRunsLimitMock.mockResolvedValueOnce({
+      data: [{ id: "run-bridge", run_title: "Bridge model run", engine_key: "sketch_abm", status: "succeeded" }],
+      error: null,
+    });
+    citableRunsMock.mockClear();
+    citableRunsMock.mockResolvedValueOnce({
+      data: [{
+        id: "5b6c7d8e-1111-4222-8333-944455566677",
+        title: "Harbor sketch 2050",
+        status: "succeeded",
+        created_at: "2026-06-30T12:00:00.000Z",
+      }],
       error: null,
     });
     // One undecided gate, so the recorder renders and can be opened.
@@ -1393,22 +1490,33 @@ describe("ProjectDetailPage", () => {
 
     render(await ProjectDetailPage({ params: Promise.resolve({ projectId: "70000000-0000-4000-8000-000000000001" }) }));
 
-    // Projection first: the picker renders created_at, and the mocked client
-    // returns the fixture whatever columns are asked for — so the .select()
-    // string itself is the artifact under test (same convention as the
-    // geometry_ref assertion above). Only the evidence-picker read names
-    // run_title here; the project-provenance count selects id alone.
-    const pickerSelects = modelRunsSelectMock.mock.calls
-      .map((call) => String(call[0]))
-      .filter((columns) => columns.includes("run_title"));
-    expect(pickerSelects.length).toBeGreaterThan(0);
-    for (const columns of pickerSelects) {
-      expect(columns).toContain("created_at");
-    }
+    expect(citableRunsMock.mock.calls.map(([, project, kind]) => [project.id, kind])).toEqual([
+      ["70000000-0000-4000-8000-000000000001", "modelRunId"],
+      ["70000000-0000-4000-8000-000000000001", "runId"],
+    ]);
 
     fireEvent.click(screen.getAllByRole("button", { name: "Record decision" })[0]);
     fireEvent.change(screen.getByDisplayValue("No run cited"), { target: { value: "modelRunId" } });
     expect(screen.getByRole("option", { name: /Harbor sketch 2050 · succeeded/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Bridge model run/ })).toBeNull();
+  });
+
+  it("runs each tab from what is opened most to what is set once", async () => {
+    const inOrder = (names: Array<string | RegExp>) => {
+      const all = screen.getAllByRole("heading", { level: 2 });
+      return names.map((name) => all.indexOf(screen.getByRole("heading", { level: 2, name })));
+    };
+    await renderPage("overview");
+    const overview = inOrder([
+      "Project review", "Report status", "Linked project records", "Planning contracts", "Regional plan links",
+      "Jurisdiction support", "Project name, status and phase",
+    ]);
+    expect(overview).toEqual([...overview].sort((left, right) => left - right));
+
+    await rerenderOnTab("evidence");
+    const evidence = inOrder(["Project files", "Recent analysis runs", "Project location"]);
+    expect(evidence).toEqual([...evidence].sort((left, right) => left - right));
+    expect(screen.queryByRole("heading", { name: "Jurisdiction support" })).toBeNull();
   });
 
   it("links to every overview section and keeps technical identifiers out of view", async () => {
@@ -1486,7 +1594,7 @@ describe("ProjectDetailPage", () => {
   it("uses the narrower successful workspace read with an explicit interim warning", async () => {
     workspaceSingleMock.mockResolvedValueOnce({ data: null, error: { message: "PRIVATE_READ_DIAGNOSTIC" } });
     await renderPage();
-    expect(workspaceSelectMock).toHaveBeenNthCalledWith(2, "id, name, slug, stage_gate_template_id, stage_gate_template_version, created_at");
+    expect(workspaceSelectMock).toHaveBeenCalledWith("id, name, slug, stage_gate_template_id, stage_gate_template_version, created_at");
     expect(workspaceEqMock).toHaveBeenNthCalledWith(2, "id", "workspace-1");
     expect(screen.getByText(/Interim default gates/)).toBeInTheDocument();
     expect(stageGateSelectMock).toHaveBeenCalledOnce();
@@ -1532,6 +1640,23 @@ describe("ProjectDetailPage", () => {
     expect(
       screen.getByText(/template registered for this workspace's own jurisdiction/)
     ).toBeInTheDocument();
+  });
+
+  it("prints its times on the workspace clock", async () => {
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+    await renderPage();
+    // Saved at 21:10 UTC.
+    expect(document.body).toHaveTextContent("Updated Mar 28, 2026, 2:10 PM PDT");
+  });
+
+  it("hands the workspace zone to every section that prints a time", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/app/(app)/projects/[projectId]/page.tsx"), "utf8");
+    for (const section of ["ProjectFundingPanel", "ProjectEvidenceAndActivity", "ProjectDocumentsPanel", "ProjectActivityTimeline"]) {
+      expect(source, section).toMatch(new RegExp(`<${section}\\s+timeZone=\\{timeZone\\}`));
+    }
+    // The record log reads and types its days on the whole calendar.
+    const recordLog = source.slice(source.indexOf("<ProjectRiskAndDecisionLog"));
+    expect(recordLog.slice(0, recordLog.indexOf("/>"))).toContain("calendar={workspaceCalendar}");
   });
 
   it("names the workspace's home geography when the project has no study area", async () => {
@@ -1654,10 +1779,10 @@ describe("ProjectDetailPage", () => {
     // The registered profile's own label for the recorded posture — the fix
     // for every new invoice showing the DB default's vocabulary instead.
     expect(screen.getByText(/Local-agency consulting/)).toBeInTheDocument();
-    // The un-backfilled row's legacy value, humanized via titleize.
-    expect(screen.getByText(/Federal Aid Candidate/)).toBeInTheDocument();
+    // The un-backfilled row's legacy value, as words in sentence case.
+    expect(screen.getByText(/Federal aid candidate/)).toBeInTheDocument();
     // Neither row shows the DB default's label.
-    expect(screen.queryByText(/Deferred Exact Forms/)).toBeNull();
+    expect(screen.queryByText(/Deferred exact forms/i)).toBeNull();
     expect(screen.queryByText(/Exact forms deferred/)).toBeNull();
   });
 
@@ -1678,7 +1803,7 @@ describe("ProjectDetailPage", () => {
     const packet = screen.getAllByText("Downtown Safety Packet").map((node) => node.closest("a"))
       .find((node) => node?.textContent?.includes(label));
     expect(packet).toBeTruthy();
-    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("rtp_cycles(id, workspace_id, updated_at)"), expect.objectContaining({ workspaceId: "workspace-1", projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
+    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("rtp_cycles(id, workspace_id, updated_at, title, status"), expect.objectContaining({ workspaceId: "workspace-1", projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
     if (change === "failed") expect(screen.getAllByText(/could not be checked/i).length).toBeGreaterThan(0);
   });
 
@@ -1753,9 +1878,9 @@ describe("ProjectDetailPage", () => {
         });
         await renderPage();
         const section = within(document.getElementById("project-reporting") as HTMLElement);
-        const figure = (label: string) => section.getByText(label).closest(".module-summary-card")?.querySelector(".module-summary-value");
+        const figure = (label: string) => section.getByText(label, { selector: ".module-summary-label" }).closest(".module-summary-card")?.querySelector(".module-summary-value");
         expect(figure("Report records")).toHaveTextContent(mode === "complete empty" ? /^0$/ : /^2$/);
-        for (const label of ["Evidence-backed", "Governance holds"]) {
+        for (const label of ["With evidence", "Awaiting sign-off"]) {
           expect(figure(label)).toHaveTextContent(mode === "complete empty" ? /^0$/ : /^Unavailable$/);
         }
         if (mode !== "complete empty") {
@@ -1805,14 +1930,14 @@ describe("ProjectDetailPage", () => {
       expect(summary.queryByText(/release review on the current packet/)).toBeNull();
       expect(summary.getAllByText(/Review the evidence in/)).toHaveLength(2);
       if (change !== "missing-baseline") {
-        for (const label of ["Evidence-backed", "Governance holds"]) {
+        for (const label of ["With evidence", "Awaiting sign-off"]) {
           const card = summary.getByText(label).closest(".module-summary-card") as HTMLElement;
           expect(within(card).getByText("Unavailable")).toBeInTheDocument();
           expect(within(card).queryByText("0")).toBeNull();
         }
       }
       expect(buildProjectControlsSummaryMock).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(),
-        expect.objectContaining({ attentionCount: 2, refreshRecommendedCount: 0 }), expect.anything());
+        expect.objectContaining({ attentionCount: 2, refreshRecommendedCount: 0 }), expect.anything(), null);
     });
 
     it("reviews an older unassessed report before a newer current report", async () => {
@@ -1832,6 +1957,12 @@ describe("ProjectDetailPage", () => {
       expect(within(reporting).getByText("Board Packet needs attention")).toBeInTheDocument();
       expect(within(reporting).getByRole("link", { name: "Open report" })).toHaveAttribute("href", "/reports/report-2#packet-release-review");
       expect(within(reporting).getByText("1 needs attention")).toBeInTheDocument();
+    });
+
+    it("counts reports with comparisons in the words the report rows use", async () => {
+      await renderPage();
+      const reporting = document.getElementById("project-reporting") as HTMLElement;
+      expect(within(reporting).getByText("1 with comparisons")).toBeInTheDocument();
     });
 
     it("keeps the grant advice unassessed when retained packet reads fail", async () => {
@@ -1961,7 +2092,7 @@ describe("ProjectDetailPage", () => {
       const region = within(screen.getByRole("heading", { name: "Regional plan links" }).closest("article")!);
       expect(region.getByText("Each count covers regional transportation plan cycles for this project.")).toBeVisible();
       expect(region.queryByText(/Attach the project/)).toBeNull();
-      expect(region.getByText("Cycles that include this project in the fiscally constrained plan.")).toBeVisible();
+      expect(region.getByText("Cycles that include this project in the constrained program.")).toBeVisible();
       expect(region.getByText("Cycles that list this project for possible future funding.")).toBeVisible();
       expect(region.getByText("Cycles that list this project for consideration.")).toBeVisible();
     });
@@ -2036,7 +2167,7 @@ describe("ProjectDetailPage", () => {
       checkRegionalCounts(Array(4).fill("Unavailable"));
       expect(screen.getByText(/Regional plan links could not be read/)).toBeVisible();
       expect(screen.queryByTestId("project-rtp-linker")).toBeNull();
-      expect(screen.queryByText(/RTP 1 linked/)).toBeNull();
+      expect(screen.queryByText(/In 1 RTP cycle/)).toBeNull();
     });
 
     it("keeps the four-report scope visible when all recent reports are current", async () => {
@@ -2099,8 +2230,8 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/Showing 2 most recent reports/i)).toBeInTheDocument();
     expect(screen.getAllByText(/^2$/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Recent reports needing refresh, evidence review or a release check/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/Evidence-backed/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Governance holds/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/^With evidence$/).length).toBeGreaterThan(0);
+    expect(screen.getByText("Awaiting sign-off", { selector: ".module-summary-label" })).toBeInTheDocument();
     expect(screen.getAllByText(/Blocked gate: G02/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Packet release review/i)).toBeInTheDocument();
     expect(screen.getByText(/Linked project records/i)).toBeInTheDocument();
@@ -2120,9 +2251,6 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/4\/9 retained report items ready for handoff/i)).toBeInTheDocument();
     expect(screen.getByText(/Screening and source context only\. No validated behavioral forecast or autonomous model decision is implied\./i)).toBeInTheDocument();
     const related = within(screen.getByRole("navigation", { name: "Related work" }));
-    expect(related.getByRole("link", { name: "Project overview" })).toHaveAttribute(
-      "href", "/projects/70000000-0000-4000-8000-000000000001"
-    );
     expect(related.getByRole("link", { name: "Public engagement" })).toHaveAttribute(
       "href", "/engagement?projectId=70000000-0000-4000-8000-000000000001"
     );
@@ -2135,7 +2263,7 @@ describe("ProjectDetailPage", () => {
     expect(screen.getAllByText(/Refresh recommended/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Suggested Monitor/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/operators should refresh the supporting packet before leaning on it for final pursue language/i)
+      screen.getByText(/staff should refresh the supporting packet before leaning on it for final pursue language/i)
     ).toBeInTheDocument();
     expect(
       screen.getAllByText(/not proof of award likelihood/i).length
@@ -2171,7 +2299,7 @@ describe("ProjectDetailPage", () => {
       error: null,
     });
     await renderPage();
-    const summary = screen.getAllByText(/^Evidence-backed$/)[0].closest("div");
+    const summary = screen.getAllByText(/^With evidence$/)[0].closest("div");
     expect(summary).not.toBeNull();
     expect(within(summary as HTMLElement).getByText(metadata === null ? "Unavailable" : supported ? "2" : "0")).toBeInTheDocument();
   });
@@ -2519,7 +2647,7 @@ describe("ProjectDetailPage", () => {
 
     // The same vocabulary the /grants close-out control uses — one language for
     // one fact, sourced from the programs catalog by both surfaces.
-    expect(screen.getByText("Recorded as closed on import")).toBeInTheDocument();
+    expect(screen.getByText("Recorded as already closed")).toBeInTheDocument();
     expect(screen.getByText(/No invoice coverage was checked/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Closed in the agency ledger years before this workspace existed\./i)
@@ -2768,7 +2896,7 @@ describe("ProjectDetailPage", () => {
       // on every tab, as the single-scroll page did.
       await expectOnEveryTab(() => {
         expect(screen.queryByText(/Partial project data unavailable/i)).toBeNull();
-        expect(screen.queryByText(/could not be read, so this panel is unavailable/i)).toBeNull();
+        expect(screen.queryByText(/could not be read(?:, so this panel is unavailable|\. This does not mean none are recorded)/i)).toBeNull();
       });
       // The header count is on the "overview" tab.
       await rerenderOnTab("overview");
@@ -2799,6 +2927,24 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/Milestones could not be read/i)).toBeInTheDocument();
     expect(screen.getByText(/failed lookup, not a schedule with nothing in it/i)).toBeInTheDocument();
     expect(screen.getByText(/could not read this project's milestones/i)).toBeInTheDocument();
+  });
+
+  it("hands the project's awards to the submittal forms and names the one a submittal went out under", async () => {
+    const award = { id: "a0000000-0000-4000-8000-000000000001", title: "Safety award", awarded_amount: 1000, match_amount: 0 };
+    fundingAwardsLimitMock.mockResolvedValue({ data: [award], error: null });
+    submittalsLimitMock.mockResolvedValue({
+      data: [{ id: "s-1", title: "Quarterly report", submittal_type: "progress_report", status: "draft", review_cycle: 1, created_at: "2026-01-01", funding_award_id: award.id, funding_awards: { title: award.title } }],
+      error: null,
+    });
+
+    await renderPage("delivery");
+
+    expect(JSON.parse(screen.getAllByTestId("project-record-composer")[0].dataset.awards ?? "null")).toEqual([{ id: award.id, title: award.title }]);
+    const row = document.getElementById("project-submittal-s-1") as HTMLElement;
+    expect(within(row).getByText("Award Safety award")).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: "Edit Quarterly report" }));
+    expect(within(row).getByLabelText("Award")).toHaveValue(award.id);
+    expect(submittalsSelectMock.mock.calls[0]).toEqual([expect.stringContaining(`funding_award_id, ${SUBMITTAL_AWARD_SELECT}`)]);
   });
 
   it("says submittals could not be read rather than that none are recorded", async () => {
@@ -2926,7 +3072,7 @@ describe("ProjectDetailPage", () => {
       const row = crosslinkRow("Engagement evidence");
       expect(within(row).getByText("Could not be read")).toBeInTheDocument();
       expect(within(row).queryByText("No campaign or report evidence")).toBeNull();
-      expect(campaignProjectsSelectMock).toHaveBeenCalledWith("campaign_id");
+      expect(campaignProjectsSelectMock).toHaveBeenCalledWith("campaign_id", { count: "exact" });
       expect(campaignProjectsEqMock).toHaveBeenCalledWith("project_id", "70000000-0000-4000-8000-000000000001");
     });
 
@@ -3280,6 +3426,48 @@ describe("ProjectDetailPage", () => {
 
       expect(screen.getByText("Invoice totals withheld: 12 of 1200 invoice records loaded.")).toBeInTheDocument();
       expect(screen.queryByText("Outstanding $85,000.00")).toBeNull();
+      expect(screen.getByText("Show the first 12")).toBeInTheDocument();
+      expect(screen.queryByText(/Counts cover those/)).toBeNull();
+    });
+
+    describe("overdue counts and deadlines", () => {
+      // The three oldest requests are the late ones; the nine newest are paid.
+      const lateOldest = twelve.map((row, index) =>
+        index >= 9 ? { ...row, status: "submitted", due_date: `2026-02-${String(index + 1).padStart(2, "0")}` } : { ...row, status: "paid", due_date: "2026-02-01" }
+      );
+
+      beforeEach(async () => {
+        const actual = await vi.importActual<typeof import("@/lib/projects/controls")>("@/lib/projects/controls");
+        buildProjectControlsSummaryMock.mockImplementation(actual.buildProjectControlsSummary);
+        milestonesLimitMock.mockResolvedValue({ data: [], error: null });
+        submittalsLimitMock.mockResolvedValue({ data: [], error: null });
+      });
+
+      it("counts the late requests older than the six newest, and gives each a row to land on", async () => {
+        invoicesLimitMock.mockResolvedValue({ data: lateOldest, error: null });
+        await renderPage("delivery");
+
+        const card = screen.getByText("Overdue invoices").closest("a") as HTMLElement;
+        expect(within(card).getByText("3")).toBeInTheDocument();
+        expect(within(card).getByText("First: INV-03")).toBeInTheDocument();
+        expect(card).toHaveAttribute("href", "#project-invoice-invoice-3");
+        expect(screen.getByText("3 overdue · 0 upcoming.")).toBeInTheDocument();
+        expect(screen.queryByText(/Invoices not counted/)).toBeNull();
+
+        await renderPage("funding");
+        for (const row of lateOldest) expect(document.getElementById(`project-invoice-${row.id}`)).not.toBeNull();
+        expect(screen.getByText("Show all 12")).toBeInTheDocument();
+      });
+
+      it("says invoices are not counted when they could not all be read", async () => {
+        invoicesLimitMock.mockResolvedValue({ data: lateOldest, error: null, count: 1200 });
+        await renderPage("delivery");
+
+        expect(screen.queryByText("Overdue invoices")).toBeNull();
+        expect(screen.getByText("0 overdue · 0 upcoming. Invoices not counted.")).toBeInTheDocument();
+        expect(screen.getByText("Invoice deadlines unavailable")).toBeInTheDocument();
+        expect(screen.queryByText("No deadlines recorded")).toBeNull();
+      });
     });
   });
 
@@ -3320,9 +3508,18 @@ describe("ProjectDetailPage", () => {
       await renderPage("funding");
 
       expect(obligationMilestonesEqMock).toHaveBeenCalledWith("milestone_type", "obligation");
-      expect(screen.getByText("Obligated on 2026-03-15.")).toBeInTheDocument();
-      expect(screen.getByText("Obligated on 2026-03-15. No obligation deadline is ahead.")).toBeInTheDocument();
+      expect(screen.getByText("Obligated on Mar 15, 2026.")).toBeInTheDocument();
+      expect(screen.getByText("Obligated on Mar 15, 2026. No obligation deadline is ahead.")).toBeInTheDocument();
       expect(screen.queryByText(/days? overdue/)).toBeNull();
+    });
+
+    it("shows an obligation deadline on the workspace's clock and offers the award's editor to its owner", async () => {
+      seedOverdueAward();
+      await renderPage("funding");
+      expect(screen.getAllByText(/Obligation deadline Mar 31, 2026, 5:00\sPM UTC/)).toHaveLength(1);
+      expect(screen.getByText(/^Obligation due Mar 31, 2026, 5:00\sPM UTC/)).toBeInTheDocument();
+      fireEvent.click(screen.getByText("Edit award"));
+      expect(screen.getByLabelText("Award amount")).toHaveValue("200000");
     });
 
     it("reads the award's obligated-on date on the card, the scan and the award row when the two dates differ (review 95)", async () => {
@@ -3336,8 +3533,8 @@ describe("ProjectDetailPage", () => {
 
       await renderPage("funding");
 
-      expect(screen.getByText("Obligated on 2026-03-10. No obligation deadline is ahead.")).toBeInTheDocument();
-      expect(screen.getByText("Obligated on 2026-03-10.")).toBeInTheDocument();
+      expect(screen.getByText("Obligated on Mar 10, 2026. No obligation deadline is ahead.")).toBeInTheDocument();
+      expect(screen.getByText("Obligated on Mar 10, 2026.")).toBeInTheDocument();
       expect(screen.getByLabelText("Date the award was obligated, authorized or allocated")).toHaveValue("2026-03-10");
       expect(screen.queryByText(/2026-03-15/)).toBeNull();
     });
@@ -3353,7 +3550,7 @@ describe("ProjectDetailPage", () => {
       await renderPage("funding");
 
       const card = within(screen.getByText("Next obligation").parentElement!);
-      expect(card.getByText("Obligated on 2026-03-31. No obligation deadline is ahead.")).toBeInTheDocument();
+      expect(card.getByText("Obligated on Mar 31, 2026. No obligation deadline is ahead.")).toBeInTheDocument();
       expect(card.queryByText(award.title)).toBeNull();
       expect(screen.queryByText(/Obligation (due )?Unknown/i)).toBeNull();
       expect(fundingAwardsSelectMock.mock.calls[0][0].split(/,\s*/)).toContain("obligated_on");
@@ -3444,6 +3641,44 @@ describe("ProjectDetailPage", () => {
       ).toBeNull();
     });
 
+    it.each(["owner", "viewer"])("leads with the budget and keeps empty funding brief for a %s", async (role) => {
+      reportsLimitMock.mockResolvedValue({ data: [], count: 0, error: null });
+      projectMembershipMaybeSingleMock.mockResolvedValueOnce({ data: { role }, error: null });
+      await renderPage("funding");
+      const budget = screen.getByText("Budget and actual spending");
+      const awards = screen.getByText("Funding needs and awards");
+      expect(budget.compareDocumentPosition(awards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByText("No funding needs, awards or opportunities recorded.")).toBeVisible();
+      expect(screen.queryByText("Grant and RTP funding review")).toBeNull();
+      expect(Boolean(screen.queryByTestId("project-funding-profile-editor"))).toBe(role === "owner");
+      expect(Boolean(screen.queryByTestId("project-funding-award-creator"))).toBe(role === "owner");
+    });
+
+    it("recognizes a cleared budget on the Funding tab", async () => {
+      decisionsLimitMock.mockResolvedValueOnce({
+        data: [{ id: "clear", status: "approved", title: "Project budget of $0.00 cleared",
+          impact_summary: "No project budget is entered. Approved December 1, 2026.", decided_at: "2026-12-01T20:00:00Z" }],
+        error: null,
+      });
+      await renderPage("funding");
+      expect(screen.getByLabelText("Reason for the change")).toBeInTheDocument();
+      expect(screen.getByLabelText("Date approved")).toBeInTheDocument();
+    });
+
+    it("offers no budget entry when the budget history cannot be read", async () => {
+      const denied = { data: null, error: { message: "permission denied for table project_decisions" } };
+      decisionsLimitMock.mockResolvedValueOnce(denied);
+      // The page's list read, then the history lookup behind it.
+      const lookup: Record<string, unknown> = { maybeSingle: () => Promise.resolve(denied) };
+      for (const verb of ["eq", "like", "limit"]) lookup[verb] = () => lookup;
+      decisionsEqMock.mockReturnValueOnce({ order: decisionsOrderMock }).mockReturnValueOnce(lookup as never);
+      await renderPage("funding");
+      const notice = screen.getByText("Budget history could not be read. Reload before entering a budget.");
+      expect(notice).toHaveAttribute("role", "status");
+      expect(notice).toHaveClass("module-alert");
+      expect(screen.queryByLabelText("Budget amount")).toBeNull();
+    });
+
     it("names a failed spend-ledger read instead of a project with no direct spend", async () => {
       spendEntriesLimitMock.mockResolvedValue({
         data: null,
@@ -3495,7 +3730,7 @@ describe("ProjectDetailPage", () => {
       expect(screen.getByTestId("project-record-composer")).toHaveAttribute("data-record-types", "milestone,submittal,deliverable");
       const board = document.getElementById("project-deliverables") as HTMLElement;
       expect(within(board).getByText("Budgeted deliverable")).toBeInTheDocument();
-      expect(within(board).getByLabelText("Budget (not to exceed)")).toHaveValue(1000);
+      expect(within(board).getByLabelText("Budget (not to exceed)")).toHaveValue("1000");
       expect(within(board).getByLabelText("Percent complete")).toHaveValue(0);
       expect(within(board).queryByText("On pace")).not.toBeInTheDocument();
       expect(within(board).queryByText(/Spending below recorded progress/)).not.toBeInTheDocument();
@@ -3515,7 +3750,7 @@ describe("ProjectDetailPage", () => {
       expect(screen.getByTestId("project-record-composer")).toHaveAttribute("data-record-types", "milestone,submittal,deliverable");
       const board = document.getElementById("project-deliverables") as HTMLElement;
       expect(within(board).getByText("Retained delivery work")).toBeInTheDocument();
-      expect(within(board).getByLabelText("Budget (not to exceed)")).toHaveValue(1250.25);
+      expect(within(board).getByLabelText("Budget (not to exceed)")).toHaveValue("1250.25");
       expect(within(board).getByLabelText("Percent complete")).toHaveValue(0);
       expect(within(board).queryByText("No deliverables yet")).not.toBeInTheDocument();
       expect(within(board).queryByText("On pace")).not.toBeInTheDocument();
@@ -3530,7 +3765,7 @@ describe("ProjectDetailPage", () => {
       }], error: null });
       await renderPage("delivery");
       const board = document.getElementById("project-deliverables") as HTMLElement;
-      expect(within(board).getByLabelText("Budget (not to exceed)")).toHaveValue(1250.25);
+      expect(within(board).getByLabelText("Budget (not to exceed)")).toHaveValue("1250.25");
       expect(within(board).getByLabelText("Percent complete")).toHaveValue(12.5);
       expect(within(board).getByText("Spending below recorded progress")).toBeInTheDocument();
     });
@@ -3555,6 +3790,25 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/No datasets linked yet\./i)).toBeInTheDocument();
     expect(screen.getByText(/No runs yet\./i)).toBeInTheDocument();
     expect(screen.queryByText(/could not be read, so this panel is unavailable/i)).toBeNull();
+  });
+
+  it("lists only this project's analysis runs, never the workspace's", async () => {
+    // A project with no runs once listed the workspace's five newest as its own.
+    const workspaceRun = { id: "run-other", title: "Another project's corridor", created_at: "2026-03-01T00:00:00Z", summary_text: null };
+    const answerByColumn = ((column: string) => ({
+      order: () => ({ limit: () => Promise.resolve({ data: column === "project_id" ? [] : [workspaceRun], error: null }) }),
+    })) as unknown as () => { order: typeof runsOrderMock };
+    runsEqMock.mockImplementation(answerByColumn);
+    try {
+      await renderPage("evidence");
+      expect(screen.getByText(/No runs yet\./i)).toBeInTheDocument();
+      expect(screen.queryByText(workspaceRun.title)).toBeNull();
+      await rerenderOnTab("record");
+      expect(screen.queryByText(workspaceRun.title)).toBeNull();
+      expect(new Set(runsEqMock.mock.calls.map((call: unknown[]) => call[0]))).toEqual(new Set(["project_id"]));
+    } finally {
+      runsEqMock.mockImplementation(() => ({ order: runsOrderMock }));
+    }
   });
 
   it("says linked datasets could not be read rather than that none are linked", async () => {
@@ -4109,6 +4363,26 @@ describe("ProjectDetailPage", () => {
     expect(screen.getAllByText(decisionDay)).toHaveLength(2);
   });
 
+  // A failed read, and a saved zone the runtime rejects even though the home
+  // country has a zone of its own. The add form says UTC for both, so the list,
+  // the activity feed and the edit form must too.
+  it.each([
+    ["the calendar cannot be read", { data: null, error: { message: "timeout" } }],
+    ["the saved zone is not a real one", { data: { time_zone: "Mars/Base", home_country_code: "JP" }, error: null }],
+  ])("keeps every meeting time on UTC and says why when %s", async (_case, calendarRead) => {
+    workspaceCalendarMock.mockResolvedValueOnce(calendarRead);
+    meetingsLimitMock.mockResolvedValue({
+      data: [{ id: "meeting-1", title: "Design sync", notes: null, meeting_at: "2026-12-10T22:00:00+00:00", attendees_summary: null, created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+
+    await renderPage("record");
+
+    expect(screen.getAllByText("Dec 10, 2026, 10:00 PM UTC")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Design sync" }));
+    expect(screen.getByLabelText("Date and time (UTC, workspace calendar unavailable)")).toHaveValue("2026-12-10T22:00");
+  });
+
   // A US workspace has several zones, so until someone saves one its calendar
   // is UTC, marked as a fallback. At 6 p.m. Pacific on December 24 that is
   // already December 25. The page has to say the zone is a fallback, or the
@@ -4148,5 +4422,131 @@ describe("ProjectDetailPage", () => {
       browserZone.mockRestore();
       vi.useRealTimers();
     }
+  });
+
+  it("shows no other project's runs when this project's own could not be read", async () => {
+    const other = { id: "run-1", title: "Main Street screen", created_at: "2026-03-28T18:00:00.000Z", summary_text: null };
+    runsLimitMock.mockResolvedValue({ data: [other], error: null });
+    runsLimitMock.mockResolvedValueOnce({ data: null, error: { message: "permission denied for table runs" } });
+    await renderPage("evidence");
+    expect(screen.getByText(/Recent runs could not be read/)).toBeInTheDocument();
+    expect(screen.queryByText(other.title)).toBeNull();
+    expect(runsLimitMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe("reads that need only the project row", () => {
+    type Started = { table: string; turn: number };
+
+    /**
+     * Holds every answer from the page's client until the page has asked for all
+     * it can, then releases them together and counts one turn. A read's turn is
+     * how many database round trips had to finish before it could begin.
+     */
+    function slowClient(started: Started[]) {
+      let turn = 0;
+      let waiting: Array<() => void> = [];
+      const later = (settle: () => void) => {
+        if (waiting.length === 0) {
+          setTimeout(() => {
+            const ready = waiting;
+            waiting = [];
+            turn += 1;
+            ready.forEach((release) => release());
+          }, 0);
+        }
+        waiting.push(settle);
+      };
+      const slow = (value: unknown): unknown => {
+        if (value instanceof Promise) {
+          return new Promise((resolve, reject) => {
+            value.then((answer) => later(() => resolve(answer)), (error) => later(() => reject(error)));
+          });
+        }
+        if (typeof value === "function") return (...args: unknown[]) => slow((value as (...a: unknown[]) => unknown)(...args));
+        if (value && typeof value === "object") {
+          return new Proxy(value, { get: (target, key, receiver) => slow(Reflect.get(target, key, receiver)) });
+        }
+        return value;
+      };
+      return {
+        auth: { getUser: authGetUserMock },
+        from: (table: string) => {
+          started.push({ table, turn });
+          return slow(fromMock(table));
+        },
+        rpc: (...args: unknown[]) => {
+          started.push({ table: "rpc", turn });
+          return slow((budgetRpcMock as unknown as (...a: unknown[]) => unknown)(...args));
+        },
+      };
+    }
+
+    const missingFrom = (started: Started[], turn: number, tables: string[]) =>
+      tables.filter((table) => !started.some((read) => read.table === table && read.turn === turn));
+
+    // One read of each of these needs nothing but the project row.
+    const NEED_ONLY_THE_PROJECT = [
+      "workspace_members", "workspaces", "project_corridors", "project_rtp_cycle_links", "model_runs", "kb_documents", "runs",
+      "reports", "scenario_sets", "project_milestones", "project_submittals", "rpc", "project_risks", "project_issues",
+      "project_decisions", "project_meetings", "engagement_campaign_projects", "billing_invoice_records", "project_funding_profiles",
+      "funding_awards", "funding_opportunities", "data_dataset_project_links", "safety_crash_ingests", "aerial_missions",
+      "aerial_project_posture", "invoicing_engagements",
+    ];
+
+    // These need rows from the reads above, and nothing from each other.
+    const NEED_THOSE_ROWS = [
+      "model_run_kpis", "rtp_horizon_bands", "scenario_entries", "stage_gate_decisions", "engagement_items", "data_datasets",
+      "billing_invoice_records", "report_runs",
+    ];
+
+    it("starts them together, then starts what needs their rows together", async () => {
+      const started: Started[] = [];
+      createClientMock.mockResolvedValue(slowClient(started));
+      const now = "2026-03-28T18:00:00.000Z";
+      rtpCyclesOrderMock.mockResolvedValue({ data: [{ id: "cycle-1", workspace_id: "workspace-1", title: "2050 plan", status: "draft" }], count: 1, error: null });
+      projectRtpLinksOrderMock.mockResolvedValue({
+        data: [{
+          id: "link-1", workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001", rtp_cycle_id: "cycle-1",
+          portfolio_role: "candidate", evidence_model_run_id: "run-9", created_at: now,
+        }],
+        count: 1,
+        error: null,
+      });
+      engagementCampaignsLimitMock.mockResolvedValue({
+        data: [{ id: "campaign-1", title: "Survey", status: "active", updated_at: now, created_at: now }],
+        error: null,
+      });
+      datasetLinksOrderMock.mockResolvedValue({ data: [{ dataset_id: "dataset-1", relationship_type: "source", linked_at: now }], error: null });
+      datasetsInMock.mockResolvedValue({ data: [{ id: "dataset-1", connector_id: "connector-1", name: "Counts", status: "ready" }], error: null });
+      connectorsInMock.mockResolvedValue({ data: [{ id: "connector-1", display_name: "County counts" }], error: null });
+      fundingAwardsLimitMock.mockResolvedValue({ data: [{ id: "award-1", title: "Award", updated_at: now, created_at: now }], error: null });
+      reportRunsInMock.mockResolvedValue({ data: [{ report_id: "report-1", run_id: "run-1", created_at: now }], error: null });
+
+      await renderPage("overview");
+
+      const first = started.find((read) => read.table === "project_corridors")!.turn;
+      expect(missingFrom(started, first, NEED_ONLY_THE_PROJECT)).toEqual([]);
+      const second = started.find((read) => read.table === "scenario_entries")!.turn;
+      expect(missingFrom(started, second, NEED_THOSE_ROWS)).toEqual([]);
+      // The longest chain, from the project row on. It was over forty while every
+      // read waited for the one before it. Raise this only for a read that truly
+      // needs another's rows. The report packet loader is faked, so not counted.
+      expect(Math.max(...started.map((read) => read.turn)) + 1).toBeLessThanOrEqual(5);
+    });
+
+    it("lists failed reads in the same order as before", async () => {
+      modelRunsProjectLimitMock.mockResolvedValue({ data: null, error: { message: "permission denied for table model_runs" } });
+      milestonesLimitMock.mockResolvedValue({ data: null, error: { message: "permission denied for table project_milestones" } });
+      meetingsLimitMock.mockResolvedValue({ data: null, error: { message: "permission denied for table project_meetings" } });
+      fundingOpportunitiesLimitMock.mockResolvedValue({ data: null, error: { message: "permission denied for table funding_opportunities" } });
+
+      await renderPage("overview");
+
+      expect(
+        screen.getByText(
+          /This page could not read model runs attributed to this project, this project's milestones, project meetings and funding opportunities linked to this project\. .* permission denied for table model_runs · .*project_milestones · .*project_meetings · .*funding_opportunities$/
+        )
+      ).toBeInTheDocument();
+    });
   });
 });

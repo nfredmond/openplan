@@ -26,10 +26,7 @@ import {
  *
  * A SERVER COMPONENT ON PURPOSE. The href of every trigger is knowable during
  * rendering — the page already has `searchParams` — so nothing here needs
- * `usePathname`/`useSearchParams`. Keeping the strip on the server also keeps
- * it out of the way of the page tests, which render these server components
- * directly against a narrow `next/navigation` mock; a hook the mock does not
- * export takes the whole page down rather than the one control that used it.
+ * `usePathname`/`useSearchParams`.
  */
 export function PageTabNav<Key extends string>({
   tabs,
@@ -38,6 +35,7 @@ export function PageTabNav<Key extends string>({
   searchParams,
   ariaLabel,
   pageAnchors,
+  statedAbove,
   className,
 }: {
   tabs: readonly PageTabDefinition<Key>[];
@@ -58,15 +56,11 @@ export function PageTabNav<Key extends string>({
    * router scrolls and leaves the requested tab alone.
    */
   pageAnchors?: readonly string[];
+  /** Labels of the failed reads the page's own notice already names. The tab stays marked. */
+  statedAbove?: readonly string[];
   className?: string;
 }) {
-  const carried = new URLSearchParams();
-  for (const [key, value] of Object.entries(searchParams ?? {})) {
-    if (typeof value === "string") carried.set(key, value);
-    else if (Array.isArray(value) && typeof value[0] === "string") carried.set(key, value[0]);
-  }
-
-  const unreadableSentence = describeUnreadableTabs(tabs);
+  const unreadableSentence = describeUnreadableTabs(tabs, statedAbove);
 
   return (
     <div className={cn("space-y-3", className)}>
@@ -80,14 +74,14 @@ export function PageTabNav<Key extends string>({
         />
       ) : null}
 
-      <nav aria-label={ariaLabel} className="module-tabs-list inline-flex items-center" data-testid="page-tabs-nav">
+      <nav aria-label={ariaLabel} className="module-tabs-list inline-flex items-center print:hidden" data-testid="page-tabs-nav">
         {tabs.map((tab) => {
           const isActive = tab.key === activeKey;
           const failed = pageTabHasUnreadable(tab);
           return (
             <Link
               key={tab.key}
-              href={pageTabHref(basePath, tab.key, carried)}
+              href={pageTabHref(basePath, tab.key, searchParams)}
               data-state={isActive ? "active" : "inactive"}
               data-page-tab={tab.key}
               aria-current={isActive ? "page" : undefined}

@@ -68,7 +68,6 @@ export function ExploreWorkspaceLayersPanel({
     <section className="analysis-studio-surface">
       <div className="analysis-studio-header">
         <div className="analysis-studio-heading">
-          <p className="analysis-studio-label">Map layers</p>
           <h2 className="analysis-studio-title">Agency map layers</h2>
           <p className="analysis-studio-description">
             Anything your agency has uploaded to the layer library draws underneath the analysis on

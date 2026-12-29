@@ -8,8 +8,7 @@ import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
 import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { withPresentedHeadlineScores } from "@/lib/analysis/score-presentation";
-import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
+import { presentRunResult } from "@/lib/analysis/run-summary-presentation";
 import { PageRunsToTheEdge } from "@/components/cartographic/page-runs-to-the-edge";
 import { Input } from "@/components/ui/input";
 import {
@@ -44,10 +43,15 @@ import { ExploreLayerVisibilityControls } from "./explore-layer-visibility-contr
 import { ExploreWorkspaceLayersPanel } from "./explore-workspace-layers-panel";
 import { exploreWorkspaceGisAnchorLayerId } from "./explore-workspace-gis-anchor";
 import { useExploreWorkspaceGisHover } from "./explore-workspace-gis-hover";
+import { MapViewFiles } from "@/components/cartographic/map-view-files";
+import { mapViewCamera } from "@/lib/cartographic/map-view";
 import { useWorkspaceGisMapBinding } from "@/components/cartographic/use-workspace-gis-map-binding";
 import { useAerialOrthoMapBinding } from "@/components/cartographic/use-aerial-ortho-map-binding";
 import { ExploreResultsBoard } from "./explore-results-board";
 import { describeRequestFailure } from "@/lib/http/request-failure";
+import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
+import { ErrorState } from "@/components/ui/state-block";
 import { ExploreRunHistoryPanel } from "./explore-run-history-panel";
 import {
   buildCurrentMapViewState,
@@ -59,6 +63,7 @@ import {
   resolveWorkspaceHelperText,
   resolveWorkspaceStatusLabel,
 } from "./explore-page-state";
+import { RecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { buildLinkedDatasetQueueState } from "./explore-linked-dataset-state";
 import { ExploreStudyAreaPanel } from "./explore-study-area-panel";
 import { ExploreStudyBriefControls } from "./explore-study-brief-controls";
@@ -331,11 +336,20 @@ export function ExploreWorkbench({
   // where the agency works, else nothing. A planner who has already stated
   // either does not re-pick it on arrival, and an unset or unreachable geography
   // preselects nothing — never a guessed place.
-  const { studyArea, loadState: homeGeographyLoadState } = useExploreStudyArea({
+  const chosenProject = analysisContext?.project?.id === selectedProjectId ? analysisContext.project : null;
+  const studyProject = openedForProject && selectedProjectId === openedForProject.id
+    ? { ...openedForProject, place: projectPlace }
+    : chosenProject
+      ? { id: chosenProject.id, name: chosenProject.name, place: chosenProject.studyArea }
+      : null;
+  const { studyArea, offeredArea, applyOfferedArea, loadState: homeGeographyLoadState } = useExploreStudyArea({
     workspaceId,
-    projectPlace,
+    project: studyProject,
+    corridorGeojson,
     setCorridorGeojson,
   });
+  // The page's own notice is about the project it was opened for, not one chosen since.
+  const onOpenedProject = !selectedProjectId || selectedProjectId === openedForProject?.id;
 
   useExploreMapLayerEffects({
     mapRef,
@@ -422,15 +436,7 @@ export function ExploreWorkbench({
       const payload = (await response.json()) as AnalysisResult;
       setAnalysisResult({
         ...payload,
-        metrics: withPresentedHeadlineScores(
-          payload.metrics as AnalysisResult["metrics"] & Record<string, unknown>,
-        ) as AnalysisResult["metrics"],
-        summary: presentRunSummary(payload.summary, payload.metrics as Record<string, unknown>).text,
-        aiInterpretation:
-          payload.aiInterpretation &&
-          !presentRunSummary(payload.aiInterpretation, payload.metrics as Record<string, unknown>).withheld
-            ? payload.aiInterpretation
-            : undefined,
+        ...presentRunResult(payload),
         projectId: projectForRun || null,
         title: buildRunTitle(queryForRun),
         createdAt: new Date().toISOString(),
@@ -499,6 +505,25 @@ export function ExploreWorkbench({
     setActiveDatasetOverlayId,
   });
 
+  const requestReport = async (format: "html" | "pdf") => {
+    const response = await fetch("/api/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        runId: analysisResult?.runId,
+        format,
+        template: reportTemplate,
+        mapViewState: currentMapViewState,
+      }),
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      throw new Error(payload.error ?? "The report was not made. Try again.");
+    }
+    return response;
+  };
+
   const generateReport = async () => {
     if (!analysisResult?.runId) {
       setError("Run an analysis before generating a report.");
@@ -509,24 +534,7 @@ export function ExploreWorkbench({
     setIsGeneratingReport(true);
 
     try {
-      const response = await fetch("/api/report", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          runId: analysisResult.runId,
-          template: reportTemplate,
-          mapViewState: currentMapViewState,
-        }),
-      });
-
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(payload.error ?? "Report generation failed.");
-      }
-
-      const html = await response.text();
+      const html = await (await requestReport("html")).text();
       const reportWindow = window.open("", "_blank");
       if (!reportWindow) {
         throw new Error("Popup blocked. Allow popups to view the report.");
@@ -551,24 +559,7 @@ export function ExploreWorkbench({
     setIsDownloadingPdf(true);
 
     try {
-      const response = await fetch("/api/report", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          runId: analysisResult.runId,
-          format: "pdf",
-          template: reportTemplate,
-          mapViewState: currentMapViewState,
-        }),
-      });
-
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(payload.error ?? "PDF report generation failed.");
-      }
-
+      const response = await requestReport("pdf");
       const blob = await response.blob();
       const disposition = response.headers.get("content-disposition");
       const nameMatch = disposition?.match(/filename=\"([^\"]+)\"/i);
@@ -583,8 +574,7 @@ export function ExploreWorkbench({
       link.remove();
       window.URL.revokeObjectURL(url);
     } catch (reportError) {
-      const message = reportError instanceof Error ? reportError.message : "PDF report generation failed.";
-      setError(message);
+      setError(describeRequestFailure(reportError, "download the PDF report"));
     } finally {
       setIsDownloadingPdf(false);
     }
@@ -616,6 +606,9 @@ export function ExploreWorkbench({
       activeDatasetOverlay,
     ]
   );
+
+  // The routes refuse this role a run, a report and a delete. Reading is open.
+  const readOnly = isReadOnlyWorkspaceRole(workspaceRole);
 
   const workspaceHelperText = useMemo(
     () => resolveWorkspaceHelperText({ workspaceLoadState, workspaceName, workspaceRole }),
@@ -654,7 +647,7 @@ export function ExploreWorkbench({
   }, [analysisResult?.runId, currentMapViewState]);
 
   useEffect(() => {
-    if (!analysisResult?.runId) {
+    if (!analysisResult?.runId || readOnly) {
       return;
     }
 
@@ -674,7 +667,7 @@ export function ExploreWorkbench({
     }, 700);
 
     return () => window.clearTimeout(timeoutId);
-  }, [analysisResult?.runId, currentMapViewState]);
+  }, [analysisResult?.runId, currentMapViewState, readOnly]);
 
   useEffect(() => {
     if (!activeDatasetOverlayId) {
@@ -881,7 +874,10 @@ export function ExploreWorkbench({
                     <div className="analysis-studio-input-stack">
                       <Input
                         value={bootstrapWorkspaceName}
-                        onChange={(event) => setBootstrapWorkspaceName(event.target.value)}
+                        onChange={(event) => {
+                          setBootstrapWorkspaceName(event.target.value);
+                          setError("");
+                        }}
                         placeholder="Your agency or firm's name"
                       />
                       <div className="analysis-studio-action-row">
@@ -900,7 +896,7 @@ export function ExploreWorkbench({
 
                 {bootstrapChecklist.length > 0 ? (
                   <div className="analysis-studio-inline-meta">
-                    <p className="analysis-studio-inline-meta-label">Workspace setup requirements</p>
+                    <p className="analysis-studio-inline-meta-label">Getting started</p>
                     <ul className="analysis-studio-checklist">
                       {bootstrapChecklist.map((item) => (
                         <li key={item}>{item}</li>
@@ -920,11 +916,11 @@ export function ExploreWorkbench({
                     {analysisContextLoadState === "loading"
                       ? "Loading project and dataset context…"
                       : analysisContext?.project
-                        ? "Runs you save will be attributed to this project."
+                        ? readOnly ? "Datasets linked to this project." : "Runs you save will be attributed to this project."
                         : analysisContextLoadState === "error"
                           ? "Project context is temporarily unavailable."
                           : workspaceProjects.length > 0
-                            ? "Pick a project to attribute your runs to it."
+                            ? readOnly ? "Pick a project to see its linked datasets." : "Pick a project to attribute your runs to it."
                             : workspaceProjectsLoaded
                               ? "This workspace has no projects yet."
                               : "No project selected."}
@@ -934,7 +930,7 @@ export function ExploreWorkbench({
                   {workspaceProjects.length > 0 ? (
                     <select
                       className="h-8 min-w-0 max-w-full rounded-md border border-input bg-background px-2 text-sm"
-                      aria-label="Attribute analysis to project"
+                      aria-label={readOnly ? "Project" : "Attribute analysis to project"}
                       value={selectedProjectId}
                       onChange={(event) => setSelectedProjectId(event.target.value)}
                     >
@@ -992,7 +988,7 @@ export function ExploreWorkbench({
                                   <div className="flex flex-wrap items-start justify-between gap-3">
                                     <p className="module-record-title">{dataset.name}</p>
                                     <p className="module-record-stamp">
-                                      {item.refreshedLabel}
+                                      {item.dataset.lastRefreshedAt ? <>Refreshed <RecordStamp value={item.dataset.lastRefreshedAt} /></> : "Refresh pending"}
                                     </p>
                                   </div>
                                   <p className="module-record-summary">{item.summary}</p>
@@ -1035,14 +1031,19 @@ export function ExploreWorkbench({
                 <p className="mt-3 text-xs text-muted-foreground">Could not load project context from the workspace right now.</p>
               ) : null}
             </div>
+            {readOnly ? <ReadOnlyAccessNote /> : null}
             <ExploreStudyAreaPanel
+              readOnly={readOnly}
               corridorGeojson={corridorGeojson}
               onCorridorChange={setCorridorGeojson}
               onPlaceResolved={setPickedPlace}
               studyArea={studyArea}
+              offeredArea={offeredArea}
+              onUseOfferedArea={applyOfferedArea}
+              projectWithoutArea={!onOpenedProject && chosenProject && !chosenProject.studyArea ? chosenProject : null}
               homeGeographyLoadState={homeGeographyLoadState}
               openedForProject={openedForProject}
-              projectAreaNotice={projectAreaNotice}
+              projectAreaNotice={onOpenedProject ? projectAreaNotice : null}
               projectAreaOperatorDetail={projectAreaOperatorDetail}
             />
 
@@ -1065,6 +1066,9 @@ export function ExploreWorkbench({
               that one set is OpenPlan's records and the other is their own
               uploads is an implementation detail of where the rows live.
             */}
+            {mapReady && workspaceId && (
+              <MapViewFiles key={workspaceId} workspaceId={workspaceId} module="explore" camera={mapViewCamera(mapRef)} />
+            )}
             <ExploreWorkspaceLayersPanel onEmphasize={setEmphasisLayerId} />
 
             <ExploreHoverInspector
@@ -1077,27 +1081,31 @@ export function ExploreWorkbench({
               crashUserFilter={crashUserFilter}
             />
 
-            <ExploreStudyBriefControls
-              projects={workspaceProjects}
-              selectedProjectId={selectedProjectId}
-              onSelectedProjectIdChange={setSelectedProjectId}
-              queryText={queryText}
-              isQueryTooLong={isQueryTooLong}
-              reportTemplate={reportTemplate}
-              canSubmit={canSubmit}
-              blockReason={runBlockReason}
-              evaluateRunBlock={evaluateRunBlock}
-              isSubmitting={isSubmitting}
-              analysisRunId={analysisResult?.runId ?? null}
-              isGeneratingReport={isGeneratingReport}
-              isDownloadingPdf={isDownloadingPdf}
-              error={error}
-              onQueryTextChange={setQueryText}
-              onReportTemplateChange={setReportTemplate}
-              onRunAnalysis={runAnalysis}
-              onGenerateReport={generateReport}
-              onDownloadPdfReport={downloadPdfReport}
-            />
+            {!readOnly ? (
+              <ExploreStudyBriefControls
+                projects={workspaceProjects}
+                selectedProjectId={selectedProjectId}
+                onSelectedProjectIdChange={setSelectedProjectId}
+                queryText={queryText}
+                isQueryTooLong={isQueryTooLong}
+                reportTemplate={reportTemplate}
+                canSubmit={canSubmit}
+                blockReason={runBlockReason}
+                evaluateRunBlock={evaluateRunBlock}
+                isSubmitting={isSubmitting}
+                analysisRunId={analysisResult?.runId ?? null}
+                isGeneratingReport={isGeneratingReport}
+                isDownloadingPdf={isDownloadingPdf}
+                error={error}
+                onQueryTextChange={setQueryText}
+                onReportTemplateChange={setReportTemplate}
+                onRunAnalysis={runAnalysis}
+                onGenerateReport={generateReport}
+                onDownloadPdfReport={downloadPdfReport}
+              />
+            ) : error ? (
+              <ErrorState compact title="Could not continue" description={error} />
+            ) : null}
           </div>
         </div>
 
@@ -1112,6 +1120,7 @@ export function ExploreWorkbench({
         />
 
         <ExploreRunHistoryPanel
+          canDelete={!readOnly}
           workspaceId={workspaceId}
           analysisResult={analysisResult}
           comparisonRun={comparisonRun}

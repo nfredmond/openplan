@@ -1,6 +1,7 @@
-import { esc } from "@/lib/invoicing/html-escape";
+import { esc } from "@/lib/export/html-escape";
 import {
   MEASURE_OVERSIGHT_COPY,
+  noClaimsSentence,
   type OversightCategoryRow,
   type OversightDivision,
   type OversightFigure,
@@ -257,6 +258,7 @@ const DOCUMENT_STYLES = `
   .num { text-align: right; font-variant-numeric: tabular-nums; }
   .cell-label { display: none; }
   .period, .rule-note { display: block; font-weight: normal; color: #44506a; }
+  .undistributed { display: block; color: #8a3324; }
   .chain-figure { border-left: 3px solid #c6cdda; padding-left: 12px; margin: 0 0 12px; }
   .figure { font-size: 1.4em; font-weight: bold; margin: 0; break-after: avoid; }
   .figure-note { color: #44506a; margin: 3px 0 0; }
@@ -417,6 +419,7 @@ function categoriesSection(data: MeasureAnnualStatementData): string {
       esc(row.label),
       row.isStaffEntered ? `<span class="staff-flag">${esc(MEASURE_OVERSIGHT_COPY.staffEnteredBadge)}</span>` : "",
       row.ruleNote ? `<span class="rule-note">${esc(row.ruleNote)}</span>` : "",
+      row.undistributedText ? `<strong class="undistributed">${esc(row.undistributedText)}</strong>` : "",
     ].filter(Boolean).join(" "),
     row.shareText ? esc(row.shareText) : '<span class="empty">Set out in the ordinance text</span>',
     row.setAsideText ? esc(row.setAsideText) : '<span class="empty">Nothing set aside on the record</span>',
@@ -447,7 +450,7 @@ function recipientsSection(data: MeasureAnnualStatementData): string {
     ${rows.length
       ? `<p class="note">${esc(MEASURE_OVERSIGHT_COPY.recipientPaymentNote)}</p>` +
         statementTable(heading, [["Who"], ["Asked for", true], ["Paid", true], ["Awaiting decision or payment"]], rows)
-      : '<p class="empty">No city, district or other body has filed a claim against this measure.</p>'}
+      : `<p class="empty">${esc(noClaimsSentence(data.fiscalYearLabel))}</p>`}
   </section>`;
 }
 

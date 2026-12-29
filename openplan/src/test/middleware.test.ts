@@ -87,6 +87,33 @@ describe('proxy auth/session guard', () => {
     expect(response.status).toBe(200)
   })
 
+  it('sends an emailed link that landed on the home page to the callback', async () => {
+    updateSessionMock.mockClear()
+    const { proxy } = await import('@/proxy')
+
+    const withCode = await proxy(new NextRequest('http://localhost/?code=abc123&next=/admin'))
+    expect(withCode.status).toBe(307)
+    expect(withCode.headers.get('location')).toBe('http://localhost/auth/callback?code=abc123')
+    expect(withCode.headers.get('x-request-id')).toBeTruthy()
+
+    const withError = await proxy(
+      new NextRequest('http://localhost/?error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid'),
+    )
+    const landing = new URL(withError.headers.get('location')!)
+    expect(landing.pathname).toBe('/auth/callback')
+    expect(landing.searchParams.get('error_code')).toBe('otp_expired')
+    expect(updateSessionMock).not.toHaveBeenCalled()
+  })
+
+  it('leaves the plain home page and a code on any other page alone', async () => {
+    const { proxy } = await import('@/proxy')
+    for (const url of ['http://localhost/', 'http://localhost/?utm_source=mail', 'http://localhost/pricing?code=SPRING']) {
+      updateSessionMock.mockResolvedValueOnce({ response: NextResponse.next(), user: null })
+      const response = await proxy(new NextRequest(url))
+      expect(response.status, url).toBe(200)
+    }
+  })
+
   it('allows authenticated dashboard requests through', async () => {
     updateSessionMock.mockResolvedValueOnce({
       response: NextResponse.next(),

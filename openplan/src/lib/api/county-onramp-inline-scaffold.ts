@@ -34,24 +34,3 @@ export function withCountyInlineScaffoldCsvContent(
     },
   });
 }
-
-export function preserveCountyInlineScaffoldCsvContent(
-  existingManifest: CountyOnrampManifest | null | undefined,
-  nextManifest: CountyOnrampManifest
-): CountyOnrampManifest {
-  const nextInlineCsv = getCountyInlineScaffoldCsvContent(nextManifest);
-  if (nextInlineCsv) {
-    return nextManifest;
-  }
-
-  const existingInlineCsv = getCountyInlineScaffoldCsvContent(existingManifest);
-  if (!existingInlineCsv) {
-    return nextManifest;
-  }
-
-  if (!existingManifest || existingManifest.artifacts.scaffold_csv !== nextManifest.artifacts.scaffold_csv) {
-    return nextManifest;
-  }
-
-  return withCountyInlineScaffoldCsvContent(nextManifest, existingInlineCsv);
-}

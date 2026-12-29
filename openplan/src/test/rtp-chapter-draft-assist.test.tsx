@@ -62,7 +62,7 @@ describe("RtpChapterDraftAssist", () => {
       <RtpChapterDraftAssist rtpCycleId={CYCLE_ID} chapterId={CHAPTER_ID} onInsert={onInsert} />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /draft chapter narrative/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft this chapter" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("rtp-chapter-draft-insert")).toBeInTheDocument();
@@ -114,7 +114,7 @@ describe("RtpChapterDraftAssist", () => {
     );
 
     render(<RtpChapterDraftAssist rtpCycleId={CYCLE_ID} chapterId={CHAPTER_ID} onInsert={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /draft chapter narrative/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft this chapter" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("narrative-grounding-line")).toBeInTheDocument();
@@ -128,11 +128,13 @@ describe("RtpChapterDraftAssist", () => {
     fetchMock.mockResolvedValue(jsonResponse({ error: "ai_offline" }, 503));
 
     render(<RtpChapterDraftAssist rtpCycleId={CYCLE_ID} chapterId={CHAPTER_ID} onInsert={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /draft chapter narrative/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft this chapter" }));
 
     await waitFor(() => {
-      expect(screen.getByText(/AI drafting is offline/i)).toBeInTheDocument();
+      expect(screen.getByText(/An owner or admin can add an Anthropic API key/)).toBeInTheDocument();
     });
+    // The key is the workspace's own, so the link goes where its owner adds one.
+    expect(screen.getByRole("link", { name: "settings" })).toHaveAttribute("href", "/workspace#workspace-integrations");
     expect(screen.queryByTestId("rtp-chapter-draft-insert")).not.toBeInTheDocument();
   });
 
@@ -179,13 +181,13 @@ describe("RtpChapterDraftAssist", () => {
     );
 
     render(<RtpChapterDraftAssist rtpCycleId={CYCLE_ID} chapterId={CHAPTER_ID} onInsert={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /draft chapter narrative/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft this chapter" }));
 
     const alert = await screen.findByTestId("chapter-draft-fiscal-alert");
-    expect(alert).toHaveTextContent(/fiscal constraint undetermined/i);
+    expect(alert).toHaveTextContent(/plan balance not determined/i);
     // The prohibition names the claim that actually shipped, not a vague caution.
-    expect(alert).toHaveTextContent(/may state or imply that the plan is fiscally constrained/i);
-    expect(alert).toHaveTextContent(/revenues cover programmed costs/i);
+    expect(alert).toHaveTextContent(/implies the plan is fiscally constrained/i);
+    expect(alert).toHaveTextContent(/revenues cover its costs/i);
     // The engine's own blocker, so the planner knows what would settle it.
     expect(alert).toHaveTextContent(/No revenue assumptions have been recorded/i);
 
@@ -200,7 +202,7 @@ describe("RtpChapterDraftAssist", () => {
     );
 
     render(<RtpChapterDraftAssist rtpCycleId={CYCLE_ID} chapterId={CHAPTER_ID} onInsert={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /draft chapter narrative/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft this chapter" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("narrative-grounding-line")).toBeInTheDocument();
@@ -217,7 +219,7 @@ describe("RtpChapterDraftAssist", () => {
     fetchMock.mockResolvedValue(jsonResponse(draftPayloadWithFiscal(null), 201));
 
     render(<RtpChapterDraftAssist rtpCycleId={CYCLE_ID} chapterId={CHAPTER_ID} onInsert={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /draft chapter narrative/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft this chapter" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("narrative-grounding-line")).toBeInTheDocument();

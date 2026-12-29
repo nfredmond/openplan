@@ -66,6 +66,7 @@ type CampaignFlowValues = {
   title: string;
   engagementType: (typeof ENGAGEMENT_TYPES)[number];
   summary: string;
+  publicDescription: string;
 };
 
 const INITIAL_VALUES: CampaignFlowValues = {
@@ -74,6 +75,7 @@ const INITIAL_VALUES: CampaignFlowValues = {
   title: "",
   engagementType: "comment_collection",
   summary: "",
+  publicDescription: "",
 };
 
 export function EngagementCampaignCreator({
@@ -99,52 +101,65 @@ export function EngagementCampaignCreator({
         id: "template",
         title: "Campaign template",
         hint: "Start with suggested questions and categories. You can edit them later.",
-        fields: [{ name: "templateId", label: "Template" }],
+        fields: [
+          { name: "templateId", label: "Template" },
+          { name: "publicDescription", label: "Public description", maxLength: 4000 },
+        ],
         render: (flowState) => {
           const selectedTemplate = flowState.values.templateId
             ? getCampaignTemplate(flowState.values.templateId)
             : null;
           return (
-            <GuidedFlowRow flow={flowState} name="templateId" label="Start from a template (optional)">
-              <select
-                {...flowState.fieldProps("templateId")}
-                className={SELECT_CLASS}
-                value={flowState.values.templateId}
-                onChange={(event) => {
-                  const nextTemplateId = event.target.value;
-                  const template = nextTemplateId ? getCampaignTemplate(nextTemplateId) : null;
-                  // Prefill, not lock: both fields stay editable, and what the
-                  // planner types is what the server keeps.
-                  flowState.setValues(
-                    template
-                      ? {
-                          templateId: nextTemplateId,
-                          engagementType: template.engagementType,
-                          summary: template.suggestedSummary,
-                        }
-                      : { templateId: nextTemplateId }
-                  );
-                }}
+            <>
+              <GuidedFlowRow flow={flowState} name="templateId" label="Start from a template (optional)">
+                <select
+                  {...flowState.fieldProps("templateId")}
+                  className={SELECT_CLASS}
+                  value={flowState.values.templateId}
+                  onChange={(event) => {
+                    const nextTemplateId = event.target.value;
+                    const template = nextTemplateId ? getCampaignTemplate(nextTemplateId) : null;
+                    const { publicDescription, summary } = flowState.values;
+                    flowState.setValues({
+                      templateId: nextTemplateId,
+                      ...(template ? { engagementType: template.engagementType } : {}),
+                      summary: !summary || summary === selectedTemplate?.suggestedSummary
+                        ? template?.suggestedSummary ?? ""
+                        : summary,
+                      publicDescription: publicDescription === (selectedTemplate?.suggestedPublicDescription ?? "")
+                        ? template?.suggestedPublicDescription ?? ""
+                        : publicDescription,
+                    });
+                  }}
+                >
+                  <option value="">Start from scratch</option>
+                  {CAMPAIGN_TEMPLATES.map((template) => (
+                    <option key={template.id} value={template.id}>
+                      {template.label}
+                    </option>
+                  ))}
+                </select>
+                {selectedTemplate ? (
+                  <div className="rounded-[0.5rem] border border-input bg-muted/40 px-4 py-3 text-compact text-muted-foreground">
+                    <p>{selectedTemplate.description}</p>
+                    <p className="mt-1.5">
+                      Creates {selectedTemplate.categories.length} starter categories and{" "}
+                      {selectedTemplate.questions.length} survey questions. The questions arrive as
+                      drafts. Nothing is shown to the public until you publish it from the survey
+                      builder.
+                    </p>
+                  </div>
+                ) : null}
+              </GuidedFlowRow>
+              <GuidedFlowRow
+                flow={flowState}
+                name="publicDescription"
+                label="What residents will read"
+                hint="If you leave this blank, the public page shows the summary."
               >
-                <option value="">Start from scratch</option>
-                {CAMPAIGN_TEMPLATES.map((template) => (
-                  <option key={template.id} value={template.id}>
-                    {template.label}
-                  </option>
-                ))}
-              </select>
-              {selectedTemplate ? (
-                <div className="rounded-[0.5rem] border border-input bg-muted/40 px-4 py-3 text-compact text-muted-foreground">
-                  <p>{selectedTemplate.description}</p>
-                  <p className="mt-1.5">
-                    Creates {selectedTemplate.categories.length} starter categories and{" "}
-                    {selectedTemplate.questions.length} survey questions. The questions arrive as
-                    drafts. Nothing is shown to the public until you publish it from the survey
-                    builder.
-                  </p>
-                </div>
-              ) : null}
-            </GuidedFlowRow>
+                <Textarea {...flowState.text("publicDescription")} rows={6} maxLength={4000} />
+              </GuidedFlowRow>
+            </>
           );
         },
       },
@@ -156,6 +171,7 @@ export function EngagementCampaignCreator({
           {
             name: "title",
             label: "Title",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the campaign a title. This is what residents see first.",
           },
@@ -192,7 +208,7 @@ export function EngagementCampaignCreator({
         hint: "You can link a project now or later.",
         fields: [
           { name: "projectId", label: "Linked project" },
-          { name: "summary", label: "Summary" },
+          { name: "summary", label: "Summary", maxLength: 2000 },
         ],
         render: (flowState) => (
           <>
@@ -220,8 +236,19 @@ export function EngagementCampaignCreator({
               <Textarea
                 {...flowState.text("summary")}
                 rows={4}
-                placeholder="What kind of input is this campaign collecting, and how will operators use it?"
+                placeholder="What are you asking, and how will you use the answers?"
               />
+              {flowState.values.summary && flowState.values.summary === getCampaignTemplate(flowState.values.templateId)?.suggestedSummary ? (
+                <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  <span>Suggested by the template. Edit or clear it.</span>
+                  <button type="button" className="min-h-11 text-foreground underline" onClick={() => flowState.setValue("summary", "")}>
+                    Clear summary
+                  </button>
+                </div>
+              ) : null}
+              {!flowState.values.publicDescription.trim() && flowState.values.summary.trim() ? (
+                <p className="text-sm text-muted-foreground">Residents will see this summary because the public description is blank.</p>
+              ) : null}
             </GuidedFlowRow>
           </>
         ),
@@ -238,6 +265,7 @@ export function EngagementCampaignCreator({
           templateId: values.templateId || undefined,
           title: values.title,
           summary: values.summary,
+          publicDescription: values.publicDescription,
           engagementType: values.engagementType,
         }),
       });

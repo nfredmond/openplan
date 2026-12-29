@@ -53,9 +53,7 @@ function buildAnalysisContext(datasets: LinkedDataset[] = []): AnalysisContextRe
       meetings: 0,
       linkedDatasets: datasets.length,
       overlayReadyDatasets: datasets.filter((dataset) => dataset.overlayReady).length,
-      recentRuns: 0,
     },
-    recentRuns: [],
     operationsSummary: {} as AnalysisContextResponse["operationsSummary"],
   };
 }
@@ -204,7 +202,7 @@ describe("explore page state helpers", () => {
         statusLabel: "Loading",
       },
       loaded: {
-        helperText: "Connected to Nevada County (owner).",
+        helperText: "Connected to Nevada County (Owner).",
         statusLabel: "Workspace loaded",
       },
       signedOut: {
@@ -240,7 +238,7 @@ describe("explore page state helpers", () => {
         workspaceName: null,
         workspaceRole: null,
       })
-    ).toBe("Connected to workspace (member).");
+    ).toBe("Connected to workspace (Member).");
   });
 
   /**

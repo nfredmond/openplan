@@ -493,7 +493,7 @@ describe("the worksheet prints the ledger's figures and computes none of its own
     const closure = { basis: "recorded_on_import", closedOn: null, note: null, releasedAmount: null };
     const imported = renderFixture({ award: { closure } });
     expect(positionRow(imported, "Award ceiling minus gross claims")).toContain("Closed award. This difference is not available for new claims.");
-    expect(positionRow(imported, "Award close-out")).toContain("Recorded as closed on import");
+    expect(positionRow(imported, "Award close-out")).toContain("Recorded as already closed");
     expect(imported).not.toContain("Balance released at close-out");
     expect(imported).toContain("This closed award shows withheld retention. Check the payment records with the funder.");
     expect(imported).not.toContain("Keep the award open");
@@ -1006,6 +1006,9 @@ describe("award identity on loose worksheet pages", () => {
 
   it("bounds wide and huge repeated titles within the narrower A4 footer", () => {
     for (const title of ["W".repeat(10000), "Long corridor safety improvements ".repeat(500)]) {
+      const rescinded = buildWorksheetFooterLabel({ title, spending_status: "active", rescinded: true }, "DDDDDDDDDDDD");
+      expect(rescinded).toContain("... [DDDDDDDDDDDD] Rescinded");
+      expect(measureText(`Page 2001 of 2001 · ${rescinded}`, "F1", 8)).toBeLessThanOrEqual(490);
       const footer = buildWorksheetFooterLabel({ title, spending_status: "fully_spent" }, "DDDDDDDDDDDD");
       expect(footer).toContain(WORKSHEET_FOOTER_NOTE);
       expect(footer).toContain("... [DDDDDDDDDDDD] Closed");

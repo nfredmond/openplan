@@ -127,6 +127,11 @@ const fundingOpportunitiesEqMock = vi.fn((column: string) => {
 const fundingOpportunitiesSelectMock = vi.fn(() => ({ eq: fundingOpportunitiesEqMock }));
 const workspaceCalendarMock = vi.fn();
 
+// Awards naming the pursued calls: select, workspace, then the call ids.
+const fundingAwardLinksInMock = vi.fn();
+const fundingAwardLinksEqMock = vi.fn(() => ({ in: fundingAwardLinksInMock }));
+const fundingAwardsSelectMock = vi.fn(() => ({ eq: fundingAwardLinksEqMock }));
+
 const workspaceProgramsOrderMock = vi.fn();
 const projectFundingProfilesEqMock = vi.fn();
 const projectFundingProfilesSelectMock = vi.fn(() => ({ eq: projectFundingProfilesEqMock }));
@@ -217,6 +222,9 @@ const fromMock = vi.fn((table: string) => {
   if (table === "funding_opportunities") {
     return { select: fundingOpportunitiesSelectMock };
   }
+  if (table === "funding_awards") {
+    return { select: fundingAwardsSelectMock };
+  }
   if (table === "workspaces") {
     return { select: () => ({ eq: () => ({ maybeSingle: workspaceCalendarMock }) }) };
   }
@@ -243,6 +251,7 @@ const fromMock = vi.fn((table: string) => {
 vi.mock("@/components/ui/page-tab-panel", () => import("@/test/helpers/open-tab-only"));
 
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   notFound: () => notFoundMock(),
   redirect: (...args: unknown[]) => redirectMock(...args),
 }));
@@ -277,8 +286,8 @@ vi.mock("@/lib/programs/project-list-read", () => ({
 }));
 
 vi.mock("@/components/programs/program-detail-controls", () => ({
-  ProgramDetailControls: ({ projects, plans, reports, engagementCampaigns, linksUnreadable }: Record<"projects" | "plans" | "reports" | "engagementCampaigns", unknown[]> & { linksUnreadable: boolean }) => (
-    <div data-testid="program-detail-controls" data-links-unreadable={linksUnreadable}
+  ProgramDetailControls: ({ projects, plans, reports, engagementCampaigns, linksUnreadable, calendar }: Record<"projects" | "plans" | "reports" | "engagementCampaigns", unknown[]> & { linksUnreadable: boolean; calendar: unknown }) => (
+    <div data-testid="program-detail-controls" data-links-unreadable={linksUnreadable} data-calendar={JSON.stringify(calendar)}
       data-choices={[plans, reports, engagementCampaigns].map((list) => list.length).join(",")}>
       {projects.length} project choices
     </div>
@@ -287,10 +296,6 @@ vi.mock("@/components/programs/program-detail-controls", () => ({
 
 vi.mock("@/components/programs/funding-opportunity-creator", () => ({
   FundingOpportunityCreator: () => <div data-testid="funding-opportunity-creator" />,
-}));
-
-vi.mock("@/components/operations/workspace-runtime-cue", () => ({
-  WorkspaceRuntimeCue: () => <div data-testid="workspace-runtime-cue" />,
 }));
 
 import { buildProgramProjectRows } from "@/lib/programs/project-list";
@@ -408,6 +413,7 @@ describe("ProgramDetailPage", () => {
     fundingOpportunitiesProgramOrderMock.mockResolvedValue({ data: [], error: null });
     workspaceCalendarMock.mockResolvedValue({ data: { time_zone: null, home_country_code: null }, error: null });
     fundingOpportunitiesWorkspaceOrderMock.mockResolvedValue({ data: [], error: null });
+    fundingAwardLinksInMock.mockResolvedValue({ data: [], error: null, count: 0 });
 
     workspaceProgramsOrderMock.mockResolvedValue({ data: [], error: null });
     projectFundingProfilesEqMock.mockResolvedValue({ data: [], error: null });
@@ -493,6 +499,27 @@ describe("ProgramDetailPage", () => {
     expect(screen.getByText(/Add the first open or upcoming opportunity/)).toBeInTheDocument();
   });
 
+  it.each([["member", ["linked"]], ["viewer", []]])(
+    "offers a %s the award conditions link only where the page behind it has something to save",
+    async (role, linkedIds) => {
+      membershipMaybeSingleMock.mockResolvedValue({ data: { role }, error: null });
+      const projects = { id: "project-1", name: "Main Street" };
+      fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+        data: [
+          { ...pursuedCall("linked", 1000), pursuit_kind: "grant", projects },
+          { ...pursuedCall("proposal", 1000), pursuit_kind: "proposal", projects },
+          { ...pursuedCall("unlinked", 1000), pursuit_kind: "grant" },
+        ],
+        error: null,
+      });
+      await renderPage("funding");
+      expect(screen.getByText("Call unlinked")).toBeInTheDocument();
+      expect(screen.queryAllByRole("link", { name: "Award conditions" }).map((link) => link.getAttribute("href"))).toEqual(
+        linkedIds.map((id) => `/grants/award-conditions?opportunityId=${id}`)
+      );
+    }
+  );
+
   it("counts and totals every opportunity on a cycle past the 1,000-row cap", async () => {
     fundingOpportunitiesProgramOrderMock.mockResolvedValue({
       data: [
@@ -529,9 +556,9 @@ describe("ProgramDetailPage", () => {
   });
 
   it.each([
-    ["no pursued call has an amount", [null, null], "Not set", "0 of 2 pursued calls have an amount."],
-    ["some pursued calls have an amount", [250000, null], "$250,000", "1 of 2 pursued calls have an amount."],
-    ["every pursued call has an amount", [250000, 0], "$250,000", "For calls you are pursuing."],
+    ["no pursued call has an amount", [null, null], "Not recorded", "No amount on 2 pursued calls."],
+    ["some pursued calls have an amount", [250000, null], "$250,000", "No amount on 1 pursued call."],
+    ["every pursued call has an amount", [250000, 0], "$250,000", "For pursued calls with no award yet."],
   ])("does not call a missing amount $0 when %s", async (_name, amounts, value, note) => {
     fundingOpportunitiesProgramOrderMock.mockResolvedValue({
       data: amounts.map((amount, index) => pursuedCall(`call-${index}`, amount)),
@@ -595,6 +622,18 @@ describe("ProgramDetailPage", () => {
     expect(screen.getByText("Opens February 1, 2027 at 09:00 (America/Chicago)")).toBeInTheDocument();
     expect(screen.getByText("Closes March 4, 2027 at 17:00 (America/Chicago)")).toBeInTheDocument();
     expect(screen.getByText("Decision due February 20, 2027 at 00:30 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Updated December 1, 2026 at 12:00 (America/Chicago)")).toBeInTheDocument();
+  });
+
+  it("shows the cycle dates on the workspace's clock, and says a missing one is not set", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+    const { data } = await programMaybeSingleMock();
+    // 8 p.m. Pacific on the 14th is already the 15th in UTC.
+    programMaybeSingleMock.mockResolvedValue({ data: { ...data, nomination_due_at: "2026-10-15T03:00:00+00:00" }, error: null });
+    await renderPage("overview");
+
+    expect(screen.getByText("Nomination due").nextElementSibling).toHaveTextContent("October 14, 2026 at 20:00 (America/Los_Angeles)");
+    expect(screen.getByText("Adoption target").nextElementSibling).toHaveTextContent("Not set");
   });
 
   it("keeps artifact-backed linked reports in refresh posture when report generated_at is null", async () => {
@@ -663,6 +702,28 @@ describe("ProgramDetailPage", () => {
       expect(screen.getByText("No linked funding opportunities")).toBeInTheDocument();
     });
 
+    // The funder published dates only. A planner typed 5 p.m. Pacific on the second one.
+    it("prints a published close as a day and an entered one on the workspace clock", async () => {
+      workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+      fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+        data: [
+          { id: "opp-1", workspace_id: "workspace-1", program_id: "program-1", project_id: null, title: "Published notice", opportunity_status: "open", decision_state: "monitor", agency_name: null, owner_label: null, cadence_label: "grants.gov posted: closes Jan 15, 2027; verify the NOFO.", expected_award_amount: null, summary: null, opens_at: "2026-12-01T00:00:00+00:00", closes_at: "2027-01-15T23:59:59+00:00", decision_due_at: null, updated_at: "2026-12-25T01:10:00+00:00", created_at: "2026-12-01T00:00:00+00:00" },
+          { id: "opp-2", workspace_id: "workspace-1", program_id: "program-1", project_id: null, title: "Entered deadline", opportunity_status: "open", decision_state: "monitor", agency_name: null, owner_label: null, cadence_label: null, expected_award_amount: null, summary: null, opens_at: null, closes_at: "2027-03-05T01:00:00+00:00", decision_due_at: "2027-02-20T02:00:00+00:00", updated_at: "2026-12-25T01:10:00+00:00", created_at: "2026-12-01T00:00:00+00:00" },
+        ],
+        error: null,
+      });
+
+      await renderPage("funding");
+
+      const text = document.body.textContent ?? "";
+      expect(text).toContain("Opens Dec 1, 2026");
+      expect(text).toContain("Closes Jan 15, 2027 (deadline time per NOFO)");
+      expect(text).toContain("Closes March 4, 2027 at 17:00 (America/Los_Angeles)");
+      expect(text).toContain("Decision due February 19, 2027 at 18:00 (America/Los_Angeles)");
+      expect(text).toContain("Updated December 24, 2026 at 17:10 (America/Los_Angeles)");
+      expect(text).not.toMatch(/11:59|12:00:00/);
+    });
+
     it("does not claim a cycle has no funding opportunities when the opportunity read failed", async () => {
       fundingOpportunitiesProgramOrderMock.mockResolvedValue({
         data: null,
@@ -681,6 +742,68 @@ describe("ProgramDetailPage", () => {
       cleanup();
       await renderPage("linked");
       expect(screen.getByText("No linked plans")).toBeInTheDocument();
+    });
+
+    describe("likely dollars", () => {
+      const PROGRAM_ID = "73000000-0000-4000-8000-000000000001";
+      const pursuedCall = {
+        id: "call-1",
+        workspace_id: "workspace-1",
+        program_id: PROGRAM_ID,
+        project_id: null,
+        title: "Pursued call",
+        opportunity_status: "open",
+        decision_state: "pursue",
+        has_source_backed_issuance: false,
+        agency_name: null,
+        owner_label: null,
+        cadence_label: null,
+        expected_award_amount: 1000000,
+        opens_at: null,
+        closes_at: null,
+        decision_due_at: null,
+        summary: null,
+        created_at: "2026-03-28T18:00:00.000Z",
+        updated_at: "2026-03-28T21:10:00.000Z",
+        programs: null,
+        projects: null,
+      };
+      const likelyDollars = () => screen.getByText("Likely dollars").parentElement as HTMLElement;
+
+      beforeEach(() => {
+        fundingOpportunitiesProgramOrderMock.mockResolvedValue({ data: [pursuedCall], error: null });
+      });
+
+      it("counts a pursued call with no award", async () => {
+        await renderPage("funding");
+        expect(likelyDollars()).toHaveTextContent("$1,000,000");
+        expect(likelyDollars()).toHaveTextContent("For pursued calls with no award yet.");
+        // Only awards in this workspace that name a pursued call are read.
+        expect(fundingAwardsSelectMock).toHaveBeenCalledWith("funding_opportunity_id", { count: "exact" });
+        expect(fundingAwardLinksEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+        expect(fundingAwardLinksInMock).toHaveBeenCalledWith("funding_opportunity_id", ["call-1"]);
+      });
+
+      it("leaves out a pursued call once an award is recorded for it, as the project page does", async () => {
+        fundingAwardLinksInMock.mockResolvedValue({ data: [{ funding_opportunity_id: "call-1" }], error: null, count: 1 });
+        await renderPage("funding");
+        expect(likelyDollars()).toHaveTextContent("$0");
+        expect(likelyDollars()).not.toHaveTextContent("$1,000,000");
+      });
+
+      it("shows no figure when the award read fails or comes back cut short", async () => {
+        fundingAwardLinksInMock.mockResolvedValue({ data: null, error: { message: "permission denied for table funding_awards" }, count: null });
+        await renderPage("funding");
+        expect(likelyDollars()).toHaveTextContent("Unknown. The awards recorded for these calls could not be read.");
+        expect(likelyDollars()).not.toHaveTextContent("$");
+        expect(screen.getByText(/awards recorded for these calls: permission denied/)).toBeInTheDocument();
+
+        cleanup();
+        fundingAwardLinksInMock.mockResolvedValue({ data: [], error: null, count: 3 });
+        await renderPage("funding");
+        expect(likelyDollars()).toHaveTextContent("Unknown. The awards recorded for these calls could not be read.");
+        expect(likelyDollars()).not.toHaveTextContent("$");
+      });
     });
 
     it("withholds the readiness verdict rather than reporting gaps that came from a failed read", async () => {
@@ -858,6 +981,15 @@ describe("ProgramDetailPage", () => {
 
     expect(screen.getByText("1234 project choices")).toBeInTheDocument();
     expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-links-unreadable", "false");
+  });
+
+  it("tells the edit form when the workspace calendar could not be read", async () => {
+    await renderPage("edit");
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-calendar", '{"timeZone":"UTC","source":"utc_fallback"}');
+    cleanup();
+    workspaceCalendarMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+    await renderPage("edit");
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-calendar", "null");
   });
 
   it("offers every plan, report and campaign past the 1,000-row cap", async () => {

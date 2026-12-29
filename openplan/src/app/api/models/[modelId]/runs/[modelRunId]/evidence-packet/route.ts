@@ -1,4 +1,5 @@
 import { readModelAttemptOutputs, currentCompletedModelOutputs, filterCompletedAttemptRows } from "@/lib/models/attempt-output-read";
+import { counted } from "@/lib/text/words";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -320,8 +321,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
       {
         error: `Could not read this run's ${failedRead.what}`,
         details:
-          `The evidence packet describes the run's stored ${failedRead.what}, and that query failed: ` +
-          `${failedRead.error.message}. No packet is returned, because a packet built from a failed read ` +
+          `The evidence packet describes the run's stored ${failedRead.what}, and that query failed. ` +
+          `No packet is returned, because a packet built from a failed read ` +
           `would present the failure as "this run has none".`,
       },
       { status: 500 }
@@ -372,7 +373,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
   );
   if (failedStages.length > 0) {
     caveats.push(
-      `${failedStages.length} stage(s) failed during execution. Results may be incomplete.`
+      `${counted(failedStages.length, "stage")} failed during execution. Results may be incomplete.`
     );
   }
 

@@ -16,10 +16,13 @@ import {
   FUNDING_OPPORTUNITY_DECISION_OPTIONS,
   FUNDING_OPPORTUNITY_STATUS_OPTIONS,
 } from "@/lib/programs/catalog";
+import { CLOSES_BEFORE_OPENS_MESSAGE, closingChangeBreaksOrder, enteredOpening, fundingOpening } from "@/lib/grants/deadline-edit";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   checkOpportunityProjectLinkChange,
   describeOpportunityProjectLinkRefusal,
 } from "@/lib/grants/opportunity-project-link";
+import { PURSUIT_SCHEMA_PENDING_MESSAGE, looksLikePendingPursuitSchema } from "@/lib/grants/pursuit";
 
 const FUNDING_OPPORTUNITY_STATUSES = FUNDING_OPPORTUNITY_STATUS_OPTIONS.map((option) => option.value) as [
   string,
@@ -54,6 +57,10 @@ const patchFundingOpportunitySchema = z
     decisionRationale: z.union([z.string().trim().max(4000), z.null()]).optional(),
     decidedAt: z.union([z.string().datetime(), z.null()]).optional(),
     summary: z.union([z.string().trim().max(4000), z.null()]).optional(),
+    // What a solicitation sets. Same limits as the create route.
+    solicitationNumber: z.union([z.string().trim().max(160), z.null()]).optional(),
+    submissionFormatNote: z.union([z.string().trim().max(4000), z.null()]).optional(),
+    questionsDueAt: z.union([z.string().datetime(), z.null()]).optional(),
     // Null unlinks. See opportunity-project-link.ts for when a change is refused.
     projectId: z.union([z.string().uuid(), z.null()]).optional(),
   })
@@ -147,6 +154,15 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
     }
 
+    const windowChange = parsed.data.opensAt !== undefined || parsed.data.closesAt !== undefined;
+    if (windowChange) {
+      const recordedDates = { opensAt: fundingOpening(access.opportunity), closesAt: access.opportunity.closes_at };
+      const { timeZone } = await loadWorkspaceCalendar(supabase, access.opportunity.workspace_id);
+      if (closingChangeBreaksOrder(recordedDates, parsed.data, timeZone)) {
+        return NextResponse.json({ error: CLOSES_BEFORE_OPENS_MESSAGE }, { status: 400 });
+      }
+    }
+
     const currentProjectId = access.opportunity.project_id ?? null;
     const projectLinkChange =
       parsed.data.projectId !== undefined && parsed.data.projectId !== currentProjectId
@@ -217,7 +233,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.ownerLabel !== undefined) updates.owner_label = parsed.data.ownerLabel?.trim() || null;
     if (parsed.data.cadenceLabel !== undefined) updates.cadence_label = parsed.data.cadenceLabel?.trim() || null;
     if (parsed.data.expectedAwardAmount !== undefined) updates.expected_award_amount = parsed.data.expectedAwardAmount;
-    if (parsed.data.opensAt !== undefined) updates.opens_at = parsed.data.opensAt;
+    if (parsed.data.opensAt !== undefined) updates.opens_at = enteredOpening(access.opportunity, parsed.data.opensAt);
     if (parsed.data.closesAt !== undefined) updates.closes_at = parsed.data.closesAt;
     if (parsed.data.decisionDueAt !== undefined) updates.decision_due_at = parsed.data.decisionDueAt;
     if (parsed.data.fitNotes !== undefined) updates.fit_notes = parsed.data.fitNotes?.trim() || null;
@@ -232,6 +248,15 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     if (parsed.data.summary !== undefined) updates.summary = parsed.data.summary?.trim() || null;
+
+    const { solicitationNumber, submissionFormatNote, questionsDueAt } = parsed.data;
+    // Kept out of the shared column list, so a database without these columns
+    // still takes every other edit. The saved values go back with the row.
+    const solicitation: Record<string, string | null> = {};
+    if (solicitationNumber !== undefined) solicitation.solicitation_number = solicitationNumber?.trim() || null;
+    if (submissionFormatNote !== undefined) solicitation.submission_format_note = submissionFormatNote?.trim() || null;
+    if (questionsDueAt !== undefined) solicitation.questions_due_at = questionsDueAt;
+    Object.assign(updates, solicitation);
 
     const shouldAuditAsDecision = parsed.data.decisionState !== undefined;
     const serviceSupabase = shouldAuditAsDecision ? createServiceRoleClient() : null;
@@ -256,23 +281,22 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         );
       }
     }
+    const checkedValues: Array<["project_id" | "opens_at" | "closes_at", string | null]> = [
+      ...(projectLinkChange ? [["project_id", projectLinkChange.from] as ["project_id", string | null]] : []),
+      // Both dates: one person can move the opening while another moves the
+      // closing, and each is in order beside the other's old date.
+      ...(windowChange
+        ? (["opens_at", "closes_at"] as const).map(
+            (column) => [column, access.opportunity![column] ?? null] as ["opens_at" | "closes_at", string | null]
+          )
+        : []),
+    ];
     const runUpdate = async () => {
-      // Compare and set: the dependency check above read the link it is
-      // changing, so a project change only lands if that link is unchanged.
-      const { data, error } = projectLinkChange
-        ? await supabase
-            .from("funding_opportunities")
-            .update(updates)
-            .eq("id", access.opportunity!.id)
-            .filter("project_id", projectLinkChange.from === null ? "is" : "eq", projectLinkChange.from)
-            .select(FUNDING_OPPORTUNITY_PROJECTION)
-            .single()
-        : await supabase
-            .from("funding_opportunities")
-            .update(updates)
-            .eq("id", access.opportunity!.id)
-            .select(FUNDING_OPPORTUNITY_PROJECTION)
-            .single();
+      // Compare and set: the checks above read the link or the dates they
+      // allow a change to, so that change only lands if they are unchanged.
+      let query = supabase.from("funding_opportunities").update(updates).eq("id", access.opportunity!.id);
+      for (const [column, value] of checkedValues) query = query.filter(column, value === null ? "is" : "eq", value);
+      const { data, error } = await query.select(FUNDING_OPPORTUNITY_PROJECTION).single();
 
       if (isWriteFailure(error)) {
         throw new Error(error?.message ?? "funding_opportunity_update_failed");
@@ -302,20 +326,19 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           )
         : await runUpdate();
     } catch (updateErr) {
-      if (updateErr instanceof FundingOpportunityUpdateMatchedNoRows && projectLinkChange) {
-        // The compare-and-set on project_id is the likelier reason here: someone
-        // changed the link after this request read it. Say so only if a re-read
+      if (updateErr instanceof FundingOpportunityUpdateMatchedNoRows && checkedValues.length > 0) {
+        // The compare-and-set is the likelier reason here: someone changed the
+        // link or a date after this request read it. Say so only if a re-read
         // shows it; otherwise fall through to the database-refusal answer.
         const { data: current, error: rereadError } = await supabase
           .from("funding_opportunities")
-          .select("id, project_id")
+          .select("id, project_id, opens_at, closes_at")
           .eq("id", access.opportunity.id)
           .maybeSingle();
-        if (!rereadError && current && (current.project_id ?? null) !== projectLinkChange.from) {
-          return NextResponse.json(
-            { error: "The project link changed while you were saving. Reload and try again." },
-            { status: 409 }
-          );
+        const changed = !rereadError && current && checkedValues.find(([column, value]) => (current[column] ?? null) !== value);
+        if (changed) {
+          const what = changed[0] === "project_id" ? "The project link" : "The application dates";
+          return NextResponse.json({ error: `${what} changed while you were saving. Reload and try again.` }, { status: 409 });
         }
       }
       if (updateErr instanceof FundingOpportunityUpdateMatchedNoRows) {
@@ -331,10 +354,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         });
         return noRowsMatchedResponse({ subject: "funding opportunity", targetWasVerified: true });
       }
+      const message = updateErr instanceof Error ? updateErr.message : String(updateErr);
+      if (Object.keys(solicitation).length > 0 && looksLikePendingPursuitSchema(message)) {
+        return NextResponse.json({ error: PURSUIT_SCHEMA_PENDING_MESSAGE }, { status: 503 });
+      }
       audit.error("funding_opportunity_update_failed", {
         opportunityId: access.opportunity.id,
         userId: user.id,
-        message: updateErr instanceof Error ? updateErr.message : String(updateErr),
+        message,
       });
       return NextResponse.json({ error: "Failed to update funding opportunity" }, { status: 500 });
     }
@@ -347,7 +374,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       durationMs: Date.now() - startedAt,
     });
 
-    return NextResponse.json({ opportunity: updatedOpportunity });
+    return NextResponse.json({ opportunity: { ...updatedOpportunity, ...solicitation } });
   } catch (error) {
     audit.error("funding_opportunity_patch_unhandled_error", { error, durationMs: Date.now() - startedAt });
     return NextResponse.json({ error: "Unexpected error while updating funding opportunity" }, { status: 500 });

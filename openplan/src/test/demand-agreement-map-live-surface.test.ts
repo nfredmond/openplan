@@ -73,6 +73,7 @@ function behavioralRun(id: string, title: string, withAgreement = true) {
 function renderManager(modelRuns: ReturnType<typeof behavioralRun>[]) {
   return render(
     React.createElement(ModelRunManager, {
+      canWrite: true,
       modelId: MODEL_ID,
       modelTitle: "Any-place model",
       defaultQueryText: "Screening run",

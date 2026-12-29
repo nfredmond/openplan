@@ -544,44 +544,6 @@ export type CampaignSourceLocale = {
   failure: CampaignTranslationReadFailure | null;
 };
 
-/**
- * What language the campaign itself was written in.
- *
- * A SEPARATE READ, and deliberately so — the same split, for the same reason, as
- * `loadPortalTranslationIndex`. `default_content_locale` arrives in
- * 20260729000004, and between a deploy and its migration a select naming it
- * ERRORS. Folded into the campaign read this page already makes, that window
- * would 404 the entire campaign console. Read apart, it costs only the
- * source-language label, and the presumption is reported as a presumption.
- */
-export async function loadCampaignSourceLocale(
-  supabase: QueryClient,
-  campaignId: string
-): Promise<CampaignSourceLocale> {
-  const result = await supabase
-    .from("engagement_campaigns")
-    .select("default_content_locale")
-    .eq("id", campaignId)
-    .maybeSingle();
-
-  if (result.error) {
-    return {
-      locale: PORTAL_DEFAULT_LOCALE,
-      stated: false,
-      failure: readFailure("the language this campaign is written in", result.error.message),
-    };
-  }
-
-  const candidate = (result.data ?? null) as { default_content_locale?: unknown } | null;
-  const stated = isPortalLocale(candidate?.default_content_locale);
-
-  return {
-    locale: stated ? (candidate?.default_content_locale as PortalLocale) : PORTAL_DEFAULT_LOCALE,
-    stated,
-    failure: null,
-  };
-}
-
 export type CampaignTranslationEntry = {
   /** The field this translates — `campaignTranslationFieldKey`. */
   fieldKey: string;

@@ -8,6 +8,7 @@ import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { AERIAL_IMAGERY_BUCKET, resolveAerialImageMaxBytes } from "@/lib/aerial/imagery";
 import {
   aerialImageEmptyResponse,
+  aerialImageNameRefusal,
   aerialImageTooLargeResponse,
   resolveAerialMissionAccess,
 } from "@/lib/aerial/imagery-intake";
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid upload request" }, { status: 400 });
     }
-    const { byteSize } = parsed.data;
+    const { byteSize, filename } = parsed.data;
 
     const access = await resolveAerialMissionAccess(parsedParams.data.missionId, audit);
     if (!access.ok) return access.response;
@@ -66,6 +67,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const { mission, userId } = access;
 
     if (byteSize === 0) return aerialImageEmptyResponse();
+    const nameRefusal = aerialImageNameRefusal(filename);
+    if (nameRefusal) return nameRefusal;
 
     // The same ceiling the body route enforces, checked before a URL exists.
     // The complete route measures the stored object again.

@@ -6,10 +6,13 @@ import { RecordAssigneeChip, type ProjectAssigneeRoster } from "@/components/pro
 import { navLabel } from "@/components/nav/nav-registry";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { MyWorkCalendarDownload } from "@/components/my-work/my-work-calendar-download";
+import { MyWorkPrintSheet } from "@/components/my-work/my-work-print-sheet";
 import { MyWorkScopeToggles } from "@/components/my-work/my-work-scope-toggles";
 import {
   describeMyWorkOrdering,
   groupMyWorkItemsByBlock,
+  MY_WORK_BLOCK_HEADINGS,
   MY_WORK_SCOPE_LABELS,
   type MyWorkBlockId,
   type MyWorkItem,
@@ -18,6 +21,7 @@ import {
   type MyWorkSourceId,
   type OtherWorkspaceDecisionPackageWork,
 } from "@/lib/my-work/types";
+import type { WeekAheadSheet } from "@/lib/my-work/week-ahead";
 import { EVIDENCE_REVIEW_SOURCES, FAILED_RUN_QUEUE_WINDOW_DAYS, MY_WORK_SOURCES } from "@/lib/my-work/sources";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
@@ -68,19 +72,16 @@ export type MyWorkBoardProps = {
   otherWorkspaceDecisionPackageWork?: OtherWorkspaceDecisionPackageWork[];
   /** The workspace's IANA zone; a TIMESTAMPTZ due date is shown as its day there. */
   timeZone: string;
-};
-
-const BLOCK_HEADINGS: Record<MyWorkBlockId, string> = {
-  deadlines: "Work with due dates",
-  undated: "Work without a due date",
-  blocked_projects: "Blocked projects",
-  needs_review: "Pending reviews and decisions",
-  workspace_deadlines: "Shared deadlines",
+  calendarNotice?: string | null;
+  /** The printed sheet. The Print button appears when it is given. */
+  weekAhead?: WeekAheadSheet;
+  /** Printed at the top of the sheet. */
+  workspaceName?: string | null;
 };
 
 const BLOCK_NOTES: Record<MyWorkBlockId, string> = {
   deadlines: "Overdue first, then soonest.",
-  undated: "Open issues, tasks, plan actions and work program items without a due date.",
+  undated: "Open work with no deadline to meet, including returned submittals.",
   blocked_projects:
     "These projects have a review step on hold. Everyone in the workspace sees the same holds.",
   needs_review:
@@ -125,10 +126,11 @@ const PERSON_SCOPED_SOURCES: readonly MyWorkSourceId[] = [
   "deliverables",
   "milestones",
   "submittals",
+  "returned_submittals",
   "issues",
 ];
 
-function WorkItemRow({ item, roster, timeZone }: { item: MyWorkItem; roster: ProjectAssigneeRoster; timeZone: string }) {
+export function WorkItemRow({ item, roster, timeZone }: { item: MyWorkItem; roster: ProjectAssigneeRoster; timeZone: string }) {
   const due = formatWorkDeadlineDate(item.dueOn, timeZone);
   return (
     <div className="module-record-row scroll-mt-24">
@@ -171,6 +173,9 @@ export function MyWorkBoard({
   otherWorkspaceDecisionPackageWork = [],
   participantWork,
   timeZone,
+  calendarNotice,
+  weekAhead,
+  workspaceName = null,
 }: MyWorkBoardProps) {
   const blocks = groupMyWorkItemsByBlock(items);
 
@@ -200,8 +205,23 @@ export function MyWorkBoard({
       <PageHeader
         title={navLabel("/my-work")}
         description="Assignments, reviews and deadlines in this workspace."
+        actions={
+          <>
+            {/* The calendar file covers your own work or all projects. The unassigned view has none. */}
+            {scope === "unassigned" ? null : <MyWorkCalendarDownload scope={scope} />}
+            {weekAhead ? (
+              <MyWorkPrintSheet
+                sheet={weekAhead}
+                workspaceName={workspaceName}
+                scopeLabel={MY_WORK_SCOPE_LABELS[scope]}
+                readFailureSummary={readFailureSummary}
+              />
+            ) : null}
+          </>
+        }
       >
         <p className="module-section-description">{describeMyWorkOrdering(limitPerSource)}</p>
+        {calendarNotice && <p className="module-note">{calendarNotice}</p>}
         {readFailureSummary ? (
           <p className="module-alert" role="status">
             {readFailureSummary}
@@ -254,7 +274,7 @@ export function MyWorkBoard({
       <MyWorkScopeToggles scope={scope} />
 
       <article className="module-section-surface">
-        <h2 className="module-section-title">{BLOCK_HEADINGS.deadlines}</h2>
+        <h2 className="module-section-title">{MY_WORK_BLOCK_HEADINGS.deadlines}</h2>
         <p className="module-section-description">{BLOCK_NOTES.deadlines}</p>
         {blocks.deadlines.length > 0 ? (
           <div className="module-record-list">
@@ -294,7 +314,7 @@ export function MyWorkBoard({
       */}
       {blocks.undated.length > 0 || blockHasUnreadableSource("undated") ? (
         <article className="module-section-surface">
-          <h2 className="module-section-title">{BLOCK_HEADINGS.undated}</h2>
+          <h2 className="module-section-title">{MY_WORK_BLOCK_HEADINGS.undated}</h2>
           <p className="module-section-description">{BLOCK_NOTES.undated}</p>
           {blocks.undated.length > 0 ? (
             <div className="module-record-list">
@@ -314,7 +334,7 @@ export function MyWorkBoard({
       ) : null}
 
       <article className="module-section-surface">
-        <h2 className="module-section-title">{BLOCK_HEADINGS.blocked_projects}</h2>
+        <h2 className="module-section-title">{MY_WORK_BLOCK_HEADINGS.blocked_projects}</h2>
         <p className="module-section-description">{BLOCK_NOTES.blocked_projects}</p>
         {blocks.blocked_projects.length > 0 ? (
           <div className="module-record-list">
@@ -334,7 +354,7 @@ export function MyWorkBoard({
       </article>
 
       <article className="module-section-surface" data-testid="my-work-needs-review">
-        <h2 className="module-section-title">{BLOCK_HEADINGS.needs_review}</h2>
+        <h2 className="module-section-title">{MY_WORK_BLOCK_HEADINGS.needs_review}</h2>
         <p className="module-section-description">{BLOCK_NOTES.needs_review}</p>
         {blocks.needs_review.length > 0 ? (
           <div className="module-record-list">
@@ -360,7 +380,7 @@ export function MyWorkBoard({
       </article>
 
       <article className="module-section-surface">
-        <h2 className="module-section-title">{BLOCK_HEADINGS.workspace_deadlines}</h2>
+        <h2 className="module-section-title">{MY_WORK_BLOCK_HEADINGS.workspace_deadlines}</h2>
         <p className="module-section-description">{BLOCK_NOTES.workspace_deadlines}</p>
         {blocks.workspace_deadlines.length > 0 ? (
           <div className="module-record-list">

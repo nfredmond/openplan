@@ -8,29 +8,32 @@ import { canAccessWorkspaceAction, normalizeWorkspaceRole } from "@/lib/auth/rol
 import {
   DECISION_AFTER_CLOSING_NOTE,
   GRANT_DEADLINE_FIELDS,
+  GrantDeadlineEntryError,
   decisionFallsAfterClosing,
+  formatDeadline,
+  fundingOpening,
   grantDeadlineDraft,
   grantDeadlinePatch,
   type RecordedGrantDeadlines,
 } from "@/lib/grants/deadline-edit";
-import { UTC_TIME_ZONE, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type Props = RecordedGrantDeadlines & {
   opportunityId: string;
   workspaceId: string;
   /**
-   * The workspace's calendar. Both dates are shown and entered on its clock,
+   * The workspace's calendar. The dates are shown and entered on its clock,
    * or on UTC without one, as the card prints them. They were read on the
    * browser's, so a 5 p.m. close corrected from two zones west saved as 7 p.m.
    */
-  calendar?: WorkspaceCalendar | null;
+  calendar: WorkspaceCalendar | null;
   /** The saved decision. Once an application is in, the decision date is the funder's and may follow closing. */
   decisionState?: string | null;
 };
 
-/** One record at one saved pair of dates, on one clock. */
+/** One record at one set of saved dates, on one clock. */
 function sessionOf(record: Pick<Props, "opportunityId" | "workspaceId" | "calendar">, dates: RecordedGrantDeadlines) {
-  return JSON.stringify([record.opportunityId, record.workspaceId, dates.closesAt, dates.decisionDueAt, record.calendar?.timeZone]);
+  return JSON.stringify([record.opportunityId, record.workspaceId, dates.opensAt, dates.closesAt, dates.decisionDueAt, record.calendar?.timeZone]);
 }
 
 export function FundingOpportunityDeadlineEditor(props: Props) {
@@ -66,7 +69,7 @@ export function FundingOpportunityDeadlineEditor(props: Props) {
           setRecorded(values); setBusy(false); close();
           setSaved({
             sessions: [session, sessionOf(props, values)],
-            message: decisionFallsAfterClosing(values, props.decisionState)
+            message: decisionFallsAfterClosing(grantDeadlineDraft(values, props.calendar?.timeZone ?? UTC_TIME_ZONE), props.decisionState)
               ? `Recorded dates saved. ${DECISION_AFTER_CLOSING_NOTE}`
               : "Recorded dates saved.",
           });
@@ -77,7 +80,7 @@ export function FundingOpportunityDeadlineEditor(props: Props) {
   );
 }
 
-function DeadlineForm({ opportunityId, workspaceId, calendar, closesAt, decisionDueAt, decisionState, onBusy, onCancel, onSaved }: Props & {
+function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt, decisionDueAt, decisionState, onBusy, onCancel, onSaved }: Props & {
   onBusy: (busy: boolean) => void;
   onCancel: () => void;
   onSaved: (recorded: RecordedGrantDeadlines) => void;
@@ -85,19 +88,22 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, closesAt, decision
   const router = useRouter();
   const alive = useRef(true);
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
-  const zoneLabel = timeZoneInputLabel(calendar);
+  const zoneLabel = workspaceZoneLabel(calendar);
   const [initial] = useState(() => {
     try {
-      return { draft: grantDeadlineDraft({ closesAt, decisionDueAt }, timeZone), error: null };
+      return { draft: grantDeadlineDraft({ opensAt, closesAt, decisionDueAt }, timeZone), error: null };
     } catch (error) {
-      return { draft: { closesAt: "", decisionDueAt: "" }, error: error instanceof Error ? error.message : "Recorded dates could not be read." };
+      return { draft: { opensAt: "", closesAt: "", decisionDueAt: "" }, error: error instanceof Error ? error.message : "Recorded dates could not be read." };
     }
   });
   const [draft, setDraft] = useState(initial.draft);
   const [error, setError] = useState<string | null>(initial.error);
+  // The box the message is about, when it is about one.
+  const [errorField, setErrorField] = useState<keyof RecordedGrantDeadlines | null>(null);
+  const fieldId = (name: string) => `grant-deadline-${opportunityId}-${name}`;
   const [access, setAccess] = useState<"checking" | "write" | "readOnly" | "unavailable">(initial.error ? "unavailable" : "checking");
   const [saving, setSaving] = useState(false);
-  const [badInput, setBadInput] = useState({ closesAt: false, decisionDueAt: false });
+  const [badInput, setBadInput] = useState({ opensAt: false, closesAt: false, decisionDueAt: false });
 
   useEffect(() => {
     alive.current = true;
@@ -120,16 +126,17 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, closesAt, decision
 
   async function save() {
     if (access !== "write" || saving) return;
-    setError(null);
+    setError(null); setErrorField(null);
     try {
-      if (Object.values(badInput).some(Boolean)) throw new Error("Complete the date and time, or clear the whole field.");
-      const patch = grantDeadlinePatch({ closesAt, decisionDueAt }, draft, timeZone);
+      const incomplete = GRANT_DEADLINE_FIELDS.find(({ name }) => badInput[name]);
+      if (incomplete) throw new GrantDeadlineEntryError(incomplete.name, "Complete the date and time, or clear the whole field.");
+      const patch = grantDeadlinePatch({ opensAt, closesAt, decisionDueAt }, draft, timeZone);
       if (Object.keys(patch).length === 0) return;
       setSaving(true); onBusy(true);
       const response = await fetch(`/api/funding-opportunities/${encodeURIComponent(opportunityId)}`, {
         method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(patch),
       });
-      const body = await response.json().catch(() => null) as { error?: unknown; opportunity?: { id?: unknown; workspace_id?: unknown; closes_at?: unknown; decision_due_at?: unknown } } | null;
+      const body = await response.json().catch(() => null) as { error?: unknown; opportunity?: { id?: unknown; workspace_id?: unknown; cadence_label?: string | null; summary?: string | null; opens_at?: unknown; closes_at?: unknown; decision_due_at?: unknown } } | null;
       if (!alive.current) return;
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) setAccess("readOnly");
@@ -137,15 +144,21 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, closesAt, decision
       }
       const row = body?.opportunity;
       if (row?.id !== opportunityId || row.workspace_id !== workspaceId ||
+        !(row.opens_at === null || typeof row.opens_at === "string") ||
         !(row.closes_at === null || typeof row.closes_at === "string") ||
         !(row.decision_due_at === null || typeof row.decision_due_at === "string")) {
         throw new Error("Saved dates could not be confirmed for this opportunity. Your entries remain here.");
       }
-      const recorded = { closesAt: row.closes_at, decisionDueAt: row.decision_due_at };
+      const recorded = { opensAt: fundingOpening({ ...row, opens_at: row.opens_at }), closesAt: row.closes_at, decisionDueAt: row.decision_due_at };
       grantDeadlineDraft(recorded, timeZone);
       router.refresh(); onSaved(recorded);
     } catch (cause) {
-      if (alive.current) setError(cause instanceof Error ? cause.message : "The save could not be confirmed. Your entries remain here.");
+      if (!alive.current) return;
+      setError(cause instanceof Error ? cause.message : "The save could not be confirmed. Your entries remain here.");
+      if (cause instanceof GrantDeadlineEntryError) {
+        setErrorField(cause.field);
+        document.getElementById(fieldId(cause.field))?.focus();
+      }
     } finally {
       if (alive.current) { setSaving(false); onBusy(false); }
     }
@@ -154,28 +167,30 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, closesAt, decision
   const changed = GRANT_DEADLINE_FIELDS.some(({ name }) => draft[name] !== initial.draft[name]);
   return (
     <div className="mt-3 space-y-3 rounded-[0.5rem] border border-border p-4">
-      <p className="text-sm text-muted-foreground">These dates are saved in OpenPlan. They do not confirm that the funder amended its notice. Check the official notice before relying on them.</p>
-      <p className="text-sm">Enter times to the minute. Unchanged dates keep their original precision. When clocks repeat an hour, edits use its first occurrence.</p>
+      <p className="text-sm text-muted-foreground">Check the funder’s notice for official deadlines. A repeated hour uses its first occurrence.</p>
       <dl className="space-y-1 text-sm">
-        <div><dt className="font-semibold">Saved application closing</dt><dd className="break-all">{closesAt ?? "Not recorded"}</dd></div>
-        <div><dt className="font-semibold">Saved grant decision</dt><dd className="break-all">{decisionDueAt ?? "Not recorded"}</dd></div>
+        <div><dt className="font-semibold">Saved application opening</dt><dd className="break-words">{opensAt ? formatDeadline(opensAt, "opens", timeZone) : "Not set"}</dd></div>
+        <div><dt className="font-semibold">Saved application closing</dt><dd className="break-words">{closesAt ? formatDeadline(closesAt, "closes", timeZone) : "Not set"}</dd></div>
+        <div><dt className="font-semibold">Saved grant decision</dt><dd className="break-words">{decisionDueAt ? formatDeadline(decisionDueAt, "decision", timeZone) : "Not set"}</dd></div>
       </dl>
       {access === "checking" ? <p role="status">Checking your permission to edit dates.</p> : null}
       {access === "readOnly" ? <p role="status">Your current access does not allow date changes.</p> : null}
       <div className="grid gap-3 md:grid-cols-2">
         {GRANT_DEADLINE_FIELDS.map(({ name, label }) => (
           <div key={name} className="min-w-0 space-y-1.5">
-            <label htmlFor={`grant-deadline-${opportunityId}-${name}`} className="text-sm font-semibold">{label} ({zoneLabel})</label>
-            <Input id={`grant-deadline-${opportunityId}-${name}`} type="datetime-local" step="60" value={draft[name]}
+            <label htmlFor={fieldId(name)} className="text-sm font-semibold">{label} ({zoneLabel})</label>
+            <Input id={fieldId(name)} type="datetime-local" step="60" value={draft[name]}
+              aria-invalid={errorField === name || undefined} aria-describedby={errorField === name ? `${fieldId(name)}-error` : undefined}
               disabled={access !== "write" || saving} onChange={(event) => {
                 setDraft({ ...draft, [name]: event.target.value });
-                setBadInput({ ...badInput, [name]: event.target.validity.badInput }); setError(null);
+                setBadInput({ ...badInput, [name]: event.target.validity.badInput }); setError(null); setErrorField(null);
               }} />
+            {error && errorField === name ? <p id={`${fieldId(name)}-error`} role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
           </div>
         ))}
       </div>
       {decisionFallsAfterClosing(draft, decisionState) ? <p role="status" className="text-sm font-semibold text-amber-800 dark:text-amber-200">{DECISION_AFTER_CLOSING_NOTE}</p> : null}
-      {error ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
+      {error && !errorField ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="button" disabled={access !== "write" || saving || !changed} onClick={() => void save()}>{saving ? "Saving dates…" : "Save dates"}</Button>
         <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>Cancel</Button>

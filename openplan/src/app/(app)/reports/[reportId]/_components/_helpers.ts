@@ -1,8 +1,8 @@
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { createClient } from "@/lib/supabase/server";
-import { assertCompleteFundingRead, readComparableFunding } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import type { ReportNarrativeDraftRow } from "@/components/reports/report-narrative-draft-panel";
-import type { PortfolioFundingSnapshot } from "@/lib/projects/funding";
-import { formatDateTime, sectionSupportsAiNarrative } from "@/lib/reports/catalog";
+import { sectionSupportsAiNarrative } from "@/lib/reports/catalog";
 import type { ReportScenarioSetLink } from "@/lib/reports/scenario-provenance";
 import type {
   ProjectStageGateSnapshot,
@@ -10,11 +10,11 @@ import type {
   StageGateWorkflowState,
 } from "@/lib/stage-gates/summary";
 import type {
-  CurrentProjectRecordEntry,
   DriftStatus,
   EngagementCampaignSnapshot,
   LinkedRunRow,
   ProjectRecordSnapshotEntry,
+  ReportArtifact,
   ReportRow,
   RunAuditEntry,
   ScenarioSpineRow,
@@ -228,51 +228,6 @@ export function asStageGateSnapshot(
   };
 }
 
-export function asPortfolioFundingSnapshot(
-  value: unknown
-): PortfolioFundingSnapshot | null {
-  const record = asRecord(value);
-  if (!record) {
-    return null;
-  }
-
-  return {
-    comparableFunding: readComparableFunding(record.comparableFunding),
-    capturedAt: asNullableString(record.capturedAt),
-    latestSourceUpdatedAt: asNullableString(record.latestSourceUpdatedAt),
-    linkedProjectCount: asNullableNumber(record.linkedProjectCount) ?? 0,
-    trackedProjectCount: asNullableNumber(record.trackedProjectCount) ?? 0,
-    fundedProjectCount: asNullableNumber(record.fundedProjectCount) ?? 0,
-    likelyCoveredProjectCount:
-      asNullableNumber(record.likelyCoveredProjectCount) ?? 0,
-    gapProjectCount: asNullableNumber(record.gapProjectCount) ?? 0,
-    committedFundingAmount:
-      asNullableNumber(record.committedFundingAmount),
-    likelyFundingAmount: asNullableNumber(record.likelyFundingAmount),
-    totalPotentialFundingAmount:
-      asNullableNumber(record.totalPotentialFundingAmount),
-    unfundedAfterLikelyAmount:
-      asNullableNumber(record.unfundedAfterLikelyAmount),
-    paidReimbursementAmount:
-      asNullableNumber(record.paidReimbursementAmount),
-    outstandingReimbursementAmount:
-      asNullableNumber(record.outstandingReimbursementAmount),
-    uninvoicedAwardAmount:
-      asNullableNumber(record.uninvoicedAwardAmount),
-    awardRiskCount: asNullableNumber(record.awardRiskCount) ?? 0,
-    label: asNullableString(record.label) ?? "Unknown funding posture",
-    reason:
-      asNullableString(record.reason) ??
-      "No RTP funding posture was captured on this packet artifact.",
-    reimbursementLabel:
-      asNullableString(record.reimbursementLabel) ??
-      "Unknown reimbursement posture",
-    reimbursementReason:
-      asNullableString(record.reimbursementReason) ??
-      "No RTP reimbursement posture was captured on this packet artifact.",
-  };
-}
-
 export function parseTimestamp(value: string | null | undefined): number | null {
   if (!value) return null;
   const parsed = Date.parse(value);
@@ -318,13 +273,12 @@ export function summarizeScenarioSources(scenarioSetId: string, rows: {
   };
 }
 
-export function formatCompactDateTime(value: string | null | undefined): string {
-  return value ? formatDateTime(value) : "Unavailable";
+export function formatCompactDateTime(value: string | null | undefined, calendar: WorkspaceCalendar | null): string {
+  return value ? formatWorkspaceRecordTime(value, calendar) : "Unavailable";
 }
 
-/** Report packets disclose rounding. Unavailable totals remain unassessed. */
 export function formatCurrency(value: number | null | undefined): string {
-  return formatMoney(value, { precision: "whole", absent:"Unassessed" });
+  return formatMoney(value, { precision: "auto", absent: "Unassessed" });
 }
 
 export function asEngagementCampaignSnapshot(
@@ -347,19 +301,6 @@ export function asEngagementCampaignSnapshot(
     title,
     status: asNullableString(record.status),
     updatedAt: asNullableString(record.updatedAt),
-  };
-}
-
-export function buildCurrentProjectRecordEntry<
-  T extends { title: string | null; created_at: string | null },
->(
-  items: T[],
-  getAt: (item: T) => string | null
-): CurrentProjectRecordEntry {
-  return {
-    count: items.length,
-    latestTitle: items[0]?.title ?? null,
-    latestAt: items[0] ? getAt(items[0]) : null,
   };
 }
 
@@ -443,7 +384,7 @@ export async function loadProjectFundingSourceRows(
       .maybeSingle(),
     client
       .from("funding_awards")
-      .select("id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",{count:"exact"})
+      .select(`id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`,{count:"exact"})
       .eq("project_id", projectId)
       .order("updated_at", { ascending: false }),
     client
@@ -602,4 +543,37 @@ export async function loadReportDetailRow(
   }
 
   return primary;
+}
+
+/**
+ * A report's files, newest first. Only the newest carries its contents: the
+ * page previews that one, and each earlier file's contents can be megabytes.
+ * Contents that cannot be read fail the whole read, so the page never shows a
+ * file list beside an empty preview.
+ */
+export async function loadReportArtifacts(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  reportId: string
+): Promise<{ data: ReportArtifact[] | null; error: { message: string } | null }> {
+  const list = await supabase
+    .from("report_artifacts")
+    .select("id, artifact_kind, generated_at, storage_path")
+    .eq("report_id", reportId)
+    .order("generated_at", { ascending: false })
+    .order("id", { ascending: false });
+  if (list.error) return { data: null, error: list.error };
+  const newest = list.data?.[0];
+  if (!newest) return { data: [], error: null };
+
+  const contents = await supabase.from("report_artifacts").select("metadata_json").eq("id", newest.id).maybeSingle();
+  if (contents.error || !contents.data) {
+    return { data: null, error: contents.error ?? { message: "The newest file's contents could not be read." } };
+  }
+  const newestContents = contents.data.metadata_json as ReportArtifact["metadata_json"];
+  return {
+    data: list.data.map(({ id, artifact_kind, generated_at, storage_path }, index) => ({
+      id, artifact_kind, generated_at, storage_path, metadata_json: index === 0 ? newestContents : null,
+    })),
+    error: null,
+  };
 }

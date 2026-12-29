@@ -1,12 +1,13 @@
+import { validateModelLinks } from "@/lib/models/validate-links";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadModelAccess } from "@/lib/models/api";
-import { replaceLinkSet, restoreLinkSet } from "@/lib/api/link-replacement";
+import { addLinks, dedupeLinks, LINK_OWNERS, removeLinks, type LinkOwner } from "@/lib/api/link-changes";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
-import { MODEL_LINK_TARGETS, type ModelLinkIdentityRow } from "@/lib/models/link-targets";
+import { MODEL_LINK_TARGETS } from "@/lib/models/link-targets";
 import {
   buildModelReadiness,
   buildModelWorkflowSummary,
@@ -27,11 +28,11 @@ const paramsSchema = z.object({
 const modelLinkInputSchema = z.object({
   linkType: z.enum(MODEL_LINK_TYPES),
   linkedId: z.string().uuid(),
-  label: z.string().trim().max(160).optional(),
 });
 
+// Strict: a field this route does not know is refused, never dropped from a save that reports success.
 const patchModelSchema = z
-  .object({
+  .strictObject({
     projectId: z.union([z.string().uuid(), z.null()]).optional(),
     scenarioSetId: z.union([z.string().uuid(), z.null()]).optional(),
     title: z.string().trim().min(1).max(160).optional(),
@@ -48,7 +49,9 @@ const patchModelSchema = z
     lastValidatedAt: z.union([z.string().datetime(), z.null()]).optional(),
     lastRunRecordedAt: z.union([z.string().datetime(), z.null()]).optional(),
     networkPackageVersionId: z.union([z.string().uuid(), z.null()]).optional(),
-    links: z.array(modelLinkInputSchema).max(60).optional(),
+    /** Links to add and links to take out. Every link not named here stays as stored. */
+    addLinks: z.array(modelLinkInputSchema).max(LINK_OWNERS.model.max).optional(),
+    removeLinks: z.array(modelLinkInputSchema).max(LINK_OWNERS.model.max).optional(),
   })
   .refine((value) => Object.values(value).some((item) => item !== undefined), {
     message: "At least one field must be updated",
@@ -56,14 +59,6 @@ const patchModelSchema = z
 
 type RouteContext = {
   params: Promise<{ modelId: string }>;
-};
-
-type LinkInput = z.infer<typeof modelLinkInputSchema>;
-
-type PreparedModelLink = {
-  link_type: ModelLinkType;
-  linked_id: string;
-  label: string | null;
 };
 
 type ModelLinkRow = {
@@ -78,71 +73,6 @@ type NetworkPackageVersionLookupRow = {
   id: string;
   package: { id: string; workspace_id: string } | Array<{ id: string; workspace_id: string }> | null;
 };
-
-function dedupeLinks(links: LinkInput[] | undefined): LinkInput[] {
-  if (!links?.length) return [];
-
-  const seen = new Set<string>();
-  const deduped: LinkInput[] = [];
-
-  for (const link of links) {
-    const key = `${link.linkType}:${link.linkedId}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    deduped.push(link);
-  }
-
-  return deduped;
-}
-
-async function validateModelLinks(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  workspaceId: string,
-  links: LinkInput[]
-) {
-  const dedupedLinks = dedupeLinks(links);
-
-  if (dedupedLinks.length === 0) {
-    return { preparedLinks: [] as PreparedModelLink[] };
-  }
-
-  const labels = new Map<string, string | null>();
-
-  for (const linkType of MODEL_LINK_TYPES) {
-    const linksForType = dedupedLinks.filter((link) => link.linkType === linkType);
-    if (linksForType.length === 0) continue;
-
-    const config = MODEL_LINK_TARGETS[linkType as ModelLinkType];
-    const ids = linksForType.map((link) => link.linkedId);
-
-    const { data, error } = await supabase
-      .from(config.table)
-      .select(config.identitySelect)
-      .eq("workspace_id", workspaceId)
-      .in("id", ids);
-
-    if (error) {
-      return { error, preparedLinks: null };
-    }
-
-    const rows = (data ?? []) as unknown as ModelLinkIdentityRow[];
-    if (rows.length !== new Set(ids).size) {
-      return { invalid: true, preparedLinks: null as PreparedModelLink[] | null };
-    }
-
-    for (const row of rows) {
-      labels.set(`${linkType}:${row.id}`, row[config.labelField] ?? null);
-    }
-  }
-
-  return {
-    preparedLinks: dedupedLinks.map((link) => ({
-      link_type: link.linkType as ModelLinkType,
-      linked_id: link.linkedId,
-      label: link.label?.trim() || labels.get(`${link.linkType}:${link.linkedId}`) || null,
-    })),
-  };
-}
 
 async function resolveAnchors(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -462,25 +392,25 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
     }
 
-    let preparedLinks: PreparedModelLink[] | undefined;
-    if (parsed.data.links !== undefined) {
-      const validatedLinks = await validateModelLinks(supabase, workspaceId, parsed.data.links);
+    const validatedLinks = await validateModelLinks(supabase, workspaceId, parsed.data.addLinks ?? []);
 
-      if ("error" in validatedLinks && validatedLinks.error) {
-        audit.error("model_link_validation_failed", {
-          modelId: access.model.id,
-          message: validatedLinks.error.message,
-          code: validatedLinks.error.code ?? null,
-        });
-        return NextResponse.json({ error: "Failed to validate linked records" }, { status: 500 });
-      }
-
-      if ("invalid" in validatedLinks && validatedLinks.invalid) {
-        return NextResponse.json({ error: "One or more linked records are invalid for this workspace" }, { status: 400 });
-      }
-
-      preparedLinks = validatedLinks.preparedLinks ?? [];
+    if ("error" in validatedLinks && validatedLinks.error) {
+      audit.error("model_link_validation_failed", {
+        modelId: access.model.id,
+        message: validatedLinks.error.message,
+        code: validatedLinks.error.code ?? null,
+      });
+      return NextResponse.json({ error: "Failed to validate linked records" }, { status: 500 });
     }
+
+    if (!validatedLinks.preparedLinks) {
+      return NextResponse.json({ error: "One or more linked records are invalid for this workspace" }, { status: 400 });
+    }
+    const linksToAdd = validatedLinks.preparedLinks;
+    const linksToRemove = dedupeLinks(parsed.data.removeLinks ?? []).map((link) => ({
+      link_type: link.linkType,
+      linked_id: link.linkedId,
+    }));
 
     const updatePayload: Record<string, unknown> = {};
     if (parsed.data.projectId !== undefined) updatePayload.project_id = parsed.data.projectId;
@@ -500,103 +430,72 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.lastRunRecordedAt !== undefined) updatePayload.last_run_recorded_at = parsed.data.lastRunRecordedAt;
     if (parsed.data.networkPackageVersionId !== undefined) updatePayload.network_package_version_id = parsed.data.networkPackageVersionId;
 
-    const linkReplacement =
-      preparedLinks !== undefined
-        ? await replaceLinkSet({
-            supabase,
-            table: "model_links",
-            ownerColumn: "model_id",
-            ownerId: access.model.id,
-            createdBy: user.id,
-            nextLinks: preparedLinks,
-          })
-        : null;
-
-    if (linkReplacement && !linkReplacement.ok) {
-      audit.error(`model_links_${linkReplacement.stage}_failed`, {
-        modelId: access.model.id,
-        message: linkReplacement.error.message,
-        code: linkReplacement.error.code ?? null,
-        rollbackRestored: linkReplacement.rollback?.ok ?? null,
-        rollbackDeleteCode: linkReplacement.rollback?.deleteError?.code ?? null,
-        rollbackInsertCode: linkReplacement.rollback?.insertError?.code ?? null,
-      });
-      return NextResponse.json(
-        {
-          error:
-            linkReplacement.stage === "snapshot"
-              ? "Failed to load the current model links"
-              : linkReplacement.stage === "delete"
-                ? "Failed to refresh model links"
-                : linkReplacement.rollback?.ok
-                  ? "Failed to save model links. Previous links were restored."
-                  : "Failed to save model links and restore the previous link set.",
-        },
-        { status: 500 }
-      );
-    }
-
     // The network-basis column joins the returned row only when this request
     // touched it — a write to it already requires the migration, while every
     // other PATCH keeps working against a pre-migration database.
     const touchedNetworkBasis = parsed.data.networkPackageVersionId !== undefined;
-    const { data: model, error: updateError } = await supabase
-      .from("models")
-      .update(updatePayload)
-      .eq("id", access.model.id)
-      .select(
-        `id, workspace_id, project_id, scenario_set_id, title, model_family, status, config_version, owner_label, horizon_label, assumptions_summary, input_summary, output_summary, summary, config_json, last_validated_at, last_run_recorded_at, created_at, updated_at${touchedNetworkBasis ? ", network_package_version_id" : ""}`
-      )
-      .single();
+    // An update that sets nothing matches no row, so a save of link changes alone answers with the model as read.
+    const detailsChanged = Object.keys(updatePayload).length > 0;
+    const { data: model, error: updateError } = detailsChanged
+      ? await supabase
+          .from("models")
+          .update(updatePayload)
+          .eq("id", access.model.id)
+          .select(
+            `id, workspace_id, project_id, scenario_set_id, title, model_family, status, config_version, owner_label, horizon_label, assumptions_summary, input_summary, output_summary, summary, config_json, last_validated_at, last_run_recorded_at, created_at, updated_at${touchedNetworkBasis ? ", network_package_version_id" : ""}`
+          )
+          .single()
+      : { data: access.model, error: null };
 
     const updateMatchedNoRows = writeMatchedNoRows({ data: model, error: updateError });
 
-    if (isWriteFailure(updateError) || updateMatchedNoRows) {
-      // The links were already swapped for this update's sake, so they have to
-      // be put back whichever way the metadata write went wrong — a refused
-      // write leaves the same orphaned link set behind as a failed one.
-      const rollback = linkReplacement?.ok
-        ? await restoreLinkSet({
-            supabase,
-            table: "model_links",
-            ownerColumn: "model_id",
-            ownerId: access.model.id,
-            createdBy: user.id,
-            links: linkReplacement.previousLinks,
-          })
-        : null;
+    // The model row goes first, so a failed or refused update stops the save before any link changes.
+    if (updateMatchedNoRows) {
+      // loadModelAccess read this exact model row through the caller's own
+      // client and the role matrix already granted models.write, so a write
+      // matching nothing is the database refusing what the app allowed.
+      audit.error("model_update_matched_no_rows", { modelId: access.model.id, workspaceId, userId: user.id });
+      return noRowsMatchedResponse({ subject: "model", targetWasVerified: true });
+    }
 
-      if (updateMatchedNoRows) {
-        // loadModelAccess read this exact model row through the caller's own
-        // client and the role matrix already granted models.write, so a write
-        // matching nothing is the database refusing what the app allowed.
-        audit.error("model_update_matched_no_rows", {
-          modelId: access.model.id,
-          workspaceId,
-          userId: user.id,
-          linksRestored: rollback?.ok ?? null,
-          rollbackDeleteCode: rollback?.deleteError?.code ?? null,
-          rollbackInsertCode: rollback?.insertError?.code ?? null,
-        });
-        return noRowsMatchedResponse({ subject: "model", targetWasVerified: true });
-      }
-
+    if (isWriteFailure(updateError)) {
       audit.error("model_update_failed", {
         modelId: access.model.id,
         message: updateError?.message ?? "unknown",
         code: updateError?.code ?? null,
-        linksRestored: rollback?.ok ?? null,
-        rollbackDeleteCode: rollback?.deleteError?.code ?? null,
-        rollbackInsertCode: rollback?.insertError?.code ?? null,
+      });
+      return NextResponse.json({ error: "Failed to update model. Nothing was saved." }, { status: 500 });
+    }
+    // A refused link change says what the save already kept. Sending the same save again is safe.
+    const detailsKept = detailsChanged ? "The details were saved. " : "";
+
+    const owner: LinkOwner = { kind: "model", id: access.model.id };
+    const addition =
+      linksToAdd.length > 0
+        ? await addLinks(supabase, { owner, userId: user.id, links: linksToAdd, removing: linksToRemove })
+        : { added: 0, failure: null };
+    if (addition.failure) {
+      const { status, message, cause } = addition.failure;
+      audit.error("model_links_add_failed", {
+        modelId: access.model.id,
+        status,
+        message: cause?.message ?? message,
+        code: cause?.code ?? null,
+      });
+      return NextResponse.json({ error: `${detailsKept}${message}` }, { status });
+    }
+
+    const removal = await removeLinks(supabase, { owner, links: linksToRemove });
+    if (removal.error) {
+      audit.error("model_links_remove_failed", {
+        modelId: access.model.id,
+        added: addition.added,
+        removed: removal.removed,
+        message: removal.error.message,
+        code: removal.error.code ?? null,
       });
       return NextResponse.json(
-        {
-          error: rollback
-            ? rollback.ok
-              ? "Failed to update model metadata. Previous links were restored."
-              : "Failed to update model after links changed."
-            : "Failed to update model",
-        },
+        { error: `${detailsKept}Some linked records could not be removed. Save again to finish.` },
         { status: 500 }
       );
     }
@@ -605,6 +504,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       userId: user.id,
       modelId: access.model.id,
       durationMs: Date.now() - startedAt,
+      linksAdded: addition.added,
+      linksRemoved: removal.removed,
     });
 
     return NextResponse.json({ model }, { status: 200 });

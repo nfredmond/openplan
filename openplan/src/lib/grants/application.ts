@@ -37,6 +37,14 @@ export const APPLICATION_SECTION_STATUSES = [
 ] as const;
 export type ApplicationSectionStatus = (typeof APPLICATION_SECTION_STATUSES)[number];
 
+/** The words for each status, the same on the application screen and in the export. */
+export const APPLICATION_SECTION_STATUS_LABELS: Record<ApplicationSectionStatus, string> = {
+  not_started: "Not started",
+  drafting: "Drafting",
+  operator_review: "Staff review",
+  final: "Final",
+};
+
 export const APPLICATION_SECTION_SOURCES = ["catalog", "custom"] as const;
 export type ApplicationSectionSource = (typeof APPLICATION_SECTION_SOURCES)[number];
 
@@ -47,6 +55,13 @@ export const APPLICATION_ATTACHMENT_STATUSES = [
   "not_applicable",
 ] as const;
 export type ApplicationAttachmentStatus = (typeof APPLICATION_ATTACHMENT_STATUSES)[number];
+
+export const APPLICATION_ATTACHMENT_STATUS_LABELS: Record<ApplicationAttachmentStatus, string> = {
+  missing: "Missing",
+  in_progress: "In progress",
+  attached: "Attached",
+  not_applicable: "Not applicable",
+};
 
 // ---------------------------------------------------------------------------
 // Pending-schema tolerance (routes answer 503 + the migration to apply)

@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { browserToday } from "@/lib/time/workspace-calendar";
+import { recordCodeLabel } from "@/lib/projects/project-record-fields";
 import {
   nextProjectRecordStatus,
   projectRecordAdvanceLabel,
@@ -13,6 +15,7 @@ import {
   projectRecordStatuses,
   type ProjectRecordStatusType,
 } from "@/lib/projects/record-status-transitions";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
  * The one status control every project-record lane uses.
@@ -30,13 +33,6 @@ import {
  * which makes it cheap to add a lane that reaches no screen.
  */
 type RecordType = ProjectRecordStatusType;
-
-function titleizeStatus(status: string): string {
-  return status
-    .split("_")
-    .map((part) => (part ? part[0].toUpperCase() + part.slice(1) : part))
-    .join(" ");
-}
 
 export function RecordStatusAdvanceButton({
   projectId,
@@ -82,6 +78,8 @@ export function RecordStatusAdvanceButton({
   /** The status waiting on a date, while the date form is open. */
   const [askingFor, setAskingFor] = useState<string | null>(null);
   const [actualDate, setActualDate] = useState("");
+  /** Which control opened the date form, so cancelling returns there. */
+  const [opener, setOpener] = useState<"button" | "list">("list");
 
   const nextStatus = nextProjectRecordStatus(recordType, currentStatus);
   const actionLabel = projectRecordAdvanceLabel(recordType, currentStatus);
@@ -114,14 +112,20 @@ export function RecordStatusAdvanceButton({
   }
 
   const datePrompt = askingFor ? datePromptFor(askingFor) : null;
-  /** One day for the prefill and for the latest date the obligation prompt accepts, so the prefill is always valid. */
+  /** One day for the prefill and for the latest date the prompt accepts, so the prefill is always valid. */
   const promptDay = today ?? browserToday();
 
-  async function applyStatus(status: string, date?: string, dateAnswered = false) {
+  // The button goes away while the form is open, then comes back unless the save moved the status on.
+  const focus = useInlineFormFocus<HTMLElement>(Boolean(datePrompt), () => {
+    if (!isSaving) setAskingFor(null);
+  });
+
+  async function applyStatus(status: string, date?: string, dateAnswered = false, from: "button" | "list" = "list") {
     if (status === currentStatus) return;
     if (datePromptFor(status) && !dateAnswered) {
       setActualDate(recordedSentDay(status) ?? promptDay);
       setError(null);
+      setOpener(from);
       setAskingFor(status);
       return;
     }
@@ -152,11 +156,13 @@ export function RecordStatusAdvanceButton({
         throw new Error(payload.error || `Failed to update ${recordType} status`);
       }
 
-      setMessage(`${recordLabel} moved to ${status.replace(/[_-]+/g, " ")}.`);
+      setMessage(`${recordLabel} moved to ${recordCodeLabel(status)}.`);
       setAskingFor(null);
+      // The button that opened the form is about to change or go.
+      setOpener("list");
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : `Failed to update ${recordType} status`);
+      setError(describeRequestFailure(submitError, "update the status"));
     } finally {
       setIsSaving(false);
     }
@@ -166,7 +172,14 @@ export function RecordStatusAdvanceButton({
     <div className="flex flex-col gap-1.5">
       <div className="module-record-actions justify-start">
         {nextStatus && actionLabel && !askingFor ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => void applyStatus(nextStatus)} disabled={isSaving}>
+          <Button
+            ref={opener === "button" ? (focus.triggerRef as RefObject<HTMLButtonElement | null>) : undefined}
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void applyStatus(nextStatus, undefined, false, "button")}
+            disabled={isSaving}
+          >
             {isSaving ? (
               <span className="inline-flex items-center gap-2">
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -178,6 +191,7 @@ export function RecordStatusAdvanceButton({
           </Button>
         ) : null}
         <select
+          ref={opener === "list" ? (focus.triggerRef as RefObject<HTMLSelectElement | null>) : undefined}
           aria-label={`Set ${recordType} status`}
           className="module-select h-8 w-auto px-2 text-xs"
           value={currentStatus}
@@ -186,13 +200,15 @@ export function RecordStatusAdvanceButton({
         >
           {statuses.map((status) => (
             <option key={status} value={status}>
-              {titleizeStatus(status)}
+              {recordCodeLabel(status)}
             </option>
           ))}
         </select>
       </div>
       {askingFor && datePrompt ? (
         <form
+          ref={focus.formRef}
+          onKeyDown={focus.onKeyDown}
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
@@ -209,7 +225,7 @@ export function RecordStatusAdvanceButton({
               type="date"
               required={datePrompt.required}
               value={actualDate}
-              max={completeNeedsDate ? promptDay : undefined}
+              max={promptDay}
               disabled={isSaving}
               onChange={(event) => setActualDate(event.target.value)}
             />

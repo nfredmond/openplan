@@ -4,10 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
  * Record a PASS or HOLD against one gate.
@@ -126,6 +128,11 @@ export function StageGateDecisionRecorder({
    */
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Escape closes the form only while there is no written rationale to lose.
+  const focus = useInlineFormFocus<HTMLButtonElement>(open, () => {
+    if (!saving && !rationale.trim()) reset();
+  });
+
   if (!canWrite) return null;
 
   function reset() {
@@ -214,7 +221,7 @@ export function StageGateDecisionRecorder({
       );
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "The decision was not recorded");
+      setError(describeRequestFailure(submitError, "record the decision"));
     } finally {
       setSaving(false);
     }
@@ -231,7 +238,7 @@ export function StageGateDecisionRecorder({
             {notice}
           </p>
         ) : null}
-        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <Button ref={focus.triggerRef} type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
           Record decision
         </Button>
       </div>
@@ -239,7 +246,7 @@ export function StageGateDecisionRecorder({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-3 space-y-3 rounded-[0.5rem] border border-border/70 bg-background/70 p-4">
+    <form ref={focus.formRef} onKeyDown={focus.onKeyDown} onSubmit={handleSubmit} className="mt-3 space-y-3 rounded-[0.5rem] border border-border/70 bg-background/70 p-4">
       <p className="text-xs font-semibold text-muted-foreground">
         Record a decision on gate {gate.sequence} · {gate.gateName}
       </p>

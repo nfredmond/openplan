@@ -66,7 +66,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
 describe("decision link editor", () => {
   it("opens from the actual response builder and retains a reviewed link before sending", async () => {
     const backend = server();
-    render(<EngagementCloseLoopBuilder workspaceId={props.workspaceId} userId={props.actorId} campaignId={props.campaignId} categories={[]} initialEntries={props.responses} />);
+    render(<EngagementCloseLoopBuilder calendar={null} canWrite workspaceId={props.workspaceId} userId={props.actorId} campaignId={props.campaignId} categories={[]} initialEntries={props.responses} />);
     expect(backend.fetcher).not.toHaveBeenCalled();
     await open(); await review();
     fireEvent.change(screen.getByLabelText("Reason for this link or change"), { target: { value: "SYNTHETIC crossing decision follows this response" } });
@@ -77,11 +77,11 @@ describe("decision link editor", () => {
   });
   it("recovers a lost acknowledgement after remount and retries the exact request", async () => {
     const backend = server(); backend.setMode("lost");
-    const view = render(<DecisionLinksPanel {...props} />); await open(); await review();
+    const view = render(<DecisionLinksPanel calendar={null} {...props} />); await open(); await review();
     fireEvent.change(screen.getByLabelText("Reason for this link or change"), { target: { value: "SYNTHETIC retained through interruption" } });
     fireEvent.click(screen.getByRole("button", { name: "Save decision link" }));
     await screen.findByText(/The save is unconfirmed/); view.unmount();
-    render(<DecisionLinksPanel {...props} />);
+    render(<DecisionLinksPanel calendar={null} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "Connect responses to decisions" }));
     await screen.findByRole("button", { name: "Retry exact request" });
     expect(screen.getByLabelText("Staff response")).toBeDisabled();
@@ -92,7 +92,7 @@ describe("decision link editor", () => {
   });
   it("preserves earlier history when saving a reviewed correction", async () => {
     const backend = server(structuredClone(native.initial));
-    render(<DecisionLinksPanel {...props} />); await open();
+    render(<DecisionLinksPanel calendar={null} {...props} />); await open();
     fireEvent.click(screen.getByRole("button", { name: "Select this link" }));
     fireEvent.click(screen.getByRole("button", { name: "Review current sources" }));
     await waitFor(() => expect(screen.getByLabelText("Reason for this link or change")).toBeEnabled());
@@ -107,7 +107,7 @@ describe("decision link editor", () => {
     const initial = structuredClone(native.initial); initial.decisions = []; initial.decisionCount = 0;
     initial.current[0] = { linkId: source.id, sourceState: "unavailable", currentContextSha256: null, unavailableReason: "source_unavailable" };
     const backend = server(initial);
-    render(<DecisionLinksPanel {...props} responses={[]} responsesUnavailable />); await open();
+    render(<DecisionLinksPanel calendar={null} {...props} responses={[]} responsesUnavailable />); await open();
     fireEvent.click(screen.getByRole("button", { name: "Select this link" }));
     fireEvent.change(screen.getByLabelText("Reason for this link or change"), { target: { value: "SYNTHETIC withdraw removed source" } });
     fireEvent.click(screen.getByRole("button", { name: "Withdraw link, keep history" }));
@@ -118,11 +118,11 @@ describe("decision link editor", () => {
   });
   it("retains a refused explanation and requires a fresh source review for the next attempt", async () => {
     const backend = server(); backend.setMode("conflict");
-    render(<DecisionLinksPanel {...props} />); await open(); await review();
+    render(<DecisionLinksPanel calendar={null} {...props} />); await open(); await review();
     fireEvent.change(screen.getByLabelText("Reason for this link or change"), { target: { value: "SYNTHETIC conflicted explanation" } });
     fireEvent.click(screen.getByRole("button", { name: "Save decision link" }));
     await screen.findByText(/This request was refused/);
-    await screen.findByText("Retained request: conflict · link");
+    await screen.findByText("Retained request: Conflict · Link");
     expect(screen.getByRole("button", { name: "Save decision link" })).toBeDisabled();
     backend.setMode("save"); await review();
     fireEvent.change(screen.getByLabelText("Reason for this link or change"), { target: { value: "SYNTHETIC newly reviewed explanation" } });
@@ -132,7 +132,7 @@ describe("decision link editor", () => {
     expect(localStorage.length).toBe(1); expect(localStorage.getItem(localStorage.key(0)!)).toContain("SYNTHETIC conflicted explanation");
   });
   it("prevents transport when local retention fails", async () => {
-    const backend = server(); render(<DecisionLinksPanel {...props} />); await open(); await review();
+    const backend = server(); render(<DecisionLinksPanel calendar={null} {...props} />); await open(); await review();
     fireEvent.change(screen.getByLabelText("Reason for this link or change"), { target: { value: "SYNTHETIC no room" } });
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Storage is full"); });
     fireEvent.click(screen.getByRole("button", { name: "Save decision link" }));
@@ -142,7 +142,7 @@ describe("decision link editor", () => {
   it("keeps corrupt local requests visible and blocks new writes", async () => {
     const backend = server();
     const key = `openplan:decision-link:${props.actorId}:${props.workspaceId}:${props.campaignId}:${crypto.randomUUID()}`;
-    localStorage.setItem(key, "{corrupt"); render(<DecisionLinksPanel {...props} />);
+    localStorage.setItem(key, "{corrupt"); render(<DecisionLinksPanel calendar={null} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "Connect responses to decisions" }));
     await screen.findByText(/A local request could not be verified/);
     expect(screen.getByLabelText("Staff response")).toBeDisabled();
@@ -158,7 +158,7 @@ describe("decision link editor", () => {
       if (String(url).endsWith("/resolutions")) return json(resolutionTestPacket(native.scope, JSON.parse(String(init?.body))));
       return originalFetch(url, init);
     });
-    render(<DecisionLinksPanel {...props} />);
+    render(<DecisionLinksPanel calendar={null} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "Connect responses to decisions" }));
     await screen.findByRole("button", { name: "Review damaged request recovery" });
     fireEvent.click(screen.getByRole("button", { name: "Review damaged request recovery" }));
@@ -173,7 +173,7 @@ describe("decision link editor", () => {
   });
   it("preserves page-held and corrupted copies when resolving a lost link acknowledgement", async () => {
     const backend = server(); backend.setMode("lost");
-    render(<DecisionLinksPanel {...props} />); await open(); await review();
+    render(<DecisionLinksPanel calendar={null} {...props} />); await open(); await review();
     fireEvent.change(screen.getByLabelText("Reason for this link or change"), { target: { value: "SYNTHETIC uncertain original reason" } });
     fireEvent.click(screen.getByRole("button", { name: "Save decision link" }));
     await screen.findByText(/The save is unconfirmed/);
@@ -213,7 +213,7 @@ describe("decision link editor", () => {
     let finish!: (value: Awaited<ReturnType<typeof pendingModule.readPendingDecisions>>) => void;
     const oldRead = new Promise<Awaited<ReturnType<typeof pendingModule.readPendingDecisions>>>(resolve => { finish = resolve; });
     const reader = vi.spyOn(pendingModule, "readPendingDecisions").mockImplementationOnce(() => oldRead);
-    server(); render(<DecisionLinksPanel {...props} />);
+    server(); render(<DecisionLinksPanel calendar={null} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "Connect responses to decisions" }));
     await waitFor(() => expect(reader).toHaveBeenCalledTimes(1));
     localStorage.setItem(pendingDecisionKey(request), "SYNTHETIC newly damaged bytes");
@@ -225,7 +225,7 @@ describe("decision link editor", () => {
   });
   it("does not display a snapshot from another signed-in account", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ snapshot: native.initial, actorId: crypto.randomUUID() }));
-    render(<DecisionLinksPanel {...props} />);
+    render(<DecisionLinksPanel calendar={null} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "Connect responses to decisions" }));
     await screen.findByText(/Decision history could not be loaded/);
     expect(screen.queryByText("SYNTHETIC private rationale")).toBeNull();
@@ -240,7 +240,7 @@ describe("decision link editor", () => {
       intent: { ...payload, requestId: source.id, reason: "SYNTHETIC old account private explanation" },
       context: { contextText: source.context_text, contextSha256: source.context_sha256 } });
     const backend = server();
-    render(<DecisionLinksPanel {...props} />);
+    render(<DecisionLinksPanel calendar={null} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "Connect responses to decisions" }));
     await screen.findByText("SYNTHETIC old account private explanation");
     await waitFor(() => expect(screen.getByRole("button", { name: "Reload decision links" })).toBeEnabled());

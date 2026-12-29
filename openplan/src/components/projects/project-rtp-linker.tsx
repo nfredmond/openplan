@@ -21,6 +21,7 @@ import type { RtpPriorityScores } from "@/lib/rtp/priority-scoring";
 import type { RtpEvidenceRunDisclosure, RtpModelingEvidence } from "@/lib/rtp/modeling-evidence";
 import type { RtpSafetyEvidence } from "@/lib/rtp/safety-evidence";
 import type { ModelingClaimStatus } from "@/lib/models/evidence-backbone";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 type AvailableCycle = {
   id: string;
@@ -131,7 +132,7 @@ export function ProjectRtpLinker({
       setPriorityRationale("");
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to link RTP cycle");
+      setError(describeRequestFailure(submitError, "link the plan"));
     } finally {
       setIsSubmitting(false);
     }
@@ -156,7 +157,7 @@ export function ProjectRtpLinker({
 
       router.refresh();
     } catch (removeError) {
-      setError(removeError instanceof Error ? removeError.message : "Failed to remove RTP link");
+      setError(describeRequestFailure(removeError, "remove the plan link"));
     } finally {
       setRemovingId(null);
     }
@@ -238,7 +239,7 @@ export function ProjectRtpLinker({
                     criteria={criteria}
                     canWrite={canWrite}
                   />
-                  <div className="mt-3">
+                  <div id={`project-rtp-cost-${link.id}`} className="mt-3 scroll-mt-24">
                     {/* Close the cost form when plan editing access changes. */}
                     <RtpLinkCostEditor
                       key={canWrite ? "write" : "read"}
@@ -355,7 +356,7 @@ export function ProjectRtpLinker({
         ) : (
           <p className="text-xs text-muted-foreground">
             {availableCycles.length === 0 ? "This workspace has no RTP cycles yet. " : null}
-            You can view RTP links. Changing them requires plan editing access. Browse{" "}
+            Browse{" "}
             <Link href="/rtp" className="font-semibold underline underline-offset-4">RTP cycles</Link>.
           </p>
         )}

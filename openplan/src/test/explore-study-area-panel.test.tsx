@@ -126,7 +126,7 @@ function Harness({
         onChange?.(geometry);
         setCorridorGeojson(geometry);
       }}
-      studyArea={studyArea}
+      studyArea={{ ...studyArea, projectName: openedForProject?.name ?? null }}
       homeGeographyLoadState={homeGeographyLoadState}
       openedForProject={openedForProject}
       projectAreaNotice={projectAreaNotice}
@@ -409,5 +409,10 @@ describe("Explore study area panel", () => {
     ).toBeInTheDocument();
     // The upload is one option among several, not the way in.
     expect(screen.getByText("Optional")).toBeInTheDocument();
+    // One heading, with no small label repeating it, and no promise that the
+    // large map can be drawn on (walk defect 103).
+    expect(screen.getAllByText("Study area")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Study area" })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/on the map/i);
   });
 });

@@ -1,3 +1,5 @@
+import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadReportSafetyIngestOptions, loadReportSafetyIngestOptionsByProject } from "@/lib/reports/safety-evidence-selection";
@@ -39,13 +41,11 @@ import {
   describeComparisonSnapshotAggregate,
   describeFundingSnapshot,
   describeEvidenceChainSummary,
-  formatDateTime,
   formatReportStatusLabel,
   formatReportTypeLabel,
   getReportNavigationHref,
   getReportPacketActionLabel,
   getReportPacketPriority,
-  getReportPacketWorkStatus,
   matchesReportFreshnessFilter,
   matchesReportPostureFilter,
   normalizeReportFreshnessFilter,
@@ -59,7 +59,7 @@ import {
   type ReportFreshnessFilter,
   type ReportPostureFilter,
 } from "@/lib/reports/catalog";
-import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { PACKET_FRESHNESS_LABELS, getReportPacketWorkStatus } from "@/lib/reports/packet-labels";
 import {
   describeReportSourceReviewPosture,
   reportRecordsProjectEvidence,
@@ -89,9 +89,14 @@ type ReportsPageSearchParams = Promise<{
   projectId?: string | string[];
 }>;
 
+/** How many runs the new-report lists read. The form says when a list is full. */
+const RUN_LIST_LIMIT = 30;
+const COUNTY_RUN_LIST_LIMIT = 20;
+
 type CountyRunModelingOptionRow = CountyRunScientificBasisRow & {
   id: string;
   workspace_id: string;
+  project_id: string | null;
   run_name: string;
   geography_label: string | null;
   stage: string | null;
@@ -188,20 +193,20 @@ export default async function ReportsPage({
     choices.order("updated_at", { ascending: false }),
     supabase
       .from("runs")
-      .select("id, workspace_id, title, created_at")
+      .select("id, workspace_id, project_id, title, created_at")
       .eq("workspace_id", membership.workspace_id)
       .order("created_at", { ascending: false })
-      .limit(30),
+      .limit(RUN_LIST_LIMIT),
     supabase
       .from("county_runs")
       // The basis columns let a stored claim tier be shown only as far as
       // the run's rules-v4 outcome supports it (countyRunDisplayableClaim).
       .select(
-        "id, workspace_id, run_name, geography_label, stage, updated_at, basis_rules_version:validation_summary_json->validation_rules_version, basis_outcome:validation_summary_json->model_validation_assessment->>scientific_outcome, basis_evidence_write:validation_summary_json->model_validation_assessment->>validation_evidence_write, basis_reasons:validation_summary_json->model_validation_assessment->reasons"
+        "id, workspace_id, run_name, project_id, geography_label, stage, updated_at, basis_rules_version:validation_summary_json->validation_rules_version, basis_outcome:validation_summary_json->model_validation_assessment->>scientific_outcome, basis_evidence_write:validation_summary_json->model_validation_assessment->>validation_evidence_write, basis_reasons:validation_summary_json->model_validation_assessment->reasons"
       )
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false })
-      .limit(20),
+      .limit(COUNTY_RUN_LIST_LIMIT),
     supabase
       .from("modeling_claim_decisions")
       .select("county_run_id, claim_status, status_reason, validation_summary_json, decided_at")
@@ -210,12 +215,14 @@ export default async function ReportsPage({
       .not("county_run_id", "is", null)
       .order("decided_at", { ascending: false })
       .limit(100),
+    loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]).catch((error: unknown) => {
     if (!projectFilterId) throw error;
     return null;
   });
   if (!results) return <ProjectReportsUnavailable />;
-  const [reportsRead, projectsRead, runsRead, countyRunsRead, modelingClaimDecisionsRead] = results;
+  const [reportsRead, projectsRead, runsRead, countyRunsRead, modelingClaimDecisionsRead, loadedCalendar] = results;
+  const calendar = verifiedCalendar(loadedCalendar);
   if (projectFilterId && (
     reportsRead.error || projectsRead.error || projectsRead.data?.length !== 1 ||
     projectsRead.data[0]?.id !== projectFilterId || projectsRead.data[0]?.workspace_id !== membership.workspace_id
@@ -287,6 +294,7 @@ export default async function ReportsPage({
       return {
         id: run.id,
         workspace_id: run.workspace_id,
+        project_id: run.project_id ?? null,
         runName: run.run_name,
         geographyLabel: run.geography_label,
         stage: run.stage,
@@ -359,7 +367,7 @@ export default async function ReportsPage({
         : report.land_use_plans ?? null;
       const targetLabel = rtpCycle ? `RTP cycle · ${rtpCycle.title}` : engagementCampaign ? `Campaign · ${engagementCampaign.title}` : landUsePlan ? `Land use plan · ${landUsePlan.title}` : project?.name ?? "No project";
       const comparisonSnapshotDigest = describeComparisonSnapshotAggregate(
-        comparisonSnapshotAggregate
+        comparisonSnapshotAggregate, calendar
       );
       const grantModelingEvidence =
         project && comparisonSnapshotAggregate && comparisonSnapshotDigest
@@ -405,7 +413,7 @@ export default async function ReportsPage({
         evidenceChainDigest,
         sourceReviewDriftSummary,
         sourceReviewPosture,
-        fundingDigest: describeFundingSnapshot(fundingSnapshot),
+        fundingDigest: describeFundingSnapshot(fundingSnapshot, calendar),
         grantsFollowThrough,
         grantModelingEvidence,
         grantModelingReadiness,
@@ -492,12 +500,12 @@ export default async function ReportsPage({
       }
       if ((report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0) {
         badges.push({
-          label: "Comparison-backed",
+          label: "With comparisons",
           value: report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0,
         });
       }
       if (report.evidenceChainDigest?.blockedGateDetail) {
-        badges.push({ label: "Governance hold" });
+        badges.push({ label: "Awaiting sign-off" });
       }
 
       return {
@@ -511,16 +519,16 @@ export default async function ReportsPage({
           : grantsFollowThroughFirst
             ? `First action: ${grantsFollowThroughFirst.actionLabel.toLowerCase()} in Grants for ${report.title}`
             : report.storedRtpFundingReview?.needsAttention
-              ? `First action: run funding-backed release review on ${report.title}`
+              ? `First action: review funding for ${report.title}`
               : releaseReviewSummary && releaseReviewSummary.state !== "ready"
                 ? `First action: ${releaseReviewSummary.nextActionLabel.toLowerCase()} for ${report.title}`
               : report.evidenceChainDigest?.blockedGateDetail
-                ? `First action: review governance hold in ${report.title}`
+                ? `First action: check sign-off for ${report.title}`
                 : packetWorkStatus.key === "generate-first"
                   ? `First action: generate the first packet for ${report.title}`
                   : packetWorkStatus.key === "refresh"
                     ? `First action: refresh ${report.title}`
-                    : `First action: run release review on ${report.title}`,
+                    : `First action: review ${report.title}`,
         detail: packetWorkStatus.key === "review-evidence"
           ? report.packetFreshness.detail
           : (grantsFollowThroughFirst ? grantsFollowThroughFirst.title : null) ??
@@ -605,7 +613,7 @@ export default async function ReportsPage({
     },
     {
       value: "evidence-backed",
-      label: "Evidence-backed",
+      label: "With evidence",
       count: evidenceBackedCount,
       href: buildReportsFilterHref({
         freshness: selectedFreshnessFilter,
@@ -615,7 +623,7 @@ export default async function ReportsPage({
     },
     {
       value: "comparison-backed",
-      label: "Comparison-backed",
+      label: "With comparisons",
       count: comparisonSnapshotVisibleCount,
       href: buildReportsFilterHref({
         freshness: selectedFreshnessFilter,
@@ -625,7 +633,7 @@ export default async function ReportsPage({
     },
     {
       value: "governance-hold",
-      label: "Governance hold",
+      label: "Awaiting sign-off",
       count: blockedGovernanceCount,
       href: buildReportsFilterHref({
         freshness: selectedFreshnessFilter,
@@ -717,12 +725,15 @@ export default async function ReportsPage({
             {canCreate ? (
               <div id="create-report" className="scroll-mt-24">
                 <ReportCreator
+                  calendar={calendar}
                   key={projectFilterId ?? membership.workspace_id}
                   projects={projectsData ?? []}
                   projectsUnreadable={projectsReadFailed}
                   initialProjectId={planningContext.status === "active" ? planningContext.project.id : null}
                   runs={runsData ?? []}
                   modelingCountyRuns={modelingCountyRuns}
+                  runListLimit={RUN_LIST_LIMIT}
+                  countyRunListLimit={COUNTY_RUN_LIST_LIMIT}
                   reportGuidanceByProject={reportGuidanceByProject}
                   safetyIngestOptionsByProject={safetyEvidenceRead.data ?? {}}
                 />
@@ -737,7 +748,7 @@ export default async function ReportsPage({
             { label: "Reports", value: reportsReadFailed ? null : reports.length, note: reportsReadFailed ? undefined : `${distinctProjects} project${distinctProjects === 1 ? "" : "s"} covered` },
             { label: "Generated", value: reportsReadFailed ? null : generatedCount, note: reportsReadFailed ? undefined : `${currentPacketCount} current` },
             { label: "Needs refresh", value: reportsReadFailed ? null : refreshRecommendedCount },
-            { label: "Governance holds", value: evidenceTotalsUnavailable ? null : blockedGovernanceCount },
+            { label: "Awaiting sign-off", value: evidenceTotalsUnavailable ? null : blockedGovernanceCount },
           ]}
         />
       </PageHeader>
@@ -909,7 +920,7 @@ export default async function ReportsPage({
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title transition group-hover:text-primary">{report.title}</h3>
-                        <p className="module-record-stamp shrink-0">Updated {formatDateTime(report.updated_at)}</p>
+                        <p className="module-record-stamp shrink-0">Updated {formatWorkspaceRecordTime(report.updated_at, calendar)}</p>
                       </div>
                       <p className="text-sm text-muted-foreground">{report.packetFreshness.detail}</p>
                       <p className="module-record-summary line-clamp-2">
@@ -919,7 +930,7 @@ export default async function ReportsPage({
                         {report.targetLabel}
                         {` · ${formatReportTypeLabel(report.report_type)}`}
                         {report.latest_artifact_kind ? ` · ${report.latest_artifact_kind.toUpperCase()}` : ""}
-                        {(report.latestArtifact?.generated_at ?? report.generated_at) ? ` · Generated ${formatDateTime(report.latestArtifact?.generated_at ?? report.generated_at)}` : ""}
+                        {(report.latestArtifact?.generated_at ?? report.generated_at) ? ` · Generated ${formatWorkspaceRecordTime(report.latestArtifact?.generated_at ?? report.generated_at, calendar)}` : ""}
                         {(report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0 ? ` · ${report.comparisonSnapshotAggregate!.comparisonSnapshotCount} comparison${report.comparisonSnapshotAggregate!.comparisonSnapshotCount === 1 ? "" : "s"}` : ""}
                       </p>
                     </div>
@@ -987,7 +998,7 @@ export default async function ReportsPage({
                       </span>
                       {(report.fundingSnapshot.unfundedAfterLikelyAmount ?? 0) > 0 ? (
                         <span className="module-record-chip">
-                          Uncovered {formatMoney(report.fundingSnapshot.unfundedAfterLikelyAmount, { precision: "whole" })}
+                          Uncovered {report.fundingSnapshot.gapAtMost ? "at most " : ""}{formatMoney(report.fundingSnapshot.unfundedAfterLikelyAmount, { precision: "auto" })}, {GAP_LEAVES_OUT}
                         </span>
                       ) : report.fundingSnapshot.hasTargetNeed &&
                         report.fundingSnapshot.unfundedAfterLikelyAmount === null ? (
@@ -997,7 +1008,7 @@ export default async function ReportsPage({
                   ) : null}
                   {report.latestArtifact?.generated_at ?? report.generated_at ? (
                     <span className="module-record-chip">
-                      Generated {formatDateTime(report.latestArtifact?.generated_at ?? report.generated_at)}
+                      Generated {formatWorkspaceRecordTime(report.latestArtifact?.generated_at ?? report.generated_at, calendar)}
                     </span>
                   ) : null}
                 </div>
@@ -1033,7 +1044,7 @@ export default async function ReportsPage({
                   <p className="text-muted-foreground">
                     {report.packetMetadataUnavailable
                       ? "Funding information could not be checked."
-                      : report.fundingDigest?.headline ?? "No funding snapshot on the latest packet."}
+                      : report.fundingDigest?.headline ?? report.storedRtpFundingReview?.label ?? "No funding snapshot on the latest packet."}
                     {report.grantsFollowThrough ? ` ${report.grantsFollowThrough.actionLabel} in Grants.` : ""}
                   </p>
                 </div>

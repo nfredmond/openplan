@@ -40,6 +40,20 @@ describe("retained review download checks history before delivering bytes",()=>{
     job.workspace_id="70000000-0000-4000-8000-000000000007";job.artifacts_json[0].path=`${job.workspace_id}/${job.report_id}/${job.id}/${hash(bytes)}.pdf`;
     expect((await call()).status).toBe(404);expect(download).not.toHaveBeenCalled();
   });
+  it.each(["public", "internal"])("delivers a %s file whose survey asked two single-choice questions", async (scope) => {
+    const base = snapshot();
+    job.scope = scope;
+    raw = JSON.stringify({
+      ...(scope === "internal" ? base : { schema: 1, campaign: base.campaign, items: [], responses: [] }),
+      scope, sessions: [{ id: "s", configuration_version_id: "v", status: "approved" }],
+      answers: [{ id: "a", session_id: "s", question_id: "priority", question_type: "single_choice" }],
+      definitions: [{ id: "v", definition: { questions: ["travel", "priority"].map((id) => ({ id, question_type: "single_choice" })) } }],
+    });
+    job.snapshot_sha256 = hash(raw);
+    const response = await call();
+    expect(response.status).toBe(200);
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+  });
   it("keeps legacy internal downloads readable",async()=>{
     const value=snapshot();const {workspaceId:_workspace,decisionLinks:_links,decisionLinkCount:_count,decisionLinkHistoryScope:_scope,...base}=value;raw=JSON.stringify({...base,schema:1});job.snapshot_sha256=hash(raw);
     expect((await call()).status).toBe(200);

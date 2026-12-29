@@ -1,30 +1,64 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { describeReadFailure } from "@/lib/http/request-failure";
 import { Button } from "@/components/ui/button";
-import { ActualEntry, type ReportingData } from "./actual-entry";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
+import { useEntryRefusal } from "@/components/ui/entry-refusal";
+import { ActualEntry, type OpenSource, type ReportingData, type SaveEntry } from "./actual-entry";
 import { ReimbursementPanel } from "./reimbursement-panel";
 import { PeriodReporting } from "./period-reporting";
+import { RetrySave, useFocusNotice } from "@/components/ui/retry-save";
+import { HELD_SAVE, sendRecoverableSave } from "@/lib/http/recoverable-save";
 import type { ActualCommand, ManagementCommand, ReportingPeriod, PeriodReport } from "@/lib/programs/work-program/reporting";
 type Data = ReportingData & { periods: ReportingPeriod[]; reports: PeriodReport[]; events: { id: string; revision_id: string; kind: string; payload: { targetEventId?: string } }[] };
-/** `timeZone` is the workspace calendar's zone; a new entry is dated today on it. Absent means UTC. */
-export function ReportingPanel({ programId, workspaceId, userId, timeZone }: { programId: string; workspaceId: string; userId: string; timeZone?: string }) {
+type Props = { programId: string; workspaceId: string; userId: string };
+/** `canWrite` is the `programs.write` check the routes make. Without it there is nothing here to enter or read. */
+export function ReportingPanel({ canWrite, ...props }: Props & { canWrite: boolean }) {
+ if (!canWrite) return <div className="space-y-1"><ReadOnlyAccessNote/><p className="text-sm">Time and costs are shown only to people who enter or manage them.</p></div>;
+ return <ProgramReporting key={`${props.workspaceId}:${props.programId}:${props.userId}`} {...props}/>;
+}
+function ProgramReporting({ programId, workspaceId, userId }: Props) {
+ const openSource = useRef<OpenSource>(null), refusal = useEntryRefusal(), notice = useFocusNotice();
+ const [reading, setReading] = useState(false);
+ const read = useRef(0);
  const [data, setData] = useState<Data | null>(null), [message, setMessage] = useState(""), [busy, setBusy] = useState(false), [pending, setPending] = useState<ActualCommand | ManagementCommand | null>(null);
  const key = `owp-reporting-pending:${userId}:${programId}`, url = `/api/programs/${programId}/work-program/reporting`;
- const reload = useCallback(async () => { const response = await fetch(url, { cache: "no-store" }); const result = await response.json(); if (!response.ok) throw new Error(result.error); setData(result); }, [url]);
- useEffect(() => { void reload().catch(e => setMessage(e.message)); try { const saved = localStorage.getItem(key); if (saved) setPending(JSON.parse(saved)); } catch { setMessage("Pending save could not be read. The local recovery text remains retained."); } }, [reload, key]);
- async function save(command: ActualCommand | ManagementCommand) {
-  setBusy(true); setMessage("");
+ const reload = useCallback(async () => {
+  const attempt = ++read.current;
+  setReading(true);
   try {
-   localStorage.setItem(key, JSON.stringify(command)); setPending(command);
-   const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) });
+   const response = await fetch(url, { cache: "no-store" });
    const result = await response.json();
-   if (!response.ok) { if (response.status < 500) { localStorage.removeItem(key); setPending(null); } throw new Error(result.error); }
-   localStorage.removeItem(key); setPending(null);
-   setMessage("Saved. The source entry and save identity are retained.");
-   try { await reload(); } catch { setMessage("Save succeeded. Refresh failed; use Reload entries to see the saved version."); }
+   if (!response.ok) {
+    if (attempt === read.current && [401, 403, 404].includes(response.status)) setData(null);
+    throw new Error(result.error);
+   }
+   if (attempt === read.current) setData(result);
+  } catch (error) {
+   if (attempt === read.current) {
+    // Keep typed form values while withdrawing stale source counts and pickers.
+    setData(old => old && { ...old, timeSources: undefined, spendSources: undefined });
+    throw error;
+   }
+  } finally { if (attempt === read.current) setReading(false); }
+ }, [url]);
+ useEffect(() => { void reload().catch(e => setMessage(describeReadFailure(e, "read the entries"))); try { const saved = localStorage.getItem(key); if (saved) setPending(JSON.parse(saved)); } catch { setMessage("A save kept in this browser could not be read. Check below whether it was saved before you enter it again."); } }, [reload, key]);
+ const save: SaveEntry<ActualCommand | ManagementCommand> = async (command, refused) => {
+  setBusy(true); setMessage(""); refusal.clear();
+  try {
+   const result = await sendRecoverableSave(url, key, command, pending);
+   setPending(result.outcome === "unknown" ? command : result.outcome === "held" ? result.command : null);
+   if (result.outcome === "refused" && refused) { refused(result.body); return false; }
+   if (result.outcome !== "saved") {
+    const why = result.outcome === "refused" ? result.body : result.outcome === "held" ? { error: HELD_SAVE } : null;
+    if (!why || pending || !refusal.refuse(why)) { setMessage(why ? why.error ?? "This was not saved. Try again." : ""); notice.focus(); }
+    return false;
+   }
+   const text = await reload().then(() => "Saved.", () => "Saved. Press Reload entries to see it.");
+   // An import saves row by row and says by its own button how it went.
+   if (refused) setMessage(text); else refusal.say(text, message => { setMessage(message); notice.focus(); });
    return true;
-  } catch (e) { setMessage(e instanceof Error ? e.message : "Save could not be confirmed. Retry the retained request."); return false; }
-  finally { setBusy(false); }
- }
- return <div className="space-y-6 min-w-0"><nav aria-label="Work program sections" className="flex flex-wrap gap-4 text-sm underline"><a href="#actual-work">Actual work</a><a href="#period-reports">Period reports</a><a href="#budget-position">Budget position</a><a href="#reimbursement-packets">Reimbursement packets</a>{data?.canManage && <><a href="#closeout-review">Closeout review</a><a href="#closeout-reconciliation">Saved reconciliation</a></>}<a href="#preparation">Preparation and adoption history</a><a href={`/invoicing?direction=receivables&workspaceId=${encodeURIComponent(workspaceId)}#staff-time-access`}>Staff and account setup</a></nav><div className="flex flex-wrap gap-3"><Button className="h-auto min-h-10 max-w-full whitespace-normal" variant="outline" onClick={() => void reload().catch(e => setMessage(e.message))}>Reload entries</Button>{pending && <Button className="h-auto min-h-10 max-w-full whitespace-normal" disabled={busy} onClick={() => save(pending)}>Retry pending save</Button>}</div>{message && <p role="status" className="rounded-lg border p-3 text-sm">{message}</p>}{pending && <p role="alert">A save may have reached the server. Retry its retained request before creating another entry.</p>}{data ? data.revisions.length ? <><ActualEntry programId={programId} data={data} save={save} disabled={busy || !!pending} timeZone={timeZone}/>{data.canManage && <><PeriodReporting programId={programId} data={data} save={save} disabled={busy || !!pending}/><ReimbursementPanel programId={programId} userId={userId} reports={data.reports}/></>}</> : <p>Save a preparation revision before entering actual work. Adopt it before issuing a management report.</p> : <p>Loading reporting entries…</p>}</div>;
+  } finally { setBusy(false); }
+ };
+ return <div className="space-y-6 min-w-0" {...refusal.pressed}><nav aria-label="Work program sections" className="flex flex-wrap gap-4 text-sm underline">{!!data?.revisions.length && <a href="#actual-work">Actual work</a>}{data?.canManage && data.revisions.length > 0 && <><a href="#period-reports">Period reports</a><a href="#budget-position">Budget position</a><a href="#reimbursement-packets">Reimbursement packets</a><a href="#closeout-review">Closeout review</a><a href="#closeout-reconciliation">Saved reconciliation</a></>}<a href="#preparation">Preparation and adoption history</a><a href={`/invoicing?direction=receivables&workspaceId=${encodeURIComponent(workspaceId)}#staff-time-access`}>Staff and account setup</a></nav><div className="flex flex-wrap gap-3"><Button className="h-auto min-h-10 max-w-full whitespace-normal" variant="outline" disabled={busy || reading} onClick={() => { setMessage(""); void reload().catch(e => setMessage(describeReadFailure(e, "read the entries"))); }}>{reading ? "Reloading entries…" : "Reload entries"}</Button></div><div ref={notice.ref} tabIndex={-1} className="space-y-3">{message && <p role="status" className="rounded-lg border p-3 text-sm">{message}</p>}{pending && <RetrySave busy={busy} onRetry={() => void save(pending)}/>}</div>{data ? data.revisions.length ? <><ActualEntry key={String(data.canManage)} ref={openSource} programId={programId} data={data} save={save} disabled={busy || !!pending}/>{data.canManage && <><PeriodReporting openSource={(...args) => openSource.current?.(...args)} reading={reading} programId={programId} data={data} save={save} disabled={busy || !!pending}/><ReimbursementPanel programId={programId} userId={userId} reports={data.reports}/></>}</> : <p>Save the work program before you enter time or costs. Adopt it before you issue a report.</p> : message && !reading ? <p role="alert">Reporting unavailable. Reload entries to try again.</p> : <p>Loading reporting entries…</p>}</div>;
 }

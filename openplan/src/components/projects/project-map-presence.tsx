@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Loader2, MapPin, Save, Spline, Trash2, X } from "lucide-react";
@@ -23,6 +23,10 @@ import {
 } from "@/lib/cartographic/project-corridor-record";
 import { ProjectShapeFileInput } from "@/components/projects/project-shape-file-input";
 import { AerialOrthoLayersPanel } from "@/components/cartographic/aerial-ortho-layers-panel";
+import { useRecordDay } from "@/components/workspaces/workspace-time-zone-context";
+import { describeRequestFailure } from "@/lib/http/request-failure";
+import { deploymentMapEngine } from "@/lib/maps/map-engine";
+import { formatMilesFirst } from "@/lib/text/lengths";
 
 /**
  * Putting a project on the map.
@@ -48,11 +52,21 @@ import { AerialOrthoLayersPanel } from "@/components/cartographic/aerial-ortho-l
  * county this project is in.
  */
 
+/** Whether this installation has a map to draw on. Without one the picker's own notice says what to do. */
+const CAN_DRAW = deploymentMapEngine().kind !== "none";
+
+// Staff wording for a map that cannot be drawn, without loading the map before it is needed.
 const GeometryPickerMap = dynamic(
-  () => import("@/components/engagement/geometry-picker-map").then((m) => m.GeometryPickerMap),
+  () => import("@/components/engagement/geometry-picker-map").then((module) => {
+    const point = { ...module.EN_GEOMETRY_PICKER_WORDS, mapUnavailable: "This map is unavailable. Use a map file, or type the latitude and longitude." };
+    const line = { ...module.EN_GEOMETRY_PICKER_WORDS, mapUnavailable: "This map is unavailable. Use a map file instead." };
+    return function ProjectDrawingMap(props: ComponentProps<typeof module.GeometryPickerMap>) {
+      return <module.GeometryPickerMap {...props} words={props.initialMode === "point" ? point : line} />;
+    };
+  }),
   {
     ssr: false,
-    loading: () => <div className="h-[300px] w-full animate-pulse rounded-xl border border-border bg-muted/20" />,
+    loading: () => <div className="h-[300px] w-full animate-pulse rounded-xl border border-border bg-placeholder" />,
   },
 );
 
@@ -96,10 +110,10 @@ function round(value: number): number {
  * Example Corridor" are as ambiguous to a screen reader as two identical rows
  * are to an eye.
  */
-function describeCorridorShape(corridor: ProjectCorridor): string {
+function describeCorridorShape(corridor: ProjectCorridor, dayOf: (value: string) => string): string {
   const km = corridorLengthKm(corridor.geometry);
-  const length = km === null ? " · no line recorded" : ` · ≈ ${km < 1 ? km.toFixed(2) : km.toFixed(1)} km`;
-  const added = corridor.createdAt ? ` · added ${corridor.createdAt.slice(0, 10)}` : "";
+  const length = km === null ? " · no line recorded" : ` · ≈ ${formatMilesFirst(km)}`;
+  const added = corridor.createdAt ? ` · added ${dayOf(corridor.createdAt)}` : "";
   return `${length}${added}`;
 }
 
@@ -126,10 +140,12 @@ export function ProjectMapPresence({
   initialZoom?: number;
   canWrite?: boolean;
 }) {
+  const dayOf = useRecordDay();
   const router = useRouter();
 
   const [latitude, setLatitude] = useState(initialLatitude?.toString() ?? "");
   const [longitude, setLongitude] = useState(initialLongitude?.toString() ?? "");
+  const [clearCount, setClearCount] = useState(0);
   const [isSavingLocation, setIsSavingLocation] = useState(false);
   const [locationMessage, setLocationMessage] = useState<string | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
@@ -177,7 +193,7 @@ export function ProjectMapPresence({
       setLocationFileNotes([]);
       router.refresh();
     } catch (error) {
-      setLocationError(error instanceof Error ? error.message : "Failed to save project location");
+      setLocationError(describeRequestFailure(error, "save the location"));
     } finally {
       setIsSavingLocation(false);
     }
@@ -256,7 +272,7 @@ export function ProjectMapPresence({
       setIsDrawing(false);
       router.refresh();
     } catch (error) {
-      setCorridorError(error instanceof Error ? error.message : "Failed to create corridor");
+      setCorridorError(describeRequestFailure(error, "save the corridor"));
     } finally {
       setIsSavingCorridor(false);
     }
@@ -277,7 +293,7 @@ export function ProjectMapPresence({
       setCorridors((previous) => previous.filter((corridor) => corridor.id !== corridorId));
       router.refresh();
     } catch (error) {
-      setCorridorError(error instanceof Error ? error.message : "Failed to delete corridor");
+      setCorridorError(describeRequestFailure(error, "delete the corridor"));
     } finally {
       setDeletingId(null);
     }
@@ -308,6 +324,7 @@ export function ProjectMapPresence({
               <GeometryPickerMap
                 privateAerialOrthos
                 onGeometryChange={handleLocationPicked}
+                redrawCount={clearCount}
                 initialMode="point"
                 allowedModes={["point"]}
                 initialCenter={
@@ -392,6 +409,7 @@ export function ProjectMapPresence({
                   onClick={() => {
                     setLatitude("");
                     setLongitude("");
+                    setClearCount((count) => count + 1);
                     void saveLocation(null, null);
                   }}
                 >
@@ -405,11 +423,7 @@ export function ProjectMapPresence({
               {locationError ? <p className="text-sm text-destructive">{locationError}</p> : null}
             </div>
           </>
-        ) : (
-          <p className="mt-3 text-xs text-muted-foreground">
-            You have read-only access to this workspace, so the project location cannot be changed here.
-          </p>
-        )}
+        ) : null}
       </section>
 
       <section className="rounded-[0.5rem] border border-border/70 bg-background/80 p-4">
@@ -454,7 +468,7 @@ export function ProjectMapPresence({
                   <p className="text-xs text-muted-foreground">
                     {CORRIDOR_TYPE_LABELS[corridor.corridorType as CorridorType] ?? corridor.corridorType}
                     {corridor.losGrade ? ` · LOS ${corridor.losGrade}` : " · no LOS grade"}
-                    {describeCorridorShape(corridor)}
+                    {describeCorridorShape(corridor, dayOf)}
                   </p>
                 </div>
                 {canWrite ? (
@@ -462,7 +476,7 @@ export function ProjectMapPresence({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-label={`Delete corridor ${corridor.name}${describeCorridorShape(corridor)}`}
+                    aria-label={`Delete corridor ${corridor.name}${describeCorridorShape(corridor, dayOf)}`}
                     disabled={deletingId === corridor.id}
                     onClick={() => void handleDeleteCorridor(corridor.id)}
                   >
@@ -519,7 +533,9 @@ export function ProjectMapPresence({
                 ? corridorFileNotes.length > 0
                   ? `${draftVertexCount} points on this line.`
                   : `${draftVertexCount} points drawn.`
-                : "Click along the street or route to draw the corridor, or upload it from a file. At least two points are needed."}
+                : CAN_DRAW
+                  ? "Click along the street or route to draw the corridor, or upload it from a file. At least two points are needed."
+                  : null}
             </p>
 
             {corridorFileNotes.length > 0 ? (

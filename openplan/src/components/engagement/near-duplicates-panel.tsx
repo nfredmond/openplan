@@ -1,4 +1,5 @@
 import type { NearDuplicateAnalysis } from "@/lib/engagement/near-duplicates";
+import { inWords } from "@/lib/text/words";
 
 type ItemSnippet = { snippet: string; status: string };
 
@@ -14,7 +15,7 @@ export function NearDuplicatesPanel({
   if (analysis.groupCount === 0) {
     return (
       <p className="text-xs text-muted-foreground">
-        No near-duplicate groups at the current similarity threshold ({Math.round(analysis.threshold * 100)}%).
+        No near-duplicate comments found.
       </p>
     );
   }
@@ -23,8 +24,8 @@ export function NearDuplicatesPanel({
     <div className="space-y-4">
       <p className="text-xs text-muted-foreground">
         {analysis.groupCount} near-duplicate group{analysis.groupCount === 1 ? "" : "s"} · {analysis.itemCount}{" "}
-        comments (trigram similarity ≥ {Math.round(analysis.threshold * 100)}%).
-        {analysis.truncated ? " Large campaign: showing a bounded scan of the closest matches." : ""}
+        comments.
+        {analysis.truncated ? " Only the closest matches are shown." : ""}
       </p>
 
       <div className="space-y-3">
@@ -45,7 +46,7 @@ export function NearDuplicatesPanel({
                   if (!item) return null;
                   return (
                     <li key={id} className="text-xs leading-relaxed text-muted-foreground">
-                      “{item.snippet}” <span className="text-label">· {item.status}</span>
+                      “{item.snippet}” <span className="text-label">· {inWords(item.status)}</span>
                     </li>
                   );
                 })}

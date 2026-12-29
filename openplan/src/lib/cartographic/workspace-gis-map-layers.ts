@@ -393,16 +393,16 @@ export function paintWorkspaceGisLayers(
   // ENFORCE the stacking every pass rather than only at insertion. A layer added
   // while the anchor was absent sits above it forever otherwise, and re-ordering
   // by `sortOrder` would never take effect on a layer that already existed.
-  if (anchorLayerId) {
-    for (const listing of ordered) {
-      for (const drawingLayerId of workspaceGisDrawingLayerIds(listing.layer.id)) {
-        if (map.getLayer(drawingLayerId)) {
-          try {
-            map.moveLayer(drawingLayerId, anchorLayerId);
-          } catch {
-            // Best-effort ordering; a failure here is a cosmetic z-order, never
-            // a wrong position on the ground.
-          }
+  // A map without a subject anchor still needs a stable order when
+  // requests finish in reverse or a saved view reorders existing layers.
+  for (const listing of ordered) {
+    for (const drawingLayerId of workspaceGisDrawingLayerIds(listing.layer.id)) {
+      if (map.getLayer(drawingLayerId)) {
+        try {
+          map.moveLayer(drawingLayerId, anchorLayerId);
+        } catch {
+          // Best-effort ordering; a failure here is a cosmetic z-order, never
+          // a wrong position on the ground.
         }
       }
     }

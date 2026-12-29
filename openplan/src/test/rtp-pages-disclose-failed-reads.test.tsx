@@ -30,6 +30,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  *       is genuinely nothing.
  */
 
+vi.mock("server-only", () => ({}));
+
 const notFoundMock = vi.fn(() => {
   throw new Error("NEXT_NOT_FOUND");
 });
@@ -180,7 +182,9 @@ vi.mock("@/components/rtp/rtp-report-creator", () => ({
   RtpReportCreator: () => <div data-testid="rtp-report-creator" />,
 }));
 vi.mock("@/components/rtp/rtp-public-share-controls", () => ({
-  RtpPublicShareControls: () => <div data-testid="rtp-public-share-controls" />,
+  RtpPublicShareControls: ({ canWrite }: { canWrite: boolean }) => (
+    <div data-testid="rtp-public-share-controls" data-can-write={String(canWrite)} />
+  ),
 }));
 vi.mock("@/components/rtp/rtp-cycle-creator", () => ({
   RtpCycleCreator: () => <div data-testid="rtp-cycle-creator" />,
@@ -192,6 +196,7 @@ vi.mock("@/components/rtp/rtp-registry-packet-row-action", () => ({
 import RtpCycleDetailPage from "@/app/(app)/rtp/[rtpCycleId]/page";
 import RtpCycleDocumentPage from "@/app/(app)/rtp/[rtpCycleId]/document/page";
 import RtpRegistryPage from "@/app/(app)/rtp/page";
+import { PUBLIC_COMMENT_CAMPAIGN_COLUMNS } from "@/lib/engagement/public-comment-link";
 
 /**
  * The cycle page is a record hub with URL tabs, and a closed tab is not
@@ -317,6 +322,132 @@ describe("the publish control is reachable for every state of the project list",
   });
 });
 
+describe("the plan's pages show times the way the plan list does", () => {
+  const PACKET = {
+    id: "report-1", title: "Board packet", report_type: "board_packet", rtp_cycle_id: CYCLE_ROW.id,
+    status: "generated", generated_at: "2026-04-14T07:00:00.000Z", latest_artifact_kind: "html",
+    updated_at: "2026-04-14T07:00:00.000Z",
+  };
+  const LIST_TIME = "April 14, 2026 at 07:00 (UTC)";
+
+  beforeEach(() => {
+    tableResults.workspaces = { data: { time_zone: null, home_country_code: "US" }, error: null };
+    tableResults.reports = { data: [PACKET], error: null };
+  });
+
+  it("gives one packet the same time on the list and on the plan, and says once why it is in UTC", async () => {
+    tableResults.rtp_cycles = { data: [CYCLE_ROW], error: null };
+    await renderRegistry();
+    expect(screen.getByText(new RegExp(LIST_TIME.replace(/[()]/g, "\\$&")))).toBeInTheDocument();
+    cleanup();
+
+    tableResults.rtp_cycles = { data: CYCLE_ROW, error: null };
+    await renderDetail();
+    expect(screen.getByText(`Report updated ${LIST_TIME}`)).toBeInTheDocument();
+    expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Set the time zone" })).toBeInTheDocument();
+    cleanup();
+
+    await renderDocument();
+    expect(screen.getByText("Last changed April 14, 2026 at 06:30 (UTC)")).toBeInTheDocument();
+    expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
+  });
+
+  it("uses the workspace's zone, and then says nothing about it", async () => {
+    tableResults.workspaces = { data: { time_zone: "America/Chicago" }, error: null };
+    await renderDetail();
+    expect(screen.getByText("Report updated April 14, 2026 at 02:00 (America/Chicago)")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/time zone/i);
+  });
+
+  it("does not call an unreadable time zone an unset one", async () => {
+    tableResults.workspaces = { data: null, error: { message: "permission denied" } };
+    await renderDetail();
+    expect(screen.getByText("The workspace time zone could not be read. Times are in UTC.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set the time zone" })).toBeNull();
+  });
+});
+
+describe("a viewer reads the plan page without buttons that would be refused", () => {
+  const CONTROLS = [
+    ["overview", "rtp-cycle-details-editor"],
+    ["overview", "rtp-cycle-phase-controls"],
+    ["overview", "rtp-report-creator"],
+    ["document", "rtp-chapter-controls"],
+    ["comments", "rtp-engagement-campaign-creator"],
+  ] as const;
+
+  it.each(CONTROLS)("on the %s tab, %s shows for a member and not for a viewer", async (tab, control) => {
+    tableResults.rtp_cycle_chapters = {
+      data: [
+        {
+          id: "chapter-1", chapter_key: "vision", title: "Vision", section_type: "policy", status: "not_started",
+          sort_order: 1, required: true, guidance: null, summary: null, content_markdown: null,
+          updated_at: "2026-04-14T06:30:00.000Z",
+        },
+      ],
+      error: null,
+    };
+    const as = (role: string) =>
+      loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+        membership: { workspace_id: "workspace-1", role },
+        workspace: { id: "workspace-1", name: "Example Agency" },
+      });
+
+    as("member");
+    await renderDetail(tab);
+    expect(screen.getByTestId(control)).toBeInTheDocument();
+    expect(screen.queryByText("Your role has read-only access.")).toBeNull();
+
+    cleanup();
+    as("viewer");
+    await renderDetail(tab);
+    expect(screen.queryByTestId(control)).toBeNull();
+    expect(screen.getByText("Your role has read-only access.")).toBeInTheDocument();
+  });
+});
+
+describe("a read-only member reads the cycle without controls that would be refused", () => {
+  const WRITE_CONTROLS = [
+    "rtp-cycle-details-editor",
+    "rtp-cycle-phase-controls",
+    "rtp-report-creator",
+    "rtp-chapter-controls",
+    "rtp-engagement-campaign-creator",
+  ];
+
+  it.each([
+    { role: "viewer", writable: false },
+    { role: "member", writable: true },
+  ])("offers the write controls to a $role: $writable", async ({ role, writable }) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "Example Agency" },
+    });
+    tableResults.rtp_cycle_chapters = {
+      data: [{ id: "chapter-1", chapter_key: "vision", title: "Vision and goals", section_type: "narrative", status: "in_progress", sort_order: 1, required: true, guidance: null, summary: null, content_markdown: null, updated_at: "2026-12-01T00:00:00Z" }],
+      error: null,
+    };
+
+    const offered = new Set<string>();
+    let notes = 0;
+    for (const tab of RTP_CYCLE_TABS) {
+      await renderDetail(tab);
+      for (const id of WRITE_CONTROLS) if (screen.queryByTestId(id)) offered.add(id);
+      notes += screen.queryAllByText("Your role has read-only access.").length;
+      if (tab === "document") {
+        expect(screen.getByText("Vision and goals")).toBeInTheDocument();
+        expect(screen.getByTestId("rtp-public-share-controls")).toHaveAttribute("data-can-write", String(writable));
+      }
+      cleanup();
+    }
+
+    expect([...offered].sort()).toEqual(writable ? [...WRITE_CONTROLS].sort() : []);
+    // One line, on every tab, for the viewer only.
+    expect(notes).toBe(writable ? 0 : RTP_CYCLE_TABS.length);
+  });
+});
+
 describe("a planner can correct a cycle's own details after creating it", () => {
   /**
    * PATCH /api/rtp-cycles/[rtpCycleId] has validated and authorized ten fields
@@ -389,27 +520,44 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
     };
   }
 
-  function revenueLine(amount: number) {
+  function revenueLine(amount: number, entry_kind = "revenue") {
     return {
-      id: "line-1",
+      id: `line-${entry_kind}`,
       horizon_band_id: BAND.id,
-      entry_kind: "revenue",
-      source_name: "Programme revenue",
+      entry_kind,
+      source_name: entry_kind === "revenue" ? "Programme revenue" : "Road upkeep",
       amount,
       amount_basis_year: 2026,
       notes: null,
     };
   }
 
-  it("says the plan IS fiscally constrained when revenue covers the priced programme", async () => {
+  it("compares recorded amounts when revenue covers the priced programme", async () => {
+    tableResults.rtp_horizon_bands = { data: [BAND], error: null };
+    tableResults.rtp_financial_assumptions = { data: [revenueLine(100_000_000), revenueLine(0, "operations_maintenance")], error: null };
+    tableResults.project_rtp_cycle_links = { data: [link("a", 40_000_000)], error: null };
+
+    await renderDetail("financial");
+
+    expect(screen.getByText("Recorded revenue covers total costs")).toBeInTheDocument();
+    // An entered zero is a recorded cost.
+    expect(screen.queryByText(/no operations and maintenance costs/i)).toBeNull();
+    expect(screen.getByText(/of recorded revenue/i)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Other costs" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Total cost" })).toBeInTheDocument();
+  });
+
+  it("says NOT DETERMINED for the same revenue while no operations cost is recorded", async () => {
     tableResults.rtp_horizon_bands = { data: [BAND], error: null };
     tableResults.rtp_financial_assumptions = { data: [revenueLine(100_000_000)], error: null };
     tableResults.project_rtp_cycle_links = { data: [link("a", 40_000_000)], error: null };
 
     await renderDetail("financial");
 
-    expect(screen.getByText("Fiscally constrained")).toBeInTheDocument();
-    expect(screen.getByText(/reasonably available revenue/i)).toBeInTheDocument();
+    expect(screen.getAllByText("Not determined").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Recorded revenue covers total costs")).toBeNull();
+    expect(screen.getAllByText("Not recorded").length).toBeGreaterThan(0);
+    expect(screen.getByText(/No operations and maintenance costs are recorded, so the total cost is incomplete/)).toBeInTheDocument();
   });
 
   it("says NOT DETERMINED for the same revenue once one project is unpriced", async () => {
@@ -424,8 +572,8 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
 
     // Same revenue, same priced cost, and the arithmetic alone would still say
     // "constrained". The page must not.
-    expect(screen.getByText("Not determined")).toBeInTheDocument();
-    expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Not determined").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Recorded revenue covers total costs")).not.toBeInTheDocument();
     // Appears twice on purpose: in the summary sentence and again on the
     // named project row, so a planner reading either one is told the same thing.
     expect(screen.getAllByText(/no cost recorded/i).length).toBeGreaterThan(0);
@@ -440,7 +588,7 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
 
     await renderDetail("financial");
 
-    expect(screen.getByText("Costs exceed revenue")).toBeInTheDocument();
+    expect(screen.getAllByText("Costs exceed revenue").length).toBeGreaterThan(0);
   });
 
   it("discloses constant dollars rather than presenting them as year-of-expenditure", async () => {
@@ -468,8 +616,8 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
 
     await renderDetail("financial");
 
-    expect(screen.getByText("Not determined")).toBeInTheDocument();
-    expect(screen.queryByText("Fiscally constrained")).toBeNull();
+    expect(screen.getAllByText("Not determined").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Recorded revenue covers total costs")).toBeNull();
     expect(screen.getByText(/2036–2050 ha[sv]e? no period/)).toBeInTheDocument();
   });
 
@@ -517,7 +665,7 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
     await renderDetail("financial");
 
     expect(screen.getByText("Financial element unavailable")).toBeInTheDocument();
-    expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
+    expect(screen.queryByText("Recorded revenue covers total costs")).not.toBeInTheDocument();
     expect(screen.queryByText("Not determined")).not.toBeInTheDocument();
   });
 });
@@ -564,9 +712,9 @@ describe("a plan with more projects than one database response holds", () => {
   it("counts the last project's cost in the plan's totals", async () => {
     await renderDetail("financial");
 
-    // The other 1,000 projects cost nothing, so a short read says "Fiscally constrained".
-    expect(screen.getByText("Costs exceed revenue")).toBeInTheDocument();
-    expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
+    // The other 1,000 projects cost nothing, so a short read says "Recorded revenue covers total costs".
+    expect(screen.getAllByText("Costs exceed revenue").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Recorded revenue covers total costs")).not.toBeInTheDocument();
   });
 
   it("counts all 1,001 and offers only the project that is not in the plan", async () => {
@@ -592,7 +740,7 @@ describe("a plan with more projects than one database response holds", () => {
 
     await renderDetail("financial");
     expect(screen.queryByText("Costs exceed revenue")).not.toBeInTheDocument();
-    expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
+    expect(screen.queryByText("Recorded revenue covers total costs")).not.toBeInTheDocument();
   });
 
   it("counts every project on the plan list", async () => {
@@ -618,6 +766,13 @@ describe("the map and the comment-response record are reachable on the cycle pag
   it("renders the comment-response record", async () => {
     await renderDetail("comments");
     expect(screen.getByText("Public comments and responses")).toBeInTheDocument();
+  });
+
+  it("prints the next steps in the page's own text colour, not the dark card's", async () => {
+    await renderDetail("comments");
+    const step = screen.getByText("Create a campaign for comments on the whole plan.");
+    expect(step.closest(".text-foreground")).not.toBeNull();
+    expect(step.closest(".module-operator-item")).toBeNull();
   });
 
   it("does NOT report an empty comment record when the consultations could not be read", async () => {
@@ -679,6 +834,22 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
     expect(screen.getByText(/this is not a count of zero/i)).toBeInTheDocument();
   });
 
+  it("lists a chapter by its title, without its internal key", async () => {
+    tableResults.rtp_cycle_chapters = {
+      data: [
+        {
+          id: "76000000-0000-4000-8000-0000000000c1", chapter_key: "vision_goals_policy", title: "Vision and goals",
+          section_type: "policy", status: "not_started", sort_order: 1, required: true, guidance: null, summary: null,
+          content_markdown: null, updated_at: "2026-12-01T00:00:00Z",
+        },
+      ],
+      error: null,
+    };
+    await renderDetail("document");
+    expect(screen.getByRole("heading", { name: "Vision and goals" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("vision_goals_policy");
+  });
+
   it("discloses a failed chapter read instead of 'No chapters yet'", async () => {
     tableResults.rtp_cycle_chapters = {
       data: null,
@@ -696,8 +867,8 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
     await renderDetail("comments");
 
     // The adoption-record proof block is computed from this read, so it must say
-    // that a "Needs operator" verdict may only mean OpenPlan could not look.
-    expect(screen.getByText(/may\s+only mean OpenPlan could not look/i)).toBeInTheDocument();
+    // that an incomplete check can be the result of missing data.
+    expect(screen.getByText(/Some adoption checks may be incomplete because records could not be read/i)).toBeInTheDocument();
   });
 
   /**
@@ -721,7 +892,7 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
 
     expect(screen.getByText("Pending comments")).toBeInTheDocument();
     expect(
-      screen.getByText(/an empty moderation queue here is not a finding that nothing is waiting/i)
+      screen.getByText(/Pending comments could not be counted. Some may need review/i)
     ).toBeInTheDocument();
     expect(screen.getByText(/Public comments could not be read, so this is not a count of zero/i)).toBeInTheDocument();
   });
@@ -761,6 +932,54 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
     );
   });
 
+  it("shows flagged comments beside the pending count, and asks for their review", async () => {
+    tableResults.engagement_campaigns = {
+      data: [{ id: "campaign-1", title: "Plan review", status: "closed", engagement_type: "comment_collection", rtp_cycle_chapter_id: null, projects: null }],
+      error: null,
+    };
+    tableResults.engagement_items = {
+      data: [{ id: "item-1", campaign_id: "campaign-1", category_id: null, status: "flagged", source_type: "public", latitude: null, longitude: null, moderation_notes: null, created_at: "2026-03-28T17:20:00.000Z", updated_at: "2026-03-28T18:10:00.000Z" }],
+      error: null,
+    };
+
+    await renderDetail("comments");
+
+    expect(screen.getByText("Pending comments").parentElement).toHaveTextContent("Pending comments0Flagged comments: 1");
+    expect(screen.getByText("Review 1 waiting public comment before finalizing the packet.")).toBeInTheDocument();
+    expect(selectCalls.engagement_campaigns?.join(" ")).toContain("participation_ends_at");
+  });
+
+  it("dates a packet and marks its comparison from the newest file only", async () => {
+    tableResults.reports = {
+      data: [{
+        id: "report-1", title: "Board packet", report_type: "board_packet", status: "generated",
+        generated_at: "2026-04-14T18:00:00.000Z", latest_artifact_kind: "html", updated_at: "2026-04-14T18:00:00.000Z",
+        // One embedded file per report, as the newest-file read asks for.
+        report_artifacts: [{
+          generated_at: "2026-04-14T18:00:00.000Z",
+          sourceContext: JSON.stringify({ scenarioSetLinks: [{ comparisonSnapshots: [
+            { status: "ready", indicatorDeltaCount: 3, updatedAt: "2026-04-14T17:30:00.000Z" },
+          ] }] }),
+        }],
+      }],
+      error: null,
+    };
+
+    // Whichever tab lists the packets.
+    const shown = { dated: false, compared: false };
+    for (const tab of RTP_CYCLE_TABS) {
+      await renderDetail(tab);
+      shown.dated ||= screen.queryAllByText(/^Last generated /).length > 0;
+      shown.compared ||= screen.queryAllByText("Includes scenario comparisons").length > 0;
+      cleanup();
+    }
+
+    expect(shown).toEqual({ dated: true, compared: true });
+    expect(selectCalls.report_artifacts).toBeUndefined();
+    expect(selectCalls.reports?.join(" ")).not.toMatch(/metadata_json(?!->sourceContext::text)/);
+    expect(inCalls.reports).toContainEqual(["id", ["report-1"]]);
+  });
+
   it("does not tell a planner to create a packet that a failed read simply could not see", async () => {
     tableResults.reports = {
       data: null,
@@ -791,16 +1010,16 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
       }
 
       if (tab === "comments") {
+        const comments = screen.getByText("Public comments and responses").closest("article");
+        expect(comments?.querySelector(".module-section-description")).toBeNull();
+        expect(document.body).not.toHaveTextContent(/Needs operator|proofing|workbench|chapter posture|rendered packet artifacts|operator review/i);
         expect(screen.getByText("No whole-cycle campaigns yet")).toBeInTheDocument();
         // (c) for the public-review block: the real counts and the real
         // recommendations still render when nothing failed.
         expect(screen.queryByText(/Do not act on a recommendation to create a campaign or a packet/i)).not.toBeInTheDocument();
-        expect(
-          screen.getByText("Current rendered packet artifacts available for review and export.")
-        ).toBeInTheDocument();
-        expect(
-          screen.getByText("Items still waiting for operator review before packet closeout.")
-        ).toBeInTheDocument();
+        expect(screen.getByText("Generated packets").parentElement).toHaveTextContent("Generated packets0/0");
+        expect(screen.getByText("Pending comments").parentElement).toHaveTextContent("Pending comments0");
+        expect(screen.getByText("Adoption record").parentElement).toHaveTextContent("Agency staff must verify compliance.");
       }
 
       cleanup();
@@ -852,6 +1071,20 @@ describe("the compiled RTP document page separates a failed read from an absence
     expect(
       screen.getByText("Public engagement unavailable")
     ).toBeInTheDocument();
+  });
+
+  it("heads the project list with words that fit every role, and says where the money is", async () => {
+    tableResults.project_rtp_cycle_links = {
+      data: [{ id: "link-1", portfolio_role: "illustrative", priority_rationale: null,
+        projects: { id: "project-1", name: "Trail", status: null, delivery_phase: null, summary: null } }],
+      error: null,
+    };
+    await renderDocument();
+
+    expect(screen.getByText("Illustrative")).toBeInTheDocument();
+    expect(screen.getByText("The projects linked to this plan, each with its role and the reason it is listed.")).toBeInTheDocument();
+    expect(screen.getByText(/The financial element is on the plan's working page/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/pays for/);
   });
 
   it("(c) still shows the ordinary empty states when every read SUCCEEDS and there is nothing", async () => {
@@ -908,6 +1141,36 @@ describe("the RTP registry discloses a failed cycle read", () => {
   });
 });
 
+describe("a read-only member reads the plan registry without controls that would be refused", () => {
+  it.each([
+    { role: "viewer", writable: false, cycles: [CYCLE_ROW] },
+    { role: "viewer", writable: false, cycles: [] },
+    { role: "member", writable: true, cycles: [CYCLE_ROW] },
+    { role: "member", writable: true, cycles: [] },
+  ])("offers create and packet controls to a $role: $writable ($cycles.length cycles)", async ({ role, writable, cycles }) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "Example Agency" },
+    });
+    tableResults.rtp_cycles = { data: cycles, error: null };
+
+    await renderRegistry();
+
+    const controls = [
+      ...screen.queryAllByTestId("rtp-cycle-creator"),
+      ...screen.queryAllByTestId("rtp-packet-row-action"),
+      ...screen.queryAllByTestId("rtp-queue-command-board"),
+    ];
+    if (writable) {
+      expect(screen.getAllByTestId("rtp-cycle-creator")).toHaveLength(1);
+      expect(screen.queryByText("Your role has read-only access.")).toBeNull();
+    } else {
+      expect(controls).toHaveLength(0);
+      expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
+    }
+  });
+});
+
 // These drive the actual server pages and their rendered disclosures. The mock
 // holds the server's 1,000-row cap, so an unpaged read comes back short.
 const FUNDING_READS = [
@@ -943,7 +1206,7 @@ function seedLinkedFunding(reader: typeof FUNDING_READERS[number]["name"], popul
   tableResults.funding_awards = {
     data: populated ? [{ id: "award-1", project_id: "project-1", awarded_amount: 10, match_amount: 0,
       risk_flag: "none", obligation_due_at: null, latest_handoff_revision_id: null,
-      current_handoff_revision_id: null, currency_code: "USD", has_source_backed_issuance: false }] : [],
+      current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false }] : [],
     error: null, count: populated ? 1 : 0,
   };
   tableResults.funding_opportunities = {
@@ -954,7 +1217,7 @@ function seedLinkedFunding(reader: typeof FUNDING_READERS[number]["name"], popul
   tableResults.billing_invoice_records = {
     data: populated ? [{ project_id: "project-1", funding_award_id: "award-1", status: "submitted",
       amount: 2, retention_percent: 0, retention_amount: 0, net_amount: 2, due_date: null,
-      award_handoff_revision_id: null, currency_code: "USD", handoff_applicable_revision_id: null }] : [],
+      award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }] : [],
     error: null, count: populated ? 1 : 0,
   };
 }
@@ -1014,8 +1277,8 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     expect(screen.queryByText(failureTitle)).not.toBeInTheDocument();
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
     const projections = {
-      funding_awards: "project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",
-      funding_opportunities: "project_id, decision_state, opportunity_status, expected_award_amount, has_source_backed_issuance",
+      funding_awards: "project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",
+      funding_opportunities: "id, project_id, decision_state, opportunity_status, expected_award_amount, has_source_backed_issuance",
       billing_invoice_records: "project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
     };
     for (const { table } of FUNDING_READS) {
@@ -1035,6 +1298,48 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     expectFundingCount(name, false);
     expect(screen.queryByText(failureTitle)).not.toBeInTheDocument();
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
+  });
+
+  it("says at most how many projects have a gap when a pursued call has no amount", async () => {
+    seedLinkedFunding(name);
+    const add = (table: string, change: (row: Record<string, unknown>) => Array<Record<string, unknown>>) => {
+      const [row] = tableResults[table].data as Array<Record<string, unknown>>;
+      tableResults[table] = { data: change(row), error: null };
+    };
+    // Project 1 is short with one amount missing. Project 2 is funded, so its missing amounts move no gap.
+    add("project_rtp_cycle_links", (row) => [row, { ...row, id: "link-2", project_id: "project-2", projects: { ...row.projects as object, id: "project-2", name: "Second project" } }]);
+    add("project_funding_profiles", (row) => [row, { ...row, project_id: "project-2" }]);
+    add("funding_awards", (row) => [{ ...row, awarded_amount: 4 }, { ...row, id: "award-2", project_id: "project-2" }]);
+    add("funding_opportunities", (row) => ["project-1", "project-2", "project-2"].map((project_id, index) => ({ ...row, id: `call-${index}`, project_id, expected_award_amount: null })));
+    add("billing_invoice_records", (row) => [row]);
+
+    if (name === "cycle detail") {
+      await renderDetail("projects");
+      expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent("Still unfundedAt most 1No amount on 1 pursued call.");
+      return;
+    }
+    await renderPage();
+    // Once in the page figures and once in the plan's own row.
+    expect(screen.getAllByText("1 funded, 0 likely, at most 1 with a gap")).toHaveLength(2);
+  });
+
+  it("says how many needs are not set beside the gap count, and never after a failed read of the needs", async () => {
+    seedLinkedFunding(name);
+    tableResults.project_funding_profiles = { data: [], error: null };
+    const open = () => name === "cycle detail" ? renderDetail("projects") : renderPage();
+    await open();
+    if (name === "cycle detail") {
+      expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent("Still unfundedNot assessed1 with no funding need set.");
+      expect(screen.getByText("Still unfunded").parentElement).not.toHaveTextContent("Coverage could not be assessed");
+    } else {
+      // Once in the page figures and once in the plan's own row.
+      expect(screen.getAllByText("0 funded, 0 likely, 0 with a gap, 1 with no funding need set")).toHaveLength(2);
+    }
+
+    cleanup();
+    tableResults.project_funding_profiles = { data: null, error: { message: "permission denied" } };
+    await open();
+    expect(screen.queryByText(/with no funding need set/)).toBeNull();
   });
 
   it("counts the award on row 1,001, past the server's cap", async () => {
@@ -1113,7 +1418,7 @@ function expectProjectsFundingUnavailable() {
     expect(within(summary).queryByText(label)).not.toBeInTheDocument();
   }
   expect(summary.querySelectorAll(".module-metric-card")).toHaveLength(0);
-  expect(within(summary).queryByText(/A real gap remains/)).not.toBeInTheDocument();
+  expect(within(summary).queryByText(/A gap remains after committed and likely funding/)).not.toBeInTheDocument();
   expect(within(summary).queryByText(/The invoicing register shows the same invoice records to the cent/)).not.toBeInTheDocument();
   expect(summary).toHaveTextContent("1 project in this plan.");
 }
@@ -1145,27 +1450,190 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     expectProjectsFundingUnavailable();
   });
 
+  it("distinguishes likely coverage from committed awards", async () => {
+    seedProjectsFunding();
+    const [award] = tableResults.funding_awards.data as Array<Record<string, unknown>>;
+    award.awarded_amount = 5;
+    await renderDetail("projects");
+    expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent("Committed and likely funding cover every project.");
+  });
+
+  it("does not count a recorded award ceiling as assessed coverage", async () => {
+    seedProjectsFunding();
+    const [award] = tableResults.funding_awards.data as Array<Record<string, unknown>>;
+    Object.assign(award, { latest_handoff_revision_id: "revision-1", current_handoff_revision_id: "revision-1", currency_code: "USD" });
+    await renderDetail("projects");
+    const card = screen.getByText("Still unfunded").parentElement;
+    expect(card).toHaveTextContent("Still unfundedNot assessedCoverage could not be assessed for 1 project.");
+    expect(card).not.toHaveTextContent(/gap remains|cover every project/i);
+
+    // A second project with no need set gets its own note and is not counted in both.
+    cleanup();
+    const [link] = tableResults.project_rtp_cycle_links.data as Array<Record<string, unknown>>;
+    tableResults.project_rtp_cycle_links = { data: [link, { ...link, id: "link-2", project_id: "project-2", projects: { ...link.projects as object, id: "project-2", name: "Second project" } }], error: null };
+    await renderDetail("projects");
+    expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent(
+      "Still unfundedNot assessed1 with no funding need set. Coverage could not be assessed for 1 project.");
+  });
+
+  it("adds reimbursements across projects to the cent, with no stray remainder", async () => {
+    seedProjectsFunding();
+    const perProject = (table: string, change: (row: Record<string, unknown>, id: string, amount: number) => Record<string, unknown>) => {
+      const [row] = tableResults[table].data as Array<Record<string, unknown>>;
+      const data = [87436.59, 16882.96, 1528.75, 0.7].map((amount, index) => change(row, `project-${index + 1}`, amount));
+      tableResults[table] = { data, error: null, count: data.length };
+    };
+    perProject("project_rtp_cycle_links", (row, id) => ({ ...row, id: `link-${id}`, project_id: id, projects: { ...(row.projects as object), id } }));
+    perProject("project_funding_profiles", (row, project_id) => ({ ...row, project_id }));
+    perProject("funding_awards", (row, project_id, awarded_amount) => ({ ...row, id: `award-${project_id}`, project_id, awarded_amount }));
+    perProject("billing_invoice_records", (row, project_id, amount) => ({ ...row, project_id, funding_award_id: `award-${project_id}`, amount, net_amount: amount }));
+
+    await renderDetail("projects");
+
+    expect(screen.getByText("Outstanding requests").parentElement).toHaveTextContent("$105,849Submitted");
+  });
+
   it.each([
-    { state: "complete nonempty", populated: true, badge: "Funded", funding: "Project funding: $10 committed · $0 still to raise", values: ["1", "0", "0", "$0", "$2", "$8"] },
-    { state: "successful exact-zero", populated: false, badge: "Unfunded", funding: "Project funding: $0 committed · $10 still to raise", values: ["0", "0", "1", "$0", "$0", "$0"] },
+    { state: "complete nonempty", populated: true, badge: "Funded", funding: "Project funding: $10 committed · $0 still to raise, not counting local match", values: ["1", "0", "0", "$0", "$2.25", "$7.75"] },
+    { state: "successful exact-zero", populated: false, badge: "Unfunded", funding: "Project funding: $0 committed · $10 still to raise, not counting local match", values: ["0", "0", "1", "$0", "$0", "$0"] },
   ])("retains ordinary Projects funding for $state reads", async ({ populated, badge, funding, values }) => {
     seedProjectsFunding(populated);
+    if (populated) {
+      const invoices = tableResults.billing_invoice_records.data as Array<{ amount: number; net_amount: number }>;
+      invoices[0].amount = invoices[0].net_amount = 2.25;
+    }
 
     await renderDetail("projects");
 
     const { row, summary } = projectsFundingSurfaces();
     expect(within(row).getByText(badge)).toBeInTheDocument();
+    expect(summary).toHaveTextContent("See Projects by planning period for costs.");
     expect(row).toHaveTextContent(funding);
+    const gap = within(summary).getByText("Still unfunded").parentElement;
+    expect(gap).toHaveTextContent(populated ? "Committed awards cover every project." : "A gap remains after committed and likely funding.");
     for (const [index, label] of PROJECTS_FUNDING_METRICS.entries()) {
       const card = within(summary).getByText(label).parentElement;
       if (!card) throw new Error(`The ${label} metric card must render`);
       expect(within(card).getByText(values[index], { exact: true })).toBeInTheDocument();
     }
-    expect(within(summary).getByText(/The invoicing register shows the same invoice records to the cent/)).toBeInTheDocument();
+    expect(within(summary).getByText("Outstanding requests").parentElement?.parentElement).toHaveClass("[overflow-wrap:anywhere]");
+    expect(summary).not.toHaveTextContent(/rounded to the nearest dollar/i);
     expect(screen.queryByText("Project funding unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Project funding summary unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Partial cycle data unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
+  });
+});
+
+/*
+  The public plan page tells residents "Public review is open". When no campaign
+  of the plan is taking comments, that page now says there is no online comment
+  page, and staff are told here, on every tab, so they can fix it.
+*/
+describe("staff are told when an open review has nowhere to comment", () => {
+  const NOTICE = "Residents have nowhere to comment online";
+  const DAY = 24 * 60 * 60 * 1000;
+  const openReview = {
+    ...CYCLE_ROW,
+    status: "public_review",
+    public_review_open_at: new Date(Date.now() - 30 * DAY).toISOString(),
+    public_review_close_at: new Date(Date.now() + 30 * DAY).toISOString(),
+  };
+  const liveCampaign = {
+    id: "campaign-1",
+    title: "Plan review",
+    summary: null,
+    status: "active",
+    engagement_type: "comment_collection",
+    rtp_cycle_chapter_id: null,
+    updated_at: "2026-04-14T06:30:00.000Z",
+    projects: null,
+    workspace_id: CYCLE_ROW.workspace_id,
+    rtp_cycle_id: CYCLE_ROW.id,
+    share_token: "livecampaigntoken1",
+    allow_public_submissions: true,
+    submissions_closed_at: null,
+    participation_starts_at: null,
+    participation_ends_at: null,
+  };
+
+  it("says so, with a way to the Comments tab, when no campaign takes comments", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: [{ ...liveCampaign, status: "closed" }], error: null };
+
+    await renderDetail();
+
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Comments" })).toHaveAttribute(
+      "href",
+      `/rtp/${CYCLE_ROW.id}?tab=comments`
+    );
+  });
+
+  it("says nothing when a campaign is taking comments", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: [liveCampaign], error: null };
+
+    await renderDetail();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  it("says nothing when the campaigns could not be read, because that is not none", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: null, error: { message: "permission denied" } };
+
+    await renderDetail();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  /*
+    The page reads campaigns twice: once for its own lists and once to ask where
+    residents can comment. When only the second read failed the warning went
+    away and nothing said the check had not run.
+  */
+  it("says the check did not run when only the read behind it failed", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: [{ ...liveCampaign, status: "closed" }], error: null };
+    const answer = fromMock.getMockImplementation()!;
+    fromMock.mockImplementation((table: string) => {
+      const query = answer(table);
+      if (table !== "engagement_campaigns") return query;
+      const select = query.select as (...args: unknown[]) => unknown;
+      query.select = vi.fn((...args: unknown[]) =>
+        args[0] === PUBLIC_COMMENT_CAMPAIGN_COLUMNS
+          ? makeQuery({ data: null, error: { message: "statement timeout" } })
+          : select(...args)
+      );
+      return query;
+    });
+
+    try {
+      await renderDetail();
+    } finally {
+      fromMock.mockImplementation(answer);
+    }
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+    expect(screen.getByText("Partial cycle data unavailable")).toBeInTheDocument();
+    expect(
+      screen.getByText(/where residents can comment on this plan: statement timeout/)
+    ).toBeInTheDocument();
+    // Only that read failed, so it is the only one named.
+    expect(screen.queryByText(/the engagement campaigns for this cycle: /)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["has no review dates", { public_review_open_at: null, public_review_close_at: null }],
+    ["has closed its review", { public_review_close_at: new Date(Date.now() - DAY).toISOString() }],
+    ["is adopted", { status: "adopted" }],
+  ])("says nothing when the plan %s", async (_name, fields) => {
+    tableResults.rtp_cycles = { data: { ...openReview, ...fields }, error: null };
+
+    await renderDetail();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
   });
 });
 
@@ -1212,6 +1680,19 @@ describe("a planner adds projects from the plan's own page", () => {
     await renderDetail("projects");
     expect(screen.queryByRole("button", { name: "Add projects" })).not.toBeInTheDocument();
     expect(selectCalls.projects).toBeUndefined();
+  });
+
+  it("tells the share card whether this member may change the public link", async () => {
+    await renderDetail("document");
+    expect(screen.getByTestId("rtp-public-share-controls")).toHaveAttribute("data-can-write", "true");
+    cleanup();
+
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "Example Agency" },
+    });
+    await renderDetail("document");
+    expect(screen.getByTestId("rtp-public-share-controls")).toHaveAttribute("data-can-write", "false");
   });
 
   it("offers nothing when the plan's own project list could not be read, or the plan is archived", async () => {
@@ -1308,7 +1789,7 @@ describe("the public review window reads on the workspace clock", () => {
 
   it("in the adoption record's review window check", async () => {
     await renderDetail("comments");
-    expect(screen.getByText(`Review window recorded as ${window}.`)).toBeInTheDocument();
+    expect(screen.getByText(`Review window recorded: ${window}.`)).toBeInTheDocument();
   });
 
   it("on the plan document page", async () => {
@@ -1319,8 +1800,7 @@ describe("the public review window reads on the workspace clock", () => {
   it("says UTC when the workspace calendar could not be read", async () => {
     tableResults.workspaces = { data: null, error: { message: "permission denied for table workspaces" } };
     await renderDocument();
-    expect(
-      screen.getByText("July 1, 2027 at 16:00 to August 1, 2027 at 00:00 (UTC, workspace calendar unavailable)")
-    ).toBeInTheDocument();
+    expect(screen.getByText("July 1, 2027 at 16:00 to August 1, 2027 at 00:00 (UTC)")).toBeInTheDocument();
+    expect(screen.getByText("The workspace time zone could not be read. Times are in UTC.")).toBeInTheDocument();
   });
 });

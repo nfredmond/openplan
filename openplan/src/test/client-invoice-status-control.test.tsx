@@ -107,6 +107,22 @@ describe("ClientInvoiceStatusControl", () => {
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
   });
 
+  it("moves the keyboard to the date, and back to the invoice when the form closes", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({}) })));
+    renderControl("sent");
+    const invoice = screen.getByRole("group", { name: "Actions for invoice INV-2026-001" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+    expect(screen.getByLabelText("Paid date")).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(invoice).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+    await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+    await waitFor(() => expect(invoice).toHaveFocus());
+  });
+
   it("sends the sent date the planner entered", async () => {
     const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
     vi.stubGlobal("fetch", fetchMock);
@@ -118,6 +134,33 @@ describe("ClientInvoiceStatusControl", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(sentBody(fetchMock)).toEqual({ workspaceId: WORKSPACE_ID, status: "sent", sentDate: "2026-12-01" });
+  });
+
+  it("asks for the invoice date too when the draft has none, starting on the workspace's day", async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderControl("draft", true, { invoiceDate: null });
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    const invoiceDay = screen.getByLabelText("Invoice date");
+    expect(invoiceDay).toHaveValue("2026-12-24");
+    expect(invoiceDay).toBeRequired();
+    fireEvent.change(invoiceDay, { target: { value: "2026-12-20" } });
+    expect(screen.getByLabelText("Sent date")).toHaveAttribute("min", "2026-12-20");
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sentBody(fetchMock)).toEqual({ workspaceId: WORKSPACE_ID, status: "sent", sentDate: "2026-12-24", invoiceDate: "2026-12-20" });
+  });
+
+  it("does not ask for an invoice date the invoice has, or when it is being marked paid", () => {
+    const draft = renderControl("draft");
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    expect(screen.queryByLabelText("Invoice date")).toBeNull();
+    draft.unmount();
+    renderControl("sent", true, { invoiceDate: null });
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+    expect(screen.queryByLabelText("Invoice date")).toBeNull();
   });
 
   it("lets a draft dated after today be marked sent, with no earliest day", async () => {

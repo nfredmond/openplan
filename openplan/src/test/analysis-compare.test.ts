@@ -1,5 +1,6 @@
+import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
-import { buildMetricDeltas, deltaTone, formatDelta } from "@/lib/analysis/compare";
+import { buildMetricDeltas, compareCrashCoverage, deltaTone, formatDelta } from "@/lib/analysis/compare";
 import {
   OSM_STOP_INVENTORY_METHOD,
   gtfsServiceLevelMethod,
@@ -13,9 +14,86 @@ import {
  * see the last test in this file. An ordinary comparison test should describe an
  * ordinary run.
  */
-const transitProvenance = { transit: { source: "osm-overpass", observed: true, method: OSM_STOP_INVENTORY_METHOD } };
+const transitProvenance = { crashes, transit: { source: "osm-overpass", observed: true, method: OSM_STOP_INVENTORY_METHOD } };
 
 describe("analysis comparison utilities", () => {
+  it("compares only matching, complete crash extracts and preserves independent measures", () => {
+    const run = (snapshot: unknown) => ({
+      sourceSnapshots: { ...transitProvenance, crashes: snapshot },
+      overallScore: 64, safetyScore: 70, totalFatalCrashes: 0, equityScore: 54, totalTransitStops: 7,
+    });
+    for (const other of [undefined, {}, { ...crashes, source: "another" }, { ...crashes, yearsQueried: [2022] },
+      { ...crashes, severityCompleteness: "fatal_only" }, { ...crashes, truncated: true },
+      { ...crashes, truncated: undefined }, { ...crashes, severityCompleteness: null },
+      { ...crashes, publishedThrough: "2022-09-30" }, { ...crashes, yearsQueried: [2020, 2022] }]) {
+      const rows = buildMetricDeltas(run(crashes), { ...run(other), totalFatalCrashes: 1 });
+      for (const key of ["overallScore", "safetyScore", "totalFatalCrashes"]) {
+        expect(rows.find(row => row.key === key)).toMatchObject({
+          delta: null, deltaPct: null, incomparable: true, incomparableReason: expect.stringMatching(/crash/i),
+        });
+      }
+      expect(rows.filter(row => !row.incomparable)).toHaveLength(5);
+      expect(rows.find(row => row.key === "equityScore")?.delta).toBe(0);
+    }
+    const same = buildMetricDeltas(run(crashes), run({ ...crashes, yearsQueried: [2022, 2021], label: "Revised label" }));
+    expect(same.find(row => row.key === "totalFatalCrashes")?.delta).toBe(0);
+  });
+
+  it("says exactly why two crash reads cannot be compared", () => {
+    const reason = (current: object, baseline: object) => compareCrashCoverage(
+      { sourceSnapshots: { crashes: { ...crashes, ...current } } }, { sourceSnapshots: { crashes: { ...crashes, ...baseline } } });
+    // A crash whose death count is blank may have been fatal, so four fatal
+    // crashes on each side is not evidence that nothing changed.
+    const open = { unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 6 };
+    expect(reason(open, open)).toEqual({
+      reason: "Crash counts not compared. Both runs: 6 crashes have no severity and could be fatal.",
+      fatalReason: "Crash counts not compared. Both runs: 6 crashes have no severity and could be fatal.",
+      current: "State records · 2021, 2022 · all severities · 6 crashes have no severity and could be fatal",
+      baseline: "State records · 2021, 2022 · all severities · 6 crashes have no severity and could be fatal",
+    });
+    expect(reason({ unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 2 }, {}).fatalReason)
+      .toBe("Crash counts not compared. This run: 6 crashes have no severity, 2 could be fatal.");
+    // A run from before the split was recorded makes no claim about deaths, and still compares nothing.
+    const older = reason({ unclassifiedCrashes: 6 }, { unclassifiedCrashes: 6 });
+    expect(older.reason).toBe("Crash counts not compared. Both runs: 6 crashes have no severity.");
+    expect(older.fatalReason).toBe(older.reason);
+    expect(reason({ unclassifiedCrashes: 1, unclassifiedPossiblyFatal: 1 }, { publishedThrough: "2022-09-30" }).reason)
+      .toBe("Crash counts not compared. This run: 1 crash has no severity and could be fatal. Baseline: crash records stop at 2022-09-30.");
+    expect(reason({}, { truncated: true }).reason).toBe("Crash counts not compared. Baseline: not every crash record was read.");
+    expect(reason({}, { yearsQueried: [2020, 2022] }).reason).toBe("Crash counts not compared. Baseline: crash year 2021 is missing.");
+    expect(reason({ unclassifiedCrashes: 0 }, {}).reason).toBeNull();
+  });
+
+  it("compares fatal crashes when no crash without a severity can hide one", () => {
+    const run = (fatal: number, snapshot: object = {}) => ({
+      totalFatalCrashes: fatal, safetyScore: 70, overallScore: 64,
+      sourceSnapshots: { ...transitProvenance, crashes: { ...crashes, unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 0, ...snapshot } },
+    });
+    const row = (rows: ReturnType<typeof buildMetricDeltas>, key: string) => rows.find((entry) => entry.key === key);
+    const rows = buildMetricDeltas(run(5), run(4));
+    expect(row(rows, "totalFatalCrashes")).toMatchObject({ delta: 1, incomparable: false });
+    for (const key of ["safetyScore", "overallScore"]) {
+      expect(row(rows, key)).toMatchObject({
+        delta: null, incomparableReason: "Safety score not compared. Both runs: 6 crashes have no severity.",
+      });
+    }
+    // Any other gap still refuses the fatal count.
+    for (const gap of [{ publishedThrough: "2022-09-30" }, { yearsQueried: [2020, 2022] }, { truncated: true }, { source: "another" }]) {
+      expect(row(buildMetricDeltas(run(5), run(4, gap)), "totalFatalCrashes")?.delta, JSON.stringify(gap)).toBeNull();
+    }
+  });
+
+  it("never reads a legacy run's stored zero as a crash count, and names an estimate", () => {
+    const row = (baseline: Record<string, unknown>) => buildMetricDeltas(
+      { sourceSnapshots: transitProvenance, totalFatalCrashes: 0 }, baseline).find(({ key }) => key === "totalFatalCrashes");
+    expect(row({ totalFatalCrashes: 0 })).toMatchObject({
+      currentLabel: "0", baseline: null, baselineLabel: "Not recorded", delta: null, incomparable: true,
+    });
+    expect(row({ totalFatalCrashes: 3 })).toMatchObject({ baseline: 3, baselineLabel: "3", delta: null, incomparable: true });
+    expect(row({ totalFatalCrashes: 3, sourceSnapshots: { crashes: { source: "fars-estimate" } } })?.incomparableReason)
+      .toBe("Crash figures not compared: the baseline estimated its crash figures from area and the other run does not say it did.");
+  });
+
   it("computes numeric deltas for known metrics", () => {
     const deltas = buildMetricDeltas(
       { overallScore: 72, accessibilityScore: 80, safetyScore: 60, sourceSnapshots: transitProvenance },
@@ -45,8 +123,8 @@ describe("analysis comparison utilities", () => {
    */
   it("refuses the transit-sensitive metrics of a run that recorded no transit method", () => {
     const deltas = buildMetricDeltas(
-      { overallScore: 72, accessibilityScore: 80, safetyScore: 60 },
-      { overallScore: 64, accessibilityScore: 75, safetyScore: 65 }
+      { overallScore: 72, accessibilityScore: 80, safetyScore: 60, sourceSnapshots: { crashes } },
+      { overallScore: 64, accessibilityScore: 75, safetyScore: 65, sourceSnapshots: { crashes } }
     );
 
     const overall = deltas.find((d) => d.key === "overallScore")!;
@@ -91,14 +169,14 @@ describe("analysis comparison utilities", () => {
         accessibilityScore: 80,
         totalTransitStops: 1084,
         safetyScore: 60,
-        sourceSnapshots: gtfs,
+        sourceSnapshots: { crashes, ...gtfs },
       },
       {
         overallScore: 64,
         accessibilityScore: 75,
         totalTransitStops: 1496,
         safetyScore: 65,
-        sourceSnapshots: osm,
+        sourceSnapshots: { crashes, ...osm },
       }
     );
 
@@ -238,7 +316,8 @@ describe("analysis comparison utilities", () => {
 
     expect(accessibility?.delta).toBeNull();
     expect(accessibility?.deltaPct).toBeNull();
-    expect(formatDelta(accessibility?.delta ?? null)).toBe("N/A");
+    expect(formatDelta(accessibility?.delta ?? null)).toBe("No comparison");
+    expect(accessibility?.baselineLabel).toBe("Withheld");
   });
 
   it("returns expected tone labels", () => {

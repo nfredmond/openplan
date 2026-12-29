@@ -19,11 +19,6 @@ const projectEqIdMock = vi.fn(() => ({ maybeSingle: projectMaybeSingleMock }));
 const projectEqWorkspaceMock = vi.fn(() => ({ order: projectOrderMock, eq: projectEqIdMock }));
 const projectSelectMock = vi.fn(() => ({ eq: projectEqWorkspaceMock }));
 
-const runsLimitMock = vi.fn();
-const runsOrderMock = vi.fn(() => ({ limit: runsLimitMock }));
-const runsEqWorkspaceMock = vi.fn(() => ({ order: runsOrderMock }));
-const runsSelectMock = vi.fn(() => ({ eq: runsEqWorkspaceMock }));
-
 const deliverablesEqProjectMock = vi.fn();
 const deliverablesSelectMock = vi.fn(() => ({ eq: deliverablesEqProjectMock }));
 const risksEqProjectMock = vi.fn();
@@ -95,17 +90,6 @@ describe("GET /api/analysis/context", () => {
       error: null,
     });
 
-    runsLimitMock.mockResolvedValue({
-      data: [
-        {
-          id: "44444444-4444-4444-8444-444444444444",
-          title: "Baseline corridor screening",
-          created_at: "2026-03-13T17:00:00.000Z",
-        },
-      ],
-      error: null,
-    });
-
     deliverablesEqProjectMock.mockResolvedValue({ data: [{ id: "d1" }, { id: "d2" }], error: null });
     risksEqProjectMock.mockResolvedValue({ data: [{ id: "r1" }], error: null });
     issuesEqProjectMock.mockResolvedValue({ data: [{ id: "i1" }], error: null });
@@ -158,10 +142,6 @@ describe("GET /api/analysis/context", () => {
 
       if (table === "projects") {
         return { select: projectSelectMock };
-      }
-
-      if (table === "runs") {
-        return { select: runsSelectMock };
       }
 
       if (table === "project_deliverables") {
@@ -228,7 +208,7 @@ describe("GET /api/analysis/context", () => {
     expect(response.status).toBe(200);
     const payload = (await response.json()) as {
       project: { id: string; name: string; planType: string } | null;
-      counts: { linkedDatasets: number; overlayReadyDatasets: number; recentRuns: number };
+      counts: { linkedDatasets: number; overlayReadyDatasets: number };
       linkedDatasets: Array<{
         name: string;
         connectorLabel: string | null;
@@ -252,8 +232,11 @@ describe("GET /api/analysis/context", () => {
     expect(payload.counts).toMatchObject({
       linkedDatasets: 1,
       overlayReadyDatasets: 1,
-      recentRuns: 1,
     });
+    // The workspace's newest runs are not this project's, so none are sent.
+    expect(payload).not.toHaveProperty("recentRuns");
+    expect(payload.counts).not.toHaveProperty("recentRuns");
+    expect(fromMock.mock.calls.map(([table]) => table)).not.toContain("runs");
 
     expect(payload.linkedDatasets[0]).toMatchObject({
       name: "Nevada County Equity Indicators",
@@ -262,6 +245,24 @@ describe("GET /api/analysis/context", () => {
       thematicReady: true,
       thematicMetricKey: "pctBelowPoverty",
     });
+  });
+
+  it("sends the chosen project's study area, and null when it has none", async () => {
+    const ask = async () => (await (await getAnalysisContext(
+      new NextRequest("http://localhost/api/analysis/context?workspaceId=11111111-1111-4111-8111-111111111111&projectId=33333333-3333-4333-8333-333333333333")
+    )).json()) as { project: { studyArea: unknown } };
+    expect((await ask()).project.studyArea).toBeNull();
+
+    const geometry = { type: "Polygon", coordinates: [[[-120, 39], [-119, 39], [-119, 40], [-120, 39]]] };
+    projectMaybeSingleMock.mockResolvedValue({
+      data: {
+        id: "33333333-3333-4333-8333-333333333333", name: "Main Street", status: "active",
+        place_source: "tigerweb", place_kind: "city", place_ref: "1234567", place_label: "Example City", place_geometry_geojson: geometry,
+      },
+      error: null,
+    });
+    expect((await ask()).project.studyArea).toMatchObject({ kind: "city", ref: "1234567", label: "Example City", geometry });
+    expect(projectSelectMock.mock.calls.some((call: unknown[]) => String(call[0]).includes("place_geometry_geojson"))).toBe(true);
   });
 
   it("does not hide an unexpected Operations failure as a missing schema", async () => {
@@ -422,11 +423,9 @@ describe("GET /api/analysis/context", () => {
     const payload = (await response.json()) as {
       project: unknown;
       linkedDatasets: unknown[];
-      counts: { recentRuns: number };
     };
     expect(payload.project).toBeNull();
     expect(payload.linkedDatasets).toEqual([]);
-    expect(payload.counts.recentRuns).toBe(1);
     expect(datasetLinksSelectMock).not.toHaveBeenCalled();
   });
 });

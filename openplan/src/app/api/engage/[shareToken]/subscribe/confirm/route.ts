@@ -2,13 +2,8 @@ import { NextRequest } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
+import { subscriptionLinkPage } from "@/lib/engagement/subscription-link-page";
 import { confirmSubscription } from "@/lib/notifications/engagement";
-
-function htmlPage(title: string, message: string, status = 200): Response {
-  const escape = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const body = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;color:#1f2937"><h1 style="font-size:1.25rem">${escape(title)}</h1><p style="color:#4b5563">${escape(message)}</p></body></html>`;
-  return new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8" } });
-}
 
 /**
  * The one page for "this deployment failed, not you".
@@ -19,32 +14,35 @@ function htmlPage(title: string, message: string, status = 200): Response {
  * the status code an operator sees in the logs.
  */
 function couldNotConfirmPage(status: number): Response {
-  return htmlPage(
+  return subscriptionLinkPage(
     "We couldn't confirm you just now",
     "Something went wrong on our side, so you are not subscribed yet. Please open this link again in a few minutes.",
-    status
+    { status }
   );
 }
 
 type RouteContext = { params: Promise<{ shareToken: string }> };
+type Audit = ReturnType<typeof createApiAuditLogger>;
+type ServiceClient = ReturnType<typeof createServiceRoleClient>;
 
-export async function GET(request: NextRequest, context: RouteContext) {
-  // This route mutates a member of the public's email-subscription state, so
-  // it audits like every other write route (it logged nothing until
-  // 2026-08-04). Outcomes only — never the token and never the email address.
-  const audit = createApiAuditLogger("engagement.subscribe.confirm", request);
+/** The campaign and token a confirmation link names, or the page that says why it cannot be used. */
+async function readLink(supabase: ServiceClient, request: NextRequest, context: RouteContext, audit: Audit) {
   const { shareToken } = await context.params;
   const token = request.nextUrl.searchParams.get("token") ?? "";
   if (!shareToken || shareToken.length < 8 || !token) {
     audit.warn("invalid_link");
-    return htmlPage("Invalid confirmation link", "This confirmation link is missing or malformed.");
+    return { page: subscriptionLinkPage("Invalid confirmation link", "This confirmation link is missing or malformed.") };
   }
 
-  const supabase = createServiceRoleClient();
+  // The status filter is the access control: this is a service-role client and
+  // the confirmation token is not checked yet. A draft, closed or archived
+  // campaign matches no row, as on the public page, so an old email can neither
+  // read its title nor add a subscriber to it.
   const campaignResult = await supabase
     .from("engagement_campaigns")
     .select("id, title")
     .eq("share_token", shareToken)
+    .eq("status", "active")
     .maybeSingle();
 
   // A campaign this deployment could not READ is not an expired link. Telling a
@@ -57,14 +55,40 @@ export async function GET(request: NextRequest, context: RouteContext) {
       message: campaignFailure.message,
       pendingSchema: campaignFailure.pending,
     });
-    return couldNotConfirmPage(campaignFailure.status);
+    return { page: couldNotConfirmPage(campaignFailure.status) };
   }
 
   const campaign = campaignResult.data as { id: string; title: string } | null;
   if (!campaign) {
     audit.warn("campaign_not_found");
-    return htmlPage("Confirmation link expired", "We couldn't find that campaign. The link may have expired.");
+    return {
+      page: subscriptionLinkPage("Confirmation link expired", "We couldn't find that campaign. The link may have expired."),
+    };
   }
+  return { campaign, token };
+}
+
+/**
+ * Opening the link WRITES NOTHING. Mail systems open every link in a message to
+ * scan it, and that scan used to confirm sign-ups nobody had agreed to.
+ */
+export async function GET(request: NextRequest, context: RouteContext) {
+  const audit = createApiAuditLogger("engagement.subscribe.confirm", request);
+  const link = await readLink(createServiceRoleClient(), request, context, audit);
+  if (link.page) return link.page;
+  // The token is not checked until the button is pressed, so this page names no campaign.
+  return subscriptionLinkPage("Get email updates?", "Updates about this project will come to this email address.", {
+    button: "Confirm email updates",
+  });
+}
+
+/** The button on that page. Audits outcomes only — never the token and never the email address. */
+export async function POST(request: NextRequest, context: RouteContext) {
+  const audit = createApiAuditLogger("engagement.subscribe.confirm", request);
+  const supabase = createServiceRoleClient();
+  const link = await readLink(supabase, request, context, audit);
+  if (link.page) return link.page;
+  const { campaign, token } = link;
 
   const result = await confirmSubscription(supabase, { campaignId: campaign.id, token });
   // A confirmation the database refused is not a stale link. Telling the
@@ -76,8 +100,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
   }
   if (!result.found) {
     audit.info("token_not_recognized", { campaignId: campaign.id });
-    return htmlPage("Confirmation link not recognized", "This link is no longer valid. It may already have been used.");
+    return subscriptionLinkPage(
+      "Confirmation link not recognized",
+      "This link is no longer valid. A newer link may have replaced it, or the updates were stopped. You can sign up again on the project page."
+    );
   }
   audit.info("subscription_confirmed", { campaignId: campaign.id });
-  return htmlPage("You're subscribed", `You'll now receive email updates for "${campaign.title}". You can unsubscribe from any update email.`);
+  return subscriptionLinkPage("You're subscribed", `You'll now receive email updates for "${campaign.title}". You can unsubscribe from any update email.`);
 }

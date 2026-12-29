@@ -70,7 +70,7 @@ export function buildCampaignTabs(flags: CampaignTabReadFlags): PageTabDefinitio
       // `comment-import-preview` is NOT here: `<CommentImportPanel>` is
       // rendered inside the Setup panel, so this tab claiming it opened
       // Responses on an element that is not in it.
-      anchors: ["email-delivery-panel", "engagement-map-unavailable"],
+      anchors: ["survey-review", "compare-answers", "email-delivery-panel", "engagement-map-unavailable"],
       // `closeloop-broadcast-notice-` is a prefix, not an exact anchor: the
       // report-back builder renders one notice per entry and suffixes each
       // with the entry id. The builder moved here from Setup on October 13,
@@ -98,7 +98,7 @@ export function buildCampaignTabs(flags: CampaignTabReadFlags): PageTabDefinitio
       unreadable: unreadableLanes([
         ["the project this campaign is linked to", flags.projectUnreadable],
         ["reports on the linked project", flags.reportsUnreadable],
-        ["the report sections those reports cite", flags.reportSectionLinksUnreadable],
+        ["which reports name this campaign as a source", flags.reportSectionLinksUnreadable],
       ]),
     },
   ];

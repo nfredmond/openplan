@@ -164,15 +164,13 @@ function responseClient() {
           eq() {
             return builder;
           },
-          // The options read awaits the chain directly (no `.order()`).
-          then(
-            onFulfilled: (r: { data: unknown; error: unknown }) => unknown,
-            onRejected?: (e: unknown) => unknown
-          ) {
-            return Promise.resolve({
-              data: optionError ? null : optionRows,
-              error: optionError,
-            }).then(onFulfilled, onRejected);
+          order() {
+            return builder;
+          },
+          // At most 1,000 rows a request, as the server answers.
+          async range(from: number, toInclusive: number) {
+            if (optionError) return { data: null, error: optionError };
+            return { data: optionRows.slice(from, Math.min(toInclusive + 1, from + 1000)), error: null };
           },
         };
         return builder;
@@ -496,6 +494,21 @@ describe("the answer export carries what the community actually said", () => {
     expect(appliedFilters(answerFilters)).toEqual([["campaign_id", CAMPAIGN_ID]]);
   });
 
+  it("exports every answer of a survey with two single-choice questions", async () => {
+    optionRows = [{ id: "bus", label: "Bus" }, { id: "shade", label: "Shade" }];
+    answerRows = [
+      answer({ question_id: "travel", question_type: "single_choice", answer_json: { option_id: "bus" }, answer_text: "Bus" }),
+      answer({ question_id: "priority", question_type: "single_choice", answer_json: { option_id: "shade" }, answer_text: "Shade" }),
+    ];
+    for (const extra of ["&format=csv", "&format=json"]) {
+      const response = await GET(answersRequest(extra), context);
+      expect(response.status).toBe(200);
+      const body = await response.text();
+      expect(body).toContain("Bus");
+      expect(body).toContain("Shade");
+    }
+  });
+
   it("renders the prompt SNAPSHOT each response saw — an edited question keeps old responses' old prompt", async () => {
     // Two responses to the SAME question, submitted either side of a prompt
     // edit. The live question row is not even readable by the fake client (it
@@ -548,6 +561,7 @@ describe("the answer export carries what the community actually said", () => {
       // DERIVED from answer_json + option labels, not passed through.
       answer({ question_id: "q-ba", question_type: "budget_allocation", answer_json: { allocations: [{ option_id: "opt-a", amount: 60 }, { option_id: "opt-b", amount: 40 }] }, answer_text: null }),
       answer({ question_id: "q-mp", question_type: "map_point", answer_json: { geometry: { type: "Point", coordinates: [-100.51234, 40.25987] }, note: "Crosswalk needed here" }, answer_text: "Crosswalk needed here" }),
+      answer({ question_id: "q-mw", question_type: "map_point", answer_json: { note: "Main Street at the school" }, answer_text: "Main Street at the school" }),
       answer({ question_id: "q-fu", question_type: "file_upload", answer_json: { files: [{ path: "uploads/x/photo.jpg", mime: "image/jpeg", size: 123456, original_name: "photo.jpg" }, { path: "uploads/x/sketch.pdf", mime: "application/pdf", size: 98765 }] }, answer_text: "photo.jpg; sketch.pdf" }),
       answer(), // free_text
     ];
@@ -566,6 +580,8 @@ describe("the answer export carries what the community actually said", () => {
     // string (never a computable numeric column), so it takes the same
     // defusing as every other text cell. Spreadsheets hide the prefix.
     expect(body).toContain("q-mp,map_point,What should downtown improve first?,\"'-100.51234,40.25987 (Crosswalk needed here)\"");
+    // A place described in words only still leaves.
+    expect(body).toContain("q-mw,map_point,What should downtown improve first?,Main Street at the school");
     // file_upload leaves as a count + names — never bytes or storage internals.
     expect(body).toContain("q-fu,file_upload,What should downtown improve first?,2 files: photo.jpg; sketch.pdf");
     expect(body).not.toContain("123456");
@@ -701,6 +717,14 @@ describe("the answer export is gated and fails closed like the register", () => 
       "survey_export_read_failed",
       expect.objectContaining({ content: "answers", message: "connection reset by peer" })
     );
+  });
+
+  it("names a choice whose option is past the first 1,000", async () => {
+    optionRows = [...Array.from({ length: 1000 }, (_, n) => ({ id: `other-${n}`, label: `Other ${n}` })), { id: "late", label: "Late bus" }];
+    answerRows = [answer({ question_id: "q-ba", question_type: "budget_allocation", answer_json: { allocations: [{ option_id: "late", amount: 60 }] }, answer_text: null })];
+    const text = await (await GET(answersRequest(), context)).text();
+    expect(text).toContain("Late bus");
+    expect(text).not.toContain("(removed option)");
   });
 
   it("500s when the option-label read fails, instead of exporting every choice as '(removed option)'", async () => {

@@ -11,6 +11,40 @@
 
 import type { GrantProgramBundle, GrantProgramCatalogEntry } from "./types";
 
+// These are OpenPlan starting points, not agency forms. The program prefix
+// lets the application workspace identify each template after seeding.
+function tribalProgram(entry: Omit<GrantProgramCatalogEntry, "level">, prompt: string): GrantProgramCatalogEntry {
+  return {
+    ...entry,
+    level: "federal",
+    factsReadOn: "2026-12-28",
+    factsSource: { title: entry.name, url: entry.url },
+    applicationSections: [
+      {
+        key: `${entry.key}-project`,
+        title: "Project need and scope",
+        guidance: `${prompt} Verify the current application questions and add sections as needed.`,
+        suggestedEvidence: ["project", "kb"],
+      },
+      {
+        key: `${entry.key}-budget`,
+        title: "Project budget",
+        guidance: "Use the project estimate to list costs and funding sources. Verify eligible costs and any match with the agency.",
+        suggestedEvidence: ["funding"],
+        aiDraftingEnabled: false,
+      },
+    ],
+    requiredAttachments: [
+      {
+        key: `${entry.key}-support`,
+        title: "Supporting documents",
+        guidance: "Verify the agency's current checklist. Add each required document as a separate item.",
+        required: false,
+      },
+    ],
+  };
+}
+
 const programs: readonly GrantProgramCatalogEntry[] = [
   {
     key: "hsip",
@@ -704,6 +738,47 @@ const programs: readonly GrantProgramCatalogEntry[] = [
       },
     ],
   },
+  // Each statement below is on the agency page linked by `url`, opened and read
+  // on December 28, 2026 Pacific time. Two statements about Tribal HPP come from
+  // the law the page names instead (the note to 23 U.S.C. 202, Pub. L. 112-141
+  // section 1123 as amended): a governmental subdivision must be authorized to
+  // administer the Tribe's funding ((b)(2)(B)(i)), which the page leaves out,
+  // and the Federal share is 100 percent ((h)(3)(B)). Neither the page nor the
+  // note says "federally recognized" for Tribal HPP, so that entry does not.
+  // Award amounts, due dates and funding years change by cycle and are not here.
+  tribalProgram({
+    key: "ttpsf",
+    name: "Tribal Transportation Program Safety Fund (TTPSF)",
+    administeringAgency: "Federal Highway Administration (FHWA)",
+    typicalApplicants: "Federally recognized Tribes",
+    eligibleProjectTypes: ["Safety planning", "Infrastructure safety improvements", "Safety data analysis", "Roadway departure prevention"],
+    cycleNote: "Verify funding availability, eligible activities and the current notice with FHWA.",
+    matchRequirement: "Verify any match requirement with FHWA.",
+    url: "https://highways.dot.gov/federal-lands/tribal/safety/funds",
+    summary: "A competitive FHWA program that addresses transportation safety issues identified by federally recognized Tribes. Projects are chosen to reduce deaths and serious injuries in transportation incidents.",
+  }, "Describe the safety problem the Tribe identified and how the project would address it."),
+  tribalProgram({
+    key: "tribal-hpp",
+    name: "Tribal High Priority Projects (Tribal HPP) Program",
+    administeringAgency: "Federal Highway Administration (FHWA), with the Bureau of Indian Affairs (BIA)",
+    typicalApplicants: "Tribes, and governmental subdivisions of a Tribe authorized to administer its Tribal Transportation Program funds (priority projects only)",
+    eligibleProjectTypes: ["Highest priority transportation project", "Emergency or disaster project on an inventoried facility"],
+    cycleNote: "Verify the current application process and review schedule with your FHWA or BIA contact.",
+    matchRequirement: "No match is required. The law sets the Federal share at 100 percent. FHWA's scoring gives points for the share other funds cover. Verify with your FHWA or BIA contact.",
+    url: "https://highways.dot.gov/federal-lands/tribal/tribal-hpp-program",
+    summary: "A Tribe may apply when its annual Tribal Transportation Program allocation cannot cover its highest priority project. A governmental subdivision of a Tribe may apply on the same ground only if it is authorized to administer the Tribe's Tribal Transportation Program funds. A Tribe may also apply for an emergency or disaster affecting a facility on the national inventory of Tribal transportation facilities.",
+  }, "Explain the funding gap for the highest priority project or identify the facility and the emergency or disaster."),
+  tribalProgram({
+    key: "fta-tribal-transit",
+    name: "Tribal Transit Competitive Program (Section 5311(c)(2)(A))",
+    administeringAgency: "Federal Transit Administration (FTA)",
+    typicalApplicants: "Federally recognized American Indian or Alaska Native Tribes",
+    eligibleProjectTypes: ["Transit planning", "Capital projects", "Transit operations", "Administration"],
+    cycleNote: "Verify funding availability and the current competitive notice with FTA.",
+    matchRequirement: "FTA's program page lists no local match for the competitive program. Tribes may contribute eligible matching funds voluntarily. Verify in the current notice.",
+    url: "https://www.transit.dot.gov/tribal-transit",
+    summary: "FTA funds public transportation for federally recognized Tribes in rural areas. The competitive grants can cover planning, capital, operating and administrative expenses.",
+  }, "Describe the rural Tribal community, its transit needs and the service or investment proposed."),
 ];
 
 export const usFederalPrograms: GrantProgramBundle = {

@@ -125,14 +125,14 @@ describe("crash-proximity facts reach the sections that score a safety problem",
       }).map((fact) => fact.claim_text);
 
       expect(
-        facts.some((claim) => claim.includes("sit within 100 m of at least one reported collision")),
+        facts.some((claim) => /sits? within 100 m of at least one reported collision/.test(claim)),
         `${sectionKey} cannot cite the collision-proximity reading`
       ).toBe(true);
       // And the data gap travels with it — a section allowed to cite the
       // corroborated half but not the unmeasured half would let a drafter imply
       // the whole campaign had been checked.
       expect(
-        facts.some((claim) => claim.includes("fall outside every completed crash acquisition")),
+        facts.some((claim) => /falls? outside every completed crash acquisition/.test(claim)),
         `${sectionKey} cannot cite the data gap`
       ).toBe(true);
     });

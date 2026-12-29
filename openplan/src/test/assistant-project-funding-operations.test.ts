@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildAssistantOperations } from "@/lib/assistant/operations";
+import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
 import type { ProjectAssistantContext, ProgramAssistantContext } from "@/lib/assistant/context";
 
 function buildProjectContext(): ProjectAssistantContext {
@@ -199,6 +200,48 @@ function buildProgramContext(): ProgramAssistantContext {
 }
 
 describe("project and program funding operations", () => {
+  it("says a gap that leaves out a call's amount is at most that figure", () => {
+    for (const context of [buildProjectContext(), buildProgramContext()]) {
+      const id = `${context.kind}-funding-record`;
+      const label = () => buildAssistantOperations(context).find((link) => link.id === id)?.statusLabel;
+      expect(label()).toBe("Gap $500,000");
+      context.fundingSummary.gapAtMost = true;
+      expect(label()).toBe("Gap at most $500,000");
+    }
+  });
+
+  it("writes the same limit in its answers, next step and reason", () => {
+    for (const context of [buildProjectContext(), buildProgramContext()]) {
+      context.fundingSummary.activePursueCount = 1;
+      const shown = () => {
+        const answer = buildAssistantResponse(context, `${context.kind}-funding`);
+        const link = buildAssistantOperations(context).find((item) => item.id === `${context.kind}-funding-agent`);
+        return [answer.summary, ...answer.findings, ...answer.nextSteps, buildAssistantPreview(context).operatorCue?.detail, link?.reason, link?.statusLabel].join("\n");
+      };
+      const certain = shown();
+      expect(certain).toMatch(/grants being pursued, not counting local match: \$500,000\./);
+      expect(certain).toContain("Close the $500,000 funding gap, not counting local match");
+      expect(certain).toContain(" do not cover ");
+      expect(certain).not.toMatch(/at most|no amount/i);
+
+      Object.assign(context.fundingSummary, { gapAtMost: true, pursuedWithoutAmountCount: 1 });
+      const possible = shown();
+      expect(possible).toContain("grants being pursued, not counting local match: at most $500,000 (no amount on 1 pursued call).");
+      expect(possible).toContain("Close a funding gap of at most $500,000, not counting local match");
+      expect(possible).toContain("after awards and grants being pursued. No amount on 1 pursued call.");
+      expect(possible).toContain(" may not cover ");
+      expect(possible).toContain("Gap at most $500,000");
+    }
+  });
+
+  it("limits the gap in the project overview answer", () => {
+    const context = buildProjectContext();
+    const findings = () => buildAssistantResponse(context, "project-overview").findings.join("\n");
+    expect(findings()).toContain("linked. $500,000 is still uncovered, not counting local match.");
+    context.fundingSummary.gapAtMost = true;
+    expect(findings()).toContain("linked. At most $500,000 is still uncovered, not counting local match.");
+  });
+
   it("adds a project execute action to mark the lead funding opportunity pursue", () => {
     const links = buildAssistantOperations(buildProjectContext());
     const action = links.find((link) => link.id === "project-advance-funding-opportunity");
@@ -362,7 +405,6 @@ describe("project and program funding operations", () => {
     expect(action?.reason).toContain("Verify eligibility and award terms");
     expect(action?.reason).toContain("responsible human approval before linking");
     expect(action?.reason).toContain("does not authorize a link");
-    expect(action?.auditNote).toContain("After human approval");
     const panel = links.find((link) => link.id === `${context.kind}-funding-agent`);
     expect(panel?.statusLabel).toBe("1 suggested link");
     expect(panel?.reason).toContain("suggested invoice award link");
@@ -397,7 +439,6 @@ describe("project and program funding operations", () => {
     expect(action?.reason).toContain("Verify eligibility and award terms");
     expect(action?.reason).toContain("responsible human approval before linking");
     expect(action?.reason).toContain("does not authorize a link");
-    expect(action?.auditNote).toContain("After human approval");
     const panel = links.find((link) => link.id === `${context.kind}-funding-agent`);
     expect(panel?.statusLabel).toBe("1 suggested link");
     expect(panel?.reason).toContain("suggested invoice award link");

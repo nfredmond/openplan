@@ -41,10 +41,22 @@ describe("map-view-state helpers", () => {
 
     expect(summary).toEqual(
       expect.arrayContaining([
-        { label: "Project overlay", value: "Nevada County SWITRS Severity Layer · Crash severity bucket" },
+        {
+          label: "Project overlay",
+          value: "Nevada County SWITRS Severity Layer · Crash severity bucket",
+          overlay: { dataset: "11111111-1111-4111-8111-111111111111", measure: "severityBucket" },
+        },
         { label: "Overlay mode", value: "Thematic overlay" },
         { label: "Overlay geometry", value: "Analysis crash points" },
       ])
     );
+  });
+
+  it("says a setting was not recorded instead of printing its usual default", () => {
+    const summary = summarizeMapViewState(normalizeMapViewState({ tractMetric: "poverty" }));
+    expect(summary).toEqual([
+      { label: "Tract theme", value: "Poverty" },
+      ...["Census tracts", "Crash layer", "Crash filter", "Project overlay"].map((label) => ({ label, value: "Not recorded" })),
+    ]);
   });
 });

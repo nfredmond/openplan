@@ -4,6 +4,7 @@ import {
   buildProjectPortfolioSummary,
   comparePortfolioNextDue,
   comparePortfolioUrgency,
+  percentUsedText,
   type PortfolioProjectFacts,
 } from "@/lib/projects/portfolio";
 import {
@@ -11,6 +12,7 @@ import {
   PORTFOLIO_LANE_SELECTS,
   PORTFOLIO_MAX_PROJECTS,
 } from "@/lib/projects/portfolio-queries";
+import { NO_ZONE } from "./helpers/workspace-calendar";
 
 /**
  * THE PORTFOLIO TABLE, THROUGH ITS REAL LOADER.
@@ -36,7 +38,7 @@ type Row = Record<string, unknown>;
 type Db = Record<string, Row[]>;
 
 /**
- * The embeds these six lanes use. Deliberately local to this file rather than
+ * The embeds these lanes use. Deliberately local to this file rather than
  * shared with `helpers/fake-my-work-tables.ts`: that fake models eight OTHER
  * tables and two of these relations (spend entries, invoice line items) are not
  * in it. Its select-parsing rules are the same ones, restated for the three
@@ -47,11 +49,11 @@ const RELATIONS: Record<
   Record<string, { parent: string; fk: string; toMany?: boolean; childFk?: string }>
 > = {
   project_deliverables: { projects: { parent: "projects", fk: "project_id" } },
-  project_milestones: {
+  active_project_milestones: {
     projects: { parent: "projects", fk: "project_id" },
     funding_awards: { parent: "funding_awards", fk: "funding_award_id" },
   },
-  project_submittals: { projects: { parent: "projects", fk: "project_id" } },
+  active_project_submittals: { projects: { parent: "projects", fk: "project_id" } },
   project_spend_entries: { projects: { parent: "projects", fk: "project_id" } },
   client_invoices: {
     client_invoice_line_items: {
@@ -279,13 +281,17 @@ function buildDb(): Db {
       { id: "d4", project_id: P2, title: "Load rating summary", status: "not_started", due_date: "2026-10-01", budget_amount: null, percent_complete: null, updated_at: "x" },
       { id: "d-other", project_id: P_OTHER, title: "Someone else's deliverable", status: "in_progress", due_date: "2026-07-01", budget_amount: "1.00", percent_complete: 0, updated_at: "x" },
     ],
-    project_milestones: [
+    active_project_milestones: [
       { id: "m1", project_id: P1, title: "Design concept approval", status: "scheduled", target_date: "2026-08-20" },
       { id: "m2", project_id: P1, title: "Closeout", status: "complete", target_date: "2026-07-01" },
       { id: "m-other", project_id: P_OTHER, title: "Someone else's milestone", status: "scheduled", target_date: "2026-07-02" },
     ],
-    project_submittals: [
+    active_project_submittals: [
       { id: "s1", project_id: P2, title: "Authorization packet", status: "draft", due_date: "2026-08-18" },
+    ],
+    billing_invoice_records: [
+      { id: "bi-paid", workspace_id: WS_A, project_id: P1, invoice_number: "R-1", status: "paid", due_date: "2026-07-01" },
+      { id: "bi-other", workspace_id: WS_B, project_id: P_OTHER, invoice_number: "R-1", status: "submitted", due_date: "2026-07-01" },
     ],
     project_spend_entries: [
       { id: "sp1", project_id: P1, deliverable_id: "d1", amount: "15000.00", entry_date: "2026-07-01" },
@@ -318,7 +324,7 @@ async function summarize(
   return {
     fake,
     inputs,
-    summary: buildProjectPortfolioSummary({ projects, inputs, now: NOW }),
+    summary: buildProjectPortfolioSummary({ projects, inputs, now: NOW, calendar: NO_ZONE }),
   };
 }
 
@@ -333,8 +339,9 @@ describe("the portfolio loader asks for the columns the table renders", () => {
     expect(fake.selects.project_deliverables).toContain("budget_amount");
     expect(fake.selects.project_deliverables).toContain("percent_complete");
     expect(fake.selects.project_deliverables).toContain("due_date");
-    expect(fake.selects.project_milestones).toContain("target_date");
-    expect(fake.selects.project_submittals).toContain("due_date");
+    expect(fake.selects.active_project_milestones).toContain("target_date");
+    expect(fake.selects.active_project_submittals).toContain("due_date");
+    expect(fake.selects.billing_invoice_records).toContain("due_date");
     expect(fake.selects.projects).toContain("budget_amount");
     expect(fake.selects.client_invoices).toContain("client_invoice_line_items(deliverable_id, amount)");
   });
@@ -352,6 +359,7 @@ describe("the portfolio loader asks for the columns the table renders", () => {
     // burn assertions below survive this filter being widened) — this asserts
     // the row cap is not spent on invoices that can never count.
     expect(fake.filtersSeen.client_invoices).toContain("in:status");
+    expect(fake.filtersSeen.billing_invoice_records).toEqual(expect.arrayContaining(["eq:workspace_id", "in:status"]));
   });
 
   it("scopes every join-scoped lane through a load-bearing !inner embed", () => {
@@ -382,7 +390,7 @@ describe("the portfolio loader asks for the columns the table renders", () => {
 });
 
 describe("the next-deadline column", () => {
-  it("names the soonest open dated record across all three kinds, and counts what is overdue", async () => {
+  it("names the soonest open dated record across every kind, and counts what is overdue", async () => {
     const { summary } = await summarize();
     const p1 = summary.rows.find((row) => row.id === P1);
     expect(p1?.deadlines.available).toBe(true);
@@ -402,15 +410,40 @@ describe("the next-deadline column", () => {
     expect(p2?.deadlines.overdueCount).toBe(0);
   });
 
-  it("does not count a sent submittal as next due or overdue", async () => {
+  it("counts an unpaid project invoice past its date, and no draft, paid or rejected one", async () => {
+    const p2 = async (status: string, due_date = "2026-03-05") => {
+      const db = buildDb();
+      db.billing_invoice_records.push({ id: "bi-1", workspace_id: WS_A, project_id: P2, invoice_number: "R-7", status, due_date });
+      return (await summarize(db)).summary.rows.find((row) => row.id === P2)!.deadlines;
+    };
+    const base = (await summarize()).summary.rows.find((row) => row.id === P2)!.deadlines;
+    for (const status of ["internal_review", "submitted", "approved_for_payment"]) {
+      expect(await p2(status), status).toMatchObject({
+        next: { kind: "invoice", title: "Invoice R-7", dueOn: "2026-03-05", isOverdue: true },
+        overdueCount: 1, openDatedCount: base.openDatedCount + 1,
+      });
+    }
+    for (const status of ["draft", "paid", "rejected"]) expect(await p2(status), status).toEqual(base);
+    // A draft whose date is still ahead is listed, as on the project's own page.
+    expect(await p2("draft", "2026-08-17")).toMatchObject({ next: { kind: "invoice", isOverdue: false }, overdueCount: 0 });
+  });
+
+  it("withholds the dates when project invoices could not be read", async () => {
+    const { summary } = await summarize(buildDb(), { billing_invoice_records: "permission denied for table" });
+    expect(summary.rows[0].deadlines).toMatchObject({ available: false, next: null });
+    expect(summary.rows[0].deadlines.unavailableReason).toContain("project invoices");
+    expect(summary.rows[0].burn.available).toBe(true);
+  });
+
+  it.each(["submitted", "revise_and_resubmit"])("does not count a %s submittal as next due or overdue", async (status) => {
     const db = buildDb();
     // Due before NOW. Sent, it is with the reviewer; in draft it is late.
-    db.project_submittals.push({ id: "s-sent", project_id: P2, title: "Sent packet", status: "submitted", due_date: "2026-07-20" });
+    db.active_project_submittals.push({ id: "s-sent", project_id: P2, title: "Sent packet", status, due_date: "2026-07-20" });
     const sent = (await summarize(db)).summary.rows.find((row) => row.id === P2);
     expect(sent?.deadlines.overdueCount).toBe(0);
     expect(sent?.deadlines.next).toMatchObject({ kind: "submittal", title: "Authorization packet", dueOn: "2026-08-18" });
 
-    db.project_submittals.find((row) => row.id === "s-sent")!.status = "draft";
+    db.active_project_submittals.find((row) => row.id === "s-sent")!.status = "draft";
     const draft = (await summarize(db)).summary.rows.find((row) => row.id === P2);
     expect(draft?.deadlines.overdueCount).toBe(1);
     expect(draft?.deadlines.next).toMatchObject({ title: "Sent packet", isOverdue: true });
@@ -418,7 +451,7 @@ describe("the next-deadline column", () => {
   });
 
   it("is unavailable rather than zero when ANY of its three lanes failed", async () => {
-    const { summary } = await summarize(buildDb(), { project_submittals: "permission denied for table" });
+    const { summary } = await summarize(buildDb(), { active_project_submittals: "permission denied for table" });
     const p1 = summary.rows.find((row) => row.id === P1);
     expect(p1?.deadlines.available).toBe(false);
     expect(p1?.deadlines.openDatedCount).toBe(0);
@@ -429,7 +462,7 @@ describe("the next-deadline column", () => {
 
   it("says a pending migration is a pending migration, not an outage", async () => {
     const { summary } = await summarize(buildDb(), {
-      project_milestones: 'relation "project_milestones" does not exist',
+      active_project_milestones: 'relation "active_project_milestones" does not exist',
     });
     const reason = summary.rows[0].deadlines.unavailableReason ?? "";
     expect(reason).toContain("migration");
@@ -448,8 +481,8 @@ describe("ordering the table by next due date", () => {
       { id: P4, workspace_id: WS_A, name: "Trail Gap Study", budget_amount: null, updated_at: "2026-08-06" }
     );
     db.project_deliverables = [];
-    db.project_submittals = [];
-    db.project_milestones = [
+    db.active_project_submittals = [];
+    db.active_project_milestones = [
       // P1: three items late, the oldest since August 1, 2026.
       { id: "a1", project_id: P1, title: "Late A", status: "scheduled", target_date: "2026-08-01" },
       { id: "a2", project_id: P1, title: "Late B", status: "scheduled", target_date: "2026-08-02" },
@@ -486,6 +519,15 @@ describe("ordering the table by next due date", () => {
     expect(comparePortfolioNextDue(unreadable, second)).toBe(1);
     expect(comparePortfolioNextDue(unavailable, second)).toBe(1);
     expect(comparePortfolioNextDue(unreadable, first)).toBe(0);
+  });
+});
+
+describe("percentUsedText", () => {
+  it.each([
+    [0, "0%"], [0.01, "Under 1%"], [1, "1%"], [85.16, "85%"], [98.6, "99%"],
+    [99.99, "99%"], [100, "100%"], [100.01, "Over 100%"], [101.4, "101%"], [419.91, "420%"],
+  ])("prints %s as %s", (percent, text) => {
+    expect(percentUsedText(percent)).toBe(text);
   });
 });
 
@@ -601,7 +643,7 @@ describe("the burn column", () => {
     expect(inputs.deliverableBudgetColumnsPending).toBe(true);
     // The lane itself still answered, so the deadline column keeps working.
     expect(inputs.deliverables.outcome.failed).toBe(false);
-    const summary = buildProjectPortfolioSummary({ projects: [facts(P1, "Corridor Rehabilitation")], inputs, now: NOW });
+    const summary = buildProjectPortfolioSummary({ projects: [facts(P1, "Corridor Rehabilitation")], inputs, now: NOW, calendar: NO_ZONE });
     expect(summary.rows[0].deadlines.available).toBe(true);
     expect(summary.rows[0].burn.available).toBe(false);
     expect(summary.rows[0].burn.unavailableReason).toContain("migration");
@@ -622,7 +664,7 @@ describe("caps are disclosed rather than applied silently", () => {
     const ids = Array.from({ length: 60 }, (_, index) => `${String(index).padStart(8, "0")}-0000-4000-8000-000000000000`);
     const db: Db = {
       projects: ids.map((id) => ({ id, workspace_id: WS_A, name: `Project ${id}`, budget_amount: "5000.00", updated_at: "2026-08-10" })),
-      project_milestones: ids.map((id, index) => ({
+      active_project_milestones: ids.map((id, index) => ({
         id: `m-${String(index).padStart(3, "0")}`, project_id: id, title: `Milestone ${index}`, status: "scheduled", target_date: "2026-09-30",
       })),
       project_spend_entries: ids.map((id, index) => ({
@@ -642,7 +684,7 @@ describe("caps are disclosed rather than applied silently", () => {
     // Only the one project asked about is grouped; the other 59 are read and dropped.
     expect([...inputs.milestones.byProjectId.keys()]).toEqual([last]);
     // Every page is asked for in one total order, by primary key.
-    for (const table of ["projects", "project_milestones", "project_spend_entries", "client_invoices"]) {
+    for (const table of ["projects", "active_project_milestones", "project_spend_entries", "client_invoices"]) {
       expect(fake.ordersSeen[table], table).toEqual(["id"]);
     }
   });
@@ -703,7 +745,7 @@ describe("the loader reads with the caller's client only", () => {
       path.join(process.cwd(), "src/lib/projects/portfolio-queries.ts"),
       "utf8"
     );
-    // Four of these six lanes have no workspace_id of their own. A service-role
+    // Four of these lanes have no workspace_id of their own. A service-role
     // read of them would be a cross-tenant leak with nothing left to stop it.
     expect(source).not.toContain("createServiceRoleClient");
     expect(source).not.toContain("SERVICE_ROLE");

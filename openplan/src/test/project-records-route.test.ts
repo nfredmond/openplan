@@ -341,6 +341,19 @@ describe("POST /api/projects/[projectId]/records", () => {
     expect("percent_complete" in insertPayload).toBe(false);
   });
 
+  it("explains a failed save in plain words and keeps the database's text in the log", async () => {
+    projectMilestonesSingleMock.mockResolvedValueOnce({ data: null, error: { code: "23505", message: "MARKER unique constraint" } });
+    const response = await postRecord(jsonRequest({ recordType: "milestone", title: "Hearing" }), {
+      params: Promise.resolve({ projectId: "11111111-1111-4111-8111-111111111111" }),
+    });
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: "Failed to create milestone",
+      details: "Nothing was saved. A record with the same details already exists.",
+    });
+    expect(JSON.stringify(mockAudit.error.mock.calls)).toContain("MARKER");
+  });
+
   it("rejects a percent complete above 100", async () => {
     const response = await postRecord(
       jsonRequest({
@@ -448,6 +461,23 @@ describe("POST /api/projects/[projectId]/records", () => {
     }
   });
 
+  it("refuses a typed decision that carries the budget route's own clear text, and accepts one that only mentions the budget", async () => {
+    projectDecisionsSingleMock.mockResolvedValue({ data: { id: "decision-1" }, error: null });
+    const params = { params: Promise.resolve({ projectId: "11111111-1111-4111-8111-111111111111" }) };
+    const decision = { recordType: "decision", title: "Project budget of $500,000.00 cleared", rationale: "Council vote." };
+    const impactSummary = "No project budget is entered. Approved December 1, 2026.";
+    // Proposed too: approving it later would make it read as a clear.
+    for (const status of ["approved", "proposed"]) {
+      const refused = await postRecord(jsonRequest({ ...decision, status, impactSummary }), params);
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual({ error: "Clear the budget on the Funding tab. That records the decision." });
+    }
+    expect(projectDecisionsInsertMock).not.toHaveBeenCalled();
+
+    expect((await postRecord(jsonRequest({ ...decision, status: "approved" }), params)).status).toBe(201);
+    expect((await postRecord(jsonRequest({ ...decision, title: "Project budget of $500,000.00 adopted", impactSummary }), params)).status).toBe(201);
+  });
+
   describe("a decision or meeting saved with a date and no time", () => {
     const params = { params: Promise.resolve({ projectId: "11111111-1111-4111-8111-111111111111" }) };
 
@@ -481,5 +511,70 @@ describe("POST /api/projects/[projectId]/records", () => {
       expect(projectDecisionsInsertMock.mock.calls[1][0]).toMatchObject({ decided_at: null });
       expect(workspaceCalendarSelectMock).not.toHaveBeenCalled();
     });
+  });
+
+  it("refuses a new record completed or sent on a day still ahead", async () => {
+    const params = { params: Promise.resolve({ projectId: "11111111-1111-4111-8111-111111111111" }) };
+    workspaceCalendarMaybeSingleMock.mockResolvedValue({ data: { time_zone: "America/Chicago", home_country_code: "US" }, error: null });
+
+    const milestone = await postRecord(jsonRequest({ recordType: "milestone", title: "Open to traffic", status: "complete", actualDate: "2999-01-01" }), params);
+    expect(milestone.status).toBe(400);
+    expect(await milestone.json()).toEqual({ error: "The completion date cannot be in the future." });
+    const submittal = await postRecord(jsonRequest({ recordType: "submittal", title: "Packet", submittedAt: "2999-01-01T12:00:00Z" }), params);
+    expect(submittal.status).toBe(400);
+    expect(projectMilestonesInsertMock).not.toHaveBeenCalled();
+    expect(projectSubmittalsInsertMock).not.toHaveBeenCalled();
+
+    // A target date is a plan, and yesterday's completion is a fact.
+    const planned = await postRecord(jsonRequest({ recordType: "milestone", title: "Open to traffic", targetDate: "2999-01-01", actualDate: "2026-07-14" }), params);
+    expect(planned.status).toBe(201);
+  });
+
+  describe("a new decision with an outcome", () => {
+    const params = { params: Promise.resolve({ projectId: "11111111-1111-4111-8111-111111111111" }) };
+    const decide = (fields: Record<string, unknown>) =>
+      postRecord(jsonRequest({ recordType: "decision", title: "Build the north side first", rationale: "More students walk there.", ...fields }), params);
+
+    beforeEach(() => {
+      projectDecisionsSingleMock.mockResolvedValue({ data: { id: "decision-1" }, error: null });
+      workspaceCalendarMaybeSingleMock.mockResolvedValue({ data: { time_zone: "America/Chicago", home_country_code: "US" }, error: null });
+    });
+
+    it("is refused when it was decided on a day still ahead", async () => {
+      for (const status of ["approved", "rejected"]) {
+        for (const decidedAt of ["2999-01-01T12:00:00.000Z", "2999-01-01"]) {
+          const response = await decide({ status, decidedAt });
+          expect(response.status, `${status} ${decidedAt}`).toBe(400);
+          expect(await response.json()).toEqual({ error: "Enter the date it was decided, today or earlier." });
+        }
+      }
+      expect(projectDecisionsInsertMock).not.toHaveBeenCalled();
+    });
+
+    it("saves with a past date, and a proposed one may be dated ahead", async () => {
+      expect((await decide({ status: "approved", decidedAt: "2026-07-14T17:00:00.000Z" })).status).toBe(201);
+      expect((await decide({ status: "proposed", decidedAt: "2999-01-01T12:00:00.000Z" })).status).toBe(201);
+      expect((await decide({ decidedAt: "2999-01-01T12:00:00.000Z" })).status).toBe(201);
+      expect(projectDecisionsInsertMock).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  it("refuses a date it cannot read as a real day or an exact time, and takes a blank completion date", async () => {
+    const params = { params: Promise.resolve({ projectId: "11111111-1111-4111-8111-111111111111" }) };
+    for (const payload of [
+      { recordType: "milestone", title: "Open to traffic", actualDate: "2031-1-1" },
+      { recordType: "milestone", title: "Open to traffic", actualDate: "2026-02-31" },
+      { recordType: "submittal", title: "Packet", submittedAt: "2031-01-01T12:00" },
+      { recordType: "decision", title: "Build it", rationale: "Needed.", status: "approved", decidedAt: "2031-01-01T12:00" },
+    ]) {
+      expect((await postRecord(jsonRequest(payload), params)).status, JSON.stringify(payload)).toBe(400);
+    }
+    expect(projectMilestonesInsertMock).not.toHaveBeenCalled();
+    expect(projectSubmittalsInsertMock).not.toHaveBeenCalled();
+    expect(projectDecisionsInsertMock).not.toHaveBeenCalled();
+
+    // The form sends an empty date field as "".
+    expect((await postRecord(jsonRequest({ recordType: "milestone", title: "Open to traffic", actualDate: "" }), params)).status).toBe(201);
+    expect(projectMilestonesInsertMock).toHaveBeenCalledWith(expect.objectContaining({ actual_date: null }));
   });
 });

@@ -1,3 +1,5 @@
+import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatCompactDateTime, formatCurrency } from "./_helpers";
 import type { DriftItem } from "./_types";
 
@@ -12,6 +14,7 @@ type FundingSnapshotLike = {
   reimbursementPacketCount: number;
   committedFundingAmount: number | null;
   unfundedAfterLikelyAmount: number | null;
+  gapAtMost?: boolean;
   uninvoicedAwardAmount: number | null;
   label: string;
   pipelineLabel: string;
@@ -35,7 +38,8 @@ type FundingSnapshotLike = {
  */
 export function buildFundingPostureDriftItem(
   storedFundingSnapshot: FundingSnapshotLike | null,
-  liveFundingSnapshot: FundingSnapshotLike | null
+  liveFundingSnapshot: FundingSnapshotLike | null,
+  calendar: WorkspaceCalendar | null
 ): DriftItem | null {
   if (!storedFundingSnapshot || !liveFundingSnapshot) {
     return null;
@@ -80,7 +84,7 @@ export function buildFundingPostureDriftItem(
     liveFundingSnapshot.unfundedAfterLikelyAmount
   ) {
     fundingValueChanges.push(
-      `Uncovered after likely dollars: ${formatRecordedAmount(storedFundingSnapshot.unfundedAfterLikelyAmount)} -> ${formatRecordedAmount(liveFundingSnapshot.unfundedAfterLikelyAmount)}.`
+      `Uncovered after likely dollars, ${GAP_LEAVES_OUT}: ${storedFundingSnapshot.gapAtMost ? "at most " : ""}${formatRecordedAmount(storedFundingSnapshot.unfundedAfterLikelyAmount)} -> ${liveFundingSnapshot.gapAtMost ? "at most " : ""}${formatRecordedAmount(liveFundingSnapshot.unfundedAfterLikelyAmount)}.`
     );
   }
   if (
@@ -129,7 +133,7 @@ export function buildFundingPostureDriftItem(
         ...fundingValueChanges,
         ...fundingLabelChanges,
         fundingTimingChanged
-          ? `Funding source timing: ${formatCompactDateTime(storedFundingSnapshot.latestSourceUpdatedAt)} -> ${formatCompactDateTime(liveFundingSnapshot.latestSourceUpdatedAt)}.`
+          ? `Funding source timing: ${formatCompactDateTime(storedFundingSnapshot.latestSourceUpdatedAt, calendar)} -> ${formatCompactDateTime(liveFundingSnapshot.latestSourceUpdatedAt, calendar)}.`
           : null,
       ].filter((value): value is string => Boolean(value)).join(" ") ||
       "Funding counts, posture labels, and reimbursement state still match the latest artifact snapshot.",

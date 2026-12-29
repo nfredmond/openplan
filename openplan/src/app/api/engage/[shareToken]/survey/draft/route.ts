@@ -3,10 +3,12 @@ import { z } from "zod";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
+import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
 import { buildPublicSubmissionClientFingerprint } from "@/lib/engagement/public-submit";
 import {
   SURVEY_DRAFT_RETENTION_DAYS,
   SURVEY_QUESTION_TYPES,
+  SURVEY_REQUEST_MAX_BYTES,
   resolveSurveyVisibility,
 } from "@/lib/engagement/survey";
 import {
@@ -76,7 +78,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const parsedParams = paramsSchema.safeParse(await context.params);
     if (!parsedParams.success) return NextResponse.json({ error: "Invalid share token" }, { status: 400 });
 
-    const bodyRead = await readJsonWithLimit(request, BODY_LIMITS.smallJson);
+    const bodyRead = await readJsonWithLimit(request, SURVEY_REQUEST_MAX_BYTES);
     if (!bodyRead.ok) return bodyRead.response;
     const parsed = saveSchema.safeParse(bodyRead.data);
     if (!parsed.success) {
@@ -98,7 +100,16 @@ export async function POST(request: NextRequest, context: RouteContext) {
     // Retention is enforced by ordinary use of the campaign being touched.
     await purgeExpiredSurveyDrafts(supabase, campaign.id);
 
-    const { questions } = await loadSurveyDefinition(supabase, campaign.id);
+    const definition = await loadSurveyDefinition(supabase, campaign.id);
+    const definitionFailure = classifyRouteReadFailure("this campaign's survey", definition);
+    if (definitionFailure) {
+      audit.error("survey_definition_read_failed", { campaignId: campaign.id, message: definitionFailure.message });
+      return NextResponse.json(
+        { error: "We could not load this survey just now, so your answers were not saved. Please try again in a few minutes." },
+        { status: definitionFailure.status }
+      );
+    }
+    const { questions } = definition;
     if (questions.length === 0) {
       return NextResponse.json({ error: "This campaign has no active survey questions." }, { status: 400 });
     }
@@ -137,10 +148,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
       questions.map((question) => ({ id: question.id, question_type: question.question_type, config: question.config_json })),
       answersByQuestion
     );
-    const answers: SurveyDraftAnswer[] = Object.entries(visibility.answers).map(([questionId, answer]) => ({
-      questionId,
-      answer,
-    }));
+    const answers: SurveyDraftAnswer[] = parsed.data.answers.flatMap(({ questionId, asked }) =>
+      questionId in visibility.answers
+        ? [{ questionId, answer: visibility.answers[questionId], ...(asked === undefined ? {} : { asked }) }]
+        : []
+    );
 
     const payload = buildSurveyDraftPayload(answers);
     const expiresAt = surveyDraftExpiryFrom().toISOString();

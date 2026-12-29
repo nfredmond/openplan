@@ -20,6 +20,7 @@
  * when it sent one — specific and useful, and marked as English by the caller.
  */
 
+import { uploadPortalPhoto } from "./portal-photo";
 import type { EngagementGeometry } from "./geometry";
 import { participantDeviceHeaders } from "@/lib/engagement/participant-device";
 
@@ -43,6 +44,8 @@ export type PortalSubmissionInput = {
   submittedBy?: string;
   geometry?: EngagementGeometry | null;
   photoFile?: File | null;
+  /** True while the form shows a photo uploaded on an earlier try as still attached. */
+  keepUploadedPhoto?: boolean;
   /** The honeypot's current value — always sent, empty for a real person. */
   website: string;
   /**
@@ -55,7 +58,7 @@ export type PortalSubmissionInput = {
 
 export type PortalSubmissionResult =
   | { ok: true; submissionId: string; receivedAt: string | null }
-  | { ok: false; stage: "photo" | "submit" | "network"; serverMessage: string | null; previousReceipt?: { submissionId: string; receivedAt: string | null } };
+  | { ok: false; stage: "photo" | "submit" | "network"; photoError?: "unreadable" | "tooLarge" | "failed"; serverMessage: string | null; previousReceipt?: { submissionId: string; receivedAt: string | null } };
 
 /** Drop the empty strings a controlled input produces, so the API sees absent, not blank. */
 function present(value: string | undefined | null): string | undefined {
@@ -80,19 +83,15 @@ export async function submitPortalInput(input: PortalSubmissionInput): Promise<P
   try {
     let photoPath: string | undefined;
     const photoKey = input.requestId ? `openplan-engagement-photo:${input.shareToken}:${input.requestId}` : null;
-    try { photoPath = photoKey ? localStorage.getItem(photoKey) || undefined : undefined; } catch { /* Storage may be disabled. */ }
+    // An uploaded photo is sent only while the form shows one as attached.
+    // A reload keeps the upload but not the file, and it must not ride along unseen.
+    const attached = Boolean(input.photoFile) || input.keepUploadedPhoto === true;
+    try { photoPath = attached && photoKey ? localStorage.getItem(photoKey) || undefined : undefined; } catch { /* Storage may be disabled. */ }
 
     if (input.photoFile && !photoPath) {
-      const uploadResponse = await fetch(`/api/engage/${input.shareToken}/photo-upload`, {
-        method: "POST",
-        headers: { "content-type": input.photoFile.type, ...participantDeviceHeaders() },
-        body: input.photoFile,
-      });
-      const uploadPayload = (await uploadResponse.json()) as { error?: string; photoPath?: string };
-      if (!uploadResponse.ok || !uploadPayload.photoPath) {
-        return { ok: false, stage: "photo", serverMessage: uploadPayload.error ?? null };
-      }
-      photoPath = uploadPayload.photoPath;
+      const upload = await uploadPortalPhoto(input.shareToken, input.photoFile, { headers: participantDeviceHeaders() });
+      if (!upload.ok) return { ...upload, stage: "photo" };
+      photoPath = upload.path;
       try { if (photoKey) localStorage.setItem(photoKey, photoPath); } catch { /* The in-memory draft still works. */ }
     }
 

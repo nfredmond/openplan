@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 /**
  * The editable fields of a project record, and the vocabulary they accept.
  *
@@ -13,6 +11,8 @@ import { z } from "zod";
  * create schema validated them only as `z.string().min(1).max(40)` — so an
  * unrecognized status reached Postgres and came back as a 500 that reads like
  * saving is broken, rather than a 400 naming the allowed values.
+ * The schemas are in `project-record-schemas.ts`, for the server: forms import
+ * this file, and a form does not need the validation library to list options.
  * `project-record-fields.test.ts` reads the migration to prove these lists still
  * match the constraints.
  *
@@ -46,21 +46,6 @@ export const PROJECT_SUMMARY_MAX_LENGTH = 2000;
 export const PROJECT_PLAN_TYPE_MAX_LENGTH = 80;
 
 /**
- * Each refusal names its field and the reason. Both routes answer with the
- * first one, so "Invalid input" on a screen that does not hold the field is
- * not something a planner has to decode.
- */
-const NAME_ISSUE = `Project name is required and may contain at most ${PROJECT_NAME_MAX_LENGTH} characters.`;
-const SUMMARY_ISSUE = `Project description may contain at most ${PROJECT_SUMMARY_MAX_LENGTH.toLocaleString("en-US")} characters.`;
-const PLAN_TYPE_ISSUE = `Project type is required and may contain at most ${PROJECT_PLAN_TYPE_MAX_LENGTH} characters.`;
-
-export const projectNameSchema = z.string({ error: NAME_ISSUE }).trim().min(1, NAME_ISSUE).max(PROJECT_NAME_MAX_LENGTH, NAME_ISSUE);
-export const projectSummarySchema = z.string({ error: SUMMARY_ISSUE }).trim().max(PROJECT_SUMMARY_MAX_LENGTH, SUMMARY_ISSUE);
-export const projectPlanTypeSchema = z.string({ error: PLAN_TYPE_ISSUE }).trim().min(1, PLAN_TYPE_ISSUE).max(PROJECT_PLAN_TYPE_MAX_LENGTH, PLAN_TYPE_ISSUE);
-export const projectStatusSchema = z.enum(PROJECT_STATUSES, { error: `Project status must be one of: ${PROJECT_STATUSES.join(", ")}.` });
-export const projectDeliveryPhaseSchema = z.enum(PROJECT_DELIVERY_PHASES, { error: `Delivery phase must be one of: ${PROJECT_DELIVERY_PHASES.join(", ")}.` });
-
-/**
  * Statuses that mean "this project is no longer being worked".
  *
  * `DELETE` refuses a project that carries downstream evidence and points here
@@ -83,10 +68,10 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
  * agency and country), so this is not the whole vocabulary.
  */
 export const PROJECT_PLAN_TYPE_OPTIONS = [
-  { value: "corridor_plan", label: "Corridor Plan" },
-  { value: "active_transportation_plan", label: "Active Transportation Plan" },
-  { value: "safety_plan", label: "Safety Plan" },
-  { value: "regional_plan", label: "Regional / Program Plan" },
+  { value: "corridor_plan", label: "Corridor plan" },
+  { value: "active_transportation_plan", label: "Active transportation plan" },
+  { value: "safety_plan", label: "Safety plan" },
+  { value: "regional_plan", label: "Regional / program plan" },
 ] as const;
 
 /**
@@ -102,6 +87,39 @@ export function projectPlanTypeLabel(value: string | null | undefined): string {
   if (option) return option.label;
   if (!/^[a-z0-9]+(_[a-z0-9]+)+$/.test(stored)) return stored;
   const words = stored.replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * What to store for a plan type typed or picked as words. A label OpenPlan
+ * prints goes back to its code, so an edit elsewhere on the form does not
+ * change the stored type. Anything else is stored as typed.
+ */
+export function projectPlanTypeFromText(text: string, stored: string): string {
+  const typed = text.trim();
+  const same = (label: string) => label.toLowerCase() === typed.toLowerCase();
+  if (stored.trim() && same(projectPlanTypeLabel(stored))) return stored;
+  return PROJECT_PLAN_TYPE_OPTIONS.find((option) => same(option.label))?.value ?? text;
+}
+
+/** Stored record codes whose label is not their own words. */
+const RECORD_CODE_LABELS: Readonly<Record<string, string>> = {
+  ps_e: "PS&E",
+  row_utilities: "ROW / Utilities",
+  advertise_award: "Advertise / Award",
+  revise_and_resubmit: "Returned for revision",
+};
+
+/**
+ * A stored code on a project record (a status, phase or type) as a planner
+ * reads it, in sentence case: "internal_review" as "Internal review",
+ * "ps_e" as "PS&E". These are the labels the record forms offer.
+ */
+export function recordCodeLabel(value: string | null | undefined): string {
+  const stored = value?.trim() ?? "";
+  if (!stored) return "Unknown";
+  if (Object.hasOwn(RECORD_CODE_LABELS, stored)) return RECORD_CODE_LABELS[stored];
+  const words = stored.replace(/[_-]+/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

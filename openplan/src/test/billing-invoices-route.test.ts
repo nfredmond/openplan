@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { NextRequest } from "next/server";
 
 const createClientMock = vi.fn();
@@ -460,6 +461,27 @@ describe("POST /api/invoicing/invoices", () => {
     );
   });
 
+  it("refuses a request on a rescinded award, or on one whose terms could not be read", async () => {
+    const create = async (current_terms: unknown) => {
+      fundingAwardsSingleMock.mockResolvedValue({ data: {
+        id: "77777777-7777-4777-8777-777777777777", workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", project_id: null,
+        latest_handoff_revision_id: "55555555-5555-4555-8555-555555555555", current_handoff_revision_id: "55555555-5555-4555-8555-555555555555",
+        currency_code: "USD", current_terms,
+      }, error: null });
+      return postInvoice(jsonRequest({
+        workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", fundingAwardId: "77777777-7777-4777-8777-777777777777",
+        invoiceNumber: "OP-2026-003", amount: 5000, awardHandoffRevisionId: "55555555-5555-4555-8555-555555555555", currencyCode: "USD",
+      }));
+    };
+    const rescinded = await create({ state: "rescinded" });
+    expect(rescinded.status).toBe(409);
+    expect(await rescinded.json()).toEqual({ error: "The funder rescinded this award, so no request can be added to it." });
+    expect((await create(null)).status).toBe(503);
+    expect(billingInvoicesInsertMock).not.toHaveBeenCalled();
+    expect((fundingAwardsSelectMock.mock.calls as unknown[][])[0][0]).toContain(CURRENT_TERMS_SELECT);
+    expect((await create({ state: "issued" })).status).toBe(201);
+  });
+
   // Request custody (20261117000100, KI-2026-11-16-137 and -138).
   const base = {
     workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -484,6 +506,16 @@ describe("POST /api/invoicing/invoices", () => {
     expect(response.status).toBe(422);
     expect((await response.json()).error).toContain("cannot end before it starts");
     expect(billingInvoicesInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a due date before the invoice date before writing, and allows the same day", async () => {
+    const response = await postInvoice(jsonRequest({ ...base, invoiceDate: "2026-12-10", dueDate: "2026-12-01" }));
+    expect(response.status).toBe(422);
+    expect((await response.json()).error).toBe("The due date cannot be before the invoice date.");
+    expect(billingInvoicesInsertMock).not.toHaveBeenCalled();
+
+    const sameDay = await postInvoice(jsonRequest({ ...base, invoiceDate: "2026-12-10", dueDate: "2026-12-10" }));
+    expect(sameDay.status).toBe(201);
   });
 
   it("allows one-day and partial periods, a future due date and a blank optional date", async () => {

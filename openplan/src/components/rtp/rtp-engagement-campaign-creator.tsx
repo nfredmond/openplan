@@ -135,6 +135,7 @@ export function RtpEngagementCampaignCreator({ rtpCycleId, chapterOptions }: Pro
           {
             name: "title",
             label: "Title",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the campaign a title. This is what residents see first.",
           },
@@ -232,7 +233,7 @@ export function RtpEngagementCampaignCreator({ rtpCycleId, chapterOptions }: Pro
         hint: "Draft keeps it to your team. You can change this any time from the campaign's page.",
         fields: [
           { name: "status", label: "Status", required: true },
-          { name: "summary", label: "Summary" },
+          { name: "summary", label: "Summary", maxLength: 2000 },
         ],
         render: (flowState) => (
           <>
@@ -299,10 +300,6 @@ export function RtpEngagementCampaignCreator({ rtpCycleId, chapterOptions }: Pro
       <div className="module-section-header">
         <div className="module-section-heading">
           <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Plan engagement</h2>
-          <p className="module-section-description">
-            A campaign started here files its comments against this plan (the whole thing, or one
-            chapter of it) so you can answer them chapter by chapter later.
-          </p>
         </div>
         <Button type="button" onClick={flow.open}>
           <MessageSquarePlus className="mr-1.5 h-4 w-4" />

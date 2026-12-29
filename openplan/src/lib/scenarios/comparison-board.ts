@@ -1,4 +1,5 @@
-import { buildMetricDeltas, formatDelta, type MetricDelta } from "@/lib/analysis/compare";
+import { accessibilityLeftOutNote } from "@/lib/analysis/census-score-inputs";
+import { compareCrashCoverage, buildMetricDeltas, describeMovement, formatDelta, type MetricDelta } from "@/lib/analysis/compare";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
 import { buildScenarioStudioHref } from "@/lib/scenarios/catalog";
 import {
@@ -38,6 +39,8 @@ export type ScenarioComparisonBoardMetric = {
   label: string;
   current: number | null;
   baseline: number | null;
+  currentLabel: string;
+  baselineLabel: string;
   delta: number | null;
   deltaLabel: string;
   tone: "success" | "warning" | "neutral";
@@ -70,6 +73,11 @@ export type ScenarioComparisonBoardCard = {
   candidateModelRun: { engineKey: string; status: string } | null;
   baselineModelRun: { engineKey: string; status: string } | null;
   changedMetricCount: number;
+  /** Why no figure could be compared. Null when at least one was. */
+  notComparedReason: string | null;
+  /** Zero when no figure has a comparable value in both runs. */
+  comparedMetricCount: number;
+  movementLabel: string;
   analysisHref: string;
   headlineMetrics: ScenarioComparisonBoardMetric[];
   sourceContext: ScenarioComparisonSourceContext;
@@ -145,6 +153,12 @@ export function modelRunComparisonMetrics(
   const presentation = resultSummary.scorePresentation;
   if (presentation && typeof presentation === "object" && !Array.isArray(presentation)) {
     metrics.scorePresentation = presentation;
+  }
+
+  // So does the count of tracts the accessibility score leaves out.
+  if (resultSummary.accessibilityTractsLeftOut !== undefined) {
+    metrics.accessibilityTractsLeftOut = resultSummary.accessibilityTractsLeftOut;
+    metrics.tractCount = resultSummary.tractCount;
   }
 
   return metrics;
@@ -227,12 +241,25 @@ export function buildScenarioComparisonBoard({
     )
     .map(({ entry, evidence }) => {
       const deltas = buildMetricDeltas(evidence.metrics, baselineEvidence.metrics);
-      const changedMetricCount = deltas.filter((metric) => metric.delta !== null && metric.delta !== 0).length;
+      const coverage = compareCrashCoverage(evidence.metrics, baselineEvidence.metrics);
+      const leftOutNotes = ([["Alternative", evidence], ["Baseline", baselineEvidence]] as const).flatMap(([side, { metrics }]) => {
+        const note = accessibilityLeftOutNote(metrics);
+        return note ? [`${side}: ${note}`] : [];
+      });
+      const movement = describeMovement(deltas);
+      const changedMetricCount = movement.changed;
+      const notComparedReason = movement.compared > 0
+        ? null
+        : deltas.reduce((text, { incomparableReason }) =>
+            incomparableReason && !text.includes(incomparableReason) ? `${text} ${incomparableReason}`.trim() : text, "")
+          || "These two runs have no figure in common.";
       const headlineMetrics = deltas.slice(0, 4).map((metric) => ({
         key: metric.key,
         label: metric.label,
         current: metric.current,
         baseline: metric.baseline,
+        currentLabel: metric.currentLabel,
+        baselineLabel: metric.baselineLabel,
         delta: metric.delta,
         deltaLabel: metric.incomparable ? "Not comparable" : formatDelta(metric.delta),
         tone: toneForMetricDelta(metric),
@@ -253,6 +280,9 @@ export function buildScenarioComparisonBoard({
         candidateModelRun: evidence.modelRun,
         baselineModelRun: baselineEvidence.modelRun,
         changedMetricCount,
+        notComparedReason,
+        comparedMetricCount: movement.compared,
+        movementLabel: movement.label,
         // The Studio deep-link only understands Analysis Studio run ids; a
         // model-run-backed card links without run pinning rather than pointing
         // Studio at an id it cannot open.
@@ -280,8 +310,11 @@ export function buildScenarioComparisonBoard({
             attachedRun: { title: evidence.runTitle },
           },
           changedMetricCount,
+          comparedMetricCount: movement.compared,
           evidenceLabels: headlineMetrics.map((metric) => metric.label),
-          caveats: [...baselineEvidence.caveats, ...evidence.caveats],
+          caveats: [...baselineEvidence.caveats, ...evidence.caveats, ...leftOutNotes,
+            [coverage.reason, `Crash records: alternative ${coverage.current}; baseline ${coverage.baseline}.`].filter(Boolean).join(" "),
+          ],
         }),
       } satisfies ScenarioComparisonBoardCard;
     });

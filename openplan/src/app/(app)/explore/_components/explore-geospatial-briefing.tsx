@@ -1,8 +1,9 @@
 "use client";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { formatRunTimestamp, formatSourceToken } from "./_helpers";
+import { formatSourceToken } from "./_helpers";
 import type { AnalysisResult } from "./_types";
 import type { GeospatialSourceCard, PlanningSignal } from "./explore-results-types";
 
@@ -17,6 +18,7 @@ export function ExploreGeospatialBriefing({
   geospatialSourceCards,
   sourceSnapshots,
 }: ExploreGeospatialBriefingProps) {
+  const stamp = useRecordStamp();
   return (
     <Card className="analysis-explore-surface">
       <CardHeader className="gap-3 border-b border-border px-6 py-5">
@@ -53,7 +55,7 @@ export function ExploreGeospatialBriefing({
         </div>
 
         <div className="grid gap-3 xl:grid-cols-2">
-          <div className="rounded-[0.75rem] border border-border/80 bg-[linear-gradient(180deg,rgba(11,19,27,0.98),rgba(15,24,33,0.94))] p-5 text-foreground shadow-[0_20px_48px_rgba(0,0,0,0.16)]">
+          <div className="rounded-[0.75rem] border border-border/80 bg-background p-5 shadow-[0_12px_36px_rgba(15,23,42,0.06)]">
             <p className="text-label font-semibold text-[color:var(--accent-2)]">Data source status</p>
             <div className="mt-4 space-y-3">
               {geospatialSourceCards.map((item) => (
@@ -88,7 +90,7 @@ export function ExploreGeospatialBriefing({
                   {sourceSnapshots?.census?.retrievalUrl ?? "Census retrieval URL not captured for this run."}
                 </p>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Fetched: {sourceSnapshots?.census?.fetchedAt ? formatRunTimestamp(sourceSnapshots.census.fetchedAt) : "Unknown"}
+                  Fetched: {sourceSnapshots?.census?.fetchedAt ? stamp(sourceSnapshots.census.fetchedAt) : "Unknown"}
                 </p>
               </div>
               <div className="rounded-[0.5rem] border border-border/80 bg-card p-3.5">
@@ -105,7 +107,7 @@ export function ExploreGeospatialBriefing({
                     ? `Crash coverage for this run came from ${
                         sourceSnapshots.crashes.label ?? formatSourceToken(sourceSnapshots.crashes.source)
                       }.`
-                    : "No crash source answered for this study area, so this run carries no crash figures. That is a gap in coverage, not a finding that no crashes occurred."}
+                    : "This run has no crash figures. That is not a finding that no crashes occurred."}
                   {sourceSnapshots?.crashes?.note ? ` ${sourceSnapshots.crashes.note}` : ""}
                 </p>
               </div>

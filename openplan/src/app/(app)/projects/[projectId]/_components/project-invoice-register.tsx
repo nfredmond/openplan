@@ -1,10 +1,13 @@
 import { FileSpreadsheet } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { requestsLeftOutText, requestTotalsText } from "@/lib/grants/reimbursement-summary";
 import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
+import { REQUEST_AMOUNT_NOT_KNOWN, requestAmount } from "@/lib/grants/award-currency";
 import { postureLabel } from "@/lib/invoicing/reimbursement-profile-binding";
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
-import { fmtCurrency, titleize, toneForInvoiceStatus } from "./_helpers";
+import { recordCodeLabel, toneForInvoiceStatus } from "./_helpers";
+import { RecordRows } from "./record-rows";
 import type { BillingInvoice } from "./_types";
 
 /**
@@ -18,7 +21,7 @@ import type { BillingInvoice } from "./_types";
  */
 function invoicePostureLabel(invoice: BillingInvoice): string {
   if (!invoice.reimbursement_profile_id) {
-    return titleize(invoice.caltrans_posture);
+    return recordCodeLabel(invoice.caltrans_posture);
   }
   return postureLabel(
     reimbursementProfileRegistry.get(invoice.reimbursement_profile_id)?.postureOptions ?? null,
@@ -51,6 +54,7 @@ export function ProjectInvoiceRegister({
   /** Set when the complete invoice read came back short: the badges' totals are withheld with this reason. */
   totalsWithheldReason?: string | null;
 }) {
+  const awards = projectInvoices.map((invoice) => invoice.fundingAward);
   return (
     <article id="project-invoices" className="module-section-surface scroll-mt-24">
       <div className="module-section-header">
@@ -69,7 +73,8 @@ export function ProjectInvoiceRegister({
         <div className="mt-4 flex flex-wrap gap-2">
           <StatusBadge tone={invoiceSummary.overdueCount > 0 ? "danger" : "info"}>{invoiceSummary.overdueCount} overdue</StatusBadge>
           <StatusBadge tone="neutral">{invoiceSummary.submittedCount} in review/payment</StatusBadge>
-          <StatusBadge tone="info">Outstanding {fmtCurrency(invoiceSummary.outstandingNetAmount)}</StatusBadge>
+          <StatusBadge tone="info">Outstanding {requestTotalsText(projectInvoices, "outstanding", awards)}</StatusBadge>
+          <span className="text-sm text-muted-foreground">{requestsLeftOutText(projectInvoices, awards)}</span>
         </div>
       )}
       {projectInvoicesPending ? (
@@ -81,20 +86,20 @@ export function ProjectInvoiceRegister({
             : "No invoice records linked to this project yet."}
         </div>
       ) : (
-        <div className="mt-5 module-record-list">
-          {prioritizedProjectInvoices.map((invoice) => (
+        <RecordRows rows={prioritizedProjectInvoices} visible={6} truncated={Boolean(totalsWithheldReason)} countsWithheld>
+          {(invoice) => (
             <div key={invoice.id} id={`project-invoice-${invoice.id}`} className="module-record-row scroll-mt-24">
               <div className="module-record-main [overflow-wrap:anywhere]">
                 <div className="module-record-kicker">
-                  <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{titleize(invoice.status)}</StatusBadge>
-                  <StatusBadge tone="info">{titleize(invoice.billing_basis)}</StatusBadge>
-                  <StatusBadge tone="neutral">{titleize(invoice.supporting_docs_status)}</StatusBadge>
+                  <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{recordCodeLabel(invoice.status)}</StatusBadge>
+                  <StatusBadge tone="info">{recordCodeLabel(invoice.billing_basis)}</StatusBadge>
+                  <StatusBadge tone="neutral">{recordCodeLabel(invoice.supporting_docs_status)}</StatusBadge>
                   {invoice.fundingAward ? <StatusBadge tone="neutral" className="max-w-full whitespace-normal [overflow-wrap:anywhere]">Award {invoice.fundingAward.title}</StatusBadge> : null}
                 </div>
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <h3 className="module-record-title">{invoice.invoice_number}</h3>
-                    <p className="module-record-stamp">{fmtCurrency(invoice.net_amount)}</p>
+                    <p className="module-record-stamp">{requestAmount(invoice, invoice.fundingAward) ?? REQUEST_AMOUNT_NOT_KNOWN}</p>
                   </div>
                   <p className="module-record-summary">
                     {invoice.notes || `${invoicePostureLabel(invoice)}${invoice.submitted_to ? ` · ${invoice.submitted_to}` : ""}`}
@@ -110,8 +115,8 @@ export function ProjectInvoiceRegister({
                 </p>
               </div>
             </div>
-          ))}
-        </div>
+          )}
+        </RecordRows>
       )}
     </article>
   );

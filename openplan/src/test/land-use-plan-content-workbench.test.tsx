@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readPlanContextRecovery } from "@/lib/land-use-plans/plan-context-recovery";
@@ -68,11 +68,67 @@ describe("LandUsePlanWorkbench content editing", () => {
     }));
   });
 
+  const issued = (year: number, version: string, extra: Record<string, unknown> = {}) => ({
+    id: String(year), report_id: String(year), adopted_version_id: version, generated_at: `${year + 1}-03-05T02:30:12.482913+00:00`,
+    reporting_period_start: year + "-01-01", reporting_period_end: year + "-12-31", ...extra,
+  });
+  const versions = [{ ...WORKBENCH.versions[0], id: "amended", version_number: 2 }, ...WORKBENCH.versions];
+  const original = WORKBENCH.versions[0].id;
+  const showReports = (reports: unknown[], calendar: unknown = { timeZone: "America/Denver" }) => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ...WORKBENCH, canWrite: false, versions, calendar, reports })));
+    render(<LandUsePlanWorkbench planId={WORKBENCH.plan.id} />);
+  };
+
+  it("lets a viewer compare the latest two linked reports that share an adopted version", async () => {
+    // The newest report follows an amendment, so it has no partner yet.
+    showReports([issued(2026, "amended"), issued(2025, original), issued(2024, original, { report_id: null }), issued(2023, original)]);
+    const report = await screen.findByRole("combobox", { name: /^Report/ });
+    const other = screen.getByRole("combobox", { name: /^Compare with/ });
+    // Issued the evening of March 4 in the workspace, which is already March 5 in UTC.
+    expect(within(report).getAllByRole("option").map(option => option.textContent)).toEqual([
+      "Jan 1, 2026 to Dec 31, 2026 · issued Mar 4, 2027 · version 2", "Jan 1, 2025 to Dec 31, 2025 · issued Mar 4, 2026 · version 1",
+      "Jan 1, 2023 to Dec 31, 2023 · issued Mar 4, 2024 · version 1"]);
+    expect(report).toHaveValue("2025");
+    expect(other).toHaveValue("2023");
+    expect(report.closest("div")).toHaveTextContent("Issued Mar 4, 2026, 7:30 PM MST · version 1");
+    expect(other.closest("div")).toHaveTextContent("Issued Mar 4, 2024, 7:30 PM MST · version 1");
+    expect(screen.getByRole("link", { name: "Compare actions" })).toHaveAttribute("href", "/reports/2025?compareActions=2023");
+    fireEvent.change(report, { target: { value: "2026" } });
+    expect(screen.getByText("Choose two reports with the same version number.")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Compare actions" })).toBeNull();
+    fireEvent.change(report, { target: { value: "2023" } });
+    expect(screen.getByText("Choose two different reports.")).toBeVisible();
+  });
+
+  it("names the clock when the workspace has none and offers no picker without a matching pair", async () => {
+    showReports([issued(2026, original), issued(2025, original)], null);
+    expect((await screen.findByRole("combobox", { name: /^Report/ })).closest("div")).toHaveTextContent("Issued Mar 5, 2027, 2:30 AM UTC · version 1");
+    cleanup();
+    showReports([issued(2026, "amended"), issued(2025, original)]);
+    expect(await screen.findByText("Two reports on one adopted version are needed to compare actions.")).toBeVisible();
+    expect(screen.queryByRole("combobox", { name: /^Report/ })).toBeNull();
+  });
+
+  it("writes review history and release dates in words", async () => {
+    const activeVersion = { ...WORKBENCH.activeVersion, state: "public_review" };
+    const release = { id: "release", version_id: activeVersion.id, round_number: 1, status: "closed", review_method: "external_process",
+      review_open_on: "2026-12-01", review_close_on: "2027-01-15", share_token: "synthetic", engagement_campaign_id: null };
+    const review = { id: "hearing", event_kind: "hearing", occurred_on: "2026-12-11", decision_body: null, notes: null };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ...WORKBENCH, canWrite: false, activeVersion, versions: [activeVersion],
+      reviews: [review, { ...review, id: "undated", occurred_on: null }], reviewReleases: [release] })));
+    render(<LandUsePlanWorkbench planId={WORKBENCH.plan.id} />);
+    const history = (await screen.findByRole("heading", { name: "Review history" })).parentElement!;
+    expect(within(history).getAllByText("Hearing").map((kind) => kind.parentElement!.textContent)).toEqual(["Hearing · Dec 11, 2026", "Hearing · date unavailable"]);
+    expect(screen.getByText("Round 1").parentElement).toHaveTextContent("Dec 1, 2026 through Jan 15, 2027");
+  });
+
   it("keeps neutral sections editable and lets a planner read and revise saved policy text", async () => {
     render(<LandUsePlanWorkbench planId={WORKBENCH.plan.id} />);
 
     const section = await screen.findByPlaceholderText("Author the plan text, with evidence links and policy details.");
     expect(section).not.toBeDisabled();
+    // A plan with no reports says nothing about comparing them.
+    expect(screen.queryByText(/to compare actions/)).toBeNull();
     fireEvent.change(section, { target: { value: "Locally authored section" } });
     fireEvent.click(screen.getByRole("button", { name: "Save section" }));
     await waitFor(() => expect(writes).toContainEqual(expect.objectContaining({
@@ -144,8 +200,8 @@ describe("LandUsePlanWorkbench content editing", () => {
         planKindKey: ready.plan.plan_kind_key, versionId: ready.activeVersion.id, canWrite: true })
       : Response.json(ready)));
     render(<LandUsePlanWorkbench planId={ready.plan.id} />);
-    expect(await screen.findByText("Complete applicable sections: new_required")).toBeVisible();
-    expect(screen.queryByText(/Complete applicable sections:.*locally_defined/)).not.toBeInTheDocument();
+    expect(await screen.findByText("Complete applicable sections: New required part")).toBeVisible();
+    expect(screen.queryByText(/Complete applicable sections:.*Locally defined content/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Freeze public draft" })).toBeDisabled();
   });
 
@@ -239,10 +295,14 @@ describe("LandUsePlanWorkbench content editing", () => {
       return Response.json({ ...WORKBENCH, canWrite: false, isHistoricalVersion: historical });
     }));
     render(<LandUsePlanWorkbench planId={WORKBENCH.plan.id}/>);
-    const add = await screen.findByRole("button", { name: "Add content node" });
-    for (const name of ["Add content node", "Add implementation action", "Add relationship"]) expect(screen.getByRole("button", { name })).toBeDisabled();
+    const save = await screen.findByRole("button", { name: "Save private information" });
+    for (const name of ["Add content node", "Attach exact finalized layer version", "Add implementation action", "Add relationship", "Save process step", "Save review event"])
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.getByLabelText("Draft text")).toBeDisabled();
+    expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(historical ? 0 : 1);
     // A synthetic submit bypasses the disabled button and reaches the shared write refusal.
-    expect(fireEvent.submit(add.closest("form")!)).toBe(false);
+    expect(save).toBeDisabled();
+    expect(fireEvent.submit(save.closest("form")!)).toBe(false);
     expect(await screen.findByText("This plan view is read-only.")).toBeVisible();
     expect(writes).toEqual([]);
   });
@@ -259,7 +319,7 @@ describe("implementation report recovery in the workbench", () => {
     await screen.findByText("Report request recovery");
     if (current) {
       expect(screen.getByRole("button", { name: "Generate frozen implementation report" })).toBeEnabled();
-      expect(within(screen.getByRole("button", { name: "Generate frozen implementation report" }).closest("form")!).getByText(`Adopted content hash: ${"a".repeat(64)}`)).toBeVisible();
+      expect(document.body).not.toHaveTextContent("a".repeat(64));
       expect(screen.getByLabelText("Reporting period start")).toBeVisible();
       expect(screen.getByLabelText("Reporting period end")).toBeVisible();
     } else {

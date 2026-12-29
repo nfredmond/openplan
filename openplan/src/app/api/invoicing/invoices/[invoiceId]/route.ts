@@ -11,17 +11,23 @@ import {
   verifyAssistantActionApproval,
 } from "@/lib/assistant/action-approval-server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
-import { isNoRowsMatchedError, isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
-import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
+import { isNoRowsMatchedError, isWriteFailure, noRowsMatchedResponse, saveFailureDetails, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { CURRENT_TERMS_SELECT, exactInvoiceAmounts, requestOnAwardRefusal } from "@/lib/grants/award-handoff";
 import { type AwardCeilingReview, checkClaimAgainstAwardCeiling } from "@/lib/invoicing/award-ceiling";
 import { fixedAwardLinkMessage, invoiceAwardLinkIsFixed, isActiveInvoiceStatus, isClaimedInvoiceStatus } from "@/lib/invoicing/invoice-records";
-import { loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
+import { refuseFutureDate } from "@/lib/time/refuse-future-date";
 import { optionalRequestDate, requestDate } from "@/lib/invoicing/request-date-schema";
-import { type RequestDateWarning, requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
+import { type RequestDateWarning, invoiceDateOrderProblem, requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
 import { formatMoney } from "@/lib/money/format";
 
 const paramsSchema = z.object({
   invoiceId: z.string().uuid(),
+});
+
+const deleteDraftQuerySchema = z.object({
+  workspaceId: z.string().uuid(),
+  /** The request's `updated_at` when the planner confirmed the deletion. */
+  updatedAt: z.string().datetime({ offset: true }),
 });
 
 const INVOICE_SELECT_LEGACY =
@@ -34,7 +40,7 @@ const INVOICE_SELECT =
 
 // Read before a change, and read again when the change matched nothing.
 const INVOICE_REVIEW_SELECT =
-  "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, updated_at";
+  "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at";
 
 const REQUEST_CHANGED = "This request changed. Reload and try again.";
 
@@ -159,6 +165,45 @@ type RouteContext = {
   params: Promise<{ invoiceId: string }>;
 };
 
+/** The signed-in owner or admin of the workspace, or the refusal to answer with. */
+async function authorizeInvoiceWrite(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  audit: ReturnType<typeof createApiAuditLogger>,
+  workspaceId: string
+) {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    audit.warn("unauthorized", { workspaceId });
+    return { response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  }
+
+  const { data: membership, error: membershipError } = await supabase
+    .from("workspace_members")
+    .select("workspace_id, role")
+    .eq("workspace_id", workspaceId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (membershipError || !membership) {
+    audit.warn("workspace_membership_missing", {
+      workspaceId,
+      userId: user.id,
+      message: membershipError?.message ?? null,
+    });
+    return { response: NextResponse.json({ error: "Workspace access not found" }, { status: 403 }) };
+  }
+
+  if (!canAccessWorkspaceAction("invoices.write", membership.role)) {
+    audit.warn("forbidden", { workspaceId, userId: user.id, role: membership.role });
+    return { response: NextResponse.json({ error: "Owner or admin role required for invoice writes" }, { status: 403 }) };
+  }
+
+  return { user };
+}
+
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const audit = createApiAuditLogger("billing.invoices.patch", request);
   const startedAt = Date.now();
@@ -214,39 +259,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      audit.warn("unauthorized", { durationMs: Date.now() - startedAt });
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { data: membership, error: membershipError } = await supabase
-      .from("workspace_members")
-      .select("workspace_id, role")
-      .eq("workspace_id", parsed.data.workspaceId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    if (membershipError || !membership) {
-      audit.warn("workspace_membership_missing", {
-        workspaceId: parsed.data.workspaceId,
-        userId: user.id,
-        message: membershipError?.message ?? null,
-      });
-      return NextResponse.json({ error: "Workspace access not found" }, { status: 403 });
-    }
-
-    if (!canAccessWorkspaceAction("invoices.write", membership.role)) {
-      audit.warn("forbidden", {
-        workspaceId: parsed.data.workspaceId,
-        userId: user.id,
-        role: membership.role,
-      });
-      return NextResponse.json({ error: "Owner or admin role required for invoice writes" }, { status: 403 });
-    }
+    const authorization = await authorizeInvoiceWrite(supabase, audit, parsed.data.workspaceId);
+    if (authorization.response) return authorization.response;
+    const { user } = authorization;
 
     const { data: invoice, error: invoiceError } = await supabase
       .from("billing_invoice_records")
@@ -284,9 +299,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
       const periodStart = edit.periodStart === undefined ? invoice.period_start : edit.periodStart || null;
       const periodEnd = edit.periodEnd === undefined ? invoice.period_end : edit.periodEnd || null;
-      if (periodStart && periodEnd && periodEnd < periodStart) {
-        return NextResponse.json({ error: "The billing period cannot end before it starts." }, { status: 422 });
-      }
+      const invoiceDate = edit.invoiceDate === undefined ? invoice.invoice_date : edit.invoiceDate || null;
+      const dueDate = edit.dueDate === undefined ? invoice.due_date : edit.dueDate || null;
+      // A due date saved before its invoice date does not hold back the other fields.
+      const datesEntered = edit.invoiceDate !== undefined || edit.dueDate !== undefined;
+      const dateOrderProblem = invoiceDateOrderProblem({ periodStart, periodEnd, ...(datesEntered ? { invoiceDate, dueDate } : {}) });
+      if (dateOrderProblem) return NextResponse.json({ error: dateOrderProblem }, { status: 422 });
 
       let money: Record<string, unknown> = {};
       if (edit.amount !== undefined || edit.retentionPercent !== undefined) {
@@ -318,7 +336,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         editWarnings = requestCostsBeforeObligation({
           obligatedOn: award.obligated_on,
           periodStart,
-          invoiceDate: edit.invoiceDate === undefined ? invoice.invoice_date : edit.invoiceDate || null,
+          invoiceDate,
         });
       }
 
@@ -375,13 +393,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     )) return staleLinkResponse();
     const markingPaid = parsed.data.status === "paid";
     if (markingPaid && parsed.data.paidDate) {
-      const calendar = await loadWorkspaceCalendar(supabase, invoice.workspace_id);
-      if (calendar.readError !== null || (calendar.setting && calendar.source !== "workspace_setting")) {
-        return NextResponse.json({ error: "Could not verify the workspace calendar. Check the time zone and try again." }, { status: 503 });
-      }
-      if (parsed.data.paidDate > todayIn(calendar.timeZone)) {
-        return NextResponse.json({ error: "The payment date is in the future on the workspace calendar." }, { status: 422 });
-      }
+      const futurePayment = await refuseFutureDate(supabase, invoice.workspace_id, [parsed.data.paidDate], "payment date");
+      if (futurePayment) return futurePayment;
       if (invoice.invoice_date != null && !requestDate.safeParse(invoice.invoice_date).success) {
         return NextResponse.json({ error: "Check the recorded invoice date before marking this request paid." }, { status: 422 });
       }
@@ -397,7 +410,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.fundingAwardId) {
       const { data: fundingAward, error: fundingAwardError } = await supabase
         .from("funding_awards")
-        .select("id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status")
+        .select(`id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status, ${CURRENT_TERMS_SELECT}`)
         .eq("id", parsed.data.fundingAwardId)
         .single();
 
@@ -410,6 +423,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         if (reviewedLink) return staleLinkResponse();
         return NextResponse.json({ error: "Funding award is not available in the requested workspace" }, { status: 400 });
       }
+
+      // A request already on a rescinded award keeps its link; no other may be moved there.
+      const refusal = invoice.funding_award_id === fundingAward.id ? null : requestOnAwardRefusal(fundingAward);
+      if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
 
       if (reviewedLink && reviewedLink.awardProjectId !== fundingAward.project_id) return staleLinkResponse();
       // An older form also sent the stored currency for ordinary awards without a revision.
@@ -577,7 +594,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (error?.code === "23514" && error.hint === "over_award_ceiling") {
         throw new InvoiceUpdateRefusedError("Claims changed while you were saving. Nothing was saved. Try the action again to review the current figures.", 422, "over_award_ceiling");
       }
-      if (error?.code === "23514") throw new InvoiceUpdateRefusedError(error.message, 422);
+      if (error?.code === "23514") {
+        audit.warn("billing_invoice_update_check_refused", { invoiceId: invoice.id, message: error.message });
+        throw new InvoiceUpdateRefusedError(saveFailureDetails(error), 422);
+      }
       if (error?.code === "23505") {
         throw new InvoiceUpdateRefusedError("Another request on that award already uses this number.", 409, "duplicate_invoice_number");
       }
@@ -674,5 +694,83 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     });
 
     return NextResponse.json({ error: "Unexpected error while updating invoice record" }, { status: 500 });
+  }
+}
+
+/**
+ * Remove a draft that will never be sent. The table has no delete policy, so
+ * the service role deletes after the checks here, and the filters repeat them:
+ * a request that left draft, or changed since the planner read it, stays. The
+ * database also refuses while the award is closed (20261212022752). The service
+ * role skips the membership rules, and a role change does not touch the draft's
+ * timestamp, so the caller's role is read again immediately before the delete.
+ * Only a database command that locks that membership closes the instant between.
+ */
+export async function DELETE(request: NextRequest, context: RouteContext) {
+  const audit = createApiAuditLogger("billing.invoices.delete", request);
+
+  try {
+    const parsedParams = paramsSchema.safeParse(await context.params);
+    const parsed = deleteDraftQuerySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams.entries()));
+    if (!parsedParams.success || !parsed.success) {
+      audit.warn("validation_failed", { issues: parsedParams.error?.issues ?? parsed.error?.issues });
+      return NextResponse.json({ error: "Invalid invoice delete query" }, { status: 400 });
+    }
+    if (readAssistantExecutionSource(request) !== "manual") {
+      return NextResponse.json({ error: "The Planner Agent cannot delete a reimbursement request." }, { status: 403 });
+    }
+
+    const { invoiceId } = parsedParams.data;
+    const { workspaceId, updatedAt } = parsed.data;
+    const supabase = await createClient();
+    const authorization = await authorizeInvoiceWrite(supabase, audit, workspaceId);
+    if (authorization.response) return authorization.response;
+    const { user } = authorization;
+
+    const { data: invoice, error: invoiceError } = await supabase
+      .from("billing_invoice_records")
+      .select(INVOICE_REVIEW_SELECT)
+      .eq("id", invoiceId)
+      .single();
+    if (invoiceError && !isNoRowsMatchedError(invoiceError)) {
+      audit.error("billing_invoice_delete_read_failed", { invoiceId, workspaceId, message: invoiceError.message });
+      return NextResponse.json({ error: "The request could not be read, so nothing was deleted. Try again." }, { status: 503 });
+    }
+    if (!invoice || invoice.workspace_id !== workspaceId) {
+      audit.warn("invoice_workspace_mismatch", { invoiceId, workspaceId });
+      return NextResponse.json({ error: "Invoice is not available in the requested workspace" }, { status: 404 });
+    }
+    if (invoice.status !== "draft") {
+      return NextResponse.json({ error: "Only a draft can be deleted. This request has left draft." }, { status: 409 });
+    }
+
+    const stillAllowed = await authorizeInvoiceWrite(supabase, audit, workspaceId);
+    if (stillAllowed.response) return stillAllowed.response;
+
+    const { data: deleted, error } = await createServiceRoleClient()
+      .from("billing_invoice_records")
+      .delete()
+      .eq("id", invoiceId)
+      .eq("workspace_id", workspaceId)
+      .eq("status", "draft")
+      .eq("updated_at", updatedAt)
+      .select("id, project_id, funding_award_id, invoice_number, amount, retention_amount, net_amount, invoice_date, period_start, period_end, resubmits_invoice_id, created_at")
+      .maybeSingle();
+    if (error?.code === "23514") {
+      audit.warn("billing_invoice_delete_refused", { invoiceId, workspaceId, message: error.message });
+      return NextResponse.json({ error: "This award is closed. Reopen it before deleting the draft." }, { status: 409 });
+    }
+    if (error) {
+      audit.error("billing_invoice_delete_failed", { invoiceId, workspaceId, userId: user.id, message: error.message });
+      return NextResponse.json({ error: "The draft was not deleted. Try again." }, { status: 500 });
+    }
+    if (!deleted) return NextResponse.json({ error: REQUEST_CHANGED }, { status: 409 });
+
+    // The row is gone, so the audit record keeps what it held.
+    audit.info("billing_invoice_draft_deleted", { invoiceId, workspaceId, userId: user.id, deleted });
+    return NextResponse.json({ deleted: true });
+  } catch (error) {
+    audit.error("billing_invoice_delete_unhandled_error", { error });
+    return NextResponse.json({ error: "Unexpected error while deleting the draft" }, { status: 500 });
   }
 }

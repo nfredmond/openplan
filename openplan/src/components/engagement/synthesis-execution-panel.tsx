@@ -1,5 +1,7 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SynthesisQueuePanel } from "./synthesis-queue-panel";
 import { Button } from "@/components/ui/button";
@@ -13,7 +15,7 @@ import { readPendingSynthesisExecution, retainPendingSynthesisExecution, sendPen
 type Props = SynthesisExecutionScope & { userId: string; onAccessLost: () => void };
 type Preview = ReturnType<typeof verifySynthesisExecutionPreview>;
 type History = Awaited<ReturnType<typeof verifySynthesisExecutionHistory>>;
-const message = (cause: unknown) => cause instanceof Error ? cause.message : "Execution permission could not be confirmed. Preserve the original allowance and retry the read.";
+const message = (cause: unknown) => errorText(cause, "Execution permission could not be confirmed. Preserve the original allowance and retry the read.");
 const inputClass = "mt-1 block w-full min-w-0 rounded border border-border bg-background p-2 text-sm";
 const localExpiry = () => {
   const date = new Date(Date.now() + 2 * 60 * 60 * 1000);
@@ -28,6 +30,7 @@ export function SynthesisExecutionPanel(props: Props) {
 }
 
 function Execution({ userId, workspaceId, campaignId, requestId, actorId, sourceId, sourceSha256, requestIntentSha256, stage, onAccessLost }: Props) {
+  const stamp = useRecordStamp();
   const scope = useMemo(() => ({ workspaceId, campaignId, requestId, actorId, sourceId, sourceSha256, requestIntentSha256, stage }),
     [workspaceId, campaignId, requestId, actorId, sourceId, sourceSha256, requestIntentSha256, stage]);
   const [expanded, setExpanded] = useState(false), [ready, setReady] = useState(false), [blocked, setBlocked] = useState(false);
@@ -145,7 +148,7 @@ function Execution({ userId, workspaceId, campaignId, requestId, actorId, source
           const intent = synthesisWorkerAuthorizationIntentSchema.parse(JSON.parse(entry.intentText));
           return <li key={entry.id} className="rounded border border-border p-3 text-sm space-y-2"><p className="break-all">Permission {entry.id}</p>
             <p>{intent.maxAttempts} attempts; {intent.maxOutputTokens} output tokens and {intent.responseByteLimit} response bytes per call.</p>
-            <p>Expires {new Date(intent.expiresAt).toLocaleString("en-US")}. {new Date(intent.expiresAt).getTime() <= Date.now() ? "Expired allowance." : "Workers still check current access and request state."}</p>
+            <p>Expires {stamp(intent.expiresAt)}. {new Date(intent.expiresAt).getTime() <= Date.now() ? "Expired allowance." : "Workers still check current access and request state."}</p>
             <details><summary className="cursor-pointer">Original allowance bytes</summary><pre className="whitespace-pre-wrap break-all text-xs">{entry.intentText}</pre></details>
             {userId === actorId ? <SynthesisQueuePanel scope={scope} authorizationId={entry.id} authorizationIntentSha256={entry.intentSha256}
               expiresAt={intent.expiresAt} unavailable={!ready || !preview?.provider.current || Boolean(preview?.cancelled || history.cancelled)} onAccessLost={loseAccess} /> : null}

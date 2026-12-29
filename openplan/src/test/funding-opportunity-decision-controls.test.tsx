@@ -29,12 +29,12 @@ describe("FundingOpportunityDecisionControls", () => {
           summary:
             "Mobility Grant Packet carries current comparison-backed planning support with ready saved comparisons and visible indicator deltas. 3 indicator deltas are already summarized. Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review.",
           readinessNoteSuggestion:
-            "Recommended next action: advance this opportunity to pursue now because modeling posture appears decision-ready in Mobility Grant Packet. 1 saved comparison · 1 ready. Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review.",
+            "Recommended next action: advance this opportunity to pursue now because the modeling support in Mobility Grant Packet appears decision-ready. 1 saved comparison · 1 ready. Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review.",
           decisionRationaleSuggestion:
             "Advance this opportunity to pursue now because Mobility Grant Packet appears decision-ready as planning support for prioritization. 1 saved comparison · 1 ready. Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review.",
           recommendedNextActionTitle: "Advance to pursue now",
           recommendedNextActionSummary:
-            "Mobility Grant Packet appears decision-ready, so operators can advance this opportunity to pursue now while the packet is current. Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review.",
+            "Mobility Grant Packet appears decision-ready, so staff can advance this opportunity to pursue now while the packet is current. Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review.",
           recommendedDecisionState: "pursue",
         }}
       />
@@ -60,7 +60,7 @@ describe("FundingOpportunityDecisionControls", () => {
     fireEvent.click(screen.getByRole("button", { name: /Use in rationale/i }));
 
     expect(screen.getByLabelText("Readiness notes")).toHaveValue(
-      "Need local match confirmation.\n\nRecommended next action: advance this opportunity to pursue now because modeling posture appears decision-ready in Mobility Grant Packet. 1 saved comparison · 1 ready. Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review."
+      "Need local match confirmation.\n\nRecommended next action: advance this opportunity to pursue now because the modeling support in Mobility Grant Packet appears decision-ready. 1 saved comparison · 1 ready. Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review."
     );
     expect(screen.getByLabelText("Decision rationale")).toHaveValue(
       "Advance this opportunity to pursue now because Mobility Grant Packet appears decision-ready as planning support for prioritization. 1 saved comparison · 1 ready. Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review."
@@ -139,8 +139,9 @@ describe("FundingOpportunityDecisionControls", () => {
     expect(screen.getByRole("link", { name: "Record the award" })).toHaveAttribute("href", AWARD_HREF);
 
     // The planner has since closed the call. Saving notes must not mark it awarded again.
+    fireEvent.change(screen.getByLabelText("Fit notes"), { target: { value: "Award letter filed." } });
     await saveDecision("awarded");
-    expect(body(1)).not.toHaveProperty("status");
+    expect(body(1)).toEqual({ fitNotes: "Award letter filed." });
 
     // Undoing the decision leaves the status alone and says where to change it.
     await saveDecision("denied");

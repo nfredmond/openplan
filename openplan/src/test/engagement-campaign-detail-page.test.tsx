@@ -1,3 +1,4 @@
+import type { SurveyComparisonVersion } from "@/lib/engagement/survey-comparison";
 import { historical } from "./fixtures/engagement/legacy-synthesis";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { todayIn } from "@/lib/time/workspace-calendar";
@@ -8,6 +9,63 @@ import { pagingFake } from "./helpers/paging-fake";
 import { PORTAL_LOCALES } from "@/lib/engagement/portal-i18n/locales";
 
 const createClientMock = vi.fn();
+
+/**
+ * A logical clock for the page's reads. While it is on, every read through a
+ * wrapped client answers one timer tick after it was asked, and notes how many
+ * earlier answers it had to wait for. `deepest` is then the longest chain of
+ * reads that each waited for the one before, whatever the machine's speed.
+ */
+const readClock = vi.hoisted(() => {
+  const clock = {
+    on: false,
+    now: 0,
+    deepest: 0,
+    serviceRoleClients: 0,
+    reset() {
+      clock.on = false;
+      clock.now = 0;
+      clock.deepest = 0;
+      clock.serviceRoleClients = 0;
+    },
+    read<T>(start: () => PromiseLike<T>): Promise<T> {
+      const depth = clock.now + 1;
+      clock.deepest = Math.max(clock.deepest, depth);
+      return new Promise<T>((resolve, reject) => {
+        Promise.resolve(start()).then(
+          (value) =>
+            setTimeout(() => {
+              // Set just before the answer, so whatever the caller reads next is one deeper.
+              clock.now = depth;
+              resolve(value);
+            }, 0),
+          reject
+        );
+      });
+    },
+    wrap<T extends object>(target: T): T {
+      if (!clock.on) return target;
+      return new Proxy(target, {
+        get(object, property) {
+          const value = Reflect.get(object, property) as unknown;
+          if (typeof value !== "function") return value;
+          if (property === "then") {
+            return (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+              clock
+                .read(() => new Promise((settle, fail) => value.call(object, settle, fail)))
+                .then(resolve, reject);
+          }
+          return (...args: unknown[]) => {
+            const result = value.apply(object, args) as unknown;
+            if (result instanceof Promise) return clock.read(() => result);
+            return result !== null && typeof result === "object" ? clock.wrap(result) : result;
+          };
+        },
+      });
+    },
+  };
+  return clock;
+});
 const notFoundMock = vi.fn(() => {
   throw new Error("notFound");
 });
@@ -16,6 +74,11 @@ const redirectMock = vi.fn((..._args: unknown[]) => {
 });
 
 const routerRefreshMock = vi.fn();
+
+/** What the count of survey responses waiting for review answers. Nothing waits unless a test says so. */
+const surveyWaitingStandIn = vi.hoisted(() => ({
+  value: { data: null, count: 0, error: null } as { data: null; count: number | null; error: { message: string } | null },
+}));
 
 const authGetUserMock = vi.fn();
 
@@ -261,6 +324,7 @@ function pageableRpc(result: Promise<{ data: unknown; error: unknown }>) {
   return chain;
 }
 let surveyQuestionsReadError: { message: string } | null = null;
+let surveyBuilderReadError: { message: string } | null = null;
 
 /**
  * A chainable tolerant of ANY number of `.eq()` / `.order()` calls.
@@ -345,7 +409,7 @@ const fromMock = vi.fn((table: string) => {
       select: (columns?: string) =>
         flexibleChain(() => ({
           data: [],
-          error: columns === "id, prompt, help_text" ? surveyQuestionsReadError : null,
+          error: columns === "id, prompt, help_text" ? surveyQuestionsReadError : surveyBuilderReadError,
         })),
     };
   }
@@ -406,12 +470,18 @@ vi.mock("@/lib/supabase/server", () => {
   // Generic empty-result chainable for the service-role client (survey results
   // aggregation + photo signing). Every builder method returns itself; awaiting
   // yields { data: [], error: null }.
-  const emptyChain = (): Record<string, unknown> => {
+  const emptyChain = (table: string): Record<string, unknown> => {
     const chain: Record<string, unknown> = {};
-    for (const method of ["select", "eq", "in", "order", "limit", "not", "gte"]) chain[method] = () => chain;
+    for (const method of ["eq", "in", "order", "limit", "not", "gte"]) chain[method] = () => chain;
+    // A head count of the response sessions is the waiting count; every other read is empty.
+    let waitingCount = false;
+    chain.select = (_columns: string, options?: { head?: boolean }) => {
+      waitingCount = table === "engagement_survey_response_sessions" && Boolean(options?.head);
+      return chain;
+    };
     chain.maybeSingle = async () => ({ data: null, error: null });
     chain.single = async () => ({ data: null, error: null });
-    chain.then = (resolve: (v: { data: unknown[]; error: null }) => unknown) => resolve({ data: [], error: null });
+    chain.then = (resolve: (v: unknown) => unknown) => resolve(waitingCount ? surveyWaitingStandIn.value : { data: [], error: null });
     // The survey aggregation pages now, so it terminates on `.range` rather
     // than awaiting the chain. Empty either way — an empty page is what tells
     // the loop the read is exhausted.
@@ -420,10 +490,13 @@ vi.mock("@/lib/supabase/server", () => {
   };
   return {
     createClient: (...args: unknown[]) => createClientMock(...args),
-    createServiceRoleClient: () => ({
-      from: () => emptyChain(),
-      storage: { from: () => ({ createSignedUrls: async () => ({ data: [] }) }) },
-    }),
+    createServiceRoleClient: () => {
+      readClock.serviceRoleClients += 1;
+      return readClock.wrap({
+        from: (table: string) => emptyChain(table),
+        storage: { from: () => ({ createSignedUrls: async () => ({ data: [] }) }) },
+      });
+    },
   };
 });
 
@@ -433,19 +506,28 @@ const aggregateCampaignSurveySpy = vi.hoisted(() => vi.fn());
 // Set by a test to stand in for the aggregation's answer. The service-role
 // double answers every read with an empty page, so a failed survey read is a
 // state only this can reach.
+const loadSurveyComparisonMock = vi.hoisted(() => vi.fn());
 const surveyResultsStandIn = vi.hoisted(() => ({
-  value: null as null | { approvedResponseCount: number; questions: never[]; error: { message: string } | null },
+  value: null as null | { approvedResponseCount: number; questions: never[]; comparable: SurveyComparisonVersion[]; error: { message: string } | null },
 }));
 vi.mock("@/lib/engagement/survey-responses", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/engagement/survey-responses")>();
   return {
     ...actual,
+    loadSurveyComparison: loadSurveyComparisonMock,
     aggregateCampaignSurvey: (...args: Parameters<typeof actual.aggregateCampaignSurvey>) => {
       aggregateCampaignSurveySpy(...args);
       return surveyResultsStandIn.value ? Promise.resolve(surveyResultsStandIn.value) : actual.aggregateCampaignSurvey(...args);
     },
   };
 });
+
+// The page fetches the translations panel's code when its group is opened
+// (campaign-translations-panel-lazy.test.tsx). Here it is shown at once, so
+// these tests read what the page hands it.
+vi.mock("@/components/engagement/campaign-translations-panel-lazy", async () => ({
+  CampaignTranslationsPanelLazy: (await import("@/components/engagement/campaign-translations-panel")).CampaignTranslationsPanel,
+}));
 
 vi.mock("@/components/engagement/engagement-campaign-controls", () => ({
   // The calendar is exposed so the participation inputs' zone wiring can be checked.
@@ -489,7 +571,8 @@ vi.mock("@/components/engagement/engagement-item-composer", () => ({
 }));
 
 vi.mock("@/components/engagement/engagement-item-registry", () => ({
-  EngagementItemRegistry: ({ items }: { items: Array<{ id: string }> }) => <div data-testid="engagement-item-registry">{items.map(item => item.id).join(",")}</div>,
+  // What the browser receives is exposed, so a test can read exactly which fields crossed.
+  EngagementItemRegistry: ({ items }: { items: Array<{ id: string }> }) => <div data-testid="engagement-item-registry" data-items={JSON.stringify(items)}>{items.map(item => item.id).join(",")}</div>,
 }));
 
 vi.mock("@/components/engagement/engagement-share-controls", () => ({
@@ -506,7 +589,7 @@ vi.mock("@/components/engagement/engagement-public-link-compact", () => ({
 }));
 
 vi.mock("@/components/engagement/engagement-bulk-moderation", () => ({
-  EngagementBulkModeration: () => <div data-testid="engagement-bulk-moderation" />,
+  EngagementBulkModeration: ({ items }: { items: unknown[] }) => <div data-testid="engagement-bulk-moderation" data-items={JSON.stringify(items)} />,
 }));
 
 // This suite checks the server page's scope handoff; the actual client is tested in engagement-synthesis-source-panel.test.tsx.
@@ -544,7 +627,7 @@ vi.mock("@/components/engagement/location-display-map", () => ({
 
 import EngagementCampaignDetailPage from "@/app/(app)/engagement/[campaignId]/page";
 
-async function renderPage(searchParams?: { created?: string; tab?: string }) {
+async function renderPage(searchParams?: Record<string, string>) {
   render(
     await EngagementCampaignDetailPage({
       params: Promise.resolve({ campaignId: "50000000-0000-4000-8000-000000000001" }),
@@ -593,7 +676,7 @@ describe("EngagementCampaignDetailPage", () => {
     campaignMaybeSingleMock.mockResolvedValueOnce({ ...existing, data: { ...existing.data, ai_synthesis_json: historical, ai_synthesized_at: synthesizedAt } });
     itemsOrderMock.mockResolvedValueOnce({ data: [], error: null });
     await renderPage({ tab: "analysis" });
-    expect(JSON.parse(screen.getByTestId("engagement-synthesis-panel").textContent!)).toEqual({ initialSynthesis: historical, initialSynthesizedAt: synthesizedAt });
+    expect(JSON.parse(screen.getByTestId("engagement-synthesis-panel").textContent!)).toEqual({ initialSynthesis: historical, initialSynthesizedAt: synthesizedAt, calendar: null });
     expect(screen.getByTestId("synthesis-source-scope")).toBeInTheDocument();
     expect(campaignSelectMock.mock.calls.some(([columns]) => columns?.includes("ai_synthesis_json") && columns.includes("ai_synthesized_at"))).toBe(true);
   });
@@ -655,11 +738,21 @@ describe("EngagementCampaignDetailPage", () => {
     expect(screen.getByTestId("engagement-review-files")).toHaveAttribute("data-time-zone", "Pacific/Honolulu");
   });
 
+  it("shows report and comment times on the Record tab in the workspace calendar", async () => {
+    workspaceCalendarRow = { time_zone: "Asia/Tokyo", home_country_code: "JP" };
+    await renderPage({ tab: "record" });
+    for (const label of [/^Last activity /, /^Updated .*Generated /, /^Updated (?!.*Generated)/]) {
+      const stamps = screen.getAllByText(label);
+      for (const stamp of stamps) expect(stamp).toHaveTextContent(/at \d\d:\d\d \(Asia\/Tokyo\)/);
+    }
+    expect(screen.queryByText(/\d UTC\b/)).toBeNull();
+  });
+
   it("withholds report creation and discloses unreadable coverage", async () => {
     coverageError = { message: "connection lost" };
     await renderPage({ tab: "record" });
     expect(screen.queryByTestId("engagement-report-create-button")).toBeNull();
-    expect(screen.getByText(/Packet creation is unavailable until this campaign's covered projects/)).toBeVisible();
+    expect(screen.getByText(/A report cannot be created because this campaign's projects could not be read/)).toBeVisible();
     expect(reportsInMock).not.toHaveBeenCalled();
   });
   beforeEach(() => {
@@ -686,6 +779,7 @@ describe("EngagementCampaignDetailPage", () => {
     workspaceCalendarRow = null;
     surveyQuestionsReadError = null;
     surveyResultsStandIn.value = null;
+    surveyWaitingStandIn.value = { data: null, count: 0, error: null };
     closeLoopReadError = null;
     membershipMaybeSingleMock.mockResolvedValue({
       data: { workspace_id: "50000000-0000-4000-8000-000000000002", role: "admin" },
@@ -830,11 +924,272 @@ describe("EngagementCampaignDetailPage", () => {
       error: null,
     });
 
-    createClientMock.mockResolvedValue({
-      auth: { getUser: authGetUserMock },
-      from: fromMock,
-      rpc: (name: string, args: { p_campaign: string; p_published_only: boolean }) =>
-        pageableRpc(snapshotRpcMock(name, args)),
+    readClock.reset();
+    // Wrapped per call, so a test that turns the clock on gets timed reads.
+    createClientMock.mockImplementation(async () =>
+      readClock.wrap({
+        auth: { getUser: authGetUserMock },
+        from: fromMock,
+        rpc: (name: string, args: { p_campaign: string; p_published_only: boolean }) =>
+          pageableRpc(snapshotRpcMock(name, args)),
+      })
+    );
+  });
+
+  it("keeps each resident's connection code and browser string out of the browser", async () => {
+    itemsOrderMock.mockResolvedValue({
+      data: [
+        {
+          id: "item-1",
+          campaign_id: "50000000-0000-4000-8000-000000000001",
+          category_id: "50000000-0000-4000-8000-000000000004",
+          title: "Safer crossings",
+          body: "Add a protected crossing.",
+          submitted_by: "Resident",
+          status: "pending",
+          source_type: "public",
+          moderation_notes: "Check the corner named.",
+          latitude: 34.1,
+          longitude: -118.2,
+          geometry: null,
+          photo_path: "campaign/item-1.jpg",
+          votes_count: 3,
+          parent_item_id: null,
+          metadata_json: {
+            submitted_via: "public_portal",
+            source_fingerprint: "c0ffee0123456789abcdef01",
+            device_fingerprint: "deadbeef0123456789abcdef",
+            user_agent: "SYNTHETIC-BROWSER/1.0",
+            referer_host: "synthetic.example",
+          },
+          created_at: "2026-03-28T20:00:00.000Z",
+          updated_at: "2026-03-28T21:30:00.000Z",
+        },
+      ],
+      error: null,
+    });
+
+    await renderPage({ tab: "responses" });
+
+    const sent = [screen.getByTestId("engagement-bulk-moderation"), screen.getByTestId("engagement-item-registry")].map(
+      (list) => list.getAttribute("data-items") ?? ""
+    );
+    for (const payload of sent) {
+      expect(payload).not.toMatch(/metadata_json|fingerprint|c0ffee|deadbeef|SYNTHETIC-BROWSER|synthetic\.example/);
+      // The control: what a reviewer reads still arrives.
+      expect(payload).toContain("Add a protected crossing.");
+    }
+    // Everything each list uses, and nothing else.
+    expect(JSON.parse(sent[0])).toEqual([
+      {
+        id: "item-1",
+        campaign_id: "50000000-0000-4000-8000-000000000001",
+        category_id: "50000000-0000-4000-8000-000000000004",
+        title: "Safer crossings",
+        body: "Add a protected crossing.",
+        status: "pending",
+        source_type: "public",
+        updated_at: "2026-03-28T21:30:00.000Z",
+      },
+    ]);
+    expect(JSON.parse(sent[1])).toEqual([
+      {
+        id: "item-1",
+        campaign_id: "50000000-0000-4000-8000-000000000001",
+        category_id: "50000000-0000-4000-8000-000000000004",
+        title: "Safer crossings",
+        body: "Add a protected crossing.",
+        submitted_by: "Resident",
+        status: "pending",
+        source_type: "public",
+        moderation_notes: "Check the corner named.",
+        latitude: 34.1,
+        longitude: -118.2,
+        geometry: null,
+        votes_count: 3,
+        parent_item_id: null,
+        photo_url: "/api/engagement/campaigns/50000000-0000-4000-8000-000000000001/attachments?itemId=item-1",
+        updated_at: "2026-03-28T21:30:00.000Z",
+      },
+    ]);
+  });
+
+  describe("comparing two survey questions", () => {
+    const question = (id: string) => ({ id, question_type: "single_choice", prompt: `${id}?`, config_json: {}, options: [] });
+    const version = { id: "saved", created_at: "2026-02-03T17:00:00Z", questions: ["travel", "wait", "want"].map(question) } as unknown as SurveyComparisonVersion;
+    const address = { compareVersion: "saved", compareRow: "want", compareColumn: "travel" };
+    beforeEach(() => {
+      surveyResultsStandIn.value = { approvedResponseCount: 40, questions: [], comparable: [version], error: null };
+      surveyWaitingStandIn.value = { data: null, count: 3, error: null };
+      loadSurveyComparisonMock.mockResolvedValue({ error: null, comparison: {
+        state: "shown", responses: 40, hidden: true,
+        columns: [{ label: "Bus", total: 21 }], rows: [{ label: "Shelters", total: 20, cells: [15] }, { label: "Lanes", total: null, cells: [null] }],
+      } });
+    });
+
+    it("reads nothing until two questions are chosen, then opens the pair in the address for a viewer", async () => {
+      membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "50000000-0000-4000-8000-000000000002", role: "viewer" }, error: null });
+      await renderPage({ tab: "responses", crashRadius: "400" });
+      expect(loadSurveyComparisonMock).not.toHaveBeenCalled();
+      const form = screen.getByRole("button", { name: "Compare" }).closest("form") as HTMLFormElement;
+      expect(Object.fromEntries(new FormData(form))).toEqual({ tab: "responses", crashRadius: "400", compareVersion: "saved", compareRow: "travel", compareColumn: "wait" });
+      cleanup();
+
+      await renderPage({ tab: "responses", ...address });
+      expect(loadSurveyComparisonMock).toHaveBeenCalledWith(expect.anything(), "50000000-0000-4000-8000-000000000001",
+        expect.objectContaining({ version, row: version.questions[2], column: version.questions[0] }));
+      expect(screen.getByRole("cell", { name: "15 · 75%" })).toBeInTheDocument();
+      expect(screen.getByText(/3 responses waiting for review/)).toBeInTheDocument();
+      // The heading and the note wrap on a phone, because only the table is in the
+      // part that scrolls sideways. They still name and describe the table.
+      const table = screen.getByRole("table", { name: "want? × travel?" });
+      expect(table).toHaveAccessibleDescription(/^40 approved responses .*Small groups are hidden\.$/);
+      const scroller = screen.getByRole("region", { name: "Answer comparison" });
+      expect(scroller).toContainElement(table);
+      expect(scroller).not.toHaveTextContent("want? × travel?");
+      expect(scroller).not.toHaveTextContent("40 approved responses");
+      // The answer names stay put while the counts scroll under them.
+      for (const label of [...within(table).getAllByRole("rowheader"), within(table).getByRole("columnheader", { name: "Answer" })]) {
+        expect(label).toHaveClass("sticky", "left-0", "bg-card");
+      }
+    });
+
+    it("compares nothing for someone whose role could not be confirmed, or an address from another survey", async () => {
+      await renderPage({ tab: "responses", ...address, compareColumn: "elsewhere" });
+      expect(screen.getByRole("alert")).toHaveTextContent("Choose two different questions from the same survey version.");
+      cleanup();
+      membershipMaybeSingleMock.mockResolvedValue({ data: null, error: null });
+      await renderPage({ tab: "responses", ...address });
+      expect(document.getElementById("compare-answers")).toBeNull();
+      expect(loadSurveyComparisonMock).not.toHaveBeenCalled();
+    });
+
+    it("captions a table only with what the table shows", async () => {
+      await renderPage({ tab: "responses", ...address });
+      // The note travels with a printed or copied table, to a reader with no result cards.
+      const table = screen.getByRole("table");
+      expect(table).toHaveAccessibleDescription(/Small groups are hidden\.$/);
+      expect(table).not.toHaveAccessibleDescription(/card/i);
+    });
+
+    it("explains a link even when a third question decides both", async () => {
+      loadSurveyComparisonMock.mockResolvedValue({ error: null, comparison: { state: "linked" } });
+      await renderPage({ tab: "responses", ...address });
+      // True whether one question decides the other or an earlier one decides both.
+      expect(screen.getByText("A show-when rule links these questions, so this table could reveal small groups and is not shown.")).toBeInTheDocument();
+      expect(screen.queryByRole("table")).toBeNull();
+    });
+
+    it("names a failed comparison read", async () => {
+      loadSurveyComparisonMock.mockResolvedValue({ comparison: null, error: { message: "timeout" } });
+      await renderPage({ tab: "responses", ...address });
+      expect(screen.getByText(/could not read the survey comparison/)).toBeInTheDocument();
+      expect(screen.getByText("The answers could not be read. Reload to try again.")).toBeInTheDocument();
+    });
+  });
+
+  describe("survey responses waiting for review", () => {
+    const waitingLink = (name: string) => screen.queryByRole("link", { name });
+
+    it("says how many wait in the header of every tab, with a way to the review list", async () => {
+      surveyWaitingStandIn.value = { data: null, count: 3, error: null };
+      for (const tab of CAMPAIGN_TABS) {
+        await renderTabAfresh(tab);
+        // To the list itself: on Responses a link to the tab alone would go nowhere.
+        expect(waitingLink("3 survey responses waiting")).toHaveAttribute(
+          "href",
+          "/engagement/50000000-0000-4000-8000-000000000001?tab=responses#survey-review"
+        );
+      }
+      // The last tab rendered is not Responses, so the list is not in the page yet.
+      expect(document.getElementById("survey-review")).toBeNull();
+      await renderTabAfresh("responses");
+      expect(document.getElementById("survey-review")).toHaveTextContent("Survey responses");
+
+      await renderTabAfresh("record", () => {
+        surveyWaitingStandIn.value = { data: null, count: 1, error: null };
+      });
+      expect(waitingLink("1 survey response waiting")).toBeInTheDocument();
+    });
+
+    it("keeps the rest of the address on the way to the review list, as the tab strip does", async () => {
+      surveyWaitingStandIn.value = { data: null, count: 3, error: null };
+      await renderPage({ tab: "analysis", projectId: "50000000-0000-4000-8000-000000000009", crashRadius: "400" });
+
+      const kept = "/engagement/50000000-0000-4000-8000-000000000001?tab=responses&projectId=50000000-0000-4000-8000-000000000009&crashRadius=400";
+      expect(waitingLink("3 survey responses waiting")).toHaveAttribute("href", `${kept}#survey-review`);
+      expect(document.querySelector('[data-page-tab="responses"]')).toHaveAttribute("href", kept);
+    });
+
+    it("says nothing when none wait", async () => {
+      await renderPage({ tab: "record" });
+      expect(screen.queryByText(/survey responses? waiting/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Partial campaign data unavailable/i)).not.toBeInTheDocument();
+    });
+
+    it("tells a viewer the count without a link to a list they cannot open", async () => {
+      surveyWaitingStandIn.value = { data: null, count: 2, error: null };
+      membershipMaybeSingleMock.mockResolvedValue({
+        data: { workspace_id: "50000000-0000-4000-8000-000000000002", role: "viewer" },
+        error: null,
+      });
+      await renderPage({ tab: "record" });
+
+      expect(screen.getByText("2 survey responses waiting")).toBeInTheDocument();
+      expect(waitingLink("2 survey responses waiting")).not.toBeInTheDocument();
+    });
+
+    it("names an unread count as unread instead of showing none waiting", async () => {
+      surveyWaitingStandIn.value = { data: null, count: null, error: { message: "statement timeout" } };
+      await renderPage({ tab: "record" });
+
+      expect(screen.queryByText(/survey responses? waiting/)).not.toBeInTheDocument();
+      expect(
+        screen.getByText(/This page could not read how many survey responses wait for review\./)
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe("the reads run together", () => {
+    it("waits for no more than four reads in a row once the campaign is known", async () => {
+      readClock.on = true;
+      await renderPage({ tab: "responses" });
+
+      // The campaign row is the first read. The longest chain after it is the
+      // covered projects (a page, then the empty page that ends the list), their
+      // reports, then those reports' sections and packets.
+      expect(readClock.deepest - 1).toBeLessThanOrEqual(4);
+      expect(screen.getByTestId("engagement-item-registry")).toHaveTextContent("item-1");
+    });
+
+    it("asks for no survey answers until the member's own read has found the campaign", async () => {
+      campaignMaybeSingleMock.mockResolvedValueOnce({ data: null, error: null });
+      await expect(renderPage()).rejects.toThrow("notFound");
+      expect(readClock.serviceRoleClients).toBe(0);
+
+      cleanup();
+      campaignMaybeSingleMock.mockResolvedValueOnce({ data: null, error: { message: "permission denied" } });
+      await renderPage();
+      expect(readClock.serviceRoleClients).toBe(0);
+
+      // The control: a campaign the member can read does get its survey results.
+      cleanup();
+      await renderPage();
+      expect(readClock.serviceRoleClients).toBeGreaterThan(0);
+    });
+
+    it("names failed reads in the same order as before", async () => {
+      categoriesOrderCreatedMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], comparable: [], error: { message: "statement timeout" } };
+      reportSectionsInMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+
+      await renderPage({ tab: "responses" });
+
+      expect(
+        screen.getByText(
+          /This page could not read this campaign's comment categories, this campaign's survey results and which reports name this campaign as a source\./
+        )
+      ).toBeInTheDocument();
     });
   });
 
@@ -843,17 +1198,17 @@ describe("EngagementCampaignDetailPage", () => {
 
     expect(screen.getByText(/Handoff checks/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Nearly ready/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/close the campaign when intake is complete/i)).toBeInTheDocument();
-    expect(screen.getByText(/Linked report packets/i)).toBeInTheDocument();
-    expect(screen.getByText(/Report appendix readiness/i)).toBeInTheDocument();
-    expect(screen.getByText(/1 approved public comment ready for appendix review/i)).toBeInTheDocument();
-    expect(screen.getByText(/not a representativeness or legal sufficiency finding/i)).toBeInTheDocument();
-    expect(screen.getByText(/Comment matrix export preview/i)).toBeInTheDocument();
-    expect(screen.getByText(/1 included · 0 held · 0 internal\/private excluded/i)).toBeInTheDocument();
-    expect(screen.getByText(/Included in matrix preview/i)).toBeInTheDocument();
-    expect(screen.getByText(/Downtown Safety Packet needs packet attention/i)).toBeInTheDocument();
+    expect(screen.getByText(/close the campaign when you stop taking comments/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Linked reports" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Comments for the report appendix" })).toBeInTheDocument();
+    expect(screen.getByText("1 approved public comment can go in the appendix")).toBeInTheDocument();
+    expect(screen.getByText(/does not show that the comments are representative or legally sufficient/i)).toBeInTheDocument();
+    expect(screen.getByText("Comment matrix preview")).toBeInTheDocument();
+    expect(screen.getByText("1 included · 0 held · 0 staff or private left out")).toBeInTheDocument();
+    expect(screen.getByText("Included")).toBeInTheDocument();
+    expect(screen.getByText("Downtown Safety Packet needs attention")).toBeInTheDocument();
     expect(screen.getByText(/Refresh recommended/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/1 packet issue/i)).toHaveLength(2);
+    expect(screen.getAllByText("1 report needs attention")).toHaveLength(2);
     expect(screen.getByTestId("engagement-report-create-button")).toHaveTextContent(
       /Downtown Safety Packet/i
     );
@@ -952,10 +1307,10 @@ describe("EngagementCampaignDetailPage", () => {
 
     await renderPage({ tab: "record" });
 
-    expect(screen.getByText(/1 included · 1 held · 1 internal\/private excluded/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/Held for duplicate review/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Excluded: internal\/private note/i)).toBeInTheDocument();
-    expect(screen.getByText(/does not establish representativeness, legal sufficiency/i)).toBeInTheDocument();
+    expect(screen.getByText("1 included · 1 held · 1 staff or private left out")).toBeInTheDocument();
+    expect(screen.getAllByText("Held: possible duplicate").length).toBeGreaterThan(0);
+    expect(screen.getByText("Left out: staff or private note")).toBeInTheDocument();
+    expect(screen.getByText(/does not show that the comments are representative, legally sufficient/i)).toBeInTheDocument();
   });
 
   it("hoists the compact public-link block into the console header", async () => {
@@ -970,7 +1325,6 @@ describe("EngagementCampaignDetailPage", () => {
     expect(screen.getByText(/Campaign created\./)).toBeInTheDocument();
     // The seeded campaign is active with a token → the banner may call the link live.
     expect(screen.getByText(/public link is live/i)).toBeInTheDocument();
-    expect(screen.getByText(/every submission lands in this console's moderation queue/i)).toBeInTheDocument();
   });
 
   it("keeps the create-success banner honest for a campaign with no live portal", async () => {
@@ -998,7 +1352,7 @@ describe("EngagementCampaignDetailPage", () => {
     await renderPage({ created: "1" });
 
     expect(screen.getByText(/Campaign created\./)).toBeInTheDocument();
-    expect(screen.getByText(/stays offline until a share link is generated/i)).toBeInTheDocument();
+    expect(screen.getByText(/private until you publish it in Setup/i)).toBeInTheDocument();
     expect(screen.queryByText(/public link is live/i)).toBeNull();
   });
 
@@ -1075,7 +1429,7 @@ describe("EngagementCampaignDetailPage", () => {
       expect(screen.getByText("Proposed alignment")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /add layer/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /show to participants/i })).not.toBeInTheDocument();
-      expect(screen.getByText(/map layers but not change them/i)).toBeInTheDocument();
+      expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
     });
 
     it("offers a viewer no survey control the question routes would refuse", async () => {
@@ -1092,7 +1446,7 @@ describe("EngagementCampaignDetailPage", () => {
       );
       expect(screen.getByText("Survey and form questions")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /add question/i })).not.toBeInTheDocument();
-      expect(screen.getByText(/can view this survey but not change it/i)).toBeInTheDocument();
+      expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
     });
 
     it("says the layer list could not be read instead of showing a campaign with none", async () => {
@@ -1225,7 +1579,7 @@ describe("EngagementCampaignDetailPage", () => {
         PORTAL_LOCALES.length - 1
       );
       expect(screen.queryByRole("button", { name: /save as our wording/i })).not.toBeInTheDocument();
-      expect(screen.getByText(/translations but not change them/i)).toBeInTheDocument();
+      expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
     });
 
     it("says coverage is unknown rather than zero when the translations cannot be read", async () => {
@@ -1333,6 +1687,9 @@ describe("EngagementCampaignDetailPage", () => {
         await renderTabAfresh(tab, failItems);
         // Proof this tab was rendered from the failure, not from the defaults.
         expect(screen.getByText(/Partial campaign data unavailable/i)).toBeInTheDocument();
+        // Said once. The strip marks the tabs and does not repeat the notice above it.
+        expect(screen.queryByTestId("page-tabs-unreadable-notice")).not.toBeInTheDocument();
+        expect(screen.getByTestId("page-tab-unreadable-responses")).toBeInTheDocument();
         expect(screen.queryByText("No comments yet")).not.toBeInTheDocument();
         expect(screen.queryByText("No flagged items")).not.toBeInTheDocument();
         expect(screen.queryByText("Pending: 0")).not.toBeInTheDocument();
@@ -1349,7 +1706,7 @@ describe("EngagementCampaignDetailPage", () => {
 
       await renderTabAfresh("record", failItems);
       // The verdict above is computed over those comments, so it says so.
-      expect(screen.getByText(/incomplete rather than a finding/i)).toBeInTheDocument();
+      expect(screen.getByText(/so these checks are incomplete/i)).toBeInTheDocument();
     });
 
     /**
@@ -1378,9 +1735,9 @@ describe("EngagementCampaignDetailPage", () => {
         expect(screen.getByText(/Partial campaign data unavailable/i)).toBeInTheDocument();
         // The green "clean backlog" verdict, and the coverage/export figures.
         expect(screen.queryByText(/0 uncategorized/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/0 handoff-ready/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/still need classification/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/ready for GIS\/map export/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/0 ready for a report/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/still need a category/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/ready for map export/)).not.toBeInTheDocument();
         expect(screen.queryByText(/0 approved total/)).not.toBeInTheDocument();
         expect(screen.queryByText(/0 total items/)).not.toBeInTheDocument();
         expect(screen.queryByText("0%")).not.toBeInTheDocument();
@@ -1388,7 +1745,7 @@ describe("EngagementCampaignDetailPage", () => {
 
       await renderTabAfresh("record", failItems);
       // Withheld as a block, and said once rather than left to be inferred.
-      expect(screen.getByText(/coverage and workload figures unavailable/i)).toBeInTheDocument();
+      expect(screen.getByText(/comment counts unavailable/i)).toBeInTheDocument();
     });
 
     /**
@@ -1405,7 +1762,7 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage({ tab: "record" });
 
       expect(screen.queryByTestId("engagement-report-create-button")).not.toBeInTheDocument();
-      expect(screen.getByText(/Packet creation is unavailable until the comments can be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/A report cannot be created until the comments can be read/i)).toBeInTheDocument();
     });
 
     it("still offers the packet button and the coverage figures when the comments read succeeds", async () => {
@@ -1417,11 +1774,11 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage({ tab: "record" });
 
       expect(screen.getByTestId("engagement-report-create-button")).toBeInTheDocument();
-      expect(screen.queryByText(/Packet creation is unavailable/i)).not.toBeInTheDocument();
-      expect(screen.queryByText(/coverage and workload figures unavailable/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/A report cannot be created/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/comment counts unavailable/i)).not.toBeInTheDocument();
       expect(screen.getByText(/0 uncategorized/)).toBeInTheDocument();
-      expect(screen.getByText(/still need classification/)).toBeInTheDocument();
-      expect(screen.getByText(/ready for GIS\/map export/)).toBeInTheDocument();
+      expect(screen.getByText(/still need a category/)).toBeInTheDocument();
+      expect(screen.getByText(/ready for map export/)).toBeInTheDocument();
     });
 
     it("still shows the ordinary empty intake state when the read succeeds and there is nothing", async () => {
@@ -1440,7 +1797,7 @@ describe("EngagementCampaignDetailPage", () => {
     it("does not show a survey answer count that came back with a failed read", async () => {
       // Sessions read, answers or saved definitions not: the panel used to say
       // "3 approved responses" above "No active survey questions."
-      surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], error: { message: "statement timeout" } };
+      surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], comparable: [], error: { message: "statement timeout" } };
 
       await renderPage({ tab: "responses" });
 
@@ -1453,7 +1810,7 @@ describe("EngagementCampaignDetailPage", () => {
 
     it("says the survey results could not be read instead of dropping the panel", async () => {
       // The sessions read failed, so the count is 0 and the panel used to vanish.
-      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: { message: "permission denied" } };
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], comparable: [], error: { message: "permission denied" } };
 
       await renderPage({ tab: "responses" });
 
@@ -1461,16 +1818,81 @@ describe("EngagementCampaignDetailPage", () => {
     });
 
     it("still shows the count when the survey reads answered, and nothing when nobody has", async () => {
-      surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], error: null };
+      surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], comparable: [], error: null };
       await renderPage({ tab: "responses" });
       expect(screen.getByText(/3 approved responses/)).toBeInTheDocument();
       expect(screen.queryByText("Survey results unavailable")).not.toBeInTheDocument();
 
       await renderTabAfresh("responses", () => {
-        surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: null };
+        surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], comparable: [], error: null };
       });
       expect(screen.queryByText("Response summary")).not.toBeInTheDocument();
       expect(screen.queryByText(/Partial campaign data unavailable/i)).not.toBeInTheDocument();
+    });
+
+    /*
+      Survey results show approved responses only. A campaign whose responses
+      were all still waiting showed "Review queue 0" above them and a blank
+      where the results would be, so a planner could not tell 45 unreviewed
+      responses from none.
+    */
+    it("says responses are waiting where the survey results would be", async () => {
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], comparable: [], error: null };
+      surveyWaitingStandIn.value = { data: null, count: 45, error: null };
+
+      await renderPage({ tab: "responses" });
+
+      expect(screen.getByText("Response summary")).toBeInTheDocument();
+      expect(screen.getByText("45 responses are waiting for review")).toBeInTheDocument();
+      expect(screen.getByText("Results show approved responses.")).toBeInTheDocument();
+    });
+
+    it("says one response is waiting, and how many more wait beside approved results", async () => {
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], comparable: [], error: null };
+      surveyWaitingStandIn.value = { data: null, count: 1, error: null };
+      await renderPage({ tab: "responses" });
+      expect(screen.getByText("1 response is waiting for review")).toBeInTheDocument();
+
+      await renderTabAfresh("responses", () => {
+        surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], comparable: [], error: null };
+        surveyWaitingStandIn.value = { data: null, count: 2, error: null };
+      });
+      expect(screen.getByText(/3 approved responses\..* 2 more are waiting for review\./)).toBeInTheDocument();
+      expect(screen.queryByText(/waiting for review$/)).not.toBeInTheDocument();
+    });
+
+    it("counts waiting survey responses in the review queue figure", async () => {
+      surveyWaitingStandIn.value = { data: null, count: 2, error: null };
+
+      await renderPage({ tab: "responses" });
+
+      const card = screen.getByText("Review queue").closest(".module-summary-card") as HTMLElement;
+      const commentsWaiting = Number(card.textContent?.match(/Comments: (\d+) pending, (\d+) flagged/)?.slice(1, 3).reduce((sum, n) => sum + Number(n), 0));
+      expect(card).toHaveTextContent("Survey responses: 2 waiting.");
+      expect(card.querySelector(".module-summary-value")).toHaveTextContent(String(commentsWaiting + 2));
+      expect(screen.getByText("Survey responses waiting: 2")).toBeInTheDocument();
+    });
+
+    it("says the figure covers comments only when survey responses could not be counted", async () => {
+      surveyWaitingStandIn.value = { data: null, count: null, error: { message: "statement timeout" } };
+
+      await renderPage({ tab: "responses" });
+
+      const card = screen.getByText("Review queue").closest(".module-summary-card") as HTMLElement;
+      expect(card).toHaveTextContent(/Comments only: \d+ pending, \d+ flagged\. Survey responses could not be counted\./);
+      expect(screen.getByText(/could not read how many survey responses wait for review/i)).toBeInTheDocument();
+      // An unread count is not "none waiting": no note where results would be.
+      expect(screen.queryByText(/waiting for review$/)).not.toBeInTheDocument();
+    });
+
+    it("keeps the comment-only wording and shows no results note when no survey response waits", async () => {
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], comparable: [], error: null };
+
+      await renderPage({ tab: "responses" });
+
+      const card = screen.getByText("Review queue").closest(".module-summary-card") as HTMLElement;
+      expect(card).toHaveTextContent(/\d+ pending, \d+ flagged\./);
+      expect(screen.queryByText("Response summary")).not.toBeInTheDocument();
     });
 
     it("does not present an unread category list as a campaign with no categories", async () => {
@@ -1520,7 +1942,7 @@ describe("EngagementCampaignDetailPage", () => {
       // would have been listed.
       expect(screen.getByText(/The linked project could not be read/i)).toBeInTheDocument();
       expect(screen.getByText("Linked project unavailable")).toBeInTheDocument();
-      expect(screen.getByText(/this is not an unlinked campaign/i)).toBeInTheDocument();
+      expect(screen.getByText(/this campaign is linked to a project, but that project could not be read/i)).toBeInTheDocument();
     });
 
     it("does not say a project has no reports when the report list could not be read", async () => {
@@ -1538,8 +1960,8 @@ describe("EngagementCampaignDetailPage", () => {
 
       await renderPage({ tab: "record" });
 
-      expect(screen.getByText(/Campaign source references unavailable/i)).toBeInTheDocument();
-      expect(screen.getByText(/That is the fallback label, not a finding/i)).toBeInTheDocument();
+      expect(screen.getByText(/Report sources unavailable/i)).toBeInTheDocument();
+      expect(screen.getByText(/may use this campaign even though it says it does not/i)).toBeInTheDocument();
     });
   });
 
@@ -2025,7 +2447,8 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage();
 
       const banner = screen.getByTestId("moderation-honesty-banner");
-      expect(banner).toHaveTextContent(/2 submissions are waiting for review/);
+      expect(banner).toHaveTextContent("Comments awaiting review");
+      expect(banner).toHaveTextContent(/2 comments are waiting for review/);
       expect(banner).toHaveTextContent(/Residents currently see none of them/);
       // A live campaign opens on Responses, where the queue already is.
       expect(within(banner).queryByRole("link", { name: "Review comments" })).toBeNull();
@@ -2034,24 +2457,46 @@ describe("EngagementCampaignDetailPage", () => {
     it("links to the Responses tab from a tab that does not hold the queue", async () => {
       itemsOrderMock.mockResolvedValueOnce({ data: [pendingItem("item-1")], error: null });
 
-      await renderPage({ tab: "record" });
+      await renderPage({ tab: "record", crashRadius: "400" });
 
       const banner = screen.getByTestId("moderation-honesty-banner");
-      expect(banner).toHaveTextContent(/1 submission is waiting for review/);
+      expect(banner).toHaveTextContent(/1 comment is waiting for review/);
+      // The rest of the address is kept, as the tab strip keeps it.
       expect(within(banner).getByRole("link", { name: "Review comments" })).toHaveAttribute(
         "href",
-        "/engagement/50000000-0000-4000-8000-000000000001?tab=responses"
+        "/engagement/50000000-0000-4000-8000-000000000001?tab=responses&crashRadius=400"
       );
     });
 
-    it("uses the singular for a single waiting submission", async () => {
+    it("uses the singular for a single waiting comment", async () => {
       itemsOrderMock.mockResolvedValueOnce({ data: [pendingItem("item-1")], error: null });
 
       await renderPage();
 
       expect(screen.getByTestId("moderation-honesty-banner")).toHaveTextContent(
-        /1 submission is waiting for review/
+        /1 comment is waiting for review/
       );
+    });
+
+    /*
+      The banner counts comments. It called them "submissions", so with 2
+      comments and 45 survey responses waiting it said "2 submissions" above a
+      Review queue of 47.
+    */
+    it("counts comments and calls them comments when survey responses wait too", async () => {
+      itemsOrderMock.mockResolvedValueOnce({
+        data: [pendingItem("item-1"), pendingItem("item-2")],
+        error: null,
+      });
+      surveyWaitingStandIn.value = { data: null, count: 45, error: null };
+
+      await renderPage();
+
+      const banner = screen.getByTestId("moderation-honesty-banner");
+      expect(banner).toHaveTextContent(/2 comments are waiting for review/);
+      expect(banner).not.toHaveTextContent(/submission/i);
+      const card = screen.getByText("Review queue").closest(".module-summary-card") as HTMLElement;
+      expect(card.querySelector(".module-summary-value")).toHaveTextContent("47");
     });
 
     it("does not appear when the portal is not publicly reachable", async () => {
@@ -2187,7 +2632,7 @@ describe("EngagementCampaignDetailPage", () => {
       await renderTabAfresh("record");
       // Full-width readiness/report sections.
       expect(screen.getByText(/Handoff checks/i)).toBeInTheDocument();
-      expect(screen.getByText(/Linked report packets/i)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Linked reports" })).toBeInTheDocument();
     });
 
     /*
@@ -2197,6 +2642,19 @@ describe("EngagementCampaignDetailPage", () => {
      * their TABS: each section is pinned to its tab's open panel, and the tab
      * links are compared in the strip.
      */
+    it("says the survey questions could not be loaded instead of offering an empty builder", async () => {
+      // An empty builder over a failed read invites staff to write the survey again.
+      surveyBuilderReadError = { message: "statement timeout" };
+      try {
+        await renderTabAfresh("setup");
+        expect(screen.getByText("Survey questions could not be loaded")).toBeInTheDocument();
+        expect(screen.queryByText("No questions yet. Add your first below.")).toBeNull();
+        expect(screen.queryByRole("button", { name: /add question/i })).toBeNull();
+      } finally {
+        surveyBuilderReadError = null;
+      }
+    });
+
     it("puts the publish flow and the survey builder above the analysis panels", async () => {
       await renderTabAfresh("analysis");
       expect(panelOf(screen.getByTestId("synthesis-source-scope"))).toBe("analysis");
@@ -2285,6 +2743,65 @@ describe("EngagementCampaignDetailPage", () => {
       expect(panelOf(screen.getByTestId("engagement-bulk-moderation"))).toBe("responses");
       expect(panelOf(screen.getByTestId("engagement-item-registry"))).toBe("responses");
       assertPrecedes(tabLink("responses"), tabLink("analysis"));
+    });
+  });
+
+  /**
+   * A read-only member's write would be refused 403 by every campaign route, so
+   * the console offers them none of those controls. Each row uses the same
+   * check its route makes: engagement.write for setup and responses,
+   * reports.write for packets.
+   */
+  describe("write controls follow the member's role", () => {
+    const WORKSPACE = "50000000-0000-4000-8000-000000000002";
+    function asRole(role: string) {
+      membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: WORKSPACE, role }, error: null });
+    }
+
+    it.each([
+      ["viewer", false],
+      ["member", true],
+    ])("on setup a %s gets publishing, survey, offline and settings controls: %s", async (role, offered) => {
+      asRole(role);
+      await renderPage({ tab: "setup" });
+
+      expect(screen.queryAllByTestId("campaign-publish-flow")).toHaveLength(offered ? 1 : 0);
+      // A viewer reads the questions and cannot add one.
+      expect(screen.getByText("Survey and form questions")).toBeInTheDocument();
+      expect(screen.queryAllByRole("button", { name: "Add question" })).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByText("Offline comments")).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByTestId("engagement-campaign-controls")).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(offered ? 0 : 1);
+    });
+
+    it("says the role could not be read, and offers no controls", async () => {
+      membershipMaybeSingleMock.mockResolvedValue({ data: null, error: { message: "timeout" } });
+      await renderPage({ tab: "setup" });
+
+      expect(screen.getByText(/could not read your role in this workspace/)).toBeInTheDocument();
+      expect(screen.queryByTestId("campaign-publish-flow")).not.toBeInTheDocument();
+      expect(screen.queryByText("Your role has read-only access.")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["viewer", false],
+      ["member", true],
+    ])("on responses a %s can add a staff response: %s", async (role, offered) => {
+      asRole(role);
+      await renderPage({ tab: "responses" });
+
+      expect(screen.queryAllByRole("button", { name: /add entry/i })).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(offered ? 0 : 1);
+    });
+
+    it.each([
+      ["viewer", false],
+      ["member", true],
+    ])("on the record a %s is offered packet creation: %s", async (role, offered) => {
+      asRole(role);
+      await renderPage({ tab: "record" });
+
+      expect(screen.queryAllByTestId("engagement-report-create-button")).toHaveLength(offered ? 1 : 0);
     });
   });
 });

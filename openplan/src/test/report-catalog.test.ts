@@ -2,6 +2,8 @@ import { buildReportRegistryDriftSummary } from "@/lib/reports/report-registry-f
 import { describeReportSourceReviewPosture } from "@/lib/reports/source-review-posture";
 import { describe, expect, it } from "vitest";
 import {
+  defaultReportTitle,
+  defaultTargetedReportTitle,
   describeFundingSnapshot,
   describeComparisonSnapshotAggregate,
   describeEvidenceChainSummary,
@@ -9,7 +11,6 @@ import {
   getReportPacketActionLabel,
   getReportPacketFreshness,
   getReportPacketPriority,
-  getReportPacketWorkStatus,
   getRtpPacketActionButtonLabel,
   matchesReportFreshnessFilter,
   matchesReportPostureFilter,
@@ -19,8 +20,25 @@ import {
   parseStoredComparisonSnapshotAggregate,
   parseStoredEvidenceChainSummary,
   resolveReportPacketSourceUpdatedAt,
+  rtpSectionTitle,
 } from "@/lib/reports/catalog";
+import { getReportPacketWorkStatus } from "@/lib/reports/packet-labels";
 import { expectProvenanceLanguageOnly } from "./provenance-language-guards";
+
+it.each([defaultReportTitle, defaultTargetedReportTitle])("suggests a title the report can be saved with, whatever the project is called", (suggest) => {
+  expect(suggest("Main Street", "project_status")).toBe("Main Street Project Status");
+  const long = suggest("Main Street ".repeat(30), "project_status");
+  expect(long.length).toBeLessThanOrEqual(160);
+  expect(long).toMatch(/^Main Street .*… Project Status$/);
+});
+
+it("names a regional plan section as the document does, whatever an older report saved", () => {
+  expect(rtpSectionTitle("portfolio_posture", "Portfolio posture")).toBe("Priorities and funding");
+  expect(rtpSectionTitle("cycle_overview")).toBe("Plan overview");
+  // A section this list does not have keeps the name it was saved with.
+  expect(rtpSectionTitle("project_pipeline", "Project pipeline")).toBe("Project pipeline");
+  expect(rtpSectionTitle("project_pipeline", " ")).toBe("Project Pipeline");
+});
 
 it("retains the recorded modeling-only evidence and its claim limit", () => {
   const summary = parseStoredEvidenceChainSummary({
@@ -31,7 +49,7 @@ it("retains the recorded modeling-only evidence and its claim limit", () => {
   expect(summary).toMatchObject({ modelingEvidenceCount: 1, modelingEvidenceClaimLabel: "Prototype Only" });
   const digest = describeEvidenceChainSummary(summary);
   expect(digest?.hasEvidence).toBe(true);
-  expect(digest?.detail).toContain("1 modeling evidence · Prototype Only");
+  expect(digest?.detail).toContain("1 modeling result · Prototype Only");
 });
 
 describe("getReportPacketFreshness", () => {
@@ -172,7 +190,7 @@ describe("getReportPacketFreshness", () => {
       } as Parameters<typeof describeEvidenceChainSummary>[0])
     ).toMatchObject({
       headline: "2 linked runs · 1 scenario set · 6 project records",
-      detail: "Active engagement · 4/9 handoff-ready · Hold present governance",
+      detail: "Engagement active · 4 of 9 comments ready to use · 1 review step on hold",
       blockedGateDetail: "Blocked gate: G02 · Agreements, Procurement, and Civil Rights Setup",
       hasEvidence: true,
     });
@@ -197,7 +215,11 @@ describe("getReportPacketFreshness", () => {
       stageGateBlockedGateLabel: null,
       modelingEvidenceCount: 0,
     };
-    expect(describeEvidenceChainSummary(empty)).toMatchObject({ hasEvidence: false });
+    expect(describeEvidenceChainSummary(empty)).toMatchObject({
+      hasEvidence: false,
+      headline: "No runs, scenarios or project records",
+      detail: "No engagement linked · Review in progress",
+    });
     expect(describeEvidenceChainSummary({ ...empty, safetyAcquisitionCount: 2 })).toMatchObject({
       hasEvidence: true,
       detail: expect.stringContaining("2 crash acquisitions"),
@@ -225,7 +247,7 @@ describe("getReportPacketFreshness", () => {
       })
     ).toMatchObject({
       headline: "2 linked runs · 1 scenario set · 6 project records",
-      detail: "3 assumptions · 2 packages · 5 indicators · Active engagement · 4/9 handoff-ready · Hold present governance",
+      detail: "3 assumption sets · 2 data packages · 5 indicator snapshots · Engagement active · 4 of 9 comments ready to use · 1 review step on hold",
       blockedGateDetail: null,
     });
   });
@@ -352,9 +374,12 @@ describe("getReportPacketFreshness", () => {
     });
 
     expect(describeFundingSnapshot(snapshot)).toMatchObject({
-      headline: "2 awards · $650,000 committed · $50,000 uncovered",
+      headline: "2 awards · $650,000 committed · $50,000 uncovered, not counting local match",
       detail: "Partially funded · Gap remains · Reimbursement in flight · 2 pursued opportunities · 1 closing soon · 1 award risk flag",
     });
+    // Likely grants cover the rest, so the gap named is the one after awards alone.
+    expect(describeFundingSnapshot({ ...snapshot!, unfundedAfterLikelyAmount: 0 })?.headline)
+      .toBe("2 awards · $650,000 committed · $350,000 current gap, not counting local match");
   });
 
   it("includes modeling evidence posture when report artifacts have claim decisions", () => {
@@ -380,7 +405,7 @@ describe("getReportPacketFreshness", () => {
       })
     ).toMatchObject({
       detail:
-        "0 assumptions · 0 packages · 0 indicators · 1 modeling evidence · Screening-grade · Not linked engagement · 0/0 handoff-ready · In progress governance",
+        "1 modeling result · Screening-grade · No engagement linked · Review in progress",
     });
   });
 

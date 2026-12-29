@@ -31,6 +31,7 @@
  *    own words — the three things they can actually check.
  */
 import Link from "next/link";
+import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, BookOpenCheck, ScrollText } from "lucide-react";
 
@@ -40,6 +41,8 @@ import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
+import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zone-note";
+import { formatWorkspaceTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
@@ -232,9 +235,7 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
     title: string;
     financial_basis_year: number | null;
   } | null;
-  if (!cycle) {
-    notFound();
-  }
+  if (!cycle) return offerRecordWorkspaceSwitch("rtp_cycles", rtpCycleId, user.id, membership.workspace_id);
 
   const canWrite = canAccessWorkspaceAction("plans.write", membership.role);
   const reads = new ReadFailureLog();
@@ -249,7 +250,7 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
     .order("id", { ascending: true });
   if (pagination.cursor) pendingQuery = pendingQuery.or(pendingReviewAfterFilter(pagination.cursor));
   const historyOffset = (pagination.historyPage - 1) * READING_HISTORY_PAGE_SIZE;
-  const [historyResult, candidatesResult, chapterCountResult, linksResult, projectsResult, documentsResult] = await Promise.all([
+  const [historyResult, candidatesResult, chapterCountResult, linksResult, projectsResult, documentsResult, loadedCalendar] = await Promise.all([
     pagination.invalidHistory ? { data: null, count: null, error: { message: "Invalid reading-history page" } } :
     supabase
       .from("rtp_extraction_runs")
@@ -290,7 +291,9 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
       .eq("workspace_id", membership.workspace_id)
       .order("created_at", { ascending: false })
       .limit(100),
+    loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
+  const calendar = verifiedCalendar(loadedCalendar);
 
   const historyFailed = reads.check("the readings of documents for this plan", historyResult);
   const candidatesFailed = reads.check("what was copied out of those documents", candidatesResult);
@@ -478,8 +481,13 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
             />
           ) : null}
 
+          <WorkspaceTimeZoneNote
+            calendar={calendar}
+            canSet={canAccessWorkspaceAction("workspace.configure", membership.role)}
+          />
+
           <div className="mt-4">
-            <ManualSourceIntake rtpCycleId={cycle.id} actorId={user.id} documents={sourceDocuments} canWrite={canWrite} />
+            <ManualSourceIntake rtpCycleId={cycle.id} actorId={user.id} documents={sourceDocuments} canWrite={canWrite} calendar={calendar} />
             <ExtractionRunLauncher
               rtpCycleId={cycle.id}
               documents={sourceDocuments}
@@ -568,8 +576,8 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
                       </p>
                       <p className="text-label text-muted-foreground">
                         {run.source_method === "manual_retained_page" ? "Manually entered from a retained source page · " : ""}
-                        Read {new Date(run.created_at).toLocaleString("en-US")}
-                        {run.extraction_source === "ocr" ? " · text recognised from a scan" : ""}
+                        Read {formatWorkspaceTime(run.created_at, calendar)}
+                        {run.extraction_source === "ocr" ? " · text recognized from a scan" : ""}
                       </p>
                       {run.source_method === "manual_retained_page" ? <details className="text-xs text-muted-foreground">
                         <summary>Retained source identity</summary>
@@ -658,7 +666,7 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
               {historyRuns.map((run) => <li key={run.id} className="border-b pb-2">
                 <p className="font-medium">{firstOf(run.kb_documents)?.title?.trim() || "A document in this library"}</p>
                 <p className="text-sm">{describeRunOutcome({ status: run.status, candidateCount: run.candidate_count, discardedCount: run.discarded_count, failureReason: run.failure_reason })}</p>
-                <p className="text-xs text-muted-foreground">{new Date(run.created_at).toLocaleString("en-US")}{run.source_method === "manual_retained_page" ? " · manual retained-page proposal" : ""}</p>
+                <p className="text-xs text-muted-foreground">{formatWorkspaceTime(run.created_at, calendar)}{run.source_method === "manual_retained_page" ? " · manual retained-page proposal" : ""}</p>
               </li>)}
             </ul>}
           <nav aria-label="Reading history pages" className="mt-4 flex flex-wrap gap-4 text-sm">

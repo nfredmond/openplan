@@ -4,14 +4,17 @@ import { AerialEvidencePackageCreator } from "@/components/aerial/aerial-evidenc
 import { AerialMissionCreator } from "@/components/aerial/aerial-mission-creator";
 import { AerialMissionStatusEditor } from "@/components/aerial/aerial-mission-status-editor";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { analysisRunHref } from "@/lib/analysis/run-link";
 import {
+  aerialMissionStatusTone,
   aerialVerificationReadinessTone,
+  formatAerialMissionStatusLabel,
   formatAerialMissionTypeLabel,
   formatAerialVerificationReadinessLabel,
   type AerialMissionStatus,
   type AerialProjectPosture,
 } from "@/lib/aerial/public";
-import { fmtDateTime, titleize, toneForDatasetStatus } from "./_helpers";
+import { fmtDateTime, recordCodeLabel, toneForDatasetStatus } from "./_helpers";
 import type {
   AerialMission,
   AerialPackage,
@@ -53,6 +56,8 @@ type ProjectEvidenceAndActivityProps = {
   projectId: string;
   /** The project's study area label, seeded into a new mission's geography note. */
   projectPlaceLabel: string | null;
+  /** False for a read-only member: missions and packages are shown, not logged or changed. */
+  canWrite: boolean;
   /** The workspace's time zone. Every time here is printed on its clock. */
   timeZone: string;
   /**
@@ -77,6 +82,7 @@ export function ProjectEvidenceAndActivity({
   aerialSchemaPending = false,
   projectId,
   projectPlaceLabel,
+  canWrite,
   timeZone,
 }: ProjectEvidenceAndActivityProps) {
   return (
@@ -95,12 +101,11 @@ export function ProjectEvidenceAndActivity({
           </div>
           {dataHubMigrationPending ? (
             <div className="module-alert mt-5 text-sm">
-              Project-linked datasets will appear here once the Data hub schema is available in this environment.
+              Linked datasets appear after a database update on this installation.
             </div>
           ) : linkedDatasetsReadFailed ? (
             <div className="module-alert mt-5 text-sm">
-              Linked datasets could not be read, so this panel is unavailable. The failure is named at the top of this
-              page. A failed lookup is not a project with no data sources attached.
+              Linked datasets could not be read, so this panel is unavailable. Reload the page to try again.
             </div>
           ) : linkedDatasets.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">
@@ -112,8 +117,8 @@ export function ProjectEvidenceAndActivity({
                 <div key={dataset.datasetId} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      <StatusBadge tone={toneForDatasetStatus(dataset.status)}>{titleize(dataset.status)}</StatusBadge>
-                      <StatusBadge tone="info">{titleize(dataset.relationshipType)}</StatusBadge>
+                      <StatusBadge tone={toneForDatasetStatus(dataset.status)}>{recordCodeLabel(dataset.status)}</StatusBadge>
+                      <StatusBadge tone="info">{recordCodeLabel(dataset.relationshipType)}</StatusBadge>
                       {dataset.connectorLabel ? <StatusBadge tone="neutral">{dataset.connectorLabel}</StatusBadge> : null}
                     </div>
                     <div className="space-y-1.5">
@@ -143,8 +148,7 @@ export function ProjectEvidenceAndActivity({
           </div>
           {recentRunsReadFailed ? (
             <div className="module-alert mt-5 text-sm">
-              Recent runs could not be read, so this panel is unavailable. Work the failure named at the top of this
-              page before treating this project as having no analysis behind it.
+              Recent runs could not be read, so this panel is unavailable. Reload the page to try again.
             </div>
           ) : !recentRuns || recentRuns.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">
@@ -163,10 +167,14 @@ export function ProjectEvidenceAndActivity({
                     </div>
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <h3 className="module-record-title">{run.title}</h3>
+                        <h3 className="module-record-title">
+                          <Link href={analysisRunHref(run.id)} className="transition hover:text-primary hover:underline">{run.title}</Link>
+                        </h3>
                         <p className="module-record-stamp">{fmtDateTime(run.created_at, timeZone)}</p>
                       </div>
-                      <p className="module-record-summary">{run.summary_text || "Run created with no summary yet."}</p>
+                      <p className="module-record-summary line-clamp-3 whitespace-pre-line">{run.summary_text || "Run created with no summary yet."}</p>
+                      {run.not_measured ? <p className="module-record-summary">{run.not_measured}</p> : null}
+                      <Link href={analysisRunHref(run.id)} className="text-sm font-semibold underline">Open full run</Link>
                     </div>
                   </div>
                 </div>
@@ -184,9 +192,6 @@ export function ProjectEvidenceAndActivity({
             </span>
             <div className="module-section-heading">
               <h2 className="module-section-title">Aerial missions and evidence packages</h2>
-              <p className="module-section-description">
-                Aerial missions and evidence packages linked to this project. Evidence package readiness flows into the project evidence chain.
-              </p>
             </div>
           </div>
         </div>
@@ -198,18 +203,20 @@ export function ProjectEvidenceAndActivity({
           // already exist — the expensive half of this defect, not the copy.
           <div className="module-alert mt-5 text-sm">
             {aerialReadFailed
-              ? "Aerial missions and evidence packages could not be read, so this panel is unavailable. The failure is named at the top of this page; nothing here means this project has no field collection linked to it."
-              : "Aerial missions and evidence packages will appear here once the aerial schema is available in this environment. Until then this project's field collection cannot be counted, which is not the same as it being absent."}
+              ? "Aerial missions and evidence packages could not be read, so this panel is unavailable. Reload the page to try again."
+              : "Aerial missions and evidence packages appear after a database update on this installation."}
           </div>
         ) : aerialProjectPosture.missionCount === 0 ? (
           <div className="mt-5 space-y-4">
             <div className="module-empty-state text-sm">
-              No aerial missions linked yet. Log the first mission to start connecting field collection to this project evidence chain.
+              No aerial missions linked yet.
             </div>
-            <AerialMissionCreator
-              projectId={projectId}
-              description="Corridor surveys, site inspections, and AOI captures linked here contribute to the field evidence chain."
-            />
+            {canWrite ? (
+              <AerialMissionCreator
+                projectId={projectId}
+                description="Corridor surveys, site inspections and area captures."
+              />
+            ) : null}
           </div>
         ) : (
           <div className="mt-5 space-y-4">
@@ -248,10 +255,14 @@ export function ProjectEvidenceAndActivity({
                   <div key={mission.id} className="module-record-row">
                     <div className="module-record-main">
                       <div className="module-record-kicker">
-                        <AerialMissionStatusEditor
-                          missionId={mission.id}
-                          currentStatus={mission.status as AerialMissionStatus}
-                        />
+                        {canWrite ? (
+                          <AerialMissionStatusEditor
+                            missionId={mission.id}
+                            currentStatus={mission.status as AerialMissionStatus}
+                          />
+                        ) : (
+                          <StatusBadge tone={aerialMissionStatusTone(mission.status)}>{formatAerialMissionStatusLabel(mission.status)}</StatusBadge>
+                        )}
                         <StatusBadge tone="neutral">{formatAerialMissionTypeLabel(mission.mission_type)}</StatusBadge>
                       </div>
                       <div className="space-y-1.5">
@@ -280,14 +291,18 @@ export function ProjectEvidenceAndActivity({
               })}
             </div>
 
-            <AerialEvidencePackageCreator
-              missionOptions={aerialMissions.map((m) => ({ id: m.id, title: m.title }))}
-            />
-            <AerialMissionCreator
-            projectId={projectId}
-            defaultGeographyLabel={projectPlaceLabel}
-            titleLabel="Log another mission"
-          />
+            {canWrite ? (
+              <>
+                <AerialEvidencePackageCreator
+                  missionOptions={aerialMissions.map((m) => ({ id: m.id, title: m.title }))}
+                />
+                <AerialMissionCreator
+                  projectId={projectId}
+                  defaultGeographyLabel={projectPlaceLabel}
+                  titleLabel="Log another mission"
+                />
+              </>
+            ) : null}
           </div>
         )}
       </article>

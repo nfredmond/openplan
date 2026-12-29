@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { NextRequest } from "next/server";
 
 const createClientMock = vi.fn();
@@ -68,7 +69,7 @@ vi.mock("@/lib/observability/audit", () => ({
   createApiAuditLogger: (...args: unknown[]) => createApiAuditLoggerMock(...args),
 }));
 
-import { PATCH as patchInvoice } from "@/app/api/invoicing/invoices/[invoiceId]/route";
+import { DELETE as deleteInvoice, PATCH as patchInvoice } from "@/app/api/invoicing/invoices/[invoiceId]/route";
 
 function jsonRequest(payload: unknown) {
   return new NextRequest("http://localhost/api/invoicing/invoices/invoice-1", {
@@ -202,7 +203,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     expect(response.status).toBe(500);
     const body = await response.json();
     expect(body.error).toBe("The invoice was not saved");
-    expect(body.details).toContain("row-level security");
+    expect(body.details).toContain("not be allowed to make this change");
     expect(mockAudit.error).toHaveBeenCalledWith(
       "billing_invoice_update_matched_no_rows",
       expect.objectContaining({ invoiceId: "99999999-9999-4999-8999-999999999999" })
@@ -461,6 +462,14 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     expect(billingInvoicesUpdateMock).toHaveBeenCalledTimes(1);
   });
 
+  it("does not repeat the database's own words when it refuses a value", async () => {
+    const message = 'new row for relation "billing_invoice_records" violates check constraint "billing_invoice_amount_check"';
+    billingInvoicesUpdateSingleMock.mockResolvedValueOnce({ data: null, error: { code: "23514", message } });
+    const response = await patchInvoice(jsonRequest({ ...workspace, status: "paid", paidDate: "2026-11-01" }), invoiceParams);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "Nothing was saved. One of the answers is not allowed. Check each one, then try again." });
+  });
+
   it("answers a relink onto an award that already uses the number as a conflict", async () => {
     billingInvoicesUpdateSingleMock.mockResolvedValueOnce({ data: null, error: { code: "23505", message: "duplicate key" } });
     const response = await patchInvoice(
@@ -565,8 +574,8 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     const otherId = "33333333-3333-4333-8333-333333333333";
     const revisionId = "55555555-5555-4555-8555-555555555555";
     const reviewedLink = { projectId: null, fundingAwardId: null, awardProjectId: projectId };
-    const invoiceReadColumns = "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, updated_at";
-    const awardReadColumns = "id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status";
+    const invoiceReadColumns = "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at";
+    const awardReadColumns = `id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status, ${CURRENT_TERMS_SELECT}`;
 
     // Reads honor the real select. Writes evaluate real filters after the race.
     function arrange() {
@@ -588,7 +597,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
         conditions: [] as [string, string, unknown][][],
       };
       const project = (row: Record<string, unknown>, columns: string) => Object.fromEntries(
-        columns.split(",").map(column => column.trim()).filter(column => column in row).map(column => [column, row[column]])
+        columns.split(",").map(column => column.trim().split(":")[0]).filter(column => column in row).map(column => [column, row[column]])
       );
       billingInvoicesSelectMock.mockImplementation((columns: string) => {
         billingInvoicesSingleMock.mockImplementation(async () => ({ data: project(state.invoice, columns), error: null }));
@@ -698,6 +707,26 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
       expect(state.conditions[0]).toContainEqual(["funding_award_id", "eq", otherId]);
       if (kind === "managed") expect(state.saved[0]).toMatchObject({ award_handoff_revision_id: revisionId, currency_code: "USD" });
       if (kind === "unlink") expect(fundingAwardsSelectMock).not.toHaveBeenCalled();
+    });
+    it("refuses to move a request to a rescinded award, and keeps one already there", async () => {
+      const link = { ...workspace, fundingAwardId: awardId, reviewedLink, awardHandoffRevisionId: revisionId, currencyCode: "USD" };
+      const terms = { latest_handoff_revision_id: revisionId, current_handoff_revision_id: revisionId };
+      for (const [current_terms, status, error] of [
+        [{ state: "rescinded" }, 409, "The funder rescinded this award, so no request can be added to it."],
+        [null, 503, "The award's current terms could not be read, so the request was not added to it. Try again."],
+      ] as const) {
+        const state = arrange();
+        Object.assign(state.award, terms, { current_terms });
+        const response = await patchInvoice(jsonRequest(link), invoiceParams);
+        expect(response.status).toBe(status);
+        expect(await response.json()).toEqual({ error });
+        expect(state.saved).toEqual([]);
+      }
+      const state = arrange();
+      Object.assign(state.award, terms, { current_terms: { state: "rescinded" } });
+      Object.assign(state.invoice, { project_id: projectId, funding_award_id: awardId, award_handoff_revision_id: revisionId, currency_code: "USD" });
+      const kept = await patchInvoice(jsonRequest({ ...link, reviewedLink: { projectId, fundingAwardId: awardId, awardProjectId: projectId } }), invoiceParams);
+      expect(kept.status).toBe(200);
     });
     it.each([
       { reviewedLink }, { fundingAwardId: awardId, reviewedLink: {} },
@@ -895,6 +924,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
         [{ retentionPercent: "101" }, 422, "retention"],
         [{ periodEnd: "2026-09-30" }, 422, "cannot end before it starts"],
         [{ dueDate: "2026-02-30" }, 400, "valid calendar date"],
+        [{ invoiceDate: "2026-12-10", dueDate: "2026-12-01" }, 422, "due date cannot be before the invoice date"],
         [{ invoiceNumber: "  " }, 400, "Invalid"],
         [{ status: "submitted" }, 400, "Invalid"],
         [{}, 400, "Invalid"],
@@ -904,6 +934,18 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
         expect(response.status).toBe(status);
         expect((await response.json()).error).toContain(message);
         expect(state.saved).toEqual([]);
+      });
+
+      it("compares a corrected date with the saved one, and leaves a saved pair alone when neither is sent", async () => {
+        const state = draft({ invoice_date: "2026-12-10", due_date: "2026-12-01" });
+        for (const changes of [{ invoiceDate: "2026-12-02" }, { dueDate: "2026-12-09" }]) {
+          const response = await edit(changes);
+          expect(response.status).toBe(422);
+          expect((await response.json()).error).toBe("The due date cannot be before the invoice date.");
+        }
+        expect(state.saved).toEqual([]);
+        expect((await edit({ notes: "Revised" })).status).toBe(200);
+        expect(state.saved).toEqual([{ notes: "Revised" }]);
       });
 
       it("keeps an edit apart from a status move, an award change and an unnamed version", async () => {
@@ -964,5 +1006,94 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
         expect(state.saved).toEqual([]);
       });
     });
+  });
+});
+
+describe("DELETE /api/invoicing/invoices/[invoiceId]", () => {
+  const invoiceId = "99999999-9999-4999-8999-999999999999";
+  const workspaceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const userId = "22222222-2222-4222-8222-222222222222";
+  const updatedAt = "2026-12-20T18:00:00.123456+00:00";
+  const removed = { id: invoiceId, invoice_number: "INV-1", amount: 400 };
+  const deleteRow = vi.fn();
+  let filters: Array<[string, unknown]>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    filters = [];
+    createApiAuditLoggerMock.mockReturnValue(mockAudit);
+    authGetUserMock.mockResolvedValue({ data: { user: { id: userId } } });
+    workspaceMembersMaybeSingleMock.mockResolvedValue({ data: { workspace_id: workspaceId, role: "admin" }, error: null });
+    billingInvoicesSingleMock.mockReset().mockResolvedValue({ data: { id: invoiceId, workspace_id: workspaceId, status: "draft" }, error: null });
+    deleteRow.mockReset().mockResolvedValue({ data: removed, error: null });
+    createClientMock.mockResolvedValue({ auth: { getUser: authGetUserMock }, from: fromMock });
+    const chain = {
+      eq: (column: string, value: unknown) => { filters.push([column, value]); return chain; },
+      select: () => ({ maybeSingle: deleteRow }),
+    };
+    createServiceRoleClientMock.mockReset().mockReturnValue({
+      from: (table: string) => { expect(table).toBe("billing_invoice_records"); return { delete: () => chain }; },
+    });
+  });
+
+  const send = (query: Record<string, string> = {}, headers: Record<string, string> = {}) =>
+    deleteInvoice(
+      new NextRequest(`http://localhost/api/invoicing/invoices/${invoiceId}?${new URLSearchParams({ workspaceId, updatedAt, ...query })}`, { method: "DELETE", headers }),
+      { params: Promise.resolve({ invoiceId }) }
+    );
+
+  it("deletes only the draft the planner saw, and records what it held", async () => {
+    expect((await send()).status).toBe(200);
+    expect(Object.fromEntries(filters)).toEqual({ id: invoiceId, workspace_id: workspaceId, status: "draft", updated_at: updatedAt });
+    expect(mockAudit.info).toHaveBeenCalledWith("billing_invoice_draft_deleted", { invoiceId, workspaceId, userId, deleted: removed });
+  });
+
+  it.each(["internal_review", "submitted", "approved_for_payment", "paid", "rejected"])("never deletes a request that is %s", async (status) => {
+    billingInvoicesSingleMock.mockResolvedValue({ data: { id: invoiceId, workspace_id: workspaceId, status }, error: null });
+    const response = await send();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "Only a draft can be deleted. This request has left draft." });
+    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a member", 403, () => workspaceMembersMaybeSingleMock.mockResolvedValue({ data: { workspace_id: workspaceId, role: "member" }, error: null })],
+    ["someone outside the workspace", 403, () => workspaceMembersMaybeSingleMock.mockResolvedValue({ data: null, error: null })],
+    ["a signed-out caller", 401, () => authGetUserMock.mockResolvedValue({ data: { user: null } })],
+    ["a request from another workspace", 404, () => billingInvoicesSingleMock.mockResolvedValue({ data: { id: invoiceId, workspace_id: userId, status: "draft" }, error: null })],
+    ["a failed read", 503, () => billingInvoicesSingleMock.mockResolvedValue({ data: null, error: { message: "connection reset" } })],
+  ])("refuses %s before reaching the service role", async (_case, status, arrange) => {
+    arrange();
+    expect((await send()).status).toBe(status);
+    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["was demoted", { workspace_id: workspaceId, role: "member" }],
+    ["left the workspace", null],
+  ])("keeps the draft when the admin %s after the first check", async (_case, later) => {
+    workspaceMembersMaybeSingleMock
+      .mockResolvedValueOnce({ data: { workspace_id: workspaceId, role: "admin" }, error: null })
+      .mockResolvedValueOnce({ data: later, error: null });
+    expect((await send()).status).toBe(403);
+    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses the Planner Agent and a call that does not name the version it saw", async () => {
+    expect((await send({}, { "x-openplan-assistant-execution-source": "planner_agent_quick_link" })).status).toBe(403);
+    expect((await send({ updatedAt: "" })).status).toBe(400);
+    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["changed while the planner was deciding", { data: null, error: null }, 409, "This request changed. Reload and try again."],
+    ["sits on a closed award", { data: null, error: { code: "23514", message: "Reopen the closed award" } }, 409, "This award is closed. Reopen it before deleting the draft."],
+    ["fails in the database", { data: null, error: { code: "57014", message: "timeout" } }, 500, "The draft was not deleted. Try again."],
+  ])("says so when the draft %s", async (_case, result, status, error) => {
+    deleteRow.mockResolvedValue(result);
+    const response = await send();
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ error });
+    expect(mockAudit.info).not.toHaveBeenCalled();
   });
 });

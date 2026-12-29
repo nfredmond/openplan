@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { describeRequestFailure } from "@/lib/http/request-failure";
+import { useRecordFocus } from "./use-record-focus";
 import { useReimbursementCalendarDay } from "./use-reimbursement-calendar-day";
 
 /**
@@ -96,6 +98,7 @@ export function InvoiceStatusAdvanceButton({
   const nextStatus = nextStatusForInvoice(currentStatus);
   const actionLabel = actionLabelForInvoice(currentStatus);
   const canReject = canMarkInvoiceRejected(currentStatus);
+  const group = useRecordFocus(mode === "idle" ? null : mode, isSaving);
 
   async function send(body: Record<string, unknown>, done: string) {
     if (body.status === "paid" && !workspaceCalendar) {
@@ -131,23 +134,17 @@ export function InvoiceStatusAdvanceButton({
       setMode("idle");
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to update the request");
+      setError(describeRequestFailure(submitError, "update the request"));
     } finally {
       setIsSaving(false);
     }
   }
 
   if (!canWrite) return null;
-
-  if (currentStatus === "rejected") {
-    return canResubmit ? (
-      <Link href={resubmitInvoiceHref(invoiceId)} className="inline-flex items-center text-sm font-semibold text-[color:var(--pine)] hover:underline">
-        Resubmit
-      </Link>
-    ) : null;
-  }
-
-  if (!nextStatus || !actionLabel) return null;
+  const canMove = Boolean(nextStatus && actionLabel);
+  const offersResubmit = currentStatus === "rejected" && canResubmit;
+  // The last move leaves no button. Its confirmation stays, with the focus on it.
+  if (!canMove && !offersResubmit && !message) return null;
 
   const spinner = (
     <span className="inline-flex items-center gap-2">
@@ -157,8 +154,13 @@ export function InvoiceStatusAdvanceButton({
   );
 
   return (
-    <div className="flex flex-col gap-2">
-      {mode === "idle" ? (
+    <div ref={group} tabIndex={-1} role="group" aria-label="Request status" className="flex flex-col gap-2">
+      {offersResubmit ? (
+        <Link href={resubmitInvoiceHref(invoiceId)} className="inline-flex items-center text-sm font-semibold text-[color:var(--pine)] hover:underline">
+          Resubmit
+        </Link>
+      ) : null}
+      {canMove && mode === "idle" ? (
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
@@ -172,7 +174,7 @@ export function InvoiceStatusAdvanceButton({
                 setMode("paid");
                 return;
               }
-              void send({ status: nextStatus }, `Moved to ${nextStatus.replace(/[_-]+/g, " ")}.`);
+              void send({ status: nextStatus }, `Moved to ${nextStatus?.replace(/[_-]+/g, " ")}.`);
             }}
           >
             {isSaving ? spinner : actionLabel}
@@ -185,7 +187,7 @@ export function InvoiceStatusAdvanceButton({
         </div>
       ) : null}
 
-      {mode === "paid" ? (
+      {canMove && mode === "paid" ? (
         <form
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
@@ -208,7 +210,7 @@ export function InvoiceStatusAdvanceButton({
         </form>
       ) : null}
 
-      {mode === "rejected" ? (
+      {canMove && mode === "rejected" ? (
         <form
           className="flex flex-col gap-2"
           onSubmit={(event) => {
@@ -228,7 +230,7 @@ export function InvoiceStatusAdvanceButton({
         </form>
       ) : null}
 
-      {mode === "overCeiling" && pendingMove ? (
+      {canMove && mode === "overCeiling" && pendingMove ? (
         <form
           className="flex flex-col gap-2"
           onSubmit={(event) => {

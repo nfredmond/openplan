@@ -7,8 +7,11 @@ import { Button } from "@/components/ui/button";
 import {
   createDefaultTargetedReportSections,
   describeRtpPacketPresetStage,
+  RTP_PACKET_NEEDS_SECTION,
+  rtpPacketSectionKeys,
   type RtpPacketPresetStage,
 } from "@/lib/reports/catalog";
+import { useFocusReturn } from "@/lib/ui/use-focus-return";
 
 type EditableSection = {
   id: string;
@@ -44,7 +47,10 @@ export function RtpReportSectionControls({
   const [draftSections, setDraftSections] = useState<EditableSection[]>(sections);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   const presetStage = normalizePresetStage(cycleStatus);
+  const noneOn = !rtpPacketSectionKeys(draftSections);
+  const problem = noneOn ? RTP_PACKET_NEEDS_SECTION : error;
 
   const hasChanges = useMemo(() => {
     if (draftSections.length !== sections.length) {
@@ -89,6 +95,7 @@ export function RtpReportSectionControls({
     const [section] = next.splice(index, 1);
     next.splice(targetIndex, 0, section);
     updateSections(next);
+    returnFocus(...(direction < 0 ? ["up", "down"] : ["down", "up"]).map((side) => `${section.id}:${side}`));
   }
 
   function resetToPreset() {
@@ -162,7 +169,7 @@ export function RtpReportSectionControls({
           <RotateCcw className="h-4 w-4" />
           Reset to preset
         </Button>
-        <Button type="button" size="sm" onClick={handleSave} disabled={isSaving || !hasChanges}>
+        <Button type="button" size="sm" onClick={handleSave} disabled={isSaving || !hasChanges || noneOn}>
           {isSaving ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -182,9 +189,9 @@ export function RtpReportSectionControls({
         board packet includes here, and reset back to the default for this stage at any time.
       </p>
 
-      {error ? <p role="alert" className="rounded-xl border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{error}</p> : null}
+      {problem ? <p role="alert" className="rounded-xl border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{problem}</p> : null}
 
-      <div className="space-y-2">
+      <div ref={container} className="space-y-2">
         {draftSections.map((section, index) => (
           <div key={`${section.id}-${section.sectionKey}`} className="module-row-card gap-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -196,17 +203,15 @@ export function RtpReportSectionControls({
                   onChange={() => toggleSection(index)}
                   disabled={isSaving}
                 />
-                {section.enabled ? "Enabled" : "Disabled"}
+                <span className="[overflow-wrap:anywhere]">{section.title}</span>
               </label>
-              <span className="text-xs text-muted-foreground">Sort {index}</span>
             </div>
-            <p className="text-sm font-semibold tracking-tight">{section.title}</p>
-            <p className="text-xs text-muted-foreground">{section.sectionKey}</p>
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="ghost"
                 size="xs"
+                data-focus-key={`${section.id}:up`}
                 onClick={() => moveSection(index, -1)}
                 disabled={isSaving || index === 0}
               >
@@ -217,6 +222,7 @@ export function RtpReportSectionControls({
                 type="button"
                 variant="ghost"
                 size="xs"
+                data-focus-key={`${section.id}:down`}
                 onClick={() => moveSection(index, 1)}
                 disabled={isSaving || index === draftSections.length - 1}
               >

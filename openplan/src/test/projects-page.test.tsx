@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
 
 const createClientMock = vi.fn();
+/** Set to make every packet read as current, so only a hold can need attention. */
+const packets = vi.hoisted(() => ({ allCurrent: false }));
 vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
   return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
@@ -23,7 +25,10 @@ vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
       report_artifacts: (artifacts?.data ?? []).map((row: Record<string, unknown>, index: number) => ({ id: `artifact-${index}`, ...row })),
       safety_crash_ingests: [],
     };
-    return actual.loadReportPacketFreshness(createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : {}).client, options);
+    const loaded = await actual.loadReportPacketFreshness(createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : {}).client, options);
+    if (!packets.allCurrent) return loaded;
+    return { ...loaded, entries: loaded.entries.map((entry) => ({ ...entry,
+      freshness: { label: "Packet current" as const, tone: "success" as const, detail: "The packet matches the report." } })) };
   } };
 });
 
@@ -52,7 +57,7 @@ const reportsSelectMock = vi.fn(() => ({
   in: reportsInMock,
   eq: () => {
     let snapshot: { data: unknown[] | null; error: null } | undefined;
-    const query = { order: () => query, range: async (from: number, to: number) => {
+    const query = { not: () => query, order: () => query, range: async (from: number, to: number) => {
       snapshot ??= await reportsOrderMock();
       return { ...snapshot, data: snapshot?.data?.slice(from, to + 1) ?? null };
     } };
@@ -79,7 +84,7 @@ const portfolioImportsEqMock = vi.fn(() => ({ order: portfolioImportsOrderMock }
 const portfolioImportsSelectMock = vi.fn(() => ({ eq: portfolioImportsEqMock }));
 
 /**
- * The portfolio table's six batched lanes (2026-08-11) read five further
+ * The portfolio table's batched lanes (2026-08-11) read six further
  * tables, plus a second, narrower projection of `projects` for the stated
  * budget. This file's assertions are about the reports, so those lanes answer
  * empty here — `project-portfolio.test.ts` is where their rows and filters are
@@ -88,8 +93,9 @@ const portfolioImportsSelectMock = vi.fn(() => ({ eq: portfolioImportsEqMock }))
  */
 const PORTFOLIO_LANE_TABLES = [
   "project_deliverables",
-  "project_milestones",
-  "project_submittals",
+  "active_project_milestones",
+  "active_project_submittals",
+  "billing_invoice_records",
   "project_spend_entries",
   "client_invoices",
 ];
@@ -105,7 +111,13 @@ function emptyLaneBuilder() {
   return builder;
 }
 
+const calendarRow = vi.fn();
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspaces") {
+    return { select: (columns: string) => ({ eq: (column: string, id: string) => ({
+      maybeSingle: () => calendarRow(columns, column, id),
+    }) }) };
+  }
   if (PORTFOLIO_LANE_TABLES.includes(table)) {
     return { select: () => emptyLaneBuilder() };
   }
@@ -167,7 +179,7 @@ vi.mock("@/components/workspaces/workspace-membership-required", () => ({
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
+  loadWorkspaceContext: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
 }));
 
 import ProjectsPage from "@/app/(app)/projects/page";
@@ -183,6 +195,7 @@ async function renderPage() {
 describe("ProjectsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    packets.allCurrent = false;
 
     authGetUserMock.mockResolvedValue({
       data: {
@@ -414,11 +427,35 @@ describe("ProjectsPage", () => {
   });
 
 
+  it("explains the fallback beside the project list and downloads", async () => {
+    calendarRow.mockResolvedValueOnce({ data: { time_zone: null, home_country_code: "US" }, error: null });
+    await renderPage();
+    expect(calendarRow).toHaveBeenCalledWith("time_zone, home_country_code", "id", "workspace-1");
+    expect(screen.getByText(/Dates use UTC because no workspace time zone is set/).closest("article")).toHaveTextContent("Download all projects");
+  });
+
   it("scopes the project registry to the helper-selected current workspace", async () => {
     await renderPage();
 
     expect(loadCurrentWorkspaceMembershipMock).toHaveBeenCalledWith(expect.anything(), "user-1");
     expect(projectsEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+  });
+
+  it.each([true, false])("keeps project setup out of a viewer’s list (empty: %s)", async (empty) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    if (empty) projectsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+    await renderPage();
+    expect(screen.queryByTestId("project-workspace-creator")).toBeNull();
+    expect(screen.queryByText("Create a project")).toBeNull();
+    expect(screen.queryByText("Import project list")).toBeNull();
+    expect(screen.queryByText("Work plan templates")).toBeNull();
+    expect(screen.queryByText("Store source and inspect worksheets")).toBeNull();
+    expect(screen.getByText("Recent imports")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download all projects as a workbook" })).toBeInTheDocument();
+    if (empty) expect(screen.getByText("No projects yet.")).toBeInTheDocument();
   });
 
   it("renders the real reviewed-import entry point, limits, geography warning, and durable summary", async () => {
@@ -442,6 +479,38 @@ describe("ProjectsPage", () => {
     expect(screen.getByText(/Created 2; skipped 1; conflicted 1; invalid 0/i)).toBeInTheDocument();
   });
 
+  it("leaves the create, import and template controls out for a read-only member", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot" },
+    });
+
+    await renderPage();
+
+    expect(screen.getByText("Your role has read-only access.")).toBeInTheDocument();
+    expect(screen.queryByTestId("project-workspace-creator")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Import project list" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Project list import" })).toBeNull();
+    expect(screen.queryByText("Work plan templates")).toBeNull();
+    // Reading stays: the list and both downloads.
+    expect(screen.getByRole("link", { name: "Download all projects as a workbook" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download all projects as a map layer" })).toBeInTheDocument();
+  });
+
+  it("keeps every write control for a member", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
+      membership: { workspace_id: "workspace-1", role: "member" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot" },
+    });
+
+    await renderPage();
+
+    expect(screen.queryByText("Your role has read-only access.")).toBeNull();
+    expect(screen.getByTestId("project-workspace-creator")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Import project list" })).toBeInTheDocument();
+    expect(screen.getByText("Work plan templates")).toBeInTheDocument();
+  });
+
   it("discloses an import-history read failure instead of saying there were no imports", async () => {
     portfolioImportsLimitMock.mockResolvedValueOnce({
       data: null,
@@ -462,17 +531,45 @@ describe("ProjectsPage", () => {
     expect(screen.getByTestId("workspace-membership-required")).toBeInTheDocument();
     expect(projectsEqMock).not.toHaveBeenCalled();
   });
+  it("indexes each aerial row once across the portfolio", async () => {
+    const missionKey = vi.fn(() => "project-1");
+    const packageKey = vi.fn(() => "project-1");
+    aerialMissionsInMock.mockResolvedValue({ data: [
+      { id: "m", get project_id() { return missionKey(); }, status: "complete" },
+      { id: "m2", project_id: "project-2", status: "active" },
+    ], error: null });
+    aerialPackagesInMock.mockResolvedValue({ data: [
+      { mission_id: "m", get project_id() { return packageKey(); }, status: "ready", verification_readiness: "ready" },
+    ], error: null });
+    await renderPage();
+    expect(missionKey).toHaveBeenCalledTimes(1);
+    expect(packageKey).toHaveBeenCalledTimes(1);
+    expect(projectRow("Downtown Mobility Plan")).toHaveTextContent("1 mission");
+    expect(projectRow("Downtown Mobility Plan")).toHaveTextContent("Ready");
+    expect(projectRow("Uptown Access Study")).not.toHaveTextContent("Verification");
+    expect(projectRow("Eastside Funding Strategy")).not.toHaveTextContent("Aerial");
+  });
+
+  it("counts the same projects as the queue even when current reports need sign-off or comparison review", async () => {
+    packets.allCurrent = true;
+    await renderPage();
+    expect(screen.getByText("Projects with reports to review").closest(".figure-row-item")).toHaveTextContent("2");
+    expect(screen.getByText("Projects to review").parentElement).toHaveTextContent("Projects to review2");
+    expect(within(projectRow("Downtown Mobility Plan")).getByRole("link", { name: "Check sign-off for Downtown Safety Packet" }))
+      .toHaveAttribute("href", expect.stringContaining("/reports/report-1"));
+  });
+
   it("surfaces report packet health on project rows", async () => {
     await renderPage();
 
     const reportAttention = screen
-      .getAllByText("Report attention")
+      .getAllByText("Projects with reports to review")
       .find((node) => node.className.includes("figure-row-label"))
       ?.closest(".figure-row-item") as HTMLElement;
     expect(reportAttention).toBeTruthy();
     // One report changed and the second lacks a comparable jurisdiction baseline.
     expect(within(reportAttention).getByText("2")).toBeInTheDocument();
-    expect(within(reportAttention).getByText("1 on governance hold")).toBeInTheDocument();
+    expect(screen.getByText("Projects to review").parentElement).toHaveTextContent("Projects to review2");
 
     expect(screen.queryByText(/Next action|First action/)).toBeNull();
     expect(screen.getAllByText(/Downtown Safety Packet/i).length).toBeGreaterThan(0);
@@ -484,7 +581,7 @@ describe("ProjectsPage", () => {
       "href",
       expect.stringContaining("/reports/report-1")
     );
-    expect(within(downtown).getByText("Governance hold").parentElement).toHaveTextContent("Governance hold1");
+    expect(within(downtown).getByText("Awaiting sign-off").parentElement).toHaveTextContent("Awaiting sign-off1");
     expect(within(downtown).queryByText(/Next action: open this report and regenerate the packet\./i)).toBeNull();
     expect(within(downtown).queryByText(/Blocked gate: G02/i)).toBeNull();
     expect(within(downtown).queryByText(/Grant release review/i)).toBeNull();
@@ -492,6 +589,32 @@ describe("ProjectsPage", () => {
     expect(screen.queryByText(/Suggested Pursue/i)).not.toBeInTheDocument();
     expect(screen.getAllByText(/Modeling evidence unassessed/i).length).toBeGreaterThan(0);
     expect(within(projectRow("Uptown Access Study")).getByText("No reports yet")).toBeInTheDocument();
+  });
+
+  it("counts a report on hold as needing attention, and names that report", async () => {
+    packets.allCurrent = true;
+    // The held report is the older one, so the newest report is not the answer.
+    const { data } = await reportsOrderMock();
+    reportsOrderMock.mockClear();
+    reportsOrderMock.mockResolvedValue({
+      data: data.map((report: { id: string }) => report.id === "report-1" ? { ...report, updated_at: "2026-03-20T00:00:00.000Z" } : report),
+      error: null,
+    });
+    await renderPage();
+
+    const figure = screen
+      .getAllByText("Projects with reports to review")
+      .find((node) => node.className.includes("figure-row-label"))
+      ?.closest(".figure-row-item") as HTMLElement;
+    expect(within(figure).getByText("2")).toBeInTheDocument();
+
+    const downtown = projectRow("Downtown Mobility Plan");
+    expect(within(downtown).getByText("To update or check").parentElement).toHaveTextContent("To update or check1");
+    expect(within(downtown).getByText("Awaiting sign-off").parentElement).toHaveTextContent("Awaiting sign-off1");
+    expect(within(downtown).getByRole("link", { name: "Check sign-off for Downtown Safety Packet" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/reports/report-1")
+    );
   });
 
   it.each(REPORT_EVIDENCE_CASES)("counts actual report evidence on the project row: $label", async ({ metadata, supported }) => {
@@ -502,9 +625,9 @@ describe("ProjectsPage", () => {
       error: null,
     });
     await renderPage();
-    const badge = within(projectRow("Downtown Mobility Plan")).queryByText("Evidence-backed");
+    const badge = within(projectRow("Downtown Mobility Plan")).queryByText("With evidence");
     if (supported) {
-      expect(badge?.parentElement).toHaveTextContent("Evidence-backed2");
+      expect(badge?.parentElement).toHaveTextContent("With evidence2");
     } else {
       expect(badge).toBeNull();
     }
@@ -632,7 +755,8 @@ describe("ProjectsPage", () => {
 
       await renderPage();
 
-      for (const label of ["Report attention"]) {
+      expect(screen.getByText("Projects to review").parentElement).toHaveTextContent("—");
+      for (const label of ["Projects with reports to review"]) {
         const chip = recordChip(label);
         expect(within(chip).getByText("—")).toBeInTheDocument();
         expect(within(chip).queryByText("0")).toBeNull();
@@ -655,8 +779,8 @@ describe("ProjectsPage", () => {
         screen.getByText(/could not read report packets\./i)
       ).toBeInTheDocument();
       expect(screen.getAllByText(/The retained packet and its sources could not be checked/i).length).toBeGreaterThan(0);
-      expect(screen.getByText(/Governance holds unassessed/i)).toBeInTheDocument();
-      expect(screen.queryByText("0 on governance hold")).toBeNull();
+      expect(screen.getByText(/Some report sources could not be checked/i)).toBeInTheDocument();
+      expect(screen.queryByText(/\b0\b[^.]*(?:on hold|sign-off)/i)).toBeNull();
     });
   });
 });

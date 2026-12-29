@@ -137,7 +137,7 @@ describe("model-run credibility evidence contract", () => {
       status: "failed", supports_claim_tier: false, stations_matched: matches, median_ape: null,
     } });
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => packet })));
-    render(<ModelRunEvidencePanel modelId={MODEL_ID} modelRunId={MODEL_RUN_ID}
+    render(<ModelRunEvidencePanel canWrite modelId={MODEL_ID} modelRunId={MODEL_RUN_ID}
       runTitle="Unmeasured comparison" runStatus="succeeded" engineKey="aequilibrae"
       comparisonCandidates={[]} claimStatus="prototype_only" />);
     fireEvent.click(screen.getByRole("button", { name: /inspect evidence/i }));
@@ -179,7 +179,7 @@ describe("model-run credibility evidence contract", () => {
   it("shows the evidence and its limitations on the run page", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => CREDIBILITY_PACKET })));
     render(
-      <ModelRunEvidencePanel
+      <ModelRunEvidencePanel canWrite
         modelId={MODEL_ID}
         modelRunId={MODEL_RUN_ID}
         runTitle="Davis count check"

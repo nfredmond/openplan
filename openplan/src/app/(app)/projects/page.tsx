@@ -5,11 +5,14 @@ import { redirect } from "next/navigation";
 import { Download } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { navLabel } from "@/components/nav/nav-registry";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { projectStatusText } from "@/lib/projects/status-report";
 import { ProjectWorkspaceCreator } from "@/components/projects/project-workspace-creator";
 import {
   ProjectPortfolioImporter,
   type PortfolioImportSummary,
 } from "@/components/projects/project-portfolio-importer";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ReportPacketCommandQueue } from "@/components/reports/report-packet-command-queue";
 import {
@@ -25,12 +28,10 @@ import {
   getReportNavigationHref,
   type ReportPacketFreshness,
   getReportPacketPriority,
-  getReportPacketWorkStatus,
   parseStoredComparisonSnapshotAggregate,
   parseStoredEvidenceChainSummary,
-  titleize,
 } from "@/lib/reports/catalog";
-import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { PACKET_FRESHNESS_LABELS, getReportPacketWorkStatus } from "@/lib/reports/packet-labels";
 import { FigureRow } from "@/components/ui/figure-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { StateBlock } from "@/components/ui/state-block";
@@ -54,10 +55,9 @@ import {
 } from "@/lib/projects/project-list-filter";
 import { loadProjectPortfolioInputs } from "@/lib/projects/portfolio-queries";
 import { workPlanTemplateRegistry } from "@/lib/work-plans/built-in";
-import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
+import { loadWorkspaceCalendar, workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
-import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
 
 export const metadata = moduleMetadata("Projects");
@@ -114,14 +114,17 @@ const DOWNLOAD_LINK =
 function getProjectPacketCommandPriority(project: {
   reportSummary: {
     attentionCount: number;
-    governanceHoldCount: number;
     comparisonBackedCount: number;
   };
 }) {
   if (project.reportSummary.attentionCount > 0) return 0;
-  if (project.reportSummary.governanceHoldCount > 0) return 1;
-  if (project.reportSummary.comparisonBackedCount > 0) return 2;
-  return 3;
+  if (project.reportSummary.comparisonBackedCount > 0) return 1;
+  return 2;
+}
+
+/** Whether the saved evidence shows a required sign-off still blocking this report. */
+function isReportOnHold(report: { evidenceChainDigest: { blockedGateDetail: string | null } | null }) {
+  return Boolean(report.evidenceChainDigest?.blockedGateDetail);
 }
 
 /** What a row says when the reports read failed, in place of a count of zero. */
@@ -132,8 +135,6 @@ function describeProjectPacketCommand(
   project: {
     reportSummary: {
       attentionCount: number;
-      refreshRecommendedCount: number;
-      noPacketCount: number;
       comparisonBackedCount: number;
       governanceHoldCount: number;
       recommendedReport: {
@@ -177,14 +178,14 @@ function describeProjectPacketCommand(
 
   if (project.reportSummary.governanceHoldCount > 0) {
     return {
-      label: `Review governance hold in ${report.title}`,
-      detail: "A report backed by evidence exists, but at least one report is still waiting for sign-off.",
+      label: `Check sign-off for ${report.title}`,
+      detail: "Check what is holding up sign-off before sharing this report.",
     };
   }
 
   if (project.reportSummary.comparisonBackedCount > 0) {
     return {
-      label: `Review ${report.title}, which is backed by a comparison`,
+      label: `Review the comparison in ${report.title}`,
       detail: `${project.reportSummary.comparisonBackedCount} report${project.reportSummary.comparisonBackedCount === 1 ? " carries" : "s carry"} saved comparison context that can support grant planning language or prioritization framing for this project. Treat it as planning support, not proof of award likelihood or a replacement for funding-source review.`,
     };
   }
@@ -200,16 +201,13 @@ export default async function ProjectsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
 
   if (!user) {
     redirect("/sign-in");
   }
 
-  const { membership, workspace } = await loadCurrentWorkspaceMembership(supabase, user.id);
+  const { membership, workspace } = await getRenderWorkspace(supabase, user.id);
 
   if (!membership || !workspace) {
     return (
@@ -222,6 +220,9 @@ export default async function ProjectsPage({
   }
 
   const workspaceId = membership.workspace_id;
+  // The create, import and work plan routes refuse a read-only member, so
+  // their controls are left out for one. The import history stays readable.
+  const canWriteProjects = canAccessWorkspaceAction("programs.write", membership.role);
 
   // Every read behind this registry is collected rather than discarded. The
   // portfolio read is the one that mattered most: `const { data }` gave `null`
@@ -240,14 +241,16 @@ export default async function ProjectsPage({
 
   // The three reads that need nothing from each other start together. Projects
   // are read page by page: one unpaged read stops at the server's row cap with
-  // no error, and the count in the header is then low with no warning.
+  // no error, and the count in the header is then low with no warning. The
+  // exact count ends each paged read without a further empty page.
   const [projectsResult, portfolioImportsResult, projectReportsResult] = await Promise.all([
     readEveryPageAsResult<ProjectRow>(
       (from, to) => supabase.from("projects")
-        .select("id, workspace_id, name, summary, status, plan_type, delivery_phase, created_at, updated_at")
+        .select("id, workspace_id, name, summary, status, plan_type, delivery_phase, created_at, updated_at", { count: "exact" })
         .eq("workspace_id", workspaceId)
         .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to),
       "The project list read stopped before its last page.",
+      { exactCount: true },
     ),
     supabase
       .from("project_portfolio_import_batches")
@@ -259,10 +262,12 @@ export default async function ProjectsPage({
       .limit(6),
     readEveryPageAsResult<ProjectReportRow>(
       (from, to) => supabase.from("reports")
-        .select("id, project_id, title, status, updated_at, generated_at, latest_artifact_kind")
+        .select("id, project_id, title, status, updated_at, generated_at, latest_artifact_kind", { count: "exact" })
         .eq("workspace_id", workspaceId)
+        .not("project_id", "is", null)
         .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to),
       "The project report read stopped before its last page.",
+      { exactCount: true },
     ),
   ]);
   const projectsReadFailed = reads.check("your projects", projectsResult);
@@ -307,7 +312,7 @@ export default async function ProjectsPage({
     packetLoad,
     { missions: aerialMissions, packages: aerialPackages },
     portfolioInputs,
-    { timeZone },
+    calendar,
   ] = await Promise.all([
       Promise.all(
         inBatches(projectIds).map((ids) =>
@@ -334,6 +339,7 @@ export default async function ProjectsPage({
       }),
       loadWorkspaceCalendar(supabase, workspaceId),
     ]);
+  const calendarNotice = workspaceCalendarNotice(calendar);
   const failedRtpLinkRead = projectRtpLinkResults.find((result) => result.error);
   const rtpLinksReadFailed = reads.check("RTP cycle links", failedRtpLinkRead ?? { error: null });
   const projectRtpLinksData = rtpLinksReadFailed
@@ -344,11 +350,13 @@ export default async function ProjectsPage({
   const reportArtifactsData = packetLoad.entries.flatMap((entry) => entry.latestArtifact
     ? [{ ...entry.latestArtifact, report_id: entry.reportId }] : []);
 
+  const missionsByProject = Map.groupBy(aerialMissions, (mission) => mission.project_id);
+  const packagesByProject = Map.groupBy(aerialPackages, (item) => item.project_id);
   const aerialPostureByProjectId = new Map<string, AerialProjectPosture>();
   for (const projectId of projectIds) {
-    const missions = aerialMissions.filter((m) => m.project_id === projectId);
-    if (missions.length === 0) continue;
-    const packages = aerialPackages.filter((p) => p.project_id === projectId);
+    const missions = missionsByProject.get(projectId);
+    if (!missions) continue;
+    const packages = packagesByProject.get(projectId) ?? [];
     aerialPostureByProjectId.set(projectId, buildAerialProjectPosture(missions, packages));
   }
 
@@ -415,26 +423,22 @@ export default async function ProjectsPage({
       if (freshnessPriority !== 0) {
         return freshnessPriority;
       }
-
-      return (
-        new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime()
-      );
+      // Among equals, link to the report that put this project in the queue: one
+      // awaiting sign-off first, so the first action names it, then a comparison.
+      const reviewPriority = (report: typeof left) =>
+        isReportOnHold(report) ? 0 : report.comparisonDigest ? 1 : 2;
+      return reviewPriority(left) - reviewPriority(right) ||
+        new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime();
     });
-    const refreshRecommendedCount = reports.filter(
-      (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED
-    ).length;
-    const noPacketCount = reports.filter(
-      (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET
-    ).length;
-    const unassessedCount = reports.filter(
-      (report) => getReportPacketWorkStatus(report.packetFreshness.label).key === "review-evidence"
-    ).length;
     const evidenceUnavailable = reportsReadFailed || reports.some((report) => packetEvidenceUnavailable(packetsById.get(report.id)));
     const evidenceBackedCount = reports.filter((report) =>
       report.evidenceChainDigest?.hasEvidence === true
     ).length;
-    const governanceHoldCount = reports.filter((report) =>
-      Boolean(report.evidenceChainDigest?.blockedGateDetail)
+    const governanceHoldCount = reports.filter(isReportOnHold).length;
+    // Each report counts once, and a held report needs attention even when its
+    // packet is current. The project page counts the same way.
+    const attentionCount = reports.filter(
+      (report) => report.packetFreshness.label !== PACKET_FRESHNESS_LABELS.CURRENT || isReportOnHold(report)
     ).length;
     const comparisonBackedCount = reports.filter((report) =>
       Boolean(report.comparisonDigest)
@@ -453,10 +457,8 @@ export default async function ProjectsPage({
       ...project,
       reportSummary: {
         totalCount: reports.length,
-        attentionCount: refreshRecommendedCount + noPacketCount + unassessedCount,
+        attentionCount,
         evidenceUnavailable,
-        refreshRecommendedCount,
-        noPacketCount,
         evidenceBackedCount,
         comparisonBackedCount,
         governanceHoldCount,
@@ -477,7 +479,6 @@ export default async function ProjectsPage({
     const packetCommand = describeProjectPacketCommand(projectRecord, reportsReadFailed);
     if (
       projectRecord.reportSummary.attentionCount === 0 &&
-      projectRecord.reportSummary.governanceHoldCount === 0 &&
       projectRecord.reportSummary.comparisonBackedCount > 0 &&
       projectRecord.grantModelingEvidence
     ) {
@@ -510,21 +511,14 @@ export default async function ProjectsPage({
     { status: null, label: "All", count: searchedProjects.length },
     ...[...new Set(projects.map((project) => project.status))].sort().map((status) => ({
       status,
-      label: titleize(status),
+      label: projectStatusText(status),
       count: searchedProjects.filter((project) => project.status === status).length,
     })),
   ];
 
   const activeCount = projects.filter((project) => project.status === "active").length;
   const scopingCount = projects.filter((project) => project.delivery_phase === "scoping").length;
-  const projectsWithReportAttentionCount = projects.filter(
-    (project) => project.reportSummary.attentionCount > 0
-  ).length;
   const projectsLinkedToRtpCount = projects.filter((project) => project.rtpSummary.totalCount > 0).length;
-  const governanceHoldReportCount = projects.reduce(
-    (sum, project) => sum + project.reportSummary.governanceHoldCount,
-    0
-  );
 
   /**
    * A COUNT IS A CLAIM, AND A FAILED READ CANNOT MAKE ONE.
@@ -561,6 +555,7 @@ export default async function ProjectsPage({
     })),
     inputs: portfolioInputs,
     now: new Date(),
+    calendar,
   });
   const portfolioRowById = new Map(portfolioSummary.rows.map((row) => [row.id, row]));
   const listProjects = matchedProjects.flatMap((project) => {
@@ -570,8 +565,7 @@ export default async function ProjectsPage({
   type ListProject = (typeof listProjects)[number];
   const withReports = (project: ListProject) => ({
     row: project.portfolio,
-    reportsNeedAttention:
-      project.reportSummary.attentionCount > 0 || project.reportSummary.governanceHoldCount > 0,
+    reportsNeedAttention: project.reportSummary.attentionCount > 0,
   });
   const compareBySort: Record<ProjectListSort, (left: ListProject, right: ListProject) => number> = {
     attention: (left, right) => comparePortfolioAttention(withReports(left), withReports(right)),
@@ -586,9 +580,7 @@ export default async function ProjectsPage({
 
   const packetQueueProjects = projects.filter(
     (project) =>
-      project.reportSummary.attentionCount > 0 ||
-      project.reportSummary.governanceHoldCount > 0 ||
-      project.reportSummary.comparisonBackedCount > 0
+      project.reportSummary.attentionCount > 0 || project.reportSummary.comparisonBackedCount > 0
   );
 
   return (
@@ -604,7 +596,7 @@ export default async function ProjectsPage({
       <PageHeader
         title={navLabel("/projects")}
         description="Review project status, deadlines and outstanding decisions."
-        actions={
+        actions={canWriteProjects ? (
           <>
             <a
               className="inline-flex min-h-11 items-center rounded-md border border-border bg-background/70 px-4 py-2 text-sm font-semibold text-foreground no-underline transition-colors hover:bg-muted"
@@ -618,7 +610,7 @@ export default async function ProjectsPage({
               <ProjectWorkspaceCreator />
             </div>
           </>
-        }
+        ) : <ReadOnlyAccessNote />}
       >
         <FigureRow
           label="Project figures"
@@ -636,13 +628,13 @@ export default async function ProjectsPage({
               note: portfolioCountsUnknown ? "Could not be read, so unknown, not zero." : null,
             },
             {
-              label: "Report attention",
-              value: unknownIfUnread(reportCountsUnknown, projectsWithReportAttentionCount),
+              label: "Projects with reports to review",
+              value: unknownIfUnread(reportCountsUnknown, packetQueueProjects.length),
               note: reportCountsUnknown
                 ? "Reports could not be read, so unknown, not zero."
                 : projects.some((project) => project.reportSummary.evidenceUnavailable)
-                  ? "Governance holds unassessed until report evidence is readable."
-                  : `${governanceHoldReportCount} on governance hold`,
+                  ? "Some report sources could not be checked."
+                  : null,
             },
             {
               label: "RTP-linked",
@@ -672,6 +664,7 @@ export default async function ProjectsPage({
           </div>
         </div>
 
+        {calendarNotice && <p className="module-note">{calendarNotice}</p>}
         {projectsReadFailed ? (
           /* Never "No project records yet" on a failed read: that sentence
              tells an agency it has no portfolio, and invites a planner to
@@ -681,6 +674,7 @@ export default async function ProjectsPage({
             Reload the page. If the problem persists, send the error above to your administrator.
           </div>
         ) : projects.length === 0 ? (
+          !canWriteProjects ? <p className="module-empty-state mt-5 text-sm">No projects yet.</p> : (
           <div className="module-empty-state mt-5 text-sm">
             Projects gives each piece of work your agency delivers (a corridor study, an intersection
             fix, a trail segment) one place that plans, funding, models, and reports all connect to.
@@ -691,6 +685,7 @@ export default async function ProjectsPage({
               </a>
             </div>
           </div>
+          )
         ) : (
           <>
             <ProjectListSearch query={listQuery} />
@@ -717,7 +712,7 @@ export default async function ProjectsPage({
                   {!listQuery.q
                     ? "No projects match the current filter."
                     : statusFilter
-                      ? `No ${titleize(statusFilter).toLowerCase()} project matches "${listQuery.q}".`
+                      ? `No ${projectStatusText(statusFilter).toLowerCase()} project matches "${listQuery.q}".`
                       : `No project matches "${listQuery.q}".`}{" "}
                   {/* Same place as the "Clear search" link beside the search
                       box: the search goes, the status filter stays. */}
@@ -740,7 +735,7 @@ export default async function ProjectsPage({
                   {portfolioSummary.disclosures.map((sentence) => (
                     <p key={sentence} className="mt-2 text-xs leading-relaxed text-muted-foreground">{sentence}</p>
                   ))}
-                  <ProjectListTable projects={listPage.rows} reportsReadFailed={reportsReadFailed} timeZone={timeZone} />
+                  <ProjectListTable projects={listPage.rows} reportsReadFailed={reportsReadFailed} timeZone={calendar.timeZone} />
                 </>
               )}
             </div>
@@ -778,18 +773,19 @@ export default async function ProjectsPage({
         <ReportPacketCommandQueue
           title="Pending report reviews"
           headingLevel="h2"
-          description="Review these reports before generating or sharing updated packets."
-          total={packetQueueProjects.length}
+          description="Each project appears once. Open its first report to review it."
+          total={reportsReadFailed ? null : packetQueueProjects.length}
+          totalLabel="Projects to review"
           items={packetQueueProjects.slice(0, 5).map((project) => {
             const badges: Array<{ label: string; value?: string | number | null }> = [];
             if (project.reportSummary.attentionCount > 0) {
-              badges.push({ label: "Attention", value: project.reportSummary.attentionCount });
+              badges.push({ label: "To update or check", value: project.reportSummary.attentionCount });
             }
             if (project.reportSummary.comparisonBackedCount > 0) {
-              badges.push({ label: "Comparison-backed", value: project.reportSummary.comparisonBackedCount });
+              badges.push({ label: "With comparisons", value: project.reportSummary.comparisonBackedCount });
             }
             if (project.reportSummary.governanceHoldCount > 0) {
-              badges.push({ label: "Governance hold", value: project.reportSummary.governanceHoldCount });
+              badges.push({ label: "Awaiting sign-off", value: project.reportSummary.governanceHoldCount });
             }
             return {
               key: `queue-${project.id}`,
@@ -813,9 +809,9 @@ export default async function ProjectsPage({
           #import-project-list anchor the header button points at. */}
       <section aria-labelledby="project-tools" className="grid gap-4">
         <h2 id="project-tools" className="module-section-title">
-          Project setup tools
+          {canWriteProjects ? "Project setup tools" : "Project import history"}
         </h2>
-        {projectsReadFailed ? null : (
+        {projectsReadFailed || !canWriteProjects ? null : (
           <details className="rtp-cycle-more">
             <summary>Work plan templates</summary>
             <div className="mt-3">
@@ -827,6 +823,7 @@ export default async function ProjectsPage({
           </details>
         )}
         <ProjectPortfolioImporter
+          readOnly={!canWriteProjects}
           workspaceId={workspaceId}
           recentImports={recentImports}
           historyReadFailed={importHistoryReadFailed}

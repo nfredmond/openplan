@@ -24,8 +24,8 @@
  * or CLDR's answer for the workspace's own country.
  *
  * A date-only value (`YYYY-MM-DD`) is already a calendar day and is never
- * shifted into a zone. Whether a date-only deadline has passed stays the
- * `isDeadlinePast` rule: only once that day has ended everywhere.
+ * shifted into a zone. Whether a deadline has passed is one rule,
+ * `isDeadlinePast` in `lib/work/deadlines.ts`, given this calendar.
  */
 
 import { calendarDateInTimeZone, formatWorkDeadlineDate, isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
@@ -46,6 +46,20 @@ export type WorkspaceCalendar = {
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 // An instant names its offset: `Z`, `+00:00`, `-0700` or `+05`.
 const EXPLICIT_OFFSET = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i;
+
+/** Shift a `YYYY-MM-DD` date by whole days. */
+export function addDays(date: string, days: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return todayIn(UTC_TIME_ZONE, new Date(Date.UTC(year, month - 1, day + days)));
+}
+
+/** The same day some months later, or that month's last day when it is shorter. */
+export function monthsAfter(day: string, months: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  const lastOfMonth = new Date(Date.UTC(year, month - 1 + months + 1, 0));
+  lastOfMonth.setUTCDate(Math.min(date, lastOfMonth.getUTCDate()));
+  return todayIn(UTC_TIME_ZONE, lastOfMonth);
+}
 
 /** Today's calendar date, `YYYY-MM-DD`, in an IANA zone. Throws a RangeError on a zone `Intl` rejects. */
 export function todayIn(timeZone: string, now: Date = new Date()): string {
@@ -110,26 +124,6 @@ export function formatRecordedMoment(
   }).format(new Date(Date.UTC(year, month - 1, date)));
   const time = wallClockTimeOf(value, timeZone);
   return time ? `${longDay} at ${time} (${zoneLabel})` : longDay;
-}
-
-/**
- * The same value in the short form a list row has room for:
- * "Dec 14, 2026, 4:00 PM PST". The zone is always named, so a time shown on a
- * workspace with no zone of its own says UTC. A date-only value is the day
- * alone. Null for an empty, offset-less or unreadable value.
- */
-export function formatShortMoment(value: string | null | undefined, timeZone: string): string | null {
-  if (!calendarDayOf(value, timeZone)) return null;
-  if (isDateOnly(value)) return formatWorkDeadlineDate(value);
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  }).format(new Date(String(value).trim()));
 }
 
 /**
@@ -218,12 +212,16 @@ export function instantFromWallClock(wallClock: string | null | undefined, timeZ
  * What a form's `datetime-local` field holds, on a zone's clock: the instant,
  * or null for an empty field. Text that is not a real date and time throws,
  * naming the field, so a form refuses it. Read loosely, a year typed with five
- * digits saved the record with no date and said nothing.
+ * digits saved the record with no date and said nothing. A time the clocks skip
+ * throws too: saved, it would come back as a different time from the one typed.
  */
 export function typedInstant(value: string, timeZone: string, field: string): string | null {
   if (!value.trim()) return null;
   const instant = instantFromWallClock(value, timeZone);
   if (!instant) throw new Error(`Enter a date and time for ${field}.`);
+  if (dateTimeInputOf(instant, timeZone) !== value.trim().slice(0, 16)) {
+    throw new Error(`The clocks skip that time in ${timeZone}. Choose another for ${field}.`);
+  }
   return instant;
 }
 
@@ -236,14 +234,91 @@ export function timeZoneInputLabel(calendar: WorkspaceCalendar | null | undefine
   return calendar.timeZone;
 }
 
+/** The same, for a caller whose calendar is missing only when it could not be read. */
+export function workspaceZoneLabel(calendar: WorkspaceCalendar | null | undefined): string {
+  return calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable";
+}
+
+/** Explain a UTC fallback without mistaking a failed read for an unset zone. */
+export function workspaceCalendarNotice(calendar: (WorkspaceCalendar & { readError?: string | null }) | null): string | null {
+  if (!calendar || calendar.readError) return "Dates use UTC because the workspace calendar is unavailable.";
+  return calendar.source === "utc_fallback" ? "Dates use UTC because no workspace time zone is set." : null;
+}
+
+/** What to add after a day that may not be the workspace's own. Empty when the workspace has its own calendar. */
+export function calendarDayNote(calendar: LoadedWorkspaceCalendar): string {
+  const verified = verifiedCalendar(calendar);
+  return verified && verified.source !== "utc_fallback" ? "" : ` (${workspaceZoneLabel(verified)})`;
+}
+
 /** Label the clock used for an event, including when the workspace lookup failed. */
 export function formatWorkspaceRecordTime(
   value: string | null | undefined,
   calendar: WorkspaceCalendar | null
 ): string {
   if (!value) return "date not recorded";
-  const label = calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable";
-  return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, label) ?? "date unavailable";
+  return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, workspaceZoneLabel(calendar)) ?? "date unavailable";
+}
+
+/**
+ * The same time with the zone's name alone. For a page or document that says
+ * once, with `describeTimeZoneGap`, when the workspace has no zone.
+ */
+export function formatWorkspaceTime(
+  value: string | null | undefined,
+  calendar: WorkspaceCalendar | null
+): string {
+  if (!value) return "date not recorded";
+  return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE) ?? "date unavailable";
+}
+
+/** Why a page's times are in UTC, or null when the workspace's zone is known. */
+export function describeTimeZoneGap(calendar: WorkspaceCalendar | null): string | null {
+  if (!calendar) return "The workspace time zone could not be read. Times are in UTC.";
+  if (calendar.source === "utc_fallback") return "No workspace time zone is set. Times are in UTC.";
+  return null;
+}
+
+/**
+ * The day alone, for a sheet that is handed out: "December 24, 2026". With no
+ * workspace zone the day is UTC's, which can be one off the reader's, so it
+ * says "(UTC)". Setting a zone is a settings matter and is not mentioned.
+ */
+export function formatHandoutDay(value: string | null | undefined, calendar: WorkspaceCalendar | null): string {
+  const timeZone = calendar && calendar.source !== "utc_fallback" ? calendar.timeZone : null;
+  const day = formatRecordedMoment(calendarDayOf(value, timeZone ?? UTC_TIME_ZONE), UTC_TIME_ZONE);
+  if (!day) return value ? "date unavailable" : "date not recorded";
+  return timeZone ? day : `${day} (UTC)`;
+}
+
+/**
+ * A short stamp for a list or a card: "Dec 24, 2026, 5:10 PM PST". The zone is
+ * required and always named: the server's own clock printed a 2 p.m. meeting
+ * as 10 p.m. A workspace with no zone says UTC. A date-only value is the day
+ * alone. A missing value is "Unknown", and a value with no readable instant is
+ * printed as stored. `seconds` is for a page that re-reads itself, where two
+ * reads can fall in the same minute.
+ */
+export function formatRecordStamp(value: string | null | undefined, timeZone: string, { seconds = false } = {}): string {
+  if (!value) return "Unknown";
+  const text = String(value).trim();
+  const parsed = new Date(text);
+  if (DATE_ONLY.test(text)) {
+    // "2026-02-31" would roll into March. Print an impossible day as stored.
+    const real = !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(text);
+    return real ? (formatWorkDeadlineDate(text) ?? value) : value;
+  }
+  if (!EXPLICIT_OFFSET.test(text) || Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleString("en-US", {
+    timeZone: validTimeZone(timeZone) ?? UTC_TIME_ZONE,
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    second: seconds ? "2-digit" : undefined,
+    timeZoneName: "short",
+  });
 }
 
 /** Whether a value is a calendar day (`YYYY-MM-DD`) rather than an instant. */
@@ -255,19 +330,16 @@ export function isDateOnly(value: string | null | undefined): boolean {
  * Whether a recorded TIMESTAMPTZ (a close time, a decision deadline) has passed.
  *
  * An instant is compared as an instant: a call that closed at 09:00 UTC has
- * closed at 09:00 UTC, not at the end of that day anywhere. A date-only value
- * keeps the `isDeadlinePast` rule (past once the day has ended everywhere).
- * A missing value, an unparseable one, or a timestamp with no offset is not
- * past: a record with no readable deadline has not missed one.
+ * closed at 09:00 UTC, not at the end of that day anywhere, so no calendar is
+ * needed. This is `isDeadlinePast` for a column that stores a moment. A
+ * date-only value is past once the day has ended everywhere. A missing value, an
+ * unparseable one, or a timestamp with no offset is not past: a record with no
+ * readable deadline has not missed one.
  */
 export function isTimestampPast(isoInstant: string | null | undefined, now: Date): boolean {
   if (!isoInstant) return false;
   const text = String(isoInstant).trim();
-  if (DATE_ONLY.test(text)) return isDeadlinePast(text, now);
-  if (!EXPLICIT_OFFSET.test(text)) return false;
-  const parsed = new Date(text).getTime();
-  if (Number.isNaN(parsed)) return false;
-  return parsed <= now.getTime();
+  return (DATE_ONLY.test(text) || EXPLICIT_OFFSET.test(text)) && isDeadlinePast(text, now, null);
 }
 
 type IntlLocaleWithTimeZones = Intl.Locale & { getTimeZones?: () => string[] | undefined };
@@ -377,6 +449,38 @@ export async function todayInWorkspace(
 ): Promise<LoadedWorkspaceCalendar & { today: string }> {
   const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
   return { ...calendar, today: todayIn(calendar.timeZone, now) };
+}
+
+/**
+ * Whether the day of something said to have already happened is still ahead of
+ * the workspace. With no zone of its own to go by, a day is ahead only once it
+ * is ahead everywhere, so a planner east of UTC can still record today. A value
+ * that is no date is not ahead; the write itself answers for it.
+ */
+export function isAfterToday(value: string, calendar: WorkspaceCalendar, now: Date = new Date()): boolean {
+  const timeZone = calendar.source === "utc_fallback" ? EARLIEST_TIME_ZONE : calendar.timeZone;
+  const day = calendarDayOf(value, timeZone);
+  return day !== null && day > todayIn(timeZone, now);
+}
+
+/** The calendar, or null when it cannot be verified: the read failed, or the saved zone is one `Intl` rejects. */
+export function verifiedCalendar(calendar: LoadedWorkspaceCalendar): WorkspaceCalendar | null {
+  if (calendar.readError !== null || (calendar.setting && calendar.source !== "workspace_setting")) return null;
+  return { timeZone: calendar.timeZone, source: calendar.source };
+}
+
+/**
+ * Today on the workspace calendar, or null when that calendar cannot be
+ * verified. A route refusing a future date asks this, so an unreadable calendar is never read
+ * as UTC and a planner ahead of UTC is not told today is the future.
+ */
+export async function verifiedTodayInWorkspace(
+  supabase: WorkspaceCalendarReader,
+  workspaceId: string,
+  now: Date = new Date()
+): Promise<string | null> {
+  const calendar = verifiedCalendar(await loadWorkspaceCalendar(supabase, workspaceId));
+  return calendar && todayIn(calendar.timeZone, now);
 }
 
 /** Today in the browser's own zone. For client code stamping a date the planner submits. */

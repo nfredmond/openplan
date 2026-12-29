@@ -167,9 +167,9 @@ export function describeCrashExportFilters(selection: CrashFilterSelection): str
   for (const facet of CRASH_FILTER_FACETS) {
     const chosen = narrowedChoice(facet, selection[facet.id]);
     lines.push(
-      chosen.length === 0
+      chosen === null
         ? `${facet.label}: all (no filter applied)`
-        : `${facet.label}: ${chosen.map((value) => facetValueLabel(facet, value)).join(", ")}`
+        : `${facet.label}: ${chosen.map((value) => facetValueLabel(facet, value)).join(", ") || "none chosen"}`
     );
   }
 

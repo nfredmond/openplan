@@ -2,9 +2,8 @@ import { getPublicPortalState, type PublicPortalCampaignLike } from "@/lib/engag
 
 /**
  * Create-success callout for the campaign console (rendered when the creator
- * lands here with `?created=1`). Explains where the public link lives and that
- * submissions flow into moderation — and stays honest about the portal's
- * actual state: a fresh campaign is Private, so no live URL is ever implied.
+ * lands here with `?created=1`). A fresh campaign is private, so this never
+ * implies a live page.
  * Server-safe (no hooks).
  */
 export function EngagementCampaignCreatedNotice({ campaign }: { campaign: PublicPortalCampaignLike }) {
@@ -15,9 +14,8 @@ export function EngagementCampaignCreatedNotice({ campaign }: { campaign: Public
       <p className="font-semibold text-foreground">Campaign created.</p>
       <p className="mt-1 text-muted-foreground">
         {portal.isPubliclyReachable
-          ? "Its public link is live. The URL is in the header below."
-          : "Its public portal stays offline until a share link is generated under Operator Actions and the campaign is Active."}{" "}
-        Once live, share the public URL anywhere; every submission lands in this console&apos;s moderation queue.
+          ? "Its public link is live."
+          : "It is private until you publish it in Setup."}
       </p>
     </div>
   );

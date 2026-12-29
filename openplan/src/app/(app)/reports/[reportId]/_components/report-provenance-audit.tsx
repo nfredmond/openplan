@@ -1,9 +1,10 @@
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { inWords } from "@/lib/text/words";
 import Link from "next/link";
 import { Link2, ShieldCheck } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/state-block";
 import {
-  formatDateTime,
   parseStoredScenarioSpineSummary,
   titleize,
   type ReportComparisonSnapshotDigest,
@@ -14,7 +15,9 @@ import {
 } from "@/lib/reports/aerial-source-context";
 import { buildEvidenceChainSummary } from "@/lib/reports/evidence-chain";
 import type { ReportScenarioSetLink } from "@/lib/reports/scenario-provenance";
+import { describeMissingArtifacts } from "@/lib/stage-gates/report-artifacts";
 import type { ProjectStageGateSnapshot } from "@/lib/stage-gates/summary";
+import { projectReviewLabels, stageGateEvidenceTitle } from "@/lib/stage-gates/template-registry";
 import { driftTone, retainedRunCount } from "./_helpers";
 import type {
   DriftAction,
@@ -29,6 +32,7 @@ type EvidenceChainSummary = ReturnType<typeof buildEvidenceChainSummary>;
 type StoredScenarioSpineSummary = ReturnType<typeof parseStoredScenarioSpineSummary>;
 
 type Props = {
+  calendar: WorkspaceCalendar | null;
   runAudit: RunAuditEntry[];
   citationLinksUnreadable?: boolean;
   runs: LinkedRunRow[];
@@ -57,6 +61,7 @@ type Props = {
 };
 
 export function ReportProvenanceAudit({
+  calendar,
   runAudit,
   citationLinksUnreadable = false,
   runs,
@@ -94,7 +99,8 @@ export function ReportProvenanceAudit({
   );
 
   return (
-    <article className="module-section-surface">
+    // "Refresh this report" links name the change list. With no list to show, they land here.
+    <article id={driftItems.length > 0 ? undefined : "drift-since-generation"} className="module-section-surface">
       <div className="flex items-center gap-3">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[0.5rem] bg-amber-500/10 text-amber-700 dark:text-amber-300">
           <ShieldCheck className="h-5 w-5" />
@@ -108,9 +114,8 @@ export function ReportProvenanceAudit({
       </div>
       <div className="mt-4 space-y-2.5">
         <p className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3 text-sm leading-relaxed text-muted-foreground">
-          Generated artifacts include run-level audit metadata so every packet
-          can be traced back to its source analysis and reviewed for
-          completeness.
+          Each model run this report cites, and whether its files were
+          complete.
         </p>
         {citationLinksUnreadable && runAudit.length === 0 ? <p>The run audit is unavailable. The saved citation links could not be read, and this file has no retained run audit.</p> : runAudit.length === 0 ? (
           <EmptyState
@@ -152,13 +157,13 @@ export function ReportProvenanceAudit({
                       key={missingArtifact}
                       className="rounded-xl border border-border/70 bg-card px-3 py-2 text-sm text-muted-foreground"
                     >
-                      {missingArtifact}
+                      Missing: {describeMissingArtifacts([missingArtifact])}
                     </li>
                   ))}
                 </ul>
               ) : (
                 <p className="mt-2.5 text-sm text-muted-foreground">
-                  All required artifacts were present for this run.
+                  Every required file was present for this run.
                 </p>
               )}
             </div>
@@ -251,7 +256,7 @@ export function ReportProvenanceAudit({
                       {comparisonDigest.headline}
                     </p>
                   </div>
-                  <StatusBadge tone="info">Operator review</StatusBadge>
+                  <StatusBadge tone="info">Staff review</StatusBadge>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                   {comparisonDigest.detail}
@@ -279,10 +284,11 @@ export function ReportProvenanceAudit({
                 Source snapshot
               </p>
               <p className="mt-1 text-sm font-semibold text-foreground">
-                {formatDateTime(
+                {formatWorkspaceRecordTime(
                   typeof sourceContext?.projectUpdatedAt === "string"
                     ? sourceContext.projectUpdatedAt
-                    : projectUpdatedAt
+                    : projectUpdatedAt,
+                  calendar
                 )}
               </p>
             </div>
@@ -323,7 +329,7 @@ export function ReportProvenanceAudit({
                     engagementSnapshotTotalItems !== null ? (
                       <p className="mt-2 text-xs text-muted-foreground">
                         {engagementSnapshotCapturedAt
-                          ? `Snapshot captured ${formatDateTime(engagementSnapshotCapturedAt)}`
+                          ? `Snapshot captured ${formatWorkspaceRecordTime(engagementSnapshotCapturedAt, calendar)}`
                           : "Snapshot timing unavailable"}
                         {engagementSnapshotReadyForHandoff !== null
                           ? ` · ${engagementSnapshotReadyForHandoff} ready for handoff`
@@ -336,7 +342,7 @@ export function ReportProvenanceAudit({
                   </div>
                 ) : null}
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Updated {formatDateTime(engagementCampaign.updated_at)} ·{" "}
+                  Updated {formatWorkspaceRecordTime(engagementCampaign.updated_at, calendar)} ·{" "}
                   {engagementPublicHref ? "Public page available" : "Public page unavailable"}
                   {engagementCampaign.allow_public_submissions
                     ? engagementCampaign.submissions_closed_at
@@ -433,7 +439,7 @@ export function ReportProvenanceAudit({
                         {item.label}
                       </p>
                       <StatusBadge tone={driftTone(item.status)}>
-                        {item.status}
+                        {inWords(item.status)}
                       </StatusBadge>
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -459,10 +465,10 @@ export function ReportProvenanceAudit({
         <div className="mt-4 space-y-3">
           <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
             <p className="text-label font-semibold text-muted-foreground">
-              Governance and stage-gate history
+              Project review gates
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Compact stage-gate snapshot persisted with this artifact using the active OpenPlan summary.
+              Where the gates stood when this file was generated.
             </p>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -470,10 +476,14 @@ export function ReportProvenanceAudit({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-label font-semibold text-muted-foreground">
-                    Template
+                    Checklist
                   </p>
                   <p className="mt-1 text-sm font-semibold text-foreground">
-                    {stageGateSnapshot.templateId}
+                    {projectReviewLabels({
+                      templateId: stageGateSnapshot.templateId,
+                      templateName: "Review checklist no longer in OpenPlan",
+                      jurisdictionLabel: "",
+                    }).templateName}
                   </p>
                 </div>
                 {projectId ? (
@@ -494,33 +504,36 @@ export function ReportProvenanceAudit({
             </div>
             <div className="rounded-[0.5rem] border border-border/80 bg-background/80 px-4 py-3">
               <p className="text-label font-semibold text-muted-foreground">
-                Control health
+                Staff checks
               </p>
               <p className="mt-1 text-sm font-semibold text-foreground">
-                {stageGateSnapshot.controlHealth.totalOperatorControlEvidenceCount} operator control evidence items
+                {stageGateSnapshot.controlHealth.totalOperatorControlEvidenceCount} checklist item
+                {stageGateSnapshot.controlHealth.totalOperatorControlEvidenceCount === 1 ? "" : "s"} with staff checks
               </p>
               <p className="mt-2 text-xs text-muted-foreground">
-                {stageGateSnapshot.controlHealth.gatesWithOperatorControlsCount} gate
-                {stageGateSnapshot.controlHealth.gatesWithOperatorControlsCount === 1 ? "" : "s"} in the active template include operator control evidence.
+                Across {stageGateSnapshot.controlHealth.gatesWithOperatorControlsCount} gate
+                {stageGateSnapshot.controlHealth.gatesWithOperatorControlsCount === 1 ? "" : "s"}.
               </p>
             </div>
             <div className="rounded-[0.5rem] border border-border/80 bg-background/80 px-4 py-3">
               <p className="text-label font-semibold text-muted-foreground">
-                Blocked gate
+                Gate on hold
               </p>
               <p className="mt-1 text-sm font-semibold text-foreground">
                 {stageGateSnapshot.blockedGate
-                  ? `${stageGateSnapshot.blockedGate.gateId} · ${stageGateSnapshot.blockedGate.name}`
+                  ? stageGateSnapshot.blockedGate.name
                   : "No gate on hold"}
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                 {stageGateSnapshot.blockedGate
                   ? `${stageGateSnapshot.blockedGate.rationale}${
                       stageGateSnapshot.blockedGate.missingArtifacts.length > 0
-                        ? ` Missing artifacts: ${stageGateSnapshot.blockedGate.missingArtifacts.join(", ")}.`
+                        ? ` Missing: ${stageGateSnapshot.blockedGate.missingArtifacts
+                            .map((item) => stageGateEvidenceTitle(stageGateSnapshot.templateId, item))
+                            .join(", ")}.`
                         : ""
                     }`
-                  : "No formal HOLD decision is recorded in this artifact snapshot."}
+                  : "No hold was recorded when this file was generated."}
               </p>
             </div>
             <div className="rounded-[0.5rem] border border-border/80 bg-background/80 px-4 py-3">
@@ -529,17 +542,15 @@ export function ReportProvenanceAudit({
               </p>
               <p className="mt-1 text-sm font-semibold text-foreground">
                 {stageGateSnapshot.nextGate
-                  ? `${stageGateSnapshot.nextGate.gateId} · ${stageGateSnapshot.nextGate.name}`
-                  : "Gate sequence complete"}
+                  ? stageGateSnapshot.nextGate.name
+                  : "All gates passed"}
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                 {stageGateSnapshot.nextGate
                   ? `${stageGateSnapshot.nextGate.requiredEvidenceCount} required evidence item${
                       stageGateSnapshot.nextGate.requiredEvidenceCount === 1 ? "" : "s"
-                    } · ${stageGateSnapshot.nextGate.operatorControlEvidenceCount} operator control profile${
-                      stageGateSnapshot.nextGate.operatorControlEvidenceCount === 1 ? "" : "s"
-                    }`
-                  : "Every gate in the active template currently has a recorded PASS decision."}
+                    } · ${stageGateSnapshot.nextGate.operatorControlEvidenceCount} with staff checks`
+                  : "Every gate had a recorded pass when this file was generated."}
               </p>
             </div>
           </div>
@@ -552,7 +563,7 @@ export function ReportProvenanceAudit({
               Project record sources
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Latest attached records persisted with this artifact at generation time.
+              Records attached to the project when this file was generated.
             </p>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -584,10 +595,10 @@ export function ReportProvenanceAudit({
                   {item.value.latestTitle
                     ? `Latest: ${item.value.latestTitle}${
                         item.value.latestAt
-                          ? ` · ${formatDateTime(item.value.latestAt)}`
+                          ? ` · ${formatWorkspaceRecordTime(item.value.latestAt, calendar)}`
                           : ""
                       }`
-                    : "No attached records in this artifact snapshot."}
+                    : "None attached when this file was generated."}
                 </p>
               </div>
             ))}
@@ -669,16 +680,16 @@ export function ReportProvenanceAudit({
                 {link.scenarioSetUpdatedAt || link.latestMatchedEntryUpdatedAt ? (
                   <p className="mt-2 text-xs text-muted-foreground">
                     {link.scenarioSetUpdatedAt
-                      ? `Scenario set updated ${formatDateTime(link.scenarioSetUpdatedAt)}`
+                      ? `Scenario set updated ${formatWorkspaceRecordTime(link.scenarioSetUpdatedAt, calendar)}`
                       : "Scenario set timing unavailable"}
                     {link.latestMatchedEntryUpdatedAt
-                      ? ` · Matched entries updated ${formatDateTime(link.latestMatchedEntryUpdatedAt)}`
+                      ? ` · Matched entries updated ${formatWorkspaceRecordTime(link.latestMatchedEntryUpdatedAt, calendar)}`
                       : ""}
                     {link.sharedSpine?.latestIndicatorSnapshotAt
-                      ? ` · Indicators updated ${formatDateTime(link.sharedSpine.latestIndicatorSnapshotAt)}`
+                      ? ` · Indicators updated ${formatWorkspaceRecordTime(link.sharedSpine.latestIndicatorSnapshotAt, calendar)}`
                       : ""}
                     {link.sharedSpine?.latestComparisonSnapshotUpdatedAt
-                      ? ` · Comparisons updated ${formatDateTime(link.sharedSpine.latestComparisonSnapshotUpdatedAt)}`
+                      ? ` · Comparisons updated ${formatWorkspaceRecordTime(link.sharedSpine.latestComparisonSnapshotUpdatedAt, calendar)}`
                       : ""}
                   </p>
                 ) : null}
@@ -710,7 +721,7 @@ export function ReportProvenanceAudit({
                             ? `${snapshot.candidateEntryLabel} vs ${link.baselineLabel ?? "Baseline"}`
                             : "Saved comparison snapshot"}
                           {snapshot.updatedAt
-                            ? ` · Updated ${formatDateTime(snapshot.updatedAt)}`
+                            ? ` · Updated ${formatWorkspaceRecordTime(snapshot.updatedAt, calendar)}`
                             : ""}
                           {` · ${snapshot.indicatorDeltaCount} indicator delta${snapshot.indicatorDeltaCount === 1 ? "" : "s"}`}
                         </p>
@@ -754,7 +765,7 @@ export function ReportProvenanceAudit({
                           ? ` · ${entry.attachedRunTitle}`
                           : " · Run unavailable"}
                         {entry.runCreatedAt
-                          ? ` · Run ${formatDateTime(entry.runCreatedAt)}`
+                          ? ` · Run ${formatWorkspaceRecordTime(entry.runCreatedAt, calendar)}`
                           : ""}
                       </p>
                     </div>

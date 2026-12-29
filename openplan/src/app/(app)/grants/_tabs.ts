@@ -52,6 +52,7 @@ export const GRANTS_TABS: readonly PageTabDefinition<GrantsTabKey>[] = [
     key: "gaps",
     label: "Funding gaps",
     anchors: [
+      "grants-funding-gaps",
       "grants-gap-resolution-lane",
       "grants-funding-need-editor",
       "grants-opportunity-creator",
@@ -59,6 +60,7 @@ export const GRANTS_TABS: readonly PageTabDefinition<GrantsTabKey>[] = [
       "funding-opportunity-saved",
       "grants-bca-screening",
       "grants-benefit-cost",
+      "grants-need-saved",
     ],
     anchorPrefixes: ["bca-"],
   },
@@ -71,6 +73,7 @@ export const GRANTS_TABS: readonly PageTabDefinition<GrantsTabKey>[] = [
       "grants-awards-reimbursement",
       "grants-reimbursement-composer",
       "grants-reimbursement-triage",
+      "grants-award-saved",
     ],
     anchorPrefixes: [
       "award-opportunity-",

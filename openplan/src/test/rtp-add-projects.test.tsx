@@ -23,6 +23,7 @@ import { RtpProgrammeLists } from "@/app/(app)/rtp/[rtpCycleId]/_components/rtp-
 import { loadRtpAddableProjects } from "@/lib/rtp/addable-projects";
 
 const CYCLE_ID = "77777777-7777-4777-8777-777777777777";
+const PLAN = { financial_basis_year: 2026, annual_inflation_rate: null };
 const BANDS = [
   { id: "band-near", label: "Near term", startYear: 2027, endYear: 2035 },
   { id: "band-later", label: "Later years", startYear: 2036, endYear: 2050 },
@@ -90,6 +91,8 @@ describe("RtpAddProjects", () => {
     // Nothing selected: it says so and sends nothing.
     fireEvent.click(screen.getByRole("button", { name: "Add selected projects" }));
     expect((await screen.findByRole("alert", {}, WAIT)).textContent).toBe("Select at least one project.");
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    expect(screen.queryByText("Select at least one project.")).toBeNull();
     expect(sent).toEqual([]);
   });
 
@@ -262,26 +265,26 @@ describe("RtpAddProjects", () => {
 describe("the project lists section", () => {
   it("shows the control it is given and nothing in its place for a viewer", () => {
     const { rerender } = render(
-      <RtpProgrammeLists cycleId={CYCLE_ID} entries={[]} bands={BANDS} readFailed={false} canAddProjects addProjects={<button type="button">Add projects</button>} />
+      <RtpProgrammeLists cycleId={CYCLE_ID} plan={PLAN} entries={[]} bands={BANDS} readFailed={false} canAddProjects addProjects={<button type="button">Add projects</button>} />
     );
     expect(screen.getByRole("button", { name: "Add projects" })).toBeTruthy();
     expect(screen.getByText(/Use Add projects above/)).toBeTruthy();
 
     // The control is there but has no button to press: a notice that nothing can be added.
     rerender(
-      <RtpProgrammeLists cycleId={CYCLE_ID} entries={[]} bands={BANDS} readFailed={false} addProjects={<p>This workspace has no projects yet.</p>} />
+      <RtpProgrammeLists cycleId={CYCLE_ID} plan={PLAN} entries={[]} bands={BANDS} readFailed={false} addProjects={<p>This workspace has no projects yet.</p>} />
     );
     expect(screen.getByText("This workspace has no projects yet.")).toBeTruthy();
     expect(screen.queryByText(/Use Add projects above/)).toBeNull();
     expect(screen.getByText("No projects are in this plan yet.")).toBeTruthy();
 
-    rerender(<RtpProgrammeLists cycleId={CYCLE_ID} entries={[]} bands={BANDS} readFailed={false} />);
+    rerender(<RtpProgrammeLists cycleId={CYCLE_ID} plan={PLAN} entries={[]} bands={BANDS} readFailed={false} />);
     expect(screen.queryByRole("button", { name: "Add projects" })).toBeNull();
     expect(screen.getByText("No projects are in this plan yet.")).toBeTruthy();
 
     // With the lists unread, the page cannot say which projects are new.
     rerender(
-      <RtpProgrammeLists cycleId={CYCLE_ID} entries={[]} bands={BANDS} readFailed addProjects={<button type="button">Add projects</button>} />
+      <RtpProgrammeLists cycleId={CYCLE_ID} plan={PLAN} entries={[]} bands={BANDS} readFailed addProjects={<button type="button">Add projects</button>} />
     );
     expect(screen.queryByRole("button", { name: "Add projects" })).toBeNull();
   });

@@ -191,7 +191,7 @@ function fact(block: EvidenceAppendix, label: string) {
   return block.facts.find((entry) => entry.label === label)?.value;
 }
 
-const STAFF_FINDING = `An approved staff review (revision 1, approved Jan 2, 2026) sorts 3 comment(s) and survey answer(s) from "${CAMPAIGN.title}" into 1 theme(s); 0 are not assigned to a theme. ${STAFF_REVIEW_FINDING_CAVEAT}`;
+const STAFF_FINDING = `An approved staff review (revision 1, approved Jan 2, 2026) sorts 3 inputs (comments and survey answers) from "${CAMPAIGN.title}" into 1 theme; 0 are not assigned to a theme. ${STAFF_REVIEW_FINDING_CAVEAT}`;
 
 describe("the approved staff review is read through its custody verifiers (D16, D21)", () => {
   it("finds the approved current revision and reduces it to counts and theme labels", async () => {
@@ -231,7 +231,7 @@ describe("the approved staff review is read through its custody verifiers (D16, 
       return { ...result, data: { ...data, entries: data.entries.map((entry) => ({ ...entry, eventText: `${entry.eventText} ` })) } };
     };
     const read = await loadApprovedStaffReview({ rpc: tampered } as unknown as Pick<SupabaseClient, "rpc">, { campaignId, workspaceId });
-    expect(read).toEqual({ status: "unreadable", reason: "1 saved staff review(s) could not be verified, so whether an approved review exists is unknown." });
+    expect(read).toEqual({ status: "unreadable", reason: "1 saved staff review could not be verified, so whether an approved review exists is unknown." });
   });
 });
 
@@ -247,7 +247,7 @@ describe("SS4A Appendix E states the staff finding when no AI synthesis exists",
     expect(fact(appendix, "Comments approved")).toBe("2");
     expect(fact(appendix, "Community-input finding source")).toBe(`Approved staff review ${reviewId}, revision 1, approved Jan 2, 2026`);
     expect(appendix.notes).toContain(STAFF_FINDING);
-    expect(appendix.notes).toContain('Themes in that staff review, with the number of comment(s) and survey answer(s) in each: "SYNTHETIC retained category" (3, staff sentiment not assessed).');
+    expect(appendix.notes).toContain('Themes in that staff review, with the number of comments and survey answers in each: "SYNTHETIC retained category" (3, staff sentiment not assessed).');
     expect(appendix.source).toMatchObject({ dateLabel: "Staff review approved", date: sourceDate });
 
     // Projections and filters, as literals. Counts come from the exact count
@@ -342,7 +342,7 @@ describe("the report's safety action plan carries engagement, BCA and the map (D
     const { draft, html } = await reportSection(true);
     expect(draft.components.find((entry) => entry.component === "Engagement and collaboration")).toEqual({
       component: "Engagement and collaboration", status: "partial",
-      gap: `Has 2 approved public comment(s) and an approved staff review of public input from "${CAMPAIGN.title}". Lacks partner and agency collaboration records and a documented engagement process.`,
+      gap: `Has 2 approved public comments and an approved staff review of public input from "${CAMPAIGN.title}". Lacks partner and agency collaboration records and a documented engagement process.`,
     });
     const body = text(html);
     expect(body).toContain("Engagement summary");
@@ -520,13 +520,12 @@ function wordsOffPage(file: string): string[] {
 
 /**
  * Words past the right edge of a section's text column, footer excluded. The
- * report prints on Letter with a 48 px PDF margin, 24 px main padding, a 1 px
- * section border and 24 px section padding: 97 CSS px, or 72.75 pt, from the
- * page edge. The application's print layout has no main side padding since
+ * report prints on Letter with a 48 px PDF margin, a 1 px section border and
+ * 12 px section padding: 61 CSS px, or 45.75 pt, from the page edge. The application's print layout has no main side padding since
  * KI-2026-11-16-104, so its column ends 73 CSS px, or 54.75 pt, from the
  * page edge. A word past it runs into or over the card's border.
  */
-const REPORT_CARD_INSET_PT = 72.75;
+const REPORT_CARD_INSET_PT = 45.75;
 const APPLICATION_CARD_INSET_PT = 54.75;
 function wordsPastCard(file: string, insetPt: number): string[] {
   const xml = execFileSync(tool("pdftotext"), ["-bbox", file, "-"]).toString();
@@ -591,7 +590,7 @@ describe.runIf(PDF_TOOLS)("both exports as PDFs, read back with pdftotext and pd
     // checker and the journey use: case, wrapped lines and letter spacing aside,
     // each phrase must be whole on one page.
     const ratio = calculateBcaDocument(BCA_VERSION_ROW().document_json as BcaDocument).benefitCostRatio!.toFixed(3);
-    for (const phrase of ["Engagement summary", "Comments approved", "sorts 3 comment(s) and survey answer(s)", "Benefit-cost summary", ratio,
+    for (const phrase of ["Engagement summary", "Comments approved", "sorts 3 inputs (comments and survey answers)", "Benefit-cost summary", ratio,
       "Synthetic training assumptions", "All 2 ranked segments in the table are drawn in red", "Engagement and collaboration: Partly covered"]) {
       expect(findPdfPhrase(doc.pageText, phrase), phrase).not.toEqual([]);
     }
@@ -613,7 +612,7 @@ describe.runIf(PDF_TOOLS)("both exports as PDFs, read back with pdftotext and pd
       evidenceAppendices: buildSs4aEvidenceAppendices(records, new Set(SS4A_APPENDIX_KEYS)),
     });
     const doc = await pdf("ss4a-application", html);
-    for (const phrase of ["Appendix E. Engagement summary", "sorts 3 comment(s) and survey answer(s)", "Comments approved", "Appendix D. Benefit-cost summary", "Synthetic training assumptions"]) {
+    for (const phrase of ["Appendix E. Engagement summary", "sorts 3 inputs (comments and survey answers)", "Comments approved", "Appendix D. Benefit-cost summary", "Synthetic training assumptions"]) {
       expect(findPdfPhrase(doc.pageText, phrase), phrase).not.toEqual([]);
     }
     // KI-2026-11-14-117: labels read back as words, not as single letters.

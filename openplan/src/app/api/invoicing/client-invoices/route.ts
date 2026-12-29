@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
+import { inBatches } from "@/lib/supabase/paged-read";
 import { z } from "zod";
+import { checkInvoiceTimeSources } from "@/lib/invoicing/invoice-time-sources";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import {
   computeLineItemAmount,
   summarizeClientInvoiceTotals,
+  type EngagementNteNotCompared,
   type EngagementNteWarning,
 } from "@/lib/invoicing/receivables";
 import { engagementSummaryFor, loadEngagementBilledSummaries } from "@/lib/invoicing/engagement-summary-queries";
+import { currencyMix } from "@/lib/money/currency-mix";
+import { optionalRequestDate } from "@/lib/invoicing/request-date-schema";
+import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import { compareMoney, subtractMoney, sumMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
@@ -39,8 +45,6 @@ const lineItemSchema = z.object({
   sourceTimeEntryIds: z.array(z.string().uuid()).max(500).optional(),
 });
 
-type LineItemInput = z.infer<typeof lineItemSchema>;
-
 const createClientInvoiceSchema = z.object({
   workspaceId: z.string().uuid(),
   clientId: z.string().uuid(),
@@ -51,10 +55,11 @@ const createClientInvoiceSchema = z.object({
   // An invoice is composed as a draft and becomes anything else only through
   // an explicit status transition on the detail route.
   status: z.literal("draft").optional(),
-  invoiceDate: z.string().trim().max(30).optional(),
-  periodStart: z.string().trim().max(30).optional(),
-  periodEnd: z.string().trim().max(30).optional(),
-  dueDate: z.string().trim().max(30).optional(),
+  invoiceDate: optionalRequestDate,
+  periodStart: optionalRequestDate,
+  periodEnd: optionalRequestDate,
+  allDates: z.boolean().optional(),
+  dueDate: optionalRequestDate,
   retentionPercent: z.coerce.number().min(0).max(100).optional(),
   paymentTerms: z.string().trim().max(2000).optional(),
   notes: z.string().trim().max(4000).optional(),
@@ -72,27 +77,6 @@ const listClientInvoicesQuerySchema = z.object({
 type SupabaseLike = Awaited<ReturnType<typeof createClient>>;
 
 /**
- * The union of every line's sourceTimeEntryIds. A time entry backs at most ONE
- * line item (billed_line_item_id is a single column), so an id repeated across
- * lines is a payload defect, reported rather than silently last-writer-wins.
- */
-function collectSourceTimeEntryIds(lines: readonly LineItemInput[]): {
-  ids: string[];
-  duplicateId: string | null;
-} {
-  const seen = new Set<string>();
-  for (const line of lines) {
-    for (const id of line.sourceTimeEntryIds ?? []) {
-      if (seen.has(id)) {
-        return { ids: [...seen], duplicateId: id };
-      }
-      seen.add(id);
-    }
-  }
-  return { ids: [...seen], duplicateId: null };
-}
-
-/**
  * Stamp each line's source time entries with the inserted line item's id.
  * Insert order is preserved by PostgREST, so lineRows[i] is lines[i].
  * Returns the first failure, or null when every stamp landed.
@@ -105,30 +89,33 @@ function collectSourceTimeEntryIds(lines: readonly LineItemInput[]): {
  */
 async function stampTimeEntriesToLines(
   supabase: SupabaseLike,
-  lines: readonly LineItemInput[],
+  invoice: z.infer<typeof createClientInvoiceSchema>,
   lineRows: ReadonlyArray<{ id: string }>
-): Promise<{ message: string; raced?: boolean } | null> {
+): Promise<{ message: string; timeLine?: number } | null> {
+  const { lineItems: lines, workspaceId, engagementId, periodStart, periodEnd } = invoice;
   for (let index = 0; index < lines.length; index += 1) {
     const sourceIds = lines[index].sourceTimeEntryIds ?? [];
-    if (sourceIds.length === 0) continue;
-
-    const { data: stamped, error } = await supabase
-      .from("invoicing_time_entries")
-      .update({ billed_line_item_id: lineRows[index].id })
-      .in("id", sourceIds)
-      .is("billed_line_item_id", null)
-      .select("id");
-
-    if (error) {
-      return { message: error.message };
-    }
-
-    if (((stamped ?? []) as Array<{ id: string }>).length !== sourceIds.length) {
-      return {
-        message:
-          "One or more time entries were billed by a concurrent invoice; nothing from this invoice was kept",
-        raced: true,
-      };
+    if (!sourceIds.length) continue;
+    if (!engagementId) return { message: "Missing contract" };
+    for (const batch of inBatches(sourceIds)) {
+      const { data: stamped, error } = await supabase.from("invoicing_time_entries")
+        .update({ billed_line_item_id: lineRows[index].id })
+        .in("id", batch)
+        .is("billed_line_item_id", null)
+        .eq("workspace_id", workspaceId)
+        .eq("engagement_id", engagementId)
+        .eq("billable", true)
+        // Every entry has a day, so with no period set these bounds leave nothing out.
+        .gte("entry_date", periodStart && periodEnd ? periodStart : "0001-01-01")
+        .lte("entry_date", periodStart && periodEnd ? periodEnd : "9999-12-31")
+        .select("id");
+      if (error) return { message: error.message };
+      if (stamped?.length !== batch.length) {
+        return {
+          message: "Time changed or a concurrent invoice claimed it. Nothing was saved. Remove the affected line and pull time again.",
+          timeLine: index,
+        };
+      }
     }
   }
   return null;
@@ -145,7 +132,19 @@ export async function POST(request: NextRequest) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid client invoice payload" }, { status: 400 });
+      const dateIssue = parsed.error.issues.some(({ path }) =>
+        ["periodStart", "periodEnd", "invoiceDate", "dueDate"].includes(String(path[0]))
+      );
+      return NextResponse.json(
+        { error: dateIssue ? "Use a valid calendar date for each invoice and billing period date." : "Invalid client invoice payload" },
+        { status: 400 }
+      );
+    }
+
+    // These dates cannot be corrected after the invoice is saved, so their order is checked first.
+    const dateOrderProblem = invoiceDateOrderProblem(parsed.data);
+    if (dateOrderProblem) {
+      return NextResponse.json({ error: dateOrderProblem }, { status: 422 });
     }
 
     const supabase = await createClient();
@@ -216,7 +215,7 @@ export async function POST(request: NextRequest) {
           engagementId: parsed.data.engagementId,
           message: engagementError?.message ?? null,
         });
-        return NextResponse.json({ error: "Engagement is not available in the requested workspace" }, { status: 400 });
+        return NextResponse.json({ error: "Contract is not available in the requested workspace" }, { status: 400 });
       }
 
       if (engagementRow.client_id !== parsed.data.clientId) {
@@ -225,7 +224,7 @@ export async function POST(request: NextRequest) {
           engagementId: parsed.data.engagementId,
           clientId: parsed.data.clientId,
         });
-        return NextResponse.json({ error: "Engagement does not belong to the selected client" }, { status: 400 });
+        return NextResponse.json({ error: "Contract does not belong to the selected client" }, { status: 400 });
       }
 
       engagement = engagementRow as EngagementRow;
@@ -248,7 +247,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (engagement?.project_id && engagement.project_id !== parsed.data.projectId) {
-        return NextResponse.json({ error: "Engagement is linked to a different project" }, { status: 400 });
+        return NextResponse.json({ error: "Contract is linked to a different project" }, { status: 400 });
       }
     }
 
@@ -322,75 +321,19 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Source time entries: workspace + engagement coherent, unbilled, and each
-    // backing at most one line.
-    const { ids: timeEntryIds, duplicateId } = collectSourceTimeEntryIds(parsed.data.lineItems);
-    if (duplicateId) {
-      return NextResponse.json({ error: "A time entry may back only one line item" }, { status: 400 });
-    }
-
-    if (timeEntryIds.length > 0) {
-      if (!engagement) {
-        return NextResponse.json(
-          { error: "Time-entry-backed line items require the invoice to reference an engagement" },
-          { status: 400 }
-        );
-      }
-
-      const { data: timeEntries, error: timeEntriesError } = await supabase
-        .from("invoicing_time_entries")
-        .select("id, workspace_id, engagement_id, billed_line_item_id")
-        .in("id", timeEntryIds);
-
-      const rows = (timeEntries ?? []) as Array<{
-        id: string;
-        workspace_id: string;
-        engagement_id: string;
-        billed_line_item_id: string | null;
-      }>;
-
-      if (
-        timeEntriesError ||
-        rows.length !== timeEntryIds.length ||
-        rows.some((row) => row.workspace_id !== parsed.data.workspaceId)
-      ) {
-        audit.warn("time_entry_workspace_mismatch", {
-          workspaceId: parsed.data.workspaceId,
-          timeEntryIds,
-          message: timeEntriesError?.message ?? null,
-        });
-        return NextResponse.json(
-          { error: "Time entry is not available in the requested workspace" },
-          { status: 400 }
-        );
-      }
-
-      if (rows.some((row) => row.engagement_id !== engagement?.id)) {
-        return NextResponse.json(
-          { error: "Time entry does not belong to the invoice's engagement" },
-          { status: 400 }
-        );
-      }
-
-      const alreadyBilled = rows.find((row) => row.billed_line_item_id !== null);
-      if (alreadyBilled) {
-        audit.warn("billed_time_entry_refused", {
-          workspaceId: parsed.data.workspaceId,
-          timeEntryId: alreadyBilled.id,
-          billedLineItemId: alreadyBilled.billed_line_item_id,
-        });
-        return NextResponse.json(
-          { error: "Time entry is already billed on an invoice; void that invoice or remove its line item first" },
-          { status: 409 }
-        );
-      }
+    const refusal = await checkInvoiceTimeSources(supabase, parsed.data.lineItems, parsed.data);
+    if (refusal) {
+      audit.warn("invoice_time_refused", { workspaceId: parsed.data.workspaceId, ...refusal });
+      return NextResponse.json({ error: refusal.error, timeLine: refusal.timeLine }, { status: refusal.status });
     }
 
     // Billed position BEFORE this invoice, for the not-to-exceed warning. Read
     // ahead of the insert so the new invoice cannot count against itself.
     let priorBilledToDate: ExactMoneyAmount | null = null;
     let notToExceed: ExactMoneyAmount | null = null;
+    let otherDrafts: EngagementNteWarning["otherDrafts"];
     let ntePositionSource: { state: "complete" | "pending" | "unavailable" } | undefined;
+    let nteNotCompared: EngagementNteNotCompared | undefined;
 
     if (engagement) {
       const positionRead = await loadEngagementBilledSummaries(supabase, {
@@ -398,9 +341,21 @@ export async function POST(request: NextRequest) {
       });
       ntePositionSource = { state: positionRead.state };
       const summary = engagementSummaryFor(positionRead, engagement);
+      // This invoice joins the sum only if it states no other currency than the invoices already counted.
+      const projected = currencyMix([...(summary.currencies?.stated ?? []), parsed.data.currencyCode]);
       if (positionRead.state === "complete") {
-        priorBilledToDate = summary.billedToDate;
-        notToExceed = summary.notToExceed;
+        if (projected.addable) {
+          priorBilledToDate = summary.billedToDate;
+          notToExceed = summary.notToExceed;
+          if (summary.draftInvoiceNumbers?.length) {
+            otherDrafts = { invoiceNumbers: summary.draftInvoiceNumbers, amount: summary.draftedUnbilled };
+          }
+        } else if (summary.notToExceed !== null) {
+          nteNotCompared = { currencies: projected.stated };
+          audit.warn("nte_not_compared_mixed_currency", {
+            workspaceId: parsed.data.workspaceId, engagementId: engagement.id, currencies: projected.stated,
+          });
+        }
         if (summary.unavailable) {
           audit.warn("nte_position_unavailable", {
             workspaceId: parsed.data.workspaceId,
@@ -546,7 +501,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const stampFailure = await stampTimeEntriesToLines(supabase, parsed.data.lineItems, insertedLines);
+    const stampFailure = await stampTimeEntriesToLines(supabase, parsed.data, insertedLines);
     if (stampFailure) {
       // Rolling back the invoice cascades the line items away, and the
       // billed_line_item_id FK's ON DELETE SET NULL releases any stamps this
@@ -555,8 +510,8 @@ export async function POST(request: NextRequest) {
         "client_invoice_time_entry_stamp_failed_invoice_rolled_back",
         stampFailure.message
       );
-      if (stampFailure.raced && cleaned) {
-        return NextResponse.json({ error: stampFailure.message }, { status: 409 });
+      if (stampFailure.timeLine !== undefined && cleaned) {
+        return NextResponse.json({ error: stampFailure.message, timeLine: stampFailure.timeLine }, { status: 409 });
       }
       return NextResponse.json(
         {
@@ -582,6 +537,7 @@ export async function POST(request: NextRequest) {
             projectedBilledToDate: projected,
             notToExceed,
             overBy: subtractMoney(projected, notToExceed),
+            ...(otherDrafts ? { otherDrafts } : {}),
           };
         }
       } catch {
@@ -605,7 +561,7 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json(
-      { invoice, lineItems: lineRows, ...(ntePositionSource ? { ntePositionSource } : {}), ...(nteWarning ? { nteWarning } : {}) },
+      { invoice, lineItems: lineRows, ...(ntePositionSource ? { ntePositionSource } : {}), ...(nteWarning ? { nteWarning } : {}), ...(nteNotCompared ? { nteNotCompared } : {}) },
       { status: 201 }
     );
   } catch (error) {

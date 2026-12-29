@@ -41,16 +41,28 @@ const timeEntryLookupSingleMock = vi.fn();
 // The list route chains select().eq().[eq()/is()]….order().limit(); the detail
 // routes chain select().eq().single(). One self-returning chain serves both.
 const timeEntryListLimitMock = vi.fn();
+const olderTimeMock = vi.fn();
+const laterTimeMock = vi.fn();
 type TimeEntryQueryChain = {
   eq: (...args: unknown[]) => TimeEntryQueryChain;
   is: (...args: unknown[]) => TimeEntryQueryChain;
-  order: (...args: unknown[]) => { limit: typeof timeEntryListLimitMock };
+  gte: () => TimeEntryQueryChain;
+  lte: () => TimeEntryQueryChain;
+  lt: typeof olderTimeMock;
+  gt: typeof laterTimeMock;
+  order: (...args: unknown[]) => TimeEntryQueryChain;
+  limit: typeof timeEntryListLimitMock;
   single: typeof timeEntryLookupSingleMock;
 };
 const timeEntryQueryChain: TimeEntryQueryChain = {
   eq: () => timeEntryQueryChain,
   is: () => timeEntryQueryChain,
-  order: () => ({ limit: timeEntryListLimitMock }),
+  gte: () => timeEntryQueryChain,
+  lte: () => timeEntryQueryChain,
+  lt: olderTimeMock,
+  gt: laterTimeMock,
+  order: () => timeEntryQueryChain,
+  limit: timeEntryListLimitMock,
   single: timeEntryLookupSingleMock,
 };
 const timeEntrySelectMock = vi.fn(() => timeEntryQueryChain);
@@ -250,7 +262,7 @@ beforeEach(() => {
     error: null,
   });
 
-  timeEntryListLimitMock.mockResolvedValue({ data: [], error: null });
+  timeEntryListLimitMock.mockResolvedValue({ data: [], count: 0, error: null });
 
   rateEntriesSnapshotEqMock.mockResolvedValue({ data: [], error: null });
   rateEntriesDeleteEqMock.mockResolvedValue({ error: null });
@@ -430,7 +442,7 @@ describe("PATCH /api/invoicing/staff/[staffId]", () => {
     expect(response.status).toBe(500);
     const body = await response.json();
     expect(body.error).toBe("The staff record was not saved");
-    expect(body.details).toContain("row-level security");
+    expect(body.details).toContain("not be allowed to make this change");
     expect(mockAudit.error).toHaveBeenCalledWith(
       "invoicing_staff_update_matched_no_rows",
       expect.objectContaining({ staffId: STAFF })
@@ -495,7 +507,7 @@ describe("POST /api/invoicing/time-entries", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      error: "Engagement is not available in the requested workspace",
+      error: "Contract is not available in the requested workspace",
     });
     expect(timeEntryInsertMock).not.toHaveBeenCalled();
   });
@@ -520,6 +532,17 @@ describe("POST /api/invoicing/time-entries", () => {
     );
   });
 
+  it("says an entry in a closed period was refused, and logs the database's words", async () => {
+    timeEntryInsertSingleMock.mockResolvedValue({
+      data: null,
+      error: { code: "PT409", message: "This accounting period is closed. Record authorized reopening in Saved reconciliation before changing its sources." },
+    });
+    const response = await postTimeEntry(jsonRequest("http://localhost/api/invoicing/time-entries", "POST", payload));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatch(/closed accounting period/);
+    expect(mockAudit.error).toHaveBeenCalledWith("invoicing_time_entry_insert_failed", expect.objectContaining({ code: "PT409" }));
+  });
+
   it("rejects out-of-range hours before touching the database", async () => {
     const response = await postTimeEntry(
       jsonRequest("http://localhost/api/invoicing/time-entries", "POST", { ...payload, hours: 25 })
@@ -531,9 +554,83 @@ describe("POST /api/invoicing/time-entries", () => {
 });
 
 describe("GET /api/invoicing/time-entries — truncation disclosure", () => {
+  const url = `http://localhost/api/invoicing/time-entries?workspaceId=${WORKSPACE}&engagementId=${ENGAGEMENT}&unbilled=1`;
+  const january = "&periodStart=2026-01-01&periodEnd=2026-01-31";
+
+  it.each(["", "&periodStart=2026-01-01", january + "&allDates=1", "&periodStart=2026-02-01&periodEnd=2026-01-31",
+    "&periodStart=2026-01-01&periodEnd=2026-02-30"])("rejects ambiguous or invalid time pulls %s", async (suffix) => {
+    expect((await listTimeEntries(new NextRequest(url + suffix))).status).toBe(400);
+    expect(timeEntrySelectMock).not.toHaveBeenCalled();
+  });
+
+  it("limits a viewer to this workspace and engagement before paging and counting older and later time", async () => {
+    membersMaybeSingleMock.mockResolvedValueOnce({ data: { workspace_id: WORKSPACE, role: "viewer" }, error: null });
+    const row = { workspace_id: WORKSPACE, engagement_id: ENGAGEMENT, billable: true, billed_line_item_id: null };
+    const rows = [
+      ...Array.from({ length: 1001 }, () => ({ ...row, entry_date: "2026-02-01" })),
+      ...["2026-01-31", "2026-01-01", "2025-12-31"].map((entry_date) => ({ ...row, entry_date })),
+      ...[{ workspace_id: "other" }, { engagement_id: "other" }, { billable: false }, { billed_line_item_id: "taken" }]
+        .flatMap((other) => ["2026-01-01", "2025-12-31", "2026-02-01"].map((entry_date) => ({ ...row, ...other, entry_date }))),
+    ];
+    const order = vi.fn();
+    function query() {
+      let selected = rows;
+      const eq = (key: keyof typeof row, value: unknown) => {
+        selected = selected.filter((entry) => entry[key] === value);
+        return chain;
+      };
+      const chain = {
+        eq, is: eq,
+        gte(key: "entry_date", day: string) { selected = selected.filter((entry) => entry[key] >= day); return chain; },
+        lte(key: "entry_date", day: string) { selected = selected.filter((entry) => entry[key] <= day); return chain; },
+        lt(key: "entry_date", day: string) { return Promise.resolve({ count: selected.filter((entry) => entry[key] < day).length, error: null }); },
+        gt(key: "entry_date", day: string) { return Promise.resolve({ count: selected.filter((entry) => entry[key] > day).length, error: null }); },
+        order(...args: unknown[]) { order(...args); return chain; },
+        limit: (size: number) => Promise.resolve({ data: selected.slice(0, size), count: selected.length, error: null }),
+      };
+      return chain as unknown as TimeEntryQueryChain;
+    }
+    timeEntrySelectMock.mockImplementationOnce(query).mockImplementationOnce(query).mockImplementationOnce(query);
+    const response = await listTimeEntries(new NextRequest(url + january));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ timeEntries: rows.slice(1001, 1003), olderCount: 1, laterCount: 1001, hasMore: false });
+    expect(order.mock.calls.map(([key]) => key)).toEqual(["entry_date", "id"]);
+    expect(timeEntrySelectMock).toHaveBeenCalledWith("id", { count: "exact", head: true });
+    expect(timeEntrySelectMock).toHaveBeenCalledWith(expect.stringContaining("entry_date"), { count: "exact" });
+  });
+
+  it("refuses a missing membership and does not read any time", async () => {
+    membersMaybeSingleMock.mockResolvedValueOnce({ data: null, error: null });
+    expect((await listTimeEntries(new NextRequest(url + january))).status).toBe(403);
+    expect(timeEntrySelectMock).not.toHaveBeenCalled();
+  });
+
+  it.each([["older", olderTimeMock, laterTimeMock], ["later", laterTimeMock, olderTimeMock]])(
+    "does not claim a missing %s count is zero", async (_side, failed, read) => {
+    timeEntryListLimitMock.mockResolvedValueOnce({ data: [], count: 0, error: null });
+    failed.mockResolvedValueOnce({ count: null, error: { message: "offline" } });
+    read.mockResolvedValueOnce({ count: 0, error: null });
+    const response = await listTimeEntries(new NextRequest(url + january));
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toMatch(/try again/i);
+  });
+
+  it("refuses to price time from a page silently cut short by a lower server limit", async () => {
+    timeEntryListLimitMock.mockResolvedValueOnce({ data: [{ id: TIME_ENTRY }], count: 2, error: null });
+    const response = await listTimeEntries(new NextRequest(url + "&allDates=1"));
+    expect(response.status).toBe(500);
+    expect(timeEntrySelectMock).toHaveBeenCalledWith(expect.stringContaining("entry_date"), { count: "exact" });
+  });
+
+  it("allows an explicit all-dates pull without claiming a 501st entry", async () => {
+    timeEntryListLimitMock.mockResolvedValueOnce({ data: Array.from({ length: 500 }, () => ({})), count: 500, error: null });
+    const response = await listTimeEntries(new NextRequest(url + "&allDates=1"));
+    expect((await response.json()).hasMore).toBe(false);
+  });
+
   it("reports hasMore: false on a page under the 500-row cap", async () => {
     timeEntryListLimitMock.mockResolvedValueOnce({
-      data: [{ id: TIME_ENTRY, workspace_id: WORKSPACE, hours: 2 }],
+      data: [{ id: TIME_ENTRY, workspace_id: WORKSPACE, hours: 2 }], count: 1,
       error: null,
     });
 
@@ -547,9 +644,9 @@ describe("GET /api/invoicing/time-entries — truncation disclosure", () => {
     expect(body.hasMore).toBe(false);
   });
 
-  it("reports hasMore: true when the page sits exactly at the cap", async () => {
+  it("reports hasMore: true only when an entry follows the cap", async () => {
     timeEntryListLimitMock.mockResolvedValueOnce({
-      data: Array.from({ length: 500 }, (_, index) => ({ id: `entry-${index}` })),
+      data: Array.from({ length: 500 }, (_, index) => ({ id: `entry-${index}` })), count: 501,
       error: null,
     });
 
@@ -648,7 +745,7 @@ describe("PATCH & DELETE /api/invoicing/time-entries/[timeEntryId] — billed-en
     expect(response.status).toBe(500);
     const body = await response.json();
     expect(body.error).toBe("The time entry was not saved");
-    expect(body.details).toContain("row-level security");
+    expect(body.details).toContain("not be allowed to make this change");
     expect(mockAudit.error).toHaveBeenCalledWith(
       "invoicing_time_entry_update_matched_no_rows",
       expect.objectContaining({ timeEntryId: TIME_ENTRY })
@@ -717,6 +814,24 @@ describe("PATCH /api/invoicing/rate-tables/[rateTableId]", () => {
 
     const body = await response.json();
     expect(body.rateTable.entries).toHaveLength(2);
+  });
+
+  it.each(["2027-01-01", null])("saves an effective date of %s", async (effectiveDate) => {
+    const response = await patchRateTable(
+      jsonRequest(`http://localhost/api/invoicing/rate-tables/${RATE_TABLE}`, "PATCH", { workspaceId: WORKSPACE, effectiveDate }),
+      context
+    );
+    expect(response.status).toBe(200);
+    expect(rateTableUpdateMock).toHaveBeenCalledWith({ effective_date: effectiveDate });
+  });
+
+  it.each(["infinity", "2027-02-30", "1/1/2027"])("refuses %s as an effective date", async (effectiveDate) => {
+    const response = await patchRateTable(
+      jsonRequest(`http://localhost/api/invoicing/rate-tables/${RATE_TABLE}`, "PATCH", { workspaceId: WORKSPACE, effectiveDate }),
+      context
+    );
+    expect(response.status).toBe(400);
+    expect(rateTableUpdateMock).not.toHaveBeenCalled();
   });
 
   it("rejects an hourly rate beyond NUMERIC(10,2) before any delete can run", async () => {
@@ -855,7 +970,7 @@ describe("PATCH /api/invoicing/rate-tables/[rateTableId]", () => {
     expect(response.status).toBe(500);
     const body = await response.json();
     expect(body.error).toBe("The rate table was not saved");
-    expect(body.details).toContain("row-level security");
+    expect(body.details).toContain("not be allowed to make this change");
     expect(mockAudit.error).toHaveBeenCalledWith(
       "invoicing_rate_table_update_matched_no_rows",
       expect.objectContaining({ rateTableId: RATE_TABLE })

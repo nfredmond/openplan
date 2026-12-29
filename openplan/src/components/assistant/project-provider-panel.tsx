@@ -1,7 +1,10 @@
 "use client";
 
+import { useRecordDay } from "@/components/workspaces/workspace-time-zone-context";
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { navLabel } from "@/components/nav/nav-registry";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { AssistantChatProposal } from "@/lib/assistant/chat-tools";
@@ -57,7 +60,7 @@ function readableError(code: unknown): string {
   switch (code) {
     case "provider_auth_mode_changed": case "native_auth_mode_changed": return "The account mode changed. Check the selected connection and sign-in before sending a new request.";
     case "native_usage_limit": return "The native account reached a usage limit. No other provider or billing mode was used.";
-    case "provider_needs_api_key": return "The selected API key is unavailable. A workspace administrator can configure it on the dashboard.";
+    case "provider_needs_api_key": return `The selected API key is unavailable. A workspace owner or admin can configure it in ${navLabel("/workspace")}.`;
     case "provider_access_denied": case "provider_token_required": return "This connection or project is no longer accessible. Check the project and connection.";
     case "provider_rate_limited": return "The workspace AI request limit was reached. Wait before sending a new request.";
     case "provider_retry_conflict": return "The saved request or result differs from this retry. Check the retained request before making a new one.";
@@ -80,6 +83,7 @@ async function requestJson(url: string, init?: RequestInit): Promise<unknown> {
 export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }: {
   workspaceId: string; projectId: string; busy: boolean; onReview: (review: ProviderProposalReview) => void;
 }) {
+  const day = useRecordDay();
   const [expanded, setExpanded] = useState(false);
   const [provider, setProvider] = useState<Provider>("codex");
   const [apiConnections, setApiConnections] = useState<ApiListedConnection[]>([]);
@@ -131,7 +135,7 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
-      try { await refresh(); } catch (failure) { if (!stopped) setError(failure instanceof Error ? failure.message : "Saved requests could not be read."); }
+      try { await refresh(); } catch (failure) { if (!stopped) setError(errorText(failure, "Saved requests could not be read.")); }
       if (!stopped) timer = setTimeout(() => void poll(), 3000);
     }
     void poll();
@@ -176,14 +180,14 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
       confirmed = true; setSetup(data.setup); setConnectionId(data.connection.id);
       setNotice("Connection created. Download its file, then start the local connector. The token is shown only in that file.");
       await refresh();
-    } catch (failure) { setError(confirmed ? "The connection was created, but the list could not be refreshed. Download its file before closing this panel." : failure instanceof Error ? failure.message : "Connection could not be created. Check the list before trying again."); }
+    } catch (failure) { setError(confirmed ? "The connection was created, but the list could not be refreshed. Download its file before closing this panel." : errorText(failure, "Connection could not be created. Check the list before trying again.")); }
     finally { setSaving(false); }
   }
   async function mutate(url: string, body: unknown) {
     setSaving(true); setError(null);
     let confirmed = false;
     try { await requestJson(url, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); confirmed = true; await refresh(); }
-    catch (failure) { setError(confirmed ? "The change was saved, but the list could not be refreshed. Reopen this panel to read the latest status." : failure instanceof Error ? failure.message : "The change could not be confirmed."); }
+    catch (failure) { setError(confirmed ? "The change was saved, but the list could not be refreshed. Reopen this panel to read the latest status." : errorText(failure, "The change could not be confirmed.")); }
     finally { setSaving(false); }
   }
   async function send(body: RequestBody) {
@@ -201,7 +205,7 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
       if (settled) {
         setPending(current => current?.requestId === body.requestId ? null : current); setError(null);
         setNotice(settled === "cancelled" ? "Request cancelled. No automatic retry will start." : "The request had already finished. Its saved result was kept.");
-      } else setError(confirmed ? "The request was saved, but its history could not be refreshed. Reopen this panel to read the retained result; do not send it again." : failure instanceof Error ? failure.message : "The request could not be confirmed.");
+      } else setError(confirmed ? "The request was saved, but its history could not be refreshed. Reopen this panel to read the retained result; do not send it again." : errorText(failure, "The request could not be confirmed."));
     } finally { if (activeRequest.current?.requestId === body.requestId) { activeRequest.current = null; setSaving(false); } }
   }
   async function cancelTurn(turn: Turn) {
@@ -217,7 +221,7 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
       setPending(current => current?.requestId === turn.request_id ? null : current);
       setNotice(result.cancelled ? "Request cancelled. No automatic retry will start." : "The request had already finished. Its saved result was kept.");
       await refresh();
-    } catch (failure) { setError(confirmed ? "The final request state was confirmed, but its history could not be refreshed. Reopen this panel to read it." : failure instanceof Error ? failure.message : "Cancellation could not be confirmed."); }
+    } catch (failure) { setError(confirmed ? "The final request state was confirmed, but its history could not be refreshed. Reopen this panel to read it." : errorText(failure, "Cancellation could not be confirmed.")); }
     finally { setCancelling(null); }
   }
   const providerConnections = connections.filter(connection => connection.provider === provider);
@@ -240,7 +244,7 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
   }
 
   return <section className="rounded-lg border border-border bg-background p-3 text-foreground" aria-label="Project provider task">
-    <Button type="button" variant="outline" className={`${outlineButtonClass} w-full`} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>Project task · choose provider</Button>
+    <Button type="button" variant="outline" className={`${outlineButtonClass} w-full`} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>Ask about this project with your own AI</Button>
     {expanded && <div className="mt-3 space-y-4">
       <p className="text-sm">Ask about this project&apos;s stored name, summary and status, or draft a submittal. Only that project record and your question go to the selected provider. Documents and other project records are outside this task.</p>
       {error && <p role="alert" className="rounded border border-[color:color-mix(in_srgb,var(--status-urgent)_35%,transparent)] p-2 text-sm text-[color:var(--status-urgent)]">{error}</p>}
@@ -267,7 +271,7 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
         <label className="block text-sm">Project connection<select className={inputClass} value={connectionId} disabled={saving || Boolean(pending)} onChange={event => { setConnectionId(event.target.value); setCharges(false); }}>
           <option value="">Choose a connection</option>{active.map(connection => <option key={connection.id} value={connection.id}>{connection.device_label} · {connection.last_status.replaceAll("_", " ")}</option>)}
         </select></label>
-        {selected && <p className="text-xs">{authLabels[selected.expected_auth_mode]} · Expires {new Date(selected.expires_at).toLocaleDateString("en-US")}. Native account limits still apply.</p>}
+        {selected && <p className="text-xs">{authLabels[selected.expected_auth_mode]} · Expires {day(selected.expires_at)}. Native account limits still apply.</p>}
         <details className="rounded border border-border p-2"><summary className="cursor-pointer text-sm font-semibold">Computer connections</summary><div className="mt-3 space-y-3">
           <p className="text-xs">Use {provider === "opencode" ? "OpenCode 1.18.30" : provider === "claude" ? "Claude Code 2.1.263" : "Codex 0.154.0"} on Linux. Sign in through that application itself. The connector uses your existing native account and does not switch billing modes.</p>
           <label className="block text-sm">Computer label<input className={inputClass} maxLength={120} value={label} onChange={event => setLabel(event.target.value)} /></label>
@@ -302,7 +306,7 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
           const saved = rows.find(row => matchesRequest(row, pending));
           if (saved) { setPending(null); setQuestion(""); setNotice("The original request was recovered without another generation."); setError(null); void refresh().catch(() => setError("The request was recovered, but the recent history could not be refreshed.")); }
           else setNotice("No saved request is visible yet. Retry the same request to avoid creating a different one.");
-        }).catch(failure => setError(failure.message)); }}>Check saved request</Button>
+        }).catch(failure => setError(errorText(failure, "Saved requests could not be read."))); }}>Check saved request</Button>
       </div>}
       <div className="space-y-3 border-t border-border pt-3"><h3 className="text-sm font-semibold">Saved project requests</h3>
         <p className="text-xs">The latest 20 requests stay here after reloading. Failed or interrupted attempts never restart automatically.</p>

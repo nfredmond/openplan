@@ -188,9 +188,49 @@ describe("logging a consulting invoice record", () => {
     next();
 
     expect(
-      screen.getAllByText(/Give the gross amount as a plain number/i).length
+      screen.getAllByText(/Give the gross amount in dollars and cents/i).length
     ).toBeGreaterThanOrEqual(1);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  // Walk defect 253: these passed the amount step and were refused at Save,
+  // without naming the box. The preview meanwhile showed 12.345 as $12.35.
+  it.each([
+    ["Gross amount", "1,00", "Give the gross amount in dollars and cents, such as $1,250.50."],
+    ["Gross amount", "12.345", "Give the gross amount to the cent, with no more than two decimal places."],
+    ["Gross amount", "0", "Give a gross amount above zero."],
+    ["Gross amount", "99999999999", "The gross amount is too large to record."],
+    ["Retention %", "150", "Give the retention as a percentage from 0 to 100, with no more than two decimal places."],
+    ["Retention %", "5.125", "Give the retention as a percentage from 0 to 100, with no more than two decimal places."],
+    ["Retention %", "five", "Give the retention as a percentage from 0 to 100, with no more than two decimal places."],
+    ["Retention %", "-1", "The retention percentage cannot be less than zero."],
+  ])("refuses %s %j at its own box, on the amount step", (label, typed, problem) => {
+    openToLinks();
+    next();
+    fireEvent.change(screen.getByLabelText("Gross amount"), { target: { value: "100" } });
+    fireEvent.change(screen.getByLabelText(label), { target: { value: typed } });
+    expect(screen.getByTestId("invoice-net-request")).toHaveTextContent("Not recorded");
+    next();
+
+    const box = screen.getByLabelText(label);
+    expect(box).toHaveValue(typed);
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    expect(document.getElementById(box.getAttribute("aria-describedby") ?? "")).toHaveTextContent(problem);
+    expect(screen.queryByRole("button", { name: "Save the invoice record" })).toBeNull();
+  });
+
+  it("takes an ordinary grouped amount and sends its plain digits", async () => {
+    openToLinks();
+    next();
+    fireEvent.change(screen.getByLabelText("Gross amount"), { target: { value: "$1,000.50" } });
+    fireEvent.change(screen.getByLabelText("Retention %"), { target: { value: "" } });
+    expect(screen.getByTestId("invoice-net-request")).toHaveTextContent("$1,000.50");
+    next();
+    fireEvent.click(screen.getByRole("button", { name: "Save the invoice record" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
+    expect(body).toMatchObject({ amount: "1000.50", retentionPercent: "0" });
   });
 
   it("refuses a period that ends before it starts", () => {
@@ -205,6 +245,18 @@ describe("logging a consulting invoice record", () => {
     expect(
       screen.getAllByText(/period cannot end before it starts/i).length
     ).toBeGreaterThanOrEqual(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a due date before the invoice date", () => {
+    openToLinks();
+    next();
+    fireEvent.change(screen.getByLabelText("Gross amount"), { target: { value: "100" } });
+    next();
+    fireEvent.change(screen.getByLabelText("Invoice date"), { target: { value: "2026-12-10" } });
+    fireEvent.change(screen.getByLabelText("Due date"), { target: { value: "2026-12-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save the invoice record" }));
+    expect(screen.getAllByText("The due date cannot be before the invoice date.").length).toBeGreaterThanOrEqual(1);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

@@ -129,7 +129,7 @@ const PROJECT: ProjectRow = {
  * Composes the board's deliverable props the way the page does — real loader,
  * real snapshot builder, real controls builder.
  */
-async function renderBoardFromRealBuilders() {
+async function renderBoardFromRealBuilders(canWrite = true) {
   const recorded: Recorded[] = [];
   const budgetInputs = await loadProjectBudgetInputs(makeSupabase(recorded), PROJECT_ID);
   const snapshot = buildProjectBudgetSnapshot({
@@ -148,7 +148,7 @@ async function renderBoardFromRealBuilders() {
   render(
     <ProjectDeliveryBoard
       assigneeRoster={{ ok: true, members: [] }}
-      canWrite
+      canWrite={canWrite}
       project={PROJECT}
       projectControlsSummary={controlsSummary}
       invoiceSummary={controlsSummary.invoiceSummary}
@@ -201,6 +201,17 @@ describe("the deliverable update control is reachable from the delivery board", 
     // Actual SQL projections are checked in project-budget-snapshot-migration.test.ts.
   });
 
+  it("shows a read-only member each deliverable without the controls", async () => {
+    await renderBoardFromRealBuilders(false);
+
+    for (const title of ["Existing Conditions Memo", "Corridor Map Set"]) {
+      const row = deliverableRow(title);
+      expect(within(row).queryByLabelText("Set deliverable status")).toBeNull();
+      expect(within(row).queryByLabelText("Budget (not to exceed)")).toBeNull();
+      expect(within(row).queryByRole("button", { name: "Save budget & progress" })).toBeNull();
+    }
+  });
+
   it("renders a status control and budget/progress fields on every deliverable row", async () => {
     await renderBoardFromRealBuilders();
 
@@ -222,11 +233,11 @@ describe("the deliverable update control is reachable from the delivery board", 
     expect(budgeted?.percentComplete).toBe(40);
 
     const budgetedRow = deliverableRow("Existing Conditions Memo");
-    expect(within(budgetedRow).getByLabelText("Budget (not to exceed)")).toHaveValue(5000);
+    expect(within(budgetedRow).getByLabelText("Budget (not to exceed)")).toHaveValue("5000");
     expect(within(budgetedRow).getByLabelText("Percent complete")).toHaveValue(40);
 
     const bareRow = deliverableRow("Corridor Map Set");
-    expect(within(bareRow).getByLabelText("Budget (not to exceed)")).toHaveValue(null);
+    expect(within(bareRow).getByLabelText("Budget (not to exceed)")).toHaveValue("");
     expect(within(bareRow).getByLabelText("Percent complete")).toHaveValue(null);
   });
 
@@ -252,7 +263,7 @@ describe("the deliverable update control is reachable from the delivery board", 
     expect(values).toEqual(["not_started", "in_progress", "blocked", "complete"]);
   });
 
-  it("writes an edited budget and percent complete, re-asserting the rendered status", async () => {
+  it("writes an edited budget and percent complete, and leaves the status as stored", async () => {
     await renderBoardFromRealBuilders();
 
     const row = deliverableRow("Existing Conditions Memo");
@@ -266,7 +277,6 @@ describe("the deliverable update control is reachable from the delivery board", 
     expect(init.method).toBe("PATCH");
     expect(JSON.parse(String(init.body))).toEqual({
       recordType: "deliverable",
-      status: "in_progress",
       budgetAmount: 7500.5,
       percentComplete: 65,
     });
@@ -313,15 +323,15 @@ describe("the deliverable update control is reachable from the delivery board", 
     const budgetField = within(row).getByLabelText("Budget (not to exceed)");
     const percentField = within(row).getByLabelText("Percent complete");
 
-    // These attributes are the ACTIVE guard, not decoration: native constraint
-    // validation blocks the submit event outright, which is why the component's
-    // own range checks below never fire in a browser. They mirror the deliverable
-    // branch of updateRecordSchema in
-    // src/app/api/projects/[projectId]/records/[recordId]/route.ts —
-    // budgetAmount .min(0), percentComplete .min(0).max(100). If the route's
-    // bounds move, these must move with them.
-    expect(budgetField).toHaveAttribute("type", "number");
-    expect(budgetField).toHaveAttribute("min", "0");
+    for (const value of ["-1", "1,00"]) {
+      fireEvent.change(budgetField, { target: { value } });
+      fireEvent.click(within(row).getByRole("button", { name: "Save budget & progress" }));
+      expect(budgetField).toHaveValue(value);
+      expect(budgetField).toHaveFocus();
+      expect(budgetField).toBeInvalid();
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+    fireEvent.change(budgetField, { target: { value: "$5,000" } });
     expect(percentField).toHaveAttribute("type", "number");
     expect(percentField).toHaveAttribute("min", "0");
     expect(percentField).toHaveAttribute("max", "100");

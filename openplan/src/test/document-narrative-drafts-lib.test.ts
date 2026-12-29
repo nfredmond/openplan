@@ -141,6 +141,15 @@ describe("buildReportSectionFacts", () => {
     expect(claims).not.toContain("Validated Screening");
   });
 
+  it("states how many tracts a cited model run's accessibility score leaves out", () => {
+    const input = baseInput();
+    input.citedModelRuns[0].result_summary_json = { accessibilityScore: 39, accessibilityTractsLeftOut: 2, tractCount: 12 };
+    const claims = buildReportSectionFacts(input, "run_summaries").map((fact) => fact.claim_text).join("\n");
+    expect(claims).toContain(
+      "with KPIs: Accessibility 39/100. 2 of 12 census tracts have a withheld commute count and are left out of the accessibility score."
+    );
+  });
+
   it("carries the engine's standing screening caveat on every worker model run fact", () => {
     const facts = buildReportSectionFacts(baseInput(), "run_summaries");
     const modelFact = facts.find((fact) => fact.claim_text.includes("AM assignment"));

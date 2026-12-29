@@ -275,7 +275,7 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     expect(feed.getByText("Not adopted")).toBeInTheDocument();
     expect(feed.getByText("No version of this feed is in use. Review and adopt a completed version before using its service results.")).toBeInTheDocument();
     expect(feed.queryByText(/derives no service levels/i)).toBeNull();
-    expect(feed.queryByText(/service-level rows derived/i)).toBeNull();
+    expect(feed.queryByText(/\d routes/)).toBeNull();
     expect(feed.queryByText(/Ready for review/i)).toBeNull();
   });
 
@@ -292,7 +292,7 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     expect(feed.getByText("Service details for the version in use are unavailable. Review the feed’s version history before using its results.")).toBeInTheDocument();
     expect(feed.queryByText("Not adopted")).toBeNull();
     expect(feed.queryByText(/No version of this feed is in use/i)).toBeNull();
-    expect(feed.queryByText(/service-level rows derived/i)).toBeNull();
+    expect(feed.queryByText(/\d routes/)).toBeNull();
   });
 
   it("preserves a failed feed status when no version is in use", async () => {
@@ -305,9 +305,23 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     await renderPanel();
 
     const feed = within(screen.getByTestId("gtfs-feed-feed-1"));
-    expect(feed.getByText("failed")).toBeInTheDocument();
+    expect(feed.getByText("Import failed")).toBeInTheDocument();
     expect(feed.queryByText("Not adopted")).toBeNull();
     expect(feed.getByText(/No version of this feed is in use/i)).toBeInTheDocument();
+  });
+
+  it("shows a feed's status, source and contents as words", async () => {
+    handlers = [];
+    respond("GET", /\/api\/gtfs\/feeds\?/, () => ({
+      status: 200,
+      body: registryBody([feedRow({ status: "ready" })], [versionRow()]),
+    }));
+    await renderPanel();
+    const feed = within(screen.getByTestId("gtfs-feed-feed-1"));
+    expect(feed.getByText("Ready")).toBeInTheDocument();
+    expect(feed.getByText("From the catalog")).toBeInTheDocument();
+    expect(feed.getByText("21 routes, 900 stops, 4,000 trips")).toBeInTheDocument();
+    expect(feed.queryByText(/service-level/)).toBeNull();
   });
 
   it("reads this workspace's feeds on mount, naming the workspace", async () => {
@@ -380,7 +394,7 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
 
     expect(screen.queryByRole("button", { name: /Refresh from source/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Remove feed/i })).toBeNull();
-    expect(screen.getByText(/shared preloaded feed/i)).toBeInTheDocument();
+    expect(screen.getByText(/Shared with every workspace here/)).toBeInTheDocument();
   });
 
   it("does not offer a refetch for an uploaded feed, because there is no address to refetch", async () => {
@@ -393,13 +407,10 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     await renderPanel();
 
     expect(screen.queryByRole("button", { name: /Refresh from source/i })).toBeNull();
-    // The sentence AND the control it names. Asserting only the sentence is
-    // what let the panel ship telling planners to do something it gave them no
-    // way to do — see the upload tests below.
-    expect(screen.getByText(/no address to refetch/i)).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Upload a newer archive to this feed/i })
-    ).toBeInTheDocument();
+    // The labelled control is the whole instruction; no paragraph repeats it.
+    expect(screen.getByLabelText("Newer GTFS file for Mountain Transit")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update this feed" })).toBeInTheDocument();
+    expect(screen.queryByText(/second feed|door below/i)).toBeNull();
   });
 
   /* ------------------------------------------------------------------------ */
@@ -432,10 +443,10 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     }));
 
     await renderPanel();
-    await click(screen.getByRole("button", { name: /Show every ingest of this feed/i }));
+    await click(screen.getByRole("button", { name: "Import history" }));
 
     const history = await screen.findByTestId("gtfs-feed-history-feed-1");
-    expect(within(history).getByText(/fetch_failed/)).toBeInTheDocument();
+    expect(within(history).queryByText(/fetch_failed/)).toBeNull();
     expect(within(history).getByText(/closed the connection/)).toBeInTheDocument();
     expect(within(history).getByText(/in use/)).toBeInTheDocument();
 
@@ -450,11 +461,11 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     respond("GET", /\/api\/gtfs\/feeds\/[^/?]+\?/, () => ({ status: 200, body: { feed: feedRow(), currentVersion: null, versions: [failure], caveats: [] } }));
     await renderPanel();
     expect(screen.getByText(/Choose the agency's GTFS ZIP file and start a new import/)).toBeInTheDocument();
-    expect(screen.queryByText(/central directory|stuk.github.io/)).toBeNull();
-    await click(screen.getByRole("button", { name: /Show every ingest of this feed/i }));
+    expect(screen.queryByText(/central directory|stuk.github.io|not_a_zip/)).toBeNull();
+    await click(screen.getByRole("button", { name: "Import history" }));
     const history = await screen.findByTestId("gtfs-feed-history-feed-1");
     expect(within(history).getByText(/Choose the agency's GTFS ZIP file and start a new import/)).toBeInTheDocument();
-    expect(within(history).queryByText(/central directory|stuk.github.io/)).toBeNull();
+    expect(within(history).queryByText(/central directory|stuk.github.io|not_a_zip/)).toBeNull();
     expect(requests.every(request => request.method === "GET")).toBe(true);
   });
 
@@ -465,7 +476,7 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     await renderPanel();
     expect(screen.getByText(/The agency's server closed the connection/)).toBeInTheDocument();
     expect(screen.queryByText(/Choose the agency's GTFS ZIP/)).toBeNull();
-    await click(screen.getByRole("button", { name: /Show every ingest of this feed/i }));
+    await click(screen.getByRole("button", { name: "Import history" }));
     const history = await screen.findByTestId("gtfs-feed-history-feed-1");
     expect(within(history).getByText(/The agency's server closed the connection/)).toBeInTheDocument();
     expect(within(history).queryByText(/Choose the agency's GTFS ZIP/)).toBeNull();
@@ -477,11 +488,11 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     respond("GET", /\/api\/gtfs\/feeds\?/, () => ({ status: 200, body: { ...registryBody([feedRow()], [versionRow()]), recentVersions: [abandoned] } }));
     respond("GET", /\/api\/gtfs\/feeds\/[^/?]+\?/, () => ({ status: 200, body: { feed: feedRow(), currentVersion: versionRow(), versions: [abandoned], caveats: [] } }));
     await renderPanel();
-    expect(screen.getByText(/The most recent ingest did not complete \(abandoned\)/)).toHaveTextContent("The planner cancelled before a worker claimed this import.");
+    expect(screen.getByText(/The last import did not finish/)).toHaveTextContent("The planner cancelled before a worker claimed this import.");
     expect(screen.queryByText(/The most recent ingest attempt failed/)).toBeNull();
-    await click(screen.getByRole("button", { name: /Show every ingest of this feed/i }));
+    await click(screen.getByRole("button", { name: "Import history" }));
     const history = await screen.findByTestId("gtfs-feed-history-feed-1");
-    expect(within(history).getByText(/recorded status: failed/)).toHaveTextContent("The planner cancelled before a worker claimed this import.");
+    expect(within(history).getByText(/: Failed/)).toHaveTextContent("The planner cancelled before a worker claimed this import.");
     expect(requests.every(request => request.method === "GET")).toBe(true);
   });
 
@@ -497,11 +508,11 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     }));
 
     await renderPanel();
-    await click(screen.getByRole("button", { name: /Show every ingest of this feed/i }));
+    await click(screen.getByRole("button", { name: "Import history" }));
 
     const history = await screen.findByTestId("gtfs-feed-history-feed-1");
     expect(within(history).getByText(/could not be read/i)).toBeInTheDocument();
-    expect(within(history).queryByText(/no recorded ingest attempts/i)).toBeNull();
+    expect(within(history).queryByText(/No imports recorded/)).toBeNull();
   });
 
   /**
@@ -518,7 +529,7 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
 
     await renderPanel();
 
-    expect(screen.queryByRole("button", { name: /Show every ingest of this feed/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Import history" })).toBeNull();
   });
 
   it("opens the routes of the version in use from that feed's own route table", async () => {
@@ -566,7 +577,7 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     await renderPanel();
 
     expect(screen.getByText(/registry could not be read/i)).toBeInTheDocument();
-    expect(screen.queryByText(/No transit feed has been ingested/i)).toBeNull();
+    expect(screen.queryByText(/No transit feed added yet/)).toBeNull();
   });
 });
 
@@ -785,7 +796,7 @@ describe("GtfsIngestPanel — the four catalog outcomes read differently", () =>
     expect(within(panel).getByText(/Your area has transit\./i)).toBeInTheDocument();
 
     const follow = within(panel).getByRole("button", {
-      name: /Follow the catalog's redirect and ingest this feed/i,
+      name: "Try its replacement",
     });
     // Exactly one: the entry behind an API key has no address to fetch and must
     // NOT get a button that would fail every time.
@@ -819,8 +830,8 @@ describe("GtfsIngestPanel — the four catalog outcomes read differently", () =>
     expect(within(panel).queryByRole("button")).toBeNull();
     expect(within(panel).getByText(/behind an API key/i)).toBeInTheDocument();
     expect(within(panel).getByText(/publishes no download address/i)).toBeInTheDocument();
-    // Nothing here may suggest a redirect is worth trying, because there is none.
-    expect(within(panel).queryByText(/withdrawn from the catalog rather than made unreachable/i)).toBeNull();
+    // Nothing here may suggest a replacement is worth trying, because there is none.
+    expect(within(panel).queryByText(/withdrawn|replacement/i)).toBeNull();
   });
 
   it("states an absence of covering feeds as the catalog's coverage, not as the ground truth", async () => {
@@ -832,7 +843,7 @@ describe("GtfsIngestPanel — the four catalog outcomes read differently", () =>
 
     const panel = await screen.findByTestId("catalog-outcome-no_covering_feed");
     expect(within(panel).getByText(/Nothing in the catalog publishes a service area covering this area/i)).toBeInTheDocument();
-    expect(within(panel).getByText(/not a certainty about the ground/i)).toBeInTheDocument();
+    expect(within(panel).getByText(/who does not list a feed, or lists it without a service area, would not appear/i)).toBeInTheDocument();
   });
 
   it("ranks matched feeds and offers each one for ingest", async () => {
@@ -854,7 +865,7 @@ describe("GtfsIngestPanel — the four catalog outcomes read differently", () =>
     expect(within(panel).getByText(/2 feeds publish a service area covering this area/i)).toBeInTheDocument();
     expect(within(panel).getByText("Mountain Transit")).toBeInTheDocument();
     expect(within(panel).getByText("Statewide Rail")).toBeInTheDocument();
-    expect(within(panel).getAllByRole("button", { name: /Ingest this feed/i })).toHaveLength(2);
+    expect(within(panel).getAllByRole("button", { name: "Add this feed" })).toHaveLength(2);
   });
 
   /**
@@ -901,7 +912,7 @@ describe("GtfsIngestPanel — what a planner is shown after a write", () => {
         body:
           reads === 1
             ? registryBody([], [])
-            : registryBody([feedRow()], [versionRow({ stop_service_level_rows: 7 })]),
+            : registryBody([feedRow()], [versionRow({ stop_count: 7 })]),
       };
     });
     respond("POST", /\/api\/gtfs\/feeds$/, () => ({
@@ -924,7 +935,7 @@ describe("GtfsIngestPanel — what a planner is shown after a write", () => {
 
     await waitFor(() => expect(screen.getByTestId("gtfs-ingest-outcome")).toBeInTheDocument());
     // The stored figure, from the re-read.
-    expect(screen.getByText(/42 route and 7 stop service-level rows/i)).toBeInTheDocument();
+    expect(screen.getByText("21 routes, 7 stops, 4,000 trips")).toBeInTheDocument();
     // The figure the write claimed, which nothing on screen may repeat.
     expect(screen.queryByText(/9,?000/)).toBeNull();
     expect(reads).toBeGreaterThanOrEqual(2);
@@ -1001,6 +1012,60 @@ describe("GtfsIngestPanel — what a planner is shown after a write", () => {
     expect(within(outcome).queryByText(/NOT kept/i)).toBeNull();
   });
 
+  it("stops text that is not a web address beside the field, and sends nothing", async () => {
+    await renderPanel();
+    await click(screen.getByRole("tab", { name: /Paste a feed address/i }));
+    const address = screen.getByRole("textbox", { name: /GTFS feed address/i });
+    await typeInto(address, "not a link");
+    await click(screen.getByRole("button", { name: /Fetch and read this feed/i }));
+
+    expect(address).toHaveAttribute("aria-invalid", "true");
+    expect(document.getElementById(String(address.getAttribute("aria-describedby")))).toHaveTextContent(
+      "Enter a full web address, such as https://example.org/gtfs.zip."
+    );
+    expect(address).toHaveValue("not a link");
+    expect(requests.filter((request) => request.method === "POST")).toHaveLength(0);
+    expect(screen.queryByTestId("gtfs-ingest-outcome")).toBeNull();
+
+    // Correcting the address clears the sentence and the request goes.
+    respond("POST", /\/api\/gtfs\/feeds$/, () => ({ status: 201, body: { feedId: "feed-1" } }));
+    await typeInto(address, "https://transit.example.org/gtfs.zip");
+    expect(address).not.toHaveAttribute("aria-invalid");
+    await click(screen.getByRole("button", { name: /Fetch and read this feed/i }));
+    await waitFor(() => expect(requests.filter((request) => request.method === "POST")).toHaveLength(1));
+  });
+
+  it("says where to add a feed without naming a door", async () => {
+    handlers = [];
+    respond("GET", /\/api\/gtfs\/feeds\?/, () => ({ status: 200, body: registryBody([], []) }));
+    await renderPanel();
+
+    expect(
+      screen.getByText("No transit feed added yet. Search the catalog, paste an address or upload a file below.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/three doors/i)).toBeNull();
+  });
+
+  it("does not tell a viewer how to add a feed they cannot add", async () => {
+    handlers = [];
+    respond("GET", /\/api\/gtfs\/feeds\?/, () => ({ status: 200, body: registryBody([], []) }));
+    await renderPanel({ readOnly: true });
+
+    expect(screen.getByText("No transit feed added yet.")).toBeInTheDocument();
+    expect(screen.queryByText(/paste an address or upload a file/i)).toBeNull();
+  });
+
+  it("holds each feed name to the length the routes accept", async () => {
+    await renderPanel();
+    for (const tab of [/Paste a feed address/i, /Upload/i]) {
+      await click(screen.getByRole("tab", { name: tab }));
+      expect(screen.getByRole("textbox", { name: /What to call it until the feed names itself/i })).toHaveAttribute(
+        "maxlength",
+        "120"
+      );
+    }
+  });
+
   it("re-reads the registry after a FAILED ingest too, and says so", async () => {
     let reads = 0;
     handlers = [];
@@ -1024,8 +1089,11 @@ describe("GtfsIngestPanel — what a planner is shown after a write", () => {
 
     const outcome = await screen.findByTestId("gtfs-ingest-outcome");
     expect(within(outcome).getByText(/could not be ingested/i)).toBeInTheDocument();
-    expect(within(outcome).getByText(/Failure code: fetch_failed\./i)).toBeInTheDocument();
+    expect(within(outcome).queryByText(/fetch_failed/i)).toBeNull();
     expect(within(outcome).getByText(/re-read after the failure/i)).toBeInTheDocument();
+    // No feed is listed, so the outcome may not point at a list "above".
+    expect(within(outcome).getByText(/No transit feed is stored\./)).toBeInTheDocument();
+    expect(within(outcome).queryByText(/feed list above/i)).toBeNull();
     expect(reads).toBeGreaterThanOrEqual(2);
   });
 
@@ -1100,7 +1168,7 @@ describe("GtfsIngestPanel — what a planner is shown after a write", () => {
     await renderPanel();
     await click(screen.getByRole("button", { name: /Remove feed/i }));
 
-    expect(screen.getByText(/deletes every service level derived from it/i)).toBeInTheDocument();
+    expect(screen.getByText(/deletes the service frequencies worked out from it/i)).toBeInTheDocument();
     expect(requests.some((request) => request.method === "DELETE")).toBe(false);
 
     await click(screen.getByRole("button", { name: /Confirm removal/i }));
@@ -1220,8 +1288,8 @@ describe("GtfsIngestPanel — upload and read-only access", () => {
     await renderPanel();
 
     const file = new File([new Uint8Array(32)], "mountain-2026.zip", { type: "application/zip" });
-    await chooseFile(screen.getByLabelText(/Newer GTFS archive for Mountain Transit/i), file);
-    await click(screen.getByRole("button", { name: /Upload a newer archive to this feed/i }));
+    await chooseFile(screen.getByLabelText("Newer GTFS file for Mountain Transit"), file);
+    await click(screen.getByRole("button", { name: "Update this feed" }));
 
     await waitFor(() => {
       // The parameter whose absence created the duplicate feed, on both calls.
@@ -1276,11 +1344,50 @@ describe("GtfsIngestPanel — upload and read-only access", () => {
     await renderPanel({ maxUploadBytes: 1_024 });
 
     const file = new File([new Uint8Array(4_096)], "too-big.zip", { type: "application/zip" });
-    await chooseFile(screen.getByLabelText(/Newer GTFS archive for Mountain Transit/i), file);
-    await click(screen.getByRole("button", { name: /Upload a newer archive to this feed/i }));
+    await chooseFile(screen.getByLabelText("Newer GTFS file for Mountain Transit"), file);
+    await click(screen.getByRole("button", { name: "Update this feed" }));
 
     expect(await screen.findByText(/larger than this deployment accepts/i)).toBeInTheDocument();
     expect(requests.some((request) => request.url.includes("/api/gtfs/feeds/upload"))).toBe(false);
+  });
+
+  it("says why a file was refused on the card it was chosen on", async () => {
+    handlers = [];
+    respond("GET", /\/api\/gtfs\/feeds\?/, () => ({
+      status: 200,
+      body: registryBody(
+        [
+          feedRow({ source_kind: "upload", feed_url: null }),
+          feedRow({ id: "feed-2", agency_name: "Valley Transit", source_kind: "upload", feed_url: null }),
+        ],
+        [versionRow()]
+      ),
+    }));
+    respond("POST", /\/api\/gtfs\/feeds\/upload\/start$/, () => ({
+      status: 415,
+      body: { error: "A GTFS feed is uploaded as a .zip archive" },
+    }));
+
+    await renderPanel();
+    const file = new File([new Uint8Array(32)], "notes.txt", { type: "text/plain" });
+    await chooseFile(screen.getByLabelText("Newer GTFS file for Mountain Transit"), file);
+    await click(
+      within(screen.getByTestId("gtfs-feed-feed-1")).getByRole("button", { name: "Update this feed" })
+    );
+
+    const card = screen.getByTestId("gtfs-feed-feed-1");
+    expect(await within(card).findByText(/uploaded as a \.zip archive/i)).toBeInTheDocument();
+    expect(screen.getAllByTestId("gtfs-ingest-outcome")).toHaveLength(1);
+    expect(screen.queryByText(/re-read after the failure/i)).toBeNull();
+
+    // A file refused at the door that adds a feed is not that card's business,
+    // and nothing was read, so nothing was re-read either.
+    await click(screen.getByRole("tab", { name: /Upload a GTFS \.zip/i }));
+    await chooseFile(screen.getByLabelText("GTFS archive"), file);
+    await click(screen.getByRole("button", { name: /Upload and read this archive/i }));
+    await waitFor(() => expect(within(card).queryByTestId("gtfs-ingest-outcome")).toBeNull());
+    expect(await screen.findByText(/uploaded as a \.zip archive/i)).toBeInTheDocument();
+    expect(screen.queryByText(/re-read after the failure/i)).toBeNull();
   });
 
   it("does not offer the per-feed archive control to a viewer", async () => {
@@ -1292,7 +1399,7 @@ describe("GtfsIngestPanel — upload and read-only access", () => {
 
     await renderPanel({ readOnly: true });
 
-    expect(screen.queryByRole("button", { name: /Upload a newer archive to this feed/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Update this feed" })).toBeNull();
   });
 
   it("lets a viewer see the feeds and search the catalog, and not write", async () => {
@@ -1305,6 +1412,6 @@ describe("GtfsIngestPanel — upload and read-only access", () => {
     expect(screen.getByRole("button", { name: /Search the feed catalog for this area/i })).toBeInTheDocument();
     // So is the ingest history: it is a read, and a viewer investigating why a
     // feed's numbers look wrong needs the failures as much as an editor does.
-    expect(screen.getByRole("button", { name: /Show every ingest of this feed/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Import history" })).toBeInTheDocument();
   });
 });

@@ -1,12 +1,7 @@
 import { ShieldCheck } from "lucide-react";
 import type { getEngagementHandoffReadiness } from "@/lib/engagement/readiness";
 import type { summarizeEngagementItems } from "@/lib/engagement/summary";
-
-function fmtDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 function fmtPercent(value: number): string {
   return `${Math.round(value * 100)}%`;
@@ -24,18 +19,24 @@ export function CampaignModerationSummary({
   itemsUnreadable,
   reportsUnreadable,
   counts,
+  surveyWaitingCount,
   handoffReadiness,
   reportCount,
   updatedAt,
+  calendar,
 }: {
   projectName: string | null;
   projectUnreadable: boolean;
   itemsUnreadable: boolean;
   reportsUnreadable: boolean;
   counts: ReturnType<typeof summarizeEngagementItems>;
+  /** Survey responses waiting for a decision. Null when they could not be counted. */
+  surveyWaitingCount: number | null;
   handoffReadiness: ReturnType<typeof getEngagementHandoffReadiness>;
   reportCount: number;
   updatedAt: string;
+  /** Null when the workspace calendar could not be read. Times then say UTC. */
+  calendar: WorkspaceCalendar | null;
 }) {
   return (
     <div className="mt-6 min-w-0 space-y-6">
@@ -45,21 +46,23 @@ export function CampaignModerationSummary({
           <p className="module-summary-value text-lg">
             {projectUnreadable ? "Unavailable" : projectName ?? "Unlinked"}
           </p>
-          <p className="module-summary-detail">
-            {projectUnreadable
-              ? "This campaign names a project, but that record could not be read. It is not unlinked."
-              : "Project context stays visible so engagement does not float free."}
-          </p>
+          {projectUnreadable ? (
+            <p className="module-summary-detail">The linked project could not be read.</p>
+          ) : null}
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Review queue</p>
           <p className="module-summary-value">
-            {itemsUnreadable ? "Unavailable" : counts.moderationQueue.actionableCount}
+            {itemsUnreadable ? "Unavailable" : counts.moderationQueue.actionableCount + (surveyWaitingCount ?? 0)}
           </p>
           <p className="module-summary-detail">
             {itemsUnreadable
               ? "The comments could not be read, so the queue depth is unknown rather than empty."
-              : `${counts.statusCounts.pending} pending, ${counts.statusCounts.flagged} flagged for operator review.`}
+              : surveyWaitingCount === null
+                ? `Comments only: ${counts.statusCounts.pending} pending, ${counts.statusCounts.flagged} flagged. Survey responses could not be counted.`
+                : surveyWaitingCount > 0
+                  ? `Comments: ${counts.statusCounts.pending} pending, ${counts.statusCounts.flagged} flagged. Survey responses: ${surveyWaitingCount} waiting.`
+                  : `${counts.statusCounts.pending} pending, ${counts.statusCounts.flagged} flagged.`}
           </p>
         </div>
         <div className="module-summary-card">
@@ -82,8 +85,7 @@ export function CampaignModerationSummary({
           </div>
         </div>
         <p className="module-operator-copy">
-          Comments waiting on review, and comments someone flagged. Work through these before
-          generating a report. Anything still pending is left out of it.
+          Pending comments are left out of reports.
         </p>
         <div className="module-operator-list">
           {itemsUnreadable ? (
@@ -94,6 +96,9 @@ export function CampaignModerationSummary({
             <>
               <div className="module-operator-item">Pending: {counts.moderationQueue.pendingCount}</div>
               <div className="module-operator-item">Flagged: {counts.moderationQueue.flaggedCount}</div>
+              {surveyWaitingCount ? (
+                <div className="module-operator-item">Survey responses waiting: {surveyWaitingCount}</div>
+              ) : null}
               <div className="module-operator-item">Triaged: {counts.moderationQueue.triagedCount} ({fmtPercent(counts.moderationQueue.triagedShare)})</div>
               <div className="module-operator-item">Recent activity: {counts.recentActivity.count} items in the last 7 days</div>
               <div className="module-operator-item">Moderation notes present on {counts.moderationQueue.itemsWithNotesCount} items</div>
@@ -102,7 +107,7 @@ export function CampaignModerationSummary({
           <div className="module-operator-item">
             Linked reports: {reportsUnreadable || projectUnreadable ? "unavailable" : reportCount}
           </div>
-          <div className="module-operator-item">Last updated {fmtDateTime(updatedAt)}</div>
+          <div className="module-operator-item">Last updated {formatWorkspaceRecordTime(updatedAt, calendar)}</div>
         </div>
       </article>
     </div>

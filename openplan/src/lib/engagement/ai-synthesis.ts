@@ -98,14 +98,17 @@ export function itemFactId(itemId: string): string {
 }
 
 /** Build the numbered fact list (one per item) + a lookup from fact_id → item. */
-export function buildSynthesisFacts(items: SynthesisItem[]): {
+export function buildSynthesisFacts(items: SynthesisItem[]) {
+  return factsForItems(items.slice(0, SYNTHESIS_MAX_ITEMS));
+}
+
+function factsForItems(items: SynthesisItem[]): {
   facts: NarrativeFact[];
   factIdByItemId: Map<string, string>;
 } {
-  const capped = items.slice(0, SYNTHESIS_MAX_ITEMS);
   const factIdByItemId = new Map<string, string>();
   const claimTexts: string[] = [];
-  for (const item of capped) {
+  for (const item of items) {
     const factId = itemFactId(item.id);
     factIdByItemId.set(item.id, factId);
     const body = (item.body ?? "").trim().slice(0, ITEM_BODY_PROMPT_CAP);
@@ -119,7 +122,7 @@ export function buildSynthesisFacts(items: SynthesisItem[]): {
   }
   // buildNarrativeFactList assigns fact_1..fact_N; we want item_<id>, so build
   // the fact list directly to keep ids stable and traceable to comments.
-  const facts: NarrativeFact[] = capped.map((item, index) => ({
+  const facts: NarrativeFact[] = items.map((item, index) => ({
     fact_id: itemFactId(item.id),
     claim_text: claimTexts[index],
   }));
@@ -163,8 +166,10 @@ export function buildDeterministicSynthesis(
   items: SynthesisItem[],
   fallbackReason: EngagementSynthesis["fallback_reason"] = null
 ): EngagementSynthesis {
-  const { facts } = buildSynthesisFacts(items);
-  const themes = deterministicThemes(items.slice(0, SYNTHESIS_MAX_ITEMS));
+  const themes = deterministicThemes(items);
+  // Group every comment. Only the examples cited by each group need a fact.
+  const cited = new Set(themes.flatMap((theme) => theme.fact_ids));
+  const { facts } = factsForItems(items.filter((item) => cited.has(itemFactId(item.id))));
   const narrative = deterministicNarrative(themes);
   const validated = validateGroundedNarrative(
     narrative,
@@ -176,7 +181,7 @@ export function buildDeterministicSynthesis(
     model: null,
     fallback_reason: fallbackReason,
     item_count: items.length,
-    analyzed_item_count: Math.min(items.length, SYNTHESIS_MAX_ITEMS),
+    analyzed_item_count: items.length,
     overall_sentiment: "neutral",
     themes,
     narrative,

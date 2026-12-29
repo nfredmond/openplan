@@ -124,6 +124,16 @@ describe("PATCH /api/workspaces/name", () => {
     }
   });
 
+  it.each([
+    ["!!!", "Use at least one letter or number."],
+    ["\u200b", "Use at least one letter or number."],
+    ["", "Enter a name of 1 to 120 characters."],
+    ["a".repeat(121), "Enter a name of 1 to 120 characters."],
+    ["Two\nlines", "Put the name on one line, without tabs."],
+  ])("names the rule %j broke", async (name, error) => {
+    expect(await (await patch({ workspaceId: A, name })).json()).toEqual({ error });
+  });
+
   it("does not claim a save the database refused", async () => {
     writeError = { message: "permission denied for table workspaces" };
     const response = await patch({ workspaceId: A, name: "Agency" });
@@ -174,6 +184,23 @@ describe("WorkspaceNameField", () => {
     expect(input).toHaveValue("Agency");
     await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("sends a name over the limit whole, and keeps it beside the refusal", async () => {
+    const reason = "Enter a name of 1 to 120 characters.";
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: reason }), { status: 400 }));
+    const input = open();
+    const long = "n".repeat(121);
+    // The browser would cut typed text to a limit on the field without a word.
+    expect(input).not.toHaveAttribute("maxlength");
+    fireEvent.change(input, { target: { value: long } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).name).toBe(long);
+    expect(input).toHaveValue(long);
+
+    fireEvent.change(input, { target: { value: "n".repeat(120) } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("sends nothing for Cancel, Escape, a blank name or the same name", () => {

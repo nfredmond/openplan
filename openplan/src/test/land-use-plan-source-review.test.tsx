@@ -87,7 +87,7 @@ describe("published plan source-review disclosure", () => {
       expect(screen.getByRole("heading", { name: "Implementation program" })).toBeVisible();
       expect(screen.getByRole("heading", { name: "SYNTHETIC action" })).toBeVisible();
       expect(screen.getByText("SYNTHETIC action text")).toBeVisible();
-      expect(screen.getByText("SYNTHETIC responsible party · 2027-01-10 · in progress")).toBeVisible();
+      expect(screen.getByText("SYNTHETIC responsible party · Jan 10, 2027 · In progress")).toBeVisible();
     });
     it("withholds an invalid saved assessment in a malformed reader result", async () => {
       await show({ planContext: { ...syntheticPlanContext(), savedBy: "invalid" } });

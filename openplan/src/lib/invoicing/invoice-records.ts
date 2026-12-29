@@ -1,5 +1,6 @@
-import type { ManagedInvoice } from "@/lib/grants/award-handoff";
-import { isDeadlinePast } from "@/lib/work/deadlines";
+import { isRescindedAward, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { isInvoiceOverdue } from "@/lib/work/deadlines";
 
 export const BILLING_BASIS_OPTIONS = [
   { value: "time_and_materials", label: "Time and materials" },
@@ -269,7 +270,8 @@ export function computeNetInvoiceAmount(
   return roundCurrency(Math.max(0, amount - computeRetentionAmount(amount, retentionPercent)));
 }
 
-function isOutstandingStatus(status: string): boolean {
+/** In review, submitted or approved for payment: sent on its way and not yet settled. */
+export function isOutstandingStatus(status: string): boolean {
   return ["internal_review", "submitted", "approved_for_payment"].includes(status);
 }
 
@@ -306,9 +308,7 @@ export function invoiceAwardOption(award: {
   project_id: string | null;
   spending_status: string | null;
   closure_basis?: string | null;
-  latest_handoff_revision_id?: string | null;
-  current_handoff_revision_id?: string | null;
-}) {
+} & Pick<ComparableAward, "latest_handoff_revision_id" | "current_handoff_revision_id" | "current_terms">) {
   const managed = Boolean(award.latest_handoff_revision_id || award.current_handoff_revision_id);
   return {
     id: award.id,
@@ -319,13 +319,14 @@ export function invoiceAwardOption(award: {
     // Missing columns cannot establish that a historical closure is unmanaged.
     managed: award.latest_handoff_revision_id === null && award.current_handoff_revision_id === null
       ? false : managed || undefined,
+    rescinded: isRescindedAward(award),
   };
 }
 
 /** A project suggestion for review, without establishing cost or legal eligibility. */
 export function resolveExactBillingInvoiceAwardMatch<
   TInvoice extends BillingInvoiceLinkageRecordLike & { project_id?: string | null },
-  TAward extends { id: string; project_id?: string | null; spending_status?: string | null }
+  TAward extends { id: string; project_id?: string | null; spending_status?: string | null } & Pick<ComparableAward, "current_handoff_revision_id" | "current_terms">
 >(invoice: TInvoice, invoices: TInvoice[], fundingAwards: TAward[]): TAward | null {
   if (
     !hasReliableIdentifier(invoice.id) ||
@@ -357,6 +358,7 @@ export function resolveExactBillingInvoiceAwardMatch<
   const award = projectFundingAwards[0];
   if (
     !hasReliableIdentifier(award.id) ||
+    isRescindedAward(award) ||
     !["active", "not_started", "delayed"].includes(award.spending_status ?? "")
   ) {
     return null;
@@ -368,18 +370,19 @@ export function resolveExactBillingInvoiceAwardMatch<
 /** Use the queue's clock so the suggestion tier and overdue flag agree. */
 export function classifyBillingInvoiceAwardSuggestion<
   TInvoice extends BillingInvoiceLinkageRecordLike & { project_id?: string | null },
-  TAward extends { id: string; project_id?: string | null; spending_status?: string | null; title?: string | null }
+  TAward extends { id: string; project_id?: string | null; spending_status?: string | null; title?: string | null } & Pick<ComparableAward, "current_handoff_revision_id" | "current_terms">
 >(
   invoice: TInvoice,
   invoices: TInvoice[],
   fundingAwards: TAward[],
-  nowInput: Date | string = new Date()
+  nowInput: Date | string,
+  calendar: WorkspaceCalendar | null
 ): BillingInvoicePriorityQueueClassifierResult | null {
   const award = resolveExactBillingInvoiceAwardMatch(invoice, invoices, fundingAwards);
   if (!award) return null;
 
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
-  const overdue = isOverdue(invoice.status ?? "", invoice.due_date, now);
+  const overdue = isInvoiceOverdue(invoice.status, invoice.due_date, now, calendar);
   const outstanding = isOutstandingStatus(invoice.status ?? "");
   const title = award.title?.trim() || "The award";
   const invoiceReason = overdue
@@ -395,23 +398,16 @@ export function classifyBillingInvoiceAwardSuggestion<
   };
 }
 
-/** Unsettled and past its due date, by the shared {@link isDeadlinePast} rule. */
-function isOverdue(status: string, dueDate: string | null | undefined, now: Date): boolean {
-  if (status === "paid" || status === "rejected") {
-    return false;
-  }
-
-  return isDeadlinePast(dueDate, now);
-}
-
+/** Pass the workspace calendar wherever an overdue figure is shown: it decides when a due day has ended. */
 export function summarizeBillingInvoiceRecords(
   records: BillingInvoiceRecordLike[] | null | undefined,
-  nowInput: Date | string = new Date()
+  nowInput: Date | string = new Date(),
+  calendar: WorkspaceCalendar | null = null
 ): BillingInvoiceSummary {
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
 
-  if (records?.some((r) => r.award_handoff_revision_id)) {
-    return { totalCount:records.length,draftCount:records.filter((r) => r.status==='draft').length,submittedCount:records.filter((r) => isOutstandingStatus(r.status ?? '')).length,paidCount:records.filter((r) => r.status==='paid').length,overdueCount:records.filter((r) => isOverdue(r.status ?? '',r.due_date,now)).length,rejectedCount:records.filter((r) => r.status==='rejected').length,
+  if (records?.some((r) => r.award_handoff_revision_id || r.currency_code || r.handoff_applicable_revision_id)) {
+    return { totalCount:records.length,draftCount:records.filter((r) => r.status==='draft').length,submittedCount:records.filter((r) => isOutstandingStatus(r.status ?? '')).length,paidCount:records.filter((r) => r.status==='paid').length,overdueCount:records.filter((r) => isInvoiceOverdue(r.status,r.due_date,now,calendar)).length,rejectedCount:records.filter((r) => r.status==='rejected').length,
       overdueNetAmount:Number.NaN,totalNetAmount:Number.NaN,claimedNetAmount:Number.NaN,claimedGrossAmount:Number.NaN,outstandingNetAmount:Number.NaN,paidNetAmount:Number.NaN,draftNetAmount:Number.NaN,rejectedNetAmount:Number.NaN };
   }
   return (records ?? []).reduce<BillingInvoiceSummary>(
@@ -451,7 +447,7 @@ export function summarizeBillingInvoiceRecords(
         summary.rejectedNetAmount = roundCurrency(summary.rejectedNetAmount + netAmount);
       }
 
-      if (isOverdue(status, record.due_date, now)) {
+      if (isInvoiceOverdue(status, record.due_date, now, calendar)) {
         summary.overdueCount += 1;
         summary.overdueNetAmount = roundCurrency(summary.overdueNetAmount + netAmount);
       }
@@ -551,12 +547,13 @@ export function awardBalancesByAward(
 
 export function summarizeBillingInvoiceLinkage(
   records: BillingInvoiceLinkageRecordLike[] | null | undefined,
-  nowInput: Date | string = new Date()
+  nowInput: Date | string = new Date(),
+  calendar: WorkspaceCalendar | null = null
 ): BillingInvoiceLinkageSummary {
   const linkedRecords = (records ?? []).filter((record) => Boolean(record.funding_award_id));
   const unlinkedRecords = (records ?? []).filter((record) => !record.funding_award_id);
-  const linkedSummary = summarizeBillingInvoiceRecords(linkedRecords, nowInput);
-  const unlinkedSummary = summarizeBillingInvoiceRecords(unlinkedRecords, nowInput);
+  const linkedSummary = summarizeBillingInvoiceRecords(linkedRecords, nowInput, calendar);
+  const unlinkedSummary = summarizeBillingInvoiceRecords(unlinkedRecords, nowInput, calendar);
 
   return {
     linkedCount: linkedSummary.totalCount,
@@ -678,6 +675,7 @@ export function filterBillingInvoiceRecordsByLinkage<T extends BillingInvoiceLin
 export function filterBillingInvoiceRecordsByOverdueStatus<T extends BillingInvoiceRecordLike>(
   records: T[] | null | undefined,
   filter: BillingInvoiceOverdueFilter,
+  calendar: WorkspaceCalendar | null,
   nowInput: Date | string = new Date()
 ): T[] {
   const items = records ?? [];
@@ -687,13 +685,13 @@ export function filterBillingInvoiceRecordsByOverdueStatus<T extends BillingInvo
   }
 
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
-  return items.filter((record) => isOverdue(typeof record.status === "string" ? record.status : "draft", record.due_date, now));
+  return items.filter((record) => isInvoiceOverdue(record.status, record.due_date, now, calendar));
 }
 
-function priorityTierForRecord(record: BillingInvoiceLinkageRecordLike, now: Date): number {
+function priorityTierForRecord(record: BillingInvoiceLinkageRecordLike, now: Date, calendar: WorkspaceCalendar | null): number {
   const status = typeof record.status === "string" ? record.status : "draft";
   const linked = Boolean(record.funding_award_id);
-  const overdue = isOverdue(status, record.due_date, now);
+  const overdue = isInvoiceOverdue(status, record.due_date, now, calendar);
   const outstanding = isOutstandingStatus(status);
 
   if (!linked && overdue) return 1;
@@ -707,17 +705,17 @@ function priorityTierForRecord(record: BillingInvoiceLinkageRecordLike, now: Dat
 function priorityReasonForTier(tier: number): string {
   switch (tier) {
     case 1:
-      return "Unlinked and overdue, reimbursement risk is already late.";
+      return "Overdue, with no award linked.";
     case 2:
-      return "Unlinked and still in active payment flow, reimbursement chain is incomplete.";
+      return "In review or awaiting payment, with no award linked.";
     case 3:
-      return "Unlinked invoice still needs award attachment.";
+      return "No award linked yet.";
     case 4:
-      return "Award-linked but already overdue, operator follow-up is needed.";
+      return "Past its due date. Check where it stands.";
     case 5:
-      return "Award-linked and still outstanding in the payment flow.";
+      return "In review or awaiting payment.";
     default:
-      return "Award-linked invoice awaiting further review.";
+      return "Not sent yet.";
   }
 }
 
@@ -730,16 +728,18 @@ function parseDateValue(dateInput: string | null | undefined): number {
 /** Follow-ups exclude settled history; classifiers retain the full scoped register as match context. */
 export function buildBillingInvoicePriorityQueue<T extends BillingInvoiceLinkageRecordLike>(
   records: T[] | null | undefined,
-  options?: {
+  options: {
+    calendar: WorkspaceCalendar | null;
     now?: Date | string;
     limit?: number;
     classifyRecord?: (record: T, records: T[], now: Date) => BillingInvoicePriorityQueueClassifierResult | null | undefined;
   }
 ): BillingInvoicePriorityQueueEntry<T>[] {
   const items = records ?? [];
-  const nowInput = options?.now ?? new Date();
+  const nowInput = options.now ?? new Date();
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
-  const limit = options?.limit ?? 3;
+  const limit = options.limit ?? 3;
+  const { calendar } = options;
 
   return items
     .filter((record) => record.status !== "paid" && record.status !== "rejected")
@@ -747,10 +747,10 @@ export function buildBillingInvoicePriorityQueue<T extends BillingInvoiceLinkage
       const status = typeof record.status === "string" ? record.status : "draft";
       const isLinked = Boolean(record.funding_award_id);
       const isOutstanding = isOutstandingStatus(status);
-      const overdue = isOverdue(status, record.due_date, now);
+      const overdue = isInvoiceOverdue(status, record.due_date, now, calendar);
       const netAmount = computeNetInvoiceAmount(record.amount, record.retention_amount, record.retention_percent);
-      const basePriorityTier = priorityTierForRecord(record, now);
-      const classified = options?.classifyRecord?.(record, items, now) ?? null;
+      const basePriorityTier = priorityTierForRecord(record, now, calendar);
+      const classified = options.classifyRecord?.(record, items, now) ?? null;
       const priorityTier = classified?.priorityTier ?? basePriorityTier;
 
       return {

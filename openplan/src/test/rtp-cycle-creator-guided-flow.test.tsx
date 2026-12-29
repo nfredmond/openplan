@@ -53,7 +53,7 @@ function openToArea(name = "2050 Regional Transportation Plan") {
 
 describe("the plan cycle creator", () => {
   it("gives the operations board back its space", () => {
-    render(<RtpCycleCreator />);
+    render(<RtpCycleCreator calendar={CHICAGO} />);
     expect(screen.getByTestId("rtp-cycle-creator-open")).toBeInTheDocument();
     expect(screen.queryByLabelText("Plan name")).toBeNull();
     // The map is not mounted until the step that needs it is reached.
@@ -64,7 +64,11 @@ describe("the plan cycle creator", () => {
     openToArea();
     next();
     fireEvent.change(screen.getByLabelText("First horizon year"), { target: { value: "2028" } });
-    expect(screen.getByLabelText("Public review closes (America/Chicago)")).toBeInTheDocument();
+    // Half a pair is refused here, because the plan cannot store it.
+    fireEvent.click(screen.getByRole("button", { name: "Create the plan" }));
+    expect(screen.getAllByText("Enter both horizon years, or leave both blank.").length).toBeGreaterThanOrEqual(1);
+    fireEvent.change(screen.getByLabelText("Last horizon year"), { target: { value: "2048" } });
+    fireEvent.change(screen.getByLabelText("Public review closes (America/Chicago)"), { target: { value: "2027-02-19T17:00" } });
     fireEvent.change(screen.getByLabelText("Public review opens (America/Chicago)"), {
       target: { value: "2027-01-05T09:00" },
     });
@@ -82,6 +86,16 @@ describe("the plan cycle creator", () => {
     for (const key of ["geographyLabel", "anchorLatitude", "anchorLongitude", "summary"]) {
       expect(key in body, `${key} should be absent when blank`).toBe(false);
     }
+  });
+
+  it("says who can create a plan when the role was refused", async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 403, json: async () => ({ error: "Forbidden" }) });
+    openToArea();
+    next();
+    fireEvent.click(screen.getByRole("button", { name: "Create the plan" }));
+
+    expect((await screen.findAllByText("Your role cannot create plans. An owner, admin or member can.")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Forbidden")).toBeNull();
   });
 
   it("refuses half a map pin, beside the two fields it is about", () => {
@@ -135,6 +149,17 @@ describe("the plan cycle creator", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("refuses a review that closes before it opens", () => {
+    openToArea();
+    next();
+    fireEvent.change(screen.getByLabelText("Public review opens (America/Chicago)"), { target: { value: "2027-02-19T09:00" } });
+    fireEvent.change(screen.getByLabelText("Public review closes (America/Chicago)"), { target: { value: "2027-01-05T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create the plan" }));
+
+    expect(screen.getAllByText("The review must close after it opens.").length).toBeGreaterThanOrEqual(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("stays on the board rather than navigating away", async () => {
     openToArea();
     next();
@@ -145,7 +170,7 @@ describe("the plan cycle creator", () => {
   });
 
   it("will not create a cycle with no name", () => {
-    render(<RtpCycleCreator />);
+    render(<RtpCycleCreator calendar={CHICAGO} />);
     fireEvent.click(screen.getByTestId("rtp-cycle-creator-open"));
     next();
 
@@ -160,6 +185,9 @@ describe("the plan cycle creator", () => {
   it("refuses a review time it cannot read, on the new plan form and the edit form", async () => {
     openToArea();
     next();
+    fireEvent.change(screen.getByLabelText("Public review opens (America/Chicago)"), {
+      target: { value: "2027-01-05T09:00" },
+    });
     fireEvent.change(screen.getByLabelText("Public review closes (America/Chicago)"), {
       target: { value: "20277-02-19T17:00" },
     });

@@ -115,7 +115,7 @@ use or left `package.json` entirely. Measured 2026-08-04 against knip 6.29.0 by
 running it on copies of `knip.json`: adding `zod` (imported all over `src/`) and
 adding a package name absent from `package.json` each produced
 `Configuration hints (1) … Remove from ignoreDependencies` and exit 1. So the
-three dependency entries below can only shrink, and nobody has to remember them.
+dependency entries below can only shrink, and nobody has to remember them.
 
 **`ignoreIssues` gets no such check.** In the same measurement, an
 `ignoreIssues` key naming a live imported file (`src/lib/geographies/place-resolver.ts`,
@@ -127,24 +127,18 @@ with no timer on it**: pruning it is a manual act, and if a future session wants
 that half ratcheted it has to build the check itself rather than assume knip is
 doing it.
 
-### The baseline — three dependencies
+### Current dependency exceptions
 
 Each entry is a claim you can check by reading the code. **Shrinking this list is
 the work; adding to it needs a reason written here.**
 
 - **`supabase`** (devDependency) — a CLI, not an import. It is run as
   `npm exec -- supabase start`, which knip cannot see. Keep.
-- **`sonner`** — **a real orphan, and the earlier note calling it a knip false
-  positive was simply wrong.** Its only importer is
-  `src/components/ui/sonner.tsx`; nothing imports that component and `toast(`
-  appears nowhere under `src/app` or `src/components`. Neither ever did:
-  `git log -S"ui/sonner"` and `git log -S"toast("` over those paths return no
-  commits. It was excused because `src/components/ui/**` was ignored wholesale,
-  which is the failure mode this config change is meant to end. Removing the
-  dependency means deleting the unmounted component with it.
-- **`next-themes`** — zero references in `src/` or `scripts/`. A genuine
-  removal, held only because dropping a dependency also rewrites
-  `package-lock.json`, which is not a change to make in passing.
+- **`axe-core`** supplies the accessibility checks. The QA harness loads
+  `axe.min.js` by path.
+
+On December 29, 2026, we removed `sonner` and `next-themes`. OpenPlan uses
+`ActionFeedback` and its own `ThemeProvider`.
 
 `src/components/ui/**` is exempted from file/export findings rather than removed
 from the project entirely, so a dependency imported only by a shadcn component
@@ -156,6 +150,9 @@ unused — which is precisely how a real finding gets dismissed as noise.
 Knip reads tests as entry points, so it cannot report a module that only a test
 imports. A search from pages, routes and scripts found these. Each replacement
 was read before the old code went.
+
+`src/test/app-code-is-reachable-from-the-app.test.ts` now runs that search and fails
+on a new one.
 
 | Removed | What does the job now |
 |---|---|

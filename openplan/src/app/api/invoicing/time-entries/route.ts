@@ -1,19 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { requestDate } from "@/lib/invoicing/request-date-schema";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 const TIME_ENTRY_SELECT =
   "id, workspace_id, staff_id, engagement_id, deliverable_id, entry_date, hours, notes, billable, work_program_id, labor_category, billed_line_item_id, created_by, created_at, updated_at";
 
-/**
- * List cap: at most this many rows come back, newest entry_date first. The
- * response discloses truncation via hasMore (true exactly when the page sits
- * at the cap) so a consumer can narrow the query (engagementId / staffId /
- * unbilled) instead of mistaking a truncated page for the whole ledger.
- */
+// One invoice line accepts 500 source IDs. The exact count tells us whether more remain.
 const TIME_ENTRY_LIST_LIMIT = 500;
 
 const listTimeEntriesQuerySchema = z.object({
@@ -21,6 +18,12 @@ const listTimeEntriesQuerySchema = z.object({
   engagementId: z.string().uuid().optional(),
   staffId: z.string().uuid().optional(),
   unbilled: z.enum(["1", "true"]).optional(),
+  periodStart: requestDate.optional(),
+  periodEnd: requestDate.optional(),
+  allDates: z.literal("1").optional(),
+}).refine(({ unbilled, periodStart, periodEnd, allDates }) => {
+  if (periodStart || periodEnd) return Boolean(!allDates && periodStart && periodEnd && periodStart <= periodEnd);
+  return !unbilled || Boolean(allDates);
 });
 
 const createTimeEntrySchema = z.object({
@@ -79,38 +82,37 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Workspace role cannot read invoicing records" }, { status: 403 });
     }
 
-    let query = supabase
-      .from("invoicing_time_entries")
-      .select(TIME_ENTRY_SELECT)
-      .eq("workspace_id", parsed.data.workspaceId);
-
-    if (parsed.data.engagementId) {
-      query = query.eq("engagement_id", parsed.data.engagementId);
-    }
-    if (parsed.data.staffId) {
-      query = query.eq("staff_id", parsed.data.staffId);
-    }
-    if (parsed.data.unbilled) {
-      query = query.is("billed_line_item_id", null).eq("billable", true);
+    const { workspaceId, engagementId, staffId, unbilled, periodStart, periodEnd } = parsed.data;
+    function scopedEntries(countOnly = false) {
+      const table = supabase.from("invoicing_time_entries");
+      let query = (countOnly ? table.select("id", { count: "exact", head: true }) : table.select(TIME_ENTRY_SELECT, { count: "exact" }))
+        .eq("workspace_id", workspaceId);
+      if (engagementId) query = query.eq("engagement_id", engagementId);
+      if (staffId) query = query.eq("staff_id", staffId);
+      if (unbilled) query = query.is("billed_line_item_id", null).eq("billable", true);
+      return query;
     }
 
-    const { data, error } = await query
-      .order("entry_date", { ascending: false })
-      .limit(TIME_ENTRY_LIST_LIMIT);
-
-    if (error) {
+    let query = scopedEntries();
+    if (periodStart && periodEnd) query = query.gte("entry_date", periodStart).lte("entry_date", periodEnd);
+    const [{ data, error, count }, older, later] = await Promise.all([
+      query.order("entry_date", { ascending: false }).order("id", { ascending: true }).limit(TIME_ENTRY_LIST_LIMIT),
+      unbilled && periodStart ? scopedEntries(true).lt("entry_date", periodStart) : null,
+      unbilled && periodEnd ? scopedEntries(true).gt("entry_date", periodEnd) : null,
+    ]);
+    if (error || !data || count == null || data.length < Math.min(count, TIME_ENTRY_LIST_LIMIT) || [older, later].some((read) => read && (read.error || read.count == null))) {
       audit.error("invoicing_time_entries_list_failed", {
-        message: error.message,
-        workspaceId: parsed.data.workspaceId,
+        message: error?.message ?? older?.error?.message ?? later?.error?.message ?? "Incomplete read",
+        workspaceId,
       });
-      return NextResponse.json({ error: "Failed to load time entries" }, { status: 500 });
+      return NextResponse.json({ error: "Could not load time entries. Try again." }, { status: 500 });
     }
 
-    const timeEntries = data ?? [];
     return NextResponse.json({
-      timeEntries,
-      // True exactly when the TIME_ENTRY_LIST_LIMIT cap truncated the list.
-      hasMore: timeEntries.length === TIME_ENTRY_LIST_LIMIT,
+      timeEntries: data.slice(0, TIME_ENTRY_LIST_LIMIT),
+      hasMore: count > TIME_ENTRY_LIST_LIMIT,
+      olderCount: older?.count,
+      laterCount: later?.count,
     });
   } catch (error) {
     audit.error("invoicing_time_entries_list_unhandled_error", { durationMs: Date.now() - startedAt, error });
@@ -195,7 +197,7 @@ export async function POST(request: NextRequest) {
         engagementId: parsed.data.engagementId,
         message: engagementError?.message ?? null,
       });
-      return NextResponse.json({ error: "Engagement is not available in the requested workspace" }, { status: 400 });
+      return NextResponse.json({ error: "Contract is not available in the requested workspace" }, { status: 400 });
     }
 
     if (parsed.data.deliverableId) {
@@ -215,7 +217,7 @@ export async function POST(request: NextRequest) {
           deliverableId: parsed.data.deliverableId,
           message: deliverableError?.message ?? null,
         });
-        return NextResponse.json({ error: "Deliverable must belong to the engagement project" }, { status: 400 });
+        return NextResponse.json({ error: "Deliverable must belong to the contract's project" }, { status: 400 });
       }
     }
 
@@ -247,7 +249,7 @@ export async function POST(request: NextRequest) {
         code: error.code ?? null,
         workspaceId: parsed.data.workspaceId,
       });
-      return NextResponse.json({ error: "Failed to create time entry", details: error.message }, { status: 500 });
+      return saveFailedResponse(error, "Failed to create time entry");
     }
 
     audit.info("invoicing_time_entry_created", {

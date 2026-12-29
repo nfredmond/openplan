@@ -8,7 +8,7 @@ import path from "node:path";
  * 1. IT APPLIES THE FILTERS. A recorder that returns its fixture whatever was
  *    asked (`.eq()` ignored) is this repo's recorded reason 34 of 64 mutations
  *    tested nothing: the assertion passes with the filter deleted. So `eq`,
- *    `neq`, `not(is null)`, `not(in …)`, `lte`, `in`, `order` and `limit` all
+ *    `neq`, `not(is null)`, `not(in …)`, `lte`, `in`, `order`, `limit` and `range` all
  *    do what they say, and a fixture row that should have been filtered out is
  *    genuinely absent.
  *
@@ -122,6 +122,7 @@ type Filter =
   | { kind: "neq"; column: string; value: unknown }
   | { kind: "notNull"; column: string }
   | { kind: "isNull"; column: string }
+  | { kind: "nullOrLater"; column: string; value: string }
   | { kind: "notIn"; column: string; values: string[] }
   | { kind: "lte"; column: string; value: string }
   | { kind: "in"; column: string; values: readonly string[] };
@@ -131,7 +132,10 @@ export type RecordedRead = {
   select: string;
   filters: Filter[];
   order: { column: string; ascending: boolean } | null;
+  /** The tie-breaks after `order`. */
+  thenBy: Array<{ column: string; ascending: boolean }>;
   limit: number | null;
+  range: [from: number, toInclusive: number] | null;
 };
 
 /** The selected columns of a stored value, an embedded record or a list of them. */
@@ -142,7 +146,8 @@ function selected(value: unknown, columns: string): unknown {
   for (const part of splitTopLevel(columns).map((entry) => entry.trim())) {
     if (part === "*") Object.assign(out, value);
     const open = part.indexOf("(");
-    const name = open === -1 ? part : part.slice(0, open).split("!")[0];
+    // The caller reads an aliased column under its alias, so the row holds it there.
+    const name = (open === -1 ? part : part.slice(0, open)).split("!")[0].split(":")[0];
     if (!(name in value)) continue;
     const stored = (value as Row)[name];
     out[name] = open === -1 ? stored : selected(stored, part.slice(open + 1, part.lastIndexOf(")")));
@@ -166,6 +171,8 @@ function passes(row: Row, filter: Filter): boolean {
       return value !== filter.value;
     case "notNull":
       return value !== null && value !== undefined;
+    case "nullOrLater":
+      return value == null || compare(value, filter.value) > 0;
     case "isNull":
       return value === null || value === undefined;
     case "notIn":
@@ -189,6 +196,8 @@ export type FakeWorkDbOptions = {
   reminderWriteResult?: (envelope: Row) => unknown;
   activateBeforeWrite?: boolean;
   rpcMaxRows?: number;
+  /** PostgREST's `max_rows` for a table read. */
+  maxRows?: number;
 };
 
 export class FakeWorkDb {
@@ -208,6 +217,7 @@ export class FakeWorkDb {
   private readonly reminderWriteResult?: (envelope: Row) => unknown;
   private readonly activateBeforeWrite: boolean;
   private readonly rpcMaxRows: number;
+  private readonly maxRows: number;
   private outboxSequence = 0;
 
   constructor(options: FakeWorkDbOptions) {
@@ -221,6 +231,7 @@ export class FakeWorkDb {
     this.reminderWriteResult = options.reminderWriteResult;
     this.activateBeforeWrite = options.activateBeforeWrite ?? false;
     this.rpcMaxRows = options.rpcMaxRows ?? 1000;
+    this.maxRows = options.maxRows ?? 1000;
   }
 
   async rpc(name: string, args?: { p_rows: readonly Row[] }) {
@@ -277,7 +288,7 @@ export class FakeWorkDb {
 
   from(table: string) {
     return {
-      select: (columns: string) => this.query(table, columns),
+      select: (columns: string, options?: { count: "exact" }) => this.query(table, columns, options),
       upsert: (rows: Row[], options: { onConflict: string; ignoreDuplicates: boolean }) => {
         this.upsertCalls.push({ rows, ...options });
         return {
@@ -334,8 +345,8 @@ export class FakeWorkDb {
     };
   }
 
-  private query(table: string, columns: string) {
-    const record: RecordedRead = { table, select: columns, filters: [], order: null, limit: null };
+  private query(table: string, columns: string, options?: { count: "exact" }) {
+    const record: RecordedRead = { table, select: columns, filters: [], order: null, thenBy: [], limit: null, range: null };
     this.reads.push(record);
 
     const resolve = () => {
@@ -343,15 +354,23 @@ export class FakeWorkDb {
       // The calendar view is a filter over this table, so a fixture that lists
       // only the view's rows has listed the base rows it needs.
       const stored = this.tables[table] ?? (table === "funding_awards" ? this.tables.legacy_calendar_funding_awards : undefined);
-      let rows = (stored ?? []).filter((row) =>
+      // Reminders a sweep wrote are read back beside the fixture's own.
+      const written = table === "work_notifications" ? this.notifications : [];
+      let rows = [...(stored ?? []), ...written].filter((row) =>
         record.filters.every((filter) => passes(row, filter))
       );
       if (record.order) {
-        const { column, ascending } = record.order;
-        rows = [...rows].sort((left, right) => compare(left[column], right[column]) * (ascending ? 1 : -1));
+        const keys = [record.order, ...record.thenBy];
+        rows = [...rows].sort((left, right) =>
+          keys.reduce((found, { column, ascending }) => found || compare(left[column], right[column]) * (ascending ? 1 : -1), 0)
+        );
       }
+      const count = options?.count ? rows.length : null;
       if (record.limit !== null) rows = rows.slice(0, record.limit);
-      return { data: rows.map((row) => selected(row, columns) as Row), error: null };
+      if (record.range) rows = rows.slice(record.range[0], record.range[1] + 1);
+      // The server's own cap, which it applies without an error.
+      rows = rows.slice(0, this.maxRows);
+      return { data: rows.map((row) => selected(row, columns) as Row), error: null, count };
     };
 
     const chain = {
@@ -361,6 +380,12 @@ export class FakeWorkDb {
       },
       neq(column: string, value: unknown) {
         record.filters.push({ kind: "neq", column, value });
+        return chain;
+      },
+      or(filter: string) {
+        const match = /^([a-z_]+)\.is\.null,\1\.gt\."(\d{4}-\d{2}-\d{2})"$/.exec(filter);
+        if (!match) throw new Error("Unexpected date filter " + filter);
+        record.filters.push({ kind: "nullOrLater", column: match[1], value: match[2] });
         return chain;
       },
       is(column: string, _value: null) {
@@ -384,11 +409,16 @@ export class FakeWorkDb {
         return chain;
       },
       order(column: string, options: { ascending: boolean }) {
-        record.order = { column, ascending: options.ascending };
+        if (record.order) record.thenBy.push({ column, ascending: options.ascending });
+        else record.order = { column, ascending: options.ascending };
         return chain;
       },
       limit(count: number) {
         record.limit = count;
+        return chain;
+      },
+      range(from: number, toInclusive: number) {
+        record.range = [from, toInclusive];
         return chain;
       },
       maybeSingle: async () => {

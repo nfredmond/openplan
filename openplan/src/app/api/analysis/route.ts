@@ -8,6 +8,8 @@ import {
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import {
+  ACCESSIBILITY_COMMUTE_SHARES,
+  combinedCommuteShares,
   fetchCensusForCorridor,
   censusReportedFigures,
   censusIncompleteNote,
@@ -17,18 +19,23 @@ import {
   ACS_RETRIEVAL_URL,
   CENSUS_TOUCHING_TRACTS_NOTE,
 } from "@/lib/data-sources/census";
+import { commuteTractsLeftOutNote } from "@/lib/analysis/census-score-inputs";
 import { CORRIDOR_DECISION_USE_STATUS } from "@/lib/analysis/decision-use";
 import { resolveJustice40ForTracts } from "@/lib/data-sources/equity-designation/registry";
 import {
   federalJustice40NarrativeLine,
+  federalJustice40ShortStatus,
   proxyEquityNarrativeLine,
 } from "@/lib/data-sources/equity-designation/disclosure";
 import { fetchTractOverlayFeatures } from "@/lib/data-sources/census-geometry";
 import { fetchLODESForCorridor } from "@/lib/data-sources/lodes";
+import { keptSourceFileStore } from "@/lib/safety/sources/kept-source-files";
 import { fetchCrashesForStudyArea } from "@/lib/data-sources/crashes";
 import { fetchTransitAccessForBbox } from "@/lib/data-sources/transit";
 import { screenEquity } from "@/lib/data-sources/equity";
 import { computeCorridorScores } from "@/lib/data-sources/scoring";
+import { plainRunText, presentRunSummary } from "@/lib/analysis/run-summary-presentation";
+import { proxyCountsMeasured, withMeasuredFigures } from "@/lib/analysis/run-evidence";
 import { presentableScoreMetrics, resolveScorePresentation } from "@/lib/analysis/score-presentation";
 import { classifyWalkBikeAccess } from "@/lib/accessibility/isochrone";
 import { buildAnalysisCostThresholdWarning } from "@/lib/ai/cost-threshold";
@@ -44,12 +51,14 @@ import { placeGeoidStringSchema, placeKindSchema, refinePlaceReference } from "@
 import {
   confirmCrashStudyPlace,
   crashStatesFromMatchingPlaceOfRecord,
-  crashStatesFromTribalAreaStates,
+  crashStatesForTribalBoundary,
   crashStatesOfSavedTribalArea,
   type CrashTribalAreaStates,
 } from "@/lib/safety/study-area-states";
 import { placeOfRecordFromProject, type ProjectPlaceRow } from "@/lib/projects/project-place";
 import { studyAreaBboxesMatch, type StudyAreaBbox } from "@/lib/models/study-area";
+import { shortRunTitle } from "@/lib/whole-words";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 /**
  * This body is a GeoJSON body, and it is sized like one.
@@ -142,17 +151,21 @@ function reportedEmployment(
   };
 }
 
+function scoreOrWithheld(value: number | null): string {
+  return value === null ? "withheld" : `${value}/100`;
+}
+
 function generateSummary(
   census: Awaited<ReturnType<typeof fetchCensusForCorridor>>,
   lodes: Awaited<ReturnType<typeof fetchLODESForCorridor>>,
   transit: Awaited<ReturnType<typeof fetchTransitAccessForBbox>>,
   crashes: Awaited<ReturnType<typeof fetchCrashesForStudyArea>>,
   equity: ReturnType<typeof screenEquity>,
-  scores: ReturnType<typeof computeCorridorScores>,
-  walkBikeAccess: ReturnType<typeof classifyWalkBikeAccess> | null
+  scorePresentation: ReturnType<typeof resolveScorePresentation>,
+  walkBikeAccess: ReturnType<typeof classifyWalkBikeAccess> | null,
+  leftOut: { accessibility: string; walkBike: string }
 ): string {
   const lines: string[] = [];
-  const scorePresentation = resolveScorePresentation(scores);
   // Every ACS figure below is read through the reported-figures boundary, never
   // off the summary directly. `null` there means NOT MEASURED, and an unmeasured
   // universe gets a sentence saying so instead of a sentence narrating its
@@ -160,7 +173,7 @@ function generateSummary(
   const reported = censusReportedFigures(census);
 
   lines.push(
-    `**Corridor Analysis Summary** (${census.tracts.length} census tracts, ` +
+    `**Corridor Analysis Summary** (${census.measured.tracts ? `${census.tracts.length} census tracts` : "census tracts not measured"}, ` +
       `population: ${
         reported.totalPopulation === null
           ? "not measured"
@@ -190,25 +203,25 @@ function generateSummary(
   // the place rather than about the read.
   lines.push(
     census.measured.population
-      ? `**Demographics:** Median household income: ${formatCurrency(reported.medianIncome)}. ` +
-          `${reported.pctMinority}% minority, ${reported.pctBelowPoverty}% below poverty.`
-      : `**Demographics:** Not measured. ${censusUniverseUnavailableNote(census, "population") ?? ""} ` +
-          "Do not state or imply a population, income, minority share, or poverty share for this corridor."
+      ? `**Demographics:** Median household income: ${reported.medianIncome === null ? "not measured" : formatCurrency(reported.medianIncome)}. ` +
+          `Minority share: ${reported.pctMinority === null ? "not measured" : `${reported.pctMinority}%`}. ` +
+          `Below poverty: ${reported.pctBelowPoverty === null ? "not measured" : `${reported.pctBelowPoverty}%`}.`
+      : `**Demographics:** Not measured. ${censusUniverseUnavailableNote(census, "population") ?? ""}`
   );
 
-  // Commute patterns
+  // Commute patterns. A mode the ACS withheld in every tract is named as not
+  // measured, never printed as 0%.
+  const modeShare = (value: number | null, mode: string) => (value === null ? `${mode} not measured` : `${value}% ${mode}`);
   lines.push(
     census.measured.commuteMode
-      ? `**Commute Mode Share:** ${reported.pctTransit}% transit, ${reported.pctWalk}% walk, ` +
-          `${reported.pctBike}% bike, ${reported.pctWfh}% remote.`
-      : `**Commute Mode Share:** Not measured. ${censusUniverseUnavailableNote(census, "commuteMode") ?? ""} ` +
-          "Do not state or imply a transit, walk, bike, or remote-work share for this corridor."
+      ? `**Commute Mode Share:** ${modeShare(reported.pctTransit, "transit")}, ${modeShare(reported.pctWalk, "walk")}, ` +
+          `${modeShare(reported.pctBike, "bike")}, ${modeShare(reported.pctWfh, "remote")}.`
+      : `**Commute Mode Share:** Not measured. ${censusUniverseUnavailableNote(census, "commuteMode") ?? ""}`
   );
   lines.push(
     census.measured.vehicleAccess
       ? `**Vehicle Access:** ${reported.pctZeroVehicle}% of households have zero vehicles.`
-      : `**Vehicle Access:** Not measured. ${censusUniverseUnavailableNote(census, "vehicleAccess") ?? ""} ` +
-          "Do not state or imply a zero-vehicle household share for this corridor."
+      : `**Vehicle Access:** Not measured. ${censusUniverseUnavailableNote(census, "vehicleAccess") ?? ""}`
   );
 
   // Employment
@@ -217,7 +230,7 @@ function generateSummary(
     ? "**Employment:** Not measured. The ACS estimate requires population data that is unavailable."
     : `**Employment:** ~${employment.totalJobs.toLocaleString("en-US")} jobs in the corridor area. ` +
       (employment.jobsPerResident === null ? "Jobs per resident not measured. " : `${employment.jobsPerResident} jobs per resident. `) +
-      `Source: ${lodes.source}.`);
+      (lodes.source === "acs-estimate" ? "Estimated from census figures." : "Source: LODES."));
 
 
   // Transit access. The line is built by the transit lane itself, beside the
@@ -231,6 +244,7 @@ function generateSummary(
   lines.push(walkBikeAccess
     ? `**Walk/Bike Access (baseline):** Tier ${walkBikeAccess.tier}. ${walkBikeAccess.rationale}`
     : "**Walk/Bike Access (baseline):** Not measured. Commute mode and vehicle-access data are required; no tier is assigned.");
+  if (leftOut.walkBike) lines.push(leftOut.walkBike);
 
   // Safety — the crash lane writes its own line so an unobserved run cannot be
   // narrated here as "0 fatal crashes".
@@ -243,6 +257,8 @@ function generateSummary(
     proxyEquityNarrativeLine({
       disadvantagedTracts: equity.disadvantagedTracts,
       totalTracts: equity.totalTracts,
+      unjudgedTracts: equity.unjudgedTracts,
+      measured: proxyCountsMeasured(census.measured),
     })
   );
   lines.push(federalJustice40NarrativeLine(equity.federalJustice40));
@@ -257,13 +273,14 @@ function generateSummary(
   // the literal "Safety: null/100" into the deterministic summary, and that
   // sentence then became a CITABLE `s_<n>` fact for the grant narrative.
   lines.push(
-    `**OpenPlan screening scores:** Accessibility: ${scorePresentation.accessibility.value === null ? scorePresentation.accessibility.withheldReason : `${scorePresentation.accessibility.value}/100`}, ` +
-      `Safety: ${scorePresentation.safety.value === null ? scorePresentation.safety.withheldReason : `${scorePresentation.safety.value}/100`}, ` +
-      `Equity: ${scorePresentation.equity.value === null ? scorePresentation.equity.withheldReason : `${scorePresentation.equity.value}/100`}. ` +
-      `Overall: ${scorePresentation.overall.value === null ? scorePresentation.overall.withheldReason : `${scorePresentation.overall.value}/100`} No low, medium, or high bands have been validated.`
+    `**OpenPlan screening scores:** Accessibility: ${scoreOrWithheld(scorePresentation.accessibility.value)}, ` +
+      `Safety: ${scoreOrWithheld(scorePresentation.safety.value)}, ` +
+      `Equity: ${scoreOrWithheld(scorePresentation.equity.value)}. ` +
+      `Overall: ${scorePresentation.overall.withheldReason ?? `${scorePresentation.overall.value}/100.`} No low, medium, or high bands have been validated.`
   );
+  if (leftOut.accessibility) lines.push(leftOut.accessibility);
 
-  return lines.join("\n");
+  return plainRunText(lines.join("\n"));
 }
 
 /** Project columns that can confirm a corridor's state. Never the boundary geometry. */
@@ -299,18 +316,19 @@ async function corridorCrashStates(
   bbox: StudyAreaBbox,
   projectPlace: ProjectPlaceForCrashState | null,
   pickedPlace: z.infer<typeof analysisRequestSchema>["place"],
+  geometry: CorridorGeoJSON,
 ): Promise<{ stateFips: string[] | null; tribalArea: CrashTribalAreaStates | null }> {
   if (projectPlace) {
     const place = placeOfRecordFromProject(projectPlace);
     const fromProject = crashStatesFromMatchingPlaceOfRecord(place, bbox);
     if (fromProject) return { stateFips: fromProject, tribalArea: null };
     if (studyAreaBboxesMatch(bbox, place.bbox)) {
-      const tribalArea = await crashStatesOfSavedTribalArea(place);
-      if (tribalArea) return { stateFips: crashStatesFromTribalAreaStates(tribalArea.censusStateFips), tribalArea };
+      const tribalArea = await crashStatesOfSavedTribalArea(place, geometry);
+      if (tribalArea) return { stateFips: crashStatesForTribalBoundary(tribalArea), tribalArea };
     }
   }
   if (!pickedPlace) return { stateFips: null, tribalArea: null };
-  const confirmed = await confirmCrashStudyPlace(pickedPlace, bbox);
+  const confirmed = await confirmCrashStudyPlace(pickedPlace, bbox, geometry);
   return { stateFips: confirmed.stateFips, tribalArea: confirmed.tribalArea };
 }
 
@@ -504,7 +522,7 @@ export async function POST(request: NextRequest) {
       // bbox is this corridor's bbox. A drawn or uploaded corridor, or a place
       // that does not match, stays null: only a national source may answer and
       // the crash summary says the state was not confirmed.
-      const crashStudyPlace = await corridorCrashStates(bbox, projectPlace, parsed.data.place);
+      const crashStudyPlace = await corridorCrashStates(bbox, projectPlace, parsed.data.place, corridorGeojson);
 
       // The service-role client is created BEFORE the fetches because the
       // transit registry needs one: a workspace's own ingested GTFS feeds are
@@ -536,7 +554,7 @@ export async function POST(request: NextRequest) {
           stateFips: crashStudyPlace.stateFips,
           tribalArea: crashStudyPlace.tribalArea,
           boundary: { geometry: corridorGeojson, source: parsed.data.place ? "picked_place" : "drawn_area" },
-        }),
+        }, { keptFiles: keptSourceFileStore(supabase) }),
       ]);
 
       // LODES depends on census population
@@ -559,14 +577,33 @@ export async function POST(request: NextRequest) {
 
       // Compute composite scores
       const scores = computeCorridorScores(census, lodes, transit, crashes, equity);
-      const scorePresentation = resolveScorePresentation(scores);
+      // The single boundary for every ACS figure that leaves this route. Built
+      // once here so the persisted metrics, the scorecard, the report, and the
+      // AI fact list cannot disagree about which demographics exist.
+      const reportedCensus = censusReportedFigures(census);
+      // A figure that adds commute shares reads them all from the same tracts.
+      const accessibilityCommute = combinedCommuteShares(census.tracts, ACCESSIBILITY_COMMUTE_SHARES);
+      const walkBikeCommute = combinedCommuteShares(census.tracts, ["pctWalk", "pctBike"]);
+      const leftOut = {
+        accessibility: commuteTractsLeftOutNote("the accessibility score", accessibilityCommute.tractsLeftOut, census.tracts.length),
+        walkBike: commuteTractsLeftOutNote("the walk/bike rating", walkBikeCommute.tractsLeftOut, census.tracts.length),
+      };
+      const scorePresentation = resolveScorePresentation(scores, {
+        unjudgedEquityTracts: equity.scoreUnjudgedTracts,
+        // A study area with no commuters or households has none to count.
+        accessibilityMeasured:
+          (accessibilityCommute.shares !== null || accessibilityCommute.tractsLeftOut === 0) &&
+          (reportedCensus.pctZeroVehicle !== null || !census.tracts.some((tract) => tract.withheldShares?.includes("zeroVehiclePct"))),
+      });
       const presentedScores = presentableScoreMetrics(scorePresentation);
-      const walkBikeAccess = census.measured.commuteMode && census.measured.vehicleAccess ? classifyWalkBikeAccess({
-        pctWalk: census.pctWalk,
-        pctBike: census.pctBike,
-        pctZeroVehicle: census.pctZeroVehicle,
-        transitStopsPerSqMile: transit.stopsPerSqMile,
-      }) : null;
+      const walkBikeAccess =
+        walkBikeCommute.shares !== null && reportedCensus.pctZeroVehicle !== null
+          ? classifyWalkBikeAccess({
+              ...walkBikeCommute.shares,
+              pctZeroVehicle: reportedCensus.pctZeroVehicle,
+              transitStopsPerSqMile: transit.stopsPerSqMile,
+            })
+          : null;
 
       const tractOverlayFeatures = await fetchTractOverlayFeatures(bbox, census.tracts);
       // Points come from the same fetch that produced the counts, so the map and
@@ -601,13 +638,8 @@ export async function POST(request: NextRequest) {
       };
 
       // Generate human-readable summary
-      const summary = generateSummary(census, lodes, transit, crashes, equity, scores, walkBikeAccess);
+      const summary = generateSummary(census, lodes, transit, crashes, equity, scorePresentation, walkBikeAccess, leftOut);
       const analysisGeneratedAt = new Date().toISOString();
-      // The single boundary for every ACS figure that leaves this route. Built
-      // once here so the persisted metrics, the scorecard, the report, and the
-      // AI fact list cannot disagree about which demographics exist.
-      const reportedCensus = censusReportedFigures(census);
-
       // Crash provenance drives three separate disclosures below, so resolve it
       // once. `scores.dataQuality.crashDataAvailable` is derived in scoring.ts
       // from a substring test on the old source-id vocabulary ("...-estimate"),
@@ -621,7 +653,7 @@ export async function POST(request: NextRequest) {
         crashDataAvailable || scores.confidence !== "high" ? scores.confidence : "medium";
 
       // Build metrics object
-      const metrics = {
+      const metrics = withMeasuredFigures({
         // Scores
         ...presentedScores,
         rawScores: {
@@ -671,10 +703,14 @@ export async function POST(request: NextRequest) {
         frequentServiceHeadwayMinutes: transit.frequentServiceHeadwayMinutes,
         walkBikeAccessTier: walkBikeAccess?.tier ?? null,
         walkBikeAccessScoreBoost: walkBikeAccess?.scoreBoost ?? null,
-        walkBikeAccessRationale: walkBikeAccess?.rationale ?? "Not measured: commute mode and vehicle-access data are required.",
+        walkBikeAccessRationale: [
+          walkBikeAccess?.rationale ?? "Not measured: commute mode and vehicle-access data are required.",
+          leftOut.walkBike,
+        ].filter(Boolean).join(" "),
+        ...(accessibilityCommute.tractsLeftOut > 0 ? { accessibilityTractsLeftOut: accessibilityCommute.tractsLeftOut } : {}),
 
         // Safety. null (not 0) whenever no source answered OR the source hit the
-        // record cap: consumers render null as "N/A", and
+        // record cap: consumers render null as "Not measured", and
         // `buildInterpretationFacts` drops null metrics, so the AI narrative
         // cannot promote a missing or partial severity figure to a corridor total.
         totalFatalCrashes: crashDataComplete ? crashes.totalFatalCrashes : null,
@@ -690,8 +726,10 @@ export async function POST(request: NextRequest) {
 
         // Equity
         disadvantagedTracts: equity.disadvantagedTracts,
+        proxyUnjudgedTracts: equity.unjudgedTracts,
         pctDisadvantaged: equity.pctDisadvantaged,
         lowIncomeTracts: equity.lowIncomeTracts,
+        tractsWithoutReportedMedian: census.measured.tracts ? equity.tractsWithoutReportedMedian : null,
         highPovertyTracts: equity.highPovertyTracts,
         highMinorityTracts: equity.highMinorityTracts,
         lowVehicleAccessTracts: equity.lowVehicleAccessTracts,
@@ -802,12 +840,12 @@ export async function POST(request: NextRequest) {
             disadvantagedTracts: equity.federalJustice40.coverage.disadvantagedTracts,
             note:
               equity.federalJustice40.source === null
-                ? "No official disadvantaged-community designation source covered this study area; Justice40 status is not determined."
+                ? `${federalJustice40ShortStatus(equity.federalJustice40)}.`
                 : "Federal CEJST/Justice40 is a DISCONTINUED program (rescinded 2025-01-20); this is a frozen historical v1.0 snapshot keyed on 2010 tracts, not a current federal determination.",
             fetchedAt: analysisGeneratedAt,
           },
         },
-      };
+      });
 
       // The interpretation is a model call like any grant narrative draft, so
       // it is counted against the same staff AI allowance before it is made.
@@ -840,7 +878,7 @@ export async function POST(request: NextRequest) {
       const { error: insertError } = await supabase.from("runs").insert({
         id: runId,
         workspace_id: workspaceId,
-        title: queryText.length > 60 ? queryText.slice(0, 57) + "..." : queryText,
+        title: shortRunTitle(queryText),
         query_text: queryText,
         corridor_geojson: corridorGeojson,
         metrics: finalizedMetrics,
@@ -861,10 +899,7 @@ export async function POST(request: NextRequest) {
           details: insertError.details ?? null,
         });
 
-        return NextResponse.json(
-          { error: "Failed to persist run", details: insertError.message },
-          { status: 500 }
-        );
+        return saveFailedResponse(insertError, "Failed to persist run");
       }
 
       const durationMs = Date.now() - startedAt;
@@ -914,6 +949,7 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      const interpretation = presentRunSummary(stripFactCitationTokens(aiInterpretationResult.text), finalizedMetrics);
       return NextResponse.json(
         {
           runId,
@@ -923,7 +959,7 @@ export async function POST(request: NextRequest) {
           // The stored value keeps its [fact:N] provenance tokens; this response
           // feeds the explore result card directly, so strip for display here
           // just like use-explore-run-history does for the history path.
-          aiInterpretation: stripFactCitationTokens(aiInterpretationResult.text),
+          aiInterpretation: interpretation.withheld ? undefined : interpretation.text,
           aiInterpretationSource: aiInterpretationResult.source,
         },
         { status: 200 }

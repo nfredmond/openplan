@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
@@ -5,17 +6,18 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { signedStorageRedirect } from "@/lib/http/signed-redirect";
 import { loadFundingOpportunityAccess } from "@/lib/programs/api";
 import { resolveTenantScopedStorageTarget } from "@/lib/files/tenant-scoped-storage";
+import { calendarDayOf, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
+  APPLICATION_EXPORT_CUSTODY_PENDING_SCHEMA_ERROR,
   APPLICATION_PENDING_SCHEMA_ERROR,
+  looksLikePendingExportCustodySchema,
   looksLikePendingAssemblySchema,
 } from "@/lib/grants/application";
 
 /**
- * Re-download a stored application export. Mirrors the report-artifact
- * download route segment for segment: authorize the PARENT resource, confine
- * the stored path to that parent's own prefix, mint a short-lived signed URL,
- * redirect. The export register is member-INSERTable, so `storage_path` is
- * caller-influenced data and confinement is load-bearing.
+ * Authorize the parent and confine the path before using the service client.
+ * Members can insert register rows. A matching hash checks file consistency,
+ * not who created the record. Only legacy exports lack a recorded hash.
  */
 
 const EXPORT_BUCKET = "grant-application-exports";
@@ -30,14 +32,13 @@ type RouteContext = {
   params: Promise<{ opportunityId: string; exportId: string }>;
 };
 
-function downloadFilename(title: string, generatedAt: string | null): string {
+function downloadFilename(title: string, day: string | null): string {
   const slug = title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);
-  const datePart = typeof generatedAt === "string" ? generatedAt.slice(0, 10) : "";
-  return [slug || "application-packet", datePart].filter(Boolean).join("-") + ".pdf";
+  return [slug || "application-packet", day].filter(Boolean).join("-") + ".pdf";
 }
 
 export async function GET(request: NextRequest, context: RouteContext): Promise<NextResponse> {
@@ -85,12 +86,15 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
   // cannot be dereferenced through one this caller can read.
   const { data: exportData, error: exportError } = await supabase
     .from("funding_opportunity_application_exports")
-    .select("id, opportunity_id, storage_path, generated_at")
+    .select("id, opportunity_id, storage_path, generated_at, sha256")
     .eq("id", parsedParams.data.exportId)
     .eq("opportunity_id", opportunity.id)
     .maybeSingle();
 
   if (exportError) {
+    if (looksLikePendingExportCustodySchema(exportError.message)) {
+      return NextResponse.json({ error: APPLICATION_EXPORT_CUSTODY_PENDING_SCHEMA_ERROR }, { status: 503 });
+    }
     if (looksLikePendingAssemblySchema(exportError.message)) {
       return NextResponse.json({ error: APPLICATION_PENDING_SCHEMA_ERROR }, { status: 503 });
     }
@@ -105,6 +109,7 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
     id: string;
     storage_path: string | null;
     generated_at: string | null;
+    sha256: string | null;
   } | null;
   if (!exportRow) {
     return NextResponse.json({ error: "Export not found" }, { status: 404 });
@@ -125,15 +130,47 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
     return NextResponse.json({ error: "Export not found" }, { status: 404 });
   }
 
-  const service = createServiceRoleClient();
-  const { data, error } = await service.storage
-    .from(ref.bucket)
-    .createSignedUrl(ref.objectPath, SIGNED_URL_TTL_SECONDS, {
-      download: downloadFilename(
-        typeof opportunity.title === "string" ? opportunity.title : "",
-        exportRow.generated_at
-      ),
+  // Named for the day it was generated on the workspace calendar; a failed read is UTC.
+  const { timeZone } = await loadWorkspaceCalendar(supabase, opportunity.workspace_id);
+  const filename = downloadFilename(
+    typeof opportunity.title === "string" ? opportunity.title : "",
+    calendarDayOf(exportRow.generated_at, timeZone)
+  );
+  const bucket = createServiceRoleClient().storage.from(ref.bucket);
+  if (exportRow.sha256 !== null) {
+    const ids = { exportId: exportRow.id, opportunityId: opportunity.id };
+    let bytes: ArrayBuffer;
+    try {
+      const { data, error } = await bucket.download(ref.objectPath);
+      if (error || !data) throw new Error("Export unavailable");
+      bytes = await data.arrayBuffer();
+    } catch {
+      audit.error("application_export_read_failed", ids);
+      return NextResponse.json({ error: "Could not read the saved export. Try again." }, { status: 502 });
+    }
+    if (createHash("sha256").update(new Uint8Array(bytes)).digest("hex") !== exportRow.sha256) {
+      audit.warn("application_export_hash_mismatch", ids);
+      return NextResponse.json({ error: "This file differs from the saved export. Create a new export." }, { status: 409 });
+    }
+    // Return this read. A signed URL would let a later replacement bypass the check.
+    // Sent as a stream: some hosts cap the size of a buffered response.
+    audit.info("application_export_hash_matched", ids);
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(bytes));
+        controller.close();
+      },
     });
+    return new NextResponse(body, {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "private, no-store",
+      },
+    });
+  }
+
+  const { data, error } = await bucket.createSignedUrl(ref.objectPath, SIGNED_URL_TTL_SECONDS, { download: filename });
 
   if (error || !data?.signedUrl) {
     audit.error("application_export_sign_failed", {

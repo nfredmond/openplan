@@ -23,10 +23,10 @@ beforeEach(() => {
 });
 describe("plan-owned first-run rule selection", () => {
   it.each([
-    { working: "older", adopted: "middle", expected: "Version 1 · working" },
-    { working: null, adopted: "middle", expected: "Version 2 · adopted" },
-    { working: null, adopted: null, expected: "Version 3 · public review" },
-    { working: "absent", adopted: "absent", expected: "Version 3 · public review" },
+    { working: "older", adopted: "middle", expected: "Version 1 · Working" },
+    { working: null, adopted: "middle", expected: "Version 2 · Adopted" },
+    { working: null, adopted: null, expected: "Version 3 · Public review" },
+    { working: "absent", adopted: "absent", expected: "Version 3 · Public review" },
   ])("shows the same default edition as the workbench: $expected", async ({ working, adopted, expected }) => {
     const versions = [{ id: "older", version_number: 1, state: "working" },
       { id: "latest", version_number: 3, state: "public_review" }, { id: "middle", version_number: 2, state: "adopted" }];
@@ -75,6 +75,15 @@ describe("plan-owned first-run rule selection", () => {
   });
   it("keeps read-only members from creating or retrying plans", async () => {
     mocks.membership.mockResolvedValue({ membership: { workspace_id: creationScope.workspaceId, role: "viewer" } }); render(await LandUsePlansPage());
-    expect(await screen.findByLabelText("Legal checklist")).toBeDisabled(); expect(screen.getByRole("button", { name: "Create plan and first working version" })).toBeDisabled();
+    expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
+    expect(screen.getByText("No land use plans yet.")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "New land use plan" })).toBeNull();
+    expect(screen.queryByLabelText("Legal checklist")).toBeNull(); expect(screen.queryByRole("button")).toBeNull();
+  });
+  it("offers the create link and form to a member", async () => {
+    render(await LandUsePlansPage());
+    expect(screen.getByRole("link", { name: "New land use plan" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Create plan and first working version" })).toBeInTheDocument();
+    expect(screen.queryByText("Your role has read-only access.")).toBeNull();
   });
 });

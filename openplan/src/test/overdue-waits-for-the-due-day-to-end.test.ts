@@ -1,25 +1,22 @@
 import { describe, expect, it } from "vitest";
 
-import { isInvoiceOverdue as isInvoicingRowOverdue } from "@/app/(app)/invoicing/_components/invoicing-page-helpers";
-import { isInvoiceOverdue as isGrantsInvoiceOverdue } from "@/lib/grants/page-helpers";
 import {
   buildBillingInvoicePriorityQueue,
   filterBillingInvoiceRecordsByOverdueStatus,
   summarizeBillingInvoiceRecords,
 } from "@/lib/invoicing/invoice-records";
 import { buildWorkspaceOperationsSummaryFromSourceRows } from "@/lib/operations/workspace-summary";
-import { invoicePriority, isDeadlinePast, milestonePriority, submittalPriority } from "@/lib/work/deadlines";
+import { invoicePriority, isDeadlinePast, isInvoiceOverdue, milestonePriority, submittalPriority } from "@/lib/work/deadlines";
 
 /**
  * A DUE DATE IS NOT OVERDUE THE EVENING BEFORE, ON ANY SCREEN.
  *
  * Servers run in UTC. Read with `new Date("2026-10-14")`, a date-only due date
  * is midnight UTC, which is 5 p.m. Pacific on October 13: the evening before
- * it is due. `isDeadlinePast` already reads it as a calendar day (past only
- * once the day has ended everywhere, noon UTC the next day), and the counts on
- * these screens use it. The lane orders, invoice flags and the relink queue
- * below each had their own midnight-UTC comparison, so a screen could call a
- * record overdue next to a count that did not.
+ * it is due. `isDeadlinePast` reads it as a calendar day, and every screen asks
+ * it. Everything here is a workspace with no time zone, where the day is past
+ * only once it has ended everywhere, noon UTC the next day. What a workspace's
+ * own zone changes is in `one-rule-for-overdue.test.ts`.
  *
  * The instants used throughout:
  *   - 2026-10-14T01:00Z is 6 p.m. Pacific on October 13. Nothing due on the
@@ -38,39 +35,40 @@ const THE_13TH_HAS_ENDED = new Date("2026-10-14T12:00:00Z");
 
 describe("the shared rule these all defer to", () => {
   it("is the instants this file relies on", () => {
-    expect(isDeadlinePast("2026-10-14", EVENING_BEFORE)).toBe(false);
-    expect(isDeadlinePast("2026-10-13", EVENING_BEFORE)).toBe(false);
-    expect(isDeadlinePast("2026-10-13", JUST_BEFORE_THE_13TH_ENDS)).toBe(false);
-    expect(isDeadlinePast("2026-10-13", THE_13TH_HAS_ENDED)).toBe(true);
+    expect(isDeadlinePast("2026-10-14", EVENING_BEFORE, null)).toBe(false);
+    expect(isDeadlinePast("2026-10-13", EVENING_BEFORE, null)).toBe(false);
+    expect(isDeadlinePast("2026-10-13", JUST_BEFORE_THE_13TH_ENDS, null)).toBe(false);
+    expect(isDeadlinePast("2026-10-13", THE_13TH_HAS_ENDED, null)).toBe(true);
   });
 });
 
 describe("project lane priorities (lib/work/deadlines)", () => {
   it("does not put a milestone due tomorrow in the overdue tier the evening before", () => {
-    expect(milestonePriority({ status: "scheduled", target_date: "2026-10-14" }, EVENING_BEFORE)).toBe(2);
-    expect(milestonePriority({ status: "scheduled", target_date: "2026-10-13" }, EVENING_BEFORE)).toBe(2);
-    expect(milestonePriority({ status: "scheduled", target_date: "2026-10-13" }, JUST_BEFORE_THE_13TH_ENDS)).toBe(2);
-    expect(milestonePriority({ status: "scheduled", target_date: "2026-10-13" }, THE_13TH_HAS_ENDED)).toBe(1);
+    expect(milestonePriority({ status: "scheduled", target_date: "2026-10-14" }, EVENING_BEFORE, null)).toBe(2);
+    expect(milestonePriority({ status: "scheduled", target_date: "2026-10-13" }, EVENING_BEFORE, null)).toBe(2);
+    expect(milestonePriority({ status: "scheduled", target_date: "2026-10-13" }, JUST_BEFORE_THE_13TH_ENDS, null)).toBe(2);
+    expect(milestonePriority({ status: "scheduled", target_date: "2026-10-13" }, THE_13TH_HAS_ENDED, null)).toBe(1);
   });
 
   it("does not put a submittal due tomorrow in the overdue tier the evening before", () => {
-    expect(submittalPriority({ status: "internal_review", due_date: "2026-10-14" }, EVENING_BEFORE)).toBe(1);
-    expect(submittalPriority({ status: "internal_review", due_date: "2026-10-13" }, JUST_BEFORE_THE_13TH_ENDS)).toBe(1);
-    expect(submittalPriority({ status: "internal_review", due_date: "2026-10-13" }, THE_13TH_HAS_ENDED)).toBe(0);
+    expect(submittalPriority({ status: "internal_review", due_date: "2026-10-14" }, EVENING_BEFORE, null)).toBe(1);
+    expect(submittalPriority({ status: "internal_review", due_date: "2026-10-13" }, JUST_BEFORE_THE_13TH_ENDS, null)).toBe(1);
+    expect(submittalPriority({ status: "internal_review", due_date: "2026-10-13" }, THE_13TH_HAS_ENDED, null)).toBe(0);
   });
 
   it("keeps a sent submittal out of the overdue tier after its due day ends", () => {
     // The packet is with the reviewer. A passed due date is not this agency's miss.
-    expect(submittalPriority({ status: "submitted", due_date: "2026-10-13" }, THE_13TH_HAS_ENDED)).toBe(1);
-    for (const status of ["draft", "internal_review", "revise_and_resubmit", null, "a status added later"]) {
-      expect(submittalPriority({ status, due_date: "2026-10-13" }, THE_13TH_HAS_ENDED), String(status)).toBe(0);
+    expect(submittalPriority({ status: "submitted", due_date: "2026-10-13" }, THE_13TH_HAS_ENDED, null)).toBe(1);
+    expect(submittalPriority({ status: "revise_and_resubmit", due_date: "2026-10-13" }, THE_13TH_HAS_ENDED, null)).toBe(1);
+    for (const status of ["draft", "internal_review", null, "a status added later"]) {
+      expect(submittalPriority({ status, due_date: "2026-10-13" }, THE_13TH_HAS_ENDED, null), String(status)).toBe(0);
     }
   });
 
   it("does not put an invoice due tomorrow in the overdue tier the evening before", () => {
-    expect(invoicePriority({ status: "submitted", due_date: "2026-10-14" }, EVENING_BEFORE)).toBe(1);
-    expect(invoicePriority({ status: "submitted", due_date: "2026-10-13" }, JUST_BEFORE_THE_13TH_ENDS)).toBe(1);
-    expect(invoicePriority({ status: "submitted", due_date: "2026-10-13" }, THE_13TH_HAS_ENDED)).toBe(0);
+    expect(invoicePriority({ status: "submitted", due_date: "2026-10-14" }, EVENING_BEFORE, null)).toBe(1);
+    expect(invoicePriority({ status: "submitted", due_date: "2026-10-13" }, JUST_BEFORE_THE_13TH_ENDS, null)).toBe(1);
+    expect(invoicePriority({ status: "submitted", due_date: "2026-10-13" }, THE_13TH_HAS_ENDED, null)).toBe(0);
   });
 
   it("agrees with isDeadlinePast for every record type at every instant", () => {
@@ -78,26 +76,26 @@ describe("project lane priorities (lib/work/deadlines)", () => {
     const dates = ["2026-10-12", "2026-10-13", "2026-10-14", "2026-10-14T00:30:00Z", "2026-10-14T02:00:00Z"];
     for (const now of instants) {
       for (const date of dates) {
-        const past = isDeadlinePast(date, now);
-        expect(milestonePriority({ status: "scheduled", target_date: date }, now) === 1, `milestone ${date} at ${now.toISOString()}`).toBe(past);
-        expect(submittalPriority({ status: "draft", due_date: date }, now) === 0, `submittal ${date} at ${now.toISOString()}`).toBe(past);
-        expect(invoicePriority({ status: "submitted", due_date: date }, now) === 0, `invoice ${date} at ${now.toISOString()}`).toBe(past);
+        const past = isDeadlinePast(date, now, null);
+        expect(milestonePriority({ status: "scheduled", target_date: date }, now, null) === 1, `milestone ${date} at ${now.toISOString()}`).toBe(past);
+        expect(submittalPriority({ status: "draft", due_date: date }, now, null) === 0, `submittal ${date} at ${now.toISOString()}`).toBe(past);
+        expect(invoicePriority({ status: "submitted", due_date: date }, now, null) === 0, `invoice ${date} at ${now.toISOString()}`).toBe(past);
       }
     }
   });
 
   it("still compares a timestamp as an instant", () => {
     // 00:30 UTC on the 14th has passed at 01:00 UTC; 02:00 UTC has not.
-    expect(invoicePriority({ status: "submitted", due_date: "2026-10-14T00:30:00Z" }, EVENING_BEFORE)).toBe(0);
-    expect(invoicePriority({ status: "submitted", due_date: "2026-10-14T02:00:00Z" }, EVENING_BEFORE)).toBe(1);
+    expect(invoicePriority({ status: "submitted", due_date: "2026-10-14T00:30:00Z" }, EVENING_BEFORE, null)).toBe(0);
+    expect(invoicePriority({ status: "submitted", due_date: "2026-10-14T02:00:00Z" }, EVENING_BEFORE, null)).toBe(1);
   });
 
   it("keeps closed records and undated records out of the overdue tier", () => {
-    expect(milestonePriority({ status: "complete", target_date: "2026-10-01" }, THE_13TH_HAS_ENDED)).toBe(3);
-    expect(submittalPriority({ status: "accepted", due_date: "2026-10-01" }, THE_13TH_HAS_ENDED)).toBe(2);
-    expect(invoicePriority({ status: "paid", due_date: "2026-10-01" }, THE_13TH_HAS_ENDED)).toBe(3);
-    expect(milestonePriority({ status: "scheduled", target_date: null }, THE_13TH_HAS_ENDED)).toBe(2);
-    expect(invoicePriority({ status: "draft", due_date: "not a date" }, THE_13TH_HAS_ENDED)).toBe(2);
+    expect(milestonePriority({ status: "complete", target_date: "2026-10-01" }, THE_13TH_HAS_ENDED, null)).toBe(3);
+    expect(submittalPriority({ status: "accepted", due_date: "2026-10-01" }, THE_13TH_HAS_ENDED, null)).toBe(2);
+    expect(invoicePriority({ status: "paid", due_date: "2026-10-01" }, THE_13TH_HAS_ENDED, null)).toBe(3);
+    expect(milestonePriority({ status: "scheduled", target_date: null }, THE_13TH_HAS_ENDED, null)).toBe(2);
+    expect(invoicePriority({ status: "draft", due_date: "not a date" }, THE_13TH_HAS_ENDED, null)).toBe(2);
   });
 });
 
@@ -127,11 +125,11 @@ describe("reimbursement invoice register (lib/invoicing/invoice-records)", () =>
 
   it("filters and flags the same way the count does", () => {
     const rows = [record("2026-10-14"), record("2026-10-13")];
-    expect(filterBillingInvoiceRecordsByOverdueStatus(rows, "overdue", EVENING_BEFORE)).toEqual([]);
+    expect(filterBillingInvoiceRecordsByOverdueStatus(rows, "overdue", null, EVENING_BEFORE)).toEqual([]);
     expect(
-      filterBillingInvoiceRecordsByOverdueStatus(rows, "overdue", THE_13TH_HAS_ENDED).map((row) => row.due_date)
+      filterBillingInvoiceRecordsByOverdueStatus(rows, "overdue", null, THE_13TH_HAS_ENDED).map((row) => row.due_date)
     ).toEqual(["2026-10-13"]);
-    const queue = buildBillingInvoicePriorityQueue(rows, { now: EVENING_BEFORE });
+    const queue = buildBillingInvoicePriorityQueue(rows, { calendar: null, now: EVENING_BEFORE });
     expect(queue.map((entry) => entry.isOverdue)).toEqual([false, false]);
     expect(queue.every((entry) => entry.priorityTier === 2)).toBe(true);
   });
@@ -144,34 +142,27 @@ describe("reimbursement invoice register (lib/invoicing/invoice-records)", () =>
   });
 });
 
-describe("grants invoice flag (lib/grants/page-helpers)", () => {
+describe("the invoice flag on Grants and Invoicing", () => {
   it("does not flag an invoice due tomorrow the evening before", () => {
-    expect(isGrantsInvoiceOverdue("submitted", "2026-10-14", EVENING_BEFORE)).toBe(false);
-    expect(isGrantsInvoiceOverdue("submitted", "2026-10-13", JUST_BEFORE_THE_13TH_ENDS)).toBe(false);
-    expect(isGrantsInvoiceOverdue("submitted", "2026-10-13", THE_13TH_HAS_ENDED)).toBe(true);
+    expect(isInvoiceOverdue("submitted", "2026-10-14", EVENING_BEFORE, null)).toBe(false);
+    expect(isInvoiceOverdue("submitted", "2026-10-13", JUST_BEFORE_THE_13TH_ENDS, null)).toBe(false);
+    expect(isInvoiceOverdue("submitted", "2026-10-13", THE_13TH_HAS_ENDED, null)).toBe(true);
   });
 
   it("leaves settled, undated and instant due dates as they were", () => {
-    expect(isGrantsInvoiceOverdue("paid", "2026-10-01", THE_13TH_HAS_ENDED)).toBe(false);
-    expect(isGrantsInvoiceOverdue("rejected", "2026-10-01", THE_13TH_HAS_ENDED)).toBe(false);
-    expect(isGrantsInvoiceOverdue("submitted", null, THE_13TH_HAS_ENDED)).toBe(false);
-    expect(isGrantsInvoiceOverdue("submitted", "not a date", THE_13TH_HAS_ENDED)).toBe(false);
-    expect(isGrantsInvoiceOverdue("submitted", "2026-10-14T00:30:00Z", EVENING_BEFORE)).toBe(true);
-  });
-});
-
-describe("invoicing register row flag (invoicing-page-helpers)", () => {
-  it("does not flag an invoice due tomorrow the evening before", () => {
-    expect(isInvoicingRowOverdue("submitted", "2026-10-14", EVENING_BEFORE)).toBe(false);
-    expect(isInvoicingRowOverdue("submitted", "2026-10-13", JUST_BEFORE_THE_13TH_ENDS)).toBe(false);
-    expect(isInvoicingRowOverdue("submitted", "2026-10-13", THE_13TH_HAS_ENDED)).toBe(true);
-  });
-
-  it("leaves settled, undated and instant due dates as they were", () => {
-    expect(isInvoicingRowOverdue("paid", "2026-10-01", THE_13TH_HAS_ENDED)).toBe(false);
-    expect(isInvoicingRowOverdue("rejected", "2026-10-01", THE_13TH_HAS_ENDED)).toBe(false);
-    expect(isInvoicingRowOverdue("submitted", undefined, THE_13TH_HAS_ENDED)).toBe(false);
-    expect(isInvoicingRowOverdue("submitted", "2026-10-14T00:30:00Z", EVENING_BEFORE)).toBe(true);
+    expect(isInvoiceOverdue("draft", "2026-10-01", THE_13TH_HAS_ENDED, null)).toBe(false);
+    expect(isInvoiceOverdue("paid", "2026-10-01", THE_13TH_HAS_ENDED, null)).toBe(false);
+    expect(isInvoiceOverdue("rejected", "2026-10-01", THE_13TH_HAS_ENDED, null)).toBe(false);
+    // A request not yet sent owes no payment. The register counts none of it as outstanding either.
+    for (const unsent of ["draft", null, undefined, ""]) {
+      expect(isInvoiceOverdue(unsent, "2026-10-01", THE_13TH_HAS_ENDED, null), String(unsent)).toBe(false);
+    }
+    expect(isInvoiceOverdue("internal_review", "2026-10-01", THE_13TH_HAS_ENDED, null)).toBe(true);
+    expect(isInvoiceOverdue("approved_for_payment", "2026-10-01", THE_13TH_HAS_ENDED, null)).toBe(true);
+    expect(invoicePriority({ status: "draft", due_date: "2026-10-01" }, THE_13TH_HAS_ENDED, null)).toBe(2);
+    expect(isInvoiceOverdue("submitted", null, THE_13TH_HAS_ENDED, null)).toBe(false);
+    expect(isInvoiceOverdue("submitted", "not a date", THE_13TH_HAS_ENDED, null)).toBe(false);
+    expect(isInvoiceOverdue("submitted", "2026-10-14T00:30:00Z", EVENING_BEFORE, null)).toBe(true);
   });
 });
 

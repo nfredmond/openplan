@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { counted } from "@/lib/text/words";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -15,6 +16,7 @@ import {
 } from "@/lib/models/behavioral-kpi-comparison";
 import { readModelAttemptOutputs, currentCompletedModelOutputs, filterCompletedAttemptRows } from "@/lib/models/attempt-output-read";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 const paramsSchema = z.object({
   modelId: z.string().uuid(),
@@ -154,7 +156,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
       message: error.message,
       code: error.code ?? null,
     });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Failed to load the run's results" }, { status: 500 });
   }
 
 
@@ -253,7 +255,13 @@ export async function GET(req: NextRequest, context: RouteContext) {
       : await baselineQuery.order("kpi_category", { ascending: true }).order("kpi_name", { ascending: true });
 
     if (baselineError) {
-      return NextResponse.json({ error: baselineError.message }, { status: 500 });
+      audit.error("model_run_baseline_kpis_lookup_failed", {
+        modelRunId: parsedParams.data.modelRunId,
+        baselineRunId,
+        message: baselineError.message,
+        code: baselineError.code ?? null,
+      });
+      return NextResponse.json({ error: "Failed to load the baseline run's results" }, { status: 500 });
     }
 
 
@@ -402,7 +410,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
       message: error.message,
       code: error.code ?? null,
     });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return saveFailedResponse(error, "Failed to save the run's results");
   }
 
   audit.info("model_run_kpis_registered", {
@@ -412,7 +420,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
 
   return NextResponse.json(
     {
-      message: `${(data ?? []).length} KPI(s) registered.`,
+      message: `${counted((data ?? []).length, "KPI")} registered.`,
       kpis: data ?? [],
     },
     { status: 201 }

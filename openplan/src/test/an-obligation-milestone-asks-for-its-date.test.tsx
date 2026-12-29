@@ -64,6 +64,41 @@ describe("the obligation milestone status control", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ recordType: "milestone", status: "complete", actualDate: "2026-12-20" });
   });
 
+  it("takes no completion date after today", () => {
+    render(<RecordStatusAdvanceButton projectId="p" recordId="m" recordType="milestone" currentStatus="in_progress" today="2026-12-24" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    const date = screen.getByLabelText("Date completed (optional)") as HTMLInputElement;
+    fireEvent.change(date, { target: { value: "2031-01-01" } });
+    expect(date.checkValidity()).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("moves focus to the date, and back to the button that asked when it is cancelled", () => {
+    render(<RecordStatusAdvanceButton projectId="p" recordId="m" recordType="milestone" currentStatus="in_progress" today="2026-12-24" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    expect(screen.getByLabelText("Date completed (optional)")).toHaveFocus();
+    fireEvent.keyDown(screen.getByLabelText("Date completed (optional)"), { key: "Escape" });
+    expect(screen.queryByLabelText("Date completed (optional)")).toBeNull();
+    expect(screen.getByRole("button", { name: "Mark complete" })).toHaveFocus();
+
+    // Asked from the status list, it goes back to the list.
+    fireEvent.change(screen.getByLabelText("Set milestone status"), { target: { value: "complete" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText("Set milestone status")).toHaveFocus();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("leaves focus on the status list after a save, since the button is about to change", async () => {
+    render(<RecordStatusAdvanceButton projectId="p" recordId="m" recordType="milestone" currentStatus="in_progress" today="2026-12-24" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    await waitFor(() => expect(screen.getByLabelText("Set milestone status")).toHaveFocus());
+  });
+
   it("completes without a date when the date is cleared", async () => {
     render(<RecordStatusAdvanceButton projectId="p" recordId="m" recordType="milestone" currentStatus="in_progress" today="2026-12-24" />);
 
@@ -191,6 +226,17 @@ describe("the submittal status control", () => {
     expect(body()).toEqual({ recordType: "submittal", status: "submitted", submittedOn: "2026-11-03", reviewCycle: 2 });
   });
 
+  it("reports a move in the menu's own words", async () => {
+    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="submitted" today="2026-12-24" />);
+
+    const menu = screen.getByLabelText<HTMLSelectElement>("Set submittal status");
+    const words = [...menu.options].find((option) => option.value === "revise_and_resubmit")!.text;
+    fireEvent.change(menu, { target: { value: "revise_and_resubmit" } });
+
+    expect(await screen.findByRole("status")).toHaveTextContent(`Submittal moved to ${words}.`);
+    expect(words).toBe("Returned for revision");
+  });
+
   it("will not send a submission with no date", async () => {
     render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="internal_review" today="2026-12-24" />);
 
@@ -213,18 +259,19 @@ describe("the submittal status control", () => {
 });
 
 describe("the obligation milestone on the Delivery tab once its award is obligated", () => {
-  async function renderBoard(obligatedOn: string | null, milestone: Record<string, unknown> = {}) {
+  async function renderBoard(obligatedOn: string | null, milestone: Record<string, unknown> = {}, canWrite = true) {
     const db = buildDb();
     db.funding_awards.find((row) => row.id === AWARD_MIRRORED)!.obligated_on = obligatedOn;
     db.project_milestones = db.project_milestones
       .filter((row) => row.id === "m-obligation")
       .map((row) => ({ ...row, status: "scheduled", actual_date: null, phase_code: "programming", handoff_origin_revision_id: null, ...milestone }));
+    db.current_award_handoff_records = [{ milestone_id: "m-obligation", submittal_id: null }];
     const { milestones } = await loadProjectScheduleLanes(createFakeSupabase(db).client as never, P1, new ReadFailureLog());
     expect(milestones).toHaveLength(1);
     const summary = buildProjectControlsSummary(milestones, [], [], null, NOW);
     render(
       <ProjectDeliveryBoard
-        project={{ id: P1, workspace_id: WS_A, name: "Corridor" } as never}
+        project={{ id: P1, workspace_id: WS_A, name: "Corridor", delivery_phase: "delivery" } as never}
         projectControlsSummary={summary}
         invoiceSummary={summary.invoiceSummary}
         recommendedReport={null}
@@ -245,10 +292,17 @@ describe("the obligation milestone on the Delivery tab once its award is obligat
         budgetSummaryByDeliverableId={new Map()}
         assigneeRoster={{ ok: true, members: [] }}
         deliverableAssigneeColumnPending={false}
-        canWrite={false}
+        canWrite={canWrite}
       />
     );
   }
+
+  it.each([null, "2026-04-10"])("shows a read-only member the milestone without a control (obligated %s)", async (obligatedOn) => {
+    await renderBoard(obligatedOn, {}, false);
+    expect(screen.queryByLabelText("Set milestone status")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Change the date" })).toBeNull();
+    expect(screen.queryAllByText(/Complete because the award is obligated/)).toHaveLength(obligatedOn ? 1 : 0);
+  });
 
   it("points to the award's date instead of offering a status that would not show", async () => {
     await renderBoard("2026-04-10");

@@ -55,6 +55,19 @@ describe("ReportCreator", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shows a missing project once and clears the message on selection", () => {
+    render(<ReportCreator projects={[{ id: "one", workspace_id: "w", name: "Main Street" }]} runs={[]} />);
+    openFlow();
+    const project = screen.getByLabelText("Project");
+    fireEvent.change(project, { target: { value: "" } });
+    goToStep(2);
+    const problem = "Pick the project this report is about.";
+    expect(screen.getByText(problem)).toBeInTheDocument();
+    expect(project).toHaveAccessibleDescription(problem);
+    fireEvent.change(project, { target: { value: "one" } });
+    expect(screen.queryByText(problem)).toBeNull();
+  });
+
   it("preselects the project carried in planning context", () => {
     render(
       <ReportCreator
@@ -89,6 +102,25 @@ describe("ReportCreator", () => {
     fireEvent.change(field, { target: { value: "project-2" } });
     expect(field).toHaveAccessibleDescription(`This report and its history stay with ${second}.`);
     expect(document.getElementById("report-creator-selected-project")).toHaveClass("[overflow-wrap:anywhere]");
+  });
+
+  it("stops an over-long title on its own step and keeps it", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ReportCreator projects={[{ id: "project-1", workspace_id: "workspace-1", name: "Downtown Mobility Plan" }]} runs={[]} />
+    );
+    openFlow();
+    goToStep(2);
+    const typed = "t".repeat(204);
+    fireEvent.change(screen.getByLabelText("Title (optional)"), { target: { value: typed } });
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+
+    expect(await screen.findAllByText("Title: use 160 characters or fewer. It has 204 now.")).toHaveLength(1);
+    expect(screen.getByLabelText("Title (optional)")).toHaveAccessibleDescription("Title: use 160 characters or fewer. It has 204 now.");
+    expect(screen.getByLabelText("Title (optional)")).toHaveValue(typed);
+    expect(screen.queryByRole("button", { name: /create report/i })).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("does not trust an initial project outside the available workspace list", () => {
@@ -221,7 +253,7 @@ describe("ReportCreator", () => {
     expect(screen.getByText(/1 packet is current\./i)).toBeInTheDocument();
   });
 
-  it("defaults to the latest workspace county run with structured claim evidence and submits it", async () => {
+  it("defaults to the project's latest county run with structured claim evidence and submits it", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ reportId: "report-123" }), {
         status: 201,
@@ -238,6 +270,7 @@ describe("ReportCreator", () => {
           {
             id: "county-run-latest-no-claim",
             workspace_id: "workspace-1",
+            project_id: "project-1",
             runName: "Latest raw county run",
             geographyLabel: "Nevada County",
             stage: "manifest-imported",
@@ -250,6 +283,7 @@ describe("ReportCreator", () => {
           {
             id: "county-run-screening",
             workspace_id: "workspace-1",
+            project_id: "project-1",
             runName: "Nevada County assignment screening",
             geographyLabel: "Nevada County, CA",
             stage: "validated-screening",
@@ -304,6 +338,7 @@ describe("ReportCreator", () => {
           {
             id: "county-run-claim-grade",
             workspace_id: "workspace-1",
+            project_id: "project-1",
             runName: "Claim-grade assignment run",
             geographyLabel: "Nevada County, CA",
             stage: "validated-screening",

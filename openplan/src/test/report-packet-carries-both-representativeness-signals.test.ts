@@ -130,6 +130,22 @@ describe("a packet carrying the self-reported half of representativeness", () =>
     expect(html).toContain(DEMOGRAPHICS_SCREENING_CAVEAT);
   });
 
+  it("names what respondents are compared with, by measure, and never calls it the area", () => {
+    const metric = { baselinePct: 30, respondentPct: 12, representationRatio: 0.4, status: "under" as const };
+    const { html } = packetHtml({
+      selfReported: { state: "loaded", summary: shapeDemographicsSummary(ROWS) },
+      representativeness: { ...UNDER_REPRESENTED_ACS, metrics: [
+        { ...metric, key: "belowPoverty", label: "Residents below poverty" },
+        { ...metric, key: "zeroVehicle", label: "Zero-vehicle households" },
+        { ...metric, key: "transit", label: "Transit commuters" },
+      ] },
+    });
+    expect(html).toContain("respondents 12% vs population-weighted tract average 30%");
+    expect(html).toContain("respondents 12% vs household-weighted tract average 30%");
+    expect(html).toContain("respondents 12% vs commuter-weighted tract average 30%");
+    expect(html).not.toMatch(/vs area \d/);
+  });
+
   it("never prints a percentage beside a suppressed band", () => {
     // Suppression + multi-select race make a share wrong by an unknown amount,
     // always upward. The campaign panel already refuses one; the packet must

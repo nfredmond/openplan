@@ -1,11 +1,12 @@
-export { ProjectContracts } from "@/components/invoicing/contracts/project-contracts";
+export { ProjectContracts, readProjectContracts } from "@/components/invoicing/contracts/project-contracts";
 import type { ComponentProps, ReactNode } from "react";
 import Link from "next/link";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProjectIdentityEditor } from "@/components/projects/project-identity-editor";
 import { ProjectStageGateBoard } from "@/components/projects/project-stage-gate-board";
-import { ProjectPostureHeader } from "./project-posture-header";
+import { ProjectJurisdictionReadiness } from "./project-jurisdiction-readiness";
+import { ProjectPlanLinks, ProjectPostureHeader, ProjectReportStatus } from "./project-posture-header";
 import { ProjectPostureUnified } from "./project-posture-unified";
 import { ProjectSpineBoard } from "./project-spine-board";
 
@@ -14,8 +15,9 @@ import { ProjectSpineBoard } from "./project-spine-board";
  * lanes look like, which gate it is at, and what to do next.
  *
  * Extracted from the page for the ordinary reason — `page.tsx` has a hard line
- * ceiling and panel markup is the wrong thing to compress — and it keeps the
- * two posture panels next to the spine board they are read with.
+ * ceiling and panel markup is the wrong thing to compress. The panels run from
+ * what is opened most to what is set once: decisions waiting, reports, linked
+ * records and contracts, then plan links, saved figures and project details.
  *
  * THE TWO POSTURE PANELS ARE BOTH HERE ON PURPOSE. They look like a duplicate
  * pair and are not: `ProjectPostureHeader` is the project's identity, its
@@ -58,6 +60,7 @@ export function ProjectOverviewTab({
   timeZone: string;
 }) {
   const project = postureHeader.project;
+  const posture = { ...postureHeader, timeZone };
 
   return (
     <>
@@ -85,21 +88,9 @@ export function ProjectOverviewTab({
           </a>
         </Button>
       </div>
-      <ProjectPostureHeader {...postureHeader} timeZone={timeZone} />
-      {contractSection}
-
-      <ProjectPostureUnified
-        rtpPosture={project.rtp_posture}
-        rtpPostureUpdatedAt={project.rtp_posture_updated_at}
-        aerialPosture={aerialCachedPosture}
-        aerialPostureUpdatedAt={aerialCachedPostureUpdatedAt}
-        timeZone={timeZone}
-      />
-
-      <ProjectSpineBoard summary={spineSummary} rollup={spineRollup} timeZone={timeZone} />
+      <ProjectPostureHeader {...posture} />
 
       <nav aria-label="Related work" className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium underline underline-offset-4">
-        <Link href={`/projects/${project.id}`}>Project overview</Link>
         <Link href={`/explore?projectId=${project.id}`}>Explore this project</Link>
         <Link href={`/engagement?projectId=${project.id}`}>Public engagement</Link>
         <Link href={`/reports?projectId=${project.id}`}>Reports for this project</Link>
@@ -123,6 +114,24 @@ export function ProjectOverviewTab({
           </p>
         </section>
       )}
+
+      <ProjectReportStatus {...posture} />
+
+      <ProjectSpineBoard summary={spineSummary} rollup={spineRollup} timeZone={timeZone} />
+
+      {contractSection}
+
+      <ProjectPlanLinks {...posture} />
+
+      <ProjectPostureUnified
+        rtpPosture={project.rtp_posture}
+        rtpPostureUpdatedAt={project.rtp_posture_updated_at}
+        aerialPosture={aerialCachedPosture}
+        aerialPostureUpdatedAt={aerialCachedPostureUpdatedAt}
+        timeZone={timeZone}
+      />
+
+      <ProjectJurisdictionReadiness project={project} />
 
       <ProjectIdentityEditor
         project={identity}

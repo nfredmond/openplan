@@ -50,6 +50,7 @@ import {
   type SafetyCrashEvidence,
   type SafetyCrashEvidenceSupabaseLike,
 } from "@/lib/safety/crash-evidence";
+import { counted } from "@/lib/text/words";
 
 /**
  * What the safety criterion shows beside its 0–3 rating.
@@ -121,10 +122,6 @@ export function summarizeRtpSafetyEvidence(evidence: SafetyCrashEvidence): RtpSa
   };
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
-}
-
 /**
  * One line of observed safety facts, e.g.
  * "4 fatal crashes · 21 serious-injury crashes · 25 fatal or serious-injury crashes · 1,089 collisions mapped, 2021–2025 (observed, screening-grade)".
@@ -140,21 +137,21 @@ export function formatRtpSafetyEvidenceLine(evidence: RtpSafetyEvidence): string
   }
   if (evidence.countedTotal === 0) {
     return evidence.reportedTotal > 0
-      ? `No collisions from this acquisition could be mapped, though ${plural(evidence.reportedTotal, "was", "were")} reported. Nothing here says the road is safe.`
+      ? `No collisions from this acquisition could be mapped, though ${counted(evidence.reportedTotal, "was", "were")} reported. Nothing here says the road is safe.`
       : "This acquisition stored no collisions.";
   }
 
   const parts: string[] = [];
-  if (evidence.fatalCount !== null) parts.push(plural(evidence.fatalCount, "fatal crash", "fatal crashes"));
+  if (evidence.fatalCount !== null) parts.push(counted(evidence.fatalCount, "fatal crash", "fatal crashes"));
   parts.push(
     evidence.ksi === null
       ? `serious injuries: ${(evidence.seriousInjuryAbsence ?? "not separated").toLowerCase()}`
-      : plural(evidence.ksi, "fatal or serious-injury crash", "fatal or serious-injury crashes")
+      : counted(evidence.ksi, "fatal or serious-injury crash", "fatal or serious-injury crashes")
   );
-  parts.push(plural(evidence.countedTotal, "collision mapped", "collisions mapped"));
+  parts.push(counted(evidence.countedTotal, "collision mapped", "collisions mapped"));
   if (evidence.vulnerableRoadUsers !== null) {
     parts.push(
-      `${plural(evidence.vulnerableRoadUsers, "person", "people")} walking, cycling or riding a motorcycle`
+      `${counted(evidence.vulnerableRoadUsers, "person", "people")} walking, cycling or riding a motorcycle`
     );
   }
 

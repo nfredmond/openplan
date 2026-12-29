@@ -4,6 +4,7 @@ import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-ke
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadModelAccess } from "@/lib/models/api";
+import { validateScenarioEntryAccess, type ScenarioEntryRow } from "@/lib/scenarios/api";
 import {
   buildModelRunResultSummary,
   corridorGeojsonSchema,
@@ -12,7 +13,8 @@ import {
   mergeScenarioLaunchPayload,
 } from "@/lib/models/run-launch";
 import { MANAGED_RUN_MODE_KEYS, getManagedRunModeDefinition } from "@/lib/models/run-modes";
-import { censusIncompleteNote, fetchCensusForCorridor } from "@/lib/data-sources/census";
+import { censusIncompleteNote, commonCommuteTracts, fetchCensusForCorridor } from "@/lib/data-sources/census";
+import { commuteTractsLeftOutNote } from "@/lib/analysis/census-score-inputs";
 import { fetchLODESForCorridor } from "@/lib/data-sources/lodes";
 import { runABM, DEFAULT_ABM_SEED } from "@/lib/models/sketch-abm/abm-runner";
 import {
@@ -153,15 +155,6 @@ const launchModelRunSchema = z.object({
 
 type RouteContext = {
   params: Promise<{ modelId: string }>;
-};
-
-type ScenarioEntryRow = {
-  id: string;
-  scenario_set_id: string;
-  label: string;
-  entry_type: string;
-  status: string;
-  assumptions_json: Record<string, unknown> | null;
 };
 
 /** Cap on census-tract zones for the synchronous in-process sketch lane.
@@ -347,11 +340,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
       let scenarioEntry: ScenarioEntryRow | null = null;
       if (parsed.data.scenarioEntryId) {
-        const { data: entry, error: entryError } = await supabase
-          .from("scenario_entries")
-          .select("id, scenario_set_id, label, entry_type, status, assumptions_json")
-          .eq("id", parsed.data.scenarioEntryId)
-          .maybeSingle();
+        const { entry, error: entryError } = await validateScenarioEntryAccess(
+          supabase,
+          access.model.workspace_id,
+          parsed.data.scenarioEntryId
+        );
 
         if (entryError) {
           audit.error("scenario_entry_lookup_failed", {
@@ -371,7 +364,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           return NextResponse.json({ error: "Scenario entry does not belong to the model's primary scenario set" }, { status: 400 });
         }
 
-        scenarioEntry = entry as ScenarioEntryRow;
+        scenarioEntry = entry;
       }
 
       let assumptionSet: { id: string; assumptions_json: Record<string, unknown> | null } | null = null;
@@ -1130,7 +1123,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
           const { error: kpiInsertError } = await supabase.from("model_run_kpis").insert(kpiRows);
           if (kpiInsertError) {
-            throw new Error(`Failed to record sketch activity model KPIs: ${kpiInsertError.message}`);
+            audit.error("sketch_abm_kpi_insert_failed", {
+              modelId: access.model.id,
+              modelRunId,
+              message: kpiInsertError.message,
+              code: kpiInsertError.code ?? null,
+            });
+            throw new Error("The results of this run could not be saved. Start the run again.");
           }
 
           // Benchmark fit — screening diagnostic against reference benchmarks
@@ -1152,16 +1151,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
           // (e.g. no Census key, or no reported commuters), no reference can be
           // built and no fit score is emitted — an honest "not scored" beats a
           // score against a substituted geography.
-          const studyAreaReference = deriveReferenceBenchmarksFromCensus(
-            {
-              pctTransit: census.pctTransit,
-              pctWalk: census.pctWalk,
-              pctBike: census.pctBike,
-              pctWfh: census.pctWfh,
-            },
-            DEFAULT_REFERENCE_VMT_PER_CAPITA,
-            { acsYearLabel: "ACS 5-year" }
-          );
+          const commute = commonCommuteTracts(census.tracts, ["pctTransit", "pctWalk", "pctBike", "pctWfh"]);
+          const studyAreaReference = deriveReferenceBenchmarksFromCensus(commute.group, DEFAULT_REFERENCE_VMT_PER_CAPITA, {
+            acsYearLabel: "ACS 5-year",
+            leftOutNote: commuteTractsLeftOutNote("the mode-split reference", commute.tractsLeftOut, census.tracts.length),
+          });
           const benchmarkFit =
             studyAreaReference !== null &&
             modeledVmtPerCapita !== null &&
@@ -1299,7 +1293,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
             const parsedProgram = tripGenProgramSchema.safeParse(storedCandidate);
             if (!parsedProgram.success) {
               const message =
-                "Stored land-use program (assumptions_json.tripGenProgram) is malformed for the trip-generation engine.";
+                "The saved trip generation land uses are incomplete. Check the scenario's assumptions, then launch again.";
               await failRun(message);
               audit.warn("ite_trip_gen_program_invalid", {
                 modelId: access.model.id,
@@ -1315,7 +1309,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
         if (!program) {
           const message =
-            "No land-use program found. Provide tripGenProgram inline, reference an assumptionSetId, or store one at the scenario entry's assumptions_json.tripGenProgram.";
+            "No land-use program found. Add trip generation to the scenario entry's assumptions, then launch again.";
           await failRun(message);
           return NextResponse.json({ error: message }, { status: 422 });
         }
@@ -1340,7 +1334,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
           const iteKpiRows = buildIteTripGenerationKpiRows(modelRunId, result);
           const { error: kpiInsertError } = await supabase.from("model_run_kpis").insert(iteKpiRows);
           if (kpiInsertError) {
-            throw new Error(`Failed to record trip-generation KPIs: ${kpiInsertError.message}`);
+            audit.error("ite_trip_gen_kpi_insert_failed", {
+              modelId: access.model.id,
+              modelRunId,
+              message: kpiInsertError.message,
+              code: kpiInsertError.code ?? null,
+            });
+            throw new Error("The results of this run could not be saved. Start the run again.");
           }
 
           const iteCompletedAt = new Date().toISOString();

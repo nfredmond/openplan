@@ -1,18 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { ArrowUpRight, Bot, ChevronDown, ChevronRight, Eye, EyeOff, Loader2, Pin, Send, Sparkles, User, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  formatAssistantOperationActionClass,
-  formatAssistantOperationExecutionMode,
+  compareAssistantOperations,
   groupAssistantOperations,
   resolveAssistantOperationTone,
   resolveAssistantOperationUrgency,
   resolveAssistantTarget,
-  summarizeAssistantOperationExecution,
   summarizeAssistantOperations,
   type AssistantBoardStateCue,
   type AssistantPreview,
@@ -27,8 +25,8 @@ import {
   describeConsoleFilter,
   type AssistantLocalConsoleFilter,
   type AssistantLocalConsoleState,
-  type AssistantLocalConsoleViewMode,
 } from "@/lib/assistant/local-console-state";
+import { splitReplyLinks } from "@/lib/assistant/reply-links";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -49,6 +47,8 @@ import { ProviderChatPanel } from "./provider-chat-panel";
 import type { ChatApprovalBinding, ChatIntentReview } from "@/lib/assistant/provider-chat-intents";
 
 export type AppCopilotPanelProps = {
+  /** The signed-in person. Their pins, snoozes and notes are kept in this browser under their id. */
+  userId: string | null;
   workspaceId: string | null;
   workspaceName: string;
   /** The launcher owns this. The panel stays mounted while closed so the conversation survives. */
@@ -149,17 +149,16 @@ type OperationInvocationState = {
 
 const OPERATION_FILTER_STORAGE_KEY = "openplan:planner-agent:operation-filter";
 const OPERATION_GROUP_STATE_STORAGE_KEY = "openplan:planner-agent:operation-group-state";
-const OPERATION_VIEW_MODE_STORAGE_KEY = "openplan:planner-agent:operation-view-mode";
 const OPERATION_PINNED_STORAGE_KEY = "openplan:planner-agent:operation-pinned-state";
 const OPERATION_SNOOZED_STORAGE_KEY = "openplan:planner-agent:operation-snoozed-state";
 const OPERATION_SESSION_SNOOZED_STORAGE_KEY = "openplan:planner-agent:operation-session-snoozed";
 const OPERATION_SHOW_SNOOZED_STORAGE_KEY = "openplan:planner-agent:operation-show-snoozed";
 const OPERATION_NOTE_STORAGE_KEY = "openplan:planner-agent:operation-notes";
+const personalKey = (key: string, userId: string | null) => `${key}:${userId ?? "guest"}`;
 const RETURNING_SOON_WINDOW_MS = 1000 * 60 * 60 * 6;
 const OPERATION_HISTORY_LIMIT = 6;
 
 type OperationFilter = AssistantLocalConsoleFilter;
-type OperationViewMode = AssistantLocalConsoleViewMode;
 type OperationGroupState = Record<AssistantOperationGroupKey, boolean>;
 type OperationPreferenceState = Record<string, boolean>;
 type OperationSessionSnoozeState = Record<string, boolean>;
@@ -193,10 +192,6 @@ function parseOperationGroupState(value: string | null): OperationGroupState {
   } catch {
     return DEFAULT_OPERATION_GROUP_STATE;
   }
-}
-
-function isOperationViewMode(value: string | null): value is OperationViewMode {
-  return value === "full" || value === "triage";
 }
 
 function parseOperationPreferenceState(value: string | null): OperationPreferenceState {
@@ -270,10 +265,10 @@ function resolveSnoozeLabel(
   sessionSnoozeState: OperationSessionSnoozeState,
   persistentSnoozeState: OperationPersistentSnoozeState
 ): string | null {
-  if (sessionSnoozeState[operationKey]) return "This session";
+  if (sessionSnoozeState[operationKey]) return "Snoozed for now";
   const record = persistentSnoozeState[operationKey];
   if (!record) return null;
-  return record.mode === "until_tomorrow" ? "Until tomorrow" : "Until reopened";
+  return record.mode === "until_tomorrow" ? "Until tomorrow" : "Until you bring it back";
 }
 
 function resolveSnoozeReturnDetail(
@@ -281,11 +276,11 @@ function resolveSnoozeReturnDetail(
   sessionSnoozeState: OperationSessionSnoozeState,
   persistentSnoozeState: OperationPersistentSnoozeState
 ): string | null {
-  if (sessionSnoozeState[operationKey]) return "Returns when this browser session closes.";
+  if (sessionSnoozeState[operationKey]) return "Comes back when you close this browser tab.";
   const record = persistentSnoozeState[operationKey];
   if (!record) return null;
-  if (record.mode === "until_tomorrow") return "Returns at the next day boundary.";
-  return "Returns only after you explicitly reopen it.";
+  if (record.mode === "until_tomorrow") return "Comes back tomorrow.";
+  return "Stays hidden until you bring it back.";
 }
 
 function resolveSnoozeReturnTimestamp(
@@ -354,7 +349,6 @@ async function requestActionExecutionFingerprint(args: {
 }
 
 function buildBoardStateNarrative(args: {
-  viewMode: OperationViewMode;
   filter: OperationFilter;
   shapedCount: number;
   snoozedCount: number;
@@ -365,16 +359,6 @@ function buildBoardStateNarrative(args: {
   // One definition, in local-console-state.ts. This was a second copy of the
   // same four labels and had already drifted from it once.
   const filterLabel = describeConsoleFilter(args.filter);
-
-  if (args.viewMode === "triage") {
-    return {
-      title: "Immediate actions",
-      detail:
-        args.returningSoonCount > 0
-          ? `Narrowed to what needs doing now. ${args.returningSoonCount} snoozed suggestion${args.returningSoonCount === 1 ? "" : "s"} will come back soon.`
-          : `Narrowed to what needs doing now. Switch to the full view to see ${filterLabel}.`,
-    };
-  }
 
   if (args.returningSoonCount > 0) {
     return {
@@ -405,10 +389,10 @@ function buildBoardStateNarrative(args: {
 
 function buildLocalConsoleStateSnapshot(
   links: AssistantQuickLink[] | undefined,
+  userId: string | null,
   options?: {
     nowMs?: number;
     filter?: OperationFilter;
-    viewMode?: OperationViewMode;
     pinnedState?: OperationPreferenceState;
     sessionSnoozeState?: OperationSessionSnoozeState;
     persistentSnoozeState?: OperationPersistentSnoozeState;
@@ -420,13 +404,11 @@ function buildLocalConsoleStateSnapshot(
   const nowMs = options?.nowMs ?? Date.now();
   const filterSaved = window.localStorage.getItem(OPERATION_FILTER_STORAGE_KEY);
   const filter = options?.filter ?? (isOperationFilter(filterSaved) ? filterSaved : "all");
-  const viewModeSaved = window.localStorage.getItem(OPERATION_VIEW_MODE_STORAGE_KEY);
-  const viewMode = options?.viewMode ?? (isOperationViewMode(viewModeSaved) ? viewModeSaved : "full");
-  const pinnedState = options?.pinnedState ?? parseOperationPreferenceState(window.localStorage.getItem(OPERATION_PINNED_STORAGE_KEY));
+  const pinnedState = options?.pinnedState ?? parseOperationPreferenceState(window.localStorage.getItem(personalKey(OPERATION_PINNED_STORAGE_KEY, userId)));
   const sessionSnoozeState =
-    options?.sessionSnoozeState ?? parseOperationSessionSnoozeState(window.sessionStorage.getItem(OPERATION_SESSION_SNOOZED_STORAGE_KEY));
+    options?.sessionSnoozeState ?? parseOperationSessionSnoozeState(window.sessionStorage.getItem(personalKey(OPERATION_SESSION_SNOOZED_STORAGE_KEY, userId)));
   const persistentSnoozeState =
-    options?.persistentSnoozeState ?? parseOperationPersistentSnoozeState(window.localStorage.getItem(OPERATION_SNOOZED_STORAGE_KEY));
+    options?.persistentSnoozeState ?? parseOperationPersistentSnoozeState(window.localStorage.getItem(personalKey(OPERATION_SNOOZED_STORAGE_KEY, userId)));
   const showSnoozed = options?.showSnoozed ?? (window.localStorage.getItem(OPERATION_SHOW_SNOOZED_STORAGE_KEY) === "true");
 
   const snoozedCount = links.filter((link) => resolveSnoozeLabel(getOperationStorageKey(link), sessionSnoozeState, persistentSnoozeState)).length;
@@ -436,7 +418,6 @@ function buildLocalConsoleStateSnapshot(
   ).length;
   const hiddenSnoozedCount = showSnoozed ? 0 : snoozedCount;
   const narrative = buildBoardStateNarrative({
-    viewMode,
     filter,
     shapedCount,
     snoozedCount,
@@ -451,47 +432,12 @@ function buildLocalConsoleStateSnapshot(
     shapedCount,
     snoozedCount,
     returningSoonCount,
-    viewMode,
     filter,
   };
 }
 
 function actionLabel(action: AssistantAction) {
   return action.label;
-}
-
-function quickLinkBadge(link: AssistantQuickLink) {
-  switch (resolveQuickLinkApproval(link)) {
-    case "approval_required":
-      return { label: "Approval", className: "border-[color:color-mix(in_srgb,var(--status-warn)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-warn)_12%,transparent)] text-[color:var(--status-warn)]" };
-    case "review":
-      return { label: "Review", className: "border-[color:color-mix(in_srgb,var(--status-info)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-info)_12%,transparent)] text-[color:var(--status-info)]" };
-    case "safe":
-    default:
-      return { label: "Open", className: "border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--accent-2)_12%,transparent)] text-[color:var(--accent-2)]" };
-  }
-}
-
-function quickLinkPriorityBadge(link: AssistantQuickLink) {
-  switch (link.priority) {
-    case "primary":
-      return { label: "Primary", className: "border-foreground/30 bg-foreground/[0.06] text-foreground" };
-    case "secondary":
-      return { label: "Secondary", className: "border-[color:color-mix(in_srgb,var(--primary)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--primary)_12%,transparent)] text-[color:var(--primary)]" };
-    case "supporting":
-    default:
-      return { label: "Supporting", className: "border-border bg-foreground/[0.04] text-foreground" };
-  }
-}
-
-function quickLinkExecutionBadge(link: AssistantQuickLink) {
-  if (link.executionMode !== "future_agent_action") {
-    return { label: "Navigate only", className: "border-border bg-foreground/[0.04] text-foreground" };
-  }
-
-  return link.executeAction
-    ? { label: "Execute action", className: "border-[color:color-mix(in_srgb,var(--primary)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--primary)_12%,transparent)] text-[color:var(--primary)]" }
-    : { label: "Agent action", className: "border-[color:color-mix(in_srgb,var(--primary)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--primary)_12%,transparent)] text-[color:var(--primary)]" };
 }
 
 function operationCardClasses(link: AssistantQuickLink) {
@@ -520,7 +466,7 @@ function BoardStateCueCard({ cue }: { cue: AssistantBoardStateCue }) {
     <div className="rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--status-info)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-info)_12%,transparent)] px-4 py-3">
       <p className="text-label font-semibold text-[color:var(--status-info)]">{cue.label}</p>
       <p className="mt-2 text-sm font-semibold text-foreground">{cue.title}</p>
-      <p className="mt-1 text-sm leading-relaxed text-foreground">{cue.detail}</p>
+      {cue.detail ? <p className="mt-1 text-sm leading-relaxed text-foreground">{cue.detail}</p> : null}
       {cue.items?.length ? (
         <div className="mt-3 flex flex-wrap gap-2">
           {cue.items.map((item) => (
@@ -735,26 +681,121 @@ function upsertOperationHistory(
   return [nextEntry, ...filtered].slice(0, OPERATION_HISTORY_LIMIT);
 }
 
+/** Reply text with its in-app links. Following one closes the drawer, which would cover the page. */
+function ReplyText({ text, onNavigate }: { text: string; onNavigate: () => void }) {
+  return splitReplyLinks(text).map((part, index) => part.href ? (
+    <Link
+      key={index}
+      href={part.href}
+      onClick={onNavigate}
+      className="font-semibold text-[color:var(--accent-2)] underline underline-offset-2 hover:text-foreground"
+    >
+      {part.text}
+    </Link>
+  ) : <Fragment key={index}>{part.text}</Fragment>);
+}
+
+function ReplyList({ items, onNavigate }: { items: string[]; onNavigate: () => void }) {
+  if (!items.length) return null;
+  return (
+    <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-foreground marker:text-muted-foreground">
+      {items.map((item) => (
+        <li key={item}>
+          <ReplyText text={item} onNavigate={onNavigate} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type OperationActionProps = {
+  onRunOperation: (link: AssistantQuickLink) => void;
+  /** Called when a link to another page is followed. */
+  onNavigate: () => void;
+  runningOperationId: string | null;
+};
+
+function OperationButtons({ link, onRunOperation, onNavigate, runningOperationId }: OperationActionProps & { link: AssistantQuickLink }) {
+  const running = runningOperationId === link.id;
+  const runLabel = link.executeAction ? "Run now" : "Show here";
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-label font-semibold">
+      {link.executionMode === "future_agent_action" && (link.workflowId || link.executeAction) ? (
+        <button
+          type="button"
+          onClick={() => onRunOperation(link)}
+          disabled={running}
+          aria-label={`${running ? "Running" : runLabel}: ${link.label}`}
+          className="inline-flex items-center gap-1 rounded-full border border-[color:color-mix(in_srgb,var(--primary)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--primary)_12%,transparent)] px-2.5 py-1 text-[color:var(--primary)] transition hover:text-foreground"
+        >
+          {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+          {running ? "Running…" : runLabel}
+        </button>
+      ) : null}
+      <Link
+        href={link.href}
+        onClick={onNavigate}
+        aria-label={`Open: ${link.label}`}
+        className="inline-flex items-center gap-1 rounded-full border border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--accent-2)_12%,transparent)] px-2.5 py-1 text-[color:var(--accent-2)] transition hover:text-foreground"
+      >
+        <ArrowUpRight className="h-3.5 w-3.5" />
+        Open
+      </Link>
+    </div>
+  );
+}
+
+const REPLY_ACTIONS_SHOWN = 3;
+
+/** The actions under a reply: the first few, and the rest folded away. */
+function ReplyActions({ links, ...actions }: OperationActionProps & { links: AssistantQuickLink[] }) {
+  const ordered = [...links].sort(compareAssistantOperations);
+  const rest = ordered.slice(REPLY_ACTIONS_SHOWN);
+  const list = (items: AssistantQuickLink[]) => (
+    <ul className="space-y-2">
+      {items.map((link) => (
+        <li key={`${link.id}-${link.href}`} className="flex flex-wrap items-center justify-between gap-2 rounded-[0.5rem] border border-border bg-foreground/[0.03] px-3.5 py-2.5">
+          <span className="min-w-0 break-words text-sm text-foreground">
+            {link.label}
+            {resolveQuickLinkApproval(link) === "approval_required" ? (
+              <span className="ml-2 text-label font-semibold text-[color:var(--status-warn)]">Needs approval</span>
+            ) : null}
+          </span>
+          <OperationButtons link={link} {...actions} />
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <section>
+      <p className="mb-2 text-label font-semibold text-muted-foreground">Actions</p>
+      {list(ordered.slice(0, REPLY_ACTIONS_SHOWN))}
+      {rest.length ? (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">More actions ({rest.length})</summary>
+          <div className="mt-2">{list(rest)}</div>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
 function QuickLinkGrid({
+  userId,
   links,
   onConsoleStateChange,
   onRunOperation,
+  onNavigate,
   runningOperationId,
-}: {
+}: OperationActionProps & {
+  userId: string | null;
   links: AssistantQuickLink[];
-  onConsoleStateChange?: (state: AssistantLocalConsoleState | null) => void;
-  onRunOperation?: (link: AssistantQuickLink) => void;
-  runningOperationId?: string | null;
+  onConsoleStateChange: (state: AssistantLocalConsoleState | null) => void;
 }) {
   const [filter, setFilter] = useState<OperationFilter>(() => {
     if (typeof window === "undefined") return "all";
     const saved = window.localStorage.getItem(OPERATION_FILTER_STORAGE_KEY);
     return isOperationFilter(saved) ? saved : "all";
-  });
-  const [viewMode, setViewMode] = useState<OperationViewMode>(() => {
-    if (typeof window === "undefined") return "full";
-    const saved = window.localStorage.getItem(OPERATION_VIEW_MODE_STORAGE_KEY);
-    return isOperationViewMode(saved) ? saved : "full";
   });
   const [groupState, setGroupState] = useState<OperationGroupState>(() => {
     if (typeof window === "undefined") return DEFAULT_OPERATION_GROUP_STATE;
@@ -762,19 +803,19 @@ function QuickLinkGrid({
   });
   const [pinnedState, setPinnedState] = useState<OperationPreferenceState>(() => {
     if (typeof window === "undefined") return {};
-    return parseOperationPreferenceState(window.localStorage.getItem(OPERATION_PINNED_STORAGE_KEY));
+    return parseOperationPreferenceState(window.localStorage.getItem(personalKey(OPERATION_PINNED_STORAGE_KEY, userId)));
   });
   const [sessionSnoozeState, setSessionSnoozeState] = useState<OperationSessionSnoozeState>(() => {
     if (typeof window === "undefined") return {};
-    return parseOperationSessionSnoozeState(window.sessionStorage.getItem(OPERATION_SESSION_SNOOZED_STORAGE_KEY));
+    return parseOperationSessionSnoozeState(window.sessionStorage.getItem(personalKey(OPERATION_SESSION_SNOOZED_STORAGE_KEY, userId)));
   });
   const [persistentSnoozeState, setPersistentSnoozeState] = useState<OperationPersistentSnoozeState>(() => {
     if (typeof window === "undefined") return {};
-    return parseOperationPersistentSnoozeState(window.localStorage.getItem(OPERATION_SNOOZED_STORAGE_KEY));
+    return parseOperationPersistentSnoozeState(window.localStorage.getItem(personalKey(OPERATION_SNOOZED_STORAGE_KEY, userId)));
   });
   const [operationNotes, setOperationNotes] = useState<OperationNotesState>(() => {
     if (typeof window === "undefined") return {};
-    return parseOperationNotesState(window.localStorage.getItem(OPERATION_NOTE_STORAGE_KEY));
+    return parseOperationNotesState(window.localStorage.getItem(personalKey(OPERATION_NOTE_STORAGE_KEY, userId)));
   });
   const [showSnoozed, setShowSnoozed] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
@@ -800,18 +841,7 @@ function QuickLinkGrid({
     };
   });
   const summary = summarizeAssistantOperations(links);
-  const executionSummary = summarizeAssistantOperationExecution(links);
-  const pinnedCount = links.filter((link) => pinnedState[getOperationStorageKey(link)]).length;
   const snoozedCount = links.filter((link) => resolveSnoozeLabel(getOperationStorageKey(link), sessionSnoozeState, persistentSnoozeState)).length;
-  const sessionSnoozedCount = links.filter((link) => sessionSnoozeState[getOperationStorageKey(link)]).length;
-  const tomorrowSnoozedCount = links.filter(
-    (link) => persistentSnoozeState[getOperationStorageKey(link)]?.mode === "until_tomorrow"
-  ).length;
-  const reopenedSnoozedCount = links.filter(
-    (link) => persistentSnoozeState[getOperationStorageKey(link)]?.mode === "until_reopened"
-  ).length;
-  const returningSoonOperations = links.filter((link) => isReturningSoon(getOperationStorageKey(link), persistentSnoozeState, nowMs));
-  const returningSoonCount = returningSoonOperations.length;
   const shapedOperations = links
     .filter(
       (link) =>
@@ -830,34 +860,27 @@ function QuickLinkGrid({
       if (aSnoozed !== bSnoozed) return bSnoozed - aSnoozed;
       return a.label.localeCompare(b.label);
     });
-  const hiddenSnoozedCount = showSnoozed ? 0 : snoozedCount;
-  const boardNarrative = buildBoardStateNarrative({
-    viewMode,
-    filter,
-    shapedCount: shapedOperations.length,
-    snoozedCount,
-    returningSoonCount,
-    hiddenSnoozedCount,
-    showSnoozed,
-  });
   const liveConsoleState = useMemo(
     () =>
-      buildLocalConsoleStateSnapshot(links, {
+      buildLocalConsoleStateSnapshot(links, userId, {
         nowMs,
         filter,
-        viewMode,
         pinnedState,
         sessionSnoozeState,
         persistentSnoozeState,
         showSnoozed,
       }),
-    [links, nowMs, filter, viewMode, pinnedState, sessionSnoozeState, persistentSnoozeState, showSnoozed]
+    [links, userId, nowMs, filter, pinnedState, sessionSnoozeState, persistentSnoozeState, showSnoozed]
   );
-  const filteredGroups = (filter === "all" ? groups : groups.filter((group) => group.key === filter)).filter(
+  const visibleGroups = (filter === "all" ? groups : groups.filter((group) => group.key === filter)).filter(
     (group) => group.items.length > 0
   );
-  const visibleGroups = viewMode === "triage" ? filteredGroups.filter((group) => group.key === "act_now") : filteredGroups;
-  const hasActNowGroup = groups.some((group) => group.key === "act_now");
+  const filterOptions = [
+    { key: "all" as const, label: "All", count: summary.total },
+    { key: "act_now" as const, label: "Act now", count: summary.actNow },
+    { key: "review_soon" as const, label: "Review soon", count: summary.reviewSoon },
+    { key: "support_context" as const, label: "Related pages", count: summary.supportContext },
+  ].filter((option) => option.key === "all" || option.key === filter || option.count > 0);
 
   function clearOperationSnooze(operationKey: string) {
     setSessionSnoozeState((current) => {
@@ -908,33 +931,28 @@ function QuickLinkGrid({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    window.localStorage.setItem(OPERATION_VIEW_MODE_STORAGE_KEY, viewMode);
-  }, [viewMode]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
     window.localStorage.setItem(OPERATION_GROUP_STATE_STORAGE_KEY, JSON.stringify(groupState));
   }, [groupState]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    window.localStorage.setItem(OPERATION_PINNED_STORAGE_KEY, JSON.stringify(pinnedState));
-  }, [pinnedState]);
+    window.localStorage.setItem(personalKey(OPERATION_PINNED_STORAGE_KEY, userId), JSON.stringify(pinnedState));
+  }, [pinnedState, userId]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    window.localStorage.setItem(OPERATION_SNOOZED_STORAGE_KEY, JSON.stringify(persistentSnoozeState));
-  }, [persistentSnoozeState]);
+    window.localStorage.setItem(personalKey(OPERATION_SNOOZED_STORAGE_KEY, userId), JSON.stringify(persistentSnoozeState));
+  }, [persistentSnoozeState, userId]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    window.sessionStorage.setItem(OPERATION_SESSION_SNOOZED_STORAGE_KEY, JSON.stringify(sessionSnoozeState));
-  }, [sessionSnoozeState]);
+    window.sessionStorage.setItem(personalKey(OPERATION_SESSION_SNOOZED_STORAGE_KEY, userId), JSON.stringify(sessionSnoozeState));
+  }, [sessionSnoozeState, userId]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    window.localStorage.setItem(OPERATION_NOTE_STORAGE_KEY, JSON.stringify(operationNotes));
-  }, [operationNotes]);
+    window.localStorage.setItem(personalKey(OPERATION_NOTE_STORAGE_KEY, userId), JSON.stringify(operationNotes));
+  }, [operationNotes, userId]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -952,205 +970,50 @@ function QuickLinkGrid({
   }, []);
 
   useEffect(() => {
-    onConsoleStateChange?.(liveConsoleState);
+    onConsoleStateChange(liveConsoleState);
   }, [liveConsoleState, onConsoleStateChange]);
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-[0.5rem] border border-border bg-foreground/[0.04] px-4 py-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-label font-semibold text-muted-foreground">Operations summary</p>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-              {summary.total} tracked operation{summary.total === 1 ? "" : "s"}
-            </p>
-            {summary.leadOperation ? (
-              <p className="mt-2 text-sm leading-relaxed text-foreground">
-                <span className="font-semibold text-foreground">Lead move:</span> {summary.leadOperation.label}.
-                <span className="text-muted-foreground"> {summary.leadOperation.detail}</span>
-              </p>
-            ) : null}
-          </div>
-          <StatusBadge tone={summary.actNow > 0 ? "warning" : "neutral"} className="border-border bg-foreground/[0.04] text-foreground">
-            {summary.leadOperation?.statusLabel ?? "Act now"} · {summary.actNow}
-          </StatusBadge>
-        </div>
-
-        <div className="mt-3 grid gap-2 sm:grid-cols-3">
-          <div className="rounded-[0.5rem] border border-border bg-foreground/[0.03] px-3 py-2.5">
-            <p className="text-label font-semibold text-muted-foreground">Review soon</p>
-            <p className="mt-1 text-lg font-semibold text-foreground">{summary.reviewSoon}</p>
-          </div>
-          <div className="rounded-[0.5rem] border border-border bg-foreground/[0.03] px-3 py-2.5">
-            <p className="text-label font-semibold text-muted-foreground">Support context</p>
-            <p className="mt-1 text-lg font-semibold text-foreground">{summary.supportContext}</p>
-          </div>
-          <div className="rounded-[0.5rem] border border-border bg-foreground/[0.03] px-3 py-2.5">
-            <p className="text-label font-semibold text-muted-foreground">Approval required</p>
-            <p className="mt-1 text-lg font-semibold text-foreground">{summary.approvalRequired}</p>
-          </div>
-        </div>
-
-        <div className="mt-3 rounded-[0.5rem] border border-border bg-foreground/[0.03] px-3.5 py-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-label font-semibold text-muted-foreground">Execution status</p>
-              <p className="mt-2 text-sm font-semibold text-foreground">
-                {executionSummary.futureAgentAction > 0
-                  ? `${executionSummary.futureAgentAction} tracked agent action${executionSummary.futureAgentAction === 1 ? " is" : "s are"} available.`
-                  : "All current operations are tracked navigation surfaces."}
-              </p>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                {executionSummary.futureAgentAction > 0
-                  ? `${executionSummary.navigateOnly} navigation surface${executionSummary.navigateOnly === 1 ? " remains" : "s remain"} alongside agent-ready operations, with ${executionSummary.review} review-gated and ${executionSummary.approvalRequired} approval-required item${executionSummary.approvalRequired === 1 ? "" : "s"}.`
-                  : `No record-mutating agent actions are armed yet. ${executionSummary.review} operation${executionSummary.review === 1 ? " is" : "s are"} review-gated and ${executionSummary.safe} are safe navigation-only hops.`}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-3 flex flex-wrap gap-2 text-label font-semibold text-muted-foreground">
-            <span className="inline-flex items-center rounded-full border border-border bg-foreground/[0.04] px-2 py-0.5 text-foreground">
-              Navigate only · {executionSummary.navigateOnly}
-            </span>
-            <span className="inline-flex items-center rounded-full border border-[color:color-mix(in_srgb,var(--primary)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--primary)_12%,transparent)] px-2 py-0.5 text-[color:var(--primary)]">
-              Agent actions · {executionSummary.futureAgentAction}
-            </span>
-            <span className="inline-flex items-center rounded-full border border-[color:color-mix(in_srgb,var(--status-info)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-info)_12%,transparent)] px-2 py-0.5 text-[color:var(--status-info)]">
-              Review gated · {executionSummary.review}
-            </span>
-            <span className="inline-flex items-center rounded-full border border-[color:color-mix(in_srgb,var(--status-warn)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-warn)_12%,transparent)] px-2 py-0.5 text-[color:var(--status-warn)]">
-              Approval required · {executionSummary.approvalRequired}
-            </span>
-          </div>
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setViewMode((current) => (current === "triage" ? "full" : "triage"))}
-            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-              viewMode === "triage"
-                ? "border-[color:color-mix(in_srgb,var(--status-warn)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-warn)_12%,transparent)] text-foreground"
-                : "border-border bg-foreground/[0.04] text-foreground hover:border-[color:color-mix(in_srgb,var(--status-warn)_35%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--status-warn)_12%,transparent)]"
-            }`}
-          >
-            {viewMode === "triage" ? "Triage mode" : "Full board"}
-            <span className="rounded-full bg-foreground/[0.03] px-1.5 py-0.5 text-label text-foreground">
-              {hasActNowGroup ? summary.actNow : 0}
-            </span>
-          </button>
-
-          {[
-            { key: "all", label: "All operations", count: summary.total },
-            { key: "act_now", label: "Act now", count: summary.actNow },
-            { key: "review_soon", label: "Review soon", count: summary.reviewSoon },
-            { key: "support_context", label: "Support context", count: summary.supportContext },
-          ].map((option) => {
-            const active = filter === option.key;
-            return (
-              <button
-                key={option.key}
-                type="button"
-                onClick={() => setFilter(option.key as OperationFilter)}
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                  active
-                    ? "border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--accent-2)_12%,transparent)] text-foreground"
-                    : "border-border bg-foreground/[0.04] text-foreground hover:border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--accent-2)_12%,transparent)]"
-                }`}
-              >
-                {option.label}
-                <span className="rounded-full bg-foreground/[0.03] px-1.5 py-0.5 text-label text-foreground">{option.count}</span>
-              </button>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={() => setShowSnoozed((current) => !current)}
-            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-              showSnoozed
-                ? "border-[color:color-mix(in_srgb,var(--status-info)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-info)_12%,transparent)] text-foreground"
-                : "border-border bg-foreground/[0.04] text-foreground hover:border-[color:color-mix(in_srgb,var(--status-info)_35%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--status-info)_12%,transparent)]"
-            }`}
-          >
-            {showSnoozed ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-            {showSnoozed ? "Snoozed visible" : "Snoozed hidden"}
-            <span className="rounded-full bg-foreground/[0.03] px-1.5 py-0.5 text-label text-foreground">{snoozedCount}</span>
-          </button>
-        </div>
-
-        <p className="mt-2 text-label font-semibold text-muted-foreground">
-          {viewMode === "triage"
-            ? hasActNowGroup
-              ? "Immediate actions."
-              : "Nothing needs doing right now, so this view is empty."
-            : "Showing everything, including background context."}
-        </p>
-
-        <div className="mt-2 flex flex-wrap gap-2 text-label font-semibold text-muted-foreground">
-          <span className="inline-flex items-center rounded-full border border-border bg-foreground/[0.04] px-2 py-0.5 text-foreground">
-            Pinned · {pinnedCount}
-          </span>
-          <span className="inline-flex items-center rounded-full border border-border bg-foreground/[0.04] px-2 py-0.5 text-foreground">
-            Snoozed · {snoozedCount}
-          </span>
-          <span className="inline-flex items-center rounded-full border border-border bg-foreground/[0.04] px-2 py-0.5 text-foreground">
-            Session · {sessionSnoozedCount}
-          </span>
-          <span className="inline-flex items-center rounded-full border border-border bg-foreground/[0.04] px-2 py-0.5 text-foreground">
-            Tomorrow · {tomorrowSnoozedCount}
-          </span>
-          <span className="inline-flex items-center rounded-full border border-border bg-foreground/[0.04] px-2 py-0.5 text-foreground">
-            Reopen · {reopenedSnoozedCount}
-          </span>
-          {returningSoonCount > 0 ? (
-            <span className="inline-flex items-center rounded-full border border-[color:color-mix(in_srgb,var(--status-warn)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-warn)_12%,transparent)] px-2 py-0.5 text-[color:var(--status-warn)]">
-              Returning soon · {returningSoonCount}
-            </span>
+    <div className="mt-3 space-y-4">
+      {filterOptions.length > 2 || snoozedCount > 0 ? (
+        <div role="group" aria-label="Filter suggested actions" className="flex flex-wrap items-center gap-2">
+          {filterOptions.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              aria-pressed={filter === option.key}
+              onClick={() => setFilter(option.key)}
+              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold text-foreground transition ${
+                filter === option.key
+                  ? "border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--accent-2)_12%,transparent)]"
+                  : "border-border bg-foreground/[0.04] hover:border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--accent-2)_12%,transparent)]"
+              }`}
+            >
+              {option.label}
+              <span className="rounded-full bg-foreground/[0.03] px-1.5 py-0.5 text-label">{option.count}</span>
+            </button>
+          ))}
+          {snoozedCount > 0 ? (
+            <button
+              type="button"
+              aria-pressed={showSnoozed}
+              onClick={() => setShowSnoozed((current) => !current)}
+              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold text-foreground transition ${
+                showSnoozed
+                  ? "border-[color:color-mix(in_srgb,var(--status-info)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-info)_12%,transparent)]"
+                  : "border-border bg-foreground/[0.04] hover:border-[color:color-mix(in_srgb,var(--status-info)_35%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--status-info)_12%,transparent)]"
+              }`}
+            >
+              {showSnoozed ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+              Show snoozed
+              <span className="rounded-full bg-foreground/[0.03] px-1.5 py-0.5 text-label">{snoozedCount}</span>
+            </button>
           ) : null}
         </div>
-
-        {snoozedCount > 0 ? (
-          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-            Snooze timing: {sessionSnoozedCount} this session, {tomorrowSnoozedCount} until tomorrow, {reopenedSnoozedCount} until manually reopened.
-          </p>
-        ) : null}
-        {returningSoonCount > 0 ? (
-          <p className="mt-1 text-xs leading-relaxed text-[color:var(--status-warn)]">
-            {returningSoonCount} tomorrow-snoozed operation{returningSoonCount === 1 ? " is" : "s are"} approaching the return window.
-          </p>
-        ) : null}
-
-        <div className="mt-3 rounded-[0.5rem] border border-border bg-foreground/[0.03] px-3.5 py-3">
-          <p className="text-label font-semibold text-muted-foreground">Recommended action</p>
-          <p className="mt-2 text-sm font-semibold text-foreground">{boardNarrative.title}</p>
-          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{boardNarrative.detail}</p>
-        </div>
-      </div>
+      ) : null}
       {shapedOperations.length ? (
         <div className="rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--primary)_35%,transparent)] bg-foreground/[0.03] px-4 py-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-label font-semibold text-muted-foreground">Suggested actions</p>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                Local queue-shaping decisions stay visible here so pinned and snoozed items carry operator context, not just hidden state.
-              </p>
-              {snoozedCount > 0 ? (
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                  {sessionSnoozedCount} return this session, {tomorrowSnoozedCount} return tomorrow, and {reopenedSnoozedCount} stay hidden until reopened.
-                </p>
-              ) : null}
-              {returningSoonCount > 0 ? (
-                <p className="mt-1 text-xs leading-relaxed text-[color:var(--status-warn)]">
-                  {returningSoonCount} snoozed operation{returningSoonCount === 1 ? " is" : "s are"} coming back soon.
-                </p>
-              ) : null}
-            </div>
-            <StatusBadge tone="info" className="border-border bg-foreground/[0.04] text-foreground">
-              {shapedOperations.length} tracked
-            </StatusBadge>
-          </div>
-
+          <p className="text-label font-semibold text-muted-foreground">Pinned and snoozed</p>
           <div className="mt-3 space-y-3">
             {shapedOperations.map((link) => {
               const operationKey = getOperationStorageKey(link);
@@ -1168,9 +1031,6 @@ function QuickLinkGrid({
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-foreground">{link.label}</p>
-                      <p className="mt-1 text-label font-semibold text-muted-foreground">
-                        {formatAssistantOperationActionClass(link)} · {resolveAssistantOperationUrgency(link)}
-                      </p>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {isPinned ? (
                           <span className="inline-flex items-center rounded-full border border-[color:color-mix(in_srgb,var(--primary)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--primary)_12%,transparent)] px-2 py-0.5 text-label font-semibold text-[color:var(--primary)]">
@@ -1184,7 +1044,7 @@ function QuickLinkGrid({
                         ) : null}
                         {returningSoon ? (
                           <span className="inline-flex items-center rounded-full border border-[color:color-mix(in_srgb,var(--status-warn)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-warn)_12%,transparent)] px-2 py-0.5 text-label font-semibold text-[color:var(--status-warn)]">
-                            Returning soon{returnSoonLabel ? ` · ${returnSoonLabel}` : ""}
+                            Back soon{returnSoonLabel ? ` · ${returnSoonLabel}` : ""}
                           </span>
                         ) : null}
                       </div>
@@ -1193,6 +1053,8 @@ function QuickLinkGrid({
 
                     <Link
                       href={link.href}
+                      onClick={onNavigate}
+                      aria-label={`Open: ${link.label}`}
                       className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--accent-2)_12%,transparent)] px-2.5 py-1 text-label font-semibold text-[color:var(--accent-2)] transition hover:border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--accent-2)_12%,transparent)] hover:text-foreground"
                     >
                       <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1228,7 +1090,7 @@ function QuickLinkGrid({
                       }`}
                     >
                       {isSnoozed ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-                      {isSnoozed ? "Resume" : "This session"}
+                      {isSnoozed ? "Bring back" : "Snooze for now"}
                     </button>
                     {!isSnoozed ? (
                       <>
@@ -1237,22 +1099,23 @@ function QuickLinkGrid({
                           onClick={() => setOperationSnoozeMode(operationKey, "until_tomorrow")}
                           className="inline-flex items-center gap-1 rounded-full border border-border bg-foreground/[0.04] px-2 py-1 text-label font-semibold text-foreground transition hover:border-[color:color-mix(in_srgb,var(--status-info)_35%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--status-info)_12%,transparent)]"
                         >
-                          Tomorrow
+                          Until tomorrow
                         </button>
                         <button
                           type="button"
                           onClick={() => setOperationSnoozeMode(operationKey, "until_reopened")}
                           className="inline-flex items-center gap-1 rounded-full border border-border bg-foreground/[0.04] px-2 py-1 text-label font-semibold text-foreground transition hover:border-[color:color-mix(in_srgb,var(--status-info)_35%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--status-info)_12%,transparent)]"
                         >
-                          Reopened
+                          Until I bring it back
                         </button>
                       </>
                     ) : null}
                   </div>
 
                   <div className="mt-3">
-                    <p className="mb-1 text-label font-semibold text-muted-foreground">Operator note</p>
+                    <p className="mb-1 text-label font-semibold text-muted-foreground">Note</p>
                     <Textarea
+                      aria-label={`Note on ${link.label}`}
                       value={note}
                       onChange={(event) => {
                         const nextValue = event.target.value;
@@ -1281,7 +1144,7 @@ function QuickLinkGrid({
       ) : null}
       {!visibleGroups.length ? (
         <div className="rounded-[0.5rem] border border-border bg-foreground/[0.03] px-4 py-3 text-sm text-muted-foreground">
-          No operations match the current board mode and filter.
+          No suggested actions match this filter.
         </div>
       ) : null}
       {visibleGroups.map((group) => {
@@ -1290,6 +1153,7 @@ function QuickLinkGrid({
           <section key={group.key} className="space-y-2">
             <button
               type="button"
+              aria-expanded={expanded}
               onClick={() => setGroupState((current) => ({ ...current, [group.key]: !expanded }))}
               className="flex w-full items-start justify-between gap-3 rounded-[0.5rem] border border-border bg-foreground/[0.03] px-3.5 py-3 text-left transition hover:border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--accent-2)_12%,transparent)]"
             >
@@ -1306,27 +1170,14 @@ function QuickLinkGrid({
                     </span>
                   ) : null}
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{group.description}</p>
-                {!expanded ? (
-                  <p className="mt-2 text-label font-semibold text-muted-foreground">
-                    {group.items.length} visible of {group.totalItems} operation{group.totalItems === 1 ? "" : "s"}
-                  </p>
-                ) : null}
               </div>
-              <StatusBadge tone={expanded ? "info" : "neutral"} className="border-border bg-foreground/[0.04] text-foreground">
-                {expanded ? "Expanded" : "Collapsed"}
-              </StatusBadge>
             </button>
 
             {expanded ? (
               <div className="grid min-w-0 grid-cols-1 gap-2">
                 {group.items.map((link) => {
                   const operationKey = getOperationStorageKey(link);
-                  const badge = quickLinkBadge(link);
-                  const priorityBadge = quickLinkPriorityBadge(link);
-                  const executionBadge = quickLinkExecutionBadge(link);
-                  const urgency = resolveAssistantOperationUrgency(link);
-                  const isRunningOperation = runningOperationId === link.id;
+                  const needsApproval = resolveQuickLinkApproval(link) === "approval_required";
                   const isPinned = Boolean(pinnedState[operationKey]);
                   const snoozeLabel = resolveSnoozeLabel(operationKey, sessionSnoozeState, persistentSnoozeState);
                   const isSnoozed = Boolean(snoozeLabel);
@@ -1338,20 +1189,12 @@ function QuickLinkGrid({
                       <div className="flex min-w-0 flex-col gap-3">
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-foreground">{link.label}</p>
-                          <p className="mt-1 text-label font-semibold text-muted-foreground">
-                            {formatAssistantOperationActionClass(link)} · {formatAssistantOperationExecutionMode(link)} · {urgency}
-                          </p>
-                          <div className="mt-2 flex flex-wrap gap-1.5">
-                            <span
-                              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-label font-semibold ${priorityBadge.className}`}
-                            >
-                              {priorityBadge.label}
-                            </span>
-                            <span
-                              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-label font-semibold ${executionBadge.className}`}
-                            >
-                              {executionBadge.label}
-                            </span>
+                          <div className="mt-2 flex flex-wrap gap-1.5 empty:hidden">
+                            {needsApproval ? (
+                              <span className="inline-flex items-center rounded-full border border-[color:color-mix(in_srgb,var(--status-warn)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-warn)_12%,transparent)] px-2 py-0.5 text-label font-semibold text-[color:var(--status-warn)]">
+                                Needs approval
+                              </span>
+                            ) : null}
                             {isPinned ? (
                               <span className="inline-flex items-center rounded-full border border-[color:color-mix(in_srgb,var(--primary)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--primary)_12%,transparent)] px-2 py-0.5 text-label font-semibold text-[color:var(--primary)]">
                                 Pinned
@@ -1368,15 +1211,9 @@ function QuickLinkGrid({
                               </span>
                             ) : null}
                           </div>
-                          <p className="mt-2 text-xs leading-relaxed text-foreground">
-                            {link.reason ?? "Opens the page where this work continues."}
-                          </p>
-                          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                            {link.auditNote ?? "You still review it on the page this opens."}
-                          </p>
+                          {link.reason ? <p className="mt-2 text-xs leading-relaxed text-foreground">{link.reason}</p> : null}
                         </div>
-                        <div className="flex flex-col items-start gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() =>
@@ -1404,7 +1241,7 @@ function QuickLinkGrid({
                               }`}
                             >
                               {isSnoozed ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-                              {isSnoozed ? "Resume" : "Session"}
+                              {isSnoozed ? "Bring back" : "Snooze for now"}
                             </button>
                             {!isSnoozed ? (
                               <>
@@ -1413,48 +1250,21 @@ function QuickLinkGrid({
                                   onClick={() => setOperationSnoozeMode(operationKey, "until_tomorrow")}
                                   className="inline-flex items-center gap-1 rounded-full border border-border bg-foreground/[0.04] px-2 py-1 text-label font-semibold text-foreground transition hover:border-[color:color-mix(in_srgb,var(--status-info)_35%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--status-info)_12%,transparent)]"
                                 >
-                                  Tomorrow
+                                  Until tomorrow
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setOperationSnoozeMode(operationKey, "until_reopened")}
                                   className="inline-flex items-center gap-1 rounded-full border border-border bg-foreground/[0.04] px-2 py-1 text-label font-semibold text-foreground transition hover:border-[color:color-mix(in_srgb,var(--status-info)_35%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--status-info)_12%,transparent)]"
                                 >
-                                  Reopen
+                                  Until I bring it back
                                 </button>
                               </>
                             ) : null}
-                          </div>
-                          <span
-                            className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label font-semibold ${badge.className}`}
-                          >
-                            {badge.label}
-                          </span>
                         </div>
                       </div>
-                      <div className="mt-3 flex min-w-0 flex-col items-start gap-2 text-label font-semibold text-[color:var(--accent-2)]">
-                        <div className="flex flex-wrap items-center gap-2">
-                          {link.executionMode === "future_agent_action" && (link.workflowId || link.executeAction) ? (
-                            <button
-                              type="button"
-                              onClick={() => onRunOperation?.(link)}
-                              disabled={isRunningOperation}
-                              aria-label={`${isRunningOperation ? "Running" : link.executeAction ? "Run now" : "Run in panel"}: ${link.label}`}
-                              className="inline-flex items-center gap-1 rounded-full border border-[color:color-mix(in_srgb,var(--primary)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--primary)_12%,transparent)] px-2.5 py-1 text-[color:var(--primary)] transition hover:border-[color:color-mix(in_srgb,var(--primary)_35%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--primary)_12%,transparent)] hover:text-foreground"
-                            >
-                              {isRunningOperation ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                              {isRunningOperation
-                                ? "Running…"
-                                : link.executeAction
-                                  ? "Run now"
-                                  : "Run in panel"}
-                            </button>
-                          ) : null}
-                          <Link href={link.href} aria-label={`Open: ${link.label}`} className="inline-flex items-center gap-1 rounded-full border border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--accent-2)_12%,transparent)] px-2.5 py-1 text-[color:var(--accent-2)] transition hover:border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--accent-2)_12%,transparent)] hover:text-foreground">
-                            <ArrowUpRight className="h-3.5 w-3.5" />
-                            Open
-                          </Link>
-                        </div>
+                      <div className="mt-3">
+                        <OperationButtons link={link} onRunOperation={onRunOperation} onNavigate={onNavigate} runningOperationId={runningOperationId} />
                       </div>
                     </div>
                   );
@@ -1468,7 +1278,16 @@ function QuickLinkGrid({
   );
 }
 
-export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: AppCopilotPanelProps) {
+/** What a screen reader hears as a question is asked and answered. */
+function describeConversationForScreenReaders(last: ConversationEntry | undefined, responding: boolean): string {
+  if (last?.type === "response") return `Reply ready: ${last.response.title}`;
+  if (last?.type === "chat" && last.status === "complete") return "Reply ready.";
+  // A stopped reply shows its own message, and Retry is beside it.
+  if (last?.type === "chat" && last.status === "error") return "The reply stopped before it finished.";
+  return responding ? "Preparing a reply." : "";
+}
+
+export function AppCopilotPanel({ userId, workspaceId, workspaceName, open, onClose }: AppCopilotPanelProps) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -1503,6 +1322,9 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
   const contextLoadFailedRef = useRef(false);
   // Raised when the page changes. A reply to a question asked on the old page is dropped.
   const conversationRef = useRef(0);
+  const conversationPaneRef = useRef<HTMLDivElement | null>(null);
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  const scrolledToRef = useRef<{ messageId: string; top: number } | null>(null);
   // What the effect below reads, so it can ask again without running on every answer.
   const aiOfflineRef = useRef(false);
   useEffect(() => {
@@ -1612,6 +1434,34 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
 
     void loadContext();
   }, [open, targetKey, contextUrl]);
+
+  /*
+    BRING THE NEW QUESTION AND ITS REPLY INTO VIEW.
+
+    Both are added at the end of a long pane, so nothing appeared to happen.
+    The question goes to the top of the pane when it is asked, when its reply
+    arrives, and when a streamed reply finishes. A planner who scrolled
+    meanwhile is left where they are for that last one.
+  */
+  const lastMessage = messages.at(-1);
+  const lastMessageDone = lastMessage?.type !== "chat" || lastMessage.status !== "streaming";
+  const previousMessage = messages.at(-2);
+  const scrollTargetId = !lastMessage || lastMessage.type === "intro"
+    ? null
+    : previousMessage?.type === "prompt" ? previousMessage.id : lastMessage.id;
+  useEffect(() => {
+    const pane = conversationPaneRef.current;
+    if (!scrollTargetId || !pane) return;
+    const last = scrolledToRef.current;
+    if (last && last.messageId === lastMessage?.id && Math.abs(pane.scrollTop - last.top) > 4) return;
+    document.getElementById(scrollTargetId)?.scrollIntoView({ block: "start" });
+    scrolledToRef.current = { messageId: lastMessage!.id, top: pane.scrollTop };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrollTargetId, lastMessage?.id, lastMessageDone]);
+
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
 
   async function refreshAssistantPreview() {
     router.refresh();
@@ -1733,7 +1583,7 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
       .reverse()
       .find((entry): entry is Extract<ConversationEntry, { type: "response" }> => entry.type === "response" && Boolean(entry.response.quickLinks?.length))
       ?.response.quickLinks;
-    const localConsoleState = liveConsoleState ?? buildLocalConsoleStateSnapshot(preview?.quickLinks ?? latestAssistantQuickLinks);
+    const localConsoleState = liveConsoleState ?? buildLocalConsoleStateSnapshot(preview?.quickLinks ?? latestAssistantQuickLinks, userId);
     const history = buildChatHistory(messages);
 
     setResponding(true);
@@ -1961,7 +1811,7 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
     const localConsoleState =
       options?.localConsoleStateOverride !== undefined
         ? options.localConsoleStateOverride
-        : liveConsoleState ?? buildLocalConsoleStateSnapshot(preview?.quickLinks ?? latestAssistantQuickLinks);
+        : liveConsoleState ?? buildLocalConsoleStateSnapshot(preview?.quickLinks ?? latestAssistantQuickLinks, userId);
 
     const promptLabel = options?.promptLabel ?? question;
     const conversation = conversationRef.current;
@@ -2128,7 +1978,8 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
               localConsoleStateOverride:
                 refreshedPreviewQuickLinks !== null
                   ? buildLocalConsoleStateSnapshot(
-                      refreshedPreviewQuickLinks as Parameters<typeof buildLocalConsoleStateSnapshot>[0]
+                      refreshedPreviewQuickLinks as Parameters<typeof buildLocalConsoleStateSnapshot>[0],
+                      userId
                     )
                   : undefined,
             });
@@ -2241,6 +2092,7 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
   }
 
   const summaryLabel = preview?.title ?? workspaceName;
+  const announcement = describeConversationForScreenReaders(messages.at(-1), responding);
 
   async function reviewRetainedChatIntent(review: ChatIntentReview) {
     const approvalEvidence = await requestActionApproval({ workspaceId: review.workspaceId, action: review.action,
@@ -2321,7 +2173,8 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
             </div>
 
             <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto]">
-              <div role="region" aria-label="Planner Agent conversation" tabIndex={0} className="min-h-0 min-w-0 overflow-y-auto px-5 py-4 sm:px-6">
+              <p role="status" className="sr-only">{announcement}</p>
+              <div ref={conversationPaneRef} role="region" aria-label="Planner Agent conversation" tabIndex={0} className="min-h-0 min-w-0 overflow-y-auto px-5 py-4 sm:px-6">
                 <div className="space-y-4 pb-2">
                   {(target.kind === "workspace" || target.kind === "project" && target.id) && (target.workspaceId ?? workspaceId) ? (
                     <ProviderChatPanel key={`chat:${target.workspaceId ?? workspaceId}:${target.kind}:${target.id ?? "workspace"}`} workspaceId={(target.workspaceId ?? workspaceId)!}
@@ -2334,26 +2187,6 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
                     <div className="flex items-center gap-2 rounded-[0.5rem] border border-border bg-foreground/[0.04] px-4 py-3 text-sm text-muted-foreground">
                       <Loader2 className="h-4 w-4 animate-spin text-[color:var(--accent-2)]" />
                       Loading Planner Agent context…
-                    </div>
-                  ) : null}
-
-                  {contextRecovery ? (
-                    <div role="status" className="rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--status-warn)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-warn)_12%,transparent)] px-4 py-3 text-sm text-[color:var(--status-warn)]">
-                      {contextRecovery === "refreshed" ? (
-                        <p>Context refreshed. The completed action was not repeated. Any unfinished follow-up still needs to be requested separately.</p>
-                      ) : (
-                        <>
-                          <p>Refresh context to read the latest records without repeating the completed action. This does not rerun its follow-up.</p>
-                          <Button type="button" variant="outline" className="mt-2" disabled={responding || contextRecovery === "refreshing"} onClick={() => void recoverActionContext()}>
-                            {contextRecovery === "refreshing" ? "Refreshing context…" : "Refresh context"}
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  ) : null}
-                  {error ? (
-                    <div role="alert" className="rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--status-urgent)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-urgent)_12%,transparent)] px-4 py-3 text-sm text-[color:var(--status-urgent)]">
-                      {error}
                     </div>
                   ) : null}
 
@@ -2379,8 +2212,25 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
               {preview?.operatorCue ? (
                 <div className="mt-4 rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--accent-2)_12%,transparent)] px-4 py-3">
                   <p className="text-label font-semibold text-[color:var(--accent-2)]">{preview.operatorCue.label}</p>
-                  <p className="mt-2 text-sm font-semibold text-foreground">{preview.operatorCue.title}</p>
-                  <p className="mt-1 text-sm leading-relaxed text-foreground">{preview.operatorCue.detail}</p>
+                  <p className="mt-2 text-sm font-semibold text-foreground">
+                    <ReplyText text={preview.operatorCue.title} onNavigate={onClose} />
+                  </p>
+                  {preview.operatorCue.detail ? (
+                    <p className="mt-1 text-sm leading-relaxed text-foreground">
+                      <ReplyText text={preview.operatorCue.detail} onNavigate={onClose} />
+                    </p>
+                  ) : null}
+                  {preview.operatorCue.href ? (
+                    <Link
+                      href={preview.operatorCue.href}
+                      onClick={onClose}
+                      aria-label={`Open: ${preview.operatorCue.title}`}
+                      className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-[color:var(--accent-2)] underline-offset-2 hover:underline"
+                    >
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                      Open
+                    </Link>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -2504,7 +2354,7 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
                   {messages.map((message) => {
                     if (message.type === "prompt") {
                       return (
-                        <div key={message.id} className="flex justify-end">
+                        <div key={message.id} id={message.id} className="flex scroll-mt-4 justify-end">
                           <div className="max-w-[88%] rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--accent-2)_12%,transparent)] px-4 py-3 text-sm text-foreground">
                             <div className="mb-2 flex items-center justify-end gap-2 text-label font-semibold text-[color:var(--accent-2)]">
                               You
@@ -2601,14 +2451,10 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
                             <Bot className="h-3.5 w-3.5 text-[color:var(--accent-2)]" />
                             Planning context
                           </div>
-                          <p className="text-sm leading-relaxed text-foreground">{introPreview.summary}</p>
-                          <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
-                            {introPreview.facts.map((fact) => (
-                              <li key={fact} className="rounded-[0.5rem] border border-border bg-foreground/[0.03] px-3.5 py-2.5">
-                                {fact}
-                              </li>
-                            ))}
-                          </ul>
+                          <p className="text-sm leading-relaxed text-foreground">
+                            <ReplyText text={introPreview.summary} onNavigate={onClose} />
+                          </p>
+                          <ReplyList items={introPreview.facts} onNavigate={onClose} />
 
                           {introPreview.quickLinks?.length ? (
                             // Folded: the action board (counters, filters,
@@ -2624,9 +2470,11 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
                                 </div>
                               ) : null}
                               <QuickLinkGrid
+                                userId={userId}
                                 links={introPreview.quickLinks}
                                 onConsoleStateChange={setLiveConsoleState}
                                 onRunOperation={runOperation}
+                                onNavigate={onClose}
                                 runningOperationId={runningOperationId}
                               />
                             </details>
@@ -2642,54 +2490,41 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
                           {message.response.label}
                         </div>
                         <h3 className="text-lg font-semibold tracking-tight text-foreground">{message.response.title}</h3>
-                        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{message.response.summary}</p>
+                        {message.response.note ? (
+                          <p className="mt-2 text-sm font-semibold leading-relaxed text-foreground">
+                            <ReplyText text={message.response.note} onNavigate={onClose} />
+                          </p>
+                        ) : null}
+                        <p className="mt-2 text-sm leading-relaxed text-foreground">
+                          <ReplyText text={message.response.summary} onNavigate={onClose} />
+                        </p>
+                        <ReplyList items={message.response.findings} onNavigate={onClose} />
 
                         <div className="mt-4 grid gap-4">
-                          {message.response.boardStateCue ? <BoardStateCueCard cue={message.response.boardStateCue} /> : null}
-
-                          <section>
-                            <p className="mb-2 text-label font-semibold text-muted-foreground">Findings</p>
-                            <ul className="space-y-2 text-sm text-foreground">
-                              {message.response.findings.map((finding) => (
-                                <li key={finding} className="rounded-[0.5rem] border border-border bg-foreground/[0.03] px-3.5 py-2.5">
-                                  {finding}
-                                </li>
-                              ))}
-                            </ul>
-                          </section>
-
-                          <section>
-                            <p className="mb-2 text-label font-semibold text-muted-foreground">Next steps</p>
-                            <ul className="space-y-2 text-sm text-foreground">
-                              {message.response.nextSteps.map((step) => (
-                                <li key={step} className="rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--accent-2)_12%,transparent)] px-3.5 py-2.5">
-                                  {step}
-                                </li>
-                              ))}
-                            </ul>
-                          </section>
-
-                          <section>
-                            <p className="mb-2 text-label font-semibold text-muted-foreground">Evidence</p>
-                            <div className="flex flex-wrap gap-2">
-                              {message.response.evidence.map((item) => (
-                                <StatusBadge key={item} tone="neutral" className="border-border bg-foreground/[0.04] text-foreground">
-                                  {item}
-                                </StatusBadge>
-                              ))}
-                            </div>
-                          </section>
-
-                          {message.response.quickLinks?.length ? (
+                          {message.response.nextSteps.length ? (
                             <section>
-                              <p className="mb-2 text-label font-semibold text-muted-foreground">Take action</p>
-                              <QuickLinkGrid
-                                links={message.response.quickLinks}
-                                onRunOperation={runOperation}
-                                runningOperationId={runningOperationId}
-                              />
+                              <p className="text-label font-semibold text-muted-foreground">Next</p>
+                              <ReplyList items={message.response.nextSteps} onNavigate={onClose} />
                             </section>
                           ) : null}
+
+                          {message.response.quickLinks?.length ? (
+                            <ReplyActions
+                              links={message.response.quickLinks}
+                              onRunOperation={runOperation}
+                              onNavigate={onClose}
+                              runningOperationId={runningOperationId}
+                            />
+                          ) : null}
+
+                          {message.response.evidence.length ? (
+                            <details>
+                              <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">What this is based on</summary>
+                              <ReplyList items={message.response.evidence} onNavigate={onClose} />
+                            </details>
+                          ) : null}
+
+                          {message.response.boardStateCue ? <BoardStateCueCard cue={message.response.boardStateCue} /> : null}
 
                           {message.response.caution ? (
                             <div className="rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--status-warn)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-warn)_12%,transparent)] px-3.5 py-3 text-sm text-[color:var(--status-warn)]">
@@ -2700,6 +2535,26 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
                       </div>
                     );
                   })}
+
+                  {contextRecovery ? (
+                    <div role="status" className="rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--status-warn)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-warn)_12%,transparent)] px-4 py-3 text-sm text-[color:var(--status-warn)]">
+                      {contextRecovery === "refreshed" ? (
+                        <p>Context refreshed. The completed action was not repeated. Any unfinished follow-up still needs to be requested separately.</p>
+                      ) : (
+                        <>
+                          <p>Refresh context to read the latest records without repeating the completed action. This does not rerun its follow-up.</p>
+                          <Button type="button" variant="outline" className="mt-2" disabled={responding || contextRecovery === "refreshing"} onClick={() => void recoverActionContext()}>
+                            {contextRecovery === "refreshing" ? "Refreshing context…" : "Refresh context"}
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  ) : null}
+                  {error ? (
+                    <div ref={errorRef} role="alert" className="rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--status-urgent)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-urgent)_12%,transparent)] px-4 py-3 text-sm text-[color:var(--status-urgent)]">
+                      {error}
+                    </div>
+                  ) : null}
 
                   {responding ? (
                     <div className="flex items-center gap-2 rounded-[0.5rem] border border-border bg-foreground/[0.04] px-4 py-3 text-sm text-muted-foreground">
@@ -2745,7 +2600,7 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
                   <div className="min-w-0">
                     {loadingContext ? null : aiOffline ? (
                       <p className="text-xs text-muted-foreground">
-                        Typed questions here get a standard summary until an owner or admin{" "}
+                        No AI key is set for this chat. I can count workspace records and give summaries until an owner or admin{" "}
                         <Link
                           href="/workspace#workspace-integrations"
                           onClick={onClose}

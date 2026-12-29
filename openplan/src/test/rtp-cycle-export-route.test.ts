@@ -206,6 +206,25 @@ async function callExport(format = "html") {
 }
 
 describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
+  it.each(["rtp_extraction_candidates", "engagement_closeloop_entries"])(
+    "refuses a document with an incomplete page of %s", async (table) => {
+      rows[table] = Array.from({ length: 501 }, (_, i) => ({ id: String(i), campaign_id: "campaign-1" }));
+      failFromRow[table] = 500;
+      const response = await callExport();
+      expect(response.status).toBe(500);
+      expect(response.headers.get("content-type")).not.toContain("text/html");
+    }
+  );
+
+  it("prints every chapter in order and refuses loss of a later page", async () => {
+    const first = rows.rtp_cycle_chapters[0];
+    rows.rtp_cycle_chapters = Array.from({ length: 1001 }, (_, i) => ({ ...first, id: String(i), title: "Title " + i }));
+    const ok = await callExport();
+    expect(await ok.text()).toContain("Title 1000");
+    failFromRow.rtp_cycle_chapters = 500;
+    expect((await callExport()).status).toBe(500);
+  });
+
   beforeEach(() => {
     rows = baseRows();
     errors = {};
@@ -291,6 +310,47 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     });
   });
 
+  it("keeps plan periods readable beside the money columns in print and on a phone", async () => {
+    const html = await (await callExport()).text();
+    expect(html).toContain('<meta name="viewport"');
+    expect(html).toContain('<div class="financial-table-wrap"');
+    expect(html).toContain('<table class="financial-table">');
+    expect(html).toMatch(/\.financial-table-wrap\s*\{[^}]*overflow-x: auto/);
+    expect(html).toMatch(/\.financial-table td:first-child\s*\{[^}]*min-width: 8\.5em/);
+    expect(html).toMatch(/@media print[\s\S]*\.financial-table-wrap\s*\{[^}]*overflow: visible/);
+  });
+
+  it("prints the chapter text or its absence and keeps editorial notes private", async () => {
+    const chapter = rows.rtp_cycle_chapters[0];
+    Object.assign(chapter, { guidance: "Private editing instructions", content_markdown: "   ", summary: null });
+    const html = await (await callExport()).text();
+    expect(html).toContain("This chapter has not been written yet.");
+    expect(html).not.toContain("Private editing instructions");
+    expect(selects.rtp_cycle_chapters.join()).not.toContain("guidance");
+    chapter.content_markdown = "Revised chapter text.";
+    const revised = await (await callExport()).text();
+    expect(revised).toContain("Revised chapter text.");
+    expect(revised).not.toContain("This chapter has not been written yet.");
+  });
+
+  it("lists periods chronologically even when links arrive out of order", async () => {
+    const first = rows.rtp_horizon_bands[0];
+    rows.rtp_horizon_bands.push(
+      { ...first, id: "late", label: "Long term", start_year: 2041, end_year: 2050 },
+      { ...first, id: "middle", label: "Middle term", start_year: 2036, end_year: 2040 }
+    );
+    const link = rows.project_rtp_cycle_links[0];
+    rows.project_rtp_cycle_links = [null, "late", "band-1", "middle"].map((horizon_band_id, index) => ({
+      ...link, id: `link-${index}`, horizon_band_id,
+    }));
+    const html = await (await callExport()).text();
+    // Project lists name a role after the period. The financial sources above them do not.
+    const headings = [...html.matchAll(/<h3>([^<]+ · [^<]+)<\/h3>/g)].map(match => match[1].split(" · ")[0]);
+    expect(headings.filter(title => /term \(|No period/.test(title))).toEqual([
+      "Near term (2027–2035)", "Middle term (2036–2040)", "Long term (2041–2050)", "No period assigned",
+    ]);
+  });
+
   it("carries the funding basis the board packet carries", async () => {
     const response = await callExport();
     expect(response.status).toBe(200);
@@ -298,10 +358,15 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
 
     // This section used to be ABSENT from this document while the board packet
     // contained it, and neither document said so.
-    expect(html).toContain("Funding source context");
+    expect(html).toContain("<h3>Project funding</h3>");
     expect(html).toContain("recorded award ceilings captured");
-    // And the public-review posture card, which was also packet-only.
-    expect(html).toMatch(/\d+ for the whole plan · \d+ for one chapter · \d+ ready comments/);
+    // And the comment counts, which were also packet-only.
+    expect(html).toMatch(/Comments: \d+ approved and sorted by topic, \d+ waiting for review/);
+  });
+
+  it("counts a flagged comment as waiting for review", async () => {
+    rows.engagement_items = [{ id: "item-1", campaign_id: "campaign-1", category_id: null, status: "flagged", source_type: "public", created_at: "2026-03-28T17:20:00.000Z", updated_at: "2026-03-28T17:20:00.000Z" }];
+    expect(await (await callExport()).text()).toContain("Comments: 0 approved and sorted by topic, 1 waiting for review");
   });
 
   /**
@@ -309,7 +374,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
    *
    * The shared builder used to answer "no run named" by reading the workspace's
    * five most recently updated `county_runs` and printing them under
-   * "Assignment modeling claim posture". Nothing in the schema links a
+   * the modeling section. Nothing in the schema links a
    * `county_run` to an `rtp_cycle`, so those rows were chosen by RECENCY: this
    * fixture's workspace HAS a run, for a different purpose, and the export used
    * to present it as this plan's own modeling evidence.
@@ -320,8 +385,8 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
   it("states that no modeling evidence is linked to this plan, and cites no unrelated run", async () => {
     const html = await (await callExport()).text();
 
-    expect(html).toContain("Assignment modeling claim posture");
-    expect(html).toContain("makes no assignment-model claim");
+    expect(html).toContain("Traffic modeling</h2>");
+    expect(html).toContain("makes no modeling claim");
     // The workspace's unrelated run is present in the fixture and must not
     // appear anywhere in the document.
     expect(html).not.toContain("Example County screening run");
@@ -337,25 +402,21 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
    * Passing zero instead would only reverse the falsehood, so both directions
    * are asserted: no packet is claimed, and none is declared missing either.
    */
-  it("says packet records were not examined rather than asserting a board packet", async () => {
+  it("says nothing about packet records, which it never read", async () => {
     const html = await (await callExport()).text();
 
-    expect(html).toContain("did not examine packet records");
-    expect(html).not.toContain("packet record (1 generated)");
-    expect(html).not.toContain("Public review foundation ready");
-    expect(html).not.toContain("Create and generate a current RTP packet");
+    expect(html).toContain("Comments: ");
+    expect(html).not.toMatch(/packet record|board packet|RTP packet/i);
+    expect(html).not.toContain("Public review set up");
     expect(selects.reports ?? []).toEqual([]);
     expect(selects.report_artifacts ?? []).toEqual([]);
   });
 
   it("says it is a whole-plan export rather than leaving a reader to assume", async () => {
     const html = await (await callExport()).text();
-    expect(html).toContain("How this document was composed:");
-    expect(html).toContain("whole-plan export");
-    expect(html).toContain("OpenPlan RTP Export");
-    // The other polarity: this document has no report behind it, so it must not
-    // claim a report's section selection composed it.
-    expect(html).not.toContain("own section selection");
+    expect(html).toContain("This is the whole plan. Every section is included.");
+    // The other polarity: nothing was left out, so it may not say something was.
+    expect(html).not.toContain("Not in this document");
   });
 
   it("prints the review window and the cover time on the workspace's own calendar", async () => {
@@ -366,7 +427,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
 
     const html = await (await callExport()).text();
     expect(html).toContain("September 1, 2026 at 08:00 to October 14, 2026 at 23:59 (America/Los_Angeles)");
-    expect(html).toMatch(/OpenPlan RTP Export · Generated [A-Z][a-z]+ \d{1,2}, \d{4} at \d{2}:\d{2} \(America\/Los_Angeles\)/);
+    expect(html).toMatch(/<dt>Generated<\/dt><dd>[A-Z][a-z]+ \d{1,2}, \d{4} at \d{2}:\d{2} \(America\/Los_Angeles\)/);
     expect(html).toContain("<strong>Adoption target</strong><br/>June 1, 2027");
   });
 

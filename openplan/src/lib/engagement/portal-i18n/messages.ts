@@ -79,7 +79,9 @@ import { ZH_PORTAL_MESSAGES } from "./catalogs/zh";
  */
 export const EN_PORTAL_MESSAGES = {
   "recovery.changed": "The questions or categories changed since this draft. Review the current form and your answers before sending.",
-  "recovery.photoRestored": "Your text and drawing were restored. Reattach any photograph before sending unless it was already uploaded.",
+  "recovery.restored": "We brought back a comment saved in this browser. If it is not yours, start a new draft.",
+  "recovery.sharedComputer": "Your comment is still saved in this browser. On a shared computer, use the button below to clear it.",
+  "recovery.photoRestored": "We brought back your comment. Please attach your photo again.",
   "recovery.unreadable": "The saved draft on this computer could not be read. It has been kept. Download it before starting a new draft.",
   "recovery.download": "Download saved draft",
   "recovery.new": "Start a new draft",
@@ -88,7 +90,6 @@ export const EN_PORTAL_MESSAGES = {
   "recovery.saveReceipt": "Save receipt",
   "recovery.receipt": "Receipt",
   "recovery.storageUnavailable": "Browser storage is unavailable. You can still send this response, but this computer cannot retain a recovery copy.",
-  "recovery.surveyLocal": "Answers and receipts are saved on this computer when browser storage is available. Use Save for later to retain a server draft. On a shared computer, start a new response after saving your receipt.",
 
   // ---------------------------------------------------------------- language
   "language.pickerLabel": "Language",
@@ -163,7 +164,8 @@ export const EN_PORTAL_MESSAGES = {
   "portal.nameHint": "Shown publicly with your comment. You can leave it blank.",
   "portal.followUp": "Public display name",
   "portal.followUpHint": "The team may not reply to you personally.",
-  "portal.photoHint": "Attach one JPEG, PNG, or WebP photo up to {limit}.",
+  "portal.photoHint": "Attach one JPEG, PNG, or WebP photo. Your browser will resize it to fit {limit}.",
+  "portal.photoUnreadable": "We could not read this photo. Choose another image.",
   "portal.photoTooLarge": "Photo is too large. The limit is {limit}.",
   "portal.photoWrongType": "Please choose a JPEG, PNG, or WebP image.",
   "portal.photoFailed": "We could not add your photo. You can try again, or send what you wrote without it.",
@@ -493,6 +495,7 @@ export const EN_PORTAL_MESSAGES = {
   */
   "portal.cancelReply": "Cancel reply",
   "portal.removePhoto": "Remove photo",
+  "portal.photoKept": "Your earlier photo is still attached.",
   "portal.shareAnother": "Share another response",
   "portal.sortBy": "Sort by",
 
@@ -502,6 +505,7 @@ export const EN_PORTAL_MESSAGES = {
   "survey.required": "Required",
   "survey.optional": "Optional",
   "survey.closed": "Survey closed",
+  "survey.unavailable": "This survey could not be loaded. Try again in a few minutes.",
   "survey.submit": "Submit survey",
   "survey.submitting": "Submitting…",
   "survey.submitFailed": "Survey submission failed",
@@ -528,9 +532,20 @@ export const EN_PORTAL_MESSAGES = {
   "survey.saveForLater": "Save and finish later",
   "survey.savingDraft": "Saving…",
   "survey.draftDeviceOnly":
-    "Saved answers stay in this browser on this device, and are kept for {days} days. Nobody else can open them.",
+    "Your answers stay in this browser on this device. “{save}” also keeps a draft on this site for {days} days.",
+  "survey.answersRestored": "We brought back your saved answers.",
+  "survey.notYours": "If they are not yours, start a new draft.",
+  "survey.sharedComputer":
+    "Your answers are still saved in this browser. On a shared computer, use the button below to clear them.",
+  "survey.nameHint": "Your name goes to the project team with your answers. You can leave it blank.",
+  "survey.reviewNotice": "The project team reviews each response. Your answers are not posted on this page.",
   "survey.draftSaved": "Saved. You can come back to this page on this device until {date}.",
   "survey.draftRestored": "We brought back the answers you saved on {date}.",
+  "survey.questionChanged": "This question may have changed since you answered it. Check it, then keep or change your answer.",
+  "survey.keepAnswer": "Keep this answer",
+  "survey.answerGone": "A choice you made here is no longer offered. Please answer this question again.",
+  "survey.leaveBlank": "Leave this blank",
+  "survey.draftNotKept": "This browser could not keep your answers. They will be lost if you leave this page.",
   "survey.draftGone": "The answers you saved earlier are no longer available, so this form is starting empty.",
   "survey.draftCheckFailed":
     "We could not check for saved answers just now. If you saved some, they have not been lost. Reload this page to try again.",
@@ -538,10 +553,10 @@ export const EN_PORTAL_MESSAGES = {
     "Your answers could not be saved just now. Nothing you have typed has been lost. You can try again.",
   "survey.draftFilesNotSaved":
     "Files you attached are not saved with your answers. You will need to attach them again.",
+  "survey.draftOpen": "Open saved answers",
   "survey.draftDiscard": "Discard saved answers",
   "survey.draftDiscarded": "Your saved answers have been discarded.",
-  "survey.draftLocationKept":
-    "The location you saved earlier is still attached to this answer, even though the map is showing empty. Draw on the map again to replace it.",
+  "survey.draftDiscardFailed": "Your saved answers could not be discarded. You can try again.",
 
   // ------------------------------------------------ survey: conditional logic
   "survey.conditionalNote": "Some questions appear only if they apply to your earlier answers.",
@@ -579,7 +594,9 @@ export type PortalMessageCatalog = Partial<Record<PortalMessageKey, string>>;
  */
 const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "Las preguntas o categorías cambiaron desde este borrador. Revise el formulario actual y sus respuestas antes de enviarlas.",
-  "recovery.photoRestored": "Se restauraron su texto y dibujo. Vuelva a adjuntar la fotografía antes de enviar, salvo que ya se haya cargado.",
+  "recovery.restored": "Hemos recuperado un comentario guardado en este navegador. Si no es suyo, comience un borrador nuevo.",
+  "recovery.sharedComputer": "Su comentario sigue guardado en este navegador. En una computadora compartida, use el botón de abajo para borrarlo.",
+  "recovery.photoRestored": "Hemos recuperado su comentario. Vuelva a adjuntar su foto.",
   "recovery.unreadable": "No se pudo leer el borrador guardado en esta computadora. Se ha conservado. Descárguelo antes de comenzar uno nuevo.",
   "recovery.download": "Descargar borrador guardado",
   "recovery.new": "Comenzar un borrador nuevo",
@@ -588,7 +605,6 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.saveReceipt": "Guardar comprobante",
   "recovery.receipt": "Comprobante",
   "recovery.storageUnavailable": "El almacenamiento del navegador no está disponible. Puede enviar su respuesta, pero esta computadora no puede guardar una copia de recuperación.",
-  "recovery.surveyLocal": "Las respuestas y los comprobantes se guardan en esta computadora cuando el almacenamiento del navegador está disponible. Use Guardar para después para conservar un borrador en el servidor. En una computadora compartida, comience una respuesta nueva después de guardar el comprobante.",
 
   "language.pickerLabel": "Idioma",
   "language.pickerHint": "Elija el idioma de esta página.",
@@ -651,7 +667,8 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.nameHint": "Se muestra públicamente con su comentario. Puede dejarlo en blanco.",
   "portal.followUp": "Nombre visible al público",
   "portal.followUpHint": "Es posible que el equipo no le responda personalmente.",
-  "portal.photoHint": "Adjunte una foto JPEG, PNG o WebP de hasta {limit}.",
+  "portal.photoHint": "Adjunte una foto JPEG, PNG o WebP. Su navegador ajustará el tamaño al límite de {limit}.",
+  "portal.photoUnreadable": "No pudimos leer esta foto. Elija otra imagen.",
   "portal.photoTooLarge": "La foto es demasiado grande. El límite es {limit}.",
   "portal.photoWrongType": "Elija una imagen JPEG, PNG o WebP.",
   "portal.photoFailed":
@@ -823,6 +840,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
 
   "portal.cancelReply": "Cancelar la respuesta",
   "portal.removePhoto": "Quitar la foto",
+  "portal.photoKept": "Su foto anterior sigue adjunta.",
   "portal.shareAnother": "Enviar otro comentario",
   "portal.sortBy": "Ordenar por",
 
@@ -868,6 +886,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "Obligatorio",
   "survey.optional": "Opcional",
   "survey.closed": "Encuesta cerrada",
+  "survey.unavailable": "No se pudo cargar esta encuesta. Inténtelo de nuevo en unos minutos.",
   "survey.submit": "Enviar encuesta",
   "survey.submitting": "Enviando…",
   "survey.submitFailed": "No se pudo enviar la encuesta",
@@ -884,9 +903,20 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.saveForLater": "Guardar y terminar más tarde",
   "survey.savingDraft": "Guardando…",
   "survey.draftDeviceOnly":
-    "Las respuestas guardadas se quedan en este navegador y en este dispositivo, y se conservan {days} días. Nadie más puede abrirlas.",
+    "Sus respuestas se quedan en este navegador y en este dispositivo. «{save}» también guarda un borrador en este sitio durante {days} días.",
+  "survey.answersRestored": "Hemos recuperado sus respuestas guardadas.",
+  "survey.notYours": "Si no son suyas, empiece un nuevo borrador.",
+  "survey.sharedComputer":
+    "Sus respuestas siguen guardadas en este navegador. En una computadora compartida, use el botón de abajo para borrarlas.",
+  "survey.nameHint": "Su nombre llega al equipo del proyecto junto con sus respuestas. Puede dejarlo en blanco.",
+  "survey.reviewNotice": "El equipo del proyecto revisa cada respuesta. Sus respuestas no se publican en esta página.",
   "survey.draftSaved": "Guardado. Puede volver a esta página desde este dispositivo hasta el {date}.",
   "survey.draftRestored": "Hemos recuperado las respuestas que guardó el {date}.",
+  "survey.questionChanged": "Es posible que esta pregunta haya cambiado desde que la respondió. Revísela y luego conserve o cambie su respuesta.",
+  "survey.keepAnswer": "Conservar esta respuesta",
+  "survey.answerGone": "Una opción que eligió aquí ya no se ofrece. Vuelva a responder esta pregunta.",
+  "survey.leaveBlank": "Dejar en blanco",
+  "survey.draftNotKept": "Este navegador no pudo guardar sus respuestas. Se perderán si sale de esta página.",
   "survey.draftGone":
     "Las respuestas que guardó antes ya no están disponibles, así que este formulario empieza vacío.",
   "survey.draftCheckFailed":
@@ -895,10 +925,10 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
     "No se pudieron guardar sus respuestas en este momento. No se ha perdido nada de lo que escribió: puede intentarlo de nuevo.",
   "survey.draftFilesNotSaved":
     "Los archivos que adjuntó no se guardan con sus respuestas. Tendrá que adjuntarlos otra vez.",
+  "survey.draftOpen": "Abrir las respuestas guardadas",
   "survey.draftDiscard": "Descartar las respuestas guardadas",
   "survey.draftDiscarded": "Se han descartado sus respuestas guardadas.",
-  "survey.draftLocationKept":
-    "La ubicación que guardó antes sigue asociada a esta respuesta, aunque el mapa aparezca vacío. Vuelva a dibujar en el mapa para reemplazarla.",
+  "survey.draftDiscardFailed": "No se pudieron descartar sus respuestas guardadas. Puede intentarlo de nuevo.",
 
   "survey.conditionalNote": "Algunas preguntas solo aparecen si corresponden a sus respuestas anteriores.",
 

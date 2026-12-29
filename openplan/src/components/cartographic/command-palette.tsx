@@ -38,7 +38,13 @@ const SEARCH_GIVE_UP_MS = 8000;
  */
 type PaletteItem = { href: string; label: string; detail: string; found: boolean; rank: number };
 
-/** A page found only through its group or keywords: below every matching name. */
+/**
+ * A page found by a whole keyword, as "tip" finds Programming cycles: below
+ * names with a word that starts that way, above names that only contain the
+ * letters ("Multipurpose trail").
+ */
+const PAGE_SHORT_NAME_RANK = 2.25;
+/** A page found by its group or the start of a keyword: below every matching name. */
 const PAGE_KEYWORD_RANK = 4;
 
 /**
@@ -63,20 +69,15 @@ const NOTHING_FOUND_YET: Found = { answered: null, records: [], unsearched: [], 
  * its group's or keywords' words. Keywords are not on screen, so a hit in the
  * middle of one ("main" in "cross-domain") would list a page the planner cannot
  * explain. A page whose name holds every word is ranked like a record's name.
- * One that needed its group or a keyword ranks below every name.
  */
 function pageMatchRank(command: AppNavPaletteCommand, query: string): number | null {
-  const words = recordSearchWords(query);
   const label = command.label.toLowerCase();
-  const hidden = `${command.group} ${command.keywords ?? ""}`.toLowerCase().split(/\s+/);
-  let inName = true;
-  for (const typed of words) {
-    const word = typed.toLowerCase();
-    if (label.includes(word)) continue;
-    if (!hidden.some((hiddenWord) => hiddenWord.startsWith(word))) return null;
-    inName = false;
-  }
-  return inName ? recordMatchRank(command.label, query, words) : PAGE_KEYWORD_RANK;
+  const keywords = (command.keywords ?? "").toLowerCase().split(/\s+/);
+  const hidden = [...command.group.toLowerCase().split(/\s+/), ...keywords];
+  const beyondName = recordSearchWords(query.toLowerCase()).filter((word) => !label.includes(word));
+  if (beyondName.length === 0) return recordMatchRank(command.label, query);
+  if (beyondName.every((word) => keywords.includes(word))) return PAGE_SHORT_NAME_RANK;
+  return beyondName.every((word) => hidden.some((hiddenWord) => hiddenWord.startsWith(word))) ? PAGE_KEYWORD_RANK : null;
 }
 
 /**
@@ -123,7 +124,12 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     function onKeyDown(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        onOpenChange(true);
+        if (inputRef.current) {
+          inputRef.current.focus();
+          inputRef.current.select();
+        } else {
+          onOpenChange(true);
+        }
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -294,7 +300,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       <h2 id={titleId} className="sr-only">
         Search
       </h2>
-      <div className="flex items-center gap-2 border-b border-border px-3">
+      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         {/* 16px on a phone: a smaller field makes iOS zoom the page on focus. */}
         <input
@@ -318,7 +324,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           autoCapitalize="off"
           spellCheck={false}
           enterKeyHint="go"
-          className="w-full bg-transparent py-3 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
+          className="min-w-0 w-full bg-transparent py-3 text-base placeholder:text-muted-foreground sm:text-sm"
         />
         <button
           type="button"

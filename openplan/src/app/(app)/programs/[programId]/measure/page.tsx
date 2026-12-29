@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { counted } from "@/lib/text/words";
 import { ArrowLeft } from "lucide-react";
+import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { notFound, redirect } from "next/navigation";
 import { BasisValueEditor } from "@/components/measures/basis-value-editor";
 import { ClaimComposer } from "@/components/measures/claim-composer";
@@ -32,12 +34,15 @@ import {
   MEASURE_FUND_PERIOD_COLUMNS,
   MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS,
   type MeasureFundPeriodRecord,
+  type MeasureRecipientBasisValueRecord,
 } from "@/lib/measures/fund";
 import { categoriesForPeriod, manualCategoriesByPeriod, readPeriodRule } from "@/lib/measures/claim-period";
 import { readFundAllocations, readFundRecipients, readFundRules, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { buildMeasureReceiptLedger, toMeasureFundPeriodRead } from "@/lib/measures/receipts";
 import { measurePurposeResolver } from "@/lib/measures/statement-purposes";
+import { undistributedMoney } from "@/lib/measures/undistributed";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { isUuid } from "@/lib/uuid";
@@ -107,7 +112,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
   const program = programResult.data as
     | { id: string; workspace_id: string; title: string; program_type: string | null }
     | null;
-  if (!program) notFound();
+  if (!program) return offerRecordWorkspaceSwitch("programs", programId, user.id, membership.workspace_id);
 
   if (program.program_type !== "local_measure") {
     return (
@@ -188,7 +193,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
     period_start: string;
     period_end: string;
   };
-  const [periodsResult, recipientsResult, rulesResult, allocationsResult, claimsResult, moeResult] = await Promise.all([
+  const [periodsResult, recipientsResult, rulesResult, allocationsResult, claimsResult, moeResult, calendar] = await Promise.all([
     readMeasureRows<Period>((from, to) => supabase
       .from("measure_fund_periods")
       .select(MEASURE_FUND_PERIOD_COLUMNS, { count: "exact" })
@@ -207,7 +212,11 @@ export default async function MeasureFundPage({ params }: PageProps) {
       .select(MEASURE_MOE_COLUMNS, { count: "exact" })
       .eq("measure_fund_id", fund.id)
       .order("id").range(from, to)),
+    // Only people who can enter a date need the workspace's day.
+    canWrite || canDecide ? loadWorkspaceCalendar(supabase, program.workspace_id) : null,
   ]);
+  // The date fields limit to the workspace day only when that day is known. The routes check again.
+  const workspaceCalendar = calendar && verifiedCalendar(calendar);
 
   reads.check("the fund's periods", periodsResult);
   reads.check("the recipients", recipientsResult);
@@ -238,7 +247,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
   const claimIds = [...claimsById.keys()];
   const periodsById = new Map(periods.map((period) => [period.id, period]));
   const [basisValuesResult, claimDocumentsResult, attachableDocumentsResult] = await Promise.all([
-    readMeasureLinks(supabase, "measure_recipient_basis_values", MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS,
+    readMeasureLinks<MeasureRecipientBasisValueRecord>(supabase, "measure_recipient_basis_values", MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS,
       recipients.map((recipient) => recipient.id)),
     readMeasureLinks(supabase, "measure_claim_documents", MEASURE_CLAIM_DOCUMENT_COLUMNS, claimIds),
     supabase
@@ -263,6 +272,8 @@ export default async function MeasureFundPage({ params }: PageProps) {
 
   const ruleRows = rulesResult.data ?? [];
   const purposes = measurePurposeResolver({ periods, allocations: allocationRows, rules: ruleRows });
+  const undistributed = undistributedMoney(allocationRows, ruleRows,
+    basisValuesResult.data ? { recipients, basisValues: basisValuesResult.data } : undefined);
   const manual = manualCategoriesByPeriod(allocationRows);
   const periodRules = new Map(periods.map((period) => [period.id, readPeriodRule(ruleRows, period.period_start)]));
   const claimPeriods = periods.map((period) => ({
@@ -406,6 +417,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
           currencyCode={currencyCode}
           ledger={receiptLedgerResult.ledger}
           canWrite={canWrite}
+          workspaceCalendar={workspaceCalendar}
           periods={receiptLedgerResult.ledger.lines.map((line) => {
             // The ledger keeps only whether a source was noted. The edit form
             // needs the words, so they come from the period row itself.
@@ -423,6 +435,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
               forecastBasisNote: row?.forecast_basis_note?.trim() || null,
               varianceAmount: line.varianceAmount,
               allocationRowCount: allocationRowCountByPeriod.get(line.periodId ?? "") ?? 0,
+              undistributed: undistributed.filter((held) => held.periodId === line.periodId),
               allocation: allocationForPeriod(line.periodId ?? ""),
             };
           })}
@@ -537,7 +550,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
             claimLedgerResult.ledger.withdrawnCount >
           0 ? (
             <p className="mt-3 text-xs text-muted-foreground">
-              Not counted above: {claimLedgerResult.ledger.draftCount} draft(s) worth{" "}
+              Not counted above: {counted(claimLedgerResult.ledger.draftCount, "draft")} worth{" "}
               {money(claimLedgerResult.ledger.draftNetTotal)}, {claimLedgerResult.ledger.deniedCount} denied worth{" "}
               {money(claimLedgerResult.ledger.deniedGrossTotal)}, {claimLedgerResult.ledger.withdrawnCount} withdrawn
               worth {money(claimLedgerResult.ledger.withdrawnGrossTotal)}.
@@ -553,16 +566,16 @@ export default async function MeasureFundPage({ params }: PageProps) {
 
           {claimLedgerResult.ledger.allocationsWithUnknownPeriodCount > 0 ? (
             <p className="mt-2 text-xs text-muted-foreground">
-              {claimLedgerResult.ledger.allocationsWithUnknownPeriodCount} allocation line(s) belong to a period this
-              page could not read, so the ceiling above is incomplete.
+              {counted(claimLedgerResult.ledger.allocationsWithUnknownPeriodCount, "allocation belongs", "allocations belong")}{" "}
+              to a period this page could not read, so the ceiling above is incomplete.
             </p>
           ) : null}
 
           {claimLedgerResult.ledger.overClaimedBuckets.length > 0 ? (
             <div className="mt-3 rounded-[0.5rem] border border-destructive/50 bg-destructive/5 p-3 text-sm">
               <p className="font-medium">
-                {claimLedgerResult.ledger.overClaimedBuckets.length} recipient/category combination(s) have claimed
-                more than was allocated to them.
+                {counted(claimLedgerResult.ledger.overClaimedBuckets.length, "recipient and category pair has", "recipient and category pairs have")}{" "}
+                claimed more than was allocated.
               </p>
               <ul className="mt-1 space-y-1 text-xs">
                 {claimLedgerResult.ledger.overClaimedBuckets.map((bucket) => (
@@ -586,6 +599,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
                   currencyCode={currencyCode}
                   canDecide={canDecide && !claimDocumentsResult.error && !attachableDocumentsResult.error}
                   canWrite={canWrite && !claimDocumentsResult.error && !attachableDocumentsResult.error}
+                  workspaceCalendar={workspaceCalendar}
                   attachableDocuments={
                     ((attachableDocumentsResult.data as Array<{ id: string; title: string }> | null) ?? []).map(
                       (document) => ({ id: document.id, title: document.title })

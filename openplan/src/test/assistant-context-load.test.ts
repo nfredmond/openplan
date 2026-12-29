@@ -1,3 +1,7 @@
+import { chapterPacket } from "./helpers/rtp-chapter-packet";
+import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
+import { createPacketReader } from "@/lib/assistant/packet-reader";
+vi.mock("server-only", () => ({}));
 import { pagingFake } from "./helpers/paging-fake";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import { describe, expect, it, vi } from "vitest";
@@ -88,6 +92,7 @@ function createSupabaseStub() {
   const emptyOrdered = async () => ({ data: [] });
 
   const artifactOrder = async () => ({
+    count: 4,
     data: [
       {
         id: "artifact-1",
@@ -184,7 +189,7 @@ function createSupabaseStub() {
             return {
               eq() {
                 return {
-                  order: artifactOrder,
+                  order: () => ({ order: () => ({ limit: artifactOrder }) }),
                 };
               },
             };
@@ -337,7 +342,6 @@ function createRtpCycleSupabaseStub() {
     },
   });
 
-  const eqArray = async (data: unknown[]) => ({ data, error: null });
   const paged = (data: unknown[]) => pagingFake(() => ({ data, error: null }), { serverCap: 1000 }).chain;
   const packetReports = paged([
     {
@@ -380,17 +384,7 @@ function createRtpCycleSupabaseStub() {
         };
       }
 
-      if (table === "rtp_cycle_chapters") {
-        return {
-          select() {
-            return {
-              eq() {
-                return eqArray([{ id: "chapter-1", status: "ready_for_review" }]);
-              },
-            };
-          },
-        };
-      }
+      if (table === "rtp_cycle_chapters") return paged([{ id: "chapter-1", status: "ready_for_review" }]);
 
       if (table === "project_rtp_cycle_links") {
         return paged([{ id: "link-1" }]);
@@ -639,7 +633,50 @@ function createProgramSupabaseStub(funding?: {
   };
 }
 
+function packetReader(state: "current" | "edited" | "unknown" | "program" = "current") {
+  const updated_at = "2026-03-28T17:45:00.000Z";
+  const report = {
+    id: "report-1", title: state === "program" ? "Downtown Delivery Packet" : "2027 RTP Packet",
+    workspace_id: "workspace-1", report_type: "board_packet", rtp_cycle_id: "cycle-1",
+    project_id: null, updated_at, latest_artifact_kind: "html", generated_at: null,
+  };
+  const cycle = { id: "cycle-1", title: "2027 RTP", workspace_id: "workspace-1", status: "draft", updated_at };
+  const db: Db = { reports: [report], rtp_cycles: [cycle] };
+  const chapter = { id: "chapter", rtp_cycle_id: cycle.id, status: "complete", title: "Goals", content_markdown: "First", updated_at };
+  const source = { reportOrigin: "rtp_cycle_packet", rtpCycleId: cycle.id, ...chapterPacket(db, report, [chapter]) };
+  db.rtp_cycle_chapters = [state === "edited"
+    ? { ...chapter, content_markdown: "Second", updated_at: "2026-03-29T17:45:00.000Z" } : chapter];
+  db.report_artifacts = [{ id: "artifact-1", report_id: report.id, generated_at: "2026-03-28T18:00:00.000Z", metadata_json: {
+    generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: updated_at },
+    sourceContext: source,
+  } }];
+  const fake = createFakeSupabase(db, state === "unknown" ? { rtp_cycle_chapters: "offline" } : {});
+  return { read: createPacketReader(fake.client), queries: fake.queries };
+}
+
 describe("loadAssistantContext", () => {
+  it.each(["edited", "unknown"] as const)("shares one check across regional views and never recommends release for %s sources", async (state) => {
+    const { read, queries } = packetReader(state);
+    const expected = state === "edited" ? "Refresh recommended" : "Source evidence unassessed";
+    const target = { workspaceId: "workspace-1", runId: null, baselineRunId: null };
+    const [registry, cycle, report] = await Promise.all([
+      loadAssistantContext(createRtpRegistrySupabaseStub(), "user-1", { ...target, kind: "rtp_registry", id: null }, read),
+      loadAssistantContext(createRtpCycleSupabaseStub(), "user-1", { ...target, kind: "rtp_cycle", id: "cycle-1" }, read),
+      loadAssistantContext(createSupabaseStub(), "user-1", { ...target, kind: "report", id: "report-1" }, read),
+    ]);
+    expect(queries.filter((q) => q.table === "reports")).toHaveLength(1);
+    expect(registry).toMatchObject({ recommendedCycle: { packetFreshnessLabel: expected } });
+    expect(cycle).toMatchObject({ packetSummary: { recommendedReport: { packetFreshness: { label: expected } } } });
+    expect(report).toMatchObject({ report: { packetFreshness: { label: expected } } });
+    for (const context of [registry!, cycle!, report!]) {
+      expect(buildAssistantOperations(context).map((op) => op.workflowId)).not.toContain("rtp-packet-release");
+      expect(buildAssistantOperations(context).map((op) => op.workflowId)).not.toContain("rtp-registry-release");
+      expect(buildAssistantPreview(context).operatorCue?.title).not.toMatch(/release/i);
+      if (state === "unknown") expect(buildAssistantOperations(context).map((op) => op.executeAction?.kind))
+        .not.toEqual(expect.arrayContaining(["generate_report_artifact"]));
+    }
+  });
+
   it("prefers the latest artifact timestamp for report assistant preview posture", async () => {
     const context = await loadAssistantContext(createSupabaseStub(), "user-1", {
       kind: "report",
@@ -647,7 +684,7 @@ describe("loadAssistantContext", () => {
       workspaceId: null,
       runId: null,
       baselineRunId: null,
-    });
+    }, packetReader().read);
 
     expect(context).not.toBeNull();
     expect(context?.kind).toBe("rtp_packet_report");
@@ -656,6 +693,8 @@ describe("loadAssistantContext", () => {
       throw new Error("Expected report context");
     }
 
+    expect(context.artifactCount).toBe(4);
+    expect(context.sourceContext).not.toHaveProperty("planRecord");
     expect(context.report.generatedAt).toBe("2026-03-28T18:00:00.000Z");
     expect(context.latestArtifact?.generatedAt).toBe("2026-03-28T18:00:00.000Z");
     // This packet has no project. That is not a project that failed to load.
@@ -675,7 +714,7 @@ describe("loadAssistantContext", () => {
       workspaceId: "workspace-1",
       runId: null,
       baselineRunId: null,
-    });
+    }, packetReader().read);
 
     expect(context).not.toBeNull();
     expect(context?.kind).toBe("rtp_registry");
@@ -689,9 +728,10 @@ describe("loadAssistantContext", () => {
     expect(context.defaultModelingCountyRunId).toBe("county-run-1");
 
     const preview = buildAssistantPreview(context);
-    expect(preview.facts).toEqual(
-      expect.arrayContaining([expect.stringMatching(/Suggested cycle: 2027 RTP \(Packet current\)/i)])
-    );
+    expect(preview.operatorCue).toMatchObject({
+      title: "Review the board packet for 2027 RTP",
+      detail: "Every board packet is current.",
+    });
   });
 
   it("prefers latest artifact timing in RTP cycle packet posture", async () => {
@@ -701,7 +741,7 @@ describe("loadAssistantContext", () => {
       workspaceId: "workspace-1",
       runId: null,
       baselineRunId: null,
-    });
+    }, packetReader().read);
 
     expect(context).not.toBeNull();
     expect(context?.kind).toBe("rtp_cycle");
@@ -715,9 +755,7 @@ describe("loadAssistantContext", () => {
     expect(context.defaultModelingCountyRunId).toBe("county-run-1");
 
     const preview = buildAssistantPreview(context);
-    expect(preview.facts).toEqual(
-      expect.arrayContaining([expect.stringMatching(/Suggested packet: 2027 RTP Packet \(Packet current\)/i)])
-    );
+    expect(preview.facts).toContain("2027 RTP Packet: Packet current.");
   });
 
   it.each([
@@ -753,7 +791,7 @@ describe("loadAssistantContext", () => {
     const response = buildAssistantResponse(context, "program-funding");
     expect(response.evidence).toContain("Funding opportunities: Unknown");
     expect(response.evidence).toContain("Award records needed: Unassessed");
-    expect(response.evidence).toContain("Gap after likely dollars: Unknown");
+    expect(response.evidence).toContain("Funding gap: Unknown");
     expect(response.evidence).toContain(`Uninvoiced awards: ${fixture.assessed ? "$0" : "Unassessed"}`);
     expect(response.findings.join(" ").toLowerCase()).toContain(fixture.finding);
     expect(response.quickLinks?.some((link) => link.id === "program-advance-funding-opportunity")).toBe(false);
@@ -780,13 +818,12 @@ describe("loadAssistantContext", () => {
   });
 
   it("prefers latest artifact timing in program packet posture", async () => {
-    const context = await loadAssistantContext(createProgramSupabaseStub(), "user-1", {
-      kind: "program",
-      id: "program-1",
-      workspaceId: "workspace-1",
-      runId: null,
-      baselineRunId: null,
-    });
+    const stub = createProgramSupabaseStub();
+    const context = await loadAssistantContext({ from: (table: string) => table === "program_links"
+      ? { select: () => ({ eq: async () => ({ data: [{ link_type: "report", linked_id: "report-1" }], error: null }) }) }
+      : stub.from(table) }, "user-1", {
+      kind: "program", id: "program-1", workspaceId: "workspace-1", runId: null, baselineRunId: null,
+    }, packetReader("program").read);
 
     expect(context).not.toBeNull();
     expect(context?.kind).toBe("program");
@@ -801,7 +838,7 @@ describe("loadAssistantContext", () => {
     const preview = buildAssistantPreview(context);
     expect(preview.facts).toEqual(
       expect.arrayContaining([
-        expect.stringMatching(/Suggested packet: Downtown Delivery Packet \(Packet current\)/i),
+        expect.stringMatching(/Report packet: Downtown Delivery Packet \(Packet current\)/),
       ])
     );
   });
@@ -959,6 +996,10 @@ async function loadSuggestionFixture(kind: "project" | "program", fixture: Sugge
   expect(scopes.filter(([table]) => table === "funding_opportunities")).toEqual([
     ["funding_opportunities", kind === "project" ? "project_id" : "program_id", kind === "project" ? projectId : "program-1"],
   ]);
+  // A project's context holds its own analysis runs, never the workspace's newest.
+  if (kind === "project") {
+    expect(scopes.filter(([table]) => table === "runs")).toEqual([["runs", "workspace_id", "workspace-1"], ["runs", "project_id", projectId]]);
+  }
   return context;
 }
 
@@ -1109,7 +1150,7 @@ describe("program award coverage across projects", () => {
     });
     const response = buildAssistantResponse(context, "program-funding");
     expect(response.evidence).toEqual(expect.arrayContaining([
-      "Funding opportunities: Unknown", "Gap after likely dollars: Unknown",
+      "Funding opportunities: Unknown", "Funding gap: Unknown",
       "Award records needed: Unassessed", "Uninvoiced awards: $400",
     ]));
     const actions = buildAssistantOperations(context);
@@ -1137,12 +1178,13 @@ describe("program award coverage across projects", () => {
     const response = buildAssistantResponse(context, "program-funding");
     expect(response.evidence).toContain("Uninvoiced awards: $550");
     expect(response.evidence).toContain("Primary project reimbursement packets: Unassessed");
-    expect(response.findings).toContain("The gap against the primary project's funding need is unassessed.");
-    expect(response.findings.join(" ")).toContain("$550 of this program's awards remains uninvoiced.");
+    // With a linked project the target is known and the gap is not. With none there is no target to compare.
+    expect(response.findings.includes("The funding gap could not be worked out.")).toBe(Boolean(fixture.projectId));
+    expect(response.findings.join(" ")).toContain("$550 awarded and not yet invoiced.");
     expect(response.nextSteps.join(" ")).toContain(programRegister);
-    expect(response.nextSteps.join(" ")).toContain("Confirm the project on each award");
+    expect(response.nextSteps.join(" ")).toContain("Review each program award and its invoices in Grants before choosing a project.");
     const preview = buildAssistantPreview(context);
-    expect(preview.facts.join(" ")).toContain("2 committed awards are recorded for this program, with $550 not yet invoiced.");
+    expect(preview.facts.join(" ")).toContain("$550 awarded and not yet invoiced.");
     expect(preview.operatorCue?.detail).toContain("each program award and its invoices in Grants");
     const actions = buildAssistantOperations(context);
     const review = actions.find((link) => link.id === "program-reimbursement-lane");
@@ -1166,7 +1208,7 @@ describe("program award coverage across projects", () => {
       fundingNeedAmount: 2500, gapAmount: 1000, awardsOnPrimaryProject: true, reimbursementPacketCount: 0, uninvoicedAwardAmount: 400,
     });
     const response = buildAssistantResponse(context, "program-funding");
-    expect(response.findings.join(" ")).toContain("leave $1,000 of the recorded project need uncovered");
+    expect(response.findings.join(" ")).toContain("Still uncovered after this program's awards and grants being pursued, not counting local match: $1,000.");
     expect(buildAssistantChatContextLines(context).join(" ")).toContain("Check other project funding separately.");
     expect(response.evidence).toContain("Primary project reimbursement packets: 0");
     expect(response.quickLinks?.find((link) => link.id === "program-create-reimbursement-record")?.executeAction)
@@ -1216,7 +1258,7 @@ describe("program award coverage across projects", () => {
     expect(response.evidence).toContain("Uninvoiced awards: $400");
     expect(response.quickLinks?.find((link) => link.id === "program-create-reimbursement-record")).toBeUndefined();
     expect(response.quickLinks?.find((link) => link.id === "program-reimbursement-lane")?.href).toBe("/projects/project-1#project-invoices");
-    expect(buildAssistantPreview(context).facts.join(" ")).toContain("2 reimbursement packets are already started on the primary project");
+    expect(buildAssistantPreview(context).facts.join(" ")).toContain("2 reimbursement packets started.");
   });
 
   it("keeps a project-only reimbursement answer on a failed opportunity read", async () => {
@@ -1226,7 +1268,7 @@ describe("program award coverage across projects", () => {
     const response = buildAssistantResponse(context, "project-funding");
     expect(response.evidence).toContain("Funding opportunities: Unknown");
     expect(response.evidence).toContain("Uninvoiced awards: $400");
-    expect(response.evidence).toContain("Gap after likely dollars: Unknown");
+    expect(response.evidence).toContain("Funding gap: Unknown");
     expect(response.nextSteps.join(" ")).toContain("/projects/project-1#project-funding-opportunities");
     expect(response.quickLinks?.flatMap((link) => link.executeAction ? [link.executeAction.kind] : []))
       .toEqual(["record_stage_gate_hold"]);
@@ -1240,7 +1282,7 @@ describe("program award coverage across projects", () => {
     expect(context.fundingSummary).toMatchObject({ requestedReimbursementAmount: null, uninvoicedAwardAmount: null });
     const response = buildAssistantResponse(context, `${kind}-funding`);
     expect(response.evidence).toContain("Uninvoiced awards: Unassessed");
-    expect(response.findings.join(" ")).toContain("Legacy project-wide totals cannot establish comparable award coverage");
+    expect(response.findings.join(" ")).toContain("reimbursement is tracked on each award");
     expect(response.quickLinks?.flatMap((link) => link.executeAction ? [link.executeAction.kind] : []))
       .toEqual(kind === "project" ? ["record_stage_gate_hold"] : []);
   });
@@ -1333,8 +1375,8 @@ describe("assistant issuance guidance from complete scoped reads", () => {
       const response = buildAssistantResponse(context, `${kind}-funding`);
       expect(response.evidence).toContain("Award records needed: 1");
       expect(buildAssistantChatContextLines(context)).toContain("Award records needed: 1");
-      expect(response.findings.join(" ")).toContain("Award record still needed for Documented grant");
-      expect(response.findings.join(" ")).not.toContain("already marked pursue");
+      expect(response.findings.join(" ")).toContain("has no award record. Start with Documented grant.");
+      expect(response.findings.join(" ")).not.toContain("marked pursue");
     }
     const statusOnly = await loadSuggestionFixture(kind, { awards: [], invoices: [], opportunities: [{ ...issuedOpportunity, opportunity_status: "awarded", has_source_backed_issuance: false }] });
     expect(statusOnly.fundingSummary.awardRecordCount).toBe(1);
@@ -1358,10 +1400,12 @@ describe("assistant issuance guidance from complete scoped reads", () => {
         { ...pending, id: "decide", title: "Decide soon", closes_at: inDays(60), decision_due_at: inDays(5) },
         { ...pending, id: "close", title: "Closes soon", closes_at: inDays(3), decision_due_at: null },
         { ...pending, id: "later", title: "Decide later", closes_at: inDays(60), decision_due_at: inDays(30) },
+        // Closed to applicants, with the funder's answer due, as the Grants badge counts it.
+        { ...pending, id: "with-funder", title: "Under review", opportunity_status: "closed", decision_state: "under_review", closes_at: inDays(-20), decision_due_at: inDays(13) },
       ],
     });
-    expect(context.fundingSummary).toMatchObject({ closingSoonCount: 1, decisionSoonCount: 1, overdueDecisionCount: 0 });
-    expect(buildAssistantChatContextLines(context).join("\n")).toContain("1 closing soon · 1 decision due soon · 0 overdue decisions");
+    expect(context.fundingSummary).toMatchObject({ closingSoonCount: 1, decisionSoonCount: 2, overdueDecisionCount: 0 });
+    expect(buildAssistantChatContextLines(context).join("\n")).toContain("1 closing soon · 2 decisions due soon · 0 overdue decisions");
   });
 
   it.each(["project", "program"] as const)("preserves actual %s decisions and excludes issued rows from the lead and deadline queue", async (kind) => {
@@ -1369,29 +1413,31 @@ describe("assistant issuance guidance from complete scoped reads", () => {
     const context = await loadSuggestionFixture(kind, {
       awards: [], invoices: [], opportunities: [issuedOpportunity, { ...issuedOpportunity, id: "issued-pursue", decision_state: "pursue" }, fresh],
     });
-    expect(context.fundingSummary).toMatchObject({ opportunityCount: 3, openCount: 3, pursueCount: 1, awardRecordCount: 2, closingSoonCount: 1, overdueDecisionCount: 1 });
+    expect(context.fundingSummary).toMatchObject({ opportunityCount: 3, openCount: 3, pursueCount: 0, awardRecordCount: 2, closingSoonCount: 1, overdueDecisionCount: 1 });
     expect(context.fundingSummary.leadOpportunity?.id).toBe("opportunity-pending");
     expect(context.fundingSummary.leadClosingOpportunity?.id).toBe("opportunity-pending");
     expect(context.fundingSummary.leadOverdueOpportunity?.id).toBe("opportunity-pending");
     const response = buildAssistantResponse(context, `${kind}-funding`);
-    expect(response.evidence).toContain("Pursue decisions: 1");
-    expect(response.findings.join(" ")).toContain("3 open or upcoming");
+    // The issued call marked pursue is won, so it is no longer one being pursued.
+    expect(response.evidence.join(" ")).not.toContain("Pursue decisions");
+    expect(response.summary).toContain("3 open or upcoming");
   });
 
   it.each(["project", "program"] as const)("keeps historical %s decisions without hiding an open grant", async (kind) => {
     const pending = { ...issuedOpportunity, id: "next", title: "Rural access", has_source_backed_issuance: false, closes_at: null, decision_due_at: null };
-    for (const prior of [
-      { opportunity_status: "archived", has_source_backed_issuance: false },
-      { opportunity_status: "closed", has_source_backed_issuance: false },
-      { opportunity_status: "open", has_source_backed_issuance: false, closes_at: "2000-01-01" },
-      { opportunity_status: "awarded", has_source_backed_issuance: false },
-      { opportunity_status: "open", has_source_backed_issuance: true },
-    ]) {
+    // Won and archived calls are counted as the project page counts them: not as pursued.
+    for (const [marked, prior] of [
+      [0, { opportunity_status: "archived", has_source_backed_issuance: false }],
+      [1, { opportunity_status: "closed", has_source_backed_issuance: false }],
+      [1, { opportunity_status: "open", has_source_backed_issuance: false, closes_at: "2000-01-01" }],
+      [0, { opportunity_status: "awarded", has_source_backed_issuance: false }],
+      [0, { opportunity_status: "open", has_source_backed_issuance: true }],
+    ] as const) {
       const context = await loadSuggestionFixture(kind, {
         awards: [], invoices: [], opportunities: [{ ...issuedOpportunity, ...prior, decision_state: "pursue" }, pending],
       });
-      expect(context.fundingSummary).toMatchObject({ pursueCount: 1, activePursueCount: 0, leadOpportunity: { id: "next" } });
-      expect(buildAssistantChatContextLines(context).join(" ")).toContain("1 marked pursue · 0 active pursuits");
+      expect(context.fundingSummary).toMatchObject({ pursueCount: marked, activePursueCount: 0, leadOpportunity: { id: "next" } });
+      expect(buildAssistantChatContextLines(context).join(" ")).toContain(`${marked} marked pursue · 0 active pursuits`);
       const action = buildAssistantOperations(context).find((item) => item.id === `${kind}-advance-funding-opportunity`);
       expect(action).toMatchObject({
         approval: "approval_required",
@@ -1399,11 +1445,10 @@ describe("assistant issuance guidance from complete scoped reads", () => {
       });
       expect(action?.reason).toContain("Review Rural access before deciding whether to pursue it.");
       const facts = buildAssistantPreview(context).facts.join(" ");
-      expect(facts).toContain("Rural access is the lead grant decision to advance next.");
-      expect(facts).not.toContain("marked pursue yet");
+      expect(facts).toContain("Next to decide: Rural access.");
       const response = buildAssistantResponse(context, `${kind}-funding`);
-      expect(response.evidence).toContain("Pursue decisions: 1");
-      expect(response.findings).toContain("Lead decision to advance: Rural access.");
+      expect(response.evidence.includes("Pursue decisions: 1")).toBe(marked === 1);
+      expect(response.findings).toContain("Next to decide: Rural access.");
     }
   });
 
@@ -1414,8 +1459,8 @@ describe("assistant issuance guidance from complete scoped reads", () => {
     });
     expect(context.fundingSummary).toMatchObject({ pursueCount: 1, activePursueCount: 1, leadOpportunity: { id: "pending" } });
     expect(buildAssistantOperations(context).some((item) => item.id === `${kind}-advance-funding-opportunity`)).toBe(false);
-    expect(buildAssistantPreview(context).facts.join(" ")).not.toContain("lead grant decision to advance");
-    expect(buildAssistantResponse(context, `${kind}-funding`).findings.join(" ")).not.toContain("Lead decision to advance");
+    expect(buildAssistantPreview(context).facts.join(" ")).not.toContain("Next to decide");
+    expect(buildAssistantResponse(context, `${kind}-funding`).findings.join(" ")).not.toContain("Next to decide");
   });
 
   it.each(["project", "program"] as const)("only proposes pending %s grants with a current application window", async (kind) => {
@@ -1431,7 +1476,7 @@ describe("assistant issuance guidance from complete scoped reads", () => {
     const expired = await loadSuggestionFixture(kind, {
       awards: [], invoices: [], opportunities: [{ ...pending, closes_at: "2000-01-02", decision_due_at: "2000-01-01" }],
     });
-    expect(expired.fundingSummary).toMatchObject({ overdueDecisionCount: 0, leadOverdueOpportunity: null });
+    expect(expired.fundingSummary).toMatchObject({ overdueDecisionCount: 1, leadOverdueOpportunity: { id: "opportunity-issued" } });
     const upcoming = await loadSuggestionFixture(kind, { awards: [], invoices: [], opportunities: [{ ...pending, opportunity_status: "upcoming" }] });
     expect(upcoming.fundingSummary.leadOpportunity?.id).toBe("opportunity-issued");
   });
@@ -1475,7 +1520,7 @@ describe("assistant issuance guidance from complete scoped reads", () => {
       const preview = buildAssistantPreview(context);
       expect(preview.stats.find((stat) => stat.label === "Funding")?.value).toBe("Unknown");
       const response = buildAssistantResponse(context, `${kind}-funding`);
-      expect(response.summary).toBe("Funding opportunities are unassessed. Review the full register and issuance records before choosing the next decision.");
+      expect(response.summary).toBe("OpenPlan could not count the funding opportunities here. Check the full list before choosing what to pursue.");
       expect(response.evidence).toContain("Funding opportunities: Unknown");
       expect(response.evidence).toContain("Award records needed: Unassessed");
       expect(JSON.stringify([preview.facts, response])).not.toMatch(/null opportunit|0 linked funding|No funding opportunities are linked|No awarded opportunity is currently waiting/);

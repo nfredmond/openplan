@@ -20,6 +20,8 @@
  * a place that may be well served.
  */
 
+import { WORKSPACE_SETUP_PAGE_LABEL } from "@/lib/geographies/census-tract-scope";
+
 import type { TitleViPolicy } from "./policy";
 
 /* -------------------------------------------------------------------------- */
@@ -87,6 +89,8 @@ export interface ServiceEquityInput {
    * that nothing is served.
    */
   tractServiceComputed: boolean;
+  /** The join crosses every loaded tract with each day that has scheduled stops. */
+  tractRowsAllDays?: number | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -170,6 +174,7 @@ export type ServiceEquityRefusalCode =
   | "no_adopted_policy"
   | "tract_service_not_computed"
   | "no_tract_coverage"
+  | "no_service_day"
   | "no_population_measured"
   | "no_comparison_group";
 
@@ -401,6 +406,27 @@ export function compareServiceEquity(input: ServiceEquityInput): ServiceEquityRe
     };
   }
 
+  if (tracts.length === 0 && input.tractRowsAllDays == null) {
+    return {
+      ok: false,
+      refusal: {
+        code: "tract_service_not_computed",
+        message: "The feed has no tract count on record. Refresh the feed to check service by day.",
+      },
+    };
+  }
+
+  if (tracts.length === 0 && (input.tractRowsAllDays ?? 0) > 0) {
+    const day = serviceDay.charAt(0).toUpperCase() + serviceDay.slice(1);
+    return {
+      ok: false,
+      refusal: {
+        code: "no_service_day",
+        message: `This feed shows no ${day} service in any tract. Choose another day to compare service.`,
+      },
+    };
+  }
+
   if (tracts.length === 0) {
     return {
       ok: false,
@@ -409,8 +435,8 @@ export function compareServiceEquity(input: ServiceEquityInput): ServiceEquityRe
         message:
           "No census tracts are loaded for the area this feed covers, so service cannot be compared " +
           "between tracts. This is not a finding that the area has no census tracts. None have been " +
-          "fetched. Load tract coverage for the county from the Workspace geography panel on the " +
-          "dashboard, then run this again.",
+          "fetched. Load tract coverage for the county from the Workspace geography panel in " +
+          `${WORKSPACE_SETUP_PAGE_LABEL}, then run this again.`,
       },
     };
   }

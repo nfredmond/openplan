@@ -31,6 +31,9 @@ const datasetsInsertMock = vi.fn(() => ({ select: datasetsInsertSelectMock }));
 
 const datasetProjectLinkInsertMock = vi.fn();
 
+const refreshJobsInsertSingleMock = vi.fn();
+const refreshJobsInsertMock = vi.fn(() => ({ select: () => ({ single: refreshJobsInsertSingleMock }) }));
+
 const mockAudit = {
   info: vi.fn(),
   warn: vi.fn(),
@@ -138,6 +141,7 @@ describe("POST /api/data-hub/records", () => {
     });
 
     datasetProjectLinkInsertMock.mockResolvedValue({ error: null });
+    refreshJobsInsertSingleMock.mockResolvedValue({ data: { id: "77777777-7777-4777-8777-777777777777" }, error: null });
 
     fromMock.mockImplementation((table: string) => {
       if (table === "workspace_members") {
@@ -161,6 +165,10 @@ describe("POST /api/data-hub/records", () => {
 
       if (table === "data_dataset_project_links") {
         return { insert: datasetProjectLinkInsertMock };
+      }
+
+      if (table === "data_refresh_jobs") {
+        return { insert: refreshJobsInsertMock };
       }
 
       throw new Error(`Unexpected table: ${table}`);
@@ -253,6 +261,7 @@ describe("POST /api/data-hub/records", () => {
         checksum: "sha256:abc",
         rowCount: 1842,
         refreshCadence: "annual",
+        lastRefreshedAt: "2024-02-01T05:15:00.000Z",
         notes: "Validated in QA sweep",
       })
     );
@@ -283,6 +292,8 @@ describe("POST /api/data-hub/records", () => {
         status: "ready",
         geography_scope: "tract",
         geometry_attachment: "analysis_tracts",
+        refresh_cadence: "annual",
+        last_refreshed_at: "2024-02-01T05:15:00.000Z",
         thematic_metric_key: "pctBelowPoverty",
       })
     );
@@ -318,5 +329,124 @@ describe("POST /api/data-hub/records", () => {
         thematic_metric_key: "severityBucket",
       })
     );
+  });
+
+  const WORKSPACE = "11111111-1111-4111-8111-111111111111";
+  const CONNECTOR = "33333333-3333-4333-8333-333333333333";
+
+  it("names the field and what to do when a dataset's typed values are wrong", async () => {
+    const dataset = { recordType: "dataset", workspaceId: WORKSPACE, name: "Counts" };
+
+    const address = await postDataHubRecord(jsonRequest({ ...dataset, sourceUrl: "not a link", rowCount: -5 }));
+    expect(address.status).toBe(400);
+    expect(await address.json()).toEqual({
+      error: "Enter a full web address, such as https://example.org/data.",
+      field: "sourceUrl",
+    });
+
+    const count = await postDataHubRecord(jsonRequest({ ...dataset, rowCount: -5 }));
+    expect(count.status).toBe(400);
+    expect(await count.json()).toEqual({
+      error: "Row count must be a whole number, zero or more.",
+      field: "rowCount",
+    });
+
+    // The column is a 32-bit integer. One more than it holds is refused here,
+    // in words, not by the database after the form has closed its checks.
+    const large = await postDataHubRecord(jsonRequest({ ...dataset, rowCount: 2_147_483_648 }));
+    expect(large.status).toBe(400);
+    expect(await large.json()).toEqual({
+      error: "Row count is too large. Use 2,147,483,647 or less.",
+      field: "rowCount",
+    });
+    const written = await postDataHubRecord(
+      jsonRequest({ recordType: "refreshJob", workspaceId: WORKSPACE, jobName: "Big", connectorId: CONNECTOR, recordsWritten: 2_147_483_648 })
+    );
+    expect(await written.json()).toEqual({
+      error: "Rows written is too large. Use 2,147,483,647 or less.",
+      field: "recordsWritten",
+    });
+
+    const long = await postDataHubRecord(jsonRequest({ ...dataset, name: "x".repeat(161) }));
+    expect(await long.json()).toEqual({
+      error: "Dataset name is too long. Use 160 characters or fewer.",
+      field: "name",
+    });
+
+    expect(datasetsInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a connector endpoint that is not a web address", async () => {
+    const response = await postDataHubRecord(
+      jsonRequest({ recordType: "connector", workspaceId: WORKSPACE, displayName: "Census", endpointUrl: "not a link" })
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ field: "endpointUrl" });
+    expect(connectorsInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("says which map layer rule a dataset breaks, in the form's words", async () => {
+    const response = await postDataHubRecord(
+      jsonRequest({
+        recordType: "dataset",
+        workspaceId: WORKSPACE,
+        name: "Tracts",
+        geographyScope: "corridor",
+        geometryAttachment: "analysis_tracts",
+        thematicMetricKey: "pctMinority",
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "Census tracts need the geographic level Tract.",
+      field: "geometryAttachment",
+    });
+    expect(datasetsInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a refresh run that finished before it started", async () => {
+    const run = { recordType: "refreshJob", workspaceId: WORKSPACE, jobName: "Weekly check", connectorId: CONNECTOR };
+
+    const backwards = await postDataHubRecord(
+      jsonRequest({ ...run, startedAt: "2026-12-20T16:00:00.000Z", completedAt: "2026-12-10T16:00:00.000Z" })
+    );
+    expect(backwards.status).toBe(400);
+    expect(await backwards.json()).toEqual({
+      error: "Finish time must be the same as or after the start time.",
+      field: "completedAt",
+    });
+    expect(refreshJobsInsertMock).not.toHaveBeenCalled();
+
+    // The same two times the right way round are saved as sent.
+    const forwards = await postDataHubRecord(
+      jsonRequest({ ...run, startedAt: "2026-12-10T16:00:00.000Z", completedAt: "2026-12-20T16:00:00.000Z" })
+    );
+    expect(forwards.status).toBe(201);
+    expect(refreshJobsInsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        started_at: "2026-12-10T16:00:00.000Z",
+        completed_at: "2026-12-20T16:00:00.000Z",
+        connector_id: CONNECTOR,
+      })
+    );
+  });
+
+  it("refuses a run time that names no moment, and a run attached to nothing", async () => {
+    const run = { recordType: "refreshJob", workspaceId: WORKSPACE, jobName: "Weekly check" };
+
+    const loose = await postDataHubRecord(jsonRequest({ ...run, connectorId: CONNECTOR, startedAt: "last Tuesday" }));
+    expect(loose.status).toBe(400);
+    expect(await loose.json()).toEqual({ error: "Started at must be a date and time.", field: "startedAt" });
+
+    const untargeted = await postDataHubRecord(jsonRequest(run));
+    expect(untargeted.status).toBe(400);
+    expect(await untargeted.json()).toEqual({
+      error: "Choose a connector or a dataset for this run.",
+      field: "connectorId",
+    });
+
+    expect(refreshJobsInsertMock).not.toHaveBeenCalled();
   });
 });

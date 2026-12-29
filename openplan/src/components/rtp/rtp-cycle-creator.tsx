@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/guided-flow";
 import { RTP_CYCLE_STATUS_OPTIONS } from "@/lib/rtp/catalog";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
-import { UTC_TIME_ZONE, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { reviewWindowProblem } from "@/lib/rtp/review-window";
+import { UTC_TIME_ZONE, workspaceZoneLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type CreateResponse = {
   rtpCycleId: string;
@@ -76,11 +77,11 @@ const INITIAL_VALUES: RtpCycleValues = {
  */
 export function RtpCycleCreator({ calendar }: {
   /** The workspace's calendar. The review window is entered on its clock, or on UTC without one. */
-  calendar?: WorkspaceCalendar | null;
+  calendar: WorkspaceCalendar | null;
 }) {
   const router = useRouter();
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
-  const zoneLabel = timeZoneInputLabel(calendar);
+  const zoneLabel = workspaceZoneLabel(calendar);
   // Drives the StudyAreaPicker only. `rtp_cycles` stores no boundary — the
   // cycle keeps a label and a display pin, not a geometry.
   const [pickerCorridorText, setPickerCorridorText] = useState("");
@@ -95,6 +96,7 @@ export function RtpCycleCreator({ calendar }: {
           {
             name: "title",
             label: "a name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the plan a name before you create it.",
           },
@@ -123,7 +125,7 @@ export function RtpCycleCreator({ calendar }: {
         title: "Plan area",
         hint: "Search for the place and the label and map pin fill themselves. All of it is optional.",
         fields: [
-          { name: "geographyLabel", label: "a plan area" },
+          { name: "geographyLabel", label: "a plan area", maxLength: 160 },
           { name: "anchorLatitude", label: "a map pin latitude" },
           { name: "anchorLongitude", label: "a map pin longitude" },
         ],
@@ -211,7 +213,7 @@ export function RtpCycleCreator({ calendar }: {
           { name: "adoptionTargetDate", label: "an adoption target" },
           { name: "publicReviewOpenAt", label: "a review opening" },
           { name: "publicReviewCloseAt", label: "a review closing" },
-          { name: "summary", label: "a summary" },
+          { name: "summary", label: "a summary", maxLength: 4000 },
         ],
         check: (values) => {
           const start = values.horizonStartYear.trim();
@@ -226,13 +228,19 @@ export function RtpCycleCreator({ calendar }: {
               return { field, message: "Give a year between 1900 and 2200, or leave it blank." };
             }
           }
+          if (Boolean(start) !== Boolean(end)) {
+            return {
+              field: start ? "horizonEndYear" : "horizonStartYear",
+              message: "Enter both horizon years, or leave both blank.",
+            };
+          }
           if (start && end && Number(end) < Number(start)) {
             return {
               field: "horizonEndYear",
               message: "The last year cannot come before the first year.",
             };
           }
-          return null;
+          return reviewWindowProblem(values.publicReviewOpenAt.trim(), values.publicReviewCloseAt.trim());
         },
         render: (flow) => (
           <>
@@ -297,6 +305,12 @@ export function RtpCycleCreator({ calendar }: {
             : undefined,
         }),
       });
+
+      // The button is not offered to a viewer. This is a role changed while the
+      // form was open.
+      if (response.status === 403) {
+        throw new Error("Your role cannot create plans. An owner, admin or member can.");
+      }
 
       const payload = (await response.json()) as CreateResponse;
       if (!response.ok) {

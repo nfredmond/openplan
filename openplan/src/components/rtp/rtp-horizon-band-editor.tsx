@@ -39,6 +39,7 @@ import { useRouter } from "next/navigation";
 import { CalendarRange, Loader2, PencilLine, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { changedFields } from "@/lib/api/changed-fields";
 import { GuidedFlow, GuidedFlowRow, useGuidedFlow } from "@/components/ui/guided-flow";
 import { Input } from "@/components/ui/input";
 import type { RtpHorizonBandInput } from "@/lib/rtp/fiscal-constraint";
@@ -190,15 +191,15 @@ function describeRemovalConsequence(projectLinksUnassigned: number | null): stri
   if (projectLinksUnassigned === null) {
     return (
       "The period was removed. Any projects that were programmed into it no longer belong to a period, and how " +
-      "many could not be counted. Check the programmed project list before relying on the fiscal constraint check."
+      "many could not be counted. Check the programmed project list before relying on the comparison of costs and revenue."
     );
   }
   if (projectLinksUnassigned === 0) return null;
   const one = projectLinksUnassigned === 1;
   return (
     `The period was removed. ${projectLinksUnassigned} programmed ${one ? "project was" : "projects were"} in it ` +
-    `and now ${one ? "has" : "have"} no period at all. Assign ${one ? "it" : "them"} to another period, or the ` +
-    "fiscal constraint check will decline to give this plan an answer."
+    `and now ${one ? "has" : "have"} no period at all. Assign ${one ? "it" : "them"} to another period, or this ` +
+    "plan's costs and revenue cannot be compared."
   );
 }
 
@@ -332,7 +333,7 @@ function HorizonBandForm({
   const selectedBasis = COST_BASIS_OPTIONS.find((option) => option.value === draft.costEstimateBasis);
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-4">
+    <form onSubmit={handleSubmit} className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"><fieldset disabled={isSaving} className="min-w-0 space-y-3">
       <p className="text-xs font-semibold text-muted-foreground">{heading}</p>
 
       {shownError ? (
@@ -452,14 +453,15 @@ function HorizonBandForm({
           Cancel
         </Button>
       </div>
-    </form>
+    </fieldset></form>
   );
 }
 
 export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizonBandEditorProps) {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
-  const [editingBandId, setEditingBandId] = useState<string | null>(null);
+  // The period as its form opened on it. A save names only what differs.
+  const [editingBand, setEditingBand] = useState<RtpHorizonBandInput | null>(null);
   const [pendingBandId, setPendingBandId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   // Scoped to the band it belongs to: a refused delete has to appear beside the
@@ -492,19 +494,15 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
    * every field the server can put words in, in the server's order — is written
    * once and cannot drift between them.
    */
-  async function writeBand(values: BandValues, bandId: string | null) {
+  async function writeBand(values: Partial<BandValues>, bandId: string | null) {
     const response = await fetch(`/api/rtp-cycles/${rtpCycleId}/horizon-bands`, {
       method: bandId ? "PATCH" : "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         ...(bandId ? { bandId } : {}),
-        label: values.label,
-        startYear: values.startYear,
-        endYear: values.endYear,
-        // null, not undefined: clearing this field means "go back to assuming
-        // the midpoint", which an omitted key would silently decline to do.
-        escalationTargetYear: values.escalationTargetYear,
-        costEstimateBasis: values.costEstimateBasis,
+        // An emptied escalation year arrives as null, not left out: clearing it
+        // means "go back to assuming the midpoint".
+        ...values,
         // One PAST the highest in use, not the count. After a removal the
         // count collides with a sort order already taken, and
         // `buildRtpFiscalConstraint` sorts bands by `sortOrder` first — two
@@ -538,16 +536,23 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
     return payload;
   }
 
-  async function submitBand(values: BandValues, bandId: string | null) {
+  async function submitBand(values: BandValues, opened: RtpHorizonBandInput) {
+    const bandId = opened.id;
     setError(null);
     setNotice(null);
+    const { label, startYear, endYear, escalationTargetYear, costEstimateBasis } = opened;
+    const changes = changedFields<BandValues>({ label, startYear, endYear, escalationTargetYear, costEstimateBasis }, values);
+    if (Object.keys(changes).length === 0) {
+      setEditingBand(null);
+      return;
+    }
     setIsSaving(true);
     setPendingBandId(bandId);
 
     try {
-      await writeBand(values, bandId);
+      await writeBand(changes, bandId);
 
-      setEditingBandId(null);
+      setEditingBand(null);
       router.refresh();
     } catch (caught) {
       setError({
@@ -570,7 +575,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
       prompt: `Remove the period “${band.label}” (${band.startYear}–${band.endYear}) from this plan?`,
       consequence:
         "This cannot be undone. Any projects programmed into it will be left without a period, and the " +
-        "fiscal-constraint check will be recomputed without it.",
+        "comparison of costs and revenue will be recomputed without it.",
       confirmLabel: "Remove this period",
     });
     if (!confirmed) return;
@@ -830,7 +835,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
         <div>
           <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">Planning periods</h3>
           <p className="text-xs text-muted-foreground">
-            The spans of years this plan programmes money across. Every revenue line, cost line and programmed project
+            The spans of years this plan programs money across. Every revenue line, cost line and programmed project
             belongs to one of them.
           </p>
         </div>
@@ -851,8 +856,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
           <p className="mx-auto mt-1.5 max-w-prose text-sm text-muted-foreground">
             A financial plan works period by period: money raised in a span of years pays for what is built in that
             same span. Until at least one period exists there is nowhere to record revenue, nowhere to record operations
-            and maintenance, and no way to work out whether this plan can be paid for, so the fiscal constraint
-            check will decline to give an answer rather than guess one.
+            and maintenance, and no way to compare costs with revenue.
           </p>
           <p className="mx-auto mt-2 max-w-prose text-xs text-muted-foreground">
             Most agencies start with the split their adoption rule expects (often a first ten years listed project
@@ -864,11 +868,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
               <Plus className="mr-1.5 h-4 w-4" />
               Add the first period
             </Button>
-          ) : (
-            <p className="mt-4 text-xs text-muted-foreground">
-              You have view-only access to this plan. Someone with edit access needs to add the first period.
-            </p>
-          )}
+          ) : null}
         </div>
       ) : null}
 
@@ -895,26 +895,25 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
       {orderedBands.length > 0 ? (
         <ul className="space-y-2">
           {orderedBands.map((band) => {
-            const isEditing = editingBandId === band.id;
             const isPending = pendingBandId === band.id && isSaving;
             const rowError = errorFor(band.id);
             const assumedYear = bandMidpoint(band.startYear, band.endYear);
             const basis = COST_BASIS_OPTIONS.find((option) => option.value === band.costEstimateBasis);
 
-            if (isEditing) {
+            if (editingBand?.id === band.id) {
               return (
                 <li key={band.id}>
                   <HorizonBandForm
                     idPrefix={`rtp-band-${band.id}`}
                     heading={`Planning period: ${band.label}`}
-                    initialDraft={draftFromBand(band)}
+                    initialDraft={draftFromBand(editingBand)}
                     submitLabel="Save period"
                     isSaving={isPending}
                     isBlocked={isSaving && !isPending}
                     serverError={rowError}
-                    onSubmit={(values) => void submitBand(values, band.id)}
+                    onSubmit={(values) => void submitBand(values, editingBand)}
                     onCancel={() => {
-                      setEditingBandId(null);
+                      setEditingBand(null);
                       setError(null);
                     }}
                   />
@@ -954,7 +953,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
                         size="sm"
                         disabled={isSaving}
                         onClick={() => {
-                          setEditingBandId(band.id);
+                          setEditingBand(band);
                           setError(null);
                         }}
                       >

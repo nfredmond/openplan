@@ -1,10 +1,15 @@
+import { mergeArtifacts } from "@/lib/api/merge-linked-records";
+import type { LinkTargetRow } from "@/lib/api/validate-links";
+import { LINK_TARGET_CONFIG, validatePlanLinks } from "@/lib/plans/validate-links";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadPlanAccess } from "@/lib/plans/api";
-import { replaceLinkSet, restoreLinkSet } from "@/lib/api/link-replacement";
+import { columnUpdates, type EditFields, replacesSchema, saveOverSeenValues } from "@/lib/api/replaced-fields";
+import { addLinks, dedupeLinks, LINK_OWNERS, removeLinks, type LinkOwner } from "@/lib/api/link-changes";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import {
   buildPlanArtifactCoverage,
   buildPlanReadiness,
@@ -27,11 +32,11 @@ const paramsSchema = z.object({
 const planLinkInputSchema = z.object({
   linkType: z.enum(PLAN_LINK_TYPES),
   linkedId: z.string().uuid(),
-  label: z.string().trim().max(160).optional(),
 });
 
+// Strict: a field this route does not know is refused, never dropped from a save that reports success.
 const patchPlanSchema = z
-  .object({
+  .strictObject({
     projectId: z.union([z.string().uuid(), z.null()]).optional(),
     title: z.string().trim().min(1).max(160).optional(),
     planType: z.enum(PLAN_TYPES).optional(),
@@ -39,29 +44,28 @@ const patchPlanSchema = z
     geographyLabel: z.union([z.string().trim().max(160), z.null()]).optional(),
     horizonYear: z.union([z.number().int().min(1900).max(2200), z.null()]).optional(),
     summary: z.union([z.string().trim().max(4000), z.null()]).optional(),
-    links: z.array(planLinkInputSchema).max(40).optional(),
+    /** Links to add and links to take out. Every link not named here stays as stored. */
+    addLinks: z.array(planLinkInputSchema).max(LINK_OWNERS.plan.max).optional(),
+    removeLinks: z.array(planLinkInputSchema).max(LINK_OWNERS.plan.max).optional(),
+    /** What each changed field showed before the edit. A field that holds something else now refuses the save. */
+    replaces: replacesSchema,
   })
-  .refine((value) => Object.values(value).some((item) => item !== undefined), {
+  .refine(({ replaces: _replaces, ...fields }) => Object.values(fields).some((item) => item !== undefined), {
     message: "At least one field must be updated",
   });
 
+const PLAN_FIELDS = {
+  projectId: { column: "project_id", label: "primary project" },
+  title: { column: "title", label: "title" },
+  planType: { column: "plan_type", label: "plan type" },
+  status: { column: "status", label: "status" },
+  geographyLabel: { column: "geography_label", label: "geography label" },
+  horizonYear: { column: "horizon_year", label: "horizon year", kind: "number" },
+  summary: { column: "summary", label: "summary" },
+} satisfies EditFields;
+
 type RouteContext = {
   params: Promise<{ planId: string }>;
-};
-
-type LinkInput = z.infer<typeof planLinkInputSchema>;
-
-type LinkTargetRow = {
-  id: string;
-  workspace_id: string;
-  title?: string | null;
-  name?: string | null;
-};
-
-type PreparedPlanLink = {
-  link_type: PlanLinkType;
-  linked_id: string;
-  label: string | null;
 };
 
 type PlanLinkRow = {
@@ -111,32 +115,6 @@ type ReportArtifactBase = LinkedArtifactBase & {
   artifactCount: number;
 };
 
-const LINK_TARGET_CONFIG: Record<
-  PlanLinkType,
-  { table: string; select: string; labelField: "title" | "name" }
-> = {
-  scenario_set: {
-    table: "scenario_sets",
-    select: "id, workspace_id, title",
-    labelField: "title",
-  },
-  engagement_campaign: {
-    table: "engagement_campaigns",
-    select: "id, workspace_id, title",
-    labelField: "title",
-  },
-  report: {
-    table: "reports",
-    select: "id, workspace_id, title",
-    labelField: "title",
-  },
-  project_record: {
-    table: "projects",
-    select: "id, workspace_id, name",
-    labelField: "name",
-  },
-};
-
 /**
  * How many candidate records per link type the picker is given.
  *
@@ -181,7 +159,7 @@ async function loadPlanLinkOptions(
 
       const { data, error } = await supabase
         .from(config.table)
-        .select(`${config.select}, updated_at`)
+        .select(`${config.identitySelect}, updated_at`)
         .eq("workspace_id", workspaceId)
         .order("updated_at", { ascending: false })
         .limit(PLAN_LINK_OPTION_LIMIT + 1);
@@ -208,93 +186,6 @@ async function loadPlanLinkOptions(
   );
 
   return Object.fromEntries(entries) as PlanLinkOptionsByType;
-}
-
-function dedupeLinks(links: LinkInput[] | undefined): LinkInput[] {
-  if (!links?.length) return [];
-
-  const seen = new Set<string>();
-  const deduped: LinkInput[] = [];
-
-  for (const link of links) {
-    const key = `${link.linkType}:${link.linkedId}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    deduped.push(link);
-  }
-
-  return deduped;
-}
-
-async function validatePlanLinks(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  workspaceId: string,
-  links: LinkInput[]
-) {
-  const dedupedLinks = dedupeLinks(links);
-
-  if (dedupedLinks.length === 0) {
-    return { preparedLinks: [] as PreparedPlanLink[] };
-  }
-
-  const labels = new Map<string, string | null>();
-
-  for (const linkType of PLAN_LINK_TYPES) {
-    const linksForType = dedupedLinks.filter((link) => link.linkType === linkType);
-    if (linksForType.length === 0) continue;
-
-    const config = LINK_TARGET_CONFIG[linkType as PlanLinkType];
-    const ids = linksForType.map((link) => link.linkedId);
-
-    const { data, error } = await supabase
-      .from(config.table)
-      .select(config.select)
-      .eq("workspace_id", workspaceId)
-      .in("id", ids);
-
-    if (error) {
-      return { error, preparedLinks: null };
-    }
-
-    const rows = (data ?? []) as unknown as LinkTargetRow[];
-    if (rows.length !== new Set(ids).size) {
-      return { invalid: true, preparedLinks: null as PreparedPlanLink[] | null };
-    }
-
-    for (const row of rows) {
-      labels.set(`${linkType}:${row.id}`, row[config.labelField] ?? null);
-    }
-  }
-
-  return {
-    preparedLinks: dedupedLinks.map((link) => ({
-      link_type: link.linkType as PlanLinkType,
-      linked_id: link.linkedId,
-      label: link.label?.trim() || labels.get(`${link.linkType}:${link.linkedId}`) || null,
-    })),
-  };
-}
-
-function mergeArtifacts<T extends { id: string }>(
-  projectItems: T[],
-  explicitItems: T[]
-): Array<T & { linkBasis: "project" | "plan_link" | "both" }> {
-  const merged = new Map<string, T & { linkBasis: "project" | "plan_link" | "both" }>();
-
-  for (const item of projectItems) {
-    merged.set(item.id, { ...item, linkBasis: "project" });
-  }
-
-  for (const item of explicitItems) {
-    const current = merged.get(item.id);
-    if (current) {
-      merged.set(item.id, { ...current, ...item, linkBasis: "both" });
-      continue;
-    }
-    merged.set(item.id, { ...item, linkBasis: "plan_link" });
-  }
-
-  return [...merged.values()];
 }
 
 export async function GET(request: NextRequest, context: RouteContext) {
@@ -360,9 +251,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
         loadPlanLinkOptions(detailSupabase, access.plan.workspace_id),
       ]);
 
-      // The stored link set is the one read the editor cannot proceed without:
-      // saving replaces the whole set, so an editor that does not know what is
-      // there would delete it. Refuse rather than hand back an empty list.
+      // The editor shows what is linked, so a failed read is refused rather
+      // than handed back as an empty list.
       if (editorLinksResult.error) {
         audit.error("plan_link_editor_lookup_failed", {
           planId: access.plan.id,
@@ -932,121 +822,94 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
     }
 
-    let preparedLinks: PreparedPlanLink[] | null = null;
+    const linkValidation = await validatePlanLinks(supabase, access.plan.workspace_id, parsed.data.addLinks ?? []);
 
-    if (parsed.data.links !== undefined) {
-      const linkValidation = await validatePlanLinks(supabase, access.plan.workspace_id, parsed.data.links);
-
-      if ("error" in linkValidation && linkValidation.error) {
-        audit.error("plan_links_validation_failed", {
-          planId: access.plan.id,
-          message: linkValidation.error.message,
-          code: linkValidation.error.code ?? null,
-        });
-        return NextResponse.json({ error: "Failed to verify linked records" }, { status: 500 });
-      }
-
-      if ("invalid" in linkValidation && linkValidation.invalid) {
-        return NextResponse.json({ error: "One or more linked records are invalid" }, { status: 400 });
-      }
-
-      preparedLinks = linkValidation.preparedLinks;
-    }
-
-    const planUpdate: Record<string, unknown> = {};
-    if (parsed.data.projectId !== undefined) {
-      planUpdate.project_id = parsed.data.projectId;
-    }
-    if (parsed.data.title !== undefined) {
-      planUpdate.title = parsed.data.title;
-    }
-    if (parsed.data.planType !== undefined) {
-      planUpdate.plan_type = parsed.data.planType;
-    }
-    if (parsed.data.status !== undefined) {
-      planUpdate.status = parsed.data.status;
-    }
-    if (parsed.data.geographyLabel !== undefined) {
-      planUpdate.geography_label = parsed.data.geographyLabel;
-    }
-    if (parsed.data.horizonYear !== undefined) {
-      planUpdate.horizon_year = parsed.data.horizonYear;
-    }
-    if (parsed.data.summary !== undefined) {
-      planUpdate.summary = parsed.data.summary;
-    }
-
-    const linkReplacement =
-      preparedLinks !== null
-        ? await replaceLinkSet({
-            supabase,
-            table: "plan_links",
-            ownerColumn: "plan_id",
-            ownerId: access.plan.id,
-            createdBy: user.id,
-            nextLinks: preparedLinks,
-          })
-        : null;
-
-    if (linkReplacement && !linkReplacement.ok) {
-      audit.error(`plan_links_${linkReplacement.stage}_failed`, {
+    if ("error" in linkValidation && linkValidation.error) {
+      audit.error("plan_links_validation_failed", {
         planId: access.plan.id,
-        message: linkReplacement.error.message,
-        code: linkReplacement.error.code ?? null,
-        rollbackRestored: linkReplacement.rollback?.ok ?? null,
-        rollbackDeleteCode: linkReplacement.rollback?.deleteError?.code ?? null,
-        rollbackInsertCode: linkReplacement.rollback?.insertError?.code ?? null,
+        message: linkValidation.error.message,
+        code: linkValidation.error.code ?? null,
+      });
+      return NextResponse.json({ error: "Failed to verify linked records" }, { status: 500 });
+    }
+
+    if (!linkValidation.preparedLinks) {
+      return NextResponse.json({ error: "One or more linked records are invalid" }, { status: 400 });
+    }
+    const linksToAdd = linkValidation.preparedLinks;
+    const linksToRemove = dedupeLinks(parsed.data.removeLinks ?? []).map((link) => ({
+      link_type: link.linkType,
+      linked_id: link.linkedId,
+    }));
+
+    // The plan row goes first, so a failed update stops the save before any link changes.
+    const { plan } = access;
+    const planUpdate = columnUpdates(PLAN_FIELDS, parsed.data);
+    const updatedFields = Object.keys(planUpdate);
+    if (updatedFields.length > 0) {
+      const saved = await saveOverSeenValues({
+        fields: PLAN_FIELDS,
+        edit: parsed.data,
+        replaces: parsed.data.replaces,
+        stored: plan,
+        write: (onlyAt) => {
+          const update = supabase.from("plans").update(planUpdate).eq("id", plan.id);
+          return (onlyAt ? update.eq("updated_at", onlyAt) : update).select("id").maybeSingle();
+        },
+        reread: () => loadPlanAccess(supabase, plan.id, user.id, "plans.write").then((now) => ({ data: now.plan })),
       });
 
-      return NextResponse.json(
-        {
-          error:
-            linkReplacement.stage === "snapshot"
-              ? "Failed to load the current plan links"
-              : linkReplacement.stage === "delete"
-                ? "Failed to refresh linked plan records"
-                : linkReplacement.rollback?.ok
-                  ? "Failed to save plan links. Previous links were restored."
-                  : "Failed to save plan links and restore the previous link set.",
-        },
-        { status: 500 }
-      );
+      if (saved.refused !== null) {
+        audit.warn("plan_update_conflict", { planId: plan.id, updatedFields });
+        return NextResponse.json({ error: saved.refused }, { status: 409 });
+      }
+      if (isWriteFailure(saved.result.error)) {
+        audit.error("plan_update_failed", {
+          planId: plan.id,
+          message: saved.result.error?.message,
+          code: saved.result.error?.code ?? null,
+        });
+        return NextResponse.json({ error: "Failed to update plan. Nothing was saved." }, { status: 500 });
+      }
+      if (writeMatchedNoRows(saved.result)) {
+        audit.error("plan_update_matched_no_rows", { planId: plan.id, updatedFields });
+        return noRowsMatchedResponse({ subject: "plan", targetWasVerified: true });
+      }
+    }
+    // A refused link change says what the save already kept. Sending the same save again is safe.
+    const detailsKept = updatedFields.length > 0 ? "The details were saved. " : "";
+
+    const owner: LinkOwner = { kind: "plan", id: access.plan.id };
+    const addition =
+      linksToAdd.length > 0
+        ? await addLinks(supabase, { owner, userId: user.id, links: linksToAdd, removing: linksToRemove })
+        : { added: 0, failure: null };
+    if (addition.failure) {
+      const { status, message, cause } = addition.failure;
+      audit.error("plan_links_add_failed", {
+        planId: access.plan.id,
+        status,
+        message: cause?.message ?? message,
+        code: cause?.code ?? null,
+        updatedFields,
+      });
+      return NextResponse.json({ error: `${detailsKept}${message}` }, { status });
     }
 
-    if (Object.keys(planUpdate).length > 0) {
-      const { error: updateError } = await supabase.from("plans").update(planUpdate).eq("id", access.plan.id);
-
-      if (updateError) {
-        const rollback = linkReplacement?.ok
-          ? await restoreLinkSet({
-              supabase,
-              table: "plan_links",
-              ownerColumn: "plan_id",
-              ownerId: access.plan.id,
-              createdBy: user.id,
-              links: linkReplacement.previousLinks,
-            })
-          : null;
-
-        audit.error("plan_update_failed", {
-          planId: access.plan.id,
-          message: updateError.message,
-          code: updateError.code ?? null,
-          linksRestored: rollback?.ok ?? null,
-          rollbackDeleteCode: rollback?.deleteError?.code ?? null,
-          rollbackInsertCode: rollback?.insertError?.code ?? null,
-        });
-        return NextResponse.json(
-          {
-            error: rollback
-              ? rollback.ok
-                ? "Failed to update plan metadata. Previous links were restored."
-                : "Failed to update plan after links changed."
-              : "Failed to update plan",
-          },
-          { status: 500 }
-        );
-      }
+    const removal = await removeLinks(supabase, { owner, links: linksToRemove });
+    if (removal.error) {
+      audit.error("plan_links_remove_failed", {
+        planId: access.plan.id,
+        added: addition.added,
+        removed: removal.removed,
+        message: removal.error.message,
+        code: removal.error.code ?? null,
+        updatedFields,
+      });
+      return NextResponse.json(
+        { error: `${detailsKept}Some linked records could not be removed. Save again to finish.` },
+        { status: 500 }
+      );
     }
 
     const { data: updatedPlan, error: reloadError } = await supabase
@@ -1070,7 +933,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       userId: user.id,
       planId: access.plan.id,
       durationMs: Date.now() - startedAt,
-      linksUpdated: preparedLinks !== null,
+      updatedFields,
+      linksAdded: addition.added,
+      linksRemoved: removal.removed,
     });
 
     return NextResponse.json({ planId: updatedPlan.id, plan: updatedPlan }, { status: 200 });

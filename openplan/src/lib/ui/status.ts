@@ -49,14 +49,6 @@ export function resolveStatusTone(status: string, fallback: StatusTone = "neutra
   return fallback;
 }
 
-export function toneFromBoolean(
-  value: boolean | null | undefined,
-  trueTone: StatusTone = "success",
-  falseTone: StatusTone = "danger"
-): StatusTone {
-  return value ? trueTone : falseTone;
-}
-
 export function toneFromDelta(delta: number): StatusTone {
   if (delta > 0) {
     return "success";

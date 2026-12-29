@@ -34,7 +34,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 async function open() {
   const review = vi.fn(); render(<ProjectProviderPanel workspaceId={workspaceId} projectId={projectId} busy={false} onReview={review} />);
-  fireEvent.click(screen.getByRole("button", { name: "Project task · choose provider" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask about this project with your own AI" }));
   fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "api_connection" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "Refresh API choices" })).toBeEnabled());
   return review;
@@ -136,7 +136,8 @@ describe("saved API selection in the project provider panel", () => {
       if (changed === "auth") saved.api_configuration_canonical = JSON.stringify({ ...config, authMode: "none" });
       return response({ turn: saved }, 201); };
     await open(); await fill(); consent(); send(); await screen.findByRole("button", { name: "Retry same request" });
-    expect(screen.getByRole("alert")).toHaveTextContent("retained API configuration could not be read");
+    // The schema's raw refusal stays off the screen.
+    expect(screen.getByRole("alert")).toHaveTextContent(/^The request could not be confirmed\.$/);
     expect(screen.queryByText(/Request saved/)).not.toBeInTheDocument();
   });
   it("retains the old destination and draft without executing it after configuration changes", async () => {

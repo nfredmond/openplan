@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { calendarDayOf, formatRecordedMoment } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
-import { WORKSPACE_ROLE_DESCRIPTIONS } from "@/lib/auth/role-matrix";
+import { WORKSPACE_ROLES, WORKSPACE_ROLE_DESCRIPTIONS, workspaceRoleLabel } from "@/lib/auth/role-matrix";
 
 /**
  * Invite teammates into a workspace, and manage the members already in it.
@@ -75,13 +77,6 @@ function invitationOutcome(invitation: Invitation, now: number): InvitationOutco
   }
 }
 
-function shortDate(value: string | null): string | null {
-  const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime())
-    ? date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-    : null;
-}
-
 const RECENT_INVITATION_LIMIT = 5;
 
 /** Latest answer first. An answer with no readable date goes last. */
@@ -112,12 +107,14 @@ type Member = {
   joinedAt: string | null;
 };
 
-type InviteRole = "member" | "admin" | "viewer";
+const INVITE_ROLES = ["member", "admin", "viewer"] as const;
+type InviteRole = (typeof INVITE_ROLES)[number];
 
 // The descriptions come from the role vocabulary itself, so this panel and the
 // invitation page a colleague reads cannot describe the same role differently.
 
 type WorkspaceTeamPanelProps = {
+  timeZone?: string;
   workspaceId: string;
   /** Named in the ready-written email. */
   workspaceName: string | null;
@@ -130,12 +127,13 @@ function isManagerRole(role: string): boolean {
   return role === "owner" || role === "admin";
 }
 
-export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: WorkspaceTeamPanelProps) {
+export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage, timeZone = "UTC" }: WorkspaceTeamPanelProps) {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   // When the list was last read, so a lapsed invitation is judged against the
-  // same moment on every render.
+  // same moment on every render. 0 until a read succeeds and again after one
+  // fails, so a failed read never shows a list or says there are no invitations.
   const [loadedAt, setLoadedAt] = useState(0);
   const [members, setMembers] = useState<Member[]>([]);
   const [callerUserId, setCallerUserId] = useState<string | null>(null);
@@ -150,6 +148,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selfChangeNotice, setSelfChangeNotice] = useState<string | null>(null);
+  const [review, setReview] = useState(false);
   const [loading, setLoading] = useState(false);
   const [working, setWorking] = useState(false);
   // Tracks the server re-render that follows a self-affecting mutation: it
@@ -158,12 +157,14 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
   const [refreshingAccess, startAccessRefresh] = useTransition();
   const busy = working || refreshingAccess;
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (reviewing = false) => {
     if (!canManage || !workspaceId) return;
     setLoading(true);
+    setReview(reviewing);
+    setError(null);
     try {
       const [invitationsRes, membersRes] = await Promise.all([
-        fetch(`/api/workspaces/invitations?workspaceId=${encodeURIComponent(workspaceId)}`),
+        fetch(`/api/workspaces/invitations?workspaceId=${encodeURIComponent(workspaceId)}${reviewing ? "&pendingOnly=1" : ""}`),
         fetch(`/api/workspaces/members?workspaceId=${encodeURIComponent(workspaceId)}`),
       ]);
       if (!invitationsRes.ok) {
@@ -174,12 +175,22 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
       }
       const invitationsBody = await invitationsRes.json();
       const membersBody = await membersRes.json();
-      setInvitations(Array.isArray(invitationsBody.invitations) ? invitationsBody.invitations : []);
-      setLoadedAt(Date.now());
-      setMembers(Array.isArray(membersBody.members) ? membersBody.members : []);
+      const at = Date.parse(invitationsBody.reviewedAt);
+      if (!Array.isArray(invitationsBody.invitations) || !Array.isArray(membersBody.members)
+        || (reviewing && (!Number.isFinite(at) || !membersBody.members.length
+          || membersBody.members.length !== invitationsBody.memberCount))) {
+        throw new Error("Could not read the whole team. Reload and try again.");
+      }
+      setInvitations(invitationsBody.invitations);
+      setLoadedAt(Number.isFinite(at) ? at : Date.now());
+      setMembers(membersBody.members);
       setCallerUserId(typeof membersBody.callerUserId === "string" ? membersBody.callerUserId : null);
       setError(null);
     } catch (loadError) {
+      setMembers([]);
+      setInvitations([]);
+      setLoadedAt(0);
+      setCallerUserId(null);
       setError(loadError instanceof Error ? loadError.message : "Failed to load team");
     } finally {
       setLoading(false);
@@ -189,6 +200,15 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Entering or leaving the review replaces the whole section, button included.
+  // Its heading takes focus so a keyboard or screen reader user stays in place.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const wasReview = useRef(review);
+  useEffect(() => {
+    if (wasReview.current !== review) heading.current?.focus();
+    wasReview.current = review;
+  }, [review]);
 
   /**
    * The caller just changed their OWN membership and the server confirmed it.
@@ -290,8 +310,8 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
         const stillManages = isManagerRole(nextRole);
         applySelfMembershipChange(
           stillManages
-            ? `You changed your own role to ${nextRole}.`
-            : `Your role is now ${nextRole}, which cannot manage this team.`,
+            ? `You changed your own role to ${workspaceRoleLabel(nextRole)}.`
+            : `Your role is now ${workspaceRoleLabel(nextRole)}, which cannot manage this team.`,
           stillManages
         );
         return;
@@ -353,13 +373,60 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
 
   if (!canManage) return null;
 
+  const shortDate = (value: string | null) => formatWorkDeadlineDate(calendarDayOf(value, timeZone));
   const pending = invitations.filter(
     (invitation) => invitation.status === "pending" && !invitationOutcome(invitation, loadedAt)
   );
+  if (review) {
+    return (
+      <section id="workspace-team" aria-label="Workspace access review"
+        className="safety-print-sheet space-y-3 rounded-xl border border-border/70 p-5 text-sm [overflow-wrap:anywhere]">
+        <h2 ref={heading} tabIndex={-1} className="font-semibold">Team access review</h2>
+        <div className="flex flex-wrap gap-2 print:hidden">
+          <Button variant="outline" disabled={loading} onClick={() => void load()}>Manage team</Button>
+          <Button variant="outline" disabled={loading} onClick={() => void load(true)}>Refresh review</Button>
+          {!loading && !error ? <Button onClick={() => window.print()}>Print review</Button> : null}
+        </div>
+        {loading ? <p role="status">Checking access…</p> : error ? (
+          <p role="alert">Could not verify access. Refresh the review or check your role.</p>
+        ) : (
+          <>
+            <p><strong>{workspaceName || workspaceId}</strong> · {formatRecordedMoment(new Date(loadedAt).toISOString(), timeZone)}</p>
+            <p>Private. Keep contact details with the review team. This sheet changes no access.</p>
+            <p>This list excludes people using public links and access to contract information with separate restrictions.</p>
+            <h3 className="font-semibold">Current members ({members.length})</h3>
+            <ul className="divide-y divide-border">
+              {members.map((member) => (
+                <li key={member.userId} className="break-inside-avoid py-1">
+                  {member.email || "Unknown email"} · {workspaceRoleLabel(member.role)} · Joined {shortDate(member.joinedAt) ?? "date unknown"}
+                </li>
+              ))}
+            </ul>
+            <h3 className="font-semibold">Pending invitations ({pending.length})</h3>
+            {pending.length ? (
+              <ul className="divide-y divide-border">
+                {pending.map((invitation) => (
+                  <li key={invitation.id} className="break-inside-avoid py-1">
+                    {invitation.email} · {workspaceRoleLabel(invitation.role)} · Expires {formatRecordedMoment(invitation.expires_at, timeZone)}
+                  </li>
+                ))}
+              </ul>
+            ) : <p>No invitations await a response. Use Manage team to invite someone.</p>}
+            <h3 className="font-semibold">Team roles</h3>
+            <ul>{WORKSPACE_ROLES.map((key) => (
+              <li key={key}><strong>{workspaceRoleLabel(key)}</strong> · {WORKSPACE_ROLE_DESCRIPTIONS[key]}</li>
+            ))}</ul>
+            <p className="hidden print:block">Reviewed by ________________________ Date ______________</p>
+          </>
+        )}
+      </section>
+    );
+  }
   // Newest first from the API. Only an address's latest invitation is shown, so
   // an old "Declined" does not sit beside the new invitation that replaced it.
   // The answers are then ordered by when they happened, not by when the
   // invitation was created, so today's decline of an old invitation is not cut.
+  const memberAddresses = new Set(members.map((member) => member.email?.trim().toLowerCase()));
   const seenAddresses = new Set<string>();
   const recent = invitations
     .filter((invitation) => {
@@ -391,9 +458,10 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
   const assignableRoles = selfRole === "owner" ? ["owner", "admin", "member", "viewer"] : ["admin", "member", "viewer"];
 
   return (
-    <section className="rounded-xl border border-border/70 p-5" aria-label="Workspace team">
+    <section id="workspace-team" className="rounded-xl border border-border/70 p-5 print:hidden" aria-label="Workspace team">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-foreground">Team</h2>
+        <h2 ref={heading} tabIndex={-1} className="text-sm font-semibold text-foreground">Team</h2>
+        <Button variant="outline" disabled={busy || loading} onClick={() => void load(true)}>Review access</Button>
         <p className="text-xs text-muted-foreground">
           {members.length === 0 ? "" : `${members.length} member${members.length === 1 ? "" : "s"}`}
           {pending.length > 0 ? ` · ${pending.length} pending invitation${pending.length === 1 ? "" : "s"}` : ""}
@@ -402,7 +470,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
 
       <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={invite}>
         <div className="min-w-56 flex-1 space-y-1">
-          <label htmlFor="invite-email" className="text-xs font-medium text-muted-foreground">
+          <label htmlFor="invite-email" className="block text-xs font-medium text-muted-foreground">
             Work email
           </label>
           <Input
@@ -415,7 +483,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
           />
         </div>
         <div className="space-y-1">
-          <label htmlFor="invite-role" className="text-xs font-medium text-muted-foreground">
+          <label htmlFor="invite-role" className="block text-xs font-medium text-muted-foreground">
             Role
           </label>
           <select
@@ -424,9 +492,11 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
             onChange={(e) => setRole(e.target.value as InviteRole)}
             className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
           >
-            <option value="member">Member</option>
-            <option value="admin">Admin</option>
-            <option value="viewer">Viewer</option>
+            {INVITE_ROLES.map((option) => (
+              <option key={option} value={option}>
+                {workspaceRoleLabel(option)}
+              </option>
+            ))}
           </select>
         </div>
         <Button type="submit" disabled={busy}>
@@ -479,7 +549,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
       <div className="mt-4">
         {loading ? (
           <p className="text-sm text-muted-foreground">Loading team…</p>
-        ) : (
+        ) : !loadedAt ? null : (
           <>
             {members.length > 0 ? (
               <ul className="divide-y divide-border/60 text-sm" aria-label="Workspace members">
@@ -497,7 +567,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
                         <span className="font-medium">{member.email ?? "Unknown email"}</span>
                         {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}{" "}
                         <span className="rounded bg-secondary px-1.5 py-0.5 text-xs text-muted-foreground">
-                          {member.role}
+                          {workspaceRoleLabel(member.role)}
                         </span>
                       </span>
                       <span className="flex items-center gap-2">
@@ -514,7 +584,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
                               : [member.role, ...assignableRoles]
                             ).map((option) => (
                               <option key={option} value={option}>
-                                {option.charAt(0).toUpperCase() + option.slice(1)}
+                                {workspaceRoleLabel(option)}
                               </option>
                             ))}
                           </select>
@@ -546,11 +616,11 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
                   <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                     <span className="min-w-0 [overflow-wrap:anywhere]">
                       <span className="font-medium">{invitation.email}</span>{" "}
-                      <span className="text-muted-foreground">· {invitation.role}</span>
+                      <span className="text-muted-foreground">· {workspaceRoleLabel(invitation.role)}</span>
                       {invitation.expires_at ? (
                         <span className="text-muted-foreground">
                           {" "}
-                          · expires {new Date(invitation.expires_at).toLocaleDateString("en-US")}
+                          · expires {shortDate(invitation.expires_at) ?? "on an unknown date"}
                         </span>
                       ) : null}
                     </span>
@@ -573,11 +643,11 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
                         <span className="min-w-0 [overflow-wrap:anywhere]">
                           <span className="font-medium">{invitation.email}</span>{" "}
                           <span className="text-muted-foreground">
-                            · {invitation.role} · {outcome.word}
+                            · {workspaceRoleLabel(invitation.role)} · {outcome.word}
                             {when ? ` ${when}` : ""}
                           </span>
                         </span>
-                        {outcome.word !== "Joined" ? (
+                        {outcome.word !== "Joined" && !memberAddresses.has(invitation.email.trim().toLowerCase()) ? (
                           <Button
                             type="button"
                             variant="outline"

@@ -1,3 +1,4 @@
+import type { PlaceOfRecord } from "@/lib/geographies/place-of-record";
 import type { MapViewState } from "@/lib/analysis/map-view-state";
 import type { WorkspaceOperationsSummary } from "@/lib/operations/workspace-summary";
 
@@ -73,6 +74,8 @@ export type AnalysisResult = {
     jobsPerResident?: number | null;
     stopsPerSquareMile?: number;
     walkBikeAccessTier?: string | null;
+    /** Tracts the accessibility score leaves out, saved only when there are some. */
+    accessibilityTractsLeftOut?: number;
     dataQuality?: {
       censusAvailable?: boolean;
       crashDataAvailable?: boolean;
@@ -166,6 +169,8 @@ export type AnalysisContextResponse = {
     planType: string;
     deliveryPhase: string;
     updatedAt: string;
+    /** The project's area of record with its boundary, or null when it has none. */
+    studyArea: PlaceOfRecord | null;
   } | null;
   linkedDatasets: Array<{
     datasetId: string;
@@ -191,13 +196,7 @@ export type AnalysisContextResponse = {
     meetings: number;
     linkedDatasets: number;
     overlayReadyDatasets: number;
-    recentRuns: number;
   };
-  recentRuns: Array<{
-    id: string;
-    title: string;
-    created_at: string;
-  }>;
   operationsSummary: WorkspaceOperationsSummary;
 };
 
@@ -226,14 +225,16 @@ export type HoveredTract = {
   pctBelowPoverty: number | null;
   zeroVehiclePct: number | null;
   transitCommutePct: number | null;
-  isDisadvantaged: boolean;
+  /** Null when a figure the flag needs was not measured. */
+  isDisadvantaged: boolean | null;
 };
 
 export type HoveredCrash = {
   severityLabel: string;
   collisionYear: number | null;
-  fatalCount: number;
-  injuryCount: number;
+  /** Null when the crash source records no such count. */
+  fatalCount: number | null;
+  injuryCount: number | null;
   pedestrianInvolved: boolean;
   bicyclistInvolved: boolean;
 };

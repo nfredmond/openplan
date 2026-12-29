@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { readEveryRateTable } from "@/lib/invoicing/rate-table-read";
+import { requestDate } from "@/lib/invoicing/request-date-schema";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
@@ -24,7 +26,7 @@ const createRateTableSchema = z.object({
   workspaceId: z.string().uuid(),
   name: z.string().trim().min(1).max(160),
   engagementId: z.string().uuid().optional(),
-  effectiveDate: z.string().trim().max(30).optional(),
+  effectiveDate: requestDate.optional(),
   notes: z.string().trim().max(4000).optional(),
   entries: z.array(rateEntryInputSchema).max(200).optional(),
 });
@@ -83,11 +85,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Workspace role cannot read invoicing records" }, { status: 403 });
     }
 
-    const { data, error } = await supabase
-      .from("invoicing_rate_tables")
-      .select(`${RATE_TABLE_SELECT}, invoicing_rate_entries(${RATE_ENTRY_SELECT})`)
-      .eq("workspace_id", parsed.data.workspaceId)
-      .order("updated_at", { ascending: false });
+    const { data, error } = await readEveryRateTable(
+      supabase,
+      parsed.data.workspaceId,
+      RATE_TABLE_SELECT
+    );
 
     if (error) {
       audit.error("invoicing_rate_tables_list_failed", {
@@ -167,7 +169,7 @@ export async function POST(request: NextRequest) {
           engagementId: parsed.data.engagementId,
           message: engagementError?.message ?? null,
         });
-        return NextResponse.json({ error: "Engagement is not available in the requested workspace" }, { status: 400 });
+        return NextResponse.json({ error: "That contract is not in this workspace" }, { status: 400 });
       }
     }
 
@@ -177,7 +179,7 @@ export async function POST(request: NextRequest) {
         workspace_id: parsed.data.workspaceId,
         name: parsed.data.name,
         engagement_id: parsed.data.engagementId ?? null,
-        effective_date: parsed.data.effectiveDate?.trim() || null,
+        effective_date: parsed.data.effectiveDate ?? null,
         notes: parsed.data.notes?.trim() || null,
         created_by: user.id,
       })

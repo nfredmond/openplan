@@ -1,7 +1,7 @@
 import { GRANT_PROGRAM_CATALOG } from "@/lib/grants/program-catalog";
 import { safetySeedFixture, seedId } from "./fixtures/grants/safety-seed";
 import { buildSafetySeedPreview, SS4A_SECTION_KEYS } from "@/lib/grants/ss4a-safety-seed";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FundingOpportunityApplicationWorkspace } from "@/components/grants/funding-opportunity-application-workspace";
@@ -114,7 +114,7 @@ function applicationPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function openWorkspace(getPayload: Record<string, unknown>, props: { trackedCatalogKey?: string | null } = {}) {
+async function openWorkspace(getPayload: Record<string, unknown>, props: { trackedCatalogKey?: string | null; viewerId?: string | null; canWrite?: boolean; calendar?: { timeZone: string; source: "workspace_setting" } } = {}) {
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     if ((init?.method ?? "GET") === "GET") {
       return jsonResponse(200, getPayload);
@@ -122,7 +122,7 @@ async function openWorkspace(getPayload: Record<string, unknown>, props: { track
     throw new Error(`Unexpected fetch: ${init?.method} ${url}`);
   });
 
-  render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} {...props} />);
+  render(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} {...props} />);
   fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
 }
@@ -137,6 +137,97 @@ afterEach(() => {
 });
 
 describe("FundingOpportunityApplicationWorkspace", () => {
+  it("reads nothing until it is opened, and keeps typed text when it is closed and opened again", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse(200, applicationPayload()));
+    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} canWrite />);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
+    fireEvent.change(await screen.findByLabelText("New section title", {}, { timeout: 10_000 }), { target: { value: "Letters" } });
+    fireEvent.click(screen.getByRole("button", { name: /close application workspace/i }));
+    expect(screen.queryByRole("textbox", { name: "New section title" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
+    expect(screen.getByRole("textbox", { name: "New section title" })).toHaveValue("Letters");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Review of walk defect 240: every save in the workspace needs programs.write, so a viewer's edits all ended in a refusal.
+  it("reads the saved application to a viewer with nothing to fill in, move, draft or export", async () => {
+    await openWorkspace(
+      applicationPayload({
+        sections: [
+          sectionRow({ status: "final", final_markdown: "Approved scope text." }),
+          budgetSectionRow({ source: "custom" }),
+        ],
+        attachments: [attachmentRow({ status: "attached", kb_document_id: KB_DOCUMENT_ID, note: "Signed copies on file" })],
+        latestDraftsBySectionId: {
+          [SECTION_ID]: { id: DRAFT_ID, section_id: SECTION_ID, draft_markdown: "Working draft text.", model: null, created_at: "2026-07-27T00:00:00.000Z" },
+        },
+      }),
+      { canWrite: false }
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Project description and scope" }));
+    expect(screen.getByText("Approved scope text.")).toBeInTheDocument();
+    expect(screen.getByText("Working draft text.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Budget and cost estimate" }));
+    expect(screen.getByTestId("never-ai-note")).toBeInTheDocument();
+
+    const checklist = screen.getByTestId("application-attachment-letters-of-support");
+    expect(checklist).toHaveTextContent("Attached");
+    expect(checklist).toHaveTextContent("Signed copies on file");
+    expect(checklist).toHaveTextContent("Fulfilled by Knowledge Base document Adopted active transportation plan");
+
+    for (const role of ["textbox", "combobox", "checkbox"]) expect(screen.queryAllByRole(role), role).toHaveLength(0);
+    // What is left opens and closes; nothing sets up, adds, edits, moves, removes, drafts, attaches or exports.
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Close application workspace",
+      "Project description and scope",
+      "Budget and cost estimate",
+    ]);
+    expect(screen.queryByTestId("application-export")).toBeNull();
+    expect(recordedCalls().every((call) => call.method === "GET")).toBe(true);
+  });
+
+  // Review of walk defects 260 and 263: a draft's day and an artifact's day were on each reader's own clock, with no zone.
+  it("shows draft and artifact times on the workspace clock with the zone named", async () => {
+    await openWorkspace(
+      applicationPayload({
+        latestDraftsBySectionId: {
+          // 03:30 UTC on July 28 is the evening of the 27th in Chicago.
+          [SECTION_ID]: { id: DRAFT_ID, section_id: SECTION_ID, draft_markdown: "Working draft text.", model: null, created_at: "2026-07-28T03:30:00+00:00" },
+        },
+      }),
+      { calendar: { timeZone: "America/Chicago", source: "workspace_setting" } }
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Project description and scope" }));
+    expect(screen.getByText("AI draft · July 27, 2026 at 22:30 (America/Chicago). Review before use")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Corridor evidence packet · PDF · July 19, 2026 at 19:00 (America/Chicago)" })).toBeInTheDocument();
+  });
+
+  it("explains itself once it is opened, not on every card of the list", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse(200, {}));
+    const explanation = /A section is final only when you mark it final\./;
+    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} canWrite />);
+    expect(screen.getByTestId("application-workspace").querySelector("p")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
+    expect(screen.getByText(explanation)).toBeInTheDocument();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  });
+
+  it("keeps focus on a section moved by keyboard", async () => {
+    await openWorkspace(applicationPayload());
+    const down = await screen.findByRole("button", { name: "Move Project description and scope down" });
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, { sections: [budgetSectionRow({ sort_order: 0 }), sectionRow({ sort_order: 1 })] })
+    );
+    down.focus();
+    fireEvent.click(down);
+    // Last in the list now, so Move down is off and the row's other button takes over.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Project description and scope up" }))
+    );
+  });
+
   it("shows a protected code seed in a never-AI budget section and offers explicit code finalization", async () => {
     const provenance = buildSafetySeedPreview(safetySeedFixture()).sections[5].provenance;
     await openWorkspace(applicationPayload({ latestDraftsBySectionId: { [BUDGET_SECTION_ID]: {
@@ -148,6 +239,33 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     expect(screen.getByTestId("safety-seed-working-draft")).toHaveTextContent(provenance.caveat);
     expect(screen.getByRole("button", { name: "Finalize Safety seed unedited" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /Draft with AI/i })).toBeNull();
+  });
+
+  it("reads the application to a read-only member with no control to change it", async () => {
+    await openWorkspace(
+      applicationPayload({
+        sections: [sectionRow({ status: "final", final_markdown: "The approved narrative." }), budgetSectionRow()],
+        attachments: [attachmentRow({ kb_document_id: KB_DOCUMENT_ID, note: "Ask the clerk for the signed copy." })],
+      }),
+      { canWrite: false }
+    );
+    const sections = await screen.findByTestId("application-sections");
+    // One section is open at a time.
+    fireEvent.click(within(sections).getAllByRole("button")[0]);
+    expect(screen.getByText("The approved narrative.")).toBeInTheDocument();
+    expect(screen.getByText("Ask the clerk for the signed copy.")).toBeInTheDocument();
+    expect(screen.getByText(/Adopted active transportation plan/)).toBeInTheDocument();
+
+    // Only the section toggles are left to press, and nothing to fill in.
+    expect(within(sections).getAllByRole("button")).toHaveLength(2);
+    expect(within(screen.getByTestId("application-attachments")).queryAllByRole("button")).toHaveLength(0);
+    for (const role of ["textbox", "combobox", "checkbox"]) expect(screen.queryAllByRole(role), role).toHaveLength(0);
+  });
+
+  it("tells a read-only member an application is not set up, without offering to set it up", async () => {
+    await openWorkspace(applicationPayload({ sections: [], attachments: [] }), { canWrite: false });
+    expect(await screen.findByText("No application is set up for this opportunity yet.")).toBeInTheDocument();
+    expect(screen.queryByTestId("application-init")).toBeNull();
   });
 
   it("offers the init affordance for an empty application and posts the explicit catalog key", async () => {
@@ -174,6 +292,18 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     const initCall = recordedCalls().find((call) => call.method === "POST");
     expect(initCall?.url).toBe(`/api/funding-opportunities/${OPPORTUNITY_ID}/application`);
     expect(initCall?.body).toEqual({ catalogKey: "atp" });
+  });
+
+  it("opens a blank application at the box for its first section", async () => {
+    await openWorkspace(applicationPayload({ sections: [], attachments: [], kbDocumentOptions: [], reportArtifactOptions: [] }));
+    await screen.findByTestId("application-init");
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST" ? jsonResponse(201, { sections: [], attachments: [] }) : jsonResponse(200, applicationPayload({ sections: [], attachments: [] }))
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Initialize application" }));
+    await waitFor(() => expect(screen.getByLabelText("New section title")).toHaveFocus());
+    expect(screen.queryByTestId("application-init")).toBeNull();
+    expect(recordedCalls().find((call) => call.method === "POST")?.body).toEqual({});
   });
 
   it("offers one ATP program in the template picker, under the program's key (KI-2026-11-16-033)", async () => {
@@ -203,11 +333,11 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     await waitFor(() => expect(recordedCalls().find((call) => call.method === "POST")?.body).toEqual({ catalogKey: "atp" }));
   });
 
-  it("starts the template picker on the custom scaffold when no tracked program is known", async () => {
+  it("starts the template picker on a blank application when no tracked program is known", async () => {
     await openWorkspace(applicationPayload({ sections: [], attachments: [], kbDocumentOptions: [], reportArtifactOptions: [] }));
     const picker = (await screen.findByLabelText("Application template")) as HTMLSelectElement;
     expect(picker.value).toBe("");
-    expect(picker.selectedOptions[0].textContent).toBe("Custom scaffold (no template)");
+    expect(picker.selectedOptions[0].textContent).toBe("Blank, add your own sections");
   });
 
   it("labels a checklist item required if applicable only on an application seeded from a template that says so", async () => {
@@ -252,7 +382,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     });
 
     render(
-      <FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} pursuitKind="proposal" />
+      <FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} pursuitKind="proposal" />
     );
     fireEvent.click(screen.getByRole("button", { name: /open proposal workspace/i }));
 
@@ -291,17 +421,17 @@ describe("FundingOpportunityApplicationWorkspace", () => {
       return jsonResponse(200, applicationPayload());
     });
 
-    // Expand the drafting section and send it to operator review.
+    // Expand the drafting section and send it to staff review.
     fireEvent.click(screen.getByRole("button", { name: "Project description and scope" }));
-    fireEvent.click(screen.getByRole("button", { name: /send to operator review/i }));
+    fireEvent.click(screen.getByRole("button", { name: /send to staff review/i }));
 
-    await waitFor(() => expect(screen.getByText("Operator review")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Staff review")).toBeInTheDocument());
 
     const patchCall = recordedCalls().find((call) => call.method === "PATCH");
     expect(patchCall?.url).toBe(
       `/api/funding-opportunities/${OPPORTUNITY_ID}/sections/${SECTION_ID}`
     );
-    expect(patchCall?.body).toEqual({ status: "operator_review" });
+    expect(patchCall?.body).toEqual({ status: "operator_review", expectedUpdatedAt: "2026-07-27T00:00:00.000Z" });
   });
 
   it("shows the never-AI surface for a fee-type section and offers no drafting affordance", async () => {
@@ -362,7 +492,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     expect(refusal).toHaveTextContent(/missing citation/);
 
     const patchCall = recordedCalls().find((call) => call.method === "PATCH");
-    expect(patchCall?.body).toEqual({ status: "final", finalizedFromDraftId: DRAFT_ID });
+    expect(patchCall?.body).toEqual({ status: "final", finalizedFromDraftId: DRAFT_ID, expectedUpdatedAt: "2026-07-27T00:00:00.000Z" });
   });
 
   it("attaches a Knowledge Base document with the round-trip payload and reflects the response", async () => {
@@ -451,7 +581,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
       }
       throw new Error(`Unexpected fetch: ${init?.method} ${url}`);
     });
-    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} />);
+    render(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} />);
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
     await screen.findByRole("button", { name: /export application packet \(pdf\)/i });
   }
@@ -491,7 +621,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
       }
       throw new Error(`Unexpected fetch: ${init?.method} ${url}`);
     });
-    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} />);
+    render(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} />);
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
     fireEvent.click(await screen.findByRole("button", { name: /export application packet \(pdf\)/i }));
     expect(await screen.findByText("Stamped DRAFT: 45 unverified items remain in 6 sections")).toBeInTheDocument();
@@ -551,5 +681,395 @@ describe("the export button at narrow widths", () => {
     await openWorkspace(applicationPayload());
     const button = await screen.findByRole("button", { name: /export application packet \(pdf\)/i });
     expect(button).toHaveClass("whitespace-normal", "h-auto", "max-w-full");
+  });
+});
+
+describe("the edited final text of a section", () => {
+  const VIEWER_ID = "99999999-9999-4999-8999-999999999999";
+  const draft = {
+    id: DRAFT_ID,
+    section_id: SECTION_ID,
+    draft_markdown: "AI",
+    model: null,
+    grounding_json: null,
+    created_at: "2026-10-18T00:00:00Z",
+  };
+  const openSection = async (name = "Project description and scope") =>
+    fireEvent.click(await screen.findByRole("button", { name }));
+  const toggleBox = () => fireEvent.click(screen.getByRole("button", { name: "Finalize edited text" }));
+  const box = () => screen.getByLabelText("Final text for Project description and scope") as HTMLTextAreaElement;
+  const patchCalls = () => recordedCalls().filter((call) => call.method === "PATCH");
+
+  afterEach(() => {
+    window.sessionStorage.clear();
+  });
+
+  it("keeps typed text when the box is closed and opened again", async () => {
+    await openWorkspace(applicationPayload());
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "A long answer I typed." } });
+    toggleBox();
+    expect(screen.queryByLabelText("Final text for Project description and scope")).toBeNull();
+    toggleBox();
+    expect(box().value).toBe("A long answer I typed.");
+  });
+
+  it("keeps typed text while another section is open, and says the section has unsaved text", async () => {
+    await openWorkspace(applicationPayload());
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "A long answer I typed." } });
+    await openSection("Budget and cost estimate");
+    expect(screen.queryByLabelText("Final text for Project description and scope")).toBeNull();
+    expect(screen.getByTestId("application-section-project-narrative")).toHaveTextContent("Unsaved text");
+    await openSection();
+    expect(box().value).toBe("A long answer I typed.");
+  });
+
+  it("starts a reopened section from the approved text, not the stored draft, and keeps its provenance", async () => {
+    await openWorkspace(
+      applicationPayload({
+        sections: [sectionRow({ status: "operator_review", final_markdown: "APPROVED" })],
+        latestDraftsBySectionId: { [SECTION_ID]: draft },
+      })
+    );
+    await openSection();
+    toggleBox();
+    expect(box().value).toBe("APPROVED");
+
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(200, { section: sectionRow({ status: "final", final_markdown: "APPROVED." }) })
+    );
+    fireEvent.change(box(), { target: { value: "APPROVED." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+    await waitFor(() => expect(patchCalls()).toHaveLength(1));
+    // No draft id: the text never came from the stored draft.
+    expect(patchCalls()[0].body).toEqual({ status: "final", finalMarkdown: "APPROVED.", expectedUpdatedAt: "2026-07-27T00:00:00.000Z" });
+  });
+
+  it("uses the stored draft over approved text only when asked, and then names that draft", async () => {
+    await openWorkspace(
+      applicationPayload({
+        sections: [sectionRow({ status: "operator_review", final_markdown: "APPROVED" })],
+        latestDraftsBySectionId: { [SECTION_ID]: draft },
+      })
+    );
+    await openSection();
+    toggleBox();
+    fireEvent.click(screen.getByRole("button", { name: "Use the latest draft" }));
+    expect(box().value).toBe("AI");
+    // Typed text is never replaced: the offer goes away once the box holds unsaved text.
+    expect(screen.queryByRole("button", { name: "Use the latest draft" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Discard unsaved text" }));
+    expect(box().value).toBe("APPROVED");
+
+    fireEvent.click(screen.getByRole("button", { name: "Use the latest draft" }));
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(200, { section: sectionRow({ status: "final", final_markdown: "AI" }) })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+    await waitFor(() => expect(patchCalls()).toHaveLength(1));
+    expect(patchCalls()[0].body).toEqual({ status: "final", finalMarkdown: "AI", finalizedFromDraftId: DRAFT_ID, expectedUpdatedAt: "2026-07-27T00:00:00.000Z" });
+  });
+
+  it("starts a section with no approved text from the stored draft and names it", async () => {
+    await openWorkspace(applicationPayload({ latestDraftsBySectionId: { [SECTION_ID]: draft } }));
+    await openSection();
+    toggleBox();
+    expect(box().value).toBe("AI");
+    expect(screen.queryByRole("button", { name: "Use the latest draft" })).toBeNull();
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(200, { section: sectionRow({ status: "final", final_markdown: "AI, edited" }) })
+    );
+    fireEvent.change(box(), { target: { value: "AI, edited" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+    await waitFor(() => expect(patchCalls()).toHaveLength(1));
+    expect(patchCalls()[0].body).toEqual({ status: "final", finalMarkdown: "AI, edited", finalizedFromDraftId: DRAFT_ID, expectedUpdatedAt: "2026-07-27T00:00:00.000Z" });
+  });
+
+  it("keeps the text when the save fails and clears it when the save succeeds", async () => {
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "My answer." } });
+    await waitFor(() => expect(window.sessionStorage.length).toBe(1));
+
+    fetchMock.mockImplementation(async () => jsonResponse(500, { error: "Failed to update section" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+    expect(await screen.findByTestId("finalize-refusal")).toHaveTextContent("Failed to update section");
+    expect(box().value).toBe("My answer.");
+    expect(window.sessionStorage.length).toBe(1);
+
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(200, { section: sectionRow({ status: "final", final_markdown: "My answer." }) })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+    await waitFor(() => expect(screen.getByText("Final")).toBeInTheDocument());
+    expect(screen.getByTestId("application-section-project-narrative")).not.toHaveTextContent("Unsaved text");
+    await waitFor(() => expect(window.sessionStorage.length).toBe(0));
+  });
+
+  it("keeps the losing editor's words beside the text a teammate saved first", async () => {
+    await openWorkspace(applicationPayload({ latestDraftsBySectionId: { [SECTION_ID]: draft } }), { viewerId: VIEWER_ID });
+    await openSection();
+    toggleBox();
+    // Nothing typed yet, so the words exist only in the box.
+    const teammate = sectionRow({ status: "final", final_markdown: "Ana's text.", updated_at: "2026-07-27T01:00:00.000Z" });
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(409, { error: "Someone else changed this section while you were working.", section: teammate })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+
+    expect(await screen.findByText("Ana's text.")).toBeInTheDocument();
+    expect(patchCalls()).toHaveLength(1);
+    expect((screen.getByLabelText("Unsaved text for Project description and scope") as HTMLTextAreaElement).value).toBe("AI");
+    expect(screen.getByTestId("finalize-refusal")).toHaveTextContent("Someone else changed this section");
+    await waitFor(() => expect(window.sessionStorage.length).toBe(1));
+  });
+
+  it("finalizes a first draft on the version drafting left, with no false conflict", async () => {
+    await openWorkspace(applicationPayload({ sections: [sectionRow({ status: "not_started" })] }));
+    await openSection();
+    const drafted = sectionRow({ status: "drafting", updated_at: "2026-07-27T01:00:00.000Z" });
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/draft")) return jsonResponse(201, { draft, section: drafted });
+      return JSON.parse(String(init?.body)).expectedUpdatedAt === drafted.updated_at
+        ? jsonResponse(200, { section: { ...drafted, status: "final", final_markdown: "AI" } })
+        : jsonResponse(409, { error: "Someone else changed this section while you were working.", section: drafted });
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Draft/ }));
+    await screen.findByText("AI");
+    toggleBox();
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+    await waitFor(() => expect(screen.getByText("Final")).toBeInTheDocument());
+    expect(patchCalls()).toHaveLength(1);
+    expect(screen.queryByTestId("finalize-refusal")).toBeNull();
+  });
+
+  it("saves again on the new version when only the section's place or title moved", async () => {
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "My answer." } });
+    const moved = sectionRow({ sort_order: 1, updated_at: "2026-07-27T01:00:00.000Z" });
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+      JSON.parse(String(init?.body)).expectedUpdatedAt === moved.updated_at
+        ? jsonResponse(200, { section: { ...moved, status: "final", final_markdown: "My answer." } })
+        : jsonResponse(409, { error: "Changed.", section: moved })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+    await waitFor(() => expect(screen.getByText("Final")).toBeInTheDocument());
+    expect(patchCalls()).toHaveLength(2);
+    expect(screen.queryByTestId("finalize-refusal")).toBeNull();
+  });
+
+  it("sends only the title or guidance that was changed", async () => {
+    await openWorkspace(applicationPayload());
+    await openSection();
+    fireEvent.click(screen.getByRole("button", { name: "Edit section" }));
+    fireEvent.change(screen.getByLabelText("Title for Project description and scope"), { target: { value: "Scope" } });
+    fetchMock.mockImplementation(async () => jsonResponse(200, { section: sectionRow({ title: "Scope", guidance: "Ana's guidance" }) }));
+    fireEvent.click(screen.getByRole("button", { name: "Save section" }));
+    await waitFor(() => expect(patchCalls()).toHaveLength(1));
+    expect(patchCalls()[0].body).toEqual({ title: "Scope" });
+
+    // Opened again, the form starts from what is saved now.
+    fireEvent.click(await screen.findByRole("button", { name: "Edit section" }));
+    expect((screen.getByLabelText("Guidance for Scope") as HTMLTextAreaElement).value).toBe("Ana's guidance");
+  });
+
+  it("takes no typing on a section's title while it saves, and gives it back when that fails", async () => {
+    await openWorkspace(applicationPayload());
+    await openSection();
+    fireEvent.click(screen.getByRole("button", { name: "Edit section" }));
+    const title = screen.getByLabelText("Title for Project description and scope");
+    fireEvent.change(title, { target: { value: "Scope" } });
+    let answer: (response: Response) => void = () => undefined;
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => { answer = resolve; }));
+    fireEvent.click(screen.getByRole("button", { name: "Save section" }));
+    await waitFor(() => expect(title).toBeDisabled());
+    answer(jsonResponse(500, { error: "Not saved." }));
+    await waitFor(() => expect(title).toBeEnabled());
+    expect(title).toHaveValue("Scope");
+  });
+
+  it("keeps the text, says so and frees the button when the save gets no readable reply", async () => {
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "My answer." } });
+    await waitFor(() => expect(window.sessionStorage.length).toBe(1));
+    const save = () => screen.getByRole("button", { name: "Save as final" });
+
+    // A dropped connection, then a gateway error page that is not JSON.
+    const noReply = [
+      async () => {
+        throw new TypeError("Failed to fetch");
+      },
+      async () =>
+        ({
+          ok: false,
+          status: 502,
+          json: async () => {
+            throw new SyntaxError("Unexpected token <");
+          },
+        }) as unknown as Response,
+    ];
+    for (const reply of noReply) {
+      fetchMock.mockImplementation(reply);
+      fireEvent.click(save());
+      expect(await screen.findByTestId("finalize-refusal")).toHaveTextContent(
+        "The save was not confirmed. Check your connection and try again."
+      );
+      expect(save()).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Discard unsaved text" })).toBeEnabled();
+      expect(box().value).toBe("My answer.");
+      expect(box().readOnly).toBe(false);
+      expect(window.sessionStorage.length).toBe(1);
+    }
+
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(200, { section: sectionRow({ status: "final", final_markdown: "My answer." }) })
+    );
+    fireEvent.click(save());
+    await waitFor(() => expect(window.sessionStorage.length).toBe(0));
+  });
+
+  it("frees the unedited finalize button when the save gets no reply", async () => {
+    await openWorkspace(applicationPayload({ latestDraftsBySectionId: { [SECTION_ID]: draft } }));
+    await openSection();
+    fetchMock.mockImplementation(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    fireEvent.click(screen.getByRole("button", { name: /finalize ai draft unedited/i }));
+    expect(await screen.findByTestId("finalize-refusal")).toHaveTextContent("The save was not confirmed.");
+    expect(screen.getByRole("button", { name: /finalize ai draft unedited/i })).toBeEnabled();
+  });
+
+  it("keeps text that changed while a save was on its way", async () => {
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "My answer." } });
+
+    let reply: (response: Response) => void = () => {};
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => (reply = resolve)));
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+    // The box does not take typing until the reply arrives.
+    await waitFor(() => expect(box().readOnly).toBe(true));
+    // Text that changes anyway was not in the request, so the save must not erase it.
+    fireEvent.change(box(), { target: { value: "My answer. And one more sentence." } });
+    reply(jsonResponse(200, { section: sectionRow({ status: "final", final_markdown: "My answer." }) }));
+
+    await waitFor(() => expect(screen.getByText("Final")).toBeInTheDocument());
+    expect(patchCalls().map((call) => (call.body as { finalMarkdown: string }).finalMarkdown)).toEqual(["My answer."]);
+    expect(screen.getByTestId("application-section-project-narrative")).toHaveTextContent("Unsaved text");
+    expect(window.sessionStorage.getItem(window.sessionStorage.key(0) ?? "")).toContain("And one more sentence.");
+  });
+
+  it("shows unsaved text beside the open button, and text whose section is gone with a way to discard it", async () => {
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "Typed for a section a teammate removed." } });
+    await waitFor(() => expect(window.sessionStorage.length).toBe(1));
+    cleanup();
+
+    // The section is gone when the page comes back.
+    fetchMock.mockImplementation(async () => jsonResponse(200, applicationPayload({ sections: [sectionRow({ id: "44444444-4444-4444-8444-444444444445", section_key: "other", title: "Another section" })] })));
+    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} viewerId={VIEWER_ID} canWrite />);
+    // Closed, the panel still says why the browser will ask before leaving.
+    expect(await screen.findByText("Unsaved text")).toBeInTheDocument();
+    expect(screen.queryByTestId("removed-section-text")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
+    const removed = await screen.findByTestId("removed-section-text");
+    expect((screen.getByLabelText("Unsaved text for a removed section") as HTMLTextAreaElement).value).toBe(
+      "Typed for a section a teammate removed."
+    );
+    expect(screen.getByTestId("application-section-other")).not.toHaveTextContent("Unsaved text");
+
+    fireEvent.click(within(removed).getByRole("button", { name: "Discard unsaved text" }));
+    expect(screen.queryByTestId("removed-section-text")).toBeNull();
+    await waitFor(() => expect(window.sessionStorage.length).toBe(0));
+  });
+
+  it("still shows unsaved text to a person whose access became read-only", async () => {
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "Typed before the role changed." } });
+    await waitFor(() => expect(window.sessionStorage.length).toBe(1));
+    cleanup();
+
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID, canWrite: false });
+    await openSection();
+    expect(screen.getByRole("textbox")).toHaveValue("Typed before the role changed.");
+    expect(screen.queryByRole("button", { name: "Save as final" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Discard unsaved text" }));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await waitFor(() => expect(window.sessionStorage.length).toBe(0));
+  });
+
+  it("brings unsaved text back after a reload, for the same person only", async () => {
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "Typed before the reload." } });
+    await waitFor(() => expect(window.sessionStorage.length).toBe(1));
+    cleanup();
+
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
+    await openSection();
+    // The box is already open on the kept text.
+    expect(box().value).toBe("Typed before the reload.");
+    expect(screen.getByRole("status")).toHaveTextContent("Unsaved text kept in this tab.");
+    cleanup();
+
+    await openWorkspace(applicationPayload(), { viewerId: "12121212-1212-4212-8212-121212121212" });
+    await openSection();
+    expect(screen.queryByLabelText("Final text for Project description and scope")).toBeNull();
+    expect(screen.getByTestId("application-section-project-narrative")).not.toHaveTextContent("Unsaved text");
+  });
+
+  it("says when the saved text changed after the unsaved text was typed", async () => {
+    await openWorkspace(
+      applicationPayload({ sections: [sectionRow({ status: "operator_review", final_markdown: "APPROVED" })] }),
+      { viewerId: VIEWER_ID }
+    );
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "APPROVED, with my edit" } });
+    expect(screen.getByRole("status")).not.toHaveTextContent("The saved text changed");
+    await waitFor(() => expect(window.sessionStorage.length).toBe(1));
+    cleanup();
+
+    await openWorkspace(
+      applicationPayload({ sections: [sectionRow({ status: "operator_review", final_markdown: "Someone else's text" })] }),
+      { viewerId: VIEWER_ID }
+    );
+    await openSection();
+    expect(box().value).toBe("APPROVED, with my edit");
+    expect(screen.getByRole("status")).toHaveTextContent("The saved text changed after you typed this.");
+  });
+
+  it("asks before removing a custom section and sends nothing when the answer is no", async () => {
+    await openWorkspace(applicationPayload({ sections: [sectionRow({ source: "custom" })] }));
+    await openSection();
+    fetchMock.mockImplementation(async () => jsonResponse(200, {}));
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Project description and scope" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep it" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Keep it" })).toBeNull());
+    expect(recordedCalls().filter((call) => call.method === "DELETE")).toEqual([]);
+    expect(screen.getByTestId("application-section-project-narrative")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Project description and scope" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove this section" }));
+    await waitFor(() => expect(screen.queryByTestId("application-section-project-narrative")).toBeNull());
+    expect(recordedCalls().filter((call) => call.method === "DELETE")).toEqual([
+      { url: `/api/funding-opportunities/${OPPORTUNITY_ID}/sections/${SECTION_ID}`, method: "DELETE", body: null },
+    ]);
   });
 });

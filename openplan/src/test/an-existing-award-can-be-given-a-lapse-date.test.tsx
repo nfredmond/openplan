@@ -48,7 +48,7 @@ const PROJECT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const WORKSPACE_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const AWARD_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
-function awardRow(expenditureDeadlineAt: string | null | undefined) {
+function awardRow(expenditureDeadlineAt: string | null | undefined, obligatedOn: string | null = null) {
   return {
     id: AWARD_ID,
     project_id: PROJECT_ID,
@@ -60,6 +60,7 @@ function awardRow(expenditureDeadlineAt: string | null | undefined) {
     match_posture: "secured",
     obligation_due_at: "2027-01-31T00:00:00.000Z",
     expenditure_deadline_at: expenditureDeadlineAt,
+    obligated_on: obligatedOn,
     spending_status: "active",
     risk_flag: "none",
     notes: null,
@@ -74,13 +75,14 @@ function awardRow(expenditureDeadlineAt: string | null | undefined) {
 
 function renderPanel(options: {
   expenditureDeadlineAt: string | null | undefined;
+  obligatedOn?: string | null;
   canWriteAwards?: boolean;
   fundingOpportunities?: ComponentProps<typeof ProjectFundingPanel>["fundingOpportunities"];
 }) {
-  const awards = [awardRow(options.expenditureDeadlineAt)];
+  const awards = [awardRow(options.expenditureDeadlineAt, options.obligatedOn)];
 
   return render(
-    <ProjectFundingPanel timeZone="UTC"
+    <ProjectFundingPanel calendar={null} timeZone="UTC"
       projectId={PROJECT_ID}
       workspaceId={WORKSPACE_ID}
       canWriteAwards={options.canWriteAwards ?? true}
@@ -101,7 +103,6 @@ function renderPanel(options: {
       pursueFundingCount={0}
       monitorFundingCount={0}
       skipFundingCount={0}
-      pursuedFundingAmount={0}
       openFundingCount={0}
       invoiceSummaryByFundingAwardId={new Map()}
       invoiceRecordsByFundingAwardId={new Map()}
@@ -133,7 +134,14 @@ describe("the lapse date is reachable from the project funding lane", () => {
     renderPanel({ expenditureDeadlineAt: "2027-06-30T00:00:00.000Z" });
 
     expect(screen.getByText(/Funds must be spent by/)).toBeInTheDocument();
-    expect(screen.getByText("2027-06-30")).toBeInTheDocument();
+    expect(screen.getByText("Jun 30, 2027")).toBeInTheDocument();
+  });
+
+  it("writes every date on the award in one style", () => {
+    const { container } = renderPanel({ expenditureDeadlineAt: "2027-06-30T00:00:00.000Z", obligatedOn: "2026-04-10" });
+
+    expect(screen.getByText("Apr 10, 2026")).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 
   it("says plainly that an award without one gets no reminder", () => {
@@ -141,9 +149,9 @@ describe("the lapse date is reachable from the project funding lane", () => {
 
     // Not silence, and not a blank. An award with no lapse date is an award
     // whose money can lapse with no warning, and the row says so.
-    expect(
-      screen.getByText(/no lapse date recorded: no expenditure reminder will be sent for this award/)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/No lapse date recorded\. No reminder will be sent for this award\./)).toBeInTheDocument();
+    // The sentence once ran on: "Funds must be spent by no lapse date recorded".
+    expect(screen.queryByText(/Funds must be spent by/)).toBeNull();
   });
 
   it("sends the date to the award PATCH route in the shape its schema accepts", async () => {
@@ -159,9 +167,12 @@ describe("the lapse date is reachable from the project funding lane", () => {
     expect(init.method).toBe("PATCH");
     expect(JSON.parse(String(init.body))).toEqual({
       expenditureDeadlineAt: "2027-06-30T00:00:00.000Z",
+      expectedUpdatedAt: "2026-05-02T18:00:00.000Z",
     });
 
     await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());
+    // Save goes disabled once the saved date matches, so focus moves to the date.
+    expect(document.activeElement).toBe(screen.getByLabelText("Award lapse date"));
   });
 
   it("clears a lapse date with an explicit null, not by omitting the key", async () => {
@@ -175,7 +186,7 @@ describe("the lapse date is reachable from the project funding lane", () => {
     // Omitting the key means "leave it alone" to the route, so a cleared field
     // would silently save nothing and report success.
     const body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
-    expect(body).toEqual({ expenditureDeadlineAt: null });
+    expect(body).toEqual({ expenditureDeadlineAt: null, expectedUpdatedAt: "2026-05-02T18:00:00.000Z" });
     expect("expenditureDeadlineAt" in body).toBe(true);
   });
 
@@ -183,8 +194,9 @@ describe("the lapse date is reachable from the project funding lane", () => {
     renderPanel({ expenditureDeadlineAt: "2027-06-30T00:00:00.000Z", canWriteAwards: false });
 
     // The date is still shown — reading it is not a write.
-    expect(screen.getByText("2027-06-30")).toBeInTheDocument();
+    expect(screen.getByText("Jun 30, 2027")).toBeInTheDocument();
     expect(screen.queryByLabelText("Award lapse date")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Award conditions" })).toBeInTheDocument();
   });
 
   it("links an awarded call to its award form only for a reader with programs.write", () => {
@@ -205,11 +217,36 @@ describe("the lapse date is reachable from the project funding lane", () => {
     expect(screen.queryByRole("link", { name: "Record the award" })).toBeNull();
   });
 
+  it("leaves the funding need, award and decision forms out for a reader without programs.write", () => {
+    const fundingOpportunities = [{
+      id: "op-1", program_id: null, project_id: PROJECT_ID, title: "Ridge call",
+      opportunity_status: "open", decision_state: "monitor", agency_name: null,
+      closes_at: null, decision_due_at: null, expected_award_amount: null, summary: null,
+      fit_notes: "Fits the corridor", readiness_notes: null, decision_rationale: null, decided_at: null,
+      updated_at: "2026-05-02T18:00:00.000Z", created_at: "2026-04-01T18:00:00.000Z",
+      programs: null, program: null,
+    }] as unknown as ComponentProps<typeof ProjectFundingPanel>["fundingOpportunities"];
+    const writeControls = () => [
+      ...screen.queryAllByTestId("project-funding-profile-editor"),
+      ...screen.queryAllByTestId("project-funding-award-creator"),
+      ...screen.queryAllByLabelText("Decision rationale"),
+    ];
+
+    const { unmount } = renderPanel({ expenditureDeadlineAt: null, fundingOpportunities });
+    expect(writeControls()).toHaveLength(3);
+    unmount();
+
+    renderPanel({ expenditureDeadlineAt: null, fundingOpportunities, canWriteAwards: false });
+    expect(writeControls()).toHaveLength(0);
+    // What was recorded stays readable.
+    expect(screen.getByText("Fits the corridor")).toBeInTheDocument();
+  });
+
   it("distinguishes a column the page did not select from an award with no date", () => {
     renderPanel({ expenditureDeadlineAt: undefined });
 
     expect(screen.getByText(/Lapse date not loaded on this view/)).toBeInTheDocument();
-    expect(screen.queryByText(/no lapse date recorded/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/no lapse date recorded/i)).not.toBeInTheDocument();
   });
 
   it("round-trips a calendar date through UTC midnight", () => {
@@ -242,5 +279,35 @@ describe("the project page actually selects the lapse column", () => {
 
     expect(awardSelect, "the funding-award .select() line was not found").toBeTruthy();
     expect(awardSelect).toContain("expenditure_deadline_at");
+  });
+});
+
+describe("the obligated date from the funding panel", () => {
+  it("sends the award version on screen and shows what did not follow the date", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ warning: "The obligation milestone in the project schedule may show a different date." }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPanel({ expenditureDeadlineAt: null });
+    fireEvent.change(screen.getByLabelText("Date the award was obligated, authorized or allocated"), { target: { value: "2026-04-10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save obligated date" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("may show a different date");
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({
+      obligatedOn: "2026-04-10",
+      expectedUpdatedAt: "2026-05-02T18:00:00.000Z",
+    });
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("editing an award from the funding panel", () => {
+  it("offers the editor only to a member who may write programs", () => {
+    const { unmount } = renderPanel({ expenditureDeadlineAt: null });
+    expect(screen.getByText("Edit award")).toBeInTheDocument();
+    unmount();
+    renderPanel({ expenditureDeadlineAt: null, canWriteAwards: false });
+    expect(screen.queryByText("Edit award")).toBeNull();
   });
 });

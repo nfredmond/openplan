@@ -1,13 +1,14 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { describeReadFailure, fetchStoredRun } from "@/components/runs/fetch-stored-run";
+import { fetchStoredRun } from "@/components/runs/fetch-stored-run";
 import { normalizeMapViewState, summarizeMapViewState } from "@/lib/analysis/map-view-state";
-import { describeRequestFailure } from "@/lib/http/request-failure";
+import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 
 export type Run = {
   id: string;
@@ -24,6 +25,8 @@ export type Run = {
 
 type RunHistoryProps = {
   workspaceId: string;
+  /** runs.delete, as the delete route checks. */
+  canDelete: boolean;
   onLoadRun?: (run: Run) => void;
   onCompareRun?: (run: Run) => void;
   onClearComparison?: () => void;
@@ -48,15 +51,6 @@ const MAP_CONTEXT_PRIORITY = [
   "Crash layer",
 ] as const;
 
-function formatDate(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-
-  return parsed.toLocaleString("en-US");
-}
-
 function prioritizeMapContext(items: Array<{ label: string; value: string }>): Array<{ label: string; value: string }> {
   const priority = new Map<string, number>(MAP_CONTEXT_PRIORITY.map((label, index) => [label, index]));
 
@@ -69,6 +63,7 @@ function prioritizeMapContext(items: Array<{ label: string; value: string }>): A
 
 export function RunHistory({
   workspaceId,
+  canDelete,
   onLoadRun,
   onCompareRun,
   onClearComparison,
@@ -79,6 +74,7 @@ export function RunHistory({
   comparisonRunTitle,
   comparisonRunCreatedAt,
 }: RunHistoryProps) {
+  const stamp = useRecordStamp();
   const { confirm, confirmDialog } = useConfirmDialog();
   // List rows carry metrics but no map data or written results. The full run
   // is read by id when the planner opens it or pins it.
@@ -231,8 +227,8 @@ export function RunHistory({
 
   const hasActiveComparison = Boolean(comparisonRunId);
   const hasLoadedRun = Boolean(currentRunId);
-  const formattedCurrentTimestamp = currentRunCreatedAt ? formatDate(currentRunCreatedAt) : null;
-  const formattedComparisonTimestamp = comparisonRunCreatedAt ? formatDate(comparisonRunCreatedAt) : null;
+  const formattedCurrentTimestamp = currentRunCreatedAt ? stamp(currentRunCreatedAt) : null;
+  const formattedComparisonTimestamp = comparisonRunCreatedAt ? stamp(comparisonRunCreatedAt) : null;
 
   return (
     <article
@@ -354,7 +350,7 @@ export function RunHistory({
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <p className="module-record-title">{run.title}</p>
-                      <p className="module-record-stamp">{formatDate(run.created_at)}</p>
+                      <p className="module-record-stamp">{stamp(run.created_at)}</p>
                     </div>
                     <p className="module-record-summary line-clamp-2">
                       {run.query_text || "No query text was saved with this run."}
@@ -407,15 +403,17 @@ export function RunHistory({
                         Clear baseline
                       </Button>
                     ) : null}
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => void deleteRun(run.id)}
-                      disabled={Boolean(deletingRunId)}
-                    >
-                      {deletingRunId === run.id ? "Deleting…" : "Delete run"}
-                    </Button>
+                    {canDelete ? (
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => void deleteRun(run.id)}
+                        disabled={Boolean(deletingRunId)}
+                      >
+                        {deletingRunId === run.id ? "Deleting…" : "Delete run"}
+                      </Button>
+                    ) : null}
                   </div>
                 </aside>
               </div>

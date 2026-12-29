@@ -68,6 +68,10 @@ export type TimelineItem = {
   type: string;
   title: string;
   description: string;
+  /** Where the whole run is, when the description is a short form of its summary. */
+  runHref?: string;
+  /** The figures the run did not measure, in words. */
+  notMeasured?: string | null;
   at: string | null;
   /** The moment stands for a day somebody named, so its time of day is not shown. */
   dayOnly?: boolean;
@@ -135,6 +139,8 @@ export type MilestoneRow = {
   notes: string | null;
   /** Set when an award's terms made this row: the award owns its title and dates. */
   handoff_origin_revision_id?: string | null;
+  /** Made by award terms that have since changed and no longer hold it, or by an award the funder rescinded. */
+  withdrawn?: boolean | "rescinded";
   created_at: string;
   /** What is stored, when the award's obligated date is what completes this milestone. */
   recorded?: { status: string; actual_date: string | null };
@@ -153,8 +159,12 @@ export type SubmittalRow = {
   submitted_at: string | null;
   review_cycle: number;
   notes: string | null;
+  /** The award it went out under, and that award's name. */
+  funding_award_id?: string | null;
+  funding_awards?: { title: string } | Array<{ title: string }> | null;
   /** See MilestoneRow. */
   handoff_origin_revision_id?: string | null;
+  withdrawn?: boolean;
   created_at: string;
 };
 
@@ -186,20 +196,14 @@ export type BillingInvoiceRow = import("@/lib/grants/award-handoff").ManagedInvo
   over_ceiling_note?: string | null;
   notes: string | null;
   created_at: string;
-  funding_awards:
-    | {
-        id: string;
-        title: string;
-      }
-    | Array<{
-        id: string;
-        title: string;
-      }>
-    | null;
+  funding_awards: InvoiceAward | InvoiceAward[] | null;
 };
 
+/** The award a request is on, with the terms its currency depends on. */
+type InvoiceAward = { id: string; title: string; latest_handoff_revision_id?: string | null; current_handoff_revision_id?: string | null };
+
 export type FundingOpportunityRow = {
-  has_source_backed_issuance?: boolean;
+  has_source_backed_issuance: boolean;
   id: string;
   program_id: string | null;
   project_id: string | null;
@@ -297,7 +301,7 @@ export type FundingOpportunity = FundingOpportunityRow & {
 };
 
 export type BillingInvoice = BillingInvoiceRow & {
-  fundingAward: { id: string; title: string } | null;
+  fundingAward: InvoiceAward | null;
 };
 
 export type WorkspaceRow = {
@@ -371,6 +375,8 @@ export type RecentRun = {
   title: string;
   created_at: string;
   summary_text: string | null;
+  /** The figures the run did not measure, in words. Shown in full beside a shortened summary. */
+  not_measured?: string | null;
 };
 
 export type DeliverableRow = {

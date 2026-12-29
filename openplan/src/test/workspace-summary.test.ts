@@ -1,3 +1,4 @@
+import { chapterPacket } from "./helpers/rtp-chapter-packet";
 import { buildAssistantOperations } from "@/lib/assistant/operations";
 import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
@@ -50,11 +51,10 @@ describe("workspace summary RTP funding review", () => {
       expect(preview.stats).toContainEqual({ label: "Gap projects", value: "Unassessed" });
       expect(chat).toContain("funding gaps unassessed");
       expect(funding.summary).toContain("Funding gaps could not be assessed");
-      expect(funding.evidence).toContain("Funding gaps unassessed");
-      expect(JSON.stringify(funding)).not.toContain("Gap projects: 0");
+      expect(JSON.stringify(funding)).not.toContain("No project shows a funding gap");
     } else {
       expect(chat).toContain("0 projects with funding gaps");
-      expect(funding.evidence).toContain("Gap projects: 0");
+      expect(JSON.stringify(funding)).not.toContain("Funding gaps could not be assessed");
     }
     if (missing) {
       expect(summary.moduleObservations?.unreadable).toContainEqual({
@@ -160,17 +160,15 @@ describe("workspace summary RTP funding review", () => {
     const preview = buildAssistantPreview(context);
     const chat = buildAssistantChatContextLines(context).join(" ");
     const funding = buildAssistantResponse(context, "workspace-funding");
-    expect(preview.operatorCue?.title).toBe(summary.headline);
     expect(summary.counts.projectFundingReimbursementStartProjects).toBe(count === 200 ? 1 : 0);
     if (count === 200) {
-      expect(funding.evidence).toContain("Need reimbursement packets: 1");
+      expect(funding.summary).toBe("1 project has awards but no reimbursement packet.");
       expect(chat).not.toContain("could not be read in full");
     } else {
       expect(preview.facts.join(" ")).toContain("could not be read in full");
       expect(chat).toContain("financial records could not be read in full");
       expect(funding.findings.join(" ")).toContain("financial records could not be read in full");
-      expect(funding.evidence.join(" ")).not.toContain("Need reimbursement packets: 0");
-      expect(JSON.stringify({ preview, funding, chat })).not.toMatch(/queue is (currently )?clear/i);
+      expect(JSON.stringify({ preview, funding, chat })).not.toMatch(/queue is (currently )?clear|no suggested next step|No project shows a funding gap/i);
     }
     expect(summary.headline).not.toBe("Workspace command queue is clear");
     if (count === 200) {
@@ -187,7 +185,7 @@ describe("workspace summary RTP funding review", () => {
 
   it.each([null, "unreadable", 0])("keeps retained RTP availability distinct from measured zero: %s", (value) => {
     const metadataJson = { sourceContext: { rtpFundingSnapshot: {
-      linkedProjectCount: 1, gapProjectCount: 0, likelyCoveredProjectCount: 0,
+      linkedProjectCount: 1, fundedProjectCount: 1, gapProjectCount: 0, likelyCoveredProjectCount: 0,
       outstandingReimbursementAmount: 0, paidReimbursementAmount: 400, uninvoicedAwardAmount: value,
     } } };
     const review = parseStoredRtpFundingReview(metadataJson);
@@ -206,6 +204,28 @@ describe("workspace summary RTP funding review", () => {
       expect(summary.nextCommand?.href).toBe("/grants#grants-awards-reimbursement");
       expect(summary.nextCommand?.detail).toMatch(/unassessed.*closeout/i);
     }
+  });
+
+  it("keeps the cents a packet saved for reimbursements", () => {
+    const detail = (outstandingReimbursementAmount: number, uninvoicedAwardAmount: number) =>
+      parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: { outstandingReimbursementAmount, uninvoicedAwardAmount } } })?.detail;
+    expect(detail(12345.67, 0)).toBe("$12,345.67 was still outstanding in reimbursement requests when this packet was generated.");
+    expect(detail(0, 12345.67)).toMatch(/^\$12,345\.67 of awarded funding/);
+    expect(detail(12345, 0)).toMatch(/^\$12,345 was/);
+  });
+
+  it("does not call stored funding aligned when a linked project had no funding need set", () => {
+    const stored = (fundedProjectCount: number) => parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: {
+      linkedProjectCount: 3, fundedProjectCount, gapProjectCount: 0, likelyCoveredProjectCount: 0,
+      outstandingReimbursementAmount: 0, uninvoicedAwardAmount: 0,
+    } } });
+    expect(stored(1)).toEqual({
+      label: "Funding needs not set",
+      detail: "2 linked projects had no funding need set when this packet was generated, so any gap is not known.",
+      needsAttention: false,
+    });
+    expect(stored(2)?.detail).toContain("1 linked project had no funding need set");
+    expect(stored(3)?.label).toBe("Funding posture aligned");
   });
 
   it("counts current RTP packets that still need funding-backed release review", () => {
@@ -244,11 +264,12 @@ describe("workspace summary RTP funding review", () => {
     expect(summary.counts.reportPacketCurrent).toBe(1);
     expect(summary.counts.rtpFundingReviewPackets).toBe(1);
     expect(summary.nextCommand?.key).toBe("review-current-report-packets");
-    expect(summary.nextCommand?.title).toBe("Run Grants follow-through on current packets");
+    expect(summary.nextCommand?.title).toBe("Review project funding before sharing");
     expect(summary.nextCommand?.moduleLabel).toBe("Grants");
     expect(summary.nextCommand?.tone).toBe("warning");
     expect(summary.nextCommand?.href).toBe("/grants#grants-gap-resolution-lane");
-    expect(summary.nextCommand?.detail).toMatch(/funding sorted out in Grants/i);
+    // The reason is its own sentence. It was a lowercased button label and title: "Reopen open gap resolution first because linked RTP projects still carry uncovered funding gaps".
+    expect(summary.nextCommand?.detail).toBe("1 current RTP packet needs a funding review. Check the linked projects in Grants before sharing. Linked RTP projects still have funding gaps.");
   });
 
   it("uses stored RTP source timestamps instead of report.updatedAt when judging packet freshness", () => {
@@ -376,7 +397,7 @@ describe("workspace summary RTP funding review", () => {
     expect(summary.nextCommand?.key).toBe("review-current-report-packets");
     expect(summary.nextCommand?.title).toBe("Review the packets that are ready");
     expect(summary.nextCommand?.tone).toBe("warning");
-    expect(summary.nextCommand?.detail).toMatch(/review loop still open/i);
+    expect(summary.nextCommand?.detail).toMatch(/comments still under review/i);
     expect(summary.nextCommand?.detail).toMatch(/1 comment is still waiting for operator review/i);
     expect(summary.counts.rtpReviewLoopOpenPackets).toBe(1);
   });
@@ -440,16 +461,22 @@ describe("workspace summary RTP funding review", () => {
 
   it("prefers latest report artifact timing when loading workspace operations summary", async () => {
     const db = buildFreshnessDb();
-    trackRtpCycle(db);
+    const source = trackRtpCycle(db);
+    Object.assign(source, chapterPacket(db, db.reports[0]));
     db.reports = [{ ...db.reports[0], generated_at: null }];
     const fake = createFakeSupabase(db);
     const supabase = createWorkspaceOperationsSupabaseStub({}, FRESH_WS);
     const summary = await loadWorkspaceOperationsSummaryForWorkspace({
-      from: (table) => table === "reports" ? fake.client.from(table) : supabase.from(table),
+      from: (table) => ({
+        // The packet reader's own queries, including the plan a board packet is compared with.
+        select: (columns: string, options?: { count?: "exact" }) =>
+          (table === "reports" || columns.includes("rtp_cycle_id") || table === "report_sections" || columns.startsWith("id, workspace_id, title, status, geography_label")
+            ? fake.client : supabase).from(table).select(columns, options as never),
+      }),
     } as WorkspaceOperationsSupabaseLike, FRESH_WS);
 
     expect(fake.selects.reports).toContain("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text");
-    expect(fake.selects.reports).toContain("rtp_cycles(id, workspace_id, updated_at)");
+    expect(fake.selects.reports).toContain("rtp_cycles(id, workspace_id, updated_at, title, status");
     expect(fake.queries[0].ops).toEqual(expect.arrayContaining([
       { verb: "eq", args: ["workspace_id", FRESH_WS] },
       { verb: "limit", args: [1, { referencedTable: "report_artifacts" }] },
@@ -594,7 +621,6 @@ describe("workspace summary reads that failed", () => {
       const preview = buildAssistantPreview(context);
       const chat = buildAssistantChatContextLines(context).join(" ");
       expect(preview.facts.join(" ")).toMatch(warning);
-      expect(preview.operatorCue?.detail).toMatch(warning);
       expect(preview.stats).toContainEqual({ label: "Queue", value: "1 visible" });
       expect(chat).toMatch(warning);
       expect(chat).toContain("Advance draft client invoices");
@@ -746,6 +772,20 @@ describe("workspace summary reads that failed", () => {
     }
   });
 
+  it("ends a queue sentence once when the record's title already ends it", async () => {
+    const supabase = createWorkspaceOperationsSupabaseStub({
+      reports: [{ id: "r", title: "Who can reach transit?", status: "draft", report_type: "project_status", updated_at: "2026-12-01T12:00:00Z" }],
+    });
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace(supabase, "workspace-1");
+    expect(summary.nextCommand?.detail).toMatch(/Start with Who can reach transit\?$/);
+
+    // The opening view also mends a step that did not come from the queue builder.
+    summary.nextCommand = { ...summary.nextCommand!, title: "Open Who can reach transit?.", detail: "Start with Who can reach transit?." };
+    expect(buildAssistantPreview(assistantWorkspace(summary)).operatorCue).toMatchObject({
+      title: "Open Who can reach transit?", detail: "Start with Who can reach transit?",
+    });
+  });
+
   it("still calls a genuinely empty workspace empty when every read succeeded", async () => {
     // The control that keeps the fix from being "hedge everything". Without it,
     // replacing the whole branch with the disclosure would pass every test
@@ -796,7 +836,7 @@ it("counts comparison support without a source assessment separately from absent
 });
 
 describe("Operations and Grants read the same report evidence", () => {
-  async function withPacket(condition: "current" | "revision" | "missing" | "denied" | "empty" | "safety") {
+  async function withPacket(condition: "current" | "revision" | "missing" | "denied" | "empty" | "safety" | "known-stale") {
     const db = buildFreshnessDb();
     db.reports = db.reports.filter((row) => row.id === "r-current" || row.id === "r-decoy");
     const report = db.reports[0];
@@ -806,7 +846,8 @@ describe("Operations and Grants read the same report evidence", () => {
     // A row copy cannot replace an unreadable artifact.
     report.metadata_json = metadata;
     if (condition === "revision") report.updated_at = LATER;
-    if (condition === "missing") artifact.metadata_json = null;
+    if (condition === "missing" || condition === "known-stale") artifact.metadata_json = null;
+    if (condition === "known-stale") report.rtp_basis_stale = true;
     if (condition === "empty") db.reports = [];
     const fake = createFakeSupabase(db, condition === "denied" ? { reports: "read denied" } :
       condition === "safety" ? { safety_crash_ingests: "read denied" } : {});
@@ -825,6 +866,12 @@ describe("Operations and Grants read the same report evidence", () => {
       .toContainEqual({ verb: "eq", args: ["workspace_id", FRESH_WS] });
     return summary;
   }
+
+  it("preserves a proven stale basis when the historical evidence cannot be read", async () => {
+    const summary = await withPacket("known-stale");
+    expect(summary.counts.reportRefreshRecommended).toBe(1);
+    expect(summary.counts.reportPacketCurrent).toBe(0);
+  });
 
   it("requires the matching packet before advising a funding decision", async () => {
     const current = await withPacket("current");
@@ -977,4 +1024,35 @@ describe("lead decision for similarly timed opportunities", () => {
       if (condition === "unassessed") expect(target?.detail).toContain("Review unassessed supporting evidence");
     }
   );
+});
+
+describe("workspace summary read order", () => {
+  it("starts both aerial reads with the main batch instead of after it", async () => {
+    const stub = createWorkspaceOperationsSupabaseStub({});
+    const started: string[] = [];
+    let answerProjects = () => {};
+    const projectsHeld = new Promise<void>((resolve) => { answerProjects = resolve; });
+    const supabase: WorkspaceOperationsSupabaseLike = {
+      from: (table) => {
+        started.push(table);
+        const source = stub.from(table);
+        if (table !== "projects") return source;
+        // One main-batch read stays open, so anything behind the batch cannot start.
+        return {
+          select: (...args) => {
+            const chain = source.select(...args);
+            const answer = chain.then.bind(chain);
+            chain.then = (resolve, reject) => projectsHeld.then(() => answer(resolve, reject));
+            return chain;
+          },
+        };
+      },
+    };
+    const loading = loadWorkspaceOperationsSummaryForWorkspace(supabase, "workspace-1");
+    await vi.waitFor(() => expect(started).toContain("projects"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(started).toEqual(expect.arrayContaining(["aerial_missions", "aerial_evidence_packages"]));
+    answerProjects();
+    await expect(loading).resolves.toBeTruthy();
+  });
 });

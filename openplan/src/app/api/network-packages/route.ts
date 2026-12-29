@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 export async function GET(request: NextRequest) {
   const audit = createApiAuditLogger("network_packages.list", request);
@@ -13,6 +14,11 @@ export async function GET(request: NextRequest) {
   if (!workspaceId) {
     return NextResponse.json({ error: "Missing workspace_id" }, { status: 400 });
   }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { data, error } = await supabase
     .from("network_packages")
@@ -26,7 +32,7 @@ export async function GET(request: NextRequest) {
       message: error.message,
       code: error.code ?? null,
     });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Failed to load network packages" }, { status: 500 });
   }
 
   return NextResponse.json({ data });
@@ -82,7 +88,7 @@ export async function POST(request: NextRequest) {
       message: error.message,
       code: error.code ?? null,
     });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return saveFailedResponse(error, "Failed to create the network package");
   }
 
   audit.info("network_package_created", {

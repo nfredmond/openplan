@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { placeOfRecordFromProject } from "@/lib/projects/project-place";
 import {
   loadWorkspaceOperationsSummaryForWorkspace,
   type WorkspaceOperationsSupabaseLike,
@@ -37,7 +38,7 @@ async function loadWorkspaceOperationsSummarySafe(
   }
 }
 
-type ProjectRow = {
+type ProjectRow = Parameters<typeof placeOfRecordFromProject>[0] & {
   id: string;
   name: string;
   summary: string | null;
@@ -115,7 +116,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to verify workspace access",
-          details: membershipError.message,
         },
         { status: 500 }
       );
@@ -155,7 +155,9 @@ export async function GET(request: NextRequest) {
       projectId
         ? supabase
             .from("projects")
-            .select("id, name, summary, status, plan_type, delivery_phase, updated_at")
+            .select(
+              "id, name, summary, status, plan_type, delivery_phase, updated_at, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_geometry_geojson, place_set_at"
+            )
             .eq("workspace_id", parsed.data)
             .eq("id", projectId)
             .maybeSingle()
@@ -189,32 +191,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to load analysis context",
-          details: projectError.message,
-        },
-        { status: 500 }
-      );
-    }
-
-    const { data: recentRuns, error: runsError } = await supabase
-      .from("runs")
-      .select("id, title, created_at")
-      .eq("workspace_id", parsed.data)
-      .order("created_at", { ascending: false })
-      .limit(5);
-
-
-    if (runsError) {
-      audit.error("recent_runs_lookup_failed", {
-        workspaceId: parsed.data,
-        userId: user.id,
-        message: runsError.message,
-        code: runsError.code ?? null,
-      });
-
-      return NextResponse.json(
-        {
-          error: "Failed to load analysis context",
-          details: runsError.message,
         },
         { status: 500 }
       );
@@ -225,7 +201,6 @@ export async function GET(request: NextRequest) {
         workspaceId: parsed.data,
         userId: user.id,
         hasProject: false,
-        recentRunCount: recentRuns?.length ?? 0,
         durationMs: Date.now() - startedAt,
       });
 
@@ -243,9 +218,7 @@ export async function GET(request: NextRequest) {
             meetings: 0,
             linkedDatasets: 0,
             overlayReadyDatasets: 0,
-            recentRuns: recentRuns?.length ?? 0,
           },
-          recentRuns: recentRuns ?? [],
           operationsSummary,
         },
         { status: 200 }
@@ -285,7 +258,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to load project context",
-          details: firstError?.message ?? "Unknown project counts failure",
         },
         { status: 500 }
       );
@@ -305,7 +277,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to load linked datasets",
-          details: datasetLinksResult.error.message,
         },
         { status: 500 }
       );
@@ -339,7 +310,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to load linked datasets",
-          details: datasetsResult.error.message,
         },
         { status: 500 }
       );
@@ -370,7 +340,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to load linked datasets",
-          details: connectorsResult.error.message,
         },
         { status: 500 }
       );
@@ -429,7 +398,6 @@ export async function GET(request: NextRequest) {
       projectId: project.id,
       linkedDatasetCount: linkedDatasets.length,
       migrationPending: finalMigrationPending,
-      recentRunCount: recentRuns?.length ?? 0,
       durationMs: Date.now() - startedAt,
     });
 
@@ -444,6 +412,8 @@ export async function GET(request: NextRequest) {
           planType: project.plan_type,
           deliveryPhase: project.delivery_phase,
           updatedAt: project.updated_at,
+          // The project's own area, so choosing the project can open the study on it.
+          studyArea: project.place_geometry_geojson ? placeOfRecordFromProject(project) : null,
         },
         linkedDatasets,
         migrationPending: finalMigrationPending,
@@ -455,9 +425,7 @@ export async function GET(request: NextRequest) {
           meetings: meetingsResult.data?.length ?? 0,
           linkedDatasets: linkedDatasets.length,
           overlayReadyDatasets,
-          recentRuns: recentRuns?.length ?? 0,
         },
-        recentRuns: recentRuns ?? [],
         operationsSummary,
       },
       { status: 200 }

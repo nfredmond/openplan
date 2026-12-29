@@ -214,6 +214,9 @@ export const CRASH_DIMENSION_COLUMNS = {
   person_injury: "person_injury",
 } as const satisfies Record<CrashDimension, string>;
 
+/** Fixed projection for the interactive picker, kept literal for schema checks. */
+export const SEGMENT_PATTERN_COLUMNS = "id, longitude, latitude, severity, collision_type, pedestrian_involved, bicyclist_involved";
+
 /** Columns on the crash row that denormalize party involvement for map queries. */
 export const CRASH_INVOLVEMENT_COLUMNS = {
   pedestrian: "pedestrian_involved",
@@ -466,10 +469,6 @@ export function deriveSeverityFromCounts(
 
 export function isCrashSeverity(value: unknown): value is CrashSeverity {
   return typeof value === "string" && (CRASH_SEVERITIES as readonly string[]).includes(value);
-}
-
-export function isCrashDimension(value: unknown): value is CrashDimension {
-  return typeof value === "string" && (CRASH_DIMENSIONS as readonly string[]).includes(value);
 }
 
 /**

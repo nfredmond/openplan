@@ -79,6 +79,9 @@ export async function resolveJustice40ForTracts(
     return notDeterminedJustice40(totalTracts);
   }
 
+  // Nothing was looked up, so nothing "failed to match".
+  if (totalTracts === 0) return notDeterminedJustice40(0, "tracts_not_read");
+
   const adapter = resolution.adapter;
   let lookup;
   try {

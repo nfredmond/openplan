@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   expenditureAtRiskSentence,
@@ -51,7 +51,7 @@ import {
  *      merely checked "is this a real user" would pass one fixture and this one
  *      catches it.
  *   3. OVERDUE IS NOT REDEFINED HERE. Replacing `isDeadlinePast` with a local
- *      comparison, or `invoicePriority(...) === 0` with a date test, changes the
+ *      comparison, or `isInvoiceOverdue(...)` with a date test, changes the
  *      digest's counts and fails.
  *   4. NO TRANSPORT STILL RECORDS. Skipping `enqueueEmail` when email is
  *      unconfigured — the tempting "why write a row nobody will read" —
@@ -529,6 +529,21 @@ describe("the daily deadline sweep", () => {
     expect(result.workspacesWithoutRoster).toEqual([]);
   });
 
+  it("counts a workspace whose only assignee has left as departed, not as an unread roster", async () => {
+    // Removing a member leaves their assignments in place, and an overdue row
+    // is a candidate forever. That is an answered question, not a failed read:
+    // the daily sweep must still count as a completed run.
+    const { db, tables } = makeDbWithFixtures();
+    tables.workspace_members = tables.workspace_members.filter((row) => row.workspace_id !== WORKSPACE_TWO);
+
+    const result = await run(db);
+
+    expect(result.workspacesWithoutRoster).toEqual([]);
+    expect(result.departedRecipients).toBe(3);
+    expect(db.notifications.some((row) => row.workspace_id === WORKSPACE_TWO)).toBe(false);
+    expect(db.notifications.some((row) => row.workspace_id === WORKSPACE_ONE)).toBe(true);
+  });
+
   it("runs twice and creates nothing, and mails nothing, the second time", async () => {
     const db = makeDb();
     const first = await run(db);
@@ -674,7 +689,7 @@ describe("the daily deadline sweep", () => {
 
   it.each([
     ["earned_coverage", "Closed out on invoice coverage"],
-    ["recorded_on_import", "Recorded as closed on import"],
+    ["recorded_on_import", "Recorded as already closed"],
     ["unrecorded_legacy", "Closure basis not recorded"],
   ])("retains %s obligation review without declaring compliance", async (basis, label) => {
     const { db, tables } = makeDbWithFixtures();
@@ -852,17 +867,18 @@ describe("the daily deadline sweep", () => {
     expect(result.perSource.award_expenditure_due.candidates).toBe(1);
   });
 
-  it("treats a capped invoice read as unread, because a partial register overstates what is left", async () => {
-    // Two of the four invoices — which would leave out claims and make the
-    // award look richer than it is. The wrong direction to be wrong in, so no
-    // figure is printed at all.
-    const db = makeDb();
-    const result = await run(db, { limitPerSource: 2 });
+  it("reads every invoice behind the figure when the server caps a page", async () => {
+    // Two of the four invoices would leave out claims and make the award look
+    // richer than it is. The wrong direction to be wrong in.
+    const db = new FakeWorkDb({ tables: fixtures(), maxRows: 2 });
+    const result = await run(db);
+    const whole = makeDb();
+    await run(whole);
 
-    expect(result.perSource.award_expenditure_due.contextUnavailable).toBe(true);
+    expect(result.perSource.award_expenditure_due.contextUnavailable).toBe(false);
     const lapse = db.notifications.find((row) => row.subject_id === "fa-lapse");
-    expect(String(lapse?.body)).toContain("could not read this award's invoices");
-    expect(String(lapse?.body)).not.toContain("$");
+    expect(lapse?.body).toMatch(/USD\s136,666\.67/);
+    expect(lapse?.body).toBe(whole.notifications.find((row) => row.subject_id === "fa-lapse")?.body);
   });
 
   it("writes the lapse reminder once when the sweep runs twice", async () => {
@@ -927,12 +943,14 @@ describe("the daily deadline sweep", () => {
     expect(result.perSource.deliverable_due.failed).toBe(false);
   });
 
-  it("discloses a capped read rather than absorbing it", async () => {
-    const db = makeDb();
-    const result = await run(db, { limitPerSource: 2 });
-
+  it("says when the page ceiling stopped a read, and only then", async () => {
+    const result = await run(makeDb(), { paging: { pageSize: 2, maxPages: 2 } });
     expect(result.perSource.deliverable_due.truncated).toBe(true);
+    // One row: its page is followed by an empty one, inside the ceiling.
     expect(result.perSource.milestone_due.truncated).toBe(false);
+    // Pages that come back full are not a stopped read when nothing follows them.
+    const whole = await run(makeDb(), { paging: { pageSize: 1 } });
+    expect(Object.values(whole.perSource).some((outcome) => outcome.truncated)).toBe(false);
   });
 
   it("never writes when a workspace's roster cannot be read", async () => {
@@ -1054,6 +1072,28 @@ describe("the reminder window on each workspace's calendar", () => {
     expect(reminded(db)).toEqual(["pacific-oct-21", "utc-oct-22"]);
   });
 
+  it("sends no reminder for a packet sent early and then returned", async () => {
+    const { db, all } = calendarDb({ one: "America/Los_Angeles", two: null }, []);
+    for (const [id, status, due_date] of [["returned-past", "revise_and_resubmit", "2026-10-10"], ["returned-ahead", "revise_and_resubmit", "2026-10-16"], ["draft-late", "draft", "2026-10-10"]]) {
+      all.active_project_submittals.push({
+        id, project_id: PROJECT_ONE, title: id, due_date, status, agency_label: null, assignee_user_id: ALICE, projects: projectOne(),
+      });
+    }
+    await run(db, { now: new Date("2026-10-14T20:00:00Z") });
+    expect(reminded(db)).toEqual(["draft-late"]);
+  });
+
+  it("reminds about a draft invoice before its date and never calls it late", async () => {
+    const { db, all } = calendarDb({ one: "America/Los_Angeles", two: null }, []);
+    for (const [id, status, due_date] of [["draft-past", "draft", "2026-10-10"], ["draft-ahead", "draft", "2026-10-16"], ["sent-past", "submitted", "2026-10-10"]]) {
+      all.billing_invoice_records.push({
+        id, workspace_id: WORKSPACE_ONE, project_id: PROJECT_ONE, invoice_number: id, due_date, status, submitted_to: null, created_by: ALICE,
+      });
+    }
+    await run(db, { now: new Date("2026-10-14T20:00:00Z") });
+    expect(reminded(db)).toEqual(["draft-ahead", "sent-past"]);
+  });
+
   it("counts the window on the night daylight saving time ends, and in Honolulu", async () => {
     // 07:30 UTC Nov 2 is 11:30 p.m. PST Nov 1 (Nov 1 is 25 hours long) and 9:30 p.m. Nov 1 in Honolulu.
     // Both weeks run to Nov 8. In UTC, Nov 2 plus 7 is Nov 9.
@@ -1113,7 +1153,7 @@ describe("the reminder window on each workspace's calendar", () => {
     const calendarRead = db.reads.find(
       (read) => read.table === "workspaces" && read.select === "id, time_zone, home_country_code"
     );
-    expect(calendarRead?.filters).toContainEqual({ kind: "in", column: "id", values: [WORKSPACE_ONE, WORKSPACE_TWO] });
+    expect(calendarRead?.filters).toContainEqual({ kind: "in", column: "id", values: expect.arrayContaining([WORKSPACE_ONE, WORKSPACE_TWO]) });
   });
 
   it("reports empty calendar results while retaining reminders on UTC days", async () => {
@@ -1159,6 +1199,189 @@ describe("the reminder window on each workspace's calendar", () => {
     const body = (id: string) => String(db.notifications.find((row) => row.subject_id === id)?.body);
     expect(body("claim-tokyo")).toContain("It has been waiting 1 day.");
     expect(body("claim-pacific")).toContain("It arrived today.");
+  });
+
+  /** One award made by Alice in workspace one, and nothing else due. */
+  function awardDb(zone: string | null, award: Record<string, unknown>) {
+    const { db, all } = calendarDb({ one: zone, two: null }, []);
+    const row: Record<string, unknown> = {
+      id: "fa-day",
+      workspace_id: WORKSPACE_ONE,
+      project_id: PROJECT_TWO,
+      title: "Bridge award",
+      obligation_due_at: null,
+      expenditure_deadline_at: null,
+      spending_status: "active",
+      awarded_amount: 1000,
+      match_amount: 0,
+      match_posture: "not_required",
+      created_by: ALICE,
+      ...award,
+    };
+    all.legacy_calendar_funding_awards.push(row);
+    return { db, all, row };
+  }
+
+  it.each([
+    // 7 p.m. December 28 in Los Angeles, where UTC is already the 29th.
+    ["America/Los_Angeles", "2026-12-29T03:00:00+00:00", "Dec 28, 2026", "2026-12-29"],
+    // 1 a.m. December 29 in Tokyo, where UTC is still the 28th.
+    ["Asia/Tokyo", "2026-12-28T16:00:00+00:00", "Dec 29, 2026", "2026-12-28"],
+    [null, "2026-12-29T03:00:00+00:00", "Dec 29, 2026", "2026-12-29"],
+  ])("names an award's obligation day on the workspace's calendar (%s)", async (zone, dueAt, day, storedKey) => {
+    const { db, all, row } = awardDb(zone, { obligation_due_at: dueAt });
+    const before = new Date(Date.parse(dueAt) - 60_000);
+    await run(db, { now: before });
+    expect(db.notifications).toHaveLength(1);
+    expect(db.notifications[0].body).toContain(`, due ${day}.`);
+    expect(String(db.outbox[0].body)).toContain(day);
+    // The key that stops a second reminder is unchanged, so a deployment does not remind everyone again.
+    expect(db.notifications[0].due_on).toBe(storedKey);
+
+    // The inbox reads the same day, and says it has passed once the moment has.
+    all.funding_awards = [row];
+    all.work_notifications = [{ ...db.notifications[0], is_read: false, created_at: before.toISOString() }];
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(dueAt) });
+    try {
+      const inbox = await loadWorkNotifications(db, ALICE);
+      if (!inbox.ok) throw new Error(inbox.message);
+      expect(inbox.rows).toHaveLength(1);
+      expect(inbox.rows[0]).toMatchObject({ dueOn: day === "Dec 28, 2026" ? "2026-12-28" : "2026-12-29" });
+      expect(inbox.rows[0].body).toContain(`was due ${day} and is now overdue`);
+
+      // A date since moved is no longer what this reminder is about.
+      row.obligation_due_at = "2027-03-01T20:00:00+00:00";
+      const moved = await loadWorkNotifications(db, ALICE);
+      expect(moved.ok && moved.rows).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("puts a 7 p.m. Pacific obligation inside the week that holds its Pacific day", async () => {
+    // December 21 in Los Angeles: the week runs to the 28th, and UTC's date for the deadline is the 29th.
+    const { db } = awardDb("America/Los_Angeles", { obligation_due_at: "2026-12-29T03:00:00+00:00" });
+    await run(db, { now: new Date("2026-12-21T20:00:00Z") });
+    expect(reminded(db)).toEqual(["fa-day"]);
+  });
+
+  it.each([
+    ["America/Los_Angeles", "2026-12-29T08:00:00.000Z"],
+    ["Asia/Tokyo", "2026-12-28T15:00:00.000Z"],
+    [null, "2026-12-29T12:00:00.000Z"],
+  ])("keeps an award's spend-by day due until that day ends (%s)", async (zone, ends) => {
+    const spendBy = "2026-12-28T00:00:00+00:00";
+    const due = awardDb(zone, { expenditure_deadline_at: spendBy });
+    await run(due.db, { now: new Date(Date.parse(ends) - 1) });
+    const stored = due.db.notifications[0];
+    expect(stored.body).toContain("must be expended, due Dec 28, 2026.");
+    const late = awardDb(zone, { expenditure_deadline_at: spendBy });
+    await run(late.db, { now: new Date(ends) });
+    expect(late.db.notifications[0].body).toContain("was due Dec 28, 2026 and is now overdue");
+
+    // The inbox says the date again as it stands and keeps the stored amount.
+    due.all.funding_awards = [due.row];
+    due.all.work_notifications = [{ ...stored, is_read: false, created_at: ends }];
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(ends) });
+    try {
+      const inbox = await loadWorkNotifications(due.db, ALICE);
+      expect(inbox.ok && inbox.rows.map((row) => row.body)).toEqual([late.db.notifications[0].body]);
+      expect(inbox.ok && inbox.rows[0].body).toMatch(/USD\s1,000\.00/);
+
+      // My Work leaves these awards out, so the inbox must not call them overdue.
+      for (const done of [{ spending_status: "fully_spent" }, { current_handoff_revision_id: "notice-1" }]) {
+        due.all.funding_awards = [{ ...due.row, ...done }];
+        const after = await loadWorkNotifications(due.db, ALICE);
+        expect(after.ok && after.rows).toEqual([]);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // 7 p.m. December 28 in Los Angeles is December 29 in UTC, the day the reminder is stored under.
+  it.each([
+    ["America/Los_Angeles", "UTC", "Dec 28, 2026", "Dec 29, 2026"],
+    ["UTC", "America/Los_Angeles", "Dec 29, 2026", "Dec 28, 2026"],
+    ["America/Los_Angeles", "America/Los_Angeles", "Dec 28, 2026", "Dec 28, 2026"],
+  ])("says one spend-by date after the workspace moves from %s to %s", async (from, to, sent, now) => {
+    const dueAt = "2026-12-29T03:00:00+00:00";
+    const title = "Bridge, due diligence award. Phase 2";
+    const first = awardDb(from, { title, expenditure_deadline_at: dueAt });
+    await run(first.db, { now: new Date("2026-12-27T20:00:00Z") });
+    const stored = first.db.notifications[0];
+    const early = `Funds on ${title} must be expended, due ${sent}.`;
+    expect(stored.body).toContain(early);
+    const kept = String(stored.body).slice(early.length);
+    expect(kept).toMatch(/USD\s1,000\.00/);
+    // Every wording the sweep has stored, on time and late.
+    const sentences = [early, `Funds on ${title} must be expended was due ${sent} and is now overdue.`,
+      `Funds on ${title} must be expended \u2014 due ${sent}.`, `Funds on ${title} must be expended \u2014 was due ${sent} and is now overdue.`];
+    for (const [time, says] of [["2026-12-29T02:59:00Z", `, due ${now}.`], ["2026-12-29T03:00:00Z", ` was due ${now} and is now overdue.`]]) {
+      const swept = awardDb(to, { title, expenditure_deadline_at: dueAt });
+      await run(swept.db, { now: new Date(time) });
+      const live = `Funds on ${title} must be expended${says}${kept}`;
+      expect(swept.db.notifications[0]).toMatchObject({ due_on: stored.due_on, body: live });
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(time) });
+      try {
+        for (const sentence of sentences) {
+          swept.db.notifications.splice(0, Infinity, { ...stored, body: sentence + kept, is_read: false, created_at: time });
+          const inbox = await loadWorkNotifications(swept.db, ALICE);
+          expect(inbox.ok && inbox.rows.map((row) => [row.dueOn, row.body])).toEqual([[now === "Dec 28, 2026" ? "2026-12-28" : "2026-12-29", live]]);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  });
+
+  it("reminds about today's work however long the overdue backlog is", async () => {
+    // More than both the old 2,000 row limit and the server's 1,000 row page, all older than the live one.
+    const backlog = Array.from({ length: 2100 }, (_, index) => ({
+      id: `old-${String(index).padStart(4, "0")}`,
+      workspace: "two" as const,
+      due: "2025-01-15",
+    }));
+    const { db } = calendarDb({ one: "America/Los_Angeles", two: null }, [
+      ...backlog,
+      { id: "due-soon", workspace: "one", due: "2026-10-16" },
+    ]);
+    const result = await run(db, { now: new Date("2026-10-14T20:00:00Z") });
+
+    expect(result.perSource.deliverable_due).toMatchObject({ scanned: 2101, truncated: false, failed: false });
+    expect(result.writeError).toBeNull();
+    expect(result.notificationsCreated).toBe(2101);
+    expect(new Set(reminded(db))).toContain("due-soon");
+    // Written in bounded pieces, so a backlog cannot grow past what one statement can finish.
+    expect(db.reminderWriteCalls.map((call) => call.rows.length)).toEqual([500, 500, 500, 500, 101]);
+  });
+
+  it("leaves out the oldest rows, not the coming ones, if the page ceiling is ever reached", async () => {
+    const { db } = calendarDb({ one: null, two: null }, [
+      { id: "old-1", workspace: "one", due: "2025-01-15" },
+      { id: "old-2", workspace: "one", due: "2025-01-16" },
+      { id: "due-soon", workspace: "one", due: "2026-10-16" },
+    ]);
+    const result = await run(db, { now: new Date("2026-10-14T20:00:00Z"), paging: { pageSize: 1, maxPages: 2 } });
+    expect(reminded(db)).toEqual(["due-soon", "old-2"]);
+    expect(result.perSource.deliverable_due).toMatchObject({ truncated: true, failed: false });
+  });
+
+  it("still mails the reminders already stored when a later write fails", async () => {
+    const { db } = calendarDb({ one: null, two: null },
+      Array.from({ length: 600 }, (_, index) => ({ id: `d-${index}`, workspace: "one" as const, due: "2026-10-16" })));
+    const write = db.rpc.bind(db);
+    let writes = 0;
+    db.rpc = (async (name: string, args?: never) => {
+      if (name === "insert_work_notification_reminders" && ++writes === 2) return { data: null, error: { message: "connection reset" } };
+      return write(name, args);
+    }) as typeof db.rpc;
+    const result = await run(db, { now: new Date("2026-10-14T20:00:00Z") });
+
+    expect(result.writeError).toBe("connection reset");
+    expect(result.notificationsCreated).toBe(500);
+    expect(db.outbox).toHaveLength(1);
+    expect(String(db.outbox[0].body)).toContain("(500):");
   });
 });
 

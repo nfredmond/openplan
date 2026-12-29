@@ -1,14 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Save, WandSparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { RTP_CYCLE_STATUS_OPTIONS } from "@/lib/rtp/catalog";
+import { formatRtpCycleStatusLabel, RTP_CYCLE_STATUS_OPTIONS } from "@/lib/rtp/catalog";
 import {
   createDefaultTargetedReportSections,
-  describeRtpPacketPresetStage,
-  resolveRtpPacketPresetStage,
 } from "@/lib/reports/catalog";
 
 type LinkedPacketReport = {
@@ -32,7 +30,6 @@ export function RtpCyclePhaseControls({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const presetStage = useMemo(() => resolveRtpPacketPresetStage(status), [status]);
   const statusChanged = status !== cycle.status;
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
@@ -74,7 +71,7 @@ export function RtpCyclePhaseControls({
             }).then(async (response) => {
               const payload = (await response.json()) as { error?: string };
               if (!response.ok) {
-                throw new Error(payload.error || `Failed to update packet ${report.title}`);
+                throw new Error(payload.error || `Failed to update report ${report.title}`);
               }
             })
           )
@@ -83,7 +80,7 @@ export function RtpCyclePhaseControls({
         const failed = updateResults.filter((result) => result.status === "rejected");
         if (failed.length > 0) {
           throw new Error(
-            `Cycle phase updated, but ${failed.length} linked packet ${failed.length === 1 ? "record needs" : "records need"} a manual preset reset.`
+            `Cycle phase updated, but ${failed.length} linked ${failed.length === 1 ? "report was" : "reports were"} not reset. Choose the sections in the report itself.`
           );
         }
       }
@@ -101,9 +98,6 @@ export function RtpCyclePhaseControls({
       <div className="module-section-header">
         <div className="module-section-heading">
           <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Cycle phase</h2>
-          <p className="module-section-description">
-            Move the RTP cycle into its next phase, and optionally update its linked report documents to the settings recommended for that phase.
-          </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
           <WandSparkles className="h-5 w-5" />
@@ -131,12 +125,12 @@ export function RtpCyclePhaseControls({
         </div>
 
         <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
-          <p className="text-label font-semibold text-muted-foreground">Recommended packet preset</p>
-          <p className="mt-2 text-sm font-semibold text-foreground">{describeRtpPacketPresetStage(presetStage)}</p>
+          <p className="text-label font-semibold text-muted-foreground">Recommended report sections</p>
+          <p className="mt-2 text-sm font-semibold text-foreground">{formatRtpCycleStatusLabel(status)}</p>
           <p className="mt-1 text-xs text-muted-foreground">
             {linkedPacketReports.length > 0
-              ? `${linkedPacketReports.length} linked RTP packet ${linkedPacketReports.length === 1 ? "record can" : "records can"} be reset to this phase-aligned layout.`
-              : "No linked RTP packet records yet. Phase can still be updated now."}
+              ? `${linkedPacketReports.length} linked ${linkedPacketReports.length === 1 ? "report" : "reports"} can use these sections.`
+              : "No linked reports yet. You can still change the phase."}
           </p>
         </div>
 
@@ -149,9 +143,9 @@ export function RtpCyclePhaseControls({
             disabled={isSaving || linkedPacketReports.length === 0}
           />
           <span>
-            <span className="block font-semibold">Apply recommended packet preset to linked RTP packet records</span>
+            <span className="block font-semibold">Reset linked reports to the recommended sections</span>
             <span className="mt-1 block text-xs text-muted-foreground">
-              This will reset linked packet section layouts to the recommended phase default for <span className="font-medium">{status}</span>.
+              This replaces the sections chosen in each linked report.
             </span>
           </span>
         </label>
@@ -164,7 +158,7 @@ export function RtpCyclePhaseControls({
 
         <Button type="submit" disabled={isSaving || (!statusChanged && !applyPacketPreset)}>
           {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-          Save phase transition
+          Save phase
         </Button>
       </form>
     </article>

@@ -1,3 +1,4 @@
+vi.mock("server-only", () => ({}));
 import { pagingFake } from "./helpers/paging-fake";
 import { describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
@@ -275,7 +276,7 @@ describe("the RTP cycle copilot over a failed chapter read", () => {
     expect(facts).toContain("Unknown: chapter progress for this cycle.");
     expect(facts).toContain("permission denied for table rtp_cycle_chapters");
     // The old claim, which must be gone.
-    expect(facts).not.toContain("0 chapters are ready for review");
+    expect(facts).not.toMatch(/No chapters yet|\b\d+ chapters?\b/);
     expect(preview.stats).toEqual(
       expect.arrayContaining([expect.objectContaining({ label: "Chapters", value: "Unknown" })])
     );
@@ -285,12 +286,11 @@ describe("the RTP cycle copilot over a failed chapter read", () => {
     const context = await loadAssistantContext(chaptersDenied(), "user-1", RTP_TARGET);
     if (!context || context.kind !== "rtp_cycle") throw new Error("Expected an RTP cycle context");
 
-    expect(buildAssistantPreview(context).facts[0]).toMatch(/^Read failure: this copilot could not read RTP chapters/);
+    expect(buildAssistantPreview(context).facts[0]).toMatch(/^OpenPlan could not read RTP chapters\. Treat it as unknown, not zero/);
 
     const response = buildAssistantResponse(context, "rtp-brief");
-    expect(response.findings[0]).toMatch(/^Read failure: this copilot could not read RTP chapters/);
-    expect(response.caution).toContain("Do not state a count, a total, or an absence");
-    expect(response.findings.join("\n")).not.toContain("0 chapters are in scope");
+    expect(response.findings[0]).toMatch(/^OpenPlan could not read RTP chapters\. Treat it as unknown, not zero/);
+    expect(response.findings.join("\n")).not.toMatch(/No chapters yet|\b\d+ chapters?\b/);
 
     // The evidence list is a SEPARATE code path from the findings, and the
     // workflow that prints a chapter count there is the packet-generate one —
@@ -332,7 +332,7 @@ describe("the RTP cycle copilot over a failed chapter read", () => {
 
     expect(context.unreadable?.map((failure) => failure.label) ?? []).not.toContain("RTP chapters");
     expect(context.counts.chapters).toBeGreaterThan(0);
-    expect(buildAssistantPreview(context).facts.join("\n")).toContain("chapters are ready for review");
+    expect(buildAssistantPreview(context).facts).toContain(`${context.counts.chapters} chapters.`);
   });
 });
 
@@ -395,6 +395,15 @@ describe("the RTP cycle copilot reads the financial element", () => {
         entry_kind: "revenue",
         source_name: "Regional sales tax",
         amount: "500000000",
+        amount_basis_year: 2026,
+        notes: null,
+      },
+      {
+        id: "line-2",
+        horizon_band_id: "band-1",
+        entry_kind: "operations_maintenance",
+        source_name: "Road upkeep",
+        amount: "1000000",
         amount_basis_year: 2026,
         notes: null,
       },
@@ -518,7 +527,7 @@ describe("the RTP cycle copilot reads the financial element", () => {
     expect(context.fiscal?.summary?.constrainedProjectCount).toBe(1);
 
     const facts = buildAssistantPreview(context).facts.join("\n");
-    expect(facts).toContain("Fiscal constraint: not determined.");
+    expect(facts).toContain("Recorded costs and revenue could not be compared yet.");
     expect(facts).toContain("no cost recorded");
     // The three sentences an incomplete plan may never produce.
     expect(facts).not.toContain("reasonably available revenue");
@@ -526,8 +535,21 @@ describe("the RTP cycle copilot reads the financial element", () => {
     expect(facts).not.toContain("unprogrammed");
 
     const findings = buildAssistantResponse(context, "rtp-brief").findings.join("\n");
-    expect(findings).toContain("Fiscal constraint: not determined.");
+    expect(findings).toContain("Recorded costs and revenue could not be compared yet.");
     expect(findings).not.toContain("reasonably available revenue");
+  });
+
+  it("names the missing operations cost beside an unpriced project, not only the first gap", async () => {
+    const context = await loadAssistantContext(
+      financialWorkspace({ rtp_financial_assumptions: { data: (REVENUE_LINES.data as unknown[]).slice(0, 1), error: null } }).client,
+      "user-1",
+      RTP_TARGET
+    );
+    if (!context || context.kind !== "rtp_cycle") throw new Error("Expected an RTP cycle context");
+
+    const facts = buildAssistantPreview(context).facts.join("\n");
+    expect(facts).toContain("no cost recorded");
+    expect(facts).toContain("No operations and maintenance costs are recorded, so the total cost is incomplete.");
   });
 
   /**
@@ -567,7 +589,7 @@ describe("the RTP cycle copilot reads the financial element", () => {
     const supabase = financialWorkspace({
       project_rtp_cycle_links: { data: links, error: null },
       engagement_campaigns: { data: rows("campaign"), error: null },
-      reports: { data: rows("packet", { title: "Packet", updated_at: "2026-03-28T17:35:00.000Z" }), error: null },
+      reports: { data: rows("packet", { rtp_cycle_id: "cycle-1", report_type: "board_packet", title: "Packet", updated_at: "2026-03-28T17:35:00.000Z" }), error: null },
     });
     const context = await loadAssistantContext(supabase.client, "user-1", RTP_TARGET);
     if (!context || context.kind !== "rtp_cycle") throw new Error("Expected an RTP cycle context");
@@ -598,9 +620,9 @@ describe("the RTP cycle copilot reads the financial element", () => {
     expect(context.unreadable?.map((failure) => failure.label)).toContain("the horizon periods of this plan");
 
     const facts = buildAssistantPreview(context).facts.join("\n");
-    expect(facts).toContain("Unknown: whether this plan is fiscally constrained.");
-    expect(facts).toContain("That is a read failure, not a finding that this plan is unconstrained.");
-    expect(facts).not.toContain("Fiscal constraint: not determined.");
+    expect(facts).toContain("Unknown: how this plan's recorded costs and revenue compare.");
+    expect(facts).toContain("That is a read failure, not a finding about this plan.");
+    expect(facts).not.toContain("Recorded costs and revenue could not be compared yet.");
   });
 
   it("refuses a verdict when the ledger could not be read", async () => {
@@ -618,7 +640,7 @@ describe("the RTP cycle copilot reads the financial element", () => {
       "the revenue and cost assumptions of this plan"
     );
     expect(buildAssistantPreview(context).facts.join("\n")).toContain(
-      "That is a read failure, not a finding that this plan is unconstrained."
+      "That is a read failure, not a finding about this plan."
     );
   });
 
@@ -634,7 +656,7 @@ describe("the RTP cycle copilot reads the financial element", () => {
 
     expect(context.fiscal?.summary).toBeNull();
     expect(buildAssistantPreview(context).facts.join("\n")).toContain(
-      "That is a read failure, not a finding that this plan is unconstrained."
+      "That is a read failure, not a finding about this plan."
     );
   });
 
@@ -690,7 +712,7 @@ describe("the RTP cycle copilot reads the financial element", () => {
 
     const facts = buildAssistantPreview(context).facts.join("\n");
     expect(facts).toContain("Unknown: the performance measures of this plan.");
-    expect(facts).not.toContain("0 performance measures are recorded");
+    expect(facts).not.toMatch(/(No|\d+) performance measures? (is|are) recorded/);
     // The measures do not feed the verdict, so it survives their failure.
     expect(context.fiscal?.summary?.verdict).toBe("not_determined");
   });
@@ -702,7 +724,7 @@ describe("the project copilot over a failed funding read", () => {
       workspace_members: MEMBERSHIP,
       projects: PROJECT_ROW,
       reports: {
-        data: [{ id: "report-1", title: "Recorded report", status: "generated",
+        data: [{ id: "report-1", project_id: "project-1", title: "Recorded report", status: "generated",
           generated_at: "2026-03-28T20:00:00.000Z", latest_artifact_kind: "html",
           updated_at: "2026-03-28T20:00:00.000Z", metadata_json: metadata }],
         error: null,
@@ -716,7 +738,7 @@ describe("the project copilot over a failed funding read", () => {
     if (!context || context.kind !== "project") throw new Error("Expected a project context");
     expect(context.reportSummary.evidenceBackedCount).toBe(supported ? 1 : 0);
     expect(supabase.selects.find((read) => read.table === "reports")?.columns).toContain("metadata_json");
-    expect(supabase.selects.find((read) => read.table === "report_artifacts")?.columns).toContain("metadata_json");
+    expect(supabase.selects.find((read) => read.table === "reports")?.columns).toContain("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text");
   });
 
   it("reads and carries the project's exact jurisdiction readiness cell", async () => {
@@ -783,9 +805,9 @@ describe("the project copilot over a failed funding read", () => {
 
     const facts = buildAssistantPreview(context).facts.join("\n");
 
-    expect(facts).toContain("Unknown: the project control counts.");
+    expect(facts).toContain("Unknown: the project's deliverables, decisions and meetings.");
     expect(facts).toContain("statement timeout");
-    expect(facts).not.toContain("0 deliverables, 0 decisions, and 0 meetings");
+    expect(facts).not.toContain("No deliverables, decisions or meetings");
   });
 
   it("marks the risk tile unknown rather than reporting zero open risks", async () => {

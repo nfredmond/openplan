@@ -46,6 +46,14 @@ describe("closing soon", () => {
     expect(isOpportunityClosingSoon(call({ has_source_backed_issuance: true }), NOW)).toBe(false);
   });
 
+  it("stops prompting for a recorded award without claiming that a notice was filed", () => {
+    const opportunity = { ...call(), awardRecorded: true, decision_due_at: null, expected_award_amount: 500 };
+    expect(isOpportunityClosingSoon(opportunity, NOW)).toBe(false);
+    const snapshot = buildProjectFundingSnapshot({ profile: null, opportunities: [opportunity], awards: [] });
+    expect(snapshot.likelyFundingAmount).toBe(0);
+    expect(snapshot.closingSoonOpportunityCount).toBe(0);
+  });
+
   it("is not a call with nothing left to send in", () => {
     for (const decision_state of ["under_review", "denied", "skip"] as const) {
       expect(isOpportunityClosingSoon(call({ decision_state }), NOW), decision_state).toBe(false);
@@ -111,5 +119,16 @@ describe("where closing soon shows", () => {
       invoices: [],
     });
     expect(snapshot.closingSoonOpportunityCount).toBe(1);
+  });
+
+  it("counts a report's calls by the awards it was given, and leaves archived calls out", () => {
+    const row = (id: string, facts: Partial<Facts> = {}) => ({ id, expected_award_amount: 100, ...call({ closes_at: soon, ...facts }) });
+    const opportunities = [row("won"), row("mine"), row("old", { opportunity_status: "archived" }), row("noticed", { has_source_backed_issuance: true })];
+    const awards = [{ id: "award", funding_opportunity_id: "won", awarded_amount: 100 }];
+    const counts = { openOpportunityCount: 1, pursuedOpportunityCount: 1, closingSoonOpportunityCount: 1, awardedOpportunityCount: 2, opportunityCount: 4 };
+    expect(buildProjectFundingSnapshot({ profile: null, awards, opportunities })).toMatchObject({ ...counts, likelyFundingAmount: 100 });
+    // An award with saved conditions takes its own path through the totals, and counts the same calls.
+    const managed = [{ ...awards[0], latest_handoff_revision_id: "revision" }];
+    expect(buildProjectFundingSnapshot({ profile: null, awards: managed, opportunities })).toMatchObject(counts);
   });
 });

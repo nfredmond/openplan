@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { BILLING_INVOICE_STATUSES } from "@/lib/invoicing/invoice-records";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
+import { requestsBeforeObligationNotice } from "@/lib/invoicing/request-dates";
 import {
   DRAWDOWN_INVOICE_COLUMNS,
   buildAwardDrawdownLedger,
@@ -182,6 +183,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
 
     const assemblyNotices: string[] = [];
+    let rescinded = false;
 
     // Some older installations lack the payment date. A missing date column
     // never permits dropping the rejection, resubmission or ceiling evidence.
@@ -234,6 +236,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
       data: (invoiceResult.data ?? null) as DrawdownInvoiceLike[] | null,
       error: invoiceResult.error,
     });
+
+    // The obligated date is often entered after the first requests were logged.
+    const earlyRequests = invoiceRead.ok ? requestsBeforeObligationNotice(award.obligated_on, invoiceRead.invoices) : null;
+    if (earlyRequests) assemblyNotices.push(earlyRequests);
 
     const ledgerResult = buildAwardDrawdownLedger({ award, invoiceRead });
 
@@ -355,14 +361,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
           retained.data.length !== terms.sources.length ||
           !terms.sources.every((source) => retained.data.some((row) => row.family === source.family && row.source_id === source.id))) return unavailableTerms();
 
-      // Costs from before a rescission may still need a final request, so the
-      // worksheet prints and says the award was rescinded.
-      if (terms.issuanceDisposition.state === "rescinded") {
-        assemblyNotices.push(
-          "The funder rescinded this award, according to its current recorded terms. This worksheet does not establish that any cost can still be reimbursed. Ask the funder which earlier costs remain eligible."
-        );
-      }
-
+      rescinded = terms.issuanceDisposition.state === "rescinded";
       const authorization = terms.authorization;
       const authorizationState = {
         authorized: "Spending is authorized in the current recorded terms.",
@@ -399,6 +398,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       award: {
         title: award.title,
         projectName: access.project.name,
+        rescinded,
         obligatedOn: award.obligated_on ?? null,
         closure:
           award.spending_status === "fully_spent"
@@ -426,7 +426,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       // Both engines repeat this label. Hash only the server-side award ID so
       // duplicate titles stay distinct and a rename keeps the filing reference.
       // Never print the ID or use internal notes to identify a loose page.
-      footerLabel: buildWorksheetFooterLabel(award, createHash("sha256")
+      footerLabel: buildWorksheetFooterLabel({ ...award, rescinded }, createHash("sha256")
         .update(`openplan:reimbursement-worksheet:award:v1\0${award.id.toLowerCase()}`)
         .digest("hex").slice(0, 12).toUpperCase()),
     });

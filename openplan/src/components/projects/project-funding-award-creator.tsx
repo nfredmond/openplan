@@ -1,5 +1,7 @@
 "use client";
 
+import { OBLIGATION_DATE_MESSAGE } from "@/lib/projects/award-obligation";
+import { readTypedAmount, typedAmountOrThrow } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeDollarSign, Plus } from "lucide-react";
@@ -11,6 +13,7 @@ import {
   FUNDING_AWARD_OPEN_SPENDING_STATUS_OPTIONS,
   FUNDING_AWARD_RISK_FLAG_OPTIONS,
 } from "@/lib/programs/catalog";
+import { buildGrantsAwardSavedHref } from "@/lib/operations/grants-links";
 import {
   GuidedFlow,
   GuidedFlowRow,
@@ -18,7 +21,7 @@ import {
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
 import { lapseDateToIsoInstant } from "@/components/projects/award-expenditure-deadline-control";
-import { UTC_TIME_ZONE, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, todayIn, typedInstant, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * "Fully spent" is deliberately absent from the spending-status select here.
@@ -63,9 +66,10 @@ export function ProjectFundingAwardCreator({
   description,
   canRecordClosure = false,
   calendar,
+  confirmInGrants = false,
 }: {
-  /** The workspace's calendar. The obligation time is entered on its clock, or on UTC without one. */
-  calendar?: WorkspaceCalendar | null;
+  /** The workspace's calendar. Both obligation dates are entered on its clock, or on UTC without one. */
+  calendar: WorkspaceCalendar | null;
   projectId: string;
   opportunityOptions: Array<{ id: string; title: string }>;
   defaultOpportunityId?: string | null;
@@ -79,12 +83,17 @@ export function ProjectFundingAwardCreator({
    * route refuses (review 95).
    */
   canRecordClosure?: boolean;
+  /**
+   * Grants lists only opportunities with no award, so this form can leave the
+   * page once the award is saved. There, the page names the award as well.
+   */
+  confirmInGrants?: boolean;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
-  const zoneLabel = timeZoneInputLabel(calendar);
-
+  const zoneLabel = workspaceZoneLabel(calendar);
+  const today = todayIn(timeZone);
   const steps = useMemo<GuidedFlowStep<AwardValues>[]>(
     () => [
       {
@@ -95,6 +104,7 @@ export function ProjectFundingAwardCreator({
           {
             name: "title",
             label: "a name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the award a name before you record it.",
           },
@@ -108,20 +118,8 @@ export function ProjectFundingAwardCreator({
             ["awardedAmount", values.awardedAmount, "awarded amount"],
             ["matchAmount", values.matchAmount, "match amount"],
           ] as const) {
-            if (!raw.trim()) continue;
-            const parsed = Number(raw);
-            // Blank means zero, deliberately — but a value that is NOT a number
-            // would also become zero, silently recording a $0 award.
-            if (!Number.isFinite(parsed)) {
-              return {
-                field,
-                message: `Give the ${label} as a plain number, with no commas or currency sign.`,
-              };
-            }
-            // A minus sign is a plain number too, so the refusal names the real reason (lane 84).
-            if (parsed < 0) {
-              return { field, message: `The ${label} cannot be less than zero.` };
-            }
+            const amount = readTypedAmount(raw, label);
+            if (!amount.ok) return { field, message: amount.message };
           }
           return null;
         },
@@ -151,18 +149,18 @@ export function ProjectFundingAwardCreator({
               flow={flow}
               name="awardedAmount"
               label="Awarded amount"
-              hint="A plain number. Blank counts as zero."
+              hint="Blank counts as zero."
             >
-              <Input {...flow.text("awardedAmount")} placeholder="1750000" />
+              <Input {...flow.text("awardedAmount")} inputMode="decimal" placeholder="1750000" />
             </GuidedFlowRow>
 
             <GuidedFlowRow
               flow={flow}
               name="matchAmount"
               label="Local match"
-              hint="A plain number. Blank counts as zero."
+              hint="Blank counts as zero."
             >
-              <Input {...flow.text("matchAmount")} placeholder="250000" />
+              <Input {...flow.text("matchAmount")} inputMode="decimal" placeholder="250000" />
             </GuidedFlowRow>
 
             <GuidedFlowRow flow={flow} name="matchPosture" label="Matching funds">
@@ -245,12 +243,13 @@ export function ProjectFundingAwardCreator({
         // control, so a conditionally-rendered declared field throws on mount.
         id: "closure",
         title: "Award closeout",
-        hint: "Recording an award as already closed skips the close-out contract, so the basis is written down.",
+        hint: "Say how the award was closed.",
         when: (values) => values.isAlreadyClosed,
         fields: [
           {
             name: "closureNote",
             label: "a basis for the closure",
+            maxLength: 2000,
             required: true,
             requiredMessage:
               "Recording an award as already closed needs a written basis: what closed it, and on whose record.",
@@ -273,8 +272,11 @@ export function ProjectFundingAwardCreator({
           { name: "obligationDueAt", label: "an obligation date" },
           { name: "obligatedOn", label: "the date it was obligated" },
           { name: "expenditureDeadlineAt", label: "an expenditure deadline" },
-          { name: "notes", label: "notes" },
+          { name: "notes", label: "notes", maxLength: 4000 },
         ],
+        check: (values) => values.obligatedOn > today
+          ? { field: "obligatedOn", message: OBLIGATION_DATE_MESSAGE }
+          : null,
         render: (flow) => (
           <>
             <GuidedFlowRow flow={flow} name="obligationDueAt" label={`Obligation due (${zoneLabel})`}>
@@ -287,7 +289,7 @@ export function ProjectFundingAwardCreator({
               label="Obligated on"
               hint="The date of the executed agreement, E-76 authorization or allocation, as your program uses. Costs before it are generally not reimbursable."
             >
-              <Input {...flow.text("obligatedOn")} type="date" />
+              <Input {...flow.text("obligatedOn")} type="date" max={today} />
             </GuidedFlowRow>
 
             {/*
@@ -319,7 +321,7 @@ export function ProjectFundingAwardCreator({
         ),
       },
     ],
-    [opportunityOptions, canRecordClosure, zoneLabel]
+    [opportunityOptions, canRecordClosure, zoneLabel, today]
   );
 
   const flow = useGuidedFlow<AwardValues>({
@@ -352,8 +354,8 @@ export function ProjectFundingAwardCreator({
           opportunityId: values.opportunityId || undefined,
           programId: defaultProgramId || undefined,
           title: values.title,
-          awardedAmount: values.awardedAmount ? Number(values.awardedAmount) : 0,
-          matchAmount: values.matchAmount ? Number(values.matchAmount) : 0,
+          awardedAmount: typedAmountOrThrow(values.awardedAmount, "awarded amount") ?? 0,
+          matchAmount: typedAmountOrThrow(values.matchAmount, "match amount") ?? 0,
           matchPosture: values.matchPosture,
           obligationDueAt: typedInstant(values.obligationDueAt, timeZone, "the obligation deadline") ?? undefined,
           obligatedOn: values.obligatedOn || undefined,
@@ -370,7 +372,7 @@ export function ProjectFundingAwardCreator({
         }),
       });
 
-      const payload = (await response.json()) as { error?: string; details?: string };
+      const payload = (await response.json()) as { error?: string; details?: string; awardId?: string };
       if (!response.ok) {
         // The API's `details` carries the specific reason and, on the refusals
         // that have one, the way through. Dropping it would leave a planner with
@@ -381,12 +383,14 @@ export function ProjectFundingAwardCreator({
         );
       }
 
+      // Said at once: the flow has closed, and Grants takes a while to load.
       setMessage(
         values.isAlreadyClosed
-          ? "Funding award saved and recorded as closed on your statement. No invoice coverage was checked, and it will read as an imported closure wherever it is shown."
-          : "Funding award saved."
+          ? `${values.title.trim()} saved and recorded as closed on your statement. No invoice coverage was checked, and it reads "Recorded as already closed" wherever it is shown.`
+          : `${values.title.trim()} saved.`
       );
-      router.refresh();
+      if (confirmInGrants && payload.awardId) router.replace(buildGrantsAwardSavedHref(payload.awardId));
+      else router.refresh();
     },
   });
 
@@ -424,7 +428,8 @@ export function ProjectFundingAwardCreator({
         </Button>
         {message ? (
           <p
-            className="text-sm text-emerald-700 dark:text-emerald-300"
+            role="status"
+            className="text-sm text-emerald-700 [overflow-wrap:anywhere] dark:text-emerald-300"
             data-testid="funding-award-saved"
           >
             {message}

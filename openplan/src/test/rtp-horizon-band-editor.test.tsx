@@ -152,15 +152,16 @@ describe("RtpHorizonBandEditor", () => {
     render(<RtpHorizonBandEditor rtpCycleId={RTP_CYCLE_ID} bands={[]} canWrite />);
 
     expect(screen.getByText(/No planning periods/i)).toBeInTheDocument();
-    expect(screen.getByText(/fiscal constraint check will decline to give an answer/i)).toBeInTheDocument();
+    expect(screen.getByText(/no way to compare costs with revenue/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /add the first period/i })).toBeInTheDocument();
   });
 
-  it("tells a view-only planner why there is no button rather than showing nothing", () => {
+  it("shows a read-only member the empty state without a button. The page says why once", () => {
     render(<RtpHorizonBandEditor rtpCycleId={RTP_CYCLE_ID} bands={[]} canWrite={false} />);
 
     expect(screen.queryByRole("button", { name: /add the first period/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/view-only access/i)).toBeInTheDocument();
+    expect(screen.getByText(/No planning periods/i)).toBeInTheDocument();
+    expect(screen.queryByText(/access/i)).not.toBeInTheDocument();
   });
 
   it("shows a refusal's hint, not only its headline", async () => {

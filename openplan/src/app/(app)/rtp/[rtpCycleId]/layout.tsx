@@ -31,9 +31,8 @@ export async function generateMetadata({
  * `loading.tsx` starts the stream (see `requireRecordRow`). The `document`,
  * `extraction` and `extraction/chapters` pages sit under this layout and
  * inherit the answer; each adds the layout's three round trips (user,
- * membership, row) to its own reads. The cycle is read in the current
- * workspace only, as every RTP page reads it, so a cycle in the reader's other
- * workspace answers 404 here as the pages already refused it.
+ * membership, row) to its own reads. A visible cycle elsewhere
+ * lets the page offer a switch before reading its workspace data.
  */
 export default async function RtpCycleRecordLayout({
   children,

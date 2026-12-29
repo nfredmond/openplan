@@ -1,4 +1,4 @@
-import { storageMoney, exactInvoiceAmounts } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, exactInvoiceAmounts, requestOnAwardRefusal, storageMoney } from "@/lib/grants/award-handoff";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -8,8 +8,9 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
-import { requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
+import { invoiceDateOrderProblem, requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
 import { optionalRequestDate } from "@/lib/invoicing/request-date-schema";
+import { saveFailedResponse, saveFailureDetails } from "@/lib/http/write-outcome";
 
 const createBillingInvoiceSchema = z.object({
   workspaceId: z.string().uuid(),
@@ -89,9 +90,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { periodStart, periodEnd } = parsed.data;
-    if (periodStart && periodEnd && periodEnd < periodStart) {
-      return NextResponse.json({ error: "The billing period cannot end before it starts." }, { status: 422 });
+    const dateOrderProblem = invoiceDateOrderProblem(parsed.data);
+    if (dateOrderProblem) {
+      return NextResponse.json({ error: dateOrderProblem }, { status: 422 });
     }
 
     // The database creates every request as a draft (20261117000100) and moves
@@ -169,7 +170,7 @@ export async function POST(request: NextRequest) {
     if (parsed.data.fundingAwardId) {
       const { data: fundingAward, error: fundingAwardError } = await supabase
         .from("funding_awards")
-        .select("id, workspace_id, project_id, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on")
+        .select(`id, workspace_id, project_id, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on, ${CURRENT_TERMS_SELECT}`)
         .eq("id", parsed.data.fundingAwardId)
         .single();
 
@@ -185,6 +186,9 @@ export async function POST(request: NextRequest) {
       if (effectiveProjectId && fundingAward.project_id && effectiveProjectId !== fundingAward.project_id) {
         return NextResponse.json({ error: "Funding award must match the selected project" }, { status: 400 });
       }
+
+      const refusal = requestOnAwardRefusal(fundingAward);
+      if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
 
       managedAward = Boolean(fundingAward.latest_handoff_revision_id);
       if (managedAward) {
@@ -346,7 +350,8 @@ export async function POST(request: NextRequest) {
       );
     }
     if (error?.code === "23514") {
-      return NextResponse.json({ error: error.message }, { status: 422 });
+      audit.warn("billing_invoice_insert_refused", { message: error.message, workspaceId: parsed.data.workspaceId });
+      return NextResponse.json({ error: saveFailureDetails(error) }, { status: 422 });
     }
     if (error) {
       audit.error("billing_invoice_insert_failed", {
@@ -354,7 +359,7 @@ export async function POST(request: NextRequest) {
         code: error.code ?? null,
         workspaceId: parsed.data.workspaceId,
       });
-      return NextResponse.json({ error: "Failed to create invoice record", details: error.message }, { status: 500 });
+      return saveFailedResponse(error, "Failed to create invoice record");
     }
 
     audit.info("billing_invoice_created", {

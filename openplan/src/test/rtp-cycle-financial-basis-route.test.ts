@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { HALF_PAIRS, WHOLE_PAIRS } from "@/test/fixtures/rtp-cycle-pairs";
 
 /**
  * THE PLAN'S COST BASIS YEAR AND INFLATION RATE — the two numbers that decide
@@ -77,6 +78,7 @@ function makeChain(table: string, resolve: (ops: string[]) => QueryResult) {
 
 let membershipRead: QueryResult;
 let cycleUpdate: QueryResult;
+let storedCycle: Record<string, unknown>;
 let candidateRead: QueryResult;
 let candidateFlip: QueryResult;
 
@@ -121,7 +123,7 @@ function installClient() {
     from: vi.fn((table: string) => {
       if (table === "rtp_cycles") {
         return makeChain(table, (ops) =>
-          ops.includes("update") ? cycleUpdate : { data: { id: CYCLE_ID, workspace_id: WORKSPACE_ID }, error: null },
+          ops.includes("update") ? cycleUpdate : { data: storedCycle, error: null },
         );
       }
       if (table === "workspace_members") {
@@ -192,6 +194,7 @@ beforeEach(() => {
   authGetUserMock.mockResolvedValue({ data: { user: { id: USER_ID } } });
   membershipRead = { data: { workspace_id: WORKSPACE_ID, role: "admin" }, error: null };
   cycleUpdate = { data: STORED_CYCLE, error: null };
+  storedCycle = STORED_CYCLE;
   candidateRead = pendingBasisCandidate();
   candidateFlip = { data: { id: CANDIDATE_ID }, error: null };
   installClient();
@@ -220,8 +223,10 @@ describe("PATCH /api/rtp-cycles/[rtpCycleId] — the plan's cost basis", () => {
     const projections = dbCalls
       .filter((entry) => entry.table === "rtp_cycles" && entry.method === "select")
       .map((entry) => String(entry.args[0] ?? ""));
-    const readBack = projections.find((projection) => projection.includes("annual_inflation_rate"));
-    expect(readBack, "the update's read-back does not project the financial columns").toBeDefined();
+    // The first read is the plan before the edit. The last is what the update answers.
+    expect(projections).toHaveLength(2);
+    const readBack = projections.at(-1);
+    expect(readBack, "the update's read-back does not project the financial columns").toContain("annual_inflation_rate");
     expect(readBack).toContain("financial_basis_year");
   });
 
@@ -285,6 +290,90 @@ describe("PATCH /api/rtp-cycles/[rtpCycleId] — the plan's cost basis", () => {
 
     expect(response.status).toBe(403);
     expect(cycleUpdateHappened()).toBe(false);
+  });
+});
+
+describe("PATCH /api/rtp-cycles/[rtpCycleId]: the plan details form", () => {
+  it("refuses a field someone else changed, names it, and writes nothing", async () => {
+    const response = await patchCycle(
+      patchRequest({ title: "Mine", summary: "Text", replaces: { title: "Title when I opened it", summary: null } }),
+      routeContext,
+    );
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatch(/^The title was changed after you opened this form\. Nothing was saved/);
+    expect(cycleUpdateHappened()).toBe(false);
+  });
+
+  it("saves over the title it was shown, only while the plan is still that version", async () => {
+    const response = await patchCycle(patchRequest({ title: "Mine", replaces: { title: "2050 RTP" } }), routeContext);
+    expect(response.status).toBe(200);
+    expect(cycleUpdatePayload()).toEqual({ title: "Mine" });
+    expect(dbCalls).toContainEqual({ table: "rtp_cycles", method: "eq", args: ["updated_at", STORED_CYCLE.updated_at] });
+  });
+
+  it("says what is wrong with a review that closes before it opens", async () => {
+    const response = await patchCycle(
+      patchRequest({ publicReviewOpenAt: "2027-02-01T08:00:00Z", publicReviewCloseAt: "2027-01-01T08:00:00Z" }),
+      routeContext,
+    );
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe("The review must close after it opens.");
+  });
+});
+
+describe("PATCH /api/rtp-cycles/[rtpCycleId]: what counts as a change by someone else", () => {
+  const REVIEW = { public_review_open_at: "2027-01-01T08:00:00+00:00", public_review_close_at: "2027-02-01T08:00:00+00:00" };
+
+  it("compares a title that looks like a date as text", async () => {
+    storedCycle = { ...STORED_CYCLE, title: "2026-01-01T08:00Z" };
+    const response = await patchCycle(patchRequest({ title: "Mine", replaces: { title: "2026-01-01T08:00:00Z" } }), routeContext);
+    expect(response.status).toBe(409);
+    expect(cycleUpdateHappened()).toBe(false);
+  });
+
+  it("reads one review time written two ways as the same time", async () => {
+    storedCycle = { ...STORED_CYCLE, ...REVIEW };
+    const response = await patchCycle(patchRequest({
+      publicReviewOpenAt: "2027-01-01T00:00:00-08:00", publicReviewCloseAt: "2027-03-01T08:00:00Z",
+      replaces: { publicReviewOpenAt: "2027-01-01T08:00:00.000Z", publicReviewCloseAt: "2027-02-01T08:00:00Z" },
+    }), routeContext);
+    expect(response.status).toBe(200);
+  });
+
+  it("refuses a pair when someone else moved the half this form did not touch", async () => {
+    storedCycle = { ...STORED_CYCLE, ...REVIEW };
+    const response = await patchCycle(patchRequest({
+      publicReviewOpenAt: "2026-12-01T08:00:00Z", publicReviewCloseAt: "2027-03-01T08:00:00Z",
+      replaces: { publicReviewOpenAt: "2026-12-01T08:00:00Z", publicReviewCloseAt: "2027-02-01T08:00:00Z" },
+    }), routeContext);
+    expect(response.status).toBe(409);
+    expect(cycleUpdateHappened()).toBe(false);
+  });
+
+  it.each([[{}], [{ title: "2050 RTP" }]])("refuses a save whose replaces (%j) leaves out a changed field", async (replaces) => {
+    const response = await patchCycle(patchRequest({ title: "Mine", summary: "Text", replaces }), routeContext);
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toBe("This form is out of date, so nothing was saved. Copy what you need, then reload the page.");
+    expect(cycleUpdateHappened()).toBe(false);
+  });
+
+  it("still saves from an older open page that sends no replaces", async () => {
+    const response = await patchCycle(patchRequest({ title: "Mine" }), routeContext);
+    expect(response.status).toBe(200);
+    expect(cycleUpdatePayload()).toEqual({ title: "Mine" });
+  });
+});
+
+describe("PATCH /api/rtp-cycles/[rtpCycleId]: details held in pairs", () => {
+  it.each(HALF_PAIRS)("refuses %j", async (edit, message) => {
+    const response = await patchCycle(patchRequest(edit), routeContext);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe(message);
+    expect(cycleUpdateHappened()).toBe(false);
+  });
+
+  it.each(WHOLE_PAIRS)("saves %j", async (edit) => {
+    expect((await patchCycle(patchRequest(edit), routeContext)).status).toBe(200);
   });
 });
 
@@ -362,7 +451,7 @@ describe("PATCH /api/rtp-cycles/[rtpCycleId] — accepting a transcribed cost ba
     );
 
     expect(response.status).toBe(400);
-    expect((await response.json()).error).toBe("Invalid RTP cycle update payload");
+    expect((await response.json()).error).toBe("Change at least one plan detail.");
     expect(cycleUpdateHappened()).toBe(false);
     expect(touchedStagingTable()).toBe(false);
   });

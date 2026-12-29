@@ -34,7 +34,7 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Map as MapIcon } from "lucide-react";
 
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MAP_CANNOT_START_SENTENCE, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import { hasInvalidPublicMapboxToken, resolvePublicMapboxToken } from "@/lib/mapbox/public-token";
 import { deploymentMapEngine, startMap, styleForEngine, type MapEngine } from "@/lib/maps/map-engine";
@@ -146,7 +146,8 @@ function asText(value: unknown): string | null {
  * and joining the two would let one hide the other.
  */
 export function describeRtpCycleProjectMapCoverage(
-  collection: RtpCycleProjectFeatureCollection
+  collection: RtpCycleProjectFeatureCollection,
+  audience: "operator" | "public" = "operator"
 ): string[] {
   const notes: string[] = [];
   const drawn = collection.features.length;
@@ -167,8 +168,11 @@ export function describeRtpCycleProjectMapCoverage(
     notes.push(
       `${n} ${ofFetched} ${fetched === 1 ? "project" : "projects"} ` +
         `${n === 1 ? "has" : "have"} no location recorded, so ${n === 1 ? "it is" : "they are"} ` +
-        `missing from the map rather than absent from the plan. Set a location on the project's own ` +
-        `page to place ${n === 1 ? "it" : "them"} here.`
+        `missing from the map rather than absent from the plan.` +
+        // A resident cannot open a project and set its location.
+        (audience === "public"
+          ? ""
+          : ` Set a location on the project's own page to place ${n === 1 ? "it" : "them"} here.`)
     );
   }
 
@@ -220,7 +224,7 @@ function buildPopupContent(properties: Record<string, unknown>): HTMLElement {
   cost.textContent =
     amount === null
       ? "No cost recorded in this plan"
-      : `${formatMoney(amount, { precision: "whole" })}${basisYear ? ` (${basisYear} dollars)` : ""}`;
+      : `${formatMoney(amount, { precision: "auto" })}${basisYear ? ` (${basisYear} dollars)` : ""}`;
   content.appendChild(cost);
 
   return content;
@@ -305,7 +309,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
             result: {
               status: "failed",
               message: "The project map could not be loaded.",
-              hint: "The map layer answered in a shape this panel does not recognise.",
+              hint: "The map layer answered in a shape this panel does not recognize.",
             },
           });
           return;
@@ -473,7 +477,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
     source?.setData(collection);
   }, [collection]);
 
-  const coverageNotes = collection ? describeRtpCycleProjectMapCoverage(collection) : [];
+  const coverageNotes = collection ? describeRtpCycleProjectMapCoverage(collection, props.audience) : [];
   const unknownRolePresent = Boolean(
     collection?.features.some(
       (feature) =>
@@ -487,7 +491,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
         <div className="module-section-heading">
           <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Programmed project locations</h2>
           <p className="module-section-description">
-            Every project programmed in this cycle that has a location recorded, coloured by whether
+            Every project programmed in this cycle that has a location recorded, colored by whether
             it is a commitment, on the illustrative list, or still a candidate.
           </p>
         </div>
@@ -529,7 +533,10 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
             whole story. Both facts are true at once, so both are stated.
           */}
           {MAP_ENGINE.kind === "none" ? (
-            <MapUnavailableNotice unusableToken={MAP_ENGINE.unusableToken}>
+            <MapUnavailableNotice
+              unusableToken={MAP_ENGINE.unusableToken}
+              residentMessage={isPublic ? "The map cannot be shown right now." : undefined}
+            >
               {drawnCount > 0 ? (
                 <p className="mt-1.5">
                   {drawnCount.toLocaleString("en-US")} of the{" "}
@@ -558,7 +565,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
               {isPublic ? null : (
                 <p className="mx-auto mt-1.5 max-w-prose text-sm text-muted-foreground">
                   {collection && collection.matchedCount > 0
-                    ? "Open a project from the lists above and set its location. Each one you place appears here, coloured by its role in this plan."
+                    ? "Open a project from the lists above and set its location. Each one you place appears here, colored by its role in this plan."
                     : "Add projects to this plan, then record where each one is. The map fills in as they are placed."}
                 </p>
               )}
@@ -566,13 +573,15 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
           ) : MAP_ENGINE.kind === "none" ? null : (
             <div className="space-y-3">
               {mapStartupFailed ? (
-                <div role="status" className="rounded-[0.5rem] border border-dashed border-border/70 bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
-                  <p className="font-medium text-foreground">Map unavailable</p>
+                <MapUnavailableNotice
+                  cause="cannot_start"
+                  residentMessage={isPublic ? MAP_CANNOT_START_SENTENCE : undefined}
+                >
                   <p className="mt-1.5">
-                    The map library could not load or this browser could not initialize WebGL. The {drawnCount.toLocaleString("en-US")} located{" "}
-                    {drawnCount === 1 ? "project" : "projects"} in this plan are still listed above.
+                    The {drawnCount.toLocaleString("en-US")} located{" "}
+                    {drawnCount === 1 ? "project" : "projects"} in this plan are still listed on this page.
                   </p>
-                </div>
+                </MapUnavailableNotice>
               ) : backgroundFailed ? (
                 <div role="status" className="rounded-[0.5rem] border border-dashed border-border/70 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
                   <p className="font-medium text-foreground">Map background unavailable</p>
@@ -613,7 +622,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
                   className="inline-block h-2.5 w-2.5 rounded-full border border-white/70"
                   style={{ backgroundColor: UNKNOWN_ROLE_COLOR }}
                 />
-                Role not recognised
+                Role not recognized
               </li>
             ) : null}
           </ul>

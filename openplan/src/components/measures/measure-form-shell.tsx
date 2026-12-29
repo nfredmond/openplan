@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import { useRouter } from "next/navigation";
 import { ActionFeedback, type ActionFeedbackState } from "@/components/ui/action-feedback";
 
@@ -31,7 +32,10 @@ export function useMeasureSubmit() {
   });
 
   async function submit(
-    input: { url: string; method: "POST" | "PATCH" | "DELETE"; body?: unknown; successMessage: string },
+    input: { url: string; method: "POST" | "PATCH" | "DELETE"; body?: unknown; successMessage: string;
+      /** What a saved change still left undone, read from the server's own answer. */
+      successDetails?: (payload: unknown) => string | null;
+    },
     onDone?: () => void
   ): Promise<boolean> {
     setState({ busy: true, error: null, details: null, message: null });
@@ -53,14 +57,19 @@ export function useMeasureSubmit() {
         return false;
       }
 
-      setState({ busy: false, error: null, details: null, message: input.successMessage });
+      setState({
+        busy: false,
+        error: null,
+        details: input.successDetails?.(payload) ?? null,
+        message: input.successMessage,
+      });
       onDone?.();
       router.refresh();
       return true;
     } catch (error) {
       setState({
         busy: false,
-        error: error instanceof Error ? error.message : "The change was not saved.",
+        error: describeRequestFailure(error, "save the change"),
         details: null,
         message: null,
       });

@@ -7,10 +7,12 @@ import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
 import { runGtfsIngest } from "@/lib/gtfs/ingest";
+import { FEED_NAME_MAX_LENGTH } from "@/lib/data-sources/record-input";
 import { managedGtfsEnabled, managedGtfsRouteSubmission } from "@/lib/gtfs/managed-route";
 import { resolveManagedGtfsSubmission } from "@/lib/gtfs/managed-source";
 import {
   GTFS_UPLOAD_CONTENT_TYPES,
+  gtfsArchiveRefusal,
   provisionalUploadedFeedName,
   resolveGtfsUploadContentType,
 } from "@/lib/gtfs/staged-upload";
@@ -74,7 +76,7 @@ const uploadQuerySchema = z
     feedId: z.string().uuid().optional(),
     filename: z.string().trim().min(1).max(255).optional(),
     /** What to call the feed until the parse names it. */
-    label: z.string().trim().min(1).max(120).optional(),
+    label: z.string().trim().min(1).max(FEED_NAME_MAX_LENGTH).optional(),
   })
   .strict();
 
@@ -193,6 +195,12 @@ export async function POST(request: NextRequest) {
         { error: "The uploaded feed is empty", detail: "Nothing was received." },
         { status: 400 }
       );
+    }
+
+    const refusal = query.data.feedId ? null : gtfsArchiveRefusal(bodyRead.bytes);
+    if (refusal) {
+      audit.warn("gtfs_upload_not_a_zip", { workspaceId });
+      return NextResponse.json(refusal, { status: 422 });
     }
 
     if (managedGtfsEnabled()) {

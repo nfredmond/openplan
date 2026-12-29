@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildFundingPostureDriftItem } from "@/app/(app)/reports/[reportId]/_components/_funding-drift";
+import { buildProjectFundingSnapshot } from "@/lib/projects/funding";
 import { describeFundingSnapshot, parseStoredFundingSnapshot } from "@/lib/reports/catalog";
 import { buildReportGenerationReadiness } from "@/lib/reports/generation-readiness";
 
@@ -88,6 +89,30 @@ describe("a saved funding snapshot with a missing gap", () => {
   });
 });
 
+describe("a saved funding snapshot whose awards leave the match blank", () => {
+  const profile = { funding_need_amount: 500_000, local_match_need_amount: 50_000 };
+  const saved = (match_posture: string) =>
+    parseStoredFundingSnapshot(JSON.parse(JSON.stringify({
+      sourceContext: {
+        projectFundingSnapshot: buildProjectFundingSnapshot({
+          profile, awards: [{ awarded_amount: 500_000, match_amount: 0, match_posture, risk_flag: "none" }],
+        }),
+      },
+    })))!;
+
+  it("says the match is not recorded, as the project's Funding tab does", () => {
+    expect(fundingCheck(saved("partial"))?.detail).toContain("Local match: Match not recorded.");
+  });
+
+  it("leaves a confirmed zero, and a packet saved before this was kept, as they were", () => {
+    expect(saved("not_required")).not.toHaveProperty("matchLeftOut");
+    expect(fundingCheck(saved("not_required"))?.detail).toContain("Local match: No match committed.");
+    const { matchLeftOut, ...older } = saved("partial");
+    expect(matchLeftOut).toBe(true);
+    expect(fundingCheck(older)?.detail).toContain("Local match: No match committed.");
+  });
+});
+
 describe("a saved funding snapshot with a missing reimbursement figure", () => {
   const snapshot = storedSnapshot({}, ["outstandingReimbursementAmount", "uninvoicedAwardAmount"]);
 
@@ -105,7 +130,7 @@ describe("a saved funding snapshot with a missing reimbursement figure", () => {
 
   it("writes Not recorded in the drift row instead of $0", () => {
     const live = storedSnapshot({});
-    const drift = buildFundingPostureDriftItem(snapshot, live);
+    const drift = buildFundingPostureDriftItem(snapshot, live, null);
     expect(drift?.detail).toContain("Uninvoiced awards: Not recorded -> $500,000.");
     expect(drift?.detail).not.toContain("$0 ->");
   });
@@ -133,7 +158,7 @@ describe("a saved funding snapshot with real zeros", () => {
   });
 
   it("writes a recorded $0 as $0 in the drift row", () => {
-    const drift = buildFundingPostureDriftItem(snapshot, storedSnapshot({}));
+    const drift = buildFundingPostureDriftItem(snapshot, storedSnapshot({}), null);
     expect(drift?.detail).toContain("Uninvoiced awards: $0 -> $500,000.");
   });
 });

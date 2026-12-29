@@ -230,7 +230,8 @@ describe("POST /api/workspaces/invitations", () => {
     expect(response.status).toBe(500);
     const payload = (await response.json()) as { error: string; details: string };
     expect(payload.error).toBe("The workspace invitation was not saved");
-    expect(payload.details).toContain("matched no rows");
+    expect(payload.details).toContain("Nothing was saved.");
+    expect(payload.details).not.toMatch(/matched no rows|row-level|schema/i);
     expect(mockAudit.error).toHaveBeenCalledWith(
       "workspace_invitation_reissue_matched_no_rows",
       expect.objectContaining({ workspaceId: "11111111-1111-4111-8111-111111111111" })

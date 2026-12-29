@@ -68,7 +68,7 @@ export default function PublicLandingPage() {
         <section>
           <h2>Access and licensing</h2>
           <p>
-            OpenPlan is free for city and county planners, MPOs and RTPAs, tribes, non-profits and consultants.
+            OpenPlan is free for city and county planners, MPOs and regional planning agencies, tribes, non-profits and consultants.
             Host your own copy or sign up online. Registration requires email confirmation and has no waiting list. There is no paid tier, per-seat charge or payment step.
           </p>
           <p>
@@ -85,7 +85,7 @@ export default function PublicLandingPage() {
             Coverage varies by source and place. Missing data do not mean that no crashes, trips or other events occurred.
           </p>
           <p>
-            A screening result can identify a need for further study. It cannot establish a forecast, an engineering design or a CEQA determination.
+            A screening result can identify a need for further study. It cannot establish a forecast, an engineering design or an environmental review finding.
           </p>
           <Link href="/legal" className="public-text-link">Review the legal notice <ArrowRight size={16} aria-hidden="true" /></Link>
         </section>

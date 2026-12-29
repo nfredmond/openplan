@@ -31,7 +31,6 @@ const ENGLISH_OF_2026_10_10: PortalCatalogSources = {
   "recovery.saveReceipt": "20bc3f9c",
   "recovery.receipt": "1b9120e3",
   "recovery.storageUnavailable": "43820523",
-  "recovery.surveyLocal": "af361506",
   "language.pickerLabel": "9a73db9b",
   "language.pickerHint": "ca74dc3b",
   "language.current": "90afe874",
@@ -273,7 +272,6 @@ const ENGLISH_OF_2026_10_10: PortalCatalogSources = {
   "survey.draftFilesNotSaved": "2b7698f8",
   "survey.draftDiscard": "70a6fb7d",
   "survey.draftDiscarded": "69175ed5",
-  "survey.draftLocationKept": "0b70756c",
   "survey.conditionalNote": "fa713acd",
   "closeLoop.title": "fe615ced",
   "closeLoop.youSaid": "94fd2601",
@@ -328,6 +326,36 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   ...PUNCTUATION_ONLY_2026_11_02,
   ...TRIBAL_GOVERNMENT_NOTICE_2026_11_15,
   ...COMMENT_FORM_HEADINGS_2026_12_18,
+  // Machine translations of the browser photo instructions and decode error.
+  "portal.photoHint": "f80f8e4d",
+  "portal.photoUnreadable": "15514936",
+  // Unreviewed machine translations of where survey answers are kept.
+  "survey.draftDeviceOnly": "8a3c3362",
+  "survey.answersRestored": "e3325724",
+  "survey.sharedComputer": "d23e9d00",
+  // Agent translation of the line that says an uploaded photo is still attached after a reload.
+  "portal.photoKept": "4098f7d6",
+  // Unreviewed machine translations of the line shown when a survey cannot be read.
+  "survey.unavailable": "5beb9bbd",
+  // Unreviewed machine translations of what the comment form keeps in this browser.
+  "recovery.restored": "88be81f4",
+  "recovery.sharedComputer": "e819655f",
+  // 2026-12-29: the survey's own name hint and review note; new translations are unreviewed
+  "survey.nameHint": "5bcc0a8c",
+  "survey.reviewNotice": "488a24d1",
+  // 2026-12-29: reworded when only a photo that never uploaded brings it up; new translations are unreviewed
+  "recovery.photoRestored": "ee99b197",
+  // 2026-12-29: how to start over when survey answers are not yours, and a discard that failed; unreviewed machine translations
+  "survey.notYours": "a138f303",
+  "survey.draftDiscardFailed": "8ea3accc",
+  // 2026-12-29: a question that changed under a kept answer, and answers this browser could not keep; unreviewed machine translations
+  "survey.questionChanged": "b616f8b8",
+  "survey.keepAnswer": "e5b51096",
+  "survey.answerGone": "6014c390",
+  "survey.leaveBlank": "5f9b719a",
+  "survey.draftNotKept": "35b89919",
+  // 2026-12-29: the way back to a saved survey draft after its answers were cleared here; unreviewed machine translations
+  "survey.draftOpen": "39fc0495",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {

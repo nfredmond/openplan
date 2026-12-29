@@ -126,7 +126,6 @@ html.dark .op-gis-layer__swatch {
 }
 .op-gis-style legend,
 .op-gis-versions h4 {
-  font-family: var(--font-mono);
   font-size: var(--fs-label);
   color: var(--muted);
   padding: 0;
@@ -334,7 +333,6 @@ html.dark .op-gis-wizard__ack {
   font-size: var(--fs-label);
 }
 .op-gis-preview__facts dt {
-  font-family: var(--font-mono);
   font-size: var(--fs-label);
   color: var(--muted);
 }

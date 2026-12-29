@@ -1,4 +1,5 @@
 import type { CorridorScores } from "@/lib/data-sources/scoring";
+import { crashEvidenceState } from "./estimated-source";
 
 export type PresentedScore = {
   value: number | null;
@@ -27,13 +28,16 @@ function withheld(reason: string): PresentedScore {
  * Numeric formulas remain untouched; this function decides only what may leave
  * storage as planner-facing evidence.
  */
-export function resolveScorePresentation(scores: CorridorScores): ScorePresentation {
+export function resolveScorePresentation(
+  scores: CorridorScores,
+  inputs?: { unjudgedEquityTracts: number; accessibilityMeasured: boolean }
+): ScorePresentation {
   const censusAvailable = scores.dataQuality.censusAvailable;
   const transitAvailable = scores.dataQuality.transitDataAvailable;
   const crashAvailable = scores.dataQuality.crashDataAvailable;
   const crashComplete = scores.dataQuality.crashDataComplete;
 
-  const accessibility = !censusAvailable
+  const accessibility = !censusAvailable || inputs?.accessibilityMeasured === false
     ? withheld("Accessibility is withheld because required Census inputs are unavailable.")
     : !transitAvailable
       ? withheld("Accessibility is withheld because transit inputs are unavailable.")
@@ -45,7 +49,9 @@ export function resolveScorePresentation(scores: CorridorScores): ScorePresentat
       : shown(scores.safetyScore);
   const equity = !censusAvailable
     ? withheld("Equity is withheld because required demographic inputs are unavailable.")
-    : shown(scores.equityScore);
+    : inputs && inputs.unjudgedEquityTracts > 0
+      ? withheld("Equity is withheld because the ACS withheld counts used in the score.")
+      : shown(scores.equityScore);
   const missing = [accessibility, safety, equity].filter((score) => !score.eligible);
   const overall = missing.length > 0
     ? withheld(`The composite is withheld because ${missing.map((score) => score.withheldReason).join(" ")}`)
@@ -80,6 +86,12 @@ export function scoreValueForPresentation(
   key: HeadlineScoreKey
 ): number | null {
   if (!metrics) return null;
+  // The safety score and the composite read the crash counts, so they go where
+  // the counts go, whatever an older run stored beside a cut-off or missing read.
+  const crashRead = crashEvidenceState(metrics);
+  if ((key === "safetyScore" || key === "overallScore") && (crashRead === "withheld" || crashRead === "unavailable")) {
+    return null;
+  }
   const presentation = metrics.scorePresentation as Partial<Record<string, { value?: unknown; eligible?: unknown }>> | undefined;
   const presentationKey = key.replace("Score", "") as "accessibility" | "safety" | "equity" | "overall";
   const recorded = presentation?.[presentationKey];
@@ -101,27 +113,6 @@ export function scoreValueForPresentation(
   return eligible && typeof metrics[key] === "number" ? metrics[key] as number : null;
 }
 
-/**
- * A copy of `metrics` whose four headline scores follow the presentation rule:
- * a score that is not eligible is null.
- *
- * For display only, never for writing back. Runs saved before the rule existed
- * (August 2026) store the raw composite with no presentation record, so a page
- * that read `metrics.overallScore` directly showed "Overall 32" for a run with
- * no crash or transit evidence. `scoreValueForPresentation` already knows how
- * to judge those runs from their data-quality flags; this applies it once at
- * the point a result enters a page.
- */
-export function withPresentedHeadlineScores<T extends Record<string, unknown>>(metrics: T): T {
-  return {
-    ...metrics,
-    overallScore: scoreValueForPresentation(metrics, "overallScore"),
-    accessibilityScore: scoreValueForPresentation(metrics, "accessibilityScore"),
-    safetyScore: scoreValueForPresentation(metrics, "safetyScore"),
-    equityScore: scoreValueForPresentation(metrics, "equityScore"),
-  };
-}
-
 export function scoreWithheldReason(
   metrics: Record<string, unknown> | null | undefined,
   key: HeadlineScoreKey
@@ -130,5 +121,11 @@ export function scoreWithheldReason(
   const presentation = metrics?.scorePresentation as Partial<Record<string, { withheldReason?: unknown }>> | undefined;
   const presentationKey = key.replace("Score", "") as "accessibility" | "safety" | "equity" | "overall";
   const reason = presentation?.[presentationKey]?.withheldReason;
-  return typeof reason === "string" ? reason : null;
+  if (typeof reason === "string") return reason;
+  if (!metrics || key !== "overallScore") return null;
+  // Older runs recorded no reason, but the composite goes with its parts.
+  const parts = (["accessibility", "safety", "equity"] as const).filter(
+    (part) => scoreValueForPresentation(metrics, `${part}Score`) === null
+  );
+  return parts.length > 0 ? `It is built from three scores, and this run has no ${parts.join(" or ")} score to show.` : null;
 }

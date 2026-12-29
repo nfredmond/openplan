@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
 import { FundingAwardClosureHistory } from "@/components/grants/funding-award-closure-history";
-import { formatCurrency } from "@/lib/grants/page-helpers";
+import { formatCurrency } from "@/lib/grants/award-currency";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   FUNDING_AWARD_CLOSED_SPENDING_STATUS,
@@ -38,6 +38,8 @@ export type FundingAwardCloseoutAward = {
   id: string;
   title: string;
   currentRevisionId?:string|null;
+  /** The current terms say the funder rescinded it, so it is not an ordinary open award. */
+  rescinded?: boolean;
   /** `funding_awards.spending_status`; `fully_spent` is what close-out sets. */
   spendingStatus: string | null;
   /**
@@ -267,7 +269,7 @@ function FundingAwardClosureProvenance({
       <p className="mt-1.5 text-xs text-muted-foreground">
         {basisWasLoaded
           ? describeFundingAwardClosureBasis(award.closureBasis)
-          : "This view did not load how this award was closed, so it cannot tell an earned close-out from one recorded on import. The award record itself is where that is stored."}
+          : "This view did not load how this award was closed, so it cannot tell an earned close-out from one recorded as already closed. The award record itself is where that is stored."}
       </p>
       {award.closureNote ? (
         <p className="mt-1.5 text-xs">
@@ -480,9 +482,9 @@ function FundingAwardCloseoutRow({
           {isClosed ? (
             <StatusBadge tone="success">Closed out</StatusBadge>
           ) : (
-            <StatusBadge tone="neutral">Open</StatusBadge>
+            <StatusBadge tone={award.rescinded ? "danger" : "neutral"}>{award.rescinded ? "Rescinded by the funder" : "Open"}</StatusBadge>
           )}
-          {!isClosed && canClose && !isConfirming ? (
+          {!isClosed && !award.rescinded && canClose && !isConfirming ? (
             <Button
               type="button"
               variant="outline"
@@ -790,6 +792,24 @@ function FundingAwardCloseoutRow({
   );
 }
 
+/** Said once above the award cards, not in each one. */
+export function FundingAwardCloseoutGuidance({ canClose }: { canClose: boolean }) {
+  return (
+    <p className="mt-5 max-w-3xl text-sm text-muted-foreground">
+      {/*
+        The withheld-control sentence states the rule: close-out, reconciled
+        close-out, reopen and a closure recorded on import are `awards.close`
+        (owner and admin), the lead's November 17, 2026 decision. The caller
+        passes that same action, and every closure route checks it, so the
+        sentence and the server agree.
+      */}
+      {canClose
+        ? "Keep the award open while the funder holds retention or a request is pending. If the project finished under budget, document the unused balance before releasing it. Closing files a milestone and updates funding in the long-range plan. A closed award can be reopened with a written reason."
+        : "Only an owner or admin can close out, reconcile or reopen an award."}
+    </p>
+  );
+}
+
 export function FundingAwardCloseoutPanel({
   workspaceCalendar = null,
   projectName,
@@ -809,18 +829,6 @@ export function FundingAwardCloseoutPanel({
     <div className="mt-4 min-w-0 rounded-[0.5rem] border border-border/60 bg-muted/15 px-3 py-3">
       <p className="text-label font-semibold text-muted-foreground">
         Award close-out
-      </p>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {/*
-          The withheld-control sentence states the rule: close-out, reconciled
-          close-out, reopen and a closure recorded on import are `awards.close`
-          (owner and admin), the lead's November 17, 2026 decision. The caller
-          passes that same action, and every closure route checks it, so the
-          sentence and the server agree.
-        */}
-        {canClose
-          ? "Keep the award open while the funder holds retention or a request is pending. Check paid invoices against the award. If the project finished under budget, document the unused balance before releasing it. Closing files a close-out milestone and updates funding in the long-range plan. You can reopen a closed award with a written reason."
-          : "Only an owner or admin can close out, reconcile or reopen an award."}
       </p>
       <ul className="mt-3 space-y-3">
         {awards.map((award) => (

@@ -1,9 +1,11 @@
+import { chapterPacket } from "./helpers/rtp-chapter-packet";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 vi.mock("server-only", () => ({}));
 import { guidedReportSelectionFixture } from "@/test/fixtures/guided-report-evidence";
 import { guidedReportDigest } from "@/lib/reports/guided-comparison-binding";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
+import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { PROJECT_JURISDICTION_COLUMNS } from "@/lib/projects/project-jurisdiction";
 import { render, screen } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
@@ -12,6 +14,8 @@ import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
 
 const createClientMock = vi.fn();
 const packetProjectionMock = vi.fn();
+/** Rows only the regional plan comparison reads. */
+let planTables: Db = {};
 vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
   return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
@@ -25,7 +29,11 @@ vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
       report_artifacts: (artifacts?.data ?? []).map((row: Record<string, unknown>, index: number) => ({ id: `artifact-${index}`, ...row })),
       safety_crash_ingests: (safety?.data ?? []).map((row: Record<string, unknown>, index: number) => ({ id: `ingest-${index}`, workspace_id: options.workspaceId, ...row })),
       rtp_cycles: rows.flatMap((row: Record<string, unknown>) => Array.isArray(row.rtp_cycles) ? row.rtp_cycles : row.rtp_cycles ? [row.rtp_cycles] : []),
+      ...planTables,
     };
+    if (db.report_artifacts[0]?.report_id === "report-rtp-1") {
+      Object.assign((db.report_artifacts[0].metadata_json as { sourceContext: object }).sourceContext, chapterPacket(db, rows[0]));
+    }
     const fake = createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : safety?.error ? { safety_crash_ingests: safety.error.message } : {});
     const result = await actual.loadReportPacketFreshness(fake.client, options);
     packetProjectionMock(fake.selects.reports);
@@ -93,6 +101,9 @@ const safetyIngestSelectMock = vi.fn((projection: string) =>
 );
 
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspaces") return { select: () => ({ eq: () => ({ maybeSingle: async () => ({
+    data: { time_zone: "America/Chicago" }, error: null,
+  }) }) }) };
   if (table === "reports") {
     return { select: reportsSelectMock };
   }
@@ -216,6 +227,7 @@ describe("ReportsPage", () => {
   );
 
   beforeEach(() => {
+    planTables = {};
     vi.clearAllMocks();
     reportCreatorMock.mockReset();
 
@@ -507,6 +519,13 @@ describe("ReportsPage", () => {
     expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
   });
 
+  it("prints registry and file times on the same workspace calendar", async () => {
+    render(await ReportsPage({ searchParams: Promise.resolve({}) }));
+    expect(document.body.textContent).toContain("Updated March 28, 2026 at 16:10 (America/Chicago)");
+    expect(document.body.textContent).toContain("Generated March 28, 2026 at 15:00 (America/Chicago)");
+    expect(screen.getByText("Uncovered $500,000, not counting local match")).toBeInTheDocument();
+  });
+
   it("keeps the workspace report registry readable without offering viewer writes", async () => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
       membership: { workspace_id: "workspace-1", role: "viewer" },
@@ -558,10 +577,10 @@ describe("ReportsPage", () => {
     expect(screen.getByText("Retained packet evidence is unavailable")).toBeInTheDocument();
     expect(screen.queryByText("No evidence chain captured")).toBeNull();
     expect(screen.queryByText(/Regenerate it before citing|No funding snapshot on the latest packet/)).toBeNull();
-    expect(screen.getByText("Governance holds").closest(".figure-row-item")).toHaveTextContent("Not available");
+    expect(screen.getAllByText("Awaiting sign-off").find((label) => label.closest(".figure-row-item"))?.closest(".figure-row-item")).toHaveTextContent("Not available");
     expect(screen.getByRole("link", { name: /^All reports\s*1$/ })).toBeInTheDocument();
-    for (const label of ["Evidence-backed", "Comparison-backed", "Governance hold", "No evidence attached"]) {
-      expect(screen.getByText(label).closest("a")).toHaveTextContent("Unavailable");
+    for (const label of ["With evidence", "With comparisons", "Awaiting sign-off", "No evidence attached"]) {
+      expect(screen.getAllByText(label).find((entry) => entry.closest("a"))?.closest("a")).toHaveTextContent("Unavailable");
     }
   });
 
@@ -579,7 +598,7 @@ describe("ReportsPage", () => {
     ] });
     render(await ReportsPage({ searchParams: Promise.resolve({ posture: "no-evidence" }) }));
     expect(screen.getByRole("link", { name: /^All reports\s*3$/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /^Evidence-backed\s*1 known$/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^With evidence\s*1 known$/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^No evidence attached\s*1 known$/ })).toBeInTheDocument();
     expect(screen.getByText(/Evidence filters omit reports/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Empty" })).toBeInTheDocument();
@@ -595,7 +614,7 @@ describe("ReportsPage", () => {
     expect(screen.getByText("No evidence chain captured")).toBeInTheDocument();
     expect(screen.getByText(/Regenerate it before citing/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^No evidence attached\s*1$/ })).toBeInTheDocument();
-    expect(screen.getByText("Governance holds").closest(".figure-row-item")?.querySelector("[data-figure]")).toHaveTextContent(/^0$/);
+    expect(screen.getAllByText("Awaiting sign-off").find((label) => label.closest(".figure-row-item"))?.closest(".figure-row-item")?.querySelector("[data-figure]")).toHaveTextContent(/^0$/);
   });
 
   it("does not tell a new campaign packet to regenerate, call it historical, or call its comments unchanged", async () => {
@@ -766,7 +785,7 @@ describe("ReportsPage", () => {
     await renderPage();
 
     expect(countyRunsSelectMock).toHaveBeenCalledWith(
-      "id, workspace_id, run_name, geography_label, stage, updated_at, basis_rules_version:validation_summary_json->validation_rules_version, basis_outcome:validation_summary_json->model_validation_assessment->>scientific_outcome, basis_evidence_write:validation_summary_json->model_validation_assessment->>validation_evidence_write, basis_reasons:validation_summary_json->model_validation_assessment->reasons"
+      "id, workspace_id, run_name, project_id, geography_label, stage, updated_at, basis_rules_version:validation_summary_json->validation_rules_version, basis_outcome:validation_summary_json->model_validation_assessment->>scientific_outcome, basis_evidence_write:validation_summary_json->model_validation_assessment->>validation_evidence_write, basis_reasons:validation_summary_json->model_validation_assessment->reasons"
     );
     expect(reportCreatorMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -830,6 +849,8 @@ describe("ReportsPage", () => {
                 remainingFundingGap: 900000,
                 remainingMatchGap: 50000,
                 unfundedAfterLikelyAmount: 500000,
+                gapAtMost: true,
+                pursuedWithoutAmountCount: 1,
                 requestedReimbursementAmount: 0,
                 paidReimbursementAmount: 0,
                 outstandingReimbursementAmount: 0,
@@ -868,6 +889,7 @@ describe("ReportsPage", () => {
 
     await renderPage();
 
+    expect(screen.getByText("Uncovered at most $500,000, not counting local match")).toBeInTheDocument();
     expect(document.querySelectorAll('a[href="/grants#grants-gap-resolution-lane"]').length).toBeGreaterThan(0);
   });
 
@@ -981,6 +1003,10 @@ describe("ReportsPage", () => {
   });
 
   it("surfaces RTP review-loop posture in the reports registry when a current packet is not yet settled", async () => {
+    planTables = {
+      engagement_campaigns: [{ id: "campaign-1", rtp_cycle_id: "rtp-1", title: "Plan review", status: "active", engagement_type: "comment_collection", summary: null, rtp_cycle_chapter_id: null }],
+      engagement_items: [{ id: "item-1", campaign_id: "campaign-1", category_id: null, status: "pending", source_type: "public", created_at: "2026-03-28T19:00:00.000Z" }],
+    };
     reportsOrderMock.mockResolvedValueOnce({
       data: [
         {
@@ -1001,6 +1027,9 @@ describe("ReportsPage", () => {
             id: "rtp-1",
             workspace_id: "workspace-1",
             title: "2050 Nevada County RTP",
+            status: "public_review",
+            public_review_open_at: "2026-03-01T17:00:00.000Z",
+            public_review_close_at: "2026-04-30T17:00:00.000Z",
             updated_at: "2026-03-28T19:55:00.000Z",
           },
         },
@@ -1034,12 +1063,31 @@ describe("ReportsPage", () => {
 
     await renderPage();
 
-    expect(screen.getAllByText("Review loop still open").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
     expect(screen.getByText(/Action Close pending comment review/i)).toBeInTheDocument();
     expect(screen.getByText(/1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff\./i)).toBeInTheDocument();
 
     const reportLink = screen.getAllByText(/Nevada County RTP Packet/i)[0]?.closest("a");
     expect(reportLink).toHaveAttribute("href", "/reports/report-rtp-1#packet-release-review");
+  });
+
+  it("does not say a regional plan's packet has no funding when the packet lists it", async () => {
+    reportsOrderMock.mockResolvedValueOnce({ data: [{
+      id: "report-rtp-1", workspace_id: "workspace-1", project_id: null, rtp_cycle_id: "rtp-1", title: "Plan packet",
+      report_type: "board_packet", status: "generated", summary: null, generated_at: "2026-03-28T20:00:00.000Z",
+      latest_artifact_kind: "html", created_at: "2026-03-28T18:00:00.000Z", updated_at: "2026-03-28T20:00:00.000Z", projects: null,
+      rtp_cycles: { id: "rtp-1", workspace_id: "workspace-1", title: "Plan", status: "draft", updated_at: "2026-03-28T19:55:00.000Z" },
+    }], error: null });
+    reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "report-rtp-1", generated_at: "2026-03-28T20:00:00.000Z", metadata_json: {
+      generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: "2026-03-28T20:00:00.000Z" },
+      sourceContext: { reportOrigin: "rtp_cycle_packet", rtpCycleId: "rtp-1", rtpCycleUpdatedAt: "2026-03-28T19:55:00.000Z",
+        rtpFundingSnapshot: buildPortfolioFundingSnapshot({ projects: [{ profile: { funding_need_amount: 1000 }, awards: [], opportunities: [], invoices: [] }], capturedAt: null }) },
+    } }], error: null });
+
+    await renderPage();
+
+    expect(screen.queryByText(/No funding snapshot on the latest packet/)).toBeNull();
+    expect(screen.getAllByText(/^Funding gap review/).length).toBeGreaterThan(0);
   });
 
   /**

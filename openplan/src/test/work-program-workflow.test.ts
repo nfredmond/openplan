@@ -24,12 +24,12 @@ describe("OWP review records",()=>{
   expect(workProgramDifferenceLabel('preparation.costs[WE100 reference].amount')).toBe('Financial preparation / Expenditure: WE100 reference / Amount');
   expect(workProgramDifferenceLabel('elements[100 Administration].products[Draft report].schedule')).toBe('Work element: 100 Administration / Product: Draft report / Schedule');
   expect(workProgramDifferenceValue(workProgramDifferences(draft,{...draft,newField:'Absent'} as WorkProgramDraft)[0].before)).toBe('Not present in this version');
-  expect([null,undefined,0,'',76641.63].map(workProgramDifferenceValue)).toEqual(['Unresolved','Not present in this version','0','Not recorded','76,641.63']);
+  expect([null,undefined,0,'',76641.63].map(workProgramDifferenceValue)).toEqual(['Not known yet','Not present in this version','0','Not recorded','76,641.63']);
  });
  it("exports exact revision identity, differences and escaped user text as workbook text",()=>{
   const changed={...revision,content_json:{...draft,introduction:'<script>bad()</script>'}};
   const rows=workProgramPacketRows(packet,changed);
-  expect(rows.flat().join('\n')).toContain('Before: 0\nAfter: Unresolved');
+  expect(rows.flat().join('\n')).toContain('Before: 0\nAfter: Not known yet');
   expect(addWorkProgramPacketHtml('<body></body>',packet,changed)).toContain('&lt;script&gt;bad()&lt;/script&gt;');
   const workbook=addWorkProgramPacketWorkbook(XLSX.utils.book_new(),packet,changed);
   expect(workbook.Sheets['Review and amendment record'].B3.v).toBe(revision.content_sha256);
@@ -45,7 +45,7 @@ describe("OWP review records",()=>{
   const source=MY_WORK_SOURCES.find(row=>row.id==='work_program_reviews')!;
   expect(source.select).toContain('assignee_user_id, due_on, status');
   expect(source.staticFilters).toEqual([{kind:'in',column:'status',values:['pending','returned']}]);
-  const item=source.toItems([{id:'review',program_id:'program',assignee_user_id:'reviewer',due_on:null,status:'pending',programs:{title:'Synthetic OWP'}}],{now:new Date('2026-09-07'),limitPerSource:10,timeZone:'UTC'})[0];
+  const item=source.toItems([{id:'review',program_id:'program',assignee_user_id:'reviewer',due_on:null,status:'pending',programs:{title:'Synthetic OWP'}}],{now:new Date('2026-09-07'),limitPerSource:10,timeZone:'UTC',calendar:{timeZone:'UTC',source:'utc_fallback'}})[0];
   expect(item).toMatchObject({block:'undated',dueOn:null,href:'/programs/program/work-program#work-program-review',title:'Review Synthetic OWP',assigneeUserId:'reviewer',badge:{label:'OWP review',tone:'neutral'}});
  });
 });

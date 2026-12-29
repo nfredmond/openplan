@@ -21,7 +21,7 @@ const planReaders = [
   "lib/rtp/export-input.ts",
   "app/(app)/rtp/page.tsx",
   "app/(app)/rtp/[rtpCycleId]/page.tsx",
-  "app/(app)/reports/[reportId]/page.tsx",
+  "lib/reports/rtp-packet-plan-reads.ts",
   "app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft/route.ts",
 ];
 
@@ -58,7 +58,7 @@ describe("secondary funding reader projections", () => {
   it.each(readers)("%s selects closure controls and invoice award identity", (reader) => {
     const source = readFileSync(resolve("src", reader), "utf8");
     const projections = [...source.matchAll(
-      /\.from\("(funding_awards|billing_invoice_records)"\)\s*\.select\("([^"]+)"([^)]*)\)/g
+      /\.from\("(funding_awards|billing_invoice_records)"\)\s*\.select\(["`]([^"`]+)["`]([^)]*)\)/g
     )];
     expect(projections.filter((match) => match[1] === "funding_awards")).not.toHaveLength(0);
     expect(projections.filter((match) => match[1] === "billing_invoice_records")).not.toHaveLength(0);
@@ -68,6 +68,7 @@ describe("secondary funding reader projections", () => {
       for (const field of table === "funding_awards" ? awardFields : invoiceFields) {
         expect(selected, `${reader}: ${table} requires ${field}`).toContain(field);
       }
+      if (table === "funding_awards") expect(selected, `${reader}: ${table} requires the current terms`).toContain("${CURRENT_TERMS_SELECT}");
       expect(selected).not.toContain("*");
       expect(selected).not.toContain("notes");
       expect(selected).not.toContain("account_id");

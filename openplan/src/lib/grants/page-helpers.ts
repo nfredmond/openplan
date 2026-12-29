@@ -3,7 +3,6 @@ import {
   type FundingOpportunityStatus,
   type FundingOpportunityDecision,
 } from "@/lib/programs/catalog";
-import { isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import {
   type ProjectGrantModelingEvidence,
   compareProjectGrantModelingEvidenceForQueue,
@@ -11,10 +10,17 @@ import {
 } from "@/lib/grants/modeling-evidence";
 import type { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
-import { formatMoney } from "@/lib/money/format";
-import { isAwardedFundingOpportunity, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
-import { UTC_TIME_ZONE, formatRecordedMoment } from "@/lib/time/workspace-calendar";
-import { isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
+import {
+  isAwardedFundingOpportunity,
+  isFundingDecisionDueSoon,
+  isOverdueFundingDecision,
+  isFundingWindowClosingSoon,
+} from "@/lib/operations/funding-decision-status";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { isInvoiceOverdue } from "@/lib/work/deadlines";
+import { titleize } from "@/lib/ui/value-label";
+
+export { titleize };
 
 export type GrantsPageSearchParams = Promise<{
   status?: string;
@@ -25,11 +31,16 @@ export type GrantsPageSearchParams = Promise<{
   focusOpportunityId?: string;
   focusInvoiceId?: string;
   relinkedInvoiceId?: string;
+  /** The award just recorded, named at the top of Awards. */
+  savedAwardId?: string;
+  /** The project whose funding need was just saved, named at the top of Funding gaps. */
+  savedNeedProjectId?: string;
   /** Which part of the page is open: opportunities, funding gaps or awards. */
   tab?: string;
 }>;
 
 export type FundingOpportunityRow = {
+  awardRecorded?: boolean;
   has_source_backed_issuance?: boolean;
   id: string;
   workspace_id: string;
@@ -53,6 +64,8 @@ export type FundingOpportunityRow = {
   /** Pursuit fields (migration 20260727000015); absent on older deployments = grant. */
   pursuit_kind?: string | null;
   solicitation_number?: string | null;
+  submission_format_note?: string | null;
+  questions_due_at?: string | null;
   updated_at: string;
   created_at: string;
   programs:
@@ -82,6 +95,9 @@ export type FundingOpportunityRow = {
 export type ProjectOption = {
   id: string;
   name: string;
+  estimated_cost_amount?: string | null;
+  estimated_cost_currency?: string | null;
+  estimated_cost_basis_year?: number | null;
 };
 
 export type ProgramOption = {
@@ -98,6 +114,7 @@ export type FundingAwardRow = import("@/lib/grants/award-handoff").ComparableAwa
   title: string;
   awarded_amount: number | string | null;
   match_amount: number | string | null;
+  match_posture?: string | null;
   obligation_due_at: string | null;
   obligated_on?: string | null;
   spending_status: string | null;
@@ -338,18 +355,6 @@ export function buildFocusedOpportunityCardHref(opportunityId: string | null | u
   return `/grants?${params.toString()}#funding-opportunity-${opportunityId}`;
 }
 
-export function formatCurrency(value: number | string | null | undefined) {
-  if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value))) return "Unassessed";
-  return formatMoney(value, { precision: "cents", absent:"Unassessed" });
-}
-
-export function titleize(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  return value
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (character) => character.toUpperCase());
-}
-
 export function toneForInvoiceStatus(
   status: string
 ): "info" | "success" | "warning" | "danger" | "neutral" {
@@ -360,74 +365,13 @@ export function toneForInvoiceStatus(
   return "neutral";
 }
 
-/** Unsettled and past its due date, by the shared {@link isDeadlinePast} rule. */
-export function isInvoiceOverdue(
-  status: string,
-  dueDate: string | null | undefined,
-  now: Date = new Date()
-): boolean {
-  if (status === "paid" || status === "rejected") {
-    return false;
-  }
-
-  return isDeadlinePast(dueDate, now);
-}
-
 export function formatInvoiceQueueReason(reason: string) {
   return reason.replace(/^Exact award relink is ready now:\s*/i, "");
 }
 
-export function formatDateTime(value: string | null | undefined) {
-  if (!value) return "Not set";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
-/**
- * Deadline-aware variant of formatDateTime. Records created from grants.gov
- * synopses carry synthetic sentinel times (00:00:00Z opens, 23:59:59Z closes)
- * because the API publishes dates only — rendering those as precise local
- * timestamps would fabricate a deadline time. Sentinels render date-only,
- * with closes flagged to check the NOFO.
- *
- * A time a planner entered is shown on the workspace's clock with the zone
- * named: "March 4, 2027 at 17:00 (America/Chicago)". Printed on the server's
- * own clock with no zone, a 5:00 PM deadline read as 3:00 PM on one machine
- * and 11:00 PM on a UTC host, which is after the real deadline. A caller with
- * no workspace zone gets UTC, said out loud.
- *
- * A pursue-or-skip decision date ("decision") is always one a planner entered,
- * so it has no sentinel and always carries its time and zone. Shown as a day
- * alone, 6:00 PM on January 20 in Chicago read "Jan 21" in a workspace with
- * no saved zone, with nothing to say the day was a UTC one.
- */
-export function formatDeadline(
-  value: string | null | undefined,
-  kind: "opens" | "closes" | "decision",
-  timeZone: string = UTC_TIME_ZONE
-) {
-  if (!value) return "Not set";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  const isSentinel =
-    kind === "decision"
-      ? false
-      : kind === "opens"
-        ? parsed.getUTCHours() === 0 && parsed.getUTCMinutes() === 0 && parsed.getUTCSeconds() === 0
-        : parsed.getUTCHours() === 23 && parsed.getUTCMinutes() === 59 && parsed.getUTCSeconds() === 59;
-  if (!isSentinel) return formatRecordedMoment(value, validTimeZone(timeZone) ?? UTC_TIME_ZONE) ?? value;
-  const dateOnly = parsed.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-  return kind === "closes" ? `${dateOnly} (deadline time per NOFO)` : dateOnly;
-}
-
 /** The badge, the count and the list order all ask this one question. */
 export function isOpportunityClosingSoon(
-  opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "closes_at" | "has_source_backed_issuance">,
+  opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "closes_at" | "has_source_backed_issuance" | "awardRecorded">,
   now: Date = new Date()
 ) {
   return isFundingWindowClosingSoon(
@@ -435,6 +379,7 @@ export function isOpportunityClosingSoon(
       opportunityStatus: opportunity.opportunity_status,
       decisionState: opportunity.decision_state,
       closesAt: opportunity.closes_at,
+      awardRecorded: opportunity.awardRecorded,
       has_source_backed_issuance: opportunity.has_source_backed_issuance,
     },
     now
@@ -455,27 +400,34 @@ export function isDecisionSoon(value: string | null | undefined) {
  * dashboard list it by. Null once the decision is recorded.
  */
 export function opportunityDecisionTiming(
-  opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "decision_due_at">
+  opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "decision_due_at" | "awardRecorded" | "has_source_backed_issuance">
 ): "soon" | "overdue" | null {
-  const outstanding = isFundingDecisionOutstanding({
+  const facts = {
+    awardRecorded: opportunity.awardRecorded,
+    has_source_backed_issuance: opportunity.has_source_backed_issuance,
     opportunityStatus: opportunity.opportunity_status,
     decisionState: opportunity.decision_state,
-  });
-  if (!outstanding) return null;
-  if (isDeadlinePast(opportunity.decision_due_at, new Date())) return "overdue";
-  return isDecisionSoon(opportunity.decision_due_at) ? "soon" : null;
+    decisionDueAt: opportunity.decision_due_at,
+  };
+  const now = new Date();
+  if (isOverdueFundingDecision(facts, now)) return "overdue";
+  return isFundingDecisionDueSoon(facts, now) ? "soon" : null;
 }
 
 export function getOpportunityPriority(opportunity: {
+  awardRecorded?: boolean;
   has_source_backed_issuance?: boolean;
   opportunity_status: FundingOpportunityStatus;
   decision_state: FundingOpportunityDecision;
   closes_at: string | null;
   decision_due_at: string | null;
 }) {
+  if (opportunity.awardRecorded || opportunity.has_source_backed_issuance) return 5;
+  const timing = opportunityDecisionTiming(opportunity);
+  if (timing === "overdue") return -1;
   if (isOpportunityClosingSoon(opportunity)) return 0;
   if (opportunity.opportunity_status === "open" && opportunity.decision_state === "pursue") return 1;
-  if (opportunityDecisionTiming(opportunity) === "soon") return 2;
+  if (timing === "soon") return 2;
   // Before the status: an awarded call's status may still say open or upcoming.
   if (
     isAwardedFundingOpportunity({
@@ -509,21 +461,24 @@ export function getReimbursementPriority(
 }
 
 export function getReimbursementActionLabel(
-  status: ReturnType<typeof buildProjectFundingStackSummary>["reimbursementStatus"]
+  status: ReturnType<typeof buildProjectFundingStackSummary>["reimbursementStatus"],
+  canWriteInvoices: boolean
 ) {
+  // Someone who cannot write a request gets a place to look, not a task.
+  if (!canWriteInvoices) return "View reimbursement requests";
   switch (status) {
     case "not_started":
-      return "Start reimbursement packet";
+      return "Start a reimbursement request";
     case "drafting":
-      return "Advance draft reimbursement";
+      return "Finish the draft request";
     case "in_review":
-      return "Review in-flight reimbursement";
+      return "Check the pending request";
     case "partially_paid":
-      return "Review remaining reimbursement";
+      return "Review what is still unpaid";
     case "paid":
-      return "Review paid billing record";
+      return "Review paid requests";
     default:
-      return "Open billing register";
+      return "Open invoices";
   }
 }
 
@@ -615,7 +570,8 @@ export function resolveGrantsQueueHref(
   },
   workspaceId: string,
   exactBillingTriageInvoiceByProjectId: Map<string, BillingInvoiceRow>,
-  invoiceById: Map<string, BillingInvoiceRow>
+  invoiceById: Map<string, BillingInvoiceRow>,
+  calendar: WorkspaceCalendar | null
 ) {
   if (
     item.key === "relink-project-invoice-awards" &&
@@ -628,7 +584,7 @@ export function resolveGrantsQueueHref(
         workspaceId,
         invoiceId: targetInvoice.id,
         linkage: "unlinked",
-        overdue: isInvoiceOverdue(targetInvoice.status, targetInvoice.due_date) ? "overdue" : "all",
+        overdue: isInvoiceOverdue(targetInvoice.status, targetInvoice.due_date, new Date(), calendar) ? "overdue" : "all",
         projectId: item.targetProjectId,
       });
     }
@@ -641,7 +597,7 @@ export function resolveGrantsQueueHref(
         workspaceId,
         invoiceId: targetInvoice.id,
         linkage: "linked",
-        overdue: isInvoiceOverdue(targetInvoice.status, targetInvoice.due_date) ? "overdue" : "all",
+        overdue: isInvoiceOverdue(targetInvoice.status, targetInvoice.due_date, new Date(), calendar) ? "overdue" : "all",
         projectId: item.targetProjectId,
       });
     }

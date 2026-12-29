@@ -285,4 +285,13 @@ describe("a date and time typed into a form", () => {
   it.each(["20277-08-01T17:00", "2027-02-30T09:00", "2027-07-31", "soon"])("refuses %s and names the field", (typed) => {
     expect(() => typedInstant(typed, "America/Los_Angeles", "the meeting")).toThrow("Enter a date and time for the meeting.");
   });
+
+  it("refuses a time the clocks skip instead of saving the next hour, and keeps one that exists", () => {
+    expect(() => typedInstant("2027-03-14T02:30", "America/Los_Angeles", "the meeting")).toThrow(
+      "The clocks skip that time in America/Los_Angeles. Choose another for the meeting."
+    );
+    expect(typedInstant("2027-03-14T03:30", "America/Los_Angeles", "the meeting")).toBe("2027-03-14T10:30:00.000Z");
+    // Arizona does not change its clocks, so the same time is real there.
+    expect(typedInstant("2027-03-14T02:30", "America/Phoenix", "the meeting")).toBe("2027-03-14T09:30:00.000Z");
+  });
 });

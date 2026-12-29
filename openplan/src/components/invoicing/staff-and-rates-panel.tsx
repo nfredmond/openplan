@@ -1,13 +1,17 @@
 "use client";
 
+import { typedAmountOrThrow } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { changedFields } from "@/lib/api/changed-fields";
 import { AssigneePicker } from "@/components/workspaces/assignee-picker";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatMoney } from "@/lib/money/format";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 type StaffRow = {
   id: string;
@@ -23,6 +27,7 @@ type RateTableRow = {
   name: string;
   engagementId: string | null;
   engagementTitle: string | null;
+  effectiveDate: string | null;
   entries: Array<{ laborCategory: string; hourlyRate: number }>;
 };
 
@@ -35,6 +40,16 @@ type StaffAndRatesPanelProps = {
 };
 
 type RateEntryDraft = { key: number; laborCategory: string; hourlyRate: string };
+
+function rateEntries(drafts: RateEntryDraft[]) {
+  return drafts.flatMap((draft) => {
+    const laborCategory = draft.laborCategory.trim();
+    const hourlyRate = typedAmountOrThrow(draft.hourlyRate, "hourly rate");
+    if (!laborCategory && hourlyRate === null) return [];
+    if (!laborCategory || hourlyRate === null) throw new Error("Enter both the labor category and hourly rate.");
+    return [{ laborCategory, hourlyRate }];
+  });
+}
 
 /**
  * Compact management of the two lookup sets behind time billing: the staff
@@ -68,6 +83,7 @@ export function StaffAndRatesPanel({
   const [tableOpen, setTableOpen] = useState(false);
   const [tableName, setTableName] = useState("");
   const [tableEngagementId, setTableEngagementId] = useState("");
+  const [tableEffectiveDate, setTableEffectiveDate] = useState("");
   const [entryDrafts, setEntryDrafts] = useState<RateEntryDraft[]>([{ key: 0, laborCategory: "", hourlyRate: "" }]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<"staff" | "table" | null>(null);
@@ -99,7 +115,7 @@ export function StaffAndRatesPanel({
       setStaffOpen(false);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to create staff record");
+      setError(describeRequestFailure(submitError, "save the staff record"));
     } finally {
       setSaving(null);
     }
@@ -109,12 +125,9 @@ export function StaffAndRatesPanel({
     event.preventDefault();
     setError(null);
 
-    const entries = entryDrafts
-      .filter((draft) => draft.laborCategory.trim() && draft.hourlyRate !== "")
-      .map((draft) => ({ laborCategory: draft.laborCategory.trim(), hourlyRate: Number(draft.hourlyRate) }));
-
     setSaving("table");
     try {
+      const entries = rateEntries(entryDrafts);
       const response = await fetch("/api/invoicing/rate-tables", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -122,6 +135,7 @@ export function StaffAndRatesPanel({
           workspaceId,
           name: tableName,
           engagementId: tableEngagementId || undefined,
+          effectiveDate: tableEffectiveDate || undefined,
           entries: entries.length > 0 ? entries : undefined,
         }),
       });
@@ -131,11 +145,12 @@ export function StaffAndRatesPanel({
       }
       setTableName("");
       setTableEngagementId("");
+      setTableEffectiveDate("");
       setEntryDrafts([{ key: 0, laborCategory: "", hourlyRate: "" }]);
       setTableOpen(false);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to create rate table");
+      setError(describeRequestFailure(submitError, "save the rate table"));
     } finally {
       setSaving(null);
     }
@@ -250,7 +265,7 @@ export function StaffAndRatesPanel({
                 required
               />
               <select
-                aria-label="Rate table engagement scope"
+                aria-label="Rate table contract"
                 className="module-select"
                 value={tableEngagementId}
                 onChange={(event) => setTableEngagementId(event.target.value)}
@@ -262,6 +277,7 @@ export function StaffAndRatesPanel({
                   </option>
                 ))}
               </select>
+              <EffectiveFromField label="Effective from" value={tableEffectiveDate} onChange={setTableEffectiveDate} />
             </div>
             {entryDrafts.map((draft, index) => (
               <div key={draft.key} className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
@@ -277,9 +293,8 @@ export function StaffAndRatesPanel({
                 />
                 <Input
                   aria-label={`Hourly rate ${index + 1}`}
-                  type="number"
-                  min="0"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
                   value={draft.hourlyRate}
                   onChange={(event) =>
                     setEntryDrafts((current) =>
@@ -345,6 +360,16 @@ export function StaffAndRatesPanel({
   );
 }
 
+function EffectiveFromField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="space-y-1 text-xs font-medium">
+      <span>Effective from</span>
+      <Input type="date" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} />
+      <span className="block font-normal text-muted-foreground">Leave blank for your oldest rates.</span>
+    </label>
+  );
+}
+
 /** Shared PATCH shape for both editors: send the change, surface the server's own words. */
 async function patchJson(url: string, body: Record<string, unknown>, fallback: string): Promise<void> {
   const response = await fetch(url, {
@@ -357,6 +382,14 @@ async function patchJson(url: string, body: Record<string, unknown>, fallback: s
     throw new Error(payload?.details || payload?.error || fallback);
   }
 }
+
+/** A person's details as the save sends them. An emptied text clears the field. */
+const staffDetails = (person: Pick<StaffRow, "name" | "title" | "defaultLaborCategory" | "userId">) => ({
+  name: person.name.trim(),
+  title: person.title?.trim() || null,
+  defaultLaborCategory: person.defaultLaborCategory?.trim() || null,
+  userId: person.userId ?? null,
+});
 
 /**
  * One staff row, with the two changes a firm actually makes: correcting how the
@@ -379,18 +412,34 @@ function StaffRowEditor({
   const [title, setTitle] = useState(member.title ?? "");
   const [category, setCategory] = useState(member.defaultLaborCategory ?? "");
   const [userId, setUserId] = useState<string | null>(member.userId ?? null);
+  // The person as they stood when the form opened.
+  const [opened, setOpened] = useState(member);
   const [busy, setBusy] = useState<"save" | "active" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  function openForm() {
+    setError(null);
+    setName(member.name);
+    setUserId(member.userId ?? null);
+    setTitle(member.title ?? "");
+    setCategory(member.defaultLaborCategory ?? "");
+    setOpened(member);
+    setOpen(true);
+  }
+
   async function run(kind: "save" | "active", body: Record<string, unknown>) {
     setError(null);
+    if (Object.keys(body).length === 0) {
+      setOpen(false);
+      return;
+    }
     setBusy(kind);
     try {
       await patchJson(`/api/invoicing/staff/${member.id}`, { workspaceId, ...body }, "Could not save this staff record.");
       setOpen(false);
       router.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save this staff record.");
+      setError(describeRequestFailure(cause, "save the staff record"));
     } finally {
       setBusy(null);
     }
@@ -412,7 +461,7 @@ function StaffRowEditor({
           </StatusBadge>
           {canWrite && !open ? (
             <>
-              <button type="button" className="openplan-inline-label" onClick={() => setOpen(true)}>
+              <button type="button" className="openplan-inline-label" onClick={openForm}>
                 Edit
               </button>
               <button
@@ -429,7 +478,7 @@ function StaffRowEditor({
       </div>
 
       {canWrite && open ? (
-        <div className="mt-2 space-y-2 border-t border-border/50 pt-2">
+        <fieldset disabled={busy !== null} className="mt-2 min-w-0 space-y-2 border-t border-border/50 pt-2">
           <div className="grid gap-2 md:grid-cols-3">
             <Input aria-label={`Name for ${member.name}`} value={name} onChange={(event) => setName(event.target.value)} />
             <Input
@@ -451,13 +500,12 @@ function StaffRowEditor({
               type="button"
               size="sm"
               disabled={busy === "save" || name.trim() === ""}
+              // Only what was changed here, so an older page does not undo a colleague's edit.
               onClick={() =>
-                void run("save", {
-                  name: name.trim(),
-                  userId,
-                  title: title.trim() === "" ? null : title.trim(),
-                  defaultLaborCategory: category.trim() === "" ? null : category.trim(),
-                })
+                void run(
+                  "save",
+                  changedFields(staffDetails(opened), staffDetails({ name, title, defaultLaborCategory: category, userId }))
+                )
               }
             >
               {busy === "save" ? (
@@ -475,16 +523,12 @@ function StaffRowEditor({
               onClick={() => {
                 setOpen(false);
                 setError(null);
-                setName(member.name);
-                setUserId(member.userId ?? null);
-                setTitle(member.title ?? "");
-                setCategory(member.defaultLaborCategory ?? "");
               }}
             >
               Cancel
             </button>
           </div>
-        </div>
+        </fieldset>
       ) : null}
 
       {error ? <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-200">{error}</p> : null}
@@ -516,6 +560,7 @@ function RateTableRowEditor({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(table.name);
   const [engagementId, setEngagementId] = useState(table.engagementId ?? "");
+  const [effectiveDate, setEffectiveDate] = useState(table.effectiveDate ?? "");
   const [drafts, setDrafts] = useState<RateEntryDraft[]>(
     table.entries.map((entry, index) => ({
       key: index,
@@ -523,14 +568,18 @@ function RateTableRowEditor({
       hourlyRate: String(entry.hourlyRate),
     }))
   );
+  // The table as it stood when the form opened.
+  const [opened, setOpened] = useState(table);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function reset() {
-    setOpen(false);
+  function openForm() {
+    setOpen(true);
+    setOpened(table);
     setError(null);
     setName(table.name);
     setEngagementId(table.engagementId ?? "");
+    setEffectiveDate(table.effectiveDate ?? "");
     setDrafts(
       table.entries.map((entry, index) => ({
         key: index,
@@ -544,22 +593,36 @@ function RateTableRowEditor({
     setError(null);
     setBusy(true);
     try {
-      await patchJson(
-        `/api/invoicing/rate-tables/${table.id}`,
+      // Only what was changed here, so an older page does not undo a colleague's
+      // edit. The price list is one field, sent whole when any price changed.
+      const changes = changedFields(
         {
-          workspaceId,
-          name: name.trim(),
-          engagementId: engagementId === "" ? null : engagementId,
-          entries: drafts
-            .filter((draft) => draft.laborCategory.trim() !== "" && draft.hourlyRate !== "")
-            .map((draft) => ({ laborCategory: draft.laborCategory.trim(), hourlyRate: Number(draft.hourlyRate) })),
+          name: opened.name.trim(),
+          engagementId: opened.engagementId || null,
+          effectiveDate: opened.effectiveDate || null,
+          entries: opened.entries.map((entry) => ({
+            laborCategory: entry.laborCategory.trim(),
+            hourlyRate: Number(entry.hourlyRate),
+          })),
         },
-        "Could not save this rate table."
+        {
+          name: name.trim(),
+          engagementId: engagementId || null,
+          effectiveDate: effectiveDate || null,
+          entries: rateEntries(drafts),
+        }
       );
+      if (Object.keys(changes).length > 0) {
+        await patchJson(
+          `/api/invoicing/rate-tables/${table.id}`,
+          { workspaceId, ...changes },
+          "Could not save this rate table."
+        );
+      }
       setOpen(false);
       router.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save this rate table.");
+      setError(describeRequestFailure(cause, "save the rate table"));
     } finally {
       setBusy(false);
     }
@@ -568,13 +631,18 @@ function RateTableRowEditor({
   return (
     <li className="border border-border/50 bg-background/80 px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-foreground">{table.name}</p>
+        <div>
+          <p className="text-sm font-semibold text-foreground">{table.name}</p>
+          <p className="text-xs text-muted-foreground">
+            {table.effectiveDate ? `Effective from ${formatWorkDeadlineDate(table.effectiveDate)}` : "No start date"}
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone={table.engagementId ? "info" : "neutral"}>
-            {table.engagementId ? `Engagement: ${table.engagementTitle ?? "Unknown"}` : "Workspace default"}
+            {table.engagementId ? `Contract: ${table.engagementTitle ?? "Unknown"}` : "Workspace default"}
           </StatusBadge>
           {canWrite && !open ? (
-            <button type="button" className="openplan-inline-label" onClick={() => setOpen(true)}>
+            <button type="button" className="openplan-inline-label" onClick={openForm}>
               Reprice
             </button>
           ) : null}
@@ -592,7 +660,7 @@ function RateTableRowEditor({
       )}
 
       {canWrite && open ? (
-        <div className="mt-2 space-y-2 border-t border-border/50 pt-2">
+        <fieldset disabled={busy} className="mt-2 min-w-0 space-y-2 border-t border-border/50 pt-2">
           <div className="grid gap-2 md:grid-cols-2">
             <Input
               aria-label={`Name for ${table.name}`}
@@ -600,7 +668,7 @@ function RateTableRowEditor({
               onChange={(event) => setName(event.target.value)}
             />
             <select
-              aria-label={`Engagement scope for ${table.name}`}
+              aria-label={`Contract for ${table.name}`}
               className="module-select"
               value={engagementId}
               onChange={(event) => setEngagementId(event.target.value)}
@@ -612,6 +680,11 @@ function RateTableRowEditor({
                 </option>
               ))}
             </select>
+            <EffectiveFromField
+              label={`Effective from for ${table.name}`}
+              value={effectiveDate}
+              onChange={setEffectiveDate}
+            />
           </div>
           {drafts.map((draft, index) => (
             <div key={draft.key} className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
@@ -627,9 +700,8 @@ function RateTableRowEditor({
               />
               <Input
                 aria-label={`Hourly rate ${index + 1} in ${table.name}`}
-                type="number"
-                min="0"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
                 value={draft.hourlyRate}
                 onChange={(event) =>
                   setDrafts((current) =>
@@ -648,7 +720,7 @@ function RateTableRowEditor({
             </div>
           ))}
           <p className="text-xs text-muted-foreground">
-            Saving replaces this table&rsquo;s whole price list with the categories shown here.
+            Changing a price replaces this table&rsquo;s whole price list with the categories shown here.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <button
@@ -673,11 +745,16 @@ function RateTableRowEditor({
                 "Save rate table"
               )}
             </Button>
-            <button type="button" className="openplan-inline-label openplan-inline-label-muted" onClick={reset}>
+            <button type="button" className="openplan-inline-label openplan-inline-label-muted"
+              onClick={() => {
+                setOpen(false);
+                setError(null);
+              }}
+            >
               Cancel
             </button>
           </div>
-        </div>
+        </fieldset>
       ) : null}
 
       {error ? <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-200">{error}</p> : null}

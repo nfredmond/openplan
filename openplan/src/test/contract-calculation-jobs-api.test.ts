@@ -18,6 +18,6 @@ describe("contract calculation API custody",()=>{
   for(const agent of [true,false]){mocks.rpc.mockClear();const c=agent?command():{...command(),_result:{finish:"2026-09-08"}},response=await POST(req(c,agent),{params:Promise.resolve({engagementId:randomUUID()})});expect(response.status).toBe(agent?403:400);expect(mocks.rpc).not.toHaveBeenCalled();}
  });
  it("keeps scoped retry failures visible and never reports a stale request as queued",async()=>{
-  mocks.rpc.mockResolvedValue({data:null,error:{code:"PT409",message:"Inputs changed since browser review"}});const response=await contractCalculationRequest(req({}),randomUUID(),{kind:"retry_calculation",jobId:randomUUID()});expect(response.status).toBe(409);expect((await response.json()).error).toContain("Inputs changed");expect(mocks.rpc.mock.calls[0][0]).toBe("retry_contract_calculation");
+  mocks.rpc.mockResolvedValue({data:null,error:{code:"PT409",message:"Inputs changed since browser review"}});const response=await contractCalculationRequest(req({}),randomUUID(),{kind:"retry_calculation",jobId:randomUUID()});expect(response.status).toBe(409);expect((await response.json()).error).toContain("changed after you opened the page");expect(mocks.rpc.mock.calls[0][0]).toBe("retry_contract_calculation");
  });
 });

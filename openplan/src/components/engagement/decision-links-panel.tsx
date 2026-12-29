@@ -1,6 +1,8 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import Link from "next/link";
+import { inWords } from "@/lib/text/words";
 import { DecisionSynthesisEvidence } from "./decision-synthesis-evidence";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,8 +13,9 @@ import type { DecisionEditorScope, PendingDecisionLink } from "@/lib/engagement/
 import { useDecisionResolution } from "./decision-resolution-panel";
 import { decisionResolutionHasCopy } from "@/lib/engagement/decision-resolution-recovery";
 import type { CloseLoopEntryRow } from "@/lib/engagement/close-loop";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
-type Props = DecisionEditorScope & { responses: CloseLoopEntryRow[]; responsesUnavailable: boolean; revision: number };
+type Props = DecisionEditorScope & { responses: CloseLoopEntryRow[]; responsesUnavailable: boolean; revision: number; calendar: WorkspaceCalendar | null };
 type Preview = { packet: DecisionContextPacket; context: DecisionLinkContext };
 const field = "w-full min-w-0 rounded-md border border-border bg-background p-2 text-sm";
 
@@ -25,7 +28,7 @@ function downloadCopy(name: string, content: string) {
 
 function ContextSummary({ context }: { context: DecisionLinkContext }) {
   return <div className="space-y-2 break-words text-sm">
-    <p><strong>{context.decision.title}</strong> · {context.decision.status} · {context.project.name}</p>
+    <p><strong>{context.decision.title}</strong> · {inWords(context.decision.status)} · {context.project.name}</p>
     <p className="whitespace-pre-wrap">{context.decision.rationale}</p>
     <p><strong>Response revision {context.responseHistory.revision}: {context.response.theme_title}</strong></p>
     <p className="whitespace-pre-wrap">You said: {context.response.you_said}</p>
@@ -49,7 +52,7 @@ function ContextSummary({ context }: { context: DecisionLinkContext }) {
 }
 
 function DecisionEditor(props: Props) {
-  const { actorId, workspaceId, campaignId, responses, responsesUnavailable, revision } = props;
+  const { actorId, workspaceId, campaignId, responses, responsesUnavailable, revision, calendar } = props;
   const [snapshot, setSnapshot] = useState<DecisionLinkSnapshot | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [responseId, setResponseId] = useState("");
@@ -128,7 +131,7 @@ function DecisionEditor(props: Props) {
       if (payload.actorId !== actorId) throw new Error("The signed-in account changed. Reload this campaign.");
       const value = await readDecisionContext(payload.packet, { campaignId, workspaceId, responseId, decisionId });
       if (mounted.current) setPreview(value);
-    } catch (error) { if (mounted.current) setMessage(error instanceof Error ? error.message : "Source review failed."); }
+    } catch (error) { if (mounted.current) setMessage(errorText(error, "Source review failed.")); }
     finally { locked.current = false; if (mounted.current) setBusy(false); }
   }
 
@@ -140,7 +143,7 @@ function DecisionEditor(props: Props) {
       const result = await sendPendingDecision(localStorage, request);
       if (result.confirmed) heldRequests.current.delete(pendingDecisionKey(request));
       if (mounted.current) { setMessage(result.message); if (result.confirmed) { setReason(current => current === request.intent.reason ? "" : current); setPreview(null); } }
-    } catch (error) { if (mounted.current) setMessage(error instanceof Error ? error.message : "Recovery storage is unavailable. No request was sent."); }
+    } catch (error) { if (mounted.current) setMessage(errorText(error, "Recovery storage is unavailable. No request was sent.")); }
     finally { locked.current = false; if (mounted.current) { setBusy(false); setAttempt(value => value + 1); } }
   }
 
@@ -157,7 +160,7 @@ function DecisionEditor(props: Props) {
       const result = await sendPendingDecision(localStorage, request);
       if (result.confirmed) heldRequests.current.delete(pendingDecisionKey(request));
       if (mounted.current) { setMessage(result.message); if (result.confirmed) { setReason(""); setPreview(null); } }
-    } catch (error) { if (mounted.current) setMessage(error instanceof Error ? error.message : "The request could not be retained. No new request was sent."); }
+    } catch (error) { if (mounted.current) setMessage(errorText(error, "The request could not be retained. No new request was sent.")); }
     finally { locked.current = false; if (mounted.current) { setBusy(false); setAttempt(value => value + 1); } }
   }
 
@@ -176,7 +179,7 @@ function DecisionEditor(props: Props) {
       <Button type="button" variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal" disabled={busy} onClick={() => resolution.begin(copy.key, heldRequests.current.has(copy.key) ? JSON.stringify(heldRequests.current.get(copy.key)) : undefined)}>Review damaged request recovery</Button>
     </div>)}
     {snapshot && !loading && pending.map(request => <div key={request.intent.requestId} className="space-y-2 rounded border border-border p-2 text-sm">
-      <p>Retained request: {request.phase} · {request.intent.operation}</p>
+      <p>Retained request: {inWords(request.phase)} · {inWords(request.intent.operation)}</p>
       <p className="whitespace-pre-wrap break-words">{request.intent.reason}</p>
       <p className="break-all">Request {request.intent.requestId}</p>
       <Button type="button" variant="outline" disabled={busy || resolution.blocked} onClick={() => void retry(request)}>Retry exact request</Button>{" "}
@@ -194,7 +197,7 @@ function DecisionEditor(props: Props) {
       <label className="block text-sm" htmlFor={`${id}-decision`}>Project decision</label>
       <select id={`${id}-decision`} className={field} value={decisionId} onChange={event => { setDecisionId(event.target.value); setPreview(null); }}>
         <option value="">Select a decision</option>
-        {snapshot?.decisions.map(({ record, projectName }) => <option key={record.id} value={record.id}>{projectName}: {record.title} · {record.status}</option>)}
+        {snapshot?.decisions.map(({ record, projectName }) => <option key={record.id} value={record.id}>{projectName}: {record.title} · {inWords(record.status)}</option>)}
         {decisionId && !snapshot?.decisions.some(row => row.record.id === decisionId) && <option value={decisionId}>Retained decision, current decision unavailable</option>}
       </select>
       {snapshot?.decisionCount === 0 && <p className="text-sm">No decisions are available on this campaign&apos;s linked projects. Add a decision in Projects and link its project to this campaign.</p>}
@@ -215,7 +218,7 @@ function DecisionEditor(props: Props) {
         const current = snapshot.current.find(state => state.linkId === row.id);
         return <article key={row.id} className="min-w-0 space-y-2 rounded border border-border p-3 text-sm">
           <p className="break-words"><strong>{row.context.response.theme_title} → {row.context.decision.title}</strong></p>
-          <p>{row.operation} · {new Date(row.created_at).toLocaleString("en-US")} · {current ? `Current preview: ${current.sourceState}` : "Earlier retained version"}</p>
+          <p>{row.operation} · {formatWorkspaceRecordTime(row.created_at, calendar)} · {current ? `Current preview: ${current.sourceState}` : "Earlier retained version"}</p>
           <p className="whitespace-pre-wrap break-words">{row.reason}</p>
           <Link className="underline" href={`/projects/${row.project_id}`}>Open linked project</Link>
           {current && <Button type="button" variant="outline" disabled={busy} onClick={() => { setResponseId(row.response_id); setDecisionId(row.decision_id); setPreview(null); }}>Select this link</Button>}

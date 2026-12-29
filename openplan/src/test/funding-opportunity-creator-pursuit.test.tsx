@@ -32,7 +32,7 @@ afterEach(() => {
 
 describe("FundingOpportunityCreator pursuit-kind selector", () => {
   it("defaults to a grant application and submits pursuitKind grant with no solicitation field", async () => {
-    render(<FundingOpportunityCreator programs={[]} projects={[]} />);
+    render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={null} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
 
     const kindSelect = screen.getByLabelText("Opportunity type") as HTMLSelectElement;
@@ -54,8 +54,8 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     expect(body.solicitationNumber).toBeUndefined();
   });
 
-  it("reveals the solicitation number for a proposal and submits both", async () => {
-    render(<FundingOpportunityCreator programs={[]} projects={[]} />);
+  it("reveals what the solicitation sets for a proposal and submits it on the workspace's clock", async () => {
+    render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
 
     fireEvent.change(screen.getByLabelText("Opportunity type"), { target: { value: "proposal" } });
@@ -68,6 +68,8 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     fireEvent.change(screen.getByLabelText(/Solicitation number/), {
       target: { value: "RFP-2026-014" },
     });
+    fireEvent.change(screen.getByLabelText(/Format rules/), { target: { value: " 20-page limit " } });
+    fireEvent.change(screen.getByLabelText("Questions due (America/Chicago)"), { target: { value: "2027-03-04T17:00" } });
     fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
     fireEvent.click(screen.getByRole("button", { name: "Log the opportunity" }));
@@ -76,6 +78,8 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     const body = submittedBody();
     expect(body.pursuitKind).toBe("proposal");
     expect(body.solicitationNumber).toBe("RFP-2026-014");
+    expect(body.submissionFormatNote).toBe("20-page limit");
+    expect(body.questionsDueAt).toBe("2027-03-04T23:00:00.000Z");
   });
 
   it("does not carry a solicitation number back to a grant after a change of mind", async () => {
@@ -83,7 +87,7 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     // pick proposal, type the number, go BACK, switch to grant. The value is
     // still in flow state, and only the payload's pursuit-kind guard stops it
     // being written against a grant — which has no solicitation to answer.
-    render(<FundingOpportunityCreator programs={[]} projects={[]} />);
+    render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={null} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
 
     fireEvent.change(screen.getByLabelText("Opportunity type"), {
@@ -96,6 +100,8 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     fireEvent.change(screen.getByLabelText(/Solicitation number/), {
       target: { value: "RFP-2026-014" },
     });
+    fireEvent.change(screen.getByLabelText(/Format rules/), { target: { value: "20-page limit" } });
+    fireEvent.change(screen.getByLabelText(/^Questions due/), { target: { value: "2027-03-04T17:00" } });
 
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
     fireEvent.change(screen.getByLabelText("Opportunity type"), {
@@ -110,7 +116,7 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const body = submittedBody();
     expect(body.pursuitKind).toBe("grant");
-    expect(body.solicitationNumber).toBeUndefined();
+    for (const key of ["solicitationNumber", "submissionFormatNote", "questionsDueAt"]) expect(key in body, key).toBe(false);
   });
 
   // The three dates were read on the browser's clock while every screen shows
@@ -118,7 +124,8 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
   // and then shown, as 7 p.m. Central.
   it.each([
     ["the workspace's clock", { timeZone: "America/Chicago", source: "workspace_setting" } as const, "America/Chicago", "2027-03-04T23:00:00.000Z"],
-    ["UTC, said out loud, without a workspace zone", null, "UTC, no workspace time zone set", "2027-03-04T17:00:00.000Z"],
+    ["UTC, said out loud, without a workspace zone", { timeZone: "UTC", source: "utc_fallback" } as const, "UTC, no workspace time zone set", "2027-03-04T17:00:00.000Z"],
+    ["UTC, said out loud, when the calendar could not be read", null, "UTC, workspace calendar unavailable", "2027-03-04T17:00:00.000Z"],
   ])("reads the dates on %s and names it beside each field", async (_name, calendar, zone, closesAt) => {
     render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={calendar} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
@@ -137,8 +144,26 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     expect("opensAt" in body).toBe(false);
   });
 
+  it("refuses a closing before the opening beside the closing field, and keeps the entry", async () => {
+    render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={null} />);
+    fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
+    fireEvent.change(screen.getByLabelText("Opportunity name"), { target: { value: "Backwards call" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.change(screen.getByLabelText(/^Opens/), { target: { value: "2027-05-01T09:00" } });
+    fireEvent.change(screen.getByLabelText(/^Closes/), { target: { value: "2027-04-01T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log the opportunity" }));
+    expect((await screen.findAllByText("Applications close before they open. Check both dates.")).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText(/^Closes/)).toHaveValue("2027-04-01T09:00");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/^Closes/), { target: { value: "2027-06-01T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log the opportunity" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  });
+
   it("trims the solicitation number rather than storing the spaces", async () => {
-    render(<FundingOpportunityCreator programs={[]} projects={[]} />);
+    render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={null} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
 
     fireEvent.change(screen.getByLabelText("Opportunity type"), {

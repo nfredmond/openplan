@@ -6,6 +6,7 @@ describe("report artifact preview sandbox", () => {
   it("allows same-origin private images without granting script execution", () => {
     render(
       <ReportNavigationPreview
+        calendar={null}
         reportId="11111111-1111-4111-8111-111111111111"
         projectId={null}
         engagementCampaign={null}
@@ -23,6 +24,7 @@ describe("report artifact preview sandbox", () => {
   it("puts the generated PDF download on the main preview surface", () => {
     render(
       <ReportNavigationPreview
+        calendar={null}
         reportId="11111111-1111-4111-8111-111111111111"
         projectId={null}
         engagementCampaign={null}

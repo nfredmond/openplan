@@ -1,3 +1,4 @@
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createWorkspaceInvitation, normalizeInvitationRole } from "@/lib/workspaces/invitations";
@@ -84,13 +85,33 @@ export async function GET(request: NextRequest) {
   // SELECT policy on workspace_members is members_read_own (user_id =
   // auth.uid(), migration 20260316000024), so an RLS count is always 1 no
   // matter how large the team is. The manager guard above authorizes it.
-  const [invitationsResult, membersResult] = await Promise.all([
-    supabase
-      .from("workspace_invitations")
-      .select("id, email, role, status, expires_at, created_at, accepted_at, declined_at, revoked_at")
-      .eq("workspace_id", parsed.data.workspaceId)
-      .order("created_at", { ascending: false })
-      .limit(100),
+  // The recent history is a convenience. Never let closed invitations crowd
+  // a live one out of the review or the controls for withdrawing it.
+  const reviewedAt = new Date().toISOString();
+  const [pending, history, membersResult] = await Promise.all([
+    readEveryPageAsResult(
+      (from, to) => supabase
+        .from("workspace_invitations")
+        .select("id, email, role, status, expires_at, created_at", { count: "exact" })
+        .eq("workspace_id", parsed.data.workspaceId)
+        .eq("status", "pending")
+        .gt("expires_at", reviewedAt)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, to),
+      "Incomplete invitation list",
+      { exactCount: true }
+    ),
+    request.nextUrl.searchParams.get("pendingOnly") === "1"
+      ? { data: [], error: null }
+      : supabase
+          .from("workspace_invitations")
+          .select("id, email, role, status, expires_at, created_at, accepted_at, declined_at, revoked_at")
+          .eq("workspace_id", parsed.data.workspaceId)
+          .or(`status.neq.pending,expires_at.lte.${reviewedAt}`)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: true })
+          .limit(100),
     createServiceRoleClient()
       .from("workspace_members")
       // The column is joined_at (20260219000002); selecting created_at errored
@@ -99,15 +120,16 @@ export async function GET(request: NextRequest) {
       .eq("workspace_id", parsed.data.workspaceId),
   ]);
 
-  if (invitationsResult.error) {
-    audit.warn("workspace_invitation_list_failed", { message: invitationsResult.error.message });
+  if (pending.error || history.error) {
+    audit.warn("workspace_invitation_list_failed", { message: pending.error?.message ?? history.error?.message });
     return NextResponse.json({ error: "Failed to load invitations" }, { status: 500 });
   }
 
   return NextResponse.json({
-    invitations: invitationsResult.data ?? [],
+    reviewedAt,
+    invitations: [...(pending.data ?? []), ...(history.data ?? [])],
     memberCount: membersResult.error ? null : membersResult.count ?? null,
-  });
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 /** Revoke a pending invitation so its link stops working. */

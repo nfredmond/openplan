@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { WorkspaceCalendar, WorkspaceTimeZoneSource } from "@/lib/time/workspace-calendar";
+import { useFocusReturn } from "@/lib/ui/use-focus-return";
 
 /**
  * The workspace time zone: the zone OpenPlan uses for "today" and for the
@@ -57,6 +58,7 @@ export function WorkspaceTimeZonePanel({
   const [suggested, setSuggested] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [controls, returnFocus] = useFocusReturn<HTMLDivElement>();
   const zones = useMemo(() => {
     const list = zoneList();
     return saved && !list.includes(saved) ? [saved, ...list] : list;
@@ -89,7 +91,11 @@ export function WorkspaceTimeZonePanel({
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "Could not save the time zone");
       setSaved(typeof body.timeZone === "string" ? body.timeZone : null);
-      if (!next) setChoice(suggested ?? "");
+      if (!next) {
+        setChoice(suggested ?? "");
+        // Clear goes away once nothing is saved.
+        returnFocus("zone");
+      }
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Could not save the time zone");
     } finally {
@@ -98,7 +104,7 @@ export function WorkspaceTimeZonePanel({
   }
 
   return (
-    <section className="rounded-xl border border-border/70 p-5" aria-label="Time zone">
+    <section id="workspace-time-zone" className="scroll-mt-24 rounded-xl border border-border/70 p-5" aria-label="Time zone">
       <h2 className="text-sm font-semibold text-foreground">Time zone</h2>
       {unavailable ? (
         <p className="mt-2 text-sm text-muted-foreground">Dates use UTC. This setting is not available yet.</p>
@@ -110,10 +116,11 @@ export function WorkspaceTimeZonePanel({
         <>
           <p className="mt-2 text-sm text-muted-foreground">{inUse}</p>
           {canManage ? (
-            <div className="mt-3 flex flex-wrap items-end gap-2">
+            <div ref={controls} className="mt-3 flex flex-wrap items-end gap-2">
               <label className="flex flex-col gap-1 text-sm">
                 <span className="text-foreground">Zone</span>
                 <select
+                  data-focus-key="zone"
                   className="module-select"
                   value={choice}
                   onChange={(event) => setChoice(event.target.value)}

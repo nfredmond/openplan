@@ -1,12 +1,16 @@
-import { isValidElement, type ComponentProps, type ReactNode } from "react";
+import { isValidElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ModelDetailControls } from "@/components/models/model-detail-controls";
 import { ModelRunManager } from "@/components/models/model-run-manager";
+import { ModelSavedDetails } from "@/components/models/model-saved-details";
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(), rpc: vi.fn(), reap: vi.fn(), from: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   redirect: () => { throw new Error("SIGN_IN"); },
   notFound: () => { throw new Error("NOT_FOUND"); },
 }));
@@ -38,15 +42,16 @@ function builder(table: string) {
     Promise.resolve(results.get(table) ?? { data: [], error: null }).then(resolve, reject);
   return query;
 }
-function managerProps(node: ReactNode): ComponentProps<typeof ModelRunManager> | undefined {
+function elementOf(node: ReactNode, type: unknown): ReactElement | undefined {
   if (Array.isArray(node)) {
-    for (const child of node) { const found = managerProps(child); if (found) return found; }
+    for (const child of node) { const found = elementOf(child, type); if (found) return found; }
     return undefined;
   }
   if (!isValidElement<{ children?: ReactNode }>(node)) return undefined;
-  if (node.type === ModelRunManager) return node.props as ComponentProps<typeof ModelRunManager>;
-  return managerProps(node.props.children);
+  if (node.type === type) return node;
+  return elementOf(node.props.children, type);
 }
+const managerProps = (node: ReactNode) => elementOf(node, ModelRunManager)?.props as ComponentProps<typeof ModelRunManager> | undefined;
 const load = () => Page({ params: Promise.resolve({ modelId: model }), searchParams: Promise.resolve({}) });
 const response = { workspace_id: workspace, run_id: run, provenance: "historical_unassessed", enrolled_at: stamp, observed_starts: 0, last_start_observed_at: null };
 
@@ -97,6 +102,28 @@ describe("authorized model recovery page join", () => {
     const props = managerProps(await load());
     expect(props?.modelRuns[0].recovery).toMatchObject({ state: "historical_unassessed", historicalDecision: { outcome, reason: "Synthetic review" } });
     expect(mocks.reap).toHaveBeenCalledExactlyOnceWith([]);
+  });
+  it.each([["member", true], ["viewer", false], [null, false]])("lets %s launch: %s", async (role, offered) => {
+    results.set("workspace_members", role ? { data: { role }, error: null } : { data: null, error: { message: "read failed" } });
+    expect(managerProps(await load())?.canWrite).toBe(offered);
+  });
+  it.each([["member", true], ["viewer", false], [null, false]])("gives %s the edit form (%s), or the saved fields as text", async (role, offered) => {
+    results.set("workspace_members", role ? { data: { role }, error: null } : { data: null, error: { message: "read failed" } });
+    const saved = {
+      assumptions_summary: "Growth follows the adopted forecast", input_summary: "2024 counts", output_summary: "Daily volumes",
+      config_version: "v3", owner_label: "Modeling staff", horizon_label: "2045", last_validated_at: stamp, config_json: { zones: 412 },
+    };
+    results.set("models", { data: { ...(results.get("models")!.data as object), ...saved }, error: null });
+    const page = await load();
+    expect(Boolean(elementOf(page, ModelDetailControls))).toBe(offered);
+    const details = elementOf(page, ModelSavedDetails);
+    expect(Boolean(details)).toBe(!offered);
+    if (!details) return;
+    const html = renderToStaticMarkup(details);
+    for (const text of ["Growth follows the adopted forecast", "2024 counts", "Daily volumes", "v3", "Modeling staff", "2045", "10/8/2026", "412"]) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toMatch(/<(form|input|textarea|select|button)/);
   });
   it("keeps an unavailable recovery read visible and out of reaping", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "unavailable" } });

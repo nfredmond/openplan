@@ -44,7 +44,7 @@ export function anthropicKeySource(): "workspace" | "env" | null {
 }
 
 /**
- * Output tokens added to each call's cap for thinking. Opus 5.5 and Haiku 5.5
+ * Output tokens added to each call's cap for thinking. Opus 5.6 and Haiku 5.5
  * always think, and thinking counts against the cap; every cap in the app was
  * sized for visible text when the defaults were Opus 4.8 and Haiku 4.5 with
  * thinking off. Kept modest so a non-streaming call stays well under the

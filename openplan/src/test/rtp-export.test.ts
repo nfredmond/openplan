@@ -1,7 +1,8 @@
 import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { describe, expect, it } from "vitest";
-import { buildRtpExportHtml, normalizeRtpLinkedProjects } from "@/lib/rtp/export";
+import { buildRtpExportHtml, DEFAULT_RTP_EXPORT_SECTION_KEYS, normalizeRtpLinkedProjects } from "@/lib/rtp/export";
 
+import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import { resolveRtpPriorityCriteria } from "@/lib/rtp/priority-frameworks";
 import { RTP_PRIORITY_CRITERIA } from "@/lib/rtp/priority-criteria";
 import { US_CA_RTP_PRIORITY_FRAMEWORK } from "@/lib/rtp/frameworks/us-ca";
@@ -17,8 +18,22 @@ describe("buildRtpExportHtml", () => {
     const snapshot=buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[award,{...award,id:'00000000-0000-4000-8000-000000000003',awarded_amount:'0.02'}]}]});
     const render=(fundingSnapshot:ReturnType<typeof buildPortfolioFundingSnapshot>)=>buildRtpExportHtml({priorityCriteria:CA_CRITERIA,cycle:{id:'synthetic-cycle',workspace_id:'synthetic-workspace',title:'Synthetic RTP',status:'draft',geography_label:null,horizon_start_year:2027,horizon_end_year:2050,adoption_target_date:null,public_review_open_at:null,public_review_close_at:null,summary:null,updated_at:'2026-10-18T00:00:00Z'},chapters:[],linkedProjects:[],campaigns:[],options:{fundingSnapshot}});
     const html=render(JSON.parse(JSON.stringify(snapshot)));
+    expect(html).not.toContain("awardId");
+    expect(html).not.toContain("revisionId");
+    // The saved reason tells staff which totals to use. The plan states the limit instead.
+    expect(snapshot.reason).toContain("Use exact version");
+    expect(html).not.toContain("Use exact version");
+    expect(html).toContain("The target currency and cost basis are not established.");
     expect(html).toContain('<strong>0.03 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
-    expect(html).toContain('<strong>Unassessed</strong><br/><span class="muted">uncovered after likely dollars</span>');
+    expect(html).toContain('<strong>Unassessed</strong><br/><span class="muted">uncovered after likely dollars, not counting local match</span>');
+    const unset=buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[]},{profile:null,awards:[]}]});
+    expect(render(unset)).toContain('uncovered after likely dollars, not counting local match or 1 project with no funding need set</span>');
+    const none=render(buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[]},{profile:null,awards:[]}]}));
+    expect(none).toContain('<strong>Not known</strong><br/><span class="muted">uncovered after likely dollars, not counting local match or 2 projects with no funding need set</span>');
+    const call=(amount:number|null)=>render(buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[],opportunities:[{decision_state:'pursue',expected_award_amount:amount}]}]}));
+    expect(call(40)).toContain('<strong>$60</strong><br/><span class="muted">uncovered');
+    expect(call(null)).toContain('<strong>At most $100</strong><br/><span class="muted">uncovered');
+    expect(call(null)).toContain('No amount on 1 pursued call, so gaps could be fewer or smaller.');
     const zero=buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[{...award,awarded_amount:'0.00'}]}]});
     expect(render(zero)).toContain('<strong>0 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
   });
@@ -83,12 +98,12 @@ describe("buildRtpExportHtml", () => {
     expect(html).toContain('<p class="eyebrow">At a glance</p>');
     // A note to staff does not belong on a board copy.
     expect(html).not.toContain("completeness pass");
-    expect(html).toContain("1/1</strong><span>chapters complete or ready");
-    expect(html).toContain("Included sections:</strong> Cycle Overview · Adoption Readiness");
-    expect(html.indexOf("At a glance")).toBeLessThan(html.indexOf("Cycle overview"));
+    expect(html).toContain("1/1</strong> chapters complete or ready");
+    expect(html).toContain("Sections:</strong> Plan overview · Adoption status");
+    expect(html.indexOf("At a glance")).toBeLessThan(html.indexOf("Plan overview</h2>"));
   });
 
-  it("renders public review loop posture when provided", () => {
+  it("prints the comment counts and leaves the advice to staff out", () => {
     const html = buildRtpExportHtml({
       priorityCriteria: CA_CRITERIA,
       cycle: {
@@ -143,7 +158,7 @@ describe("buildRtpExportHtml", () => {
         },
       ],
       options: {
-        titleSuffix: "OpenPlan RTP Packet",
+        documentTitle: "Board packet",
         publicReviewSummary: {
           label: "Comment-response foundation ready",
           detail: "5 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
@@ -151,18 +166,21 @@ describe("buildRtpExportHtml", () => {
           actionItems: ["Carry approved comments into the board-ready response summary."],
           cycleLevelCampaignCount: 1,
           chapterLevelCampaignCount: 0,
-          pendingCommentCount: 0,
+          waitingCommentCount: 0,
           readyCommentCount: 5,
         },
       },
     });
 
-    expect(html).toContain("Comment-response foundation ready");
-    expect(html).toContain("5 approved comments are ready for packet handoff");
-    expect(html).toContain("1 for the whole plan · 0 for one chapter · 5 ready comments · 0 pending comments");
+    expect(html).toContain("Comments: 5 approved and sorted by topic, 0 waiting for review");
+    expect(html).not.toContain("Comment-response foundation ready");
+    expect(html).not.toContain("ready for packet handoff");
+    // The drafting instruction would read as plan text.
+    expect(html).not.toContain("Chapter guidance");
+    expect(html).toContain("Draft content");
   });
 
-  it("exports captured RTP funding source context with explicit operator-review caveats", () => {
+  it("exports the funding figures and keeps the staff review of them out", () => {
     const html = buildRtpExportHtml({
       priorityCriteria: CA_CRITERIA,
       cycle: {
@@ -220,49 +238,17 @@ describe("buildRtpExportHtml", () => {
           reimbursementLabel: "Reimbursement not complete",
           reimbursementReason: "A paid reimbursement record is not yet complete.",
         },
-        fundingProfileScans: [
-          {
-            projectId: "project-funding",
-            projectName: "SR-49 safety package",
-            portfolioRole: "constrained",
-            priorityRationale: "Primary implementation package.",
-            latestFundingSourceUpdatedAt: "2026-05-10T12:00:00.000Z",
-            scan: {
-              generatedAt: "2026-05-10T12:00:00.000Z",
-              status: "attention",
-              label: "Funding profile needs operator review",
-              nextAction: "Review source context and funding-source criteria before reusing the evidence in a grant package.",
-              lanes: [],
-            },
-          },
-        ],
-        fundingSourceContextReadiness: {
-          capturedAt: "2026-05-10T12:00:00.000Z",
-          status: "attention",
-          label: "RTP funding source context needs operator review",
-          detail: "1 linked project funding scan needs operator review before strong RTP funding language is reused.",
-          linkedProjectScanCount: 1,
-          readyProjectScanCount: 0,
-          attentionProjectScanCount: 1,
-          blockedProjectScanCount: 0,
-          modelingEvidenceCount: 0,
-          engagementReadyForHandoffCount: 0,
-          enabledSectionCount: 1,
-          operatorReviewCaveat:
-            "Operator review required. This funding/source-context scan supports planning packet review only; it is not legal compliance automation, award prediction, or autonomous approval.",
-        },
       },
     });
 
-    expect(html).toContain("Funding source context");
-    expect(html).toContain("Captured during packet generation");
+    expect(html).toContain("<h3>Project funding</h3>");
     expect(html).toContain("Partially funded");
-    expect(html).toContain("$500,000");
-    expect(html).toContain("$250,000");
+    expect(html).toContain("$500,000<");
+    expect(html).toContain("$250,000<");
     expect(html).toContain("SR-49 safety package");
-    expect(html).toContain("Funding profile needs operator review");
-    expect(html).toContain("Operator-review caveat");
-    expect(html).toContain("not legal compliance automation, award prediction, or autonomous approval");
+    expect(html).not.toMatch(/operator/i);
+    expect(html).toContain("does not promise or predict an award");
+    expect(html).toContain("establish legal compliance or authorize spending");
     expect(html).not.toMatch(/grant-award/i);
     expect(html).not.toMatch(/legal (?:sign-off|approval|determination) (?:is|was) (?:ready|complete|granted)/i);
     expect(html).not.toMatch(/autonomous (?:approval|planning|decision) (?:is|was) (?:ready|complete|granted)/i);
@@ -309,9 +295,11 @@ describe("buildRtpExportHtml", () => {
       ],
       linkedProjects: [],
       campaigns: [],
-      options: { titleSuffix: "OpenPlan RTP Packet" },
+      options: { documentTitle: "Board packet" },
     });
 
+    expect(html).not.toContain("No editorial guidance");
+    expect(html).not.toContain("Chapter campaigns");
     expect(html).toMatch(/<style>[\s\S]*\.chapter-markdown\s*\{/);
     expect(html).toMatch(/<style>[\s\S]*\.chapter-markdown-table-wrap\s*\{/);
     expect(html).toContain('<div class="chapter-markdown-table-wrap">');
@@ -351,7 +339,7 @@ describe("buildRtpExportHtml", () => {
       linkedProjects: [],
       campaigns: [],
       options: {
-        titleSuffix: "OpenPlan RTP Packet",
+        documentTitle: "Board packet",
         modelingEvidence: [
           {
             countyRunId: "county-run-1",
@@ -413,14 +401,13 @@ describe("buildRtpExportHtml", () => {
       },
     });
 
-    expect(html).toContain("Assignment modeling claim posture");
+    expect(html).toContain("Traffic modeling</h2>");
     expect(html).toContain("Screening-grade modeling result");
     expect(html).toContain("Worst matched facility APE 237.62% exceeds the 50% claim-grade threshold.");
     expect(html).toContain("3 pass · 1 warning · 1 fail");
     expect(html).toContain("Observed count validation");
-    expect(html).toContain("Export proof:");
-    expect(html).toContain("No raw behavioral-onramp KPI rows are read by export metadata helpers.");
-    expect(html).toContain("regenerate the packet if county-run evidence");
+    expect(html).not.toContain("Export proof");
+    expect(html).not.toContain("KPI rows");
   });
 
   it("renders the adoption record checklist in adoption readiness", () => {
@@ -457,7 +444,6 @@ describe("buildRtpExportHtml", () => {
       options: { sectionKeys: ["adoption_readiness"] },
     });
 
-    expect(html).toContain("Adoption record checklist");
     expect(html).not.toContain("Board packet readiness, public-review dates");
     expect(html).toContain(
       '<strong>Adoption and compliance chapter:</strong> Ready for Review<br/><span class="muted">Adoption package and compliance appendix</span>'
@@ -538,7 +524,7 @@ describe("export assessment coverage", () => {
   it("exports partial coverage without granting a tier or inventing a complete average", () => {
     const html = exportScores([{ safety: 2 }, {}]);
     expect(html).toContain("Partial score 11/100 · 1 of 8 criteria rated");
-    expect(html).toContain("Unscored · 0 of 8 criteria rated");
+    expect(html).toContain("Candidate · Draft · Not scored");
     expect(html).toContain("0 high · 0 moderate · 0 lower · 1 partial · 1 unscored");
     expect(html).toContain("Priority tiers and averages require ratings on all 8 criteria. No complete assessments are available.");
     expect(html).toContain("Unrated criteria remain unassessed and contribute no points");
@@ -557,9 +543,157 @@ describe("export assessment coverage", () => {
 
   it("exports unrated coverage even when no project has a score", () => {
     const html = exportScores([{}, { safety: 0 }]);
-    expect(html).toContain("2 linked projects (0 complete, 0 partial and 2 unrated)");
-    expect(html).toContain("No priority tiers or average are available.");
+    // Once for the plan, not once under every project.
+    expect(html.match(/scored/gi)).toEqual(["scored"]);
+    expect(html).toContain("No project in this plan is scored against the priority criteria.");
     expect(html).not.toContain("average score");
     expect(html).not.toContain("Priority 0/100");
+  });
+});
+
+describe("the document a board reads", () => {
+  const cycle = {
+    id: "cycle-board", workspace_id: "workspace-board", title: "2050 Regional Transportation Plan",
+    status: "public_review", geography_label: "Example region", horizon_start_year: 2027, horizon_end_year: 2050,
+    adoption_target_date: null, public_review_open_at: null, public_review_close_at: null,
+    summary: "A plan for the region.", updated_at: "2026-12-15T00:00:00Z",
+  };
+  const bands = [
+    { id: "near", label: "Near term", startYear: 2027, endYear: 2030 },
+    { id: "long", label: "Long term", startYear: 2041, endYear: 2050 },
+  ];
+  const project = (id: string, role: string, band: string | null, cost: number | string) => ({
+    id: `link-${id}`, project_id: id, portfolio_role: role, priority_rationale: null,
+    horizon_band_id: band, estimated_cost: cost, cost_basis_year: 2026,
+    projects: { id, name: `Project ${id}`, status: "active", delivery_phase: null, summary: null },
+  });
+
+  function render(options: Parameters<typeof buildRtpExportHtml>[0]["options"] = {}) {
+    return buildRtpExportHtml({
+      priorityCriteria: CA_CRITERIA, cycle, chapters: [], campaigns: [],
+      linkedProjects: normalizeRtpLinkedProjects([
+        project("d", "candidate", null, 5),
+        project("c", "illustrative", "long", "2100000.55"),
+        project("b", "candidate", "near", 900000),
+        project("a", "constrained", "near", 1840000),
+      ]),
+      options: { horizonBands: bands, ...options },
+    });
+  }
+
+  it("is headed with the report's own title over the plan's, and with the plan's alone when there is no report", () => {
+    const packet = render({ documentTitle: "2050 plan board packet" });
+    expect(packet).toContain("<title>2050 plan board packet</title>");
+    expect(packet).toContain("<h1>2050 plan board packet</h1>");
+    expect(packet).toContain("<p>2050 Regional Transportation Plan</p>");
+    const exported = render({ documentTitle: null });
+    expect(exported).toContain("<h1>2050 Regional Transportation Plan</h1>");
+    expect(exported).not.toContain("<p>2050 Regional Transportation Plan</p>");
+  });
+
+  it("prints whole-dollar costs without cents and keeps the cents a cost really has", () => {
+    const html = render();
+    expect(html).toContain("Project a: $1,840,000 (2026 dollars)");
+    expect(html).toContain("Project c: $2,100,000.55 (2026 dollars)");
+    expect(html).not.toContain(".00");
+  });
+
+  it.each([
+    ["the whole plan", undefined],
+    ["a packet in its own order, with no appendix", ["project_lists", "cycle_overview", "comment_response"]],
+  ])("lists the sections of %s exactly as it prints them", (_name, sectionKeys) => {
+    const doc = new DOMParser().parseFromString(render(sectionKeys ? { sectionKeys } : {}), "text/html");
+    const printed = [...doc.querySelectorAll("h2.section-title")].map((heading) => heading.textContent);
+    const listed = [...doc.querySelectorAll("p")].find((p) => p.textContent?.startsWith("Sections:"))!;
+    expect(listed.textContent).toBe(`Sections: ${printed.join(" · ")}`);
+    expect(printed).toContain("Traffic modeling");
+    expect(printed).toHaveLength(sectionKeys ? sectionKeys.length + 1 : DEFAULT_RTP_EXPORT_SECTION_KEYS.length + 1);
+    for (const heading of doc.querySelectorAll("h2.section-title")) {
+      expect(heading.nextElementSibling, `${heading.textContent} prints nothing`).toBeTruthy();
+    }
+    expect(doc.body.textContent).not.toContain("undefined");
+  });
+
+  it("keeps a printed project card whole, and lets a chapter run over pages", () => {
+    const html = render();
+    expect(html).toContain(".card, li { break-inside: avoid; }");
+    expect(html).toContain(".card.chapter { break-inside: auto; }");
+    expect(html).toContain(".section-title + p, .card > h3 + p { break-after: avoid; }");
+  });
+
+  it("lists periods in order, projects with no period last, and candidates after the plan's own lists", () => {
+    const html = render();
+    const headings = [...html.matchAll(/<h3>([^<]*·[^<]*)<\/h3>/g)].map((match) => match[1]);
+    expect(headings).toEqual([
+      "Near term (2027–2030) · Constrained",
+      "Near term (2027–2030) · Candidate",
+      "Long term (2041–2050) · Illustrative",
+      "No period assigned · Candidate",
+    ]);
+  });
+
+  it("gives costs priced in different years a subtotal each, as the period table refuses to add them", () => {
+    const priced = (id: string, cost: number, year: number | null) =>
+      ({ ...project(id, "constrained", "near", cost), cost_basis_year: year });
+    const html = (rate: number | null) => buildRtpExportHtml({
+      priorityCriteria: CA_CRITERIA, chapters: [], campaigns: [],
+      cycle: { ...cycle, financial_basis_year: 2025, annual_inflation_rate: rate },
+      linkedProjects: normalizeRtpLinkedProjects([priced("a", 100, 2020), priced("b", 199.5, 2025), priced("c", 0.5, null)]),
+      options: { horizonBands: bands, sectionKeys: ["project_lists"] },
+    });
+    for (const rate of [null, 0.05]) {
+      expect(html(rate)).toContain("$100 in 2020 dollars and $200 in 2025 dollars across 3 projects");
+      expect(html(rate)).not.toContain("$300");
+    }
+  });
+
+  it("reconciles every cost to the cent and lists each ledger source in its period", () => {
+    const financialLines = [
+      { id: "r", entryKind: "revenue" as const, sourceName: "Sales tax", amount: 100 },
+      { id: "m", entryKind: "operations_maintenance" as const, sourceName: "Operations", amount: 10.25 },
+      { id: "d", entryKind: "other_cost" as const, sourceName: "Debt & reserves", amount: "5.55" },
+    ].map((line) => ({ ...line, horizonBandId: "near", amountBasisYear: 2026 }));
+    const fiscalConstraint = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026, annualInflationRate: null,
+      bands: [{ ...bands[0], escalationTargetYear: null, costEstimateBasis: "itemized", sortOrder: 0 }],
+      lines: financialLines, projects: [{ linkId: "a", projectId: "a", projectName: "Trail",
+        portfolioRole: "constrained", horizonBandId: "near", estimatedCost: 30, costBasisYear: 2026 }],
+    });
+    const html = render({ fiscalConstraint, financialLines });
+    expect(html).toContain("<th>Other costs</th><th>Total cost</th>");
+    expect(html).toContain("<td>$100</td><td>$30</td><td>$10.25</td><td>$5.55</td><td>$45.80</td><td>$54.20</td>");
+    expect(html).toContain("Other costs: Debt &amp; reserves, $5.55 (2026 dollars)");
+    expect(html).toContain("Revenue: Sales tax, $100 (2026 dollars)");
+    expect(html).not.toMatch(/before escalation|Expenditure year/);
+    const inflated = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026, annualInflationRate: 0.03,
+      bands: [{ ...bands[0], escalationTargetYear: 2029, costEstimateBasis: "itemized", sortOrder: 0 }],
+      lines: financialLines, projects: [],
+    });
+    expect(render({ fiscalConstraint: inflated, financialLines })).toContain("Recorded amounts before escalation. Expenditure year 2029.");
+  });
+
+  it("keeps the period column readable and scrolls the money table inside its own box", () => {
+    const fiscalConstraint = buildRtpFiscalConstraint({
+      cycleHorizonStartYear: 2027, cycleHorizonEndYear: 2050, cycleFinancialBasisYear: 2026, annualInflationRate: 0.03,
+      bands: bands.map((band, index) => ({
+        ...band, escalationTargetYear: null, costEstimateBasis: "itemized" as const, sortOrder: index,
+      })),
+      lines: [{ id: "r", entryKind: "revenue", sourceName: "Tax", amount: 130477318.38,
+        amountBasisYear: 2028, horizonBandId: "near" }], projects: [],
+    });
+    const html = render({ fiscalConstraint });
+    expect(html).toContain('<td class="words">Not determined</td>');
+    expect(html).toContain("<td>$130,477,318.38</td>");
+    expect(html).toMatch(/<div class="financial-table-wrap" role="region" aria-label="[^"]+" tabindex="0"><table class="financial-table">/);
+    expect(html).toContain('Near term <span class="period-years">(2027–2030)</span>');
+    expect(html).toMatch(/\.financial-table-wrap \{ overflow-x: auto/);
+    // Until the page reaches its full width, as on paper, each period is a block of labeled amounts.
+    expect(html).toContain("@media print, (max-width: 1040px)");
+    // Without a floor the money columns take the width and the labels break
+    // one or two letters to a line.
+    expect(html).toMatch(/td:first-child \{ min-width: 8\.5em/);
+    expect(html).not.toContain("Dollar figures here are rounded to the nearest dollar.");
+    expect(html).toContain('<meta name="viewport" content="width=device-width, initial-scale=1" />');
   });
 });

@@ -1,8 +1,10 @@
 import { isWriteFailure, writeMatchedNoRows } from "@/lib/http/write-outcome";
-import { assessedFundingNumber } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, assessedFundingNumber } from "@/lib/grants/award-handoff";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  amountsLeftOut,
   buildProjectFundingStackSummary,
+  type FundingAmountsLeftOut,
   type FundingAwardLike,
   type FundingInvoiceLike,
   type FundingOpportunityLike,
@@ -12,7 +14,7 @@ import {
   type ProjectFundingStackStatus,
 } from "@/lib/projects/funding";
 
-export type ProjectRtpPosture = {
+export type ProjectRtpPosture = FundingAmountsLeftOut & {
   sourceEpoch: number | string;
   comparableFunding?: import("@/lib/grants/award-handoff").ComparableFunding;
   status: ProjectFundingStackStatus;
@@ -84,7 +86,7 @@ export async function rebuildProjectRtpPosture({
 
   const awardsResult = await supabase
     .from("funding_awards")
-    .select("awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", {count:"exact"})
+    .select(`awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`, {count:"exact"})
     .eq("workspace_id", workspaceId)
     .eq("project_id", projectId);
 
@@ -101,7 +103,7 @@ export async function rebuildProjectRtpPosture({
 
   const opportunitiesResult = await supabase
     .from("funding_opportunities")
-    .select("expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance", {count:"exact"})
+    .select("id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance", {count:"exact"})
     .eq("workspace_id", workspaceId)
     .eq("project_id", projectId);
 
@@ -162,6 +164,7 @@ export async function rebuildProjectRtpPosture({
     remainingFundingGap: assessedFundingNumber(summary.remainingFundingGap),
     remainingMatchGap: assessedFundingNumber(summary.remainingMatchGap),
     unfundedAfterLikelyAmount: assessedFundingNumber(summary.unfundedAfterLikelyAmount),
+    ...amountsLeftOut(summary),
     nextObligationAt: summary.nextObligationAt,
     awardRiskCount: summary.awardRiskCount,
     awardCount: awards.length,

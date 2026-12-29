@@ -1,11 +1,13 @@
 "use client";
 
-import { parse as parseCsv } from "csv-parse/browser/esm/sync";
+import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { DocumentLibraryEntry, LinkedDocumentLibraryEntry } from "@/lib/document-library/types";
 import { formatProjectEstimate, projectEstimateDecimal } from "@/lib/projects/estimated-cost";
 import { uploadKnowledgeBaseFile } from "@/lib/knowledge-base/upload-client";
+import { CODE_DID_NOT_LOAD_NEXT_STEP } from "@/lib/ui/code-did-not-load";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 type ProjectCostRecord = {
   id: string;
@@ -24,7 +26,6 @@ type ProjectEstimatedCostEditorProps = {
 };
 
 type CsvPreview = { columns: string[]; rows: string[][]; truncated: boolean };
-type CsvSelection = { name: string; summary: string };
 
 function suggestedColumn(columns: string[], patterns: RegExp[]): string {
   const index = columns.findIndex((column) => patterns.some((pattern) => pattern.test(column.trim())));
@@ -36,7 +37,19 @@ function currencyFromHeader(header: string): string {
   return match?.[1]?.toUpperCase() ?? "";
 }
 
-function parseCsvPreview(text: string): CsvPreview {
+/** One reading for a typed amount and a CSV cell: a dollar sign and commas are allowed. */
+function exactEstimate(raw: string): string {
+  const entered = readTypedDecimal(raw, "estimated cost");
+  if (!entered.ok) throw new Error(entered.message);
+  if (entered.value === null) throw new Error("Give the estimated cost in dollars and cents, such as $1,250.50.");
+  return projectEstimateDecimal(entered.value);
+}
+
+async function parseCsvPreview(text: string): Promise<CsvPreview> {
+  // Fetched when a CSV is chosen, so the project page does not download the parser to open.
+  const { parse: parseCsv } = await import("csv-parse/browser/esm/sync").catch(() => {
+    throw new Error(`The CSV reader did not load. ${CODE_DID_NOT_LOAD_NEXT_STEP}`);
+  });
   const parsed = parseCsv(text, {
     bom: true,
     relax_column_count: true,
@@ -76,23 +89,26 @@ export function ProjectEstimatedCostEditor({
   const [sourceDocumentId, setSourceDocumentId] = useState(project.estimated_cost_source_document_id ?? "");
   const [csvPreview, setCsvPreview] = useState<CsvPreview | null>(null);
   const [nameColumn, setNameColumn] = useState("");
-  const [summaryColumn, setSummaryColumn] = useState("");
   const [costColumn, setCostColumn] = useState("");
   const [currencyColumn, setCurrencyColumn] = useState("");
-  const [selectedCsv, setSelectedCsv] = useState<CsvSelection | null>(null);
+  const [candidateName, setCandidateName] = useState<string | null>(null);
+  const [rename, setRename] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  function chooseCandidate(name: string | null) {
+    setCandidateName(name);
+    setRename(false);
+  }
 
   async function save(estimatedCost: Record<string, unknown> | null) {
     setSaving(true);
     setMessage(null);
     try {
       const payload: Record<string, unknown> = { estimatedCost };
-      if (estimatedCost && selectedCsv) {
-        payload.name = selectedCsv.name;
-        if (selectedCsv.summary) payload.summary = selectedCsv.summary;
-      }
+      // A candidate row prices this project. Its name is a separate choice.
+      if (estimatedCost && candidateName && rename) payload.name = candidateName;
       const response = await fetch(`/api/projects/${project.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
@@ -100,10 +116,13 @@ export function ProjectEstimatedCostEditor({
       });
       const body = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(body.error ?? "Could not save the estimate.");
-      setMessage(estimatedCost ? "Project candidate and estimated cost saved." : "Estimated project cost cleared.");
+      setMessage(!estimatedCost
+        ? "Estimated project cost cleared."
+        : payload.name ? "Estimated cost and project name saved." : "Estimated cost saved.");
+      chooseCandidate(null);
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not save the estimate.");
+      setMessage(describeRequestFailure(error, "save the estimate"));
     } finally {
       setSaving(false);
     }
@@ -113,7 +132,7 @@ export function ProjectEstimatedCostEditor({
     setUploading(true);
     setMessage(null);
     try {
-      const preview = parseCsvPreview(await file.text());
+      const preview = await parseCsvPreview(await file.text());
       if (preview.columns.length === 0 || preview.rows.length === 0) {
         throw new Error("This CSV has no header and project rows to review.");
       }
@@ -134,7 +153,6 @@ export function ProjectEstimatedCostEditor({
 
       setCsvPreview(preview);
       setNameColumn(suggestedColumn(preview.columns, [/^name$/i, /project.*name/i, /^title$/i]));
-      setSummaryColumn(suggestedColumn(preview.columns, [/description/i, /summary/i]));
       const suggestedCost = suggestedColumn(preview.columns, [/cost/i, /amount/i, /estimate/i]);
       setCostColumn(suggestedCost);
       setCurrencyColumn(suggestedColumn(preview.columns, [/currency/i]));
@@ -143,7 +161,7 @@ export function ProjectEstimatedCostEditor({
       setUploadedSources((current) => current.some((option) => option.id === document.id)
         ? current
         : [...current, { id: document.id, title: document.title }]);
-      setSelectedCsv(null);
+      chooseCandidate(null);
       setMessage(`${document.title} is stored and indexed. Review one row before applying it.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not read this CSV.");
@@ -156,9 +174,10 @@ export function ProjectEstimatedCostEditor({
     if (nameColumn === "" || costColumn === "") return;
     const name = row[Number(nameColumn)]?.trim() ?? "";
     let parsedAmount: string;
-    try { parsedAmount = projectEstimateDecimal(row[Number(costColumn)] ?? ""); }
-    catch {
-      setMessage("Enter a positive decimal cost with whole cents, without currency marks, grouping or exponent notation.");
+    try {
+      parsedAmount = exactEstimate(row[Number(costColumn)] ?? "");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not read the estimate.");
       return;
     }
     const selectedCurrency = currencyColumn
@@ -168,16 +187,15 @@ export function ProjectEstimatedCostEditor({
       setMessage("Choose name and cost columns, and enter a three-letter currency code before using this row.");
       return;
     }
-    const summary = summaryColumn ? (row[Number(summaryColumn)] ?? "").trim() : "";
-    setAmount(String(parsedAmount));
+    setAmount(parsedAmount);
     setCurrency(selectedCurrency);
-    setSelectedCsv({ name, summary });
-    setMessage(`${name} selected. Save below to apply it to this project.`);
+    chooseCandidate(name);
+    setMessage(`${name} selected. Save below to use its cost for this project.`);
   }
 
   function submitEstimate() {
     try {
-      const exactAmount = projectEstimateDecimal(amount);
+      const exactAmount = exactEstimate(amount);
       const year = priceYear.trim();
       if (year && (!/^\d{4}$/.test(year) || Number(year) < 1800 || Number(year) > 3000)) {
         throw new Error("Enter one whole price year from 1800 through 3000, or leave it unknown.");
@@ -201,11 +219,9 @@ export function ProjectEstimatedCostEditor({
     <article className="module-section-surface min-w-0 max-w-full" aria-labelledby="estimated-project-cost-heading">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <p className="module-section-label">Project identity</p>
           <h2 id="estimated-project-cost-heading" className="module-section-title">Planning-level cost estimate</h2>
           <p className="module-section-description">
-            The candidate&apos;s estimated capital or planning cost. This is separate from the
-            project-management budget, funding need, and awards below.
+            Separate from the funding need, awards and project budget below.
           </p>
         </div>
       </div>
@@ -238,7 +254,7 @@ export function ProjectEstimatedCostEditor({
           <section className="mt-5 min-w-0 rounded-lg border bg-secondary p-4" aria-labelledby="csv-project-candidate-heading">
             <h3 id="csv-project-candidate-heading" className="font-semibold">Project candidate import</h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              OpenPlan stores and indexes the file, then lets you review one row before it changes this project.
+              OpenPlan stores and indexes the file, then lets you review one row before you use its cost.
             </p>
             <label className="mt-3 grid max-w-md gap-1 text-sm">
               Project candidates CSV
@@ -248,10 +264,9 @@ export function ProjectEstimatedCostEditor({
 
             {csvPreview ? (
               <div className="mt-4 space-y-3">
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {([
                     ["Project name column", nameColumn, setNameColumn, true],
-                    ["Description column", summaryColumn, setSummaryColumn, false],
                     ["Estimated cost column", costColumn, setCostColumn, true],
                     ["Currency column", currencyColumn, setCurrencyColumn, false],
                   ] as const).map(([label, selected, setter, required]) => (
@@ -280,8 +295,14 @@ export function ProjectEstimatedCostEditor({
             <label className="grid gap-1 text-sm">Currency<input className="rounded-md border bg-background px-3 py-2" required minLength={3} maxLength={3} placeholder="USD" value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} /></label>
             <label className="grid gap-1 text-sm">Price year (optional)<input className="rounded-md border bg-background px-3 py-2" type="number" min={1800} max={3000} value={priceYear} onChange={(event) => setPriceYear(event.target.value)} /></label>
             <label className="grid gap-1 text-sm">Source document (optional)<select className="rounded-md border bg-background px-3 py-2" value={sourceDocumentId} onChange={(event) => setSourceDocumentId(event.target.value)}><option value="">No document linked</option>{sourceDocumentId && !sourceOptions.some((option) => option.id === sourceDocumentId) ? <option value={sourceDocumentId}>Linked source unavailable</option> : null}{sourceOptions.map((option) => <option key={option.id} value={option.id}>{option.title}</option>)}</select></label>
+            {candidateName ? (
+              <label className="flex items-start gap-2 text-sm md:col-span-4">
+                <input type="checkbox" className="mt-1" checked={rename} onChange={(event) => setRename(event.target.checked)} />
+                <span className="min-w-0 break-words">Also rename this project to {candidateName}</span>
+              </label>
+            ) : null}
             <div className="flex flex-wrap items-center gap-2 md:col-span-4">
-              <button className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60" type="submit" disabled={saving}>{saving ? "Saving…" : selectedCsv ? "Apply selected project" : "Save estimated cost"}</button>
+              <button className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60" type="submit" disabled={saving}>{saving ? "Saving…" : "Save estimated cost"}</button>
               {project.estimated_cost_amount !== null ? <button className="rounded-md border px-3 py-2 text-sm" type="button" disabled={saving} onClick={() => void save(null)}>Clear estimate</button> : null}
               {message ? <p className="text-sm text-muted-foreground" role="status">{message}</p> : null}
             </div>

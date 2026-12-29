@@ -2,11 +2,12 @@
 vi.mock("server-only", () => ({}));
 import { describe, expect, it, vi } from "vitest";
 
-import { comingUpFromMyWork } from "@/lib/dashboard/coming-up";
+import { comingUpFromMyWork, needsYouFromMyWork } from "@/lib/dashboard/coming-up";
 import { loadWorkspaceDates, type WorkspaceDatesSupabaseLike } from "@/lib/dashboard/workspace-dates";
 import { loadMyWork } from "@/lib/my-work/query";
 
 import { createFakeSupabase, ME, ROSTER, WS_A, WS_B, type Db } from "./helpers/fake-my-work-tables";
+import { NO_ZONE } from "./helpers/workspace-calendar";
 
 /*
   DEADLINE WINDOWS (KI-2026-10-12-015).
@@ -41,6 +42,10 @@ function rtpCycle(id: string, column: string, value: string | null, status = "dr
   };
 }
 
+function program(id: string, dates: { nomination_due_at?: string; adoption_target_at?: string }, status = "draft") {
+  return { id, workspace_id: WS_A, title: `Program ${id}`, status, nomination_due_at: null, adoption_target_at: null, ...dates };
+}
+
 function workspaceDatesFixture() {
   const db: Db = {
     rtp_cycles: [
@@ -59,9 +64,18 @@ function workspaceDatesFixture() {
       { id: "closed-comments", workspace_id: WS_A, title: "Old survey", status: "closed", participation_ends_at: "2026-10-08T23:00:00Z" },
     ],
   };
+  db.programs = [
+    program("nominations-soon", { nomination_due_at: "2026-10-31T23:00:00Z" }, "assembling"),
+    // Submitted: nominations are over, and the adoption target still stands.
+    program("submitted", { nomination_due_at: "2026-10-20T23:00:00Z", adoption_target_at: "2026-11-10T23:00:00Z" }, "submitted"),
+    program("archived", { nomination_due_at: "2026-10-20T23:00:00Z", adoption_target_at: "2026-10-21T23:00:00Z" }, "archived"),
+    program("adopted", { adoption_target_at: "2026-10-08T23:00:00Z" }, "adopted"),
+    program("late-adoption", { adoption_target_at: "2026-10-08T23:00:00Z" }, "programmed"),
+    { ...program("other-workspace", { nomination_due_at: "2026-10-31T23:00:00Z" }), workspace_id: WS_B },
+  ];
   const fake = createFakeSupabase(db);
   const read = () =>
-    loadWorkspaceDates(fake.client as unknown as WorkspaceDatesSupabaseLike, WS_A, BOUNDARY, UNTIL, NOW, "UTC");
+    loadWorkspaceDates(fake.client as unknown as WorkspaceDatesSupabaseLike, WS_A, BOUNDARY, UNTIL, NOW, NO_ZONE);
   return { fake, read };
 }
 
@@ -72,6 +86,7 @@ describe("dashboard workspace dates", () => {
 
     expect(result.missed.map((item) => item.key).sort()).toEqual([
       "comment-period:missed-comments",
+      "program-adoption:late-adoption",
       "rtp-adoption:missed-adoption",
     ]);
     expect(result.missed.find((item) => item.key === "rtp-adoption:missed-adoption")).toMatchObject({
@@ -89,10 +104,11 @@ describe("dashboard workspace dates", () => {
     const fake = createFakeSupabase({}, {
       rtp_cycles: 'relation "public.rtp_cycles" does not exist',
       engagement_campaigns: "permission denied",
+      programs: "permission denied",
     });
-    const result = await loadWorkspaceDates(fake.client as unknown as WorkspaceDatesSupabaseLike, WS_A, BOUNDARY, UNTIL, NOW, "UTC");
+    const result = await loadWorkspaceDates(fake.client as unknown as WorkspaceDatesSupabaseLike, WS_A, BOUNDARY, UNTIL, NOW, NO_ZONE);
     expect(result.pending).toEqual(["RTP public review dates", "RTP adoption targets"]);
-    expect(result.failed).toEqual(["comment periods"]);
+    expect(result.failed).toEqual(["program nomination deadlines", "program adoption targets", "comment periods"]);
     expect(result.capped).toEqual([]);
   });
 
@@ -129,12 +145,23 @@ describe("dashboard workspace dates", () => {
     const result = await read();
 
     expect(result.items.map((item) => item.key).sort()).toEqual([
+      "program-adoption:submitted",
+      "program-nominations:nominations-soon",
       "rtp-adoption:today-adoption",
       "rtp-review:future-review",
       "rtp-review:yesterday-review",
     ]);
     expect(result.items.find((item) => item.key === "rtp-adoption:today-adoption")).toMatchObject({
       dueOn: "2026-10-11",
+      overdue: false,
+    });
+    expect(result.items.find((item) => item.key === "program-nominations:nominations-soon")).toEqual({
+      key: "program-nominations:nominations-soon",
+      kind: "nominations",
+      title: "Program nominations-soon",
+      dueOn: "2026-10-31",
+      href: "/programs/nominations-soon",
+      projectName: null,
       overdue: false,
     });
     expect(result.items.find((item) => item.key === "rtp-review:future-review")?.overdue).toBe(false);
@@ -188,7 +215,7 @@ function mixedDb(): Db {
 async function backlogRead() {
   const fake = createFakeSupabase(mixedDb());
   const result = await loadMyWork(fake.client, {
-    workspaceId: WS_A, userId: ME, scope: "all_projects", roster: ROSTER, limitPerSource: 20, dueBefore: BOUNDARY, now: NOW, timeZone: "UTC",
+    workspaceId: WS_A, userId: ME, scope: "all_projects", roster: ROSTER, limitPerSource: 20, dueBefore: BOUNDARY, now: NOW, calendar: NO_ZONE,
   });
   return { fake, result };
 }
@@ -197,7 +224,7 @@ async function upcomingRead() {
   const fake = createFakeSupabase(mixedDb());
   const result = await loadMyWork(fake.client, {
     workspaceId: WS_A, userId: ME, scope: "all_projects", roster: ROSTER, limitPerSource: 10,
-    dueOnOrAfter: BOUNDARY, dueOnOrBefore: UNTIL, datedOnly: true, now: NOW, timeZone: "UTC",
+    dueOnOrAfter: BOUNDARY, dueOnOrBefore: UNTIL, datedOnly: true, now: NOW, calendar: NO_ZONE,
   });
   return { fake, result };
 }
@@ -206,6 +233,25 @@ const idsOf = (items: ReadonlyArray<{ id: string; sourceId: string }>, sourceId:
   items.filter((item) => item.sourceId === sourceId).map((item) => item.id).sort();
 
 describe("My Work date windows for sources that may be undated", () => {
+  it("lists each returned submittal once across the dashboard's two reads", async () => {
+    const packet = (id: string, due_date: string | null, sentOn: string) => ({
+      id, project_id: "project-a", title: id, status: "revise_and_resubmit", due_date, submitted_at: `${sentOn}T19:00:00.000Z`,
+      assignee_user_id: ME,
+    });
+    const db = { ...mixedDb(), projects: [{ id: "project-a", name: "Main Street", workspace_id: WS_A }], project_submittals: [
+      packet("met-past", "2026-10-01", "2026-10-01"), packet("met-today", BOUNDARY, BOUNDARY), packet("no-date", null, "2026-10-01"),
+      packet("early-past", "2026-10-05", "2026-10-01"), packet("early-ahead", "2026-10-20", "2026-10-01"),
+    ] };
+    const base = { workspaceId: WS_A, userId: ME, scope: "all_projects" as const, roster: ROSTER, limitPerSource: 20, now: NOW, calendar: NO_ZONE };
+    const backlog = await loadMyWork(createFakeSupabase(db).client, { ...base, dueBefore: BOUNDARY });
+    const upcoming = await loadMyWork(createFakeSupabase(db).client, { ...base, dueOnOrAfter: BOUNDARY, dueOnOrBefore: UNTIL, datedOnly: true });
+    const items = [...backlog.items, ...upcoming.items].filter((item) => item.sourceId === "returned_submittals");
+    // Each was sent on or before its due date, so none is overdue or coming up.
+    expect(needsYouFromMyWork(items).map((item) => item.title).sort()).toEqual(["early-ahead", "early-past", "met-past", "met-today", "no-date"]);
+    expect(items.some((item) => item.isOverdue || item.dueOn)).toBe(false);
+    expect(comingUpFromMyWork(items, "UTC")).toEqual([]);
+  });
+
   it("reads a dated contract task or review in the window its date falls in, with its due date", async () => {
     const upcoming = (await upcomingRead()).result;
     expect(idsOf(upcoming.items, "contract_tasks")).toEqual(["task-future", "task-today"]);

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, FileSpreadsheet, Link2, Upload } from "lucide-react";
@@ -68,10 +69,6 @@ const defaultCostMetadata = () => ({
   priceYear: null as number | null,
 });
 
-function formatDateTime(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
 function normalizedHeaders(headers: string[]): string[] {
   return headers.map((header) => header.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("en-US"));
 }
@@ -86,15 +83,43 @@ function rowIssues(row: PortfolioWorkbookReview["rows"][number]): string {
   return [...row.errors, ...row.warnings].map((entry) => entry.message).join(" ");
 }
 
+/**
+ * A row's status or phase. A source word OpenPlan does not support matches no
+ * option, and a browser would then show the first option as if it were chosen.
+ * So the select starts on an empty prompt and the source's own word is shown.
+ */
+function RowChoice<T extends string>({ noun, label, chosen, source, invalid, disabled, options, labels, onChange }: {
+  noun: "status" | "phase";
+  label: string;
+  chosen: T | undefined;
+  source: string;
+  invalid: boolean;
+  disabled: boolean;
+  options: readonly T[];
+  labels: Record<T, string>;
+  onChange: (value: T) => void;
+}) {
+  return <>
+    <select aria-label={label} className="rounded border bg-background px-2 py-1" value={chosen ?? (invalid ? "" : source)} disabled={disabled} onChange={(event) => onChange(event.target.value as T)}>
+      {invalid ? <option value="" disabled>Choose a {noun}</option> : null}
+      {options.map((value) => <option key={value} value={value}>{labels[value]}</option>)}
+    </select>
+    {invalid && source ? <p className="max-w-48 break-words text-xs text-muted-foreground">Source {noun}: {source}</p> : null}
+  </>;
+}
+
 export function ProjectPortfolioImporter({
   workspaceId,
+  readOnly = false,
   recentImports,
   historyReadFailed,
 }: {
   workspaceId: string;
+  readOnly?: boolean;
   recentImports: PortfolioImportSummary[];
   historyReadFailed: boolean;
 }) {
+  const stamp = useRecordStamp();
   const router = useRouter();
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [originalFile, setOriginalFile] = useState<File | null>(null);
@@ -364,6 +389,7 @@ export function ProjectPortfolioImporter({
 
   return (
     <section id="import-project-list" className="module-section-surface w-full min-w-0 max-w-full space-y-5">
+      {!readOnly && <>
       <div className="module-section-header">
         <div className="module-section-heading"><h3 className="module-section-title">Project list import</h3></div>
         <span className="module-record-chip"><FileSpreadsheet className="h-3.5 w-3.5" />CSV or workbook, create only</span>
@@ -445,13 +471,17 @@ export function ProjectPortfolioImporter({
       {review ? <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2"><button type="button" className="rounded-md border px-3 py-2 text-sm font-semibold" onClick={createAllClean}>Create all clean rows</button><button type="button" className="rounded-md border px-3 py-2 text-sm font-semibold disabled:opacity-60" disabled={busy} onClick={() => void previewRows()}>{busy ? "Reviewing…" : "Review selections"}</button><span className="text-sm text-muted-foreground">{selectedCount} marked create. Every warning needs row-level confirmation.</span></div>
         <div className="overflow-x-auto rounded-md border"><table className="min-w-[1180px] w-full text-left text-sm"><thead className="bg-muted/50 text-xs text-muted-foreground"><tr><th className="px-3 py-2">Source row</th><th className="px-3 py-2">Decision</th><th className="px-3 py-2">Project</th><th className="px-3 py-2">Type</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Phase</th><th className="px-3 py-2">Review</th></tr></thead><tbody className="divide-y">{review.rows.map((row) => {
-          const key = rowKey(row.worksheetIndex, row.rowNumber); const local = rowReviews[key]; const decision = local?.decision ?? row.decision; const blocked = row.state === "blocked" || row.state === "created_before"; const needsName = row.matchingProjectIds.length > 0 || row.matchingBatchRows.length > 0;
-          return <tr key={`${key}-${row.fingerprint}`} className="align-top"><td className="px-3 py-3"><p className="font-semibold">{row.worksheetName}</p><p className="font-mono text-xs">row {row.rowNumber}</p></td><td className="px-3 py-3"><select aria-label={`Decision for ${row.worksheetName} row ${row.rowNumber}`} className="rounded border bg-background px-2 py-1" value={decision} disabled={blocked} onChange={(event) => updateRow(row.worksheetIndex, row.rowNumber, { decision: event.target.value as "skip" | "create" })}><option value="skip">Skip</option><option value="create">Create</option></select></td><td className="px-3 py-3"><p className="font-semibold">{row.name || "Missing name"}</p>{row.sourceId ? <p className="text-xs text-muted-foreground">Source ID {row.sourceId}</p> : null}{row.description ? <p className="mt-1 max-w-sm text-xs text-muted-foreground">{row.description}</p> : null}{row.estimatedCost ? <p className="mt-1 text-xs text-muted-foreground">{row.estimatedCost.amount} {row.estimatedCost.currency}, price year {row.estimatedCost.priceYear ?? "unknown"}</p> : null}{row.sourceLocationText ? <p className="mt-1 text-xs text-muted-foreground">Source says: {row.sourceLocationText}</p> : null}</td><td className="px-3 py-3"><input aria-label={`Project type for ${row.worksheetName} row ${row.rowNumber}`} className="w-40 rounded border bg-background px-2 py-1" value={local?.planType ?? row.planType} disabled={blocked} onChange={(event) => updateRow(row.worksheetIndex, row.rowNumber, { planType: event.target.value })} /></td><td className="px-3 py-3"><select aria-label={`Status for ${row.worksheetName} row ${row.rowNumber}`} className="rounded border bg-background px-2 py-1" value={local?.status ?? row.status} disabled={blocked} onChange={(event) => updateRow(row.worksheetIndex, row.rowNumber, { status: event.target.value as (typeof PROJECT_STATUSES)[number] })}>{PROJECT_STATUSES.map((value) => <option key={value} value={value}>{PROJECT_STATUS_LABELS[value]}</option>)}</select></td><td className="px-3 py-3"><select aria-label={`Phase for ${row.worksheetName} row ${row.rowNumber}`} className="rounded border bg-background px-2 py-1" value={local?.deliveryPhase ?? row.deliveryPhase} disabled={blocked} onChange={(event) => updateRow(row.worksheetIndex, row.rowNumber, { deliveryPhase: event.target.value as (typeof PROJECT_DELIVERY_PHASES)[number] })}>{PROJECT_DELIVERY_PHASES.map((value) => <option key={value} value={value}>{PROJECT_DELIVERY_PHASE_LABELS[value]}</option>)}</select></td><td className="max-w-sm px-3 py-3 text-xs leading-relaxed"><p className={row.state === "blocked" ? "font-semibold text-destructive" : row.state === "warning" ? "font-semibold text-amber-700 dark:text-amber-300" : "text-muted-foreground"}>{row.state === "created_before" ? "Already created from this exact source sheet and row. Locked to skip." : rowIssues(row) || "Clean row"}</p>{needsName && decision === "create" ? <label className="mt-2 flex items-start gap-2"><input type="checkbox" checked={local?.confirmNameMatch ?? row.confirmNameMatch} onChange={(event) => updateRow(row.worksheetIndex, row.rowNumber, { confirmNameMatch: event.target.checked })} />Create separately despite the normalized-name match</label> : null}{row.formulaFields.length > 0 && decision === "create" ? <label className="mt-2 flex items-start gap-2"><input type="checkbox" checked={local?.confirmFormula ?? row.confirmFormula} onChange={(event) => updateRow(row.worksheetIndex, row.rowNumber, { confirmFormula: event.target.checked })} />Use cached formula values for {row.formulaFields.join(", ")}</label> : null}</td></tr>;
+          const key = rowKey(row.worksheetIndex, row.rowNumber); const local = rowReviews[key]; const decision = local?.decision ?? row.decision; const locked = row.state === "created_before";
+          const blocked = locked || row.state === "blocked";
+          const existingId = row.matchingProjectIds.find(id => id.toLowerCase() === row.sourceId?.toLowerCase());
+          const needsName = row.matchingProjectIds.length > 0 || row.matchingBatchRows.length > 0;
+          return <tr key={`${key}-${row.fingerprint}`} className="align-top"><td className="px-3 py-3"><p className="font-semibold">{row.worksheetName}</p><p className="font-mono text-xs">row {row.rowNumber}</p></td><td className="px-3 py-3"><select aria-label={`Decision for ${row.worksheetName} row ${row.rowNumber}`} className="rounded border bg-background px-2 py-1" value={decision} disabled={blocked} onChange={(event) => updateRow(row.worksheetIndex, row.rowNumber, { decision: event.target.value as "skip" | "create" })}><option value="skip">Skip</option><option value="create">Create</option></select></td><td className="px-3 py-3"><p className="font-semibold">{row.name || "Missing name"}</p>{row.sourceId ? <p className="text-xs text-muted-foreground">Source ID {row.sourceId}</p> : null}{row.description ? <p className="mt-1 max-w-sm text-xs text-muted-foreground">{row.description}</p> : null}{row.estimatedCost ? <p className="mt-1 text-xs text-muted-foreground">{row.estimatedCost.amount} {row.estimatedCost.currency}, price year {row.estimatedCost.priceYear ?? "unknown"}</p> : null}{row.sourceLocationText ? <p className="mt-1 text-xs text-muted-foreground">Source says: {row.sourceLocationText}</p> : null}</td><td className="px-3 py-3"><input aria-label={`Project type for ${row.worksheetName} row ${row.rowNumber}`} className="w-40 rounded border bg-background px-2 py-1" value={local?.planType ?? row.planType} disabled={locked} onChange={(event) => updateRow(row.worksheetIndex, row.rowNumber, { planType: event.target.value })} /></td><td className="px-3 py-3"><RowChoice noun="status" label={`Status for ${row.worksheetName} row ${row.rowNumber}`} chosen={local?.status} source={row.status} invalid={row.errors.some(issue => issue.code === "invalid_status")} disabled={locked} options={PROJECT_STATUSES} labels={PROJECT_STATUS_LABELS} onChange={(status) => updateRow(row.worksheetIndex, row.rowNumber, { status })} /></td><td className="px-3 py-3"><RowChoice noun="phase" label={`Phase for ${row.worksheetName} row ${row.rowNumber}`} chosen={local?.deliveryPhase} source={row.deliveryPhase} invalid={row.errors.some(issue => issue.code === "invalid_delivery_phase")} disabled={locked} options={PROJECT_DELIVERY_PHASES} labels={PROJECT_DELIVERY_PHASE_LABELS} onChange={(deliveryPhase) => updateRow(row.worksheetIndex, row.rowNumber, { deliveryPhase })} /></td><td className="max-w-sm px-3 py-3 text-xs leading-relaxed"><p className={row.state === "blocked" ? "font-semibold text-destructive" : row.state === "warning" ? "font-semibold text-amber-700 dark:text-amber-300" : "text-muted-foreground"}>{row.state === "created_before" ? "Already created from this exact source sheet and row. Locked to skip." : rowIssues(row) || "Clean row"}</p>{existingId ? <a className="underline" href={`/projects/${existingId}`} target="_blank" rel="noopener noreferrer">Open existing project in a new tab</a> : null}{needsName && decision === "create" ? <label className="mt-2 flex items-start gap-2"><input type="checkbox" checked={local?.confirmNameMatch ?? row.confirmNameMatch} onChange={(event) => updateRow(row.worksheetIndex, row.rowNumber, { confirmNameMatch: event.target.checked })} />Create a separate project</label> : null}{row.formulaFields.length > 0 && decision === "create" ? <label className="mt-2 flex items-start gap-2"><input type="checkbox" checked={local?.confirmFormula ?? row.confirmFormula} onChange={(event) => updateRow(row.worksheetIndex, row.rowNumber, { confirmFormula: event.target.checked })} />Use cached formula values for {row.formulaFields.join(", ")}</label> : null}</td></tr>;
         })}</tbody></table></div>
         <div className="flex flex-wrap items-center gap-3 rounded-md border p-4"><div className="text-sm"><strong>{review.counts.rows}</strong> rows from {review.sheets.length} sheets. {review.counts.conflicted} conflicted, {review.counts.invalid} invalid, {review.counts.previouslyCreated} created before.</div><button type="button" className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60" disabled={busy || !approvedPreviewHash || hasUncreatableSelection || Boolean(committed)} onClick={() => void commitRows()}>{busy ? "Committing one transaction…" : selectedCount > 0 ? `Confirm and create ${selectedCount}` : "Confirm review"}</button>{approvedPreviewHash ? <p className="text-xs text-muted-foreground">Approved preview {approvedPreviewHash.slice(0, 12)}…</p> : <p className="text-xs text-muted-foreground">Review again after every setup or row change.</p>}</div>
         {committed ? <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">Created {committed.created}, skipped {committed.skipped}, conflicted {committed.conflicted}, invalid {committed.invalid}, already created {committed.previouslyCreated}.{committed.projectIds.length > 0 ? <div className="mt-2 flex flex-wrap gap-2">{committed.projectIds.map((projectId, index) => <a key={projectId} href={`/projects/${projectId}`} className="inline-flex items-center gap-1 font-semibold underline underline-offset-2"><Link2 className="h-3.5 w-3.5" />Open created project {index + 1}</a>)}</div> : null}</div> : null}
       </div> : null}
 
+      </>}
       <div className="border-t pt-4">
         <h4 className="text-sm font-semibold">Recent imports</h4>
         {historyReadFailed ? (
@@ -470,7 +500,7 @@ export function ProjectPortfolioImporter({
                     {entry.sourceTitle || entry.sourceFilename || `Source ${entry.sourceHash.slice(0, 12)}…`}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {formatDateTime(entry.importedAt)} · {(entry.sourceFormat ?? "csv").toUpperCase()} · {sheetCount} sheet
+                    {stamp(entry.importedAt)} · {(entry.sourceFormat ?? "csv").toUpperCase()} · {sheetCount} sheet
                     {sheetCount === 1 ? "" : "s"} · {entry.rowCount} rows · {entry.sourceHash.slice(0, 12)}…
                   </p>
                   <p className="mt-2 text-xs">

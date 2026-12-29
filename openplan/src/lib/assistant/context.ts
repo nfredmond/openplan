@@ -1,9 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import {
-  loadProjectStageGateBoard,
-  type StageGateDecisionQuerySupabaseLike,
-} from "@/lib/stage-gates/decision-queries";
+import { loadProjectStageGateBoard, type StageGateDecisionQuerySupabaseLike } from "@/lib/stage-gates/decision-queries";
+import { presentRunMetrics } from "@/lib/analysis/run-evidence";
+import { presentedSummaryText } from "@/lib/analysis/run-summary-presentation";
 import { STAGE_GATE_BINDING_WORKSPACE_COLUMNS } from "@/lib/stage-gates/rebind";
 import { hasCompleteCrashCustody } from "@/lib/safety/crash-evidence";
 import { resolveBoundStageGateTemplate } from "@/lib/stage-gates/bound-template";
@@ -19,9 +18,17 @@ import {
   buildPlanReadiness,
   buildPlanWorkflowSummary,
 } from "@/lib/plans/catalog";
-import { checkedFundingRead } from "@/lib/grants/award-handoff";
-import { resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
-import { buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
+import {
+  CURRENT_TERMS_SELECT, checkedFundingRead, comparableAwardFunding, comparableFundingTotals, isRescindedAward,
+  type AwardsLeftOut, type ComparableAward,
+} from "@/lib/grants/award-handoff";
+import type { RequestAward } from "@/lib/grants/award-currency";
+import { requestTotals } from "@/lib/grants/reimbursement-summary";
+import { groupByCurrency } from "@/lib/money/currency-mix";
+import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { resolveExactBillingInvoiceAwardMatch, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
+import { amountsLeftOut, buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
 import {
   buildProgramReadiness,
   buildProgramWorkflowSummary,
@@ -32,7 +39,7 @@ import {
   RTP_CHAPTER_TEMPLATES,
 } from "@/lib/rtp/catalog";
 import {
-  buildRtpFiscalConstraint,
+  buildRtpPlanFiscalConstraint,
   type RtpFiscalConstraintSummary,
 } from "@/lib/rtp/fiscal-constraint";
 import {
@@ -40,16 +47,17 @@ import {
   type RtpFinancialElementSupabaseLike,
 } from "@/lib/rtp/financial-element-queries";
 import { readPlanCampaigns, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
-import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
-import { compareRtpPacketPostureForCycle } from "@/lib/assistant/rtp-packet-posture";
+import { inBatches, readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { createPacketReader, type PacketReader } from "./packet-reader";
+import { compareRtpPacketPostureForCycle, unknownPacket } from "@/lib/assistant/rtp-packet-posture";
 import {
   describeComparisonSnapshotAggregate,
   describeEvidenceChainSummary,
-  getReportPacketFreshness,
+  type ReportPacketFreshness,
   parseStoredComparisonSnapshotAggregate,
   parseStoredEvidenceChainSummary,
 } from "@/lib/reports/catalog";
-import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { isPacketFreshnessLabel, PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import {
   buildScenarioComparisonBoard,
 } from "@/lib/scenarios/comparison-board";
@@ -73,14 +81,16 @@ import {
   type WorkspaceOperationsSupabaseLike,
 } from "@/lib/operations/workspace-summary";
 import {
+  countFundingDecisions,
   isAwardedFundingOpportunity,
-  isFundingDecisionDueSoon,
+  fundingDeadlineFacts,
   isFundingWindowClosingSoon,
-  nearestFundingDeadline,
+  fundingDeadlineQueue,
   isCurrentFundingCall,
+  isFundingDecisionDueSoon,
+  isFundingDecisionOutstanding,
   isOverdueFundingDecision,
   isPendingFundingDecision,
-  type FundingOpportunityDeadlineFacts,
 } from "@/lib/operations/funding-decision-status";
 import type { AssistantTarget, AssistantTargetKind } from "@/lib/assistant/catalog";
 import {
@@ -182,6 +192,7 @@ export const ASSISTANT_READ_SUBJECTS = {
   scenarioEntries: "scenario entries",
   attachedRuns: "the runs attached to these scenarios",
   reportRunLinks: "the runs attached to this report",
+  reportRuns: "the analysis runs behind this report",
   reportSections: "report sections",
   modelLinks: "model links",
   modelRuns: "model runs",
@@ -266,7 +277,7 @@ function requireAnchorRow<T>(subject: string, result: ReadResultLike): T | null 
     throw new AssistantContextUnreadableError(subject, readFailureMessage(result));
   }
 
-  return ((result?.data ?? null) as T | null) ?? null;
+  return (result?.data ?? null) as T | null;
 }
 
 /**
@@ -320,6 +331,11 @@ export type AssistantModuleLaneKind =
   | "knowledge_base"
   | "data_hub";
 
+export type GrantDeadline = {
+  id: string; title: string; status: string | null; decisionState: string | null;
+  closesAt: string | null; decisionDueAt?: string | null; deadlineKind?: "decision" | "close";
+};
+
 export type GrantsAssistantLaneSummary = {
   module: "grants";
   opportunities: {
@@ -334,19 +350,25 @@ export type GrantsAssistantLaneSummary = {
     pursue: number;
     skip: number;
     closingSoon: number;
+    /** Decisions still to come and due inside the same window: ours, or the funder's on an application under review. */
     decisionSoon?: number;
     overdueDecision: number;
-    lead: {
-      id: string; title: string; status: string | null; decisionState: string | null;
-      closesAt: string | null; decisionDueAt?: string | null; deadlineKind?: "decision" | "close";
-    } | null;
+    /** The oldest overdue decision, else the next date on record. */
+    lead: GrantDeadline | null;
+    /** The next date on record when the lead is overdue. */
+    upcoming?: GrantDeadline | null;
   } | null;
   awards: {
     total: number;
-    awardedAmount: number | null;
+    /** One total for each currency, never added together. */
+    awarded: Array<{ amount: ExactMoneyAmount; currency: string }>;
+    /** The awards in none of those totals, such as one the funder rescinded. */
+    leftOut: AwardsLeftOut[];
     activeSpending: number;
     riskFlagged: number;
   } | null;
+  /** The clock for the lead date, so it is the day the planner sees. Null when it could not be verified. */
+  calendar?: WorkspaceCalendar | null;
 };
 
 export type InvoicingAssistantLaneSummary = {
@@ -362,7 +384,8 @@ export type InvoicingAssistantLaneSummary = {
     approvedForPayment: number;
     paid: number;
     rejected: number;
-    outstandingNetAmount: number | null;
+    /** Submitted or approved for payment, one total for each currency, with the requests in none of them. */
+    outstandingNet: { totals: Array<{ amount: ExactMoneyAmount; currency: string }>; leftOut: AwardsLeftOut[] };
   } | null;
   /** Client receivables — a consultancy invoicing its own clients. */
   receivables: {
@@ -371,7 +394,8 @@ export type InvoicingAssistantLaneSummary = {
     sent: number;
     paid: number;
     voided: number;
-    outstandingAmount: number | null;
+    /** What the sent invoices bill, one total for each currency stated. Null when an amount could not be read. */
+    sentBilled: Array<{ amount: ExactMoneyAmount; currency: string | null }> | null;
   } | null;
 };
 
@@ -513,12 +537,12 @@ export type AssistantModuleLaneSummary =
  * The lane tests assert on these strings AND on the loader passing them.
  */
 export const MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS =
-  "id, title, opportunity_status, decision_state, closes_at, decision_due_at, updated_at, has_source_backed_issuance";
+  "id, title, opportunity_status, decision_state, closes_at, decision_due_at, updated_at, has_source_backed_issuance, funding_awards(id)";
 export const MODULE_LANE_FUNDING_AWARD_COLUMNS =
-  "id, title, awarded_amount, spending_status, risk_flag, updated_at";
+  `id, title, awarded_amount, match_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
 export const MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS =
-  "id, funding_award_id, status, amount, net_amount, due_date";
-export const MODULE_LANE_CLIENT_INVOICE_COLUMNS = "id, status, total_amount, due_date";
+  "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, due_date, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id)";
+export const MODULE_LANE_CLIENT_INVOICE_COLUMNS = "id, status, total_amount, currency_code, due_date";
 export const MODULE_LANE_ENGAGEMENT_CAMPAIGN_COLUMNS =
   "id, title, status, allow_public_submissions, submissions_closed_at, updated_at";
 export const MODULE_LANE_CRASH_INGEST_COLUMNS =
@@ -634,6 +658,8 @@ export type ProjectAssistantContext = {
     awardRecordCount: number | null;
     fundingNeedAmount: number | null;
     gapAmount: number | null;
+    pursuedWithoutAmountCount?: number;
+    gapAtMost?: boolean;
     requestedReimbursementAmount: number | null;
     uninvoicedAwardAmount: number | null;
     reimbursementStatus: string | null;
@@ -710,7 +736,7 @@ export type ProjectAssistantContext = {
     recommendedReport: {
       id: string;
       title: string | null;
-      packetFreshness: ReturnType<typeof getReportPacketFreshness>;
+      packetFreshness: ReportPacketFreshness;
       comparisonDigest: ReturnType<typeof describeComparisonSnapshotAggregate>;
     } | null;
   };
@@ -733,6 +759,7 @@ export type RtpRegistryAssistantContext = {
     adoptedCycles: number;
     archivedCycles: number;
     packetReports: number;
+    unassessedCount?: number;
     noPacketCount: number;
     refreshRecommendedCount: number;
   };
@@ -816,13 +843,14 @@ export type RtpAssistantContext = {
     packetReports: number;
   };
   packetSummary: {
+    unassessedCount?: number;
     linkedReportCount: number;
     noPacketCount: number;
     refreshRecommendedCount: number;
     recommendedReport: {
       id: string;
       title: string | null;
-      packetFreshness: ReturnType<typeof getReportPacketFreshness>;
+      packetFreshness: ReportPacketFreshness;
     } | null;
   };
   /**
@@ -899,6 +927,8 @@ export type ProgramAssistantContext = {
     awardRecordCount: number | null;
     fundingNeedAmount: number | null;
     gapAmount: number | null;
+    pursuedWithoutAmountCount?: number;
+    gapAtMost?: boolean;
     requestedReimbursementAmount: number | null;
     uninvoicedAwardAmount: number | null;
     reimbursementStatus: string | null;
@@ -957,7 +987,7 @@ export type ProgramAssistantContext = {
     recommendedReport: {
       id: string;
       title: string | null;
-      packetFreshness: ReturnType<typeof getReportPacketFreshness>;
+      packetFreshness: ReportPacketFreshness;
     } | null;
   };
   operationsSummary: WorkspaceOperationsSummary;
@@ -1046,6 +1076,7 @@ export type ReportAssistantContext = {
     role: string | null;
   };
   report: {
+    packetFreshness?: ReportPacketFreshness;
     id: string;
     title: string;
     summary: string | null;
@@ -1149,30 +1180,12 @@ type SupabaseLike = {
   from: (table: string) => any;
 };
 
-/**
- * Adapter from the snake_case rows this file reads to the shared funding
- * deadline convention (`@/lib/operations/funding-decision-status`), so the
- * assistant surfaces and the workspace summary count deadlines identically.
- */
-function fundingDeadlineFacts(row: {
-  opportunity_status?: string | null;
-  decision_state?: string | null;
-  closes_at?: string | null;
-  decision_due_at?: string | null;
-}): FundingOpportunityDeadlineFacts {
-  return {
-    opportunityStatus: row.opportunity_status ?? null,
-    decisionState: row.decision_state ?? null,
-    closesAt: row.closes_at ?? null,
-    decisionDueAt: row.decision_due_at ?? null,
-  };
-}
-
 function fundingDecisionSoonCount(calls: Parameters<typeof fundingDeadlineFacts>[0][], now: Date): number {
   return calls.filter((row) => isFundingDecisionDueSoon(fundingDeadlineFacts(row), now)).length;
 }
 
 type AssistantFundingOpportunity = {
+  funding_awards?: unknown;
   project_id?: string | null;
   id: string;
   title: string;
@@ -1187,15 +1200,11 @@ type AssistantFundingOpportunity = {
 
 // Keep historical decisions in the register. A new decision needs an unissued call whose window has not closed.
 function currentFundingCalls(opportunities: AssistantFundingOpportunity[], now: Date) {
-  return opportunities.filter((row) => isCurrentFundingCall({
-    ...fundingDeadlineFacts(row), has_source_backed_issuance: row.has_source_backed_issuance,
-  }, now));
+  return opportunities.filter((row) => isCurrentFundingCall(fundingDeadlineFacts(row), now));
 }
 
 function isAwardedCall(row: AssistantFundingOpportunity) {
-  return isAwardedFundingOpportunity({
-    ...fundingDeadlineFacts(row), has_source_backed_issuance: row.has_source_backed_issuance,
-  });
+  return isAwardedFundingOpportunity(fundingDeadlineFacts(row));
 }
 
 function pendingFundingLead(current: AssistantFundingOpportunity[]) {
@@ -1223,21 +1232,10 @@ function checkedAssistantOpportunities(read: ReadResultLike & { data: unknown; c
   return complete;
 }
 
-function buildLatestArtifactGeneratedAtByReportId(
-  rows: Array<{ report_id: string; generated_at: string | null }>
-): Map<string, string | null> {
-  const latestByReportId = new Map<string, string | null>();
-
-  for (const row of rows) {
-    const current = latestByReportId.get(row.report_id);
-    const rowTime = row.generated_at ? new Date(row.generated_at).getTime() : Number.NEGATIVE_INFINITY;
-    const currentTime = current ? new Date(current).getTime() : Number.NEGATIVE_INFINITY;
-    if (!latestByReportId.has(row.report_id) || rowTime > currentTime) {
-      latestByReportId.set(row.report_id, row.generated_at);
-    }
-  }
-
-  return latestByReportId;
+async function assistantPackets(readPackets: PacketReader, workspaceId: string, reads: ReadFailureLog, subject: string) {
+  const result = await readPackets(workspaceId);
+  if (result.reportsUnavailable) reads.check(subject, { error: { message: "The reports could not be read." } });
+  return result;
 }
 
 // The ordinary register uses dollars for legacy rows without a currency. A
@@ -1427,7 +1425,10 @@ function asRunAudit(metadata: Record<string, unknown> | null | undefined) {
 function asSourceContext(metadata: Record<string, unknown> | null | undefined) {
   if (!metadata) return null;
   const sourceContext = metadata.sourceContext;
-  return sourceContext && typeof sourceContext === "object" ? (sourceContext as Record<string, unknown>) : null;
+  if (!sourceContext || typeof sourceContext !== "object") return null;
+  const context = { ...sourceContext } as Record<string, unknown>;
+  delete context.planRecord;
+  return context;
 }
 
 /**
@@ -1495,6 +1496,7 @@ async function loadWorkspaceTransitSummary(
 
 async function loadWorkspaceContext(
   supabase: SupabaseLike,
+  readPackets: PacketReader,
   userId: string,
   target: AssistantTarget
 ): Promise<WorkspaceAssistantContext | null> {
@@ -1561,12 +1563,12 @@ async function loadWorkspaceContext(
     ? {
         id: currentRunRecord.id,
         title: currentRunRecord.title,
-        summary: currentRunRecord.summary_text ?? null,
+        summary: presentedSummaryText(currentRunRecord),
         createdAt: currentRunRecord.created_at,
         queryText: currentRunRecord.query_text ?? null,
         metrics:
           currentRunRecord.metrics && typeof currentRunRecord.metrics === "object"
-            ? currentRunRecord.metrics
+            ? presentRunMetrics(currentRunRecord.metrics)
             : {},
       }
     : null;
@@ -1577,7 +1579,7 @@ async function loadWorkspaceContext(
         createdAt: baselineRunRecord.created_at,
         metrics:
           baselineRunRecord.metrics && typeof baselineRunRecord.metrics === "object"
-            ? baselineRunRecord.metrics
+            ? presentRunMetrics(baselineRunRecord.metrics)
             : {},
       }
     : null;
@@ -1604,7 +1606,8 @@ async function loadWorkspaceContext(
     baselineRun,
     operationsSummary: await loadWorkspaceOperationsSummaryForWorkspace(
       supabase as unknown as WorkspaceOperationsSupabaseLike,
-      workspace.id
+      workspace.id,
+      readPackets
     ),
     transit: await loadWorkspaceTransitSummary(supabase, reads, workspace.id),
     unreadable: [...reads.all],
@@ -1614,9 +1617,8 @@ async function loadWorkspaceContext(
 // ── Module-lane summaries ──────────────────────────────────────────────────
 //
 // Each loader below reads ONLY what its serialization speaks: counts, one lead
-// record, one caveat. The row caps mirror the module's own page (8 recent
-// ingests, 8 refresh jobs, 200-row list caps) so the copilot and the page
-// count the same world. Every read runs on the caller's own session client —
+// record, one caveat. Crash imports and data updates read the 8 most recent,
+// as their pages do. Every other list is counted in full. Every read runs on the caller's own session client —
 // RLS applies — and every failure is disclosed under a named subject while the
 // failed sub-summary goes `null`, never zero.
 
@@ -1625,51 +1627,78 @@ function laneReadFailed(reads: ReadFailureLog, subject: string, result: ReadResu
   return !pending && Boolean(result?.error);
 }
 
+/**
+ * Every record a lane counts, or an error and no rows.
+ *
+ * These reads stopped at 200 rows with no error, so the 201st award was left
+ * out of the dollar total and nothing said so. Past the page ceiling the read
+ * fails, and the summary says unknown. Order by a unique column, so a record
+ * edited between pages is neither counted twice nor missed.
+ */
+function readEveryLaneRow(
+  page: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: { message: string } | null }>
+) {
+  return readEveryPageAsResult<any>(page, "There are too many records to total here.", { maxPages: 12 });
+}
+
 async function loadGrantsLaneSummary(
   supabase: SupabaseLike,
   reads: ReadFailureLog,
   workspaceId: string
 ): Promise<GrantsAssistantLaneSummary> {
-  const [rawOpportunities, awardsResult] = await Promise.all([
-    supabase
-      .from("funding_opportunities")
-      .select(MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS, { count: "exact" })
-      .eq("workspace_id", workspaceId)
-      .order("updated_at", { ascending: false })
-      .limit(200),
-    supabase
-      .from("funding_awards")
-      .select(MODULE_LANE_FUNDING_AWARD_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .order("updated_at", { ascending: false })
-      .limit(200),
+  const [rawOpportunities, awardsResult, calendar] = await Promise.all([
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("funding_opportunities")
+        .select(MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("funding_awards")
+        .select(MODULE_LANE_FUNDING_AWARD_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    loadWorkspaceCalendar(supabase, workspaceId),
   ]);
 
-  const opportunitiesResult = checkedAssistantOpportunities(rawOpportunities);
+  const opportunitiesResult = checkedAssistantOpportunities({
+    data: rawOpportunities.data,
+    error: rawOpportunities.error,
+    count: rawOpportunities.data?.length ?? null,
+  });
   const opportunitiesFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.fundingOpportunities, opportunitiesResult);
   const awardsFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.fundingAwards, awardsResult);
 
   const opportunityRows = (opportunitiesResult.data ?? []) as AssistantFundingOpportunity[];
-  const awardRows = (awardsResult?.data ?? []) as Array<{
+  const awardRows = (awardsResult?.data ?? []) as Array<ComparableAward & {
     id: string;
     title: string | null;
-    awarded_amount: number | null;
     spending_status: string | null;
     risk_flag: string | null;
   }>;
 
+  const awardFunding = comparableAwardFunding(awardRows);
+
   const now = new Date();
   const currentCalls = currentFundingCalls(opportunityRows, now);
   const closing = currentCalls.filter((row) => isFundingWindowClosingSoon(fundingDeadlineFacts(row), now));
-  const overdue = currentCalls
-    .filter((row) => isOverdueFundingDecision(fundingDeadlineFacts(row), now))
-    .sort((left, right) => Date.parse(left.decision_due_at!) - Date.parse(right.decision_due_at!));
-  const nearest = nearestFundingDeadline(currentCalls, fundingDeadlineFacts, now);
-  const lead = nearest?.call ?? overdue[0];
-
-  const awardedAmounts = awardRows
-    .map((row) => row.awarded_amount)
-    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  // A call under review has usually closed, and the funder's answer is still to come.
+  const decisionsToCome = opportunityRows.filter((row) => isFundingDecisionOutstanding(fundingDeadlineFacts(row)));
+  const { lead, upcoming, overdueCount } = fundingDeadlineQueue(opportunityRows, fundingDeadlineFacts, now);
+  const deadline = (entry: typeof lead): GrantDeadline | null => entry && {
+    id: entry.call.id,
+    title: entry.call.title,
+    status: entry.call.opportunity_status,
+    decisionState: entry.call.decision_state,
+    closesAt: entry.call.closes_at,
+    decisionDueAt: entry.call.decision_due_at,
+    deadlineKind: entry.kind,
+  };
 
   return {
     module: "grants",
@@ -1677,39 +1706,40 @@ async function loadGrantsLaneSummary(
       ? null
       : {
           total: opportunityRows.length,
-          // Keep recorded decisions in the totals, even when a call no longer needs action.
           awaitingDecision: currentCalls.filter(
             (row) =>
               isPendingFundingDecision(fundingDeadlineFacts(row)) &&
               !isOverdueFundingDecision(fundingDeadlineFacts(row), now)
           ).length,
-          monitor: opportunityRows.filter((row) => row.decision_state === "monitor").length,
-          pursue: opportunityRows.filter((row) => row.decision_state === "pursue").length,
-          skip: opportunityRows.filter((row) => row.decision_state === "skip").length,
+          ...countFundingDecisions(opportunityRows),
           closingSoon: closing.length,
-          decisionSoon: fundingDecisionSoonCount(currentCalls, now),
-          overdueDecision: overdue.length,
-          lead: lead
-            ? {
-                id: lead.id,
-                title: lead.title,
-                status: lead.opportunity_status,
-                decisionState: lead.decision_state,
-                closesAt: lead.closes_at,
-                decisionDueAt: lead.decision_due_at,
-                deadlineKind: nearest?.kind ?? "decision",
-              }
-            : null,
+          decisionSoon: fundingDecisionSoonCount(decisionsToCome, now),
+          overdueDecision: overdueCount,
+          lead: deadline(lead),
+          upcoming: lead === upcoming ? null : deadline(upcoming),
         },
     awards: awardsFailed
       ? null
       : {
           total: awardRows.length,
-          awardedAmount: awardedAmounts.length ? awardedAmounts.reduce((sum, value) => sum + value, 0) : null,
-          activeSpending: awardRows.filter((row) => row.spending_status === "active").length,
+          awarded: comparableFundingTotals(awardFunding, "ceiling"),
+          leftOut: awardFunding.leftOut ?? [],
+          activeSpending: awardRows.filter((row) => row.spending_status === "active" && !isRescindedAward(row)).length,
           riskFlagged: awardRows.filter((row) => Boolean(row.risk_flag) && row.risk_flag !== "none").length,
         },
+    calendar: verifiedCalendar(calendar),
   };
+}
+
+/** What sent client invoices billed, added only within the currency each states. Contract payments are not read here. */
+function sentTotals(rows: Array<{ total_amount: ExactMoneyAmount | null; currency_code: string | null }>) {
+  try {
+    return groupByCurrency(rows, (row) => row.currency_code).map(({ currency, rows: group }) => ({
+      currency, amount: moneyFromCents(group.reduce((sum, row) => sum + moneyCents(row.total_amount), BigInt(0))),
+    }));
+  } catch {
+    return null;
+  }
 }
 
 async function loadInvoicingLaneSummary(
@@ -1718,18 +1748,22 @@ async function loadInvoicingLaneSummary(
   workspaceId: string
 ): Promise<InvoicingAssistantLaneSummary> {
   const [reimbursementResult, receivableResult] = await Promise.all([
-    supabase
-      .from("billing_invoice_records")
-      .select(MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .order("due_date", { ascending: true })
-      .limit(200),
-    supabase
-      .from("client_invoices")
-      .select(MODULE_LANE_CLIENT_INVOICE_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .order("created_at", { ascending: false })
-      .limit(200),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("billing_invoice_records")
+        .select(MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("client_invoices")
+        .select(MODULE_LANE_CLIENT_INVOICE_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
   ]);
 
   const reimbursementFailed = laneReadFailed(
@@ -1739,28 +1773,20 @@ async function loadInvoicingLaneSummary(
   );
   const receivableFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.clientInvoices, receivableResult);
 
-  const reimbursementRows = (reimbursementResult?.data ?? []) as Array<{
-    id: string;
+  const reimbursementRows = (reimbursementResult?.data ?? []) as Array<BillingInvoiceRecordLike & {
     funding_award_id: string | null;
-    status: string | null;
-    amount: number | null;
-    net_amount: number | null;
+    funding_awards?: RequestAward | RequestAward[];
   }>;
   const receivableRows = (receivableResult?.data ?? []) as Array<{
     id: string;
     status: string | null;
-    total_amount: number | null;
+    total_amount: ExactMoneyAmount | null;
+    currency_code: string | null;
   }>;
 
   const countReimbursement = (status: string) => reimbursementRows.filter((row) => row.status === status).length;
-  const outstandingNet = reimbursementRows
-    .filter((row) => row.status === "submitted" || row.status === "approved_for_payment")
-    .map((row) => row.net_amount)
-    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-  const outstandingReceivable = receivableRows
-    .filter((row) => row.status === "sent")
-    .map((row) => row.total_amount)
-    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  const waiting = reimbursementRows.filter((row) => row.status === "submitted" || row.status === "approved_for_payment");
+  const sent = receivableRows.filter((row) => row.status === "sent");
 
   return {
     module: "invoicing",
@@ -1778,9 +1804,7 @@ async function loadInvoicingLaneSummary(
           approvedForPayment: countReimbursement("approved_for_payment"),
           paid: countReimbursement("paid"),
           rejected: countReimbursement("rejected"),
-          outstandingNetAmount: outstandingNet.length
-            ? outstandingNet.reduce((sum, value) => sum + value, 0)
-            : null,
+          outstandingNet: requestTotals(waiting, "outstanding", waiting.flatMap((row) => row.funding_awards ?? [])),
         },
     receivables: receivableFailed
       ? null
@@ -1790,9 +1814,7 @@ async function loadInvoicingLaneSummary(
           sent: receivableRows.filter((row) => row.status === "sent").length,
           paid: receivableRows.filter((row) => row.status === "paid").length,
           voided: receivableRows.filter((row) => row.status === "void").length,
-          outstandingAmount: outstandingReceivable.length
-            ? outstandingReceivable.reduce((sum, value) => sum + value, 0)
-            : null,
+          sentBilled: sentTotals(sent),
         },
   };
 }
@@ -1802,12 +1824,14 @@ async function loadEngagementLaneSummary(
   reads: ReadFailureLog,
   workspaceId: string
 ): Promise<EngagementAssistantLaneSummary> {
-  const campaignsResult = await supabase
-    .from("engagement_campaigns")
-    .select(MODULE_LANE_ENGAGEMENT_CAMPAIGN_COLUMNS)
-    .eq("workspace_id", workspaceId)
-    .order("updated_at", { ascending: false })
-    .limit(200);
+  const campaignsResult = await readEveryLaneRow((from, to) =>
+    supabase
+      .from("engagement_campaigns")
+      .select(MODULE_LANE_ENGAGEMENT_CAMPAIGN_COLUMNS)
+      .eq("workspace_id", workspaceId)
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
 
   const campaignsFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.engagementCampaigns, campaignsResult);
   const campaignRows = (campaignsResult?.data ?? []) as Array<{
@@ -1828,29 +1852,21 @@ async function loadEngagementLaneSummary(
     moderation = null;
   } else if (campaignRows.length > 0) {
     const campaignIds = campaignRows.map((row) => row.id);
-    const [pendingResult, flaggedResult] = await Promise.all([
-      supabase
-        .from("engagement_items")
-        .select("id", { count: "exact", head: true })
-        .in("campaign_id", campaignIds)
-        .eq("status", "pending"),
-      supabase
-        .from("engagement_items")
-        .select("id", { count: "exact", head: true })
-        .in("campaign_id", campaignIds)
-        .eq("status", "flagged"),
-    ]);
-    const pendingFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.engagementModerationQueue, pendingResult);
-    const flaggedFailed = pendingFailed
-      ? true
-      : laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.engagementModerationQueue, flaggedResult);
-    moderation =
-      pendingFailed || flaggedFailed
-        ? null
-        : {
-            pending: (pendingResult as { count?: number | null })?.count ?? 0,
-            flagged: (flaggedResult as { count?: number | null })?.count ?? 0,
-          };
+    // A workspace can hold more campaigns than one request's id filter can carry.
+    const waiting = (status: "pending" | "flagged") =>
+      Promise.all(
+        inBatches(campaignIds).map((ids) =>
+          supabase
+            .from("engagement_items")
+            .select("id", { count: "exact", head: true })
+            .in("campaign_id", ids)
+            .eq("status", status)
+        )
+      ) as Promise<Array<ReadResultLike & { count?: number | null }>>;
+    const [pending, flagged] = await Promise.all([waiting("pending"), waiting("flagged")]);
+    const failed = [...pending, ...flagged].find((result) => laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.engagementModerationQueue, result));
+    const sum = (results: Array<{ count?: number | null }>) => results.reduce((total, result) => total + (result.count ?? 0), 0);
+    moderation = failed ? null : { pending: sum(pending), flagged: sum(flagged) };
   }
 
   return {
@@ -1979,21 +1995,30 @@ async function loadAerialLaneSummary(
   workspaceId: string
 ): Promise<AerialAssistantLaneSummary> {
   const [missionsResult, jobsResult, packagesResult] = await Promise.all([
-    supabase
-      .from("aerial_missions")
-      .select(MODULE_LANE_AERIAL_MISSION_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .limit(500),
-    supabase
-      .from("aerial_processing_jobs")
-      .select(MODULE_LANE_AERIAL_JOB_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .limit(200),
-    supabase
-      .from("aerial_evidence_packages")
-      .select(MODULE_LANE_AERIAL_PACKAGE_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .limit(500),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("aerial_missions")
+        .select(MODULE_LANE_AERIAL_MISSION_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("aerial_processing_jobs")
+        .select(MODULE_LANE_AERIAL_JOB_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("aerial_evidence_packages")
+        .select(MODULE_LANE_AERIAL_PACKAGE_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
   ]);
 
   const missionsFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.aerialMissions, missionsResult);
@@ -2054,12 +2079,14 @@ async function loadKnowledgeBaseLaneSummary(
   reads: ReadFailureLog,
   workspaceId: string
 ): Promise<KnowledgeBaseAssistantLaneSummary> {
-  const documentsResult = await supabase
-    .from("kb_documents")
-    .select(MODULE_LANE_KB_DOCUMENT_COLUMNS)
-    .eq("workspace_id", workspaceId)
-    .order("created_at", { ascending: false })
-    .limit(200);
+  const documentsResult = await readEveryLaneRow((from, to) =>
+    supabase
+      .from("kb_documents")
+      .select(MODULE_LANE_KB_DOCUMENT_COLUMNS)
+      .eq("workspace_id", workspaceId)
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
 
   const documentsFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.knowledgeBaseDocuments, documentsResult);
   const documentRows = (documentsResult?.data ?? []) as Array<{
@@ -2093,17 +2120,22 @@ async function loadDataHubLaneSummary(
   workspaceId: string
 ): Promise<DataHubAssistantLaneSummary> {
   const [datasetsResult, connectorsResult, refreshJobsResult] = await Promise.all([
-    supabase
-      .from("data_datasets")
-      .select(MODULE_LANE_DATASET_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .order("updated_at", { ascending: false })
-      .limit(200),
-    supabase
-      .from("data_connectors")
-      .select(MODULE_LANE_CONNECTOR_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .limit(200),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("data_datasets")
+        .select(MODULE_LANE_DATASET_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("data_connectors")
+        .select(MODULE_LANE_CONNECTOR_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
     supabase
       .from("data_refresh_jobs")
       .select(MODULE_LANE_REFRESH_JOB_COLUMNS)
@@ -2174,11 +2206,12 @@ async function loadDataHubLaneSummary(
  */
 async function loadModuleLaneContext(
   supabase: SupabaseLike,
+  readPackets: PacketReader,
   userId: string,
   target: AssistantTarget,
   kind: AssistantModuleLaneKind
 ): Promise<WorkspaceAssistantContext | null> {
-  const base = await loadWorkspaceContext(supabase, userId, target);
+  const base = await loadWorkspaceContext(supabase, readPackets, userId, target);
   const workspaceId = base?.workspace.id;
   if (!base || !workspaceId) {
     return null;
@@ -2212,8 +2245,12 @@ async function loadModuleLaneContext(
   };
 }
 
+/** How many of a project's newest runs are read. A full read is not a total. */
+export const PROJECT_RECENT_RUN_LIMIT = 5;
+
 async function loadProjectContext(
   supabase: SupabaseLike,
+  readPackets: PacketReader,
   userId: string,
   projectId: string
 ): Promise<ProjectAssistantContext | null> {
@@ -2322,12 +2359,14 @@ async function loadProjectContext(
           templateId: boundStageGateTemplateId,
         })
       : Promise.resolve(null),
+    // This project's own runs. The workspace's newest are not its evidence.
     supabase
       .from("runs")
-      .select("id, title, created_at, summary_text")
+      .select("id, title, created_at, summary_text, metrics")
       .eq("workspace_id", project.workspace_id)
+      .eq("project_id", project.id)
       .order("created_at", { ascending: false })
-      .limit(5),
+      .limit(PROJECT_RECENT_RUN_LIMIT),
     supabase
       .from("data_dataset_project_links")
       .select("dataset_id, relationship_type, linked_at")
@@ -2340,23 +2379,18 @@ async function loadProjectContext(
       .maybeSingle(),
     supabase
       .from("funding_opportunities")
-      .select("id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance", { count: "exact" })
+      .select("id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance, funding_awards(id)", { count: "exact" })
       .eq("project_id", project.id),
     supabase
       .from("funding_awards")
-      .select("id, project_id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
+      .select(`id, project_id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
       .eq("project_id", project.id),
     supabase
       .from("billing_invoice_records")
       .select("id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount", { count: "exact" })
       .eq("project_id", project.id),
     supabase.from("project_submittals").select("id").eq("project_id", project.id).eq("submittal_type", "reimbursement"),
-    supabase
-      .from("reports")
-      .select("id, title, status, generated_at, latest_artifact_kind, updated_at, metadata_json")
-      .eq("project_id", project.id)
-      .order("updated_at", { ascending: false })
-      .limit(50),
+    assistantPackets(readPackets, workspace.id, reads, ASSISTANT_READ_SUBJECTS.linkedReports),
   ]);
 
   const fundingOpportunitiesResult = checkedAssistantOpportunities(rawOpportunities);
@@ -2443,10 +2477,12 @@ async function loadProjectContext(
         !fundingAwardsResult.error && isAwardedCall(opportunity) && !fundingAwardOpportunityIds.has(opportunity.id)
     )
     .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;
-  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
+  const overdueFundingDecisions = fundingOpportunities.filter((opportunity) =>
     isOverdueFundingDecision(fundingDeadlineFacts(opportunity), nowForDecisions)
   );
-  const leadOverdueFundingOpportunity = [...overdueMonitoredFundingOpportunities].sort((left, right) => {
+  const leadOverdueFundingOpportunity = [...overdueFundingDecisions].sort((left, right) => {
+    const current = Number(actionableFundingOpportunities.includes(right)) - Number(actionableFundingOpportunities.includes(left));
+    if (current !== 0) return current;
     const leftDue = left.decision_due_at ? new Date(left.decision_due_at).getTime() : Number.POSITIVE_INFINITY;
     const rightDue = right.decision_due_at ? new Date(right.decision_due_at).getTime() : Number.POSITIVE_INFINITY;
     if (leftDue !== rightDue) return leftDue - rightDue;
@@ -2520,66 +2556,21 @@ async function loadProjectContext(
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
-  const projectReports = collectUnlessPending(reads, ASSISTANT_READ_SUBJECTS.linkedReports, projectReportsResult)
-    ? []
-    : ((projectReportsResult.data ?? []) as Array<{
-        id: string;
-        title: string | null;
-        status: string | null;
-        generated_at: string | null;
-        latest_artifact_kind: string | null;
-        updated_at: string | null;
-        metadata_json: Record<string, unknown> | null;
-      }>);
-  const reportArtifactsResult = projectReports.length
-    ? await supabase
-        .from("report_artifacts")
-        .select("report_id, generated_at, metadata_json")
-        .in(
-          "report_id",
-          projectReports.map((report) => report.id)
-        )
-        .order("generated_at", { ascending: false })
-        .limit(Math.max(projectReports.length * 4, projectReports.length))
-    : { data: [], error: null };
-  reads.check(ASSISTANT_READ_SUBJECTS.reportArtifacts, reportArtifactsResult);
-  const latestArtifactByReportId = new Map<
-    string,
-    { generated_at: string | null; metadata_json: Record<string, unknown> | null }
-  >();
-
-  for (const artifact of ((reportArtifactsResult.data ?? []) as Array<{
-    report_id: string;
-    generated_at: string | null;
-    metadata_json: Record<string, unknown> | null;
-  }>)) {
-    if (!latestArtifactByReportId.has(artifact.report_id)) {
-      latestArtifactByReportId.set(artifact.report_id, {
-        generated_at: artifact.generated_at,
-        metadata_json: artifact.metadata_json ?? null,
-      });
-    }
-  }
-
-  const linkedReports = projectReports
-    .map((report) => {
-      const latestArtifact = latestArtifactByReportId.get(report.id);
+  const linkedReports = projectReportsResult.entries
+    .filter((entry) => entry.projectId === project.id)
+    .map(({ report, title, status, latestArtifact, freshness }) => {
       const metadata = latestArtifact?.metadata_json ?? report.metadata_json;
       const comparisonAggregate = parseStoredComparisonSnapshotAggregate(metadata);
 
       return {
         id: report.id,
-        title: report.title,
-        status: report.status,
+        title,
+        status,
         updatedAt: report.updated_at,
         hasEvidence: describeEvidenceChainSummary(parseStoredEvidenceChainSummary(metadata))?.hasEvidence === true,
         comparisonDigest: describeComparisonSnapshotAggregate(comparisonAggregate),
         comparisonSnapshotCount: comparisonAggregate?.comparisonSnapshotCount ?? 0,
-        packetFreshness: getReportPacketFreshness({
-          latestArtifactKind: report.latest_artifact_kind,
-          generatedAt: latestArtifact?.generated_at ?? report.generated_at,
-          updatedAt: report.updated_at,
-        }),
+        packetFreshness: freshness,
       };
     })
     .sort((left, right) => {
@@ -2626,10 +2617,10 @@ async function loadProjectContext(
       opportunitiesUnavailable: !opportunitiesAvailable,
       openCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => ["open", "upcoming"].includes(opportunity.opportunity_status ?? "")).length : null,
       closingSoonCount: opportunitiesAvailable ? closingSoonFundingOpportunities.length : null,
-      decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(actionableFundingOpportunities, nowForDecisions) : null,
-      overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,
+      decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(fundingOpportunities, nowForDecisions) : null,
+      overdueDecisionCount: opportunitiesAvailable ? overdueFundingDecisions.length : null,
       activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === "pursue").length : null,
-      pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === "pursue").length : null,
+      pursueCount: opportunitiesAvailable ? countFundingDecisions(fundingOpportunities).pursue : null,
       awardCount: fundingAwards.length,
       awardRecordCount: opportunitiesAvailable && !fundingAwardsResult.error ? fundingOpportunities.filter(
         (opportunity) => !fundingAwardsResult.error && isAwardedCall(opportunity) && !fundingAwardOpportunityIds.has(opportunity.id)
@@ -2637,6 +2628,7 @@ async function loadProjectContext(
       fundingNeedAmount: projectFundingProfile?.funding_need_amount ?? null,
       gapAmount: opportunitiesAvailable && !fundingAwardsResult.error && !nonDollarAwards && fundingStackSummary.hasTargetNeed && Number.isFinite(fundingStackSummary.unfundedAfterLikelyAmount)
         ? fundingStackSummary.unfundedAfterLikelyAmount : null,
+      ...amountsLeftOut(fundingStackSummary),
       ...assistantReimbursement(fundingStackSummary, !fundingAwardsResult.error, !fundingInvoicesResult.error),
       reimbursementPacketCount: reimbursementSubmittalsResult.data?.length ?? 0,
       exactInvoiceAwardRelink,
@@ -2707,11 +2699,12 @@ async function loadProjectContext(
       title: string;
       created_at: string;
       summary_text: string | null;
+      metrics?: Record<string, unknown> | null;
     }>).map((run) => ({
       id: run.id,
       title: run.title,
       createdAt: run.created_at,
-      summaryText: run.summary_text,
+      summaryText: presentedSummaryText(run),
     })),
     reportSummary: {
       linkedReportCount: linkedReports.length,
@@ -2738,6 +2731,7 @@ async function loadProjectContext(
 
 async function loadRtpRegistryContext(
   supabase: SupabaseLike,
+  readPackets: PacketReader,
   userId: string,
   target: AssistantTarget
 ): Promise<RtpRegistryAssistantContext | null> {
@@ -2764,69 +2758,32 @@ async function loadRtpRegistryContext(
     status: string;
     updated_at: string;
   }>;
-  const cycleIds = cycles.map((cycle) => cycle.id);
-
-  const packetReportResult = cycleIds.length
-    ? await supabase
-        .from("reports")
-        .select("id, rtp_cycle_id, title, generated_at, latest_artifact_kind, updated_at")
-        .in("rtp_cycle_id", cycleIds)
-        .eq("report_type", "board_packet")
-        .order("updated_at", { ascending: false })
-    : { data: [], error: null };
-
-  reads.check(ASSISTANT_READ_SUBJECTS.packetReports, packetReportResult);
-  const packetReports = (packetReportResult.data ?? []) as Array<{
-    id: string;
-    rtp_cycle_id: string | null;
-    title: string | null;
-    generated_at: string | null;
-    latest_artifact_kind: string | null;
-    updated_at: string;
-  }>;
-  const packetArtifactResult = packetReports.length
-    ? await supabase
-        .from("report_artifacts")
-        .select("report_id, generated_at")
-        .in(
-          "report_id",
-          packetReports.map((report) => report.id)
-        )
-    : { data: [], error: null };
-  reads.check(ASSISTANT_READ_SUBJECTS.reportArtifacts, packetArtifactResult);
-  const latestArtifactGeneratedAtByReportId = buildLatestArtifactGeneratedAtByReportId(
-    (packetArtifactResult.data ?? []) as Array<{ report_id: string; generated_at: string | null }>
-  );
-  const firstPacketByCycleId = new Map<string, { freshness: ReturnType<typeof getReportPacketFreshness> }>();
+  const packets = await assistantPackets(readPackets, workspace.id, reads, ASSISTANT_READ_SUBJECTS.packetReports);
+  const cycleIds = new Set(cycles.map((cycle) => cycle.id));
+  const packetReports = packets.entries.filter(({ report }) => report.report_type === "board_packet" &&
+    report.rtp_cycle_id && cycleIds.has(report.rtp_cycle_id));
+  const firstPacketByCycleId = new Map<string, ReportPacketFreshness>();
   const packetReportCountByCycleId = new Map<string, number>();
-  const cycleUpdatedAtById = new Map(cycles.map((cycle) => [cycle.id, cycle.updated_at]));
-
-  for (const report of packetReports) {
-    if (!report.rtp_cycle_id) {
-      continue;
-    }
-    packetReportCountByCycleId.set(report.rtp_cycle_id, (packetReportCountByCycleId.get(report.rtp_cycle_id) ?? 0) + 1);
-    if (firstPacketByCycleId.has(report.rtp_cycle_id)) continue;
-    firstPacketByCycleId.set(report.rtp_cycle_id, {
-      freshness: getReportPacketFreshness({
-        latestArtifactKind: report.latest_artifact_kind,
-        generatedAt: latestArtifactGeneratedAtByReportId.get(report.id) ?? report.generated_at,
-        updatedAt: cycleUpdatedAtById.get(report.rtp_cycle_id) ?? report.updated_at,
-      }),
-    });
+  // Same order as Regional Plans, including ties.
+  packetReports.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.reportId.localeCompare(b.reportId));
+  for (const { report, freshness } of packetReports) {
+    const id = report.rtp_cycle_id!;
+    packetReportCountByCycleId.set(id, (packetReportCountByCycleId.get(id) ?? 0) + 1);
+    if (!firstPacketByCycleId.has(id)) firstPacketByCycleId.set(id, freshness);
   }
+  const label = (id: string) => firstPacketByCycleId.get(id)?.label ??
+    (packets.reportsUnavailable ? unknownPacket.label : PACKET_FRESHNESS_LABELS.NO_PACKET);
 
   const recommendedCycle =
     cycles
       .map((cycle) => ({
         ...cycle,
-        packetFreshnessLabel: firstPacketByCycleId.get(cycle.id)?.freshness.label ?? PACKET_FRESHNESS_LABELS.NO_PACKET,
+        packetFreshnessLabel: label(cycle.id),
         packetReportCount: packetReportCountByCycleId.get(cycle.id) ?? 0,
       }))
       .sort((left, right) => {
-        const leftPriority = left.packetFreshnessLabel === PACKET_FRESHNESS_LABELS.NO_PACKET ? 0 : left.packetFreshnessLabel === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED ? 1 : 2;
-        const rightPriority = right.packetFreshnessLabel === PACKET_FRESHNESS_LABELS.NO_PACKET ? 0 : right.packetFreshnessLabel === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED ? 1 : 2;
-        if (leftPriority !== rightPriority) return leftPriority - rightPriority;
+        const delta = compareRtpPacketPostureForCycle(left.packetFreshnessLabel, right.packetFreshnessLabel);
+        if (delta) return delta;
         return new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime();
       })[0] ?? null;
 
@@ -2841,8 +2798,9 @@ async function loadRtpRegistryContext(
       adoptedCycles: cycles.filter((cycle) => cycle.status === "adopted").length,
       archivedCycles: cycles.filter((cycle) => cycle.status === "archived").length,
       packetReports: packetReports.length,
-      noPacketCount: cycles.filter((cycle) => (firstPacketByCycleId.get(cycle.id)?.freshness.label ?? PACKET_FRESHNESS_LABELS.NO_PACKET) === PACKET_FRESHNESS_LABELS.NO_PACKET).length,
-      refreshRecommendedCount: cycles.filter((cycle) => firstPacketByCycleId.get(cycle.id)?.freshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED).length,
+      unassessedCount: cycles.filter((cycle) => !isPacketFreshnessLabel(label(cycle.id))).length,
+      noPacketCount: cycles.filter((cycle) => (label(cycle.id)) === PACKET_FRESHNESS_LABELS.NO_PACKET).length,
+      refreshRecommendedCount: cycles.filter((cycle) => label(cycle.id) === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED).length,
     },
     recommendedCycle: recommendedCycle
       ? {
@@ -2856,7 +2814,8 @@ async function loadRtpRegistryContext(
       : null,
     operationsSummary: await loadWorkspaceOperationsSummaryForWorkspace(
       supabase as unknown as WorkspaceOperationsSupabaseLike,
-      workspace.id
+      workspace.id,
+      readPackets
     ),
     unreadable: [...reads.all],
   };
@@ -2864,6 +2823,7 @@ async function loadRtpRegistryContext(
 
 async function loadPlanContext(
   supabase: SupabaseLike,
+  readPackets: PacketReader,
   userId: string,
   planId: string
 ): Promise<PlanAssistantContext | null> {
@@ -2899,7 +2859,8 @@ async function loadPlanContext(
       : Promise.resolve({ data: [], error: null }),
     loadWorkspaceOperationsSummaryForWorkspace(
       supabase as unknown as WorkspaceOperationsSupabaseLike,
-      workspace.id
+      workspace.id,
+      readPackets
     ),
   ]);
 
@@ -3014,16 +2975,9 @@ type RtpAssistantProjectLinkRow = {
   projects?: { id: string; name: string } | Array<{ id: string; name: string }> | null;
 };
 
-type RtpAssistantPacketRow = {
-  id: string;
-  title: string | null;
-  generated_at: string | null;
-  latest_artifact_kind: string | null;
-  updated_at: string;
-};
-
 async function loadRtpContext(
   supabase: SupabaseLike,
+  readPackets: PacketReader,
   userId: string,
   rtpCycleId: string
 ): Promise<RtpAssistantContext | null> {
@@ -3053,25 +3007,15 @@ async function loadRtpContext(
     financialElement,
     defaultModelingCountyRunId,
   ] = await Promise.all([
-    supabase
-      .from("rtp_cycle_chapters")
-      .select("id, status")
-      .eq("rtp_cycle_id", cycle.id),
+    readEveryPageAsResult<{ id: string; status: string }>(
+      (from, to) => supabase.from("rtp_cycle_chapters").select("id, status", { count: "exact" })
+        .eq("rtp_cycle_id", cycle.id).order("id", { ascending: true }).range(from, to),
+      "The chapter list could not be read in full.", { exactCount: true }
+    ),
     // The page's own readers, so the assistant counts and prices the same rows.
     readPlanProjectLinks<RtpAssistantProjectLinkRow>(supabase, [cycle.id], RTP_CYCLE_LINK_ASSISTANT_COLUMNS),
     readPlanCampaigns<{ id: string }>(supabase, cycle, "id"),
-    readEveryPageAsResult<RtpAssistantPacketRow>(
-      (from, to) =>
-        supabase
-          .from("reports")
-          .select("id, title, generated_at, latest_artifact_kind, updated_at")
-          .eq("rtp_cycle_id", cycle.id)
-          .eq("report_type", "board_packet")
-          .order("updated_at", { ascending: false })
-          .order("id", { ascending: true })
-          .range(from, to),
-      "this plan has more board packets than could be read"
-    ),
+    assistantPackets(readPackets, workspace.id, reads, ASSISTANT_READ_SUBJECTS.packetReports),
     // THE SHARED LOADER, NOT THREE HAND-WRITTEN READS. The cycle page, the
     // export route and the report-generate route all go through this one
     // function, and its own header says why: the mapping is where the traps are
@@ -3103,9 +3047,8 @@ async function loadRtpContext(
   const campaigns = collectUnlessPending(reads, ASSISTANT_READ_SUBJECTS.engagementCampaigns, campaignsResult)
     ? []
     : (campaignsResult.data ?? []);
-  const packetReports = collectUnlessPending(reads, ASSISTANT_READ_SUBJECTS.packetReports, packetReportsResult)
-    ? []
-    : (packetReportsResult.data ?? []);
+  const packetReports = packetReportsResult.entries.filter(({ report }) =>
+    report.rtp_cycle_id === cycle.id && report.report_type === "board_packet");
   // THE FINANCIAL ELEMENT, CLASSIFIED THE SAME WAY EVERYTHING ELSE HERE IS. A
   // deployment that has not run migration 20260805000003 truthfully holds no
   // horizon bands — the table cannot hold one — so that case is silent and
@@ -3142,56 +3085,23 @@ async function loadRtpContext(
 
   const fiscalSummary = fiscalReadFailed
     ? null
-    : buildRtpFiscalConstraint({
-        cycleHorizonStartYear: cycle.horizon_start_year,
-        cycleHorizonEndYear: cycle.horizon_end_year,
-        cycleFinancialBasisYear: cycle.financial_basis_year ?? null,
-        annualInflationRate: cycle.annual_inflation_rate ?? null,
-        bands: financialElement.bands,
-        lines: financialElement.lines,
-        projects: linkedProjects.map((link) => {
-          const linkedProject = Array.isArray(link.projects)
-            ? link.projects[0] ?? null
-            : link.projects ?? null;
-          return {
-            linkId: link.id,
-            projectId: link.project_id,
-            projectName: linkedProject?.name ?? null,
-            portfolioRole: link.portfolio_role ?? null,
-            horizonBandId: link.horizon_band_id ?? null,
-            estimatedCost: link.estimated_cost ?? null,
-            costBasisYear: link.cost_basis_year ?? null,
-          };
-        }),
-      });
-
-  const packetArtifactsResult = await readEveryPageByIds<{ report_id: string; generated_at: string | null }>(
-    packetReports.map((report) => report.id),
-    (ids, from, to) =>
-      supabase
-        .from("report_artifacts")
-        .select("report_id, generated_at")
-        .in("report_id", ids)
-        .order("id", { ascending: true })
-        .range(from, to),
-    "this plan's board packets have more files than could be read"
-  );
-  reads.check(ASSISTANT_READ_SUBJECTS.reportArtifacts, packetArtifactsResult);
-  const latestArtifactGeneratedAtByReportId = buildLatestArtifactGeneratedAtByReportId(
-    packetArtifactsResult.data ?? []
-  );
+    : buildRtpPlanFiscalConstraint(cycle, financialElement, linkedProjects.map((link) => {
+        const linkedProject = Array.isArray(link.projects)
+          ? link.projects[0] ?? null
+          : link.projects ?? null;
+        return {
+          linkId: link.id,
+          projectId: link.project_id,
+          projectName: linkedProject?.name ?? null,
+          portfolioRole: link.portfolio_role ?? null,
+          horizonBandId: link.horizon_band_id ?? null,
+          estimatedCost: link.estimated_cost ?? null,
+          costBasisYear: link.cost_basis_year ?? null,
+        };
+      }));
 
   const packetSummaries = packetReports
-    .map((report) => ({
-      id: report.id,
-      title: report.title,
-      updatedAt: report.updated_at,
-      packetFreshness: getReportPacketFreshness({
-        latestArtifactKind: report.latest_artifact_kind,
-        generatedAt: latestArtifactGeneratedAtByReportId.get(report.id) ?? report.generated_at,
-        updatedAt: cycle.updated_at,
-      }),
-    }))
+    .map(({ reportId: id, title, updatedAt, freshness: packetFreshness }) => ({ id, title, updatedAt, packetFreshness }))
     .sort((left, right) => {
       const postureDelta = compareRtpPacketPostureForCycle(left.packetFreshness.label, right.packetFreshness.label);
       if (postureDelta !== 0) return postureDelta;
@@ -3239,6 +3149,7 @@ async function loadRtpContext(
     },
     packetSummary: {
       linkedReportCount: packetReports.length,
+      unassessedCount: packetReportsResult.reportsUnavailable ? 1 : packetSummaries.filter((r) => !isPacketFreshnessLabel(r.packetFreshness.label)).length,
       noPacketCount: packetSummaries.filter((report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET).length,
       refreshRecommendedCount: packetSummaries.filter((report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED).length,
       recommendedReport,
@@ -3249,7 +3160,8 @@ async function loadRtpContext(
     },
     operationsSummary: await loadWorkspaceOperationsSummaryForWorkspace(
       supabase as unknown as WorkspaceOperationsSupabaseLike,
-      workspace.id
+      workspace.id,
+      readPackets
     ),
     unreadable: [...reads.all],
   };
@@ -3303,6 +3215,7 @@ async function readProgramInvoices(supabase: SupabaseLike, workspaceId: string, 
 
 async function loadProgramContext(
   supabase: SupabaseLike,
+  readPackets: PacketReader,
   userId: string,
   programId: string
 ): Promise<ProgramAssistantContext | null> {
@@ -3330,22 +3243,17 @@ async function loadProgramContext(
     program.project_id
       ? supabase.from("plans").select("id").eq("project_id", program.project_id)
       : Promise.resolve({ data: [], error: null }),
-    program.project_id
-      ? supabase
-          .from("reports")
-          .select("id, title, status, generated_at, latest_artifact_kind, updated_at")
-          .eq("project_id", program.project_id)
-      : Promise.resolve({ data: [], error: null }),
+    assistantPackets(readPackets, workspace.id, reads, ASSISTANT_READ_SUBJECTS.linkedReports),
     program.project_id
       ? supabase.from("engagement_campaigns").select("id").eq("project_id", program.project_id)
       : Promise.resolve({ data: [], error: null }),
     supabase
       .from("funding_opportunities")
-      .select("id, project_id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance", { count: "exact" })
+      .select("id, project_id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance, funding_awards(id)", { count: "exact" })
       .eq("program_id", program.id),
     supabase
       .from("funding_awards")
-      .select("id, project_id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
+      .select(`id, project_id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
       .eq("program_id", program.id),
     program.project_id
       ? supabase.from("project_submittals").select("id", { count: "exact" }).eq("project_id", program.project_id).eq("submittal_type", "reimbursement")
@@ -3359,7 +3267,8 @@ async function loadProgramContext(
       : Promise.resolve({ data: null, error: null }),
     loadWorkspaceOperationsSummaryForWorkspace(
       supabase as unknown as WorkspaceOperationsSupabaseLike,
-      workspace.id
+      workspace.id,
+      readPackets
     ),
   ]);
 
@@ -3370,7 +3279,6 @@ async function loadProgramContext(
   const reimbursementSubmittalsResult = checkedFundingRead(rawPackets as ProgramFundingRead);
   reads.check(ASSISTANT_READ_SUBJECTS.programLinks, linksResult);
   reads.check(ASSISTANT_READ_SUBJECTS.linkedPlans, plansResult);
-  reads.check(ASSISTANT_READ_SUBJECTS.linkedReports, projectReportsResult);
   reads.check(ASSISTANT_READ_SUBJECTS.engagementCampaigns, campaignsResult);
   reads.check(ASSISTANT_READ_SUBJECTS.fundingOpportunities, fundingOpportunitiesResult);
   reads.check(ASSISTANT_READ_SUBJECTS.fundingAwards, fundingAwardsResult);
@@ -3380,7 +3288,6 @@ async function loadProgramContext(
 
   const links = (linksResult.data ?? []) as Array<{ program_id: string; link_type: string; linked_id: string }>;
   const explicitPlanCount = links.filter((link) => link.link_type === "plan").length;
-  const explicitReportCount = links.filter((link) => link.link_type === "report").length;
   const explicitCampaignCount = links.filter((link) => link.link_type === "engagement_campaign").length;
   const explicitProjectCount = links.filter((link) => link.link_type === "project_record" && link.linked_id !== program.project_id).length;
   const planCount = explicitPlanCount + (plansResult.data?.length ?? 0);
@@ -3439,17 +3346,18 @@ async function loadProgramContext(
     if (leftDue !== rightDue) return leftDue - rightDue;
     return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
   })[0] ?? null;
-  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
+  const overdueFundingDecisions = fundingOpportunities.filter((opportunity) =>
     isOverdueFundingDecision(fundingDeadlineFacts(opportunity), nowForDecisions)
   );
-  const fundingOverdueDecisionCount = overdueMonitoredFundingOpportunities.length;
-  const leadOverdueFundingOpportunity = [...overdueMonitoredFundingOpportunities].sort((left, right) => {
+  const fundingOverdueDecisionCount = overdueFundingDecisions.length;
+  const leadOverdueFundingOpportunity = [...overdueFundingDecisions].sort((left, right) => {
+    const current = Number(actionableFundingOpportunities.includes(right)) - Number(actionableFundingOpportunities.includes(left));
+    if (current !== 0) return current;
     const leftDue = left.decision_due_at ? new Date(left.decision_due_at).getTime() : Number.POSITIVE_INFINITY;
     const rightDue = right.decision_due_at ? new Date(right.decision_due_at).getTime() : Number.POSITIVE_INFINITY;
     if (leftDue !== rightDue) return leftDue - rightDue;
     return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
   })[0] ?? null;
-  const fundingPursueCount = fundingOpportunities.filter((opportunity) => opportunity.decision_state === "pursue").length;
   const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);
   const leadAwardOpportunity = [...fundingOpportunities]
     .filter(
@@ -3459,85 +3367,19 @@ async function loadProgramContext(
     .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;
 
   const explicitReportIds = links.filter((link) => link.link_type === "report").map((link) => link.linked_id);
-  const explicitReportsResult = explicitReportIds.length
-    ? await supabase
-        .from("reports")
-        .select("id, title, status, generated_at, latest_artifact_kind, updated_at")
-        .in("id", explicitReportIds)
-    : { data: [], error: null };
-  reads.check("the reports linked to this program", explicitReportsResult);
-  const linkedReportRows = [
-    ...((projectReportsResult.data ?? []) as Array<{
-      id: string;
-      title: string | null;
-      status: string | null;
-      generated_at: string | null;
-      latest_artifact_kind: string | null;
-      updated_at: string | null;
-    }>),
-    ...((explicitReportsResult.data ?? []) as Array<{
-      id: string;
-      title: string | null;
-      status: string | null;
-      generated_at: string | null;
-      latest_artifact_kind: string | null;
-      updated_at: string | null;
-    }>),
-  ];
-  const reportArtifactsResult = linkedReportRows.length
-    ? await supabase
-        .from("report_artifacts")
-        .select("report_id, generated_at")
-        .in(
-          "report_id",
-          linkedReportRows.map((row) => row.id)
-        )
-    : { data: [], error: null };
-  reads.check(ASSISTANT_READ_SUBJECTS.reportArtifacts, reportArtifactsResult);
-  const latestArtifactGeneratedAtByReportId = buildLatestArtifactGeneratedAtByReportId(
-    (reportArtifactsResult.data ?? []) as Array<{ report_id: string; generated_at: string | null }>
-  );
-
-  const linkedReports = new Map<string, { id: string; title: string | null; status: string | null; packetFreshness: ReturnType<typeof getReportPacketFreshness>; updatedAt: string | null }>();
-
-  for (const row of (projectReportsResult.data ?? []) as Array<{ id: string; title: string | null; status: string | null; generated_at: string | null; latest_artifact_kind: string | null; updated_at: string | null }>) {
-    linkedReports.set(row.id, {
-      id: row.id,
-      title: row.title,
-      status: row.status,
-      packetFreshness: getReportPacketFreshness({
-        latestArtifactKind: row.latest_artifact_kind,
-        generatedAt: latestArtifactGeneratedAtByReportId.get(row.id) ?? row.generated_at,
-        updatedAt: row.updated_at,
-      }),
-      updatedAt: row.updated_at,
+  const sortedLinkedReports = projectReportsResult.entries
+    .filter((r) => explicitReportIds.includes(r.reportId) || (program.project_id && r.projectId === program.project_id))
+    .map(({ reportId: id, title, status, updatedAt, freshness: packetFreshness }) => ({ id, title, status, updatedAt, packetFreshness }))
+    .sort((left, right) => {
+      const postureDelta = compareRtpPacketPostureForCycle(left.packetFreshness.label, right.packetFreshness.label);
+      if (postureDelta !== 0) return postureDelta;
+      return new Date(right.updatedAt).getTime() - new Date(left.updatedAt).getTime();
     });
-  }
 
-  for (const row of (explicitReportsResult.data ?? []) as Array<{ id: string; title: string | null; status: string | null; generated_at: string | null; latest_artifact_kind: string | null; updated_at: string | null }>) {
-    linkedReports.set(row.id, {
-      id: row.id,
-      title: row.title,
-      status: row.status,
-      packetFreshness: getReportPacketFreshness({
-        latestArtifactKind: row.latest_artifact_kind,
-        generatedAt: latestArtifactGeneratedAtByReportId.get(row.id) ?? row.generated_at,
-        updatedAt: row.updated_at,
-      }),
-      updatedAt: row.updated_at,
-    });
-  }
-
-  const sortedLinkedReports = [...linkedReports.values()].sort((left, right) => {
-    const postureDelta = compareRtpPacketPostureForCycle(left.packetFreshness.label, right.packetFreshness.label);
-    if (postureDelta !== 0) return postureDelta;
-    return new Date(right.updatedAt ?? 0).getTime() - new Date(left.updatedAt ?? 0).getTime();
-  });
-
-  const reportCount = explicitReportCount + (projectReportsResult.data?.length ?? 0);
+  const reportCount = sortedLinkedReports.length;
   const generatedReportCount = sortedLinkedReports.filter((report) => report.status === "generated").length;
   const attentionCount = sortedLinkedReports.filter(
-    (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED || report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET
+    (report) => report.packetFreshness.label !== PACKET_FRESHNESS_LABELS.CURRENT
   ).length;
   const noPacketCount = sortedLinkedReports.filter((report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET).length;
   const refreshRecommendedCount = sortedLinkedReports.filter((report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED).length;
@@ -3593,10 +3435,10 @@ async function loadProgramContext(
       opportunitiesUnavailable: !opportunitiesAvailable,
       openCount: opportunitiesAvailable ? fundingOpenCount : null,
       closingSoonCount: opportunitiesAvailable ? fundingClosingSoonCount : null,
-      decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(actionableFundingOpportunities, nowForDecisions) : null,
+      decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(fundingOpportunities, nowForDecisions) : null,
       overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,
       activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === "pursue").length : null,
-      pursueCount: opportunitiesAvailable ? fundingPursueCount : null,
+      pursueCount: opportunitiesAvailable ? countFundingDecisions(fundingOpportunities).pursue : null,
       awardCount: fundingAwards.length,
       awardRecordCount: opportunitiesAvailable && !fundingAwardsResult.error ? fundingOpportunities.filter(
         (opportunity) => !fundingAwardsResult.error && isAwardedCall(opportunity) && !fundingAwardOpportunityIds.has(opportunity.id)
@@ -3605,6 +3447,7 @@ async function loadProgramContext(
       projectNeedReadable,
       gapAmount: canCompareProjectNeed && !nonDollarAwards && fundingStackSummary.hasTargetNeed && Number.isFinite(fundingStackSummary.unfundedAfterLikelyAmount)
         ? fundingStackSummary.unfundedAfterLikelyAmount : null,
+      ...amountsLeftOut(fundingStackSummary),
       ...assistantReimbursement(fundingStackSummary, !fundingAwardsResult.error, !fundingInvoicesResult.error),
       awardsOnPrimaryProject,
       reimbursementPacketCount: awardsOnPrimaryProject && Array.isArray(reimbursementSubmittalsResult.data)
@@ -3919,6 +3762,7 @@ async function loadModelContext(
 
 async function loadReportContext(
   supabase: SupabaseLike,
+  readPackets: PacketReader,
   userId: string,
   reportId: string
 ): Promise<ReportAssistantContext | null> {
@@ -3942,7 +3786,7 @@ async function loadReportContext(
     return null;
   }
 
-  const [projectResult, rtpCycleResult, sectionsResult, reportRunLinksResult, artifactsResult] = await Promise.all([
+  const [projectResult, rtpCycleResult, sectionsResult, reportRunLinksResult, artifactsResult, packets] = await Promise.all([
     // A regional or campaign report has no project. Asking for one anyway is a
     // failed read, which told the assistant every such report had lost its project.
     report.project_id
@@ -3971,9 +3815,10 @@ async function loadReportContext(
       .order("sort_order", { ascending: true }),
     supabase
       .from("report_artifacts")
-      .select("id, artifact_kind, generated_at, metadata_json")
+      .select("id, artifact_kind, generated_at, runAudit:metadata_json->runAudit", { count: "exact" })
       .eq("report_id", report.id)
-      .order("generated_at", { ascending: false }),
+      .order("generated_at", { ascending: false }).order("id", { ascending: false }).limit(1),
+    assistantPackets(readPackets, workspace.id, reads, ASSISTANT_READ_SUBJECTS.reportArtifacts),
   ]);
 
   reads.check(ASSISTANT_READ_SUBJECTS.linkedProject, projectResult);
@@ -3991,15 +3836,16 @@ async function loadReportContext(
   const runsResult = runIds.length
     ? await supabase
         .from("runs")
-        .select("id, title, summary_text, created_at")
+        .select("id, title, summary_text, metrics, created_at")
         .in("id", runIds)
     : { data: [], error: null };
-  reads.check("the analysis runs behind this report", runsResult);
+  reads.check(ASSISTANT_READ_SUBJECTS.reportRuns, runsResult);
 
   const typedReportRuns = (runsResult.data ?? []) as Array<{
     id: string;
     title: string;
     summary_text: string | null;
+    metrics?: Record<string, unknown> | null;
     created_at: string;
   }>;
   const runMap = new Map(typedReportRuns.map((run) => [run.id, run]));
@@ -4009,11 +3855,14 @@ async function loadReportContext(
     .map((run) => ({
       id: run.id,
       title: run.title,
-      summaryText: run.summary_text,
+      summaryText: presentedSummaryText(run),
       createdAt: run.created_at,
     }));
 
   const latestArtifact = ((artifacts ?? []) as Array<any>)[0] ?? null;
+  const entry = packets.entries.find((row) => row.reportId === report.id);
+  const packetFreshness = entry && !artifactsResult.error && entry.updatedAt === report.updated_at &&
+    entry.latestArtifact?.id === latestArtifact?.id ? entry.freshness : unknownPacket;
   const effectiveGeneratedAt = latestArtifact?.generated_at ?? report.generated_at;
   const engagementCampaignId = extractEngagementCampaignId(sections ?? []);
   const engagementCampaignResult = engagementCampaignId
@@ -4087,6 +3936,7 @@ async function loadReportContext(
     kind: report.report_type === "board_packet" && report.rtp_cycle_id ? "rtp_packet_report" : "report",
     workspace,
     report: {
+      packetFreshness,
       id: report.id,
       title: report.title,
       summary: report.summary,
@@ -4108,7 +3958,7 @@ async function loadReportContext(
     sectionCount: sections?.length ?? 0,
     enabledSections: (sections ?? []).filter((section: any) => section.enabled).length,
     runs,
-    artifactCount: artifacts?.length ?? 0,
+    artifactCount: artifactsResult.count ?? artifacts?.length ?? 0,
     latestArtifact: latestArtifact
       ? {
           id: latestArtifact.id,
@@ -4116,8 +3966,8 @@ async function loadReportContext(
           generatedAt: latestArtifact.generated_at,
         }
       : null,
-    runAudit: asRunAudit(latestArtifact?.metadata_json ?? null),
-    sourceContext: asSourceContext(latestArtifact?.metadata_json ?? null),
+    runAudit: asRunAudit(latestArtifact),
+    sourceContext: entry?.latestArtifact?.id === latestArtifact?.id ? asSourceContext(entry?.latestArtifact?.metadata_json) : null,
     engagementCampaign: engagementCampaignResult.data
       ? {
           id: engagementCampaignResult.data.id,
@@ -4183,10 +4033,10 @@ async function loadRunContext(
     run: {
       id: run.id,
       title: run.title,
-      summary: run.summary_text,
+      summary: presentedSummaryText(run),
       createdAt: run.created_at,
       queryText: run.query_text,
-      metrics: run.metrics && typeof run.metrics === "object" ? (run.metrics as Record<string, unknown>) : {},
+      metrics: run.metrics && typeof run.metrics === "object" ? presentRunMetrics(run.metrics as Record<string, unknown>) : {},
     },
     baselineRun: baselineRun
       ? {
@@ -4195,7 +4045,7 @@ async function loadRunContext(
           createdAt: baselineRun.created_at,
           metrics:
             baselineRun.metrics && typeof baselineRun.metrics === "object"
-              ? (baselineRun.metrics as Record<string, unknown>)
+              ? presentRunMetrics(baselineRun.metrics as Record<string, unknown>)
               : {},
         }
       : null,
@@ -4206,26 +4056,27 @@ async function loadRunContext(
 export async function loadAssistantContext(
   supabase: SupabaseLike,
   userId: string,
-  target: AssistantTarget
+  target: AssistantTarget,
+  readPackets = createPacketReader(supabase)
 ): Promise<AssistantContext | null> {
   switch (target.kind as AssistantTargetKind) {
     case "project":
-      return target.id ? loadProjectContext(supabase, userId, target.id) : null;
+      return target.id ? loadProjectContext(supabase, readPackets, userId, target.id) : null;
     case "rtp_registry":
-      return loadRtpRegistryContext(supabase, userId, target);
+      return loadRtpRegistryContext(supabase, readPackets, userId, target);
     case "rtp_cycle":
-      return target.id ? loadRtpContext(supabase, userId, target.id) : null;
+      return target.id ? loadRtpContext(supabase, readPackets, userId, target.id) : null;
     case "plan":
-      return target.id ? loadPlanContext(supabase, userId, target.id) : null;
+      return target.id ? loadPlanContext(supabase, readPackets, userId, target.id) : null;
     case "program":
-      return target.id ? loadProgramContext(supabase, userId, target.id) : null;
+      return target.id ? loadProgramContext(supabase, readPackets, userId, target.id) : null;
     case "scenario_set":
       return target.id ? loadScenarioContext(supabase, userId, target.id) : null;
     case "model":
       return target.id ? loadModelContext(supabase, userId, target.id) : null;
     case "report":
     case "rtp_packet_report":
-      return target.id ? loadReportContext(supabase, userId, target.id) : null;
+      return target.id ? loadReportContext(supabase, readPackets, userId, target.id) : null;
     case "run":
       return target.id ? loadRunContext(supabase, userId, target.id, target.baselineRunId) : null;
     case "grants":
@@ -4238,11 +4089,11 @@ export async function loadAssistantContext(
       // The switch discriminant is `target.kind as AssistantTargetKind` (the
       // cast predates this change), so the case arms do not narrow `target.kind`
       // itself; the cast here is tautological within these seven arms.
-      return loadModuleLaneContext(supabase, userId, target, target.kind as AssistantModuleLaneKind);
+      return loadModuleLaneContext(supabase, readPackets, userId, target, target.kind as AssistantModuleLaneKind);
     case "analysis_studio":
-      return loadWorkspaceContext(supabase, userId, target);
+      return loadWorkspaceContext(supabase, readPackets, userId, target);
     case "workspace":
     default:
-      return loadWorkspaceContext(supabase, userId, target);
+      return loadWorkspaceContext(supabase, readPackets, userId, target);
   }
 }

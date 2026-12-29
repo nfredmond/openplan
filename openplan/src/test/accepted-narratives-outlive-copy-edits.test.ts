@@ -13,6 +13,7 @@ import {
   buildAcceptedSectionNarratives,
   buildReportSectionFacts,
   factsHash,
+  reportSectionFactsHash,
   type ReportSectionFactsInput,
 } from "@/lib/reports/narrative-drafts";
 
@@ -48,7 +49,7 @@ const FIXED = "2026-07-20T00:00:00.000Z";
  * also the zone the hosted site runs in.
  */
 
-function fixture(): ReportSectionFactsInput {
+function fixture(needAmount = 500000, awardedAmount = 200000): ReportSectionFactsInput {
   return {
     report: { title: "Corridor Board Packet", summary: "Quarterly packet.", report_type: "board_packet" },
     project: {
@@ -87,10 +88,10 @@ function fixture(): ReportSectionFactsInput {
       { id: "county-2", run_name: null, stage: "bootstrap-incomplete", validation_summary_json: null },
     ],
     projectFundingSnapshot: buildProjectFundingSnapshot({
-      profile: { funding_need_amount: 500000, local_match_need_amount: 50000, updated_at: FIXED },
+      profile: { funding_need_amount: needAmount, local_match_need_amount: 50000, updated_at: FIXED },
       awards: [
         {
-          awarded_amount: 200000,
+          awarded_amount: awardedAmount,
           match_amount: 0,
           risk_flag: null,
           obligation_due_at: null,
@@ -113,6 +114,44 @@ const HASH_AT_AED8DD948: Record<(typeof SECTIONS)[number], string> = {
   run_summaries: "41643c4ca4a8b7617eb35dc066b43f22f3ca46f72e32f9f8be4015475970c4da",
 };
 
+/** The same sections with a $500,000.75 need and a $250,000.50 award, captured at bdf375eea, whose claims print whole dollars. */
+const CENTS_HASH_AT_BDF375EEA: typeof HASH_AT_AED8DD948 = {
+  status_snapshot: "8e25507421f02dc79b494ff7e3f8754c6b2e67716aedb57b7f038103df1f9b72",
+  executive_summary: "8e25507421f02dc79b494ff7e3f8754c6b2e67716aedb57b7f038103df1f9b72",
+  run_summaries: "41643c4ca4a8b7617eb35dc066b43f22f3ca46f72e32f9f8be4015475970c4da",
+};
+
+/** A run as production saved it: bold marks, a density rounded to 0, and one census reason given twice. */
+const SAVED_SUMMARY = [
+  "**Corridor Analysis Summary** (census tracts not measured, population: not measured)",
+  "",
+  "**Demographics:** Not measured. The Census did not answer for this area.",
+  "**Vehicle Access:** Not measured. The Census did not answer for this area.",
+  "**Transit Access:** 12 stops (0/sq mi). Access tier: low.",
+  "**Safety (2022, FARS):** 21 fatal crashes, 22 fatalities. Fatal crash density: 0/sq mi/yr.",
+].join("\n");
+
+function savedRunFixture(summary = SAVED_SUMMARY): ReportSectionFactsInput {
+  const metrics = {
+    overallScore: 72,
+    confidence: "medium",
+    totalFatalCrashes: 21,
+    totalFatalities: 22,
+    crashesPerSquareMile: 0,
+    totalTransitStops: 12,
+    stopsPerSquareMile: 0,
+    sourceSnapshots: { crashes: { source: "fars-national" } },
+  };
+  return {
+    ...fixture(),
+    runs: [{ id: "run-1", title: "Corridor screening", summary_text: summary, metrics, created_at: FIXED }],
+  };
+}
+
+/** The run_summaries hash of `savedRunFixture()`, captured on main at 2cfbd9ab4. */
+const SAVED_RUN_HASH_AT_2CFBD9AB4 =
+  "2e2fca8a0cb2c3cc3306acbd271bed7a2f12a1b512186d00324734081120e8d1";
+
 type ZoneRun = {
   zone: string;
   fixedInZone: string;
@@ -131,7 +170,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
-const { buildReportSectionFacts, factsHash } = await import(
+const { reportSectionFactsHash } = await import(
   pathToFileURL(resolve("src/lib/reports/narrative-drafts.ts")).href
 );
 const input = JSON.parse(raw);
@@ -139,7 +178,7 @@ const sections = ${JSON.stringify(SECTIONS)};
 process.stdout.write(JSON.stringify({
   zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   fixedInZone: new Date(${JSON.stringify(FIXED)}).toLocaleString("en-US"),
-  hashes: Object.fromEntries(sections.map((section) => [section, factsHash(buildReportSectionFacts(input, section))])),
+  hashes: Object.fromEntries(sections.map((section) => [section, reportSectionFactsHash(input, section)])),
 }));
 `;
   return new Promise((resolvePromise, reject) => {
@@ -177,12 +216,15 @@ describe("accepted report narratives outlive copy edits", () => {
 
   it("rebuilds the same fact hash that main stored before the em dash sweep", () => {
     const current = Object.fromEntries(
-      SECTIONS.map((section) => [section, factsHash(buildReportSectionFacts(fixture(), section))])
+      SECTIONS.map((section) => [section, reportSectionFactsHash(fixture(), section)])
     );
     expect(current).toEqual(HASH_AT_AED8DD948);
   });
 
-  it("reads a narrative accepted on main as current, not as changed data", () => {
+  it.each([
+    ["whole dollars", fixture(), HASH_AT_AED8DD948],
+    ["cents", fixture(500000.75, 250000.5), CENTS_HASH_AT_BDF375EEA],
+  ])("reads a narrative accepted on main as current, not as changed data, with %s", (_, input, savedHashes) => {
     const rows = SECTIONS.map((section, index) => ({
       id: `draft-${index}`,
       workspace_id: "workspace-1",
@@ -194,7 +236,7 @@ describe("accepted report narratives outlive copy edits", () => {
       grounding_json: {},
       grounded_sentence_count: 1,
       total_sentence_count: 1,
-      facts_hash: HASH_AT_AED8DD948[section],
+      facts_hash: savedHashes[section],
       status: "accepted",
       accepted_markdown: null,
       accepted_by: "user-1",
@@ -203,11 +245,21 @@ describe("accepted report narratives outlive copy edits", () => {
       created_at: FIXED,
     }));
     const accepted = buildAcceptedSectionNarratives(rows, (section) =>
-      factsHash(buildReportSectionFacts(fixture(), section))
+      reportSectionFactsHash(input, section)
     );
     expect(accepted.map((narrative) => [narrative.sectionKey, narrative.stale])).toEqual(
       SECTIONS.map((section) => [section, false])
     );
+  });
+
+  it("hashes a run's summary as it was saved, however it is shown today", () => {
+    expect(reportSectionFactsHash(savedRunFixture(), "run_summaries")).toBe(SAVED_RUN_HASH_AT_2CFBD9AB4);
+    // The wording shown to the AI has moved on, so hashing it would flag this run.
+    const shown = buildReportSectionFacts(savedRunFixture(), "run_summaries");
+    expect(factsHash(shown)).not.toBe(SAVED_RUN_HASH_AT_2CFBD9AB4);
+    // A summary that really changed still moves it.
+    const changed = savedRunFixture(SAVED_SUMMARY.replace("21 fatal", "20 fatal"));
+    expect(reportSectionFactsHash(changed, "run_summaries")).not.toBe(SAVED_RUN_HASH_AT_2CFBD9AB4);
   });
 
   it("keeps the grant cover caveats that sections saved on main quote word for word", () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { providerApiConnectionPage, type ApiListedConnection } from "@/lib/integrations/provider-api-metadata";
@@ -19,7 +20,7 @@ export type SynthesisGenerationChoiceMemory = { scope: SynthesisGenerationClient
 type Props = SynthesisGenerationClientScope & { onAccessLost: () => void; onCreated: () => void; choiceMemory?: SynthesisGenerationChoiceMemory; continuation?: SynthesisContinuationProposal };
 type Receipt = Awaited<ReturnType<typeof sendPendingSynthesisGeneration>>;
 const inputClass = "mt-1 w-full min-w-0 rounded border border-border bg-background px-3 py-2 text-sm";
-const message = (cause: unknown) => cause instanceof Error ? cause.message : "The request is unconfirmed. Keep its exact saved command and retry.";
+const message = (cause: unknown) => errorText(cause, "The request is unconfirmed. Keep its exact saved command and retry.");
 
 /** Save a staff-authored intent using existing provider metadata and recovery.
  * Choosing an API here never authorizes execution or acknowledges provider charges.

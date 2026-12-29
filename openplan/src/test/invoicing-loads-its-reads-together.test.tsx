@@ -64,10 +64,10 @@ import { readDocumentedCash } from "@/lib/invoicing/contracts/cash-summary-serve
 beforeEach(() => Object.assign(held, { started: [], release: [], inFlight: 0, most: 0 }));
 
 describe("Invoices & Reimbursements loads its reads together", () => {
-  it("opens the register after two rounds of reads", async () => {
+  it("opens the register in two rounds without reading workspace advice", async () => {
     const lane = ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} });
     expect(await nextWave()).toEqual([
-      "billing_invoice_records", "funding_awards", "operations summary", "projects", "workspaces", "workspaces",
+      "billing_invoice_records", "funding_awards", "projects", "workspaces", "workspaces",
     ]);
     expect(await nextWave()).toEqual(["funding_award_handoff_fulfillment", "project_milestones", "project_submittals"]);
     await expect(lane).resolves.toBeTruthy();
@@ -84,6 +84,6 @@ describe("Invoices & Reimbursements loads its reads together", () => {
     expect(cash.positions.map((position) => position.id)).toEqual(
       invoices.map((invoice) => invoice.id).filter((id) => id !== "invoice-3" && id !== "invoice-14")
     );
-    expect(cash).toMatchObject({ restrictedIds: ["invoice-14"], failed: false });
+    expect(cash).toMatchObject({ restrictedIds: ["invoice-14"], unreadIds: [], failed: false });
   });
 });

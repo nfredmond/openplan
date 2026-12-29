@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -128,10 +128,6 @@ vi.mock("@/components/data-hub/data-hub-record-composer", () => ({
   },
 }));
 
-vi.mock("@/components/operations/workspace-runtime-cue", () => ({
-  WorkspaceRuntimeCue: () => <div data-testid="workspace-runtime-cue" />,
-}));
-
 /**
  * THE PANEL IS DOUBLED, AND WHAT IT IS DOUBLED FOR IS ITS PROPS.
  *
@@ -158,7 +154,7 @@ import { BODY_LIMITS } from "@/lib/http/body-limit";
 import { buildWorkspaceOperationsSummaryFromSourceRows } from "@/lib/operations/workspace-summary";
 
 async function renderPage() {
-  render(await DataHubPage());
+  render(await DataHubPage({}));
 }
 
 /** The `gtfs_feeds` select this render issued, if any. */
@@ -220,6 +216,89 @@ describe("DataHubPage", () => {
   const figure = (label: string) =>
     within(screen.getByLabelText("Data figures")).getByText(label).closest("div") as HTMLElement;
 
+  it("filters a viewer's full list by the workspace calendar and keeps Ready beside the failed log", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: WORKSPACE_ID, role: "viewer" }, workspace: { id: WORKSPACE_ID, name: "Planning" },
+    });
+    const monthly = { ...DATASET, refresh_cadence: "monthly", last_refreshed_at: "2024-02-01T05:15:00Z" };
+    tableResults = {
+      workspaces: { data: { time_zone: "America/Chicago" }, error: null },
+      data_datasets: { data: [
+        ...many(1001, i => ({ ...DATASET, id: String(i), name: "Manual" })),
+        { ...monthly, status: "archived", id: "old", name: "Archived file" },
+        { ...monthly, last_refreshed_at: null, id: "unknown", name: "Unknown basis" },
+        { ...monthly, id: "d", name: "Travel times" },
+      ], error: null },
+      projects: { data: [{ id: "p", name: "Main Street" }], error: null },
+      data_dataset_project_links: { data: [{ dataset_id: "d", project_id: "p", relationship_type: "evidence" }], error: null },
+      data_refresh_jobs: { data: ["failed", "succeeded"].map((status, i) => ({
+        id: String(i), job_name: "Feed", job_type: "refresh", dataset_id: "d", status, refresh_mode: "manual", created_at: `2024-0${2 - i}-10T00:00:00Z`,
+      })), error: null },
+    };
+    render(await DataHubPage({ searchParams: Promise.resolve({ checks: "due" }) }));
+    expect(document.querySelectorAll("#datasets .module-record-row")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: /Due to check.*1/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /Main Street/ })).toHaveAttribute("href", "/projects/p");
+    const row = within(screen.getByText("Travel times").closest(".module-record-row") as HTMLElement);
+    expect(row.getByText("Ready")).toBeInTheDocument();
+    expect(row.getByText(/Due to check.*February 29, 2024/)).toBeInTheDocument();
+    expect(row.getByText(/Latest.*Recorded as failed/)).toBeInTheDocument();
+    expect(within(document.getElementById("datasets")!).queryByText(/^(Manual|Unknown basis|Archived file)$/)).toBeNull();
+    expect(composerProps).toBeNull();
+    for (const table of ["data_datasets", "projects", "data_refresh_jobs", "data_dataset_project_links"]) {
+      const reads = recordedSelects.filter(r => r.table === table);
+      expect(reads.length).toBeGreaterThan(0);
+      for (const read of reads) expect(read.filters).toContainEqual([table.endsWith("links") ? "data_datasets.workspace_id" : "workspace_id", WORKSPACE_ID]);
+    }
+    expect(recordedSelects.find(r => r.table === "data_datasets")?.columns).toContain("refresh_cadence, last_refreshed_at");
+  });
+
+  it("takes a dataset off the due list once a succeeded refresh is logged, and only then", async () => {
+    const now = new Date().toISOString();
+    const job = { id: "j", job_name: "Feed", job_type: "refresh", dataset_id: "d", refresh_mode: "manual", completed_at: null, created_at: now };
+    const show = async (jobs: unknown) => {
+      cleanup();
+      tableResults = {
+        workspaces: { data: { time_zone: "America/Chicago" }, error: null },
+        data_datasets: { data: [{ ...DATASET, id: "d", name: "Roads", refresh_cadence: "monthly", last_refreshed_at: "2024-02-01T05:15:00Z" }], error: null },
+        data_refresh_jobs: jobs as { data: unknown[] | null; error: null },
+      };
+      await renderPage();
+    };
+    await show({ data: [{ ...job, status: "failed" }, { ...job, id: "k", status: "succeeded", dataset_id: "other" }], error: null });
+    expect(screen.getByRole("link", { name: "Due to check (1)" })).toBeInTheDocument();
+    await show({ data: [{ ...job, status: "succeeded" }], error: null });
+    expect(screen.getByRole("link", { name: "Due to check (0)" })).toBeInTheDocument();
+    expect(screen.getByText(/^Next check/)).toBeInTheDocument();
+    await show({ data: null, error: { message: "timeout" } });
+    expect(screen.getByText("Check date unknown")).toBeInTheDocument();
+    expect(screen.getByText(/1 with no known check date\. Reload to try again\./)).toBeInTheDocument();
+  });
+
+  it("reports unreadable jobs and unmatched projects without borrowing another workspace's project", async () => {
+    tableResults = {
+      data_datasets: { data: [{ ...DATASET, id: "d", name: "Roads" }], error: null },
+      data_dataset_project_links: { data: [{ dataset_id: "d", project_id: "outside" }], error: null },
+      data_refresh_jobs: { data: null, error: { message: "timeout" } },
+    };
+    await renderPage();
+    expect(screen.getByText(/Project impact unknown/)).toBeInTheDocument();
+    expect(screen.getByText(/Latest job unknown/)).toBeInTheDocument();
+    expect(screen.getByText("No scheduled check")).toBeInTheDocument();
+    expect(document.querySelector('a[href="/projects/outside"]')).toBeNull();
+  });
+
+  it("keeps undated checks unknown and explains an empty filter", async () => {
+    tableResults = { data_datasets: { data: [{ ...DATASET, id: "d", name: "Roads", refresh_cadence: "monthly" }], error: null } };
+    await renderPage();
+    expect(screen.getByText("Check date unknown")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Due to check/ })).toHaveAttribute("href", "/data-hub?checks=due#datasets");
+    cleanup();
+    render(await DataHubPage({ searchParams: Promise.resolve({ checks: "due" }) }));
+    expect(screen.getByText(/No known check dates are due/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /All datasets/ })).toHaveAttribute("href", "/data-hub#datasets");
+  });
+
   it("counts and offers every connector, dataset and refresh, not only the newest", async () => {
     tableResults = {
       data_connectors: {
@@ -280,9 +359,131 @@ describe("DataHubPage", () => {
     await renderPage();
 
     expect(screen.getByText(/could not read source connections and project links/i)).toBeInTheDocument();
-    expect(screen.queryByText("Registry only")).toBeNull();
+    expect(screen.queryByText("No linked project")).toBeNull();
+    expect(screen.getByText(/Project impact unknown/)).toBeInTheDocument();
     expect(screen.queryByText("Manual dataset")).toBeNull();
     expect(screen.getByText("Connector unavailable")).toBeInTheDocument();
+  });
+
+  it("shows record times on the workspace's clock, names the zone, and hands it to the run form", async () => {
+    tableResults = {
+      workspaces: { data: { time_zone: "America/Chicago", home_country_code: "US" }, error: null },
+      data_connectors: {
+        data: [{ ...CONNECTOR, id: "c-1", display_name: "Census", updated_at: "2026-12-20T16:00:00.000Z" }],
+        error: null,
+      },
+      data_refresh_jobs: {
+        data: [
+          {
+            id: "j-1", job_name: "Weekly check", job_type: "refresh", status: "queued", refresh_mode: "manual",
+            dataset_id: null, connector_id: "c-1", started_at: "2026-12-20T16:00:00.000Z",
+            completed_at: "2026-12-20T17:30:00.000Z", created_at: "2026-12-21T00:00:00.000Z",
+          },
+          {
+            id: "j-2", job_name: "No start given", job_type: "refresh", status: "queued", refresh_mode: "manual",
+            dataset_id: null, connector_id: "c-1", started_at: null, completed_at: null,
+            created_at: "2026-12-21T06:00:00.000Z",
+          },
+        ],
+        error: null,
+      },
+    };
+
+    await renderPage();
+
+    // 16:00 UTC is 10:00 in Chicago in December, whatever clock the server runs on.
+    expect(screen.getByText("Updated December 20, 2026 at 10:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Started December 20, 2026 at 10:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Completed December 20, 2026 at 11:30 (America/Chicago)")).toBeInTheDocument();
+    // A run with no start time is not given one: the time shown is when it was logged.
+    expect(screen.getByText("Logged December 21, 2026 at 00:00 (America/Chicago)")).toBeInTheDocument();
+    expect(composerProps?.calendar).toEqual({ timeZone: "America/Chicago", source: "workspace_setting" });
+  });
+
+  it("labels times as UTC when the workspace has no time zone, or its calendar could not be read", async () => {
+    const connectors = {
+      data: [{ ...CONNECTOR, id: "c-1", display_name: "Census", updated_at: "2026-12-20T16:00:00.000Z" }],
+      error: null,
+    };
+    tableResults = { workspaces: { data: { time_zone: null, home_country_code: "US" }, error: null }, data_connectors: connectors };
+
+    await renderPage();
+
+    expect(screen.getByText("Updated December 20, 2026 at 16:00 (UTC, no workspace time zone set)")).toBeInTheDocument();
+    expect(composerProps?.calendar).toEqual({ timeZone: "UTC", source: "utc_fallback" });
+
+    cleanup();
+    tableResults = { workspaces: { data: null, error: { message: "timeout" } }, data_connectors: connectors };
+
+    await renderPage();
+
+    expect(
+      screen.getByText("Updated December 20, 2026 at 16:00 (UTC, workspace calendar unavailable)")
+    ).toBeInTheDocument();
+    expect(composerProps?.calendar).toBeNull();
+  });
+
+  it("describes a dataset and a logged refresh in plain words", async () => {
+    tableResults = {
+      data_datasets: { data: [{ ...DATASET, id: "d-1", name: "Tracts", thematic_metric_key: "pctMinority" }], error: null },
+      projects: { data: [{ id: "p-1", name: "Main Street", status: "active", delivery_phase: null, updated_at: "2026-08-01T00:00:00.000Z" }], error: null },
+      data_dataset_project_links: {
+        data: [{ dataset_id: "d-1", project_id: "p-1", relationship_type: "reference", linked_at: "2026-08-01T00:00:00.000Z" }],
+        error: null,
+      },
+      data_refresh_jobs: {
+        data: [{
+          id: "j-1", job_name: "Weekly check", job_type: "refresh", status: "queued", refresh_mode: "manual",
+          dataset_id: null, connector_id: null, created_at: "2026-08-01T00:00:00.000Z",
+        }],
+        error: null,
+      },
+    };
+
+    await renderPage();
+
+    for (const badge of ["Can be mapped", "Can color a map", "Source not recorded", "Few details recorded", "Needs details", "Recorded as planned"]) {
+      expect(screen.getByText(badge)).toBeInTheDocument();
+    }
+    // The figure uses the list's own words for the same entry.
+    expect(screen.getByText("1 planned or in progress")).toBeInTheDocument();
+    expect(screen.getByText("Details recorded: 2 of 10. Missing Citation, Source URL, License, Vintage, Schema, Checksum, Row count, Refresh date.")).toBeInTheDocument();
+    const page = document.body.textContent ?? "";
+    for (const internal of [/provenance/i, /lineage/i, /overlay/i, /thematic/i, /handoff/i, /spine/i, /runner/i, /registry only/i]) {
+      expect(page).not.toMatch(internal);
+    }
+  });
+
+  it("asks a draft dataset that has its geography and map layer for Ready status only", async () => {
+    const full = {
+      citation_text: "ACS 2023 table B03002", source_url: "https://example.org/acs", license_label: "Public domain",
+      vintage_label: "2023", schema_version: "v1", checksum: "sha256:abc", row_count: 120,
+      last_refreshed_at: "2026-08-01T00:00:00.000Z",
+    };
+    tableResults = {
+      data_datasets: {
+        data: [
+          { ...DATASET, ...full, id: "d-1", name: "Draft tracts", status: "draft", thematic_metric_key: "pctMinority" },
+          { ...DATASET, ...full, id: "d-2", name: "Unplaced table", geography_scope: "none", geometry_attachment: "none" },
+        ],
+        error: null,
+      },
+      projects: { data: [{ id: "p-1", name: "Main Street", status: "active", delivery_phase: null, updated_at: "2026-08-01T00:00:00.000Z" }], error: null },
+      data_dataset_project_links: {
+        data: ["d-1", "d-2"].map((dataset_id) => ({
+          dataset_id, project_id: "p-1", relationship_type: "reference", linked_at: "2026-08-01T00:00:00.000Z",
+        })),
+        error: null,
+      },
+    };
+
+    await renderPage();
+
+    const row = (name: string) => screen.getByText(name).closest(".module-record-row") as HTMLElement;
+    // Its level and layer are recorded, so neither is listed as needed.
+    expect(within(row("Draft tracts")).getByText("Needs: Ready status")).toBeInTheDocument();
+    // A Ready dataset with no level a map can draw is told exactly that.
+    expect(within(row("Unplaced table")).getByText("Needs: A mappable geography")).toBeInTheDocument();
   });
 
   it("keeps an uninstalled database update separate from a failed read", async () => {
@@ -341,14 +542,16 @@ describe("DataHubPage", () => {
 
     await renderPage();
 
-    expect(screen.getByText(/No transit feed has been ingested for this workspace yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/No transit feed has been added to this workspace yet/)).toBeInTheDocument();
     expect(screen.getByText(/search the public feed catalog/i)).toBeInTheDocument();
     expect(screen.getByText(/upload a GTFS \.zip/i)).toBeInTheDocument();
 
     // The claim that became a lie, pinned so it cannot come back.
     expect(screen.queryByText(/does not have a feed upload path yet/i)).toBeNull();
     expect(screen.queryByText(/Schema only — no ingest path yet/i)).toBeNull();
-    expect(screen.getByText(/No feed ingested yet. Add one below/i)).toBeInTheDocument();
+    expect(screen.getByText("No feed added yet")).toBeInTheDocument();
+    // The feed panel is above this card, so it may not send the planner down.
+    expect(screen.queryByText(/Add one below/i)).toBeNull();
   });
 
   /**
@@ -409,7 +612,7 @@ describe("DataHubPage", () => {
     await renderPage();
 
     expect(screen.getByText(/Mountain Transit/)).toBeInTheDocument();
-    expect(screen.queryByText(/No transit feed has been ingested/i)).toBeNull();
+    expect(screen.queryByText(/No transit feed has been added/)).toBeNull();
   });
 
   /**
@@ -490,7 +693,7 @@ describe("DataHubPage", () => {
     await renderPage();
 
     expect(screen.queryByText(/2025-04-05/)).toBeNull();
-    expect(screen.getByText(/No ingest of this feed has been adopted yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/No version of this feed is in use yet/)).toBeInTheDocument();
   });
 
   it("says nothing about feeds when the registry read failed", async () => {
@@ -501,7 +704,7 @@ describe("DataHubPage", () => {
     expect(screen.getByText(/transit feed registry could not be read/i)).toBeInTheDocument();
     // The `data ?? []` collapse would have reported this workspace as having no
     // feed — a claim about the agency's own data made from a failed question.
-    expect(screen.queryByText(/No transit feed has been ingested/i)).toBeNull();
+    expect(screen.queryByText(/No transit feed has been added/)).toBeNull();
   });
 
   /**
@@ -573,7 +776,7 @@ describe("DataHubPage", () => {
    * THE FAILED-READ-AS-EMPTY-READ DEFECT, ON THE SECOND TABLE.
    *
    * This test used to assert only that no expiry was claimed — which passed
-   * while the card was printing "No ingest of this feed has been adopted yet"
+   * while the card was printing "No version of this feed is in use yet"
    * beside a green "loaded" badge, because the page threaded `readFailed` from
    * the FEED read alone and collapsed the version rows with `data ?? []`. The
    * absent-expiry assertion is kept and the sentence the page actually rendered
@@ -602,8 +805,8 @@ describe("DataHubPage", () => {
     expect(screen.queryByText(/that schedule ENDED/i)).toBeNull();
     expect(screen.getByText(/Mountain Transit/)).toBeInTheDocument();
 
-    expect(screen.getByText(/adopted version of this feed could not be read/i)).toBeInTheDocument();
-    expect(screen.queryByText(/No ingest of this feed has been adopted yet/i)).toBeNull();
+    expect(screen.getByText(/version in use could not be read/)).toBeInTheDocument();
+    expect(screen.queryByText(/No version of this feed is in use yet/)).toBeNull();
 
     /**
      * AND THE BADGE MAY NOT BE GREEN OVER IT.

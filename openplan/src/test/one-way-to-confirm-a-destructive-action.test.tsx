@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 
 import { useConfirmDialog, type ConfirmRequest } from "@/components/ui/confirm-dialog";
+import { pressOutsideAct } from "./helpers/confirm-dialog";
 import { stripSourceComments } from "./helpers/source-text";
 
 /**
@@ -37,8 +38,8 @@ function Harness({
         type="button"
         onClick={async () => {
           const result = await confirm(request);
-          setAnswer(result ? "yes" : "no");
           onAnswer?.(result);
+          setAnswer(result ? "yes" : "no");
         }}
       >
         Open the question
@@ -52,7 +53,7 @@ function Harness({
 
 const BASE: ConfirmRequest = {
   headline: "Remove “STBG apportionment” ($4,200,000) from this plan's financial element?",
-  consequence: "This cannot be undone, and the fiscal-constraint check will be recomputed without it.",
+  consequence: "This cannot be undone, and the comparison of costs and revenue will be recomputed without it.",
   confirmLabel: "Remove this line",
 };
 
@@ -73,7 +74,7 @@ describe("the shared confirmation dialog", () => {
     // The headline names the record and the consequence names the loss; a
     // planner should be able to answer without reading anything else.
     expect(dialog.textContent).toContain("STBG apportionment");
-    expect(dialog.textContent).toContain("the fiscal-constraint check will be recomputed without it");
+    expect(dialog.textContent).toContain("the comparison of costs and revenue will be recomputed without it");
     // Labelled BY the headline and described BY the consequence, so a screen
     // reader announces both on open rather than reading "dialog".
     const labelledBy = dialog.getAttribute("aria-labelledby");
@@ -133,6 +134,29 @@ describe("the shared confirmation dialog", () => {
     // Otherwise a keyboard user lands back at the top of the document and has
     // to tab through the whole page to get to the row they were working on.
     await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
+  /**
+   * A caller that hears yes disables its trigger at once, and a disabled button
+   * cannot take focus. So the dialog closes and focus is back before the answer
+   * arrives. Answering from inside the state update did that only by luck:
+   * after any other render of the page while the question was open, React ran
+   * the update at once and the caller heard yes with the dialog still up.
+   */
+  it("gives the keyboard back before the caller hears the answer", async () => {
+    const focused: Array<Element | null> = [];
+    const onAnswer = () => focused.push(document.activeElement);
+    const view = render(<Harness request={BASE} onAnswer={onAnswer} />);
+    const trigger = screen.getByRole("button", { name: "Open the question" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole("alertdialog");
+    view.rerender(<Harness request={BASE} onAnswer={onAnswer} />);
+
+    await pressOutsideAct(within(dialog).getByRole("button", { name: "Remove this line" }), () =>
+      expect(focused).toHaveLength(1)
+    );
+    expect(focused[0]).toBe(trigger);
   });
 
   /**

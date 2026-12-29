@@ -240,7 +240,7 @@ describe("resolving a coordinate system", () => {
     if (result.ok) return;
     expect(result.reason).toBe("crs_not_in_registry");
     expect(result.message).toContain("Guam_1963_Yap_Islands");
-    expect(result.message).toMatch(/neighbouring zone/i);
+    expect(result.message).toMatch(/neighboring zone/i);
   });
 
   it("takes GeoJSON and KML from their specifications, not from a registry", () => {

@@ -6,7 +6,7 @@ import { defaultClaudeModelId, estimateClaudeListPriceUsd } from "@/lib/ai/model
 import { anthropicModel, hasAnthropicAccess } from "@/lib/integrations/anthropic-access";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
@@ -37,7 +37,7 @@ import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary } from "@/lib/rtp/
 import { buildRtpChapterFacts } from "@/lib/rtp/narrative-facts";
 import { loadRtpFinancialElement } from "@/lib/rtp/financial-element-queries";
 import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
-import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
+import { buildRtpPlanFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 
 /**
  * RTP chapter draft assist.
@@ -533,29 +533,21 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
       const fiscalConstraint =
         financialElement && financialReadOk
-          ? buildRtpFiscalConstraint({
-              cycleHorizonStartYear: cycle.horizon_start_year,
-              cycleHorizonEndYear: cycle.horizon_end_year,
-              cycleFinancialBasisYear: cycle.financial_basis_year ?? null,
-              annualInflationRate: cycle.annual_inflation_rate ?? null,
-              bands: financialElement.bands,
-              lines: financialElement.lines,
-              projects: linkedProjects.map((link) => ({
-                linkId: link.linkId,
-                projectId: link.projectId,
-                projectName: link.name,
-                portfolioRole: link.portfolioRole,
-                horizonBandId: link.horizonBandId,
-                estimatedCost: link.estimatedCost,
-                costBasisYear: link.costBasisYear,
-              })),
-            })
+          ? buildRtpPlanFiscalConstraint(cycle, financialElement, linkedProjects.map((link) => ({
+              linkId: link.linkId,
+              projectId: link.projectId,
+              projectName: link.name,
+              portfolioRole: link.portfolioRole,
+              horizonBandId: link.horizonBandId,
+              estimatedCost: link.estimatedCost,
+              costBasisYear: link.costBasisYear,
+            })))
           : null;
 
       const facts = buildRtpChapterFacts({
         chapter,
         cycle,
-        calendar: calendar.readError ? null : calendar,
+        calendar: verifiedCalendar(calendar),
         readiness,
         workflow,
         linkedProjects,

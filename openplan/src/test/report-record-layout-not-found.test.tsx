@@ -91,7 +91,8 @@ beforeEach(() => {
 
 describe("the report record layout", () => {
   it("renders the page for a report the reader's client can see", async () => {
-    await expect(renderLayout(OWN_REPORT)).resolves.toBe(CHILD);
+    // The page sits in the printed sheet, so paper gets the report without the app's menu.
+    expect(renderToStaticMarkup(await renderLayout(OWN_REPORT))).toMatch(/class="module-page[^"]*"><div class="safety-print-sheet"><main data-testid="report-page">/);
     expect(notFoundMock).not.toHaveBeenCalled();
     expect(queries).toHaveLength(1);
     expect(queries[0].table).toBe("reports");
@@ -125,7 +126,7 @@ describe("the report record layout", () => {
 
   it("renders the page when the read fails, so the page can say the report could not be read", async () => {
     failReads = true;
-    await expect(renderLayout(OWN_REPORT)).resolves.toBe(CHILD);
+    expect(renderToStaticMarkup(await renderLayout(OWN_REPORT))).toContain(renderToStaticMarkup(CHILD));
     expect(notFoundMock).not.toHaveBeenCalled();
   });
 });

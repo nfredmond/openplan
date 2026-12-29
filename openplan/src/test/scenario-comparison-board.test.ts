@@ -1,3 +1,5 @@
+import { buildModelRunResultSummary } from "@/lib/models/run-launch";
+import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
 import { buildScenarioComparisonBoard, modelRunComparisonMetrics } from "@/lib/scenarios/comparison-board";
 import {
@@ -35,7 +37,7 @@ describe("buildScenarioComparisonBoard", () => {
             accessibilityScore: 45,
             safetyScore: 60,
             equityScore: 55,
-            sourceSnapshots: { transit: osmTransit() },
+            sourceSnapshots: { crashes, transit: osmTransit() },
           },
         },
       },
@@ -58,7 +60,7 @@ describe("buildScenarioComparisonBoard", () => {
               accessibilityScore: 58,
               safetyScore: 64,
               equityScore: 59,
-              sourceSnapshots: { transit: osmTransit() },
+              sourceSnapshots: { crashes, transit: osmTransit() },
             },
           },
         },
@@ -86,6 +88,7 @@ describe("buildScenarioComparisonBoard", () => {
     expect(cards[0]?.baselineEvidenceSource).toBe("analysis_run");
     expect(cards[0]?.candidateModelRun).toBeNull();
     expect(cards[0]?.changedMetricCount).toBeGreaterThan(0);
+    expect(cards[0]?.movementLabel).toMatch(new RegExp(`^${cards[0]?.changedMetricCount} of ${cards[0]?.comparedMetricCount} `));
     expect(cards[0]?.headlineMetrics[0]?.deltaLabel).toBe("+11");
     // A higher screening score is not "better": no validated bands exist, so a
     // score change carries no success or warning tone.
@@ -119,7 +122,7 @@ describe("buildScenarioComparisonBoard", () => {
             accessibilityScore: 45,
             safetyScore: 60,
             equityScore: 55,
-            sourceSnapshots: { transit: osmTransit() },
+            sourceSnapshots: { crashes, transit: osmTransit() },
           },
         },
       },
@@ -142,7 +145,7 @@ describe("buildScenarioComparisonBoard", () => {
               accessibilityScore: 58,
               safetyScore: 64,
               equityScore: 59,
-              sourceSnapshots: { transit: osmTransit() },
+              sourceSnapshots: { crashes, transit: osmTransit() },
             },
           },
         },
@@ -150,12 +153,11 @@ describe("buildScenarioComparisonBoard", () => {
     });
 
     expect(card?.sourceContext.pairingLabel).toBe("Protected bike package compared against Existing conditions");
-    expect(card?.sourceContext.sourceSummary).toContain("attached run scorecards");
-    expect(card?.sourceContext.sourceSummary).toContain("No behavioral-onramp KPI rows are read by this board");
+    expect(card?.sourceContext.sourceSummary).toBe("Runs: “Protected bike run” and “Existing conditions run”.");
     expect(card?.sourceContext.baselineAssumptions).toContain("Horizon year: 2045");
     expect(card?.sourceContext.baselineAssumptions).toContain("Network source: County public network");
     expect(card?.sourceContext.alternativeAssumptions).toContain("Project package: Protected bike network");
-    expect(card?.sourceContext.caveatSummary).toContain("not a validated behavioral forecast");
+    expect(card?.sourceContext.caveatSummary).toMatch(/^Planning analysis .*not a validated behavioral forecast/);
     expect(card?.sourceContext.exportReadiness).toContain("ready for a draft comparison packet");
     expect(card?.sourceContext.evidenceLabels).toEqual([
       "Overall Score",
@@ -192,7 +194,7 @@ describe("buildScenarioComparisonBoard", () => {
         attachedRun: {
           id: "run-baseline",
           title: "Baseline run",
-          metrics: { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { transit: osmTransit() } },
+          metrics: { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { crashes, transit: osmTransit() } },
         },
       },
       alternativeEntries: [
@@ -217,7 +219,7 @@ describe("buildScenarioComparisonBoard", () => {
               overallScore: 63,
               accessibilityScore: 52,
               runId: "abc",
-              sourceSnapshots: { transit: osmTransit() },
+              sourceSnapshots: { crashes, transit: osmTransit() },
             },
           },
         },
@@ -368,6 +370,74 @@ describe("buildScenarioComparisonBoard", () => {
     return card!;
   }
 
+  it("keeps crash provenance through model summaries and refuses a legacy baseline", () => {
+    const metrics = { safetyScore: 57, sourceSnapshots: { crashes } };
+    const modelRunSummary = buildModelRunResultSummary({ runId: "candidate", metrics });
+    const same = boardFor(metrics, { modelRunSummary });
+    expect(same.headlineMetrics[2].delta).toBe(0);
+    expect(same.sourceContext.exportReadiness).toContain("no headline scorecard movement is detected");
+    const legacy = boardFor({ safetyScore: 53 }, { modelRunSummary });
+    expect(legacy.headlineMetrics[2].deltaLabel).toBe("Not comparable");
+    // Nothing compared is not the same finding as nothing changed.
+    expect(legacy.comparedMetricCount).toBe(0);
+    expect(legacy.sourceContext.exportReadiness).toBe(
+      "Export readiness: nothing could be compared between these runs, so there is no difference to report.");
+    expect(legacy.sourceContext.caveatSummary).toMatch(/no crash source recorded/i);
+  });
+
+  it("carries which crashes could be fatal through a model summary", () => {
+    const metrics = { totalFatalCrashes: 4, safetyScore: 57, sourceSnapshots: { crashes: { ...crashes, unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 0 } } };
+    const card = boardFor(metrics, { modelRunSummary: buildModelRunResultSummary({ runId: "candidate", metrics }) });
+    expect(card.sourceContext.caveatSummary).toContain("Safety score not compared. Both runs: 6 crashes have no severity.");
+  });
+
+  it("REFUSES a corridor's census figures against a whole county's, direct or through a model summary", () => {
+    const run = (equityScore: number, clipStatus?: string) => ({
+      equityScore,
+      sourceSnapshots: { crashes, transit: osmTransit(), ...(clipStatus ? { census: { clipStatus } } : {}) },
+    });
+    const summary = (metrics: Record<string, unknown>) => buildModelRunResultSummary({ runId: "run", metrics });
+    const equity = (card: ReturnType<typeof boardFor>) => card.headlineMetrics.find((metric) => metric.key === "equityScore");
+    const corridor = run(60, "clipped");
+    const county = run(30, "unclipped_county_fallback");
+
+    for (const card of [
+      boardFor(county, { runMetrics: corridor }),
+      boardFor(county, { modelRunSummary: summary(corridor) }),
+      boardFor(summary(county), { modelRunSummary: summary(corridor) }, { asModelRun: true }),
+    ]) {
+      expect(equity(card)).toMatchObject({ current: 60, baseline: 30, delta: null, deltaLabel: "Not comparable" });
+      expect(equity(card)?.incomparableReason).toMatch(/^Different census areas: /);
+    }
+
+    // The same area still compares.
+    expect(equity(boardFor(summary(run(30, "clipped")), { modelRunSummary: summary(corridor) }, { asModelRun: true }))?.delta).toBe(30);
+    // A summary saved before the area was kept says so beside one that kept it, and two such summaries compare as before.
+    expect(equity(boardFor(summary(run(30)), { modelRunSummary: summary(corridor) }, { asModelRun: true }))?.incomparableReason)
+      .toMatch(/^Census area not recorded: the baseline /);
+    expect(equity(boardFor(summary(run(30)), { modelRunSummary: summary(run(60)) }, { asModelRun: true }))?.delta).toBe(30);
+  });
+
+  it("says how many tracts each accessibility score leaves out, for either kind of run", () => {
+    const run = (tracts: Record<string, number>) => ({ accessibilityScore: 45, sourceSnapshots: { crashes, transit: osmTransit() }, ...tracts });
+    const summary = (metrics: Record<string, unknown>) => buildModelRunResultSummary({ runId: "run", metrics });
+    const some = run({ accessibilityTractsLeftOut: 2, tractCount: 12 });
+    const other = run({ accessibilityTractsLeftOut: 1, tractCount: 12 });
+    const every = run({ tractCount: 12 });
+    const notes = (card: ReturnType<typeof boardFor>) => card.sourceContext.caveats.filter((caveat) => caveat.includes("left out of"));
+
+    const both = [
+      "Alternative: 2 of 12 census tracts have a withheld commute count and are left out of the accessibility score.",
+      "Baseline: 1 of 12 census tracts has a withheld commute count and is left out of the accessibility score.",
+    ];
+    expect(notes(boardFor(other, { runMetrics: some }))).toEqual(both);
+    expect(notes(boardFor(summary(other), { modelRunSummary: summary(some) }, { asModelRun: true }))).toEqual(both);
+    expect(notes(boardFor(summary(every), { modelRunSummary: summary(some) }, { asModelRun: true }))).toEqual(both.slice(0, 1));
+    // A run that leaves none out saves the summary it always did.
+    expect(notes(boardFor(every, { modelRunSummary: summary(every) }))).toEqual([]);
+    expect(Object.keys(summary(every))).not.toEqual(expect.arrayContaining(["tractCount"]));
+  });
+
   const accessibility = (card: { headlineMetrics: Array<{ key: string }> }) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (card.headlineMetrics as any[]).find((metric) => metric.key === "accessibilityScore");
@@ -377,12 +447,12 @@ describe("buildScenarioComparisonBoard", () => {
     // model run's summary carried no transit provenance at all and so resolved to
     // "not recorded" whatever the analysis run behind it had actually used.
     const card = boardFor(
-      { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { transit: gtfsTransit() } },
+      { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { crashes, transit: gtfsTransit() } },
       {
         modelRunSummary: {
           overallScore: 61,
           accessibilityScore: 58,
-          sourceSnapshots: { transit: gtfsTransit() },
+          sourceSnapshots: { crashes, transit: gtfsTransit() },
         },
       }
     );
@@ -399,12 +469,12 @@ describe("buildScenarioComparisonBoard", () => {
     // used to be equally silent, so their comparability keys matched and the
     // board printed a delta that describes the measurement.
     const card = boardFor(
-      { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { transit: osmTransit() } },
+      { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { crashes, transit: osmTransit() } },
       {
         modelRunSummary: {
           overallScore: 61,
           accessibilityScore: 58,
-          sourceSnapshots: { transit: gtfsTransit() },
+          sourceSnapshots: { crashes, transit: gtfsTransit() },
         },
       },
       { asModelRun: true }
@@ -442,12 +512,12 @@ describe("buildScenarioComparisonBoard", () => {
     // board dropped this field entirely: the delta builder produced the sentence
     // and no surface had anywhere to put it.
     const card = boardFor(
-      { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { transit: osmTransit() } },
+      { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { crashes, transit: osmTransit() } },
       {
         runMetrics: {
           overallScore: 61,
           accessibilityScore: 58,
-          sourceSnapshots: { transit: gtfsTransit() },
+          sourceSnapshots: { crashes, transit: gtfsTransit() },
         },
       }
     );
@@ -455,7 +525,7 @@ describe("buildScenarioComparisonBoard", () => {
     const metric = accessibility(card);
     expect(metric.deltaLabel).toBe("Not comparable");
     expect(metric.incomparableReason).toMatch(/change in how transit was measured/i);
-    expect(metric.incomparableReason).toMatch(/openstreetmap stop inventory/i);
+    expect(metric.incomparableReason).toMatch(/baseline counted the stops mapped in OpenStreetMap/);
 
     // And a comparable metric carries no reason, so the sentence cannot become
     // decoration that appears on every tile.
@@ -463,6 +533,32 @@ describe("buildScenarioComparisonBoard", () => {
     const safety = (card.headlineMetrics as any[]).find((entry) => entry.key === "safetyScore");
     expect(safety.incomparable).toBe(false);
     expect(safety.incomparableReason).toBeNull();
+  });
+
+  it("says nothing could be compared, and why, when no figure could be", () => {
+    const refused = boardFor(
+      { accessibilityScore: 45, sourceSnapshots: { transit: osmTransit() } },
+      { runMetrics: { accessibilityScore: 58, sourceSnapshots: { transit: gtfsTransit() } } }
+    );
+    expect(refused.changedMetricCount).toBe(0);
+    expect(refused.notComparedReason).toMatch(/^Measured differently: /);
+    expect(refused.sourceContext.exportReady).toBe(false);
+    expect(refused.sourceContext.exportReadiness).toMatch(/nothing could be compared/);
+
+    // Overall scores are withheld on both sides, so only the safety score carries the crash reason.
+    const otherYears = { ...crashes, yearsQueried: [2019] };
+    const twoReasons = boardFor(
+      { accessibilityScore: 45, safetyScore: 50, sourceSnapshots: { crashes, transit: osmTransit() } },
+      { runMetrics: { accessibilityScore: 58, safetyScore: 50, sourceSnapshots: { crashes: otherYears, transit: gtfsTransit() } } }
+    ).notComparedReason;
+    expect(twoReasons).toMatch(/^Measured differently: .* The runs cover different crash years\.$/);
+    expect(twoReasons?.match(/Measured differently/g)).toHaveLength(1);
+
+    const measuredTheSame = { sourceSnapshots: { crashes, transit: osmTransit() } };
+    expect(boardFor({ ...measuredTheSame, overallScore: 50 }, { runMetrics: { ...measuredTheSame, pctZeroVehicle: 4 } }).notComparedReason)
+      .toBe("These two runs have no figure in common.");
+    // Equal figures were compared.
+    expect(boardFor({ ...measuredTheSame, safetyScore: 50 }, { runMetrics: { ...measuredTheSame, safetyScore: 50 } }).notComparedReason).toBeNull();
   });
 
   describe("modelRunComparisonMetrics", () => {

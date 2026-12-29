@@ -101,29 +101,27 @@ export function mergeScenarioLaunchPayload({
   };
 }
 
-/**
- * The transit provenance a model run must carry forward from the analysis run
- * that produced its scores, copied VERBATIM and never re-derived.
- *
- * A model run's result summary is four numbers, and four numbers cannot say how
- * transit was measured. Without this the scenario comparison board reported every
- * model run as "measurement not recorded", which refused every comparison against
- * an analysis run measured identically AND permitted the comparison between two
- * model runs measured differently — the refusal inverted in both directions at
- * once. `source` and `method` are the two fields `resolveTransitMethod` reads;
- * nothing else about the snapshot belongs in a run summary.
- */
-function transitProvenanceFrom(metrics: Record<string, unknown>): Record<string, unknown> | null {
-  const snapshots = metrics.sourceSnapshots;
-  if (!snapshots || typeof snapshots !== "object" || Array.isArray(snapshots)) return null;
-
-  const transit = (snapshots as Record<string, unknown>).transit;
-  if (!transit || typeof transit !== "object" || Array.isArray(transit)) return null;
-
-  const { source, method } = transit as { source?: unknown; method?: unknown };
-  if (source === undefined && method === undefined) return null;
-
-  return { transit: { source: source ?? null, method: method ?? null } };
+/** Carry the measurement evidence used by the scenario comparison board. */
+function comparisonProvenance(metrics: Record<string, unknown>) {
+  const snapshots = metrics.sourceSnapshots as Record<string, unknown> | undefined;
+  const transit = snapshots?.transit as Record<string, unknown> | undefined;
+  const crashes = snapshots?.crashes as Record<string, unknown> | undefined;
+  const census = snapshots?.census as Record<string, unknown> | undefined;
+  const quality = metrics.dataQuality as Record<string, unknown> | undefined;
+  const result = {
+    ...(transit && (transit.source !== undefined || transit.method !== undefined)
+      ? { transit: { source: transit.source ?? null, method: transit.method ?? null } } : {}),
+    // Which area the census figures cover, so a county fallback is never compared with a corridor.
+    ...(typeof census?.clipStatus === "string" ? { census: { clipStatus: census.clipStatus } } : {}),
+    ...(crashes ? { crashes: {
+      source: crashes.source, label: crashes.label, yearsQueried: crashes.yearsQueried,
+      severityCompleteness: crashes.severityCompleteness, publishedThrough: crashes.publishedThrough,
+      unclassifiedCrashes: crashes.unclassifiedCrashes,
+      unclassifiedPossiblyFatal: crashes.unclassifiedPossiblyFatal,
+      truncated: quality?.crashDataComplete === false || quality?.crashDataAvailable === false ? true : crashes.truncated,
+    } } : {}),
+  };
+  return Object.keys(result).length ? result : null;
 }
 
 function summaryScorePresentation(metrics: Record<string, unknown>) {
@@ -145,12 +143,14 @@ export function buildModelRunResultSummary(payload: {
   summary?: string | null | undefined;
 }) {
   const metrics = payload.metrics && typeof payload.metrics === "object" ? payload.metrics : {};
-  const sourceSnapshots = transitProvenanceFrom(metrics);
+  const sourceSnapshots = comparisonProvenance(metrics);
 
   return {
     runId: payload.runId,
     overallScore: typeof metrics.overallScore === "number" ? metrics.overallScore : null,
     accessibilityScore: typeof metrics.accessibilityScore === "number" ? metrics.accessibilityScore : null,
+    ...(typeof metrics.accessibilityTractsLeftOut === "number" && metrics.accessibilityTractsLeftOut > 0
+      ? { accessibilityTractsLeftOut: metrics.accessibilityTractsLeftOut, tractCount: metrics.tractCount ?? null } : {}),
     safetyScore: typeof metrics.safetyScore === "number" ? metrics.safetyScore : null,
     equityScore: typeof metrics.equityScore === "number" ? metrics.equityScore : null,
     confidence: typeof metrics.confidence === "string" ? metrics.confidence : null,

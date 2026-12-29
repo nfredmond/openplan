@@ -16,7 +16,10 @@ import { navLabel } from "@/components/nav/nav-registry";
 import { PlanCreator } from "@/components/plans/plan-creator";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -24,7 +27,6 @@ import {
   buildPlanArtifactCoverage,
   buildPlanReadiness,
   buildPlanWorkflowSummary,
-  formatPlanDateTime,
   formatPlanStatusLabel,
   formatPlanTypeLabel,
   PLAN_STATUS_OPTIONS,
@@ -96,6 +98,9 @@ export default async function PlansPage({
     );
   }
 
+  // plans.write, as the plan create route checks.
+  const canWritePlans = canAccessWorkspaceAction("plans.write", membership.role);
+
   // Scoped to the active workspace — RLS grants ALL memberships, so without
   // the filter a multi-workspace member saw every workspace's plans merged,
   // and the .in() follow-ups below inherited the cross-workspace id set
@@ -108,6 +113,7 @@ export default async function PlansPage({
   // purpose: `a-page-may-not-discard-a-read-error` scans file TEXT, and a guard
   // that its own explanatory comment trips is a guard nobody keeps.)
   const reads = new ReadFailureLog();
+  const calendarRead = loadWorkspaceCalendar(supabase, membership.workspace_id);
 
   const [plansResult, projectsResult] = await Promise.all([
     supabase
@@ -123,6 +129,7 @@ export default async function PlansPage({
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),
   ]);
+  const workspaceCalendar = verifiedCalendar(await calendarRead);
 
   const plansUnreadable = reads.check("your plans", plansResult);
   reads.check("the list of projects to choose from", projectsResult);
@@ -269,9 +276,13 @@ export default async function PlansPage({
         actions={
           // The id stays on this wrapper, which the page owns, so links to
           // #create-plan from the empty state still land on the button.
-          <div id="create-plan" className="scroll-mt-24">
-            <PlanCreator projects={projectsData ?? []} />
-          </div>
+          canWritePlans ? (
+            <div id="create-plan" className="scroll-mt-24">
+              <PlanCreator projects={projectsData ?? []} />
+            </div>
+          ) : (
+            <ReadOnlyAccessNote />
+          )
         }
       >
         <div className="module-summary-grid cols-3">
@@ -372,12 +383,12 @@ title="Plan records unavailable"
           <div className="mt-5">
             <EmptyState
               title="No plans yet"
-              description="Plans is the list of your agency's planning documents (general plans, corridor plans, active transportation plans) with what each one covers and where it stands, in one place. Add your first plan to connect it to the projects that carry it out."
-              action={
+              description={`Plans is the list of your agency's planning documents (general plans, corridor plans, active transportation plans) with what each one covers and where it stands, in one place.${canWritePlans ? " Add your first plan to connect it to the projects that carry it out." : ""}`}
+              action={canWritePlans ? (
                 <a href="#create-plan" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
                   Add a plan
                 </a>
-              }
+              ) : undefined}
             />
           </div>
         ) : (
@@ -411,7 +422,7 @@ title="Plan records unavailable"
                         <h3 className="min-w-0 break-words [overflow-wrap:anywhere] module-record-title transition group-hover:text-primary">
                           {plan.title}
                         </h3>
-                        <p className="module-record-stamp shrink-0">Updated {formatPlanDateTime(plan.updated_at)}</p>
+                        <p className="module-record-stamp shrink-0">Updated {formatWorkspaceRecordTime(plan.updated_at, workspaceCalendar)}</p>
                       </div>
                       <p className="module-record-summary line-clamp-2">
                         {plan.summary || "No summary yet."}

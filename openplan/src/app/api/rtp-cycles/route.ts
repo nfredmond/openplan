@@ -10,6 +10,7 @@ import {
   buildRtpCycleWorkflowSummary,
   RTP_CYCLE_STATUS_OPTIONS,
 } from "@/lib/rtp/catalog";
+import { checkCyclePairs } from "@/lib/rtp/cycle-pairs";
 
 const RTP_CYCLE_STATUSES = RTP_CYCLE_STATUS_OPTIONS.map((option) => option.value) as [string, ...string[]];
 
@@ -38,58 +39,7 @@ const createRtpCycleSchema = z
     anchorLatitude: z.number().min(-90).max(90).optional(),
     anchorLongitude: z.number().min(-180).max(180).optional(),
   })
-  .superRefine((value, context) => {
-    const hasStart = typeof value.horizonStartYear === "number";
-    const hasEnd = typeof value.horizonEndYear === "number";
-    if (hasStart !== hasEnd) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: hasStart ? ["horizonEndYear"] : ["horizonStartYear"],
-        message: "Both horizon years must be provided together.",
-      });
-    }
-
-    if (hasStart && hasEnd && value.horizonEndYear! < value.horizonStartYear!) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["horizonEndYear"],
-        message: "The horizon end year must be greater than or equal to the start year.",
-      });
-    }
-
-    // A pin needs both halves. One coordinate alone is not a partly-placed
-    // cycle; the map-features route requires both to be non-null, so a lone
-    // latitude renders nothing and reports nothing.
-    const hasAnchorLat = typeof value.anchorLatitude === "number";
-    const hasAnchorLon = typeof value.anchorLongitude === "number";
-    if (hasAnchorLat !== hasAnchorLon) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: hasAnchorLat ? ["anchorLongitude"] : ["anchorLatitude"],
-        message: "Both anchor coordinates must be provided together.",
-      });
-    }
-
-    if ((value.publicReviewOpenAt && !value.publicReviewCloseAt) || (!value.publicReviewOpenAt && value.publicReviewCloseAt)) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["publicReviewCloseAt"],
-        message: "Both public review timestamps must be provided together.",
-      });
-    }
-
-    if (value.publicReviewOpenAt && value.publicReviewCloseAt) {
-      const open = new Date(value.publicReviewOpenAt).getTime();
-      const close = new Date(value.publicReviewCloseAt).getTime();
-      if (close < open) {
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["publicReviewCloseAt"],
-          message: "The public review close time must be after the open time.",
-        });
-      }
-    }
-  });
+  .superRefine(checkCyclePairs);
 
 export async function GET(request: NextRequest) {
   const audit = createApiAuditLogger("rtp_cycles.list", request);
@@ -167,7 +117,7 @@ export async function POST(request: NextRequest) {
     const payload = createRtpCycleSchema.safeParse(payloadBody.data);
     if (!payload.success) {
       audit.warn("validation_failed", { issues: payload.error.issues });
-      return NextResponse.json({ error: "Invalid RTP cycle payload" }, { status: 400 });
+      return NextResponse.json({ error: payload.error.issues.find((issue) => issue.code === "custom")?.message ?? "Invalid RTP cycle payload" }, { status: 400 });
     }
 
     const supabase = await createClient();

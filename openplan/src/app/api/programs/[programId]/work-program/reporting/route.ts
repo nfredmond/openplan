@@ -4,6 +4,7 @@ import { authorizeWorkProgram } from "@/lib/programs/work-program/server";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 import { managementCommandSchema } from "@/lib/programs/work-program/reporting";
 import { loadActualVersions, reportingRows, reportingError, saveWorkProgramActual } from "@/lib/programs/work-program/reporting-server";
 type Context = { params: Promise<{ programId: string }> };
@@ -30,18 +31,19 @@ export async function GET(request: NextRequest, context: Context) {
    });
    return NextResponse.json({ canManage, staff, revisions, ownTime: own }, { headers: { "Cache-Control": "private, no-store" } });
   }
-  const [actuals, rates, periods, reports, events, contracts, deliverables, timeSources, spendSources] = await Promise.all([
+  const [actuals, rates, periods, reports, events, contracts, projects, deliverables, timeSources, spendSources] = await Promise.all([
    loadActualVersions(access.supabase, programId, cutoff),
    reportingRows(access.supabase, "work_program_cost_rates", "id, staff_id, starts_on, ends_on, hourly_cost, source_reference", ["workspace_id", access.program.workspace_id]),
    reportingRows(access.supabase, "work_program_reporting_periods", "id, name, starts_on, ends_on, baseline_id, source_cutoff, version, state, progress, note, review_snapshot", ["program_id", programId]),
    reportingRows(access.supabase, "work_program_period_reports", "id, report_kind, period_id, version, snapshot, snapshot_hash, issued_by, issued_at, corrects_report_id", ["program_id", programId]),
    reportingRows(access.supabase, "program_work_program_events", "id, revision_id, kind, payload", ["program_id", programId]),
    reportingRows(access.supabase, "invoicing_engagements", "id, title, project_id", ["workspace_id", access.program.workspace_id]),
+   reportingRows(access.supabase, "projects", "id, name", ["workspace_id", access.program.workspace_id]),
    reportingRows(access.supabase, "project_deliverables", "id, title, project_id, projects!inner(workspace_id)", ["projects.workspace_id", access.program.workspace_id]),
    reportingRows(access.supabase, "invoicing_time_entries", "id, staff_id, engagement_id, entry_date, hours, notes, billable, work_program_id", ["workspace_id", access.program.workspace_id]),
    reportingRows(access.supabase, "project_spend_entries", "id, project_id, entry_date, amount, description, work_program_id, projects!inner(workspace_id)", ["projects.workspace_id", access.program.workspace_id]),
   ]);
-  return NextResponse.json({ canManage, cutoff, staff, revisions, actuals, rates, periods, reports: reports.filter(r => r.report_kind === "management"), events, contracts, deliverables, timeSources: timeSources.filter(t => !t.work_program_id), spendSources: spendSources.filter(t => !t.work_program_id) }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json({ canManage, cutoff, staff, revisions, actuals, rates, periods, reports: reports.filter(r => r.report_kind === "management"), events, contracts, projects, deliverables, timeSources: timeSources.filter(t => t.work_program_id === null || t.work_program_id === programId), spendSources: spendSources.filter(t => t.work_program_id === null || t.work_program_id === programId) }, { headers: { "Cache-Control": "private, no-store" } });
  } catch { return NextResponse.json({ error: "Reporting records could not be read. Retry when the connection recovers." }, { status: 503 }); }
 }
 export async function POST(request: NextRequest, context: Context) {
@@ -56,7 +58,7 @@ export async function POST(request: NextRequest, context: Context) {
  if (access.response) return access.response;
  if (readAssistantExecutionSource(request) !== "manual") return NextResponse.json({ error: "Management reporting is not a registered agent action." }, { status: 403 });
  const command = managementCommandSchema.safeParse(input);
- if (!command.success) return NextResponse.json({ error: "Complete the reporting command and valid dates.", issues: command.error.issues }, { status: 400 });
+ if (!command.success) return NextResponse.json(refusedForm(command.error.issues), { status: 400 });
  const result = await createServiceRoleClient().rpc("work_program_management_command", { p_program_id: programId, p_actor_id: access.user.id, p_command: command.data });
  if (result.error) audit.warn("management_refused", { programId, code: result.error.code });
  else audit.info("management_saved", { programId, kind: command.data.kind });

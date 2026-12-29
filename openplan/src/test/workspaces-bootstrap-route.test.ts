@@ -86,11 +86,17 @@ describe("POST /api/workspaces/bootstrap", () => {
     });
   });
 
-  it("returns 400 for invalid payload", async () => {
-    const response = await postBootstrap(jsonRequest({}));
+  it.each([
+    [{}, "Enter a name of 1 to 120 characters."],
+    [{ workspaceName: "n".repeat(121) }, "Enter a name of 1 to 120 characters."],
+    [{ workspaceName: "\u200b" }, "Use at least one letter or number."],
+    [{ workspaceName: "Agency", stageGateTemplateId: "" }, "Invalid input"],
+  ])("refuses an invalid payload and says why: %o", async (payload, error) => {
+    const response = await postBootstrap(jsonRequest(payload));
 
     expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ error: "Invalid input" });
+    expect(await response.json()).toMatchObject({ error });
+    expect(rpcMock).not.toHaveBeenCalled();
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -144,7 +150,10 @@ describe("POST /api/workspaces/bootstrap", () => {
     // The response carries the SHARED getting-started list — the same one the
     // in-app Help page renders (src/lib/onboarding/getting-started.ts). A list
     // re-inlined here would drift from the one people actually read.
-    expect(payload.onboardingChecklist).toEqual([...NEW_WORKSPACE_GETTING_STARTED_STEPS]);
+    // Plain sentences only: Corridor Analysis reads this as string[], so the
+    // links Help adds must not change the response shape.
+    expect(payload.onboardingChecklist).toEqual(NEW_WORKSPACE_GETTING_STARTED_STEPS.map((step) => step.text));
+    expect(payload.onboardingChecklist.every((item) => typeof item === "string")).toBe(true);
 
     /**
      * The first thing a new workspace reads may not assume a supervised pilot.

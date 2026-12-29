@@ -39,10 +39,18 @@ const NOW = new Date("2026-12-01T12:00:00.000Z");
 
 type Row = Record<string, unknown>;
 
-function makeClient(tables: Record<string, Row[]>): ProjectRecordLaneSupabaseLike {
+function makeClient(tables: Record<string, Row[]>, failTable?: string): ProjectRecordLaneSupabaseLike {
   return {
     from: (table: string) => ({
       select: () => ({
+        in: (_column: string, ids: string[]) => ({
+          order: () => ({
+            range: async (from: number, to: number) =>
+              table === failTable
+                ? { data: null, error: { message: "permission denied" } }
+                : { data: (tables[table] ?? []).filter((row) => ids.includes(String(row.id))).slice(from, to + 1), error: null },
+          }),
+        }),
         eq: () => ({
           order: (column: string, { ascending }: { ascending: boolean }) => ({
             limit: async (count: number) => {
@@ -110,8 +118,8 @@ const PROJECT = {
   delivery_phase: "design",
 } as ProjectRow;
 
-async function loadAndRender(tables: Record<string, Row[]> = {}) {
-  const client = makeClient({ project_milestones: MILESTONES, project_risks: RISKS, ...tables });
+async function loadAndRender(tables: Record<string, Row[]> = {}, failTable?: string) {
+  const client = makeClient({ project_milestones: MILESTONES, project_risks: RISKS, ...tables }, failTable);
   const reads = new ReadFailureLog();
   const schedule = await loadProjectScheduleLanes(client, PROJECT_ID, reads);
   const lanes = await loadProjectRecordLanes(client, PROJECT_ID, reads);
@@ -119,7 +127,7 @@ async function loadAndRender(tables: Record<string, Row[]> = {}) {
   // The page's own ordering: blocked, overdue, open, then complete.
   const prioritizedMilestones = [...schedule.milestones].sort(
     (left, right) =>
-      milestonePriority(left, NOW) - milestonePriority(right, NOW) ||
+      milestonePriority(left, NOW, null) - milestonePriority(right, NOW, null) ||
       compareDateValues(left.target_date, right.target_date)
   );
 
@@ -127,6 +135,7 @@ async function loadAndRender(tables: Record<string, Row[]> = {}) {
     <>
       <a href="#project-milestone-m-9">Jump to the last finished milestone</a>
       <ProjectDeliveryBoard
+        projectInvoices={[]}
         project={PROJECT}
         projectControlsSummary={controlsSummary}
         invoiceSummary={controlsSummary.invoiceSummary}
@@ -137,9 +146,11 @@ async function loadAndRender(tables: Record<string, Row[]> = {}) {
         firstOverdueInvoice={null}
         projectMilestonesPending={schedule.milestonesPending}
         milestones={schedule.milestones}
+        milestonesReadFailed={schedule.milestonesReadFailed}
         prioritizedMilestones={prioritizedMilestones}
         projectSubmittalsPending={schedule.submittalsPending}
         submittals={schedule.submittals}
+        submittalsReadFailed={schedule.submittalsReadFailed}
         prioritizedSubmittals={schedule.submittals}
         truncated={schedule.truncated}
         deliverables={DELIVERABLES}
@@ -192,6 +203,58 @@ describe("project record lists", () => {
     expect(panel("project-risks").querySelectorAll(".module-record-row")).toHaveLength(9);
   });
 
+  describe("work an award's current terms no longer hold", () => {
+    const REVISION = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const byTerms = (id: string, title: string, more: Row = {}): Row =>
+      ({ ...MILESTONES[9], id, title, target_date: "2026-11-01", handoff_origin_revision_id: REVISION, ...more });
+    const report = (id: string, title: string): Row => ({
+      id, title, submittal_type: "progress_report", status: "draft", agency_label: null, reference_number: null, review_cycle: 1,
+      due_date: "2026-11-02", submitted_at: null, notes: null, handoff_origin_revision_id: REVISION, created_at: "2025-12-01T00:00:00.000Z",
+    });
+    const tables = {
+      project_milestones: [byTerms("m-old", "Old obligation", { status: "blocked" }), byTerms("m-now", "Current obligation")],
+      active_project_milestones: [{ id: "m-now" }],
+      project_submittals: [report("s-old", "Old report"), report("s-now", "Current report")],
+      active_project_submittals: [{ id: "s-now" }],
+    };
+
+    it("stays listed and marked, and counts as nothing due", async () => {
+      const { schedule, controlsSummary } = await loadAndRender(tables);
+
+      expect(controlsSummary).toMatchObject({
+        milestoneCount: 1, blockedMilestoneCount: 0, overdueMilestoneCount: 1, pendingSubmittalCount: 1, overdueSubmittalCount: 1,
+        deadlineSummary: { totalCount: 2, overdueCount: 2 },
+      });
+      expect(controlsSummary.nextMilestone?.title).toBe("Current obligation");
+      expect(controlsSummary.nextSubmittal?.title).toBe("Current report");
+
+      for (const [old, now] of [["project-milestone-m-old", "project-milestone-m-now"], ["project-submittal-s-old", "project-submittal-s-now"]]) {
+        expect(within(panel(old)).getByText("No longer in award terms")).toBeInTheDocument();
+        expect(within(panel(old)).queryByRole("button")).toBeNull();
+        expect(within(panel(now)).queryByText("No longer in award terms")).toBeNull();
+        expect(within(panel(now)).getAllByRole("button").length).toBeGreaterThan(0);
+      }
+      // Current work first, history last.
+      expect([...schedule.milestones].sort((a, b) => milestonePriority(a, NOW, null) - milestonePriority(b, NOW, null)).map((row) => row.id)).toEqual(["m-now", "m-old"]);
+
+      const timeline = buildProjectTimelineItems({
+        milestones: schedule.milestones, submittals: schedule.submittals, projectInvoices: [], deliverables: [], risks: [], issues: [],
+        decisions: [], meetings: [], runs: [], linkedDatasets: [], citedModelRuns: [], citedCountyRuns: [], recentGateDecisions: null,
+      } as unknown as Parameters<typeof buildProjectTimelineItems>[0]);
+      expect(timeline.find((item) => item.id === "milestone-m-old")?.badge).toBe("Milestone · No longer in award terms");
+      expect(timeline.find((item) => item.id === "submittal-s-old")?.badge).toBe("Submittal · No longer in award terms");
+    });
+
+    it("lists nothing and counts nothing when current terms cannot be read", async () => {
+      const { schedule } = await loadAndRender(tables, "active_project_milestones");
+
+      expect(schedule).toMatchObject({ milestones: [], milestonesReadFailed: true, submittalsReadFailed: false });
+      expect(screen.getByText(/^Milestones could not be read, so none are listed/)).toBeInTheDocument();
+      const value = (label: string) => screen.getByText(label, { selector: ".module-summary-label" }).nextElementSibling?.textContent;
+      expect([value("Milestones"), value("Overdue"), value("Deadlines"), value("Pending submittals")]).toEqual(["Unknown", "Unknown", "Unknown", "1"]);
+    });
+  });
+
   it("shows the three open milestones without expanding, and keeps the rest one click away", async () => {
     await loadAndRender();
     const milestones = panel("project-milestones");
@@ -222,6 +285,17 @@ describe("project record lists", () => {
     expect(within(disclosure).getByText("Deliverable 1")).toBeInTheDocument();
     expect(within(disclosure).getByText("Deliverable 2")).toBeInTheDocument();
     expect(within(deliverables).getByText("Deliverable 8").closest("details")).toBeNull();
+  });
+
+  it("names the control for what it will do: 'Show fewer' once the list is open", async () => {
+    await loadAndRender();
+    const summary = panel("project-milestones").querySelector("details > summary") as HTMLElement;
+
+    // The page's stylesheet is not loaded here, so the test reads the classes
+    // that swap the two labels with the list's open state.
+    expect(within(summary).getByText("Show all 12")).toHaveClass("group-open:hidden");
+    expect(within(summary).getByText("Show fewer")).toHaveClass("hidden", "group-open:inline");
+    expect(summary.closest("details")).toHaveClass("group");
   });
 
   it("opens the list on arrival when the link names a row behind the control", async () => {
@@ -286,5 +360,23 @@ describe("project record lists", () => {
     expect(items.filter((item) => item.type === "milestone")).toHaveLength(8);
     expect(items.filter((item) => item.type === "risk")).toHaveLength(6);
     expect(items.filter((item) => item.type === "deliverable")).toHaveLength(6);
+  });
+
+  it("writes the activity timeline in labels: a gate by its name, a status in sentence case", () => {
+    const none = { milestones: [], submittals: [], projectInvoices: [], deliverables: [], risks: [], issues: [], decisions: [], meetings: [], recentRuns: [], citedModelRuns: [], citedCountyRuns: [] };
+    const gate = { id: "d1", gate_id: "G03_ENVIRONMENTAL_CLEARANCE", decision: "PASS", rationale: "Cleared.", decided_at: "2026-12-01T18:00:00Z" };
+    const submittal = { id: "s1", title: "Plans package", status: "revise_and_resubmit", submittal_type: "ps_e", agency_label: null, notes: null, due_date: "2026-12-11" };
+    const items = buildProjectTimelineItems({
+      ...none,
+      submittals: [submittal] as never,
+      recentGateDecisions: [gate, { ...gate, id: "d2", gate_id: "G99_RETIRED" }],
+      gates: [{ gateId: "G03_ENVIRONMENTAL_CLEARANCE", name: "Environmental clearance" }],
+    });
+
+    expect(items.map((item) => [item.title, item.badge, item.description])).toEqual([
+      ["Plans package", "Submittal · Returned for revision", "PS&E"],
+      ["Environmental clearance", "Stage gate · PASS", "Cleared."],
+      ["Gate decision", "Stage gate · PASS", "Cleared."],
+    ]);
   });
 });

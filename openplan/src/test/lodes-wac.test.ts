@@ -103,3 +103,18 @@ describe("fetchLODESForCorridor", () => {
     expect(summary.totalJobs).toBe(470);
   });
 });
+
+describe("Connecticut jobs, which LODES files under the old counties", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("counts a planning region tract's jobs under its 2020 id", async () => {
+    stubGzFetch(
+      [WAC_HEADER, wacRow("090035001001000", 400), wacRow("090119800001000", 9), wacRow("090019900000001", 7)].join("\n")
+    );
+    // 09120990000 is offshore water the regions redrew. It has no 2020 tract, so nothing is counted for it.
+    expect((await fetchLODESWacForTracts(["09110500100", "09120990000"], 1000, "ct-test")).totalJobs).toBe(400);
+    // The same tract by either id.
+    expect((await fetchLODESWacForTracts(["09180980000"], 1000, "ct-test")).totalJobs).toBe(9);
+    expect((await fetchLODESWacForTracts(["09011980000"], 1000, "ct-test")).totalJobs).toBe(9);
+  });
+});

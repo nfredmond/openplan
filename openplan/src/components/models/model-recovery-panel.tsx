@@ -1,5 +1,7 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
+import { inWords } from "@/lib/text/words";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -59,7 +61,7 @@ export function ModelRecoveryPanel({ userId, workspaceId, modelId, runId, permis
       const restored = restoreRecoveryCopy(localStorage, reviewedCopy.text, scope, damagedCopy);
       setImported(null); setPreserveDamaged(false); refresh();
       setMessage(restored.phase === "confirmed" ? "The matching decision and receipt are already retained." : "The decision copy is retained. No request was sent. Use Retry saved decision to ask the server to confirm its outcome.");
-    } catch (error) { refresh(); setMessage(error instanceof Error ? error.message : "The copy could not be restored. Existing bytes were kept."); }
+    } catch (error) { refresh(); setMessage(errorText(error, "The copy could not be restored. Existing bytes were kept.")); }
   }
 
   async function inspect() {
@@ -101,7 +103,7 @@ export function ModelRecoveryPanel({ userId, workspaceId, modelId, runId, permis
         : result.phase === "conflict" ? "The reviewed state changed or this request was refused. The original decision is kept below. Review current state before another decision."
         : "The decision is unconfirmed. Its exact request is saved below. Retry that request to recover its receipt.");
       if (result.phase === "confirmed") { setInspection(null); setAcknowledged(false); setRetryAcknowledged(false); onConfirmed?.(); }
-    } catch (error) { setMessage(error instanceof Error ? error.message : "The request could not be confirmed. Its saved copy was kept."); }
+    } catch (error) { setMessage(errorText(error, "The request could not be confirmed. Its saved copy was kept.")); }
     finally { refresh(); busyRef.current = false; setBusy(false); }
   }
 
@@ -117,8 +119,8 @@ export function ModelRecoveryPanel({ userId, workspaceId, modelId, runId, permis
         <Button type="button" className={recoveryControlClassName} size="sm" variant="ghost" disabled={busy} onClick={refresh}>Reload saved decisions</Button>
       </div>
       {inspection ? <section className="space-y-3" aria-label="Reviewed execution state">
-        <p>Recorded run status: <strong>{inspection.expected_state.status}</strong>. Reviewed version: {inspection.expected_state.updated_at}.</p>
-        <ul className="space-y-1">{inspection.expected_state.stages.map((stage) => <li key={stage.id}>{stageNames[stage.id] ?? `Stage ${stage.id}`}: {stage.status}. {stage.active_attempt_id ? "An attempt holds write authority." : "No active attempt is recorded."}</li>)}</ul>
+        <p>Recorded run status: <strong>{inWords(inspection.expected_state.status)}</strong>. Reviewed version: {inspection.expected_state.updated_at}.</p>
+        <ul className="space-y-1">{inspection.expected_state.stages.map((stage) => <li key={stage.id}>{stageNames[stage.id] ?? `Stage ${stage.id}`}: {inWords(stage.status)}. {stage.active_attempt_id ? "An attempt holds write authority." : "No active attempt is recorded."}</li>)}</ul>
         {active ? <>
           <label className="block space-y-1" htmlFor={fieldId}><span>Reason for abandoning this execution</span><Textarea id={fieldId} maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} disabled={busy || pending} /></label>
           <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} disabled={busy || pending} /><span>I understand that this revokes write authority without confirming process termination or restarting the model.</span></label>

@@ -6,7 +6,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { WorkNotificationInbox } from "@/lib/notifications/work";
+import { REMINDER_KIND_LABELS } from "@/lib/notifications/reminder-kinds";
 import type { CronFreshness } from "@/lib/notifications/cron-heartbeat";
+import { workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 
@@ -44,34 +46,6 @@ export type NotificationInboxProps = {
   advanceDays?: number;
 };
 
-/**
- * Plain-language names for the reminder kinds (20260811000007's CHECK, widened
- * by 20260812000010 and 20260812000013).
- *
- * "Award obligation" and "Award lapse" are deliberately different words for the
- * two award deadlines: one is the date the money must be committed, the other
- * the date an unspent balance goes back to the funder. A shared label would
- * merge the two on the one surface where a planner glances rather than reads.
- *
- * "Claim waiting" is deliberately NOT "Claim due". Every other label here names
- * a deadline; that one names a claim against a local measure fund that nobody
- * has decided, and OpenPlan holds no date by which a decision was owed. A badge
- * reading "due" beside it would put a deadline on the surface a planner glances
- * at, which is the one place the reminder's own careful wording never reaches.
- */
-const KIND_LABELS: Record<string, string> = {
-  deliverable_due: "Deliverable",
-  milestone_due: "Milestone",
-  submittal_due: "Submittal",
-  invoice_due: "Invoice",
-  grant_decision_due: "Grant decision",
-  grant_application_due: "Application closing",
-  grant_deadline_changed: "Recorded deadline change",
-  award_obligation_due: "Award obligation",
-  award_expenditure_due: "Award lapse",
-  measure_claim_review_due: "Claim waiting",
-};
-
 export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays = 7 }: NotificationInboxProps) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -96,7 +70,7 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
     }
   }
 
-  async function markRead(payload: { notificationId: string } | { markAll: true }, key: string) {
+  async function markRead(payload: { notificationId: string } | { notificationIds: string[] }, key: string) {
     setBusy(key);
     setFailure(null);
     try {
@@ -163,24 +137,24 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
     );
   }
 
+  const neverRan = sweepFreshness === "never";
+  const warning = neverRan
+    ? "It looks like daily deadline reminders are not running. Ask whoever runs OpenPlan to check the schedule."
+    : "Daily deadline reminders have not run recently. Ask whoever runs OpenPlan to check the schedule.";
+
   if (inbox.rows.length === 0 && !inbox.truncated) {
     // Only a HEALTHY sweep may leave the panel silent when there is nothing due
     // — that is the one state where an empty panel is honest. A sweep that has
     // never run, or has gone quiet, must say so rather than imply "nothing is
     // due"; both keyed on the recorded heartbeat, never on a secret's presence.
     if (sweepFreshness === "healthy") return null;
-    const neverRan = sweepFreshness === "never";
     return (
       <article className="module-section-surface">
         <h2 className="module-section-title">Reminders</h2>
         {/* What is off and who can turn it on, in the planner's sentence. The
             schedule to add is the operator's business and stays folded away. */}
         <div className="module-note">
-          <p>
-            {neverRan
-              ? "Daily deadline reminders are not running on this deployment, so nothing arrives here on its own. Whoever runs this OpenPlan can switch them on. The deadlines themselves are listed below either way."
-              : "Daily deadline reminders have not run recently on this deployment, so this panel may be out of date. Whoever runs this OpenPlan can check the schedule. The deadlines themselves are listed below either way."}
-          </p>
+          <p>{warning} Check the work list above for deadlines.</p>
           <OperatorDetail>
             <p>
               {neverRan
@@ -195,6 +169,12 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
     );
   }
 
+  // Said once above the list. Rows are stamped only when they do not all share one calendar state.
+  const utcNotice = (row: (typeof inbox.rows)[number]) =>
+    row.calendar === null || row.calendar?.source === "utc_fallback" ? workspaceCalendarNotice(row.calendar) : null;
+  const utcNotices = new Set(inbox.rows.map(utcNotice));
+  const stampUtcRows = utcNotices.size > 1;
+
   return (
     <article className="module-section-surface">
       <div className="module-section-header">
@@ -207,16 +187,14 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
           variant="outline"
           size="sm"
           disabled={busy !== null}
-          onClick={() => markRead({ markAll: true }, "all")}
+          onClick={() => markRead({ notificationIds: inbox.rows.map(row => row.id) }, "all")}
         >
-          {busy === "all" ? "Marking…" : "Mark all read"}
+          {busy === "all" ? "Marking…" : "Mark shown read"}
         </Button>
       </div>
       {sweepFreshness !== "healthy" ? (
         <div className="module-alert" role="status" data-testid="scheduler-health-warning">
-          {sweepFreshness === "never"
-            ? "Daily deadline reminders have never recorded a run on this deployment. Existing reminders below may be old."
-            : "Daily deadline reminders have not run recently on this deployment. Existing reminders below may be out of date."}
+          {warning} Reminders below may be out of date.
         </div>
       ) : null}
       <p className="module-note">
@@ -235,17 +213,19 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
           {failure}
         </p>
       ) : null}
+      {[...utcNotices].map((notice) => (notice ? <p key={notice} className="module-note">{notice}</p> : null))}
       <div className="module-record-list">
         {inbox.rows.map((row) => (
           <div key={row.id} className="module-record-row">
             <div className="module-record-main">
               <div className="module-record-head">
                 <span className="module-record-title">{row.title}</span>
-                <StatusBadge tone="info">{KIND_LABELS[row.kind] ?? "Reminder"}</StatusBadge>
+                <StatusBadge tone="info">{REMINDER_KIND_LABELS[row.kind] ?? "Reminder"}</StatusBadge>
                 <span className="module-record-stamp">
                   {row.kind === "grant_deadline_changed"
-                    ? `Recorded ${formatWorkDeadlineDate(row.createdAt) ?? "date unavailable"}`
-                    : formatWorkDeadlineDate(row.dueOn) ?? row.dueOn}
+                    ? `Recorded ${formatWorkDeadlineDate(row.createdAt, row.calendar?.timeZone) ?? "date unavailable"}`
+                    : formatWorkDeadlineDate(row.dueOn, row.calendar?.timeZone) ?? row.dueOn}
+                  {stampUtcRows && utcNotice(row) ? " (UTC)" : null}
                 </span>
               </div>
               <p className="module-record-summary">{row.body}</p>

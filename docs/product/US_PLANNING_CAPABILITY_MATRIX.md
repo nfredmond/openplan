@@ -194,7 +194,7 @@ Repository paths are relative to the checkout root; line numbers identify the sa
 - **P6:** `openplan/src/lib/rtp/comment-response.ts:14-51`. approved campaign comments and cycle linkage; draft responses excluded, missing/unanswered evidence remains explicit.
 - **P7:** `openplan/src/lib/safety/sources/registry.ts:21-35`; `openplan/src/lib/title-vi/service-equity.ts:29-90`. CCRS/FARS scope and tract/service-day equity calculation boundaries.
 - **P8:** `openplan/src/lib/grants/programs/registry.ts:14-32`. federal plus CA, WA, OR, CO, TX and OH program bundles.
-- **P9:** `docs/ops/KNOWN_ISSUES.md`; `openplan/src/lib/auth/role-matrix.ts:7-28`. historical narrowly scoped corrections and workspace roles. These do not certify case confidentiality or current whole-product acceptance.
+- **P9:** `docs/ops/KNOWN_ISSUES_CLOSED.md`; `openplan/src/lib/auth/role-matrix.ts:7-28`. historical narrowly scoped corrections and workspace roles. These do not certify case confidentiality or current whole-product acceptance.
 - **S1:** Published `data/modeling/*/study-report.md` for development validation, structural diagnosis, comparable observations, structural demand diagnosis and distributed work loading, dated 2026-08-28/31. Exact chain detailed in `docs/reviews/2026-09-04-pre-handoff/independent-product-science.md`, retained with the review packet.
 - **S2:** `docs/modeling/NATIONWIDE_VALIDATION_PREREGISTRATION_V1.json:79-91`; `workers/aequilibrae_worker/model_validation_core_v5.py:61-87,150-170,225-253`. blocked nationwide acceptance, quantity limits and diagnostic-only evaluator.
 - **S3:** `scripts/modeling/development/california_distributed_work_loading_study.v1.json:5-41`; published v0.44 `study-result.json`; [Census LODES 8.4 technical documentation](https://lehd.ces.census.gov/data/lodes/LODES8/LODESTechDoc8.4.pdf). consumed development lineage, work-only evidence and source coverage limits.
@@ -322,7 +322,7 @@ records bounded corrected evidence for crash coverage/custody, report drafts,
 land-use section saves, archive versus approval prerequisites, selected GIS
 inclusion labels and model downloads/disclosures. The complete Safety investment
 case and model forecast/value-for-money case still did not pass. Existing KI
-records retain their dated dispositions in the [known-issues register](../ops/KNOWN_ISSUES.md).
+records retain their dated dispositions in the [closed file of the known-issues register](../ops/KNOWN_ISSUES_CLOSED.md).
 Do not reopen a corrected interaction merely because an older source inventory
 mentions it, or close an entire practice because that interaction passed.
 

@@ -240,7 +240,8 @@ describe("the map-first participant surface, with a map key", () => {
 
     const onward = screen.getByTestId("portal-details-link");
     expect(onward.tagName).toBe("A");
-    expect(onward).toHaveAttribute("href", "/engage/share-token-12345/about?lang=es");
+    // It says "Take the survey", so it asks the page behind it for the survey.
+    expect(onward).toHaveAttribute("href", "/engage/share-token-12345/about?lang=es&view=survey#portal-sections");
     expect(onward).toHaveTextContent("Take the survey");
 
     // The picker really did render links, or the exclusion below would be
@@ -290,6 +291,10 @@ describe("the map-first participant surface, with NO map key", () => {
     expect(screen.getByTestId("portal-shell-no-map")).toBeInTheDocument();
     expect(screen.getByTestId("engagement-map-unavailable")).toBeInTheDocument();
     expect(screen.getByText("Map unavailable")).toBeInTheDocument();
+    const notice = screen.getByTestId("engagement-map-unavailable");
+    expect(notice.querySelector("details")).toBeNull();
+    expect(notice).toHaveTextContent("You can still tell us what you think");
+    expect(notice.textContent).not.toMatch(/map key|whoever runs|NEXT_PUBLIC/i);
   });
 
   /**

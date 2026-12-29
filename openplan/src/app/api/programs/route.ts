@@ -1,3 +1,4 @@
+import { validateProgramLinks } from "@/lib/programs/validate-links";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -12,10 +13,9 @@ import {
   PROGRAM_LINK_TYPE_OPTIONS,
   PROGRAM_STATUS_OPTIONS,
   PROGRAM_TYPE_OPTIONS,
-  type ProgramLinkType,
 } from "@/lib/programs/catalog";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
-import { PROGRAM_LINKS_MAX, readLinkedRecords } from "@/lib/programs/links";
+import { LINK_OWNERS } from "@/lib/api/link-changes";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 
 const PROGRAM_TYPES = PROGRAM_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
@@ -50,23 +50,8 @@ const createProgramSchema = z.object({
   nominationDueAt: z.string().datetime().optional(),
   adoptionTargetAt: z.string().datetime().optional(),
   summary: z.string().trim().max(4000).optional(),
-  links: z.array(programLinkInputSchema).max(PROGRAM_LINKS_MAX).optional(),
+  links: z.array(programLinkInputSchema).max(LINK_OWNERS.program.max).optional(),
 });
-
-type LinkInput = z.infer<typeof programLinkInputSchema>;
-
-type LinkTargetRow = {
-  id: string;
-  workspace_id: string;
-  title?: string | null;
-  name?: string | null;
-};
-
-type PreparedProgramLink = {
-  link_type: ProgramLinkType;
-  linked_id: string;
-  label: string | null;
-};
 
 type ProgramLinkRow = {
   id: string;
@@ -75,48 +60,6 @@ type ProgramLinkRow = {
   linked_id: string;
   label: string | null;
 };
-
-const LINK_TARGET_CONFIG: Record<
-  ProgramLinkType,
-  { table: string; select: string; labelField: "title" | "name" }
-> = {
-  plan: {
-    table: "plans",
-    select: "id, workspace_id, title",
-    labelField: "title",
-  },
-  report: {
-    table: "reports",
-    select: "id, workspace_id, title",
-    labelField: "title",
-  },
-  engagement_campaign: {
-    table: "engagement_campaigns",
-    select: "id, workspace_id, title",
-    labelField: "title",
-  },
-  project_record: {
-    table: "projects",
-    select: "id, workspace_id, name",
-    labelField: "name",
-  },
-};
-
-function dedupeLinks(links: LinkInput[] | undefined): LinkInput[] {
-  if (!links?.length) return [];
-
-  const seen = new Set<string>();
-  const deduped: LinkInput[] = [];
-
-  for (const link of links) {
-    const key = `${link.linkType}:${link.linkedId}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    deduped.push(link);
-  }
-
-  return deduped;
-}
 
 async function resolveWorkspaceContext(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -168,53 +111,6 @@ async function resolveWorkspaceContext(
     project: null,
     error: null,
     allowed: canAccessWorkspaceAction("programs.write", membership.role),
-  };
-}
-
-async function validateProgramLinks(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  workspaceId: string,
-  links: LinkInput[]
-) {
-  const dedupedLinks = dedupeLinks(links);
-
-  if (dedupedLinks.length === 0) {
-    return { preparedLinks: [] as PreparedProgramLink[] };
-  }
-
-  const labels = new Map<string, string | null>();
-
-  for (const linkType of PROGRAM_LINK_TYPES) {
-    const linksForType = dedupedLinks.filter((link) => link.linkType === linkType);
-    if (linksForType.length === 0) continue;
-
-    const config = LINK_TARGET_CONFIG[linkType as ProgramLinkType];
-    const ids = linksForType.map((link) => link.linkedId);
-
-    const { data, error } = await readLinkedRecords(ids, (batch) =>
-      supabase.from(config.table).select(config.select).eq("workspace_id", workspaceId).in("id", batch)
-    );
-
-    if (error) {
-      return { error, preparedLinks: null };
-    }
-
-    const rows = (data ?? []) as unknown as LinkTargetRow[];
-    if (rows.length !== new Set(ids).size) {
-      return { invalid: true, preparedLinks: null as PreparedProgramLink[] | null };
-    }
-
-    for (const row of rows) {
-      labels.set(`${linkType}:${row.id}`, row[config.labelField] ?? null);
-    }
-  }
-
-  return {
-    preparedLinks: dedupedLinks.map((link) => ({
-      link_type: link.linkType as ProgramLinkType,
-      linked_id: link.linkedId,
-      label: link.label?.trim() || labels.get(`${link.linkType}:${link.linkedId}`) || null,
-    })),
   };
 }
 

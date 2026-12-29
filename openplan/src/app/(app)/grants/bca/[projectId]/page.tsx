@@ -1,3 +1,4 @@
+import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 import { notFound, redirect } from "next/navigation";
 import { isUuid } from "@/lib/uuid";
 import { createClient } from "@/lib/supabase/server";
@@ -11,6 +12,7 @@ import { moduleMetadata } from "@/lib/ui/page-title";
 import { BCA_PROJECT_PROJECTION, readBcaProjectPlace } from "@/lib/bca/workbench/project-place";
 import { loadLatestBcaVersion, type BcaLatestVersionClient } from "@/lib/bca/workbench/latest-version";
 import { loadBcaSafetyPlanOffers, type BcaSafetySupabaseLike } from "@/lib/safety/bca-evidence-loader";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 export const metadata = moduleMetadata("Benefit-cost analysis");
 export default async function BcaPage({
   params,
@@ -90,16 +92,19 @@ export default async function BcaPage({
     projectId,
   });
   return (
-    <BcaWorkbench
-      models={models}
-      modelReadFailed={reads.any}
-      safety={safety}
-      projectId={projectId}
-      projectName={project.name}
-      projectPlace={readBcaProjectPlace(projectId, project)}
-      latestSaved={latestSaved}
-      userId={user.id}
-      canSave={canAccessWorkspaceAction("programs.write", membership.data.role)}
-    />
+    <RecordWorkspaceGate workspaceId={project.workspace_id}>
+      <BcaWorkbench
+        models={models}
+        modelReadFailed={reads.any}
+        safety={safety}
+        projectId={projectId}
+        projectName={project.name}
+        projectPlace={readBcaProjectPlace(projectId, project)}
+        latestSaved={latestSaved}
+        userId={user.id}
+        canSave={canAccessWorkspaceAction("programs.write", membership.data.role)}
+        calendar={verifiedCalendar(await loadWorkspaceCalendar(supabase, project.workspace_id))}
+      />
+    </RecordWorkspaceGate>
   );
 }

@@ -50,16 +50,22 @@ export type RtpRegistryCycle = {
   created_at: string;
   updated_at: string;
   linkedProjectCount: number;
-  constrainedProjectCount: number;
-  illustrativeProjectCount: number;
+  /** "9 linked: 6 constrained, 2 illustrative, 1 candidate". The parts add up. */
+  linkedProjectSummary: string;
   fundedProjectCount: number;
   likelyCoveredProjectCount: number;
   unfundedProjectCount: number;
+  /** A pursued call has no amount, so fewer projects may have a gap. */
+  gapCountAtMost: boolean;
+  /** Left out of the gap count: nobody has set what these projects need. */
+  needNotSetProjectCount: number;
   paidReimbursementAmount: number;
   outstandingReimbursementAmount: number;
   uninvoicedAwardAmount: number;
   packetReport: RtpPacketReportRow | null;
   packetAttention: PacketAttention;
+  /** False when the packet could not be compared with the plan, so nothing says it is up to date. */
+  packetCompared: boolean;
   packetNavigationHref: string;
   grantsFollowThrough: GrantsFollowThrough;
   readiness: RtpReadiness;

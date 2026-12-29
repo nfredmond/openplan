@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import {
   LAYER_KEYS,
   useCartographicLayers,
+  useCartographicMapControls,
   useCartographicLayerStatus,
   useWorkspaceMapLayers,
   type LayerKey,
@@ -12,6 +13,7 @@ import {
 import { useTheme } from "@/components/theme-provider";
 import { resolvePublicMapboxToken } from "@/lib/mapbox/public-token";
 import type { MapFeatureCounts } from "@/app/api/map-features/counts/route";
+import { MapViewFiles } from "./map-view-files";
 import { AerialOrthoLayersPanel } from "./aerial-ortho-layers-panel";
 
 const HAS_MAPBOX_BASEMAP = Boolean(
@@ -55,6 +57,7 @@ function formatChip(count: number | null | undefined): string | undefined {
 }
 
 export function CartographicLayersPanel({ workspaceId = null }: { workspaceId?: string | null }) {
+  const { mapControls } = useCartographicMapControls();
   const { layers, toggleLayer } = useCartographicLayers();
   const { layerStatus } = useCartographicLayerStatus();
   const {
@@ -143,6 +146,9 @@ export function CartographicLayersPanel({ workspaceId = null }: { workspaceId?: 
   return (
     <aside className="op-cart-layers" aria-label="Map layers">
       <h2 className="op-cart-layers__hd">Map layers</h2>
+      {workspaceId && mapControls?.view && (
+        <MapViewFiles key={workspaceId} workspaceId={workspaceId} module="aerial" camera={mapControls.view} />
+      )}
       <ul className="op-cart-layers__list" role="list">
         {LAYER_KEYS.map((key) => {
           const chipValue = chipForLayer(key, counts);

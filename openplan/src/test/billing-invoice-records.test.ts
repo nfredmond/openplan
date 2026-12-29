@@ -69,8 +69,9 @@ describe("billing invoice record helpers", () => {
       draftCount: 1,
       submittedCount: 2,
       paidCount: 1,
-      overdueCount: 2,
-      overdueNetAmount: 16125,
+      // The draft is past its date too, but nobody has been asked for it yet.
+      overdueCount: 1,
+      overdueNetAmount: 7125,
       totalNetAmount: 23225,
       claimedNetAmount: 13325,
       // Σ GROSS over the same claimed rows — what was asked of the funder,
@@ -189,9 +190,9 @@ describe("billing invoice record helpers", () => {
       linkedPaidNetAmount: 5000,
       unlinkedPaidNetAmount: 0,
       linkedOverdueCount: 1,
-      unlinkedOverdueCount: 2,
+      unlinkedOverdueCount: 1,
       linkedOverdueNetAmount: 2700,
-      unlinkedOverdueNetAmount: 3500,
+      unlinkedOverdueNetAmount: 2000,
     });
   });
 
@@ -218,11 +219,12 @@ describe("billing invoice record helpers", () => {
       { invoice_number: "OP-002", status: "draft", due_date: "2026-03-20" },
       { invoice_number: "OP-003", status: "paid", due_date: "2026-02-15" },
       { invoice_number: "OP-004", status: "internal_review", due_date: "2026-03-10" },
+      { invoice_number: "OP-005", status: "draft", due_date: "2026-03-01" },
     ];
 
-    expect(filterBillingInvoiceRecordsByOverdueStatus(records, "all", "2026-03-15T12:00:00.000Z")).toHaveLength(4);
+    expect(filterBillingInvoiceRecordsByOverdueStatus(records, "all", null, "2026-03-15T12:00:00.000Z")).toHaveLength(5);
     expect(
-      filterBillingInvoiceRecordsByOverdueStatus(records, "overdue", "2026-03-15T12:00:00.000Z").map(
+      filterBillingInvoiceRecordsByOverdueStatus(records, "overdue", null, "2026-03-15T12:00:00.000Z").map(
         (record) => record.invoice_number
       )
     ).toEqual(["OP-001", "OP-004"]);
@@ -237,12 +239,12 @@ describe("billing invoice record helpers", () => {
         { invoice_number: "OP-004", funding_award_id: null, status: "internal_review", amount: 7800, due_date: "2026-03-05" },
         { invoice_number: "OP-005", funding_award_id: "award-2", status: "approved_for_payment", amount: 6100, due_date: "2026-03-04" },
       ],
-      { now: "2026-03-15T12:00:00.000Z", limit: 3 }
+      { calendar: null, now: "2026-03-15T12:00:00.000Z", limit: 3 }
     );
 
     expect(queue.map((entry) => entry.record.invoice_number)).toEqual(["OP-004", "OP-002", "OP-003"]);
     expect(queue.map((entry) => entry.priorityTier)).toEqual([1, 1, 3]);
-    expect(queue[0]?.reason).toContain("Unlinked and overdue");
+    expect(queue[0]?.reason).toContain("Overdue, with no award linked");
   });
 
   it("allows exact relink candidates to override default queue posture", () => {
@@ -252,6 +254,7 @@ describe("billing invoice record helpers", () => {
         { invoice_number: "OP-002", funding_award_id: null, status: "internal_review", amount: 7800, due_date: "2026-03-05", project_id: "project-2" },
       ],
       {
+        calendar: null,
         now: "2026-03-15T12:00:00.000Z",
         limit: 2,
         classifyRecord: (record) =>
@@ -282,7 +285,7 @@ describe("billing invoice record helpers", () => {
     ];
     const classifyRecord = vi.fn(() => ({ priorityTier: 0 }));
     const now = new Date("2026-03-15T12:00:00.000Z");
-    const queue = buildBillingInvoicePriorityQueue(records, { limit: 1, classifyRecord, now });
+    const queue = buildBillingInvoicePriorityQueue(records, { calendar: null, limit: 1, classifyRecord, now });
 
     expect(queue.map(({ record }) => record.invoice_number)).toEqual(["ACTIVE-DRAFT"]);
     // Classification sees only active rows, but its match context is the full scoped register.
@@ -302,12 +305,12 @@ describe("billing invoice record helpers", () => {
       resolveExactBillingInvoiceAwardMatch(record, context, [{ id: "a1", project_id: "p1" }])
         ? { priorityTier: 0, isExactRelink: true }
         : null;
-    const queue = buildBillingInvoicePriorityQueue(records, { now: "2026-03-15T12:00:00Z", limit: 5, classifyRecord });
+    const queue = buildBillingInvoicePriorityQueue(records, { calendar: null, now: "2026-03-15T12:00:00Z", limit: 5, classifyRecord });
     expect(queue.map(({ record }) => record.invoice_number)).toEqual(["REVIEW", "DRAFT", "OVERDUE", "APPROVED", "SUBMITTED"]);
     expect(queue.map(({ isOutstanding }) => isOutstanding)).toEqual([true, false, true, true, true]);
     expect(queue.map(({ isOverdue }) => isOverdue)).toEqual([false, false, true, false, false]);
     expect(queue.every(({ isExactRelink }) => !isExactRelink)).toBe(true);
-    expect(buildBillingInvoicePriorityQueue(records, { limit: 1, classifyRecord })[0]).toMatchObject({
+    expect(buildBillingInvoicePriorityQueue(records, { calendar: null, limit: 1, classifyRecord })[0]).toMatchObject({
       record: { invoice_number: "REVIEW" }, isExactRelink: false,
     });
   });
@@ -334,7 +337,7 @@ describe("invoice award suggestions and active follow-ups", () => {
     const classifiedIds: string[] = [];
     const clock = new Date(now);
     const expectedRegister = records.map((row) => ({ ...row }));
-    const queue = buildBillingInvoicePriorityQueue(records, {
+    const queue = buildBillingInvoicePriorityQueue(records, { calendar: null,
       now: clock,
       classifyRecord: (record, allRecords, queueNow) => {
         classifiedIds.push(record.id);
@@ -349,7 +352,7 @@ describe("invoice award suggestions and active follow-ups", () => {
     expect(queue.map((entry) => entry.record.id)).toEqual(["late", "pending", "draft"]);
     expect(queue.map((entry) => entry.priorityTier)).toEqual([4, 5, 6]);
     expect(queue.map((entry) => entry.netAmount)).toEqual([300, 200, 100]);
-    expect(queue[2]?.reason).toBe("Award-linked invoice awaiting further review.");
+    expect(queue[2]?.reason).toBe("Not sent yet.");
     // The follow-up filter does not change the register census or its money.
     expect(summarizeBillingInvoiceLinkage(records, now)).toMatchObject({
       linkedCount: 3, unlinkedCount: 2, linkedNetAmount: 600, unlinkedNetAmount: 1700000,
@@ -358,27 +361,27 @@ describe("invoice award suggestions and active follow-ups", () => {
   });
 
   it("returns no follow-ups for terminal-only records or a zero limit", () => {
-    expect(buildBillingInvoicePriorityQueue([{ ...invoice, status: "paid" }, { ...invoice, status: "rejected" }])).toEqual([]);
-    expect(buildBillingInvoicePriorityQueue([invoice], { limit: 0 })).toEqual([]);
-    expect(buildBillingInvoicePriorityQueue(null)).toEqual([]);
+    expect(buildBillingInvoicePriorityQueue([{ ...invoice, status: "paid" }, { ...invoice, status: "rejected" }], { calendar: null })).toEqual([]);
+    expect(buildBillingInvoicePriorityQueue([invoice], { calendar: null, limit: 0 })).toEqual([]);
+    expect(buildBillingInvoicePriorityQueue(null, { calendar: null })).toEqual([]);
   });
 
   it("preserves the priority order across suggestions and ordinary follow-ups", () => {
     const records = [
       { ...invoice, id: "linked-draft", project_id: "other", funding_award_id: "old" },
       { ...invoice, id: "linked-outstanding", project_id: "other", funding_award_id: "old", status: "submitted" },
-      { ...invoice, id: "linked-overdue", project_id: "other", funding_award_id: "old", due_date: "2026-12-01" },
+      { ...invoice, id: "linked-overdue", project_id: "other", funding_award_id: "old", status: "submitted", due_date: "2026-12-01" },
       { ...invoice, id: "unlinked-draft", project_id: "other" },
       { ...invoice, id: "suggested-draft", project_id: "draft-project" },
       { ...invoice, id: "unlinked-outstanding", project_id: "other", status: "submitted" },
       { ...invoice, id: "suggested-outstanding", project_id: "outstanding-project", status: "approved_for_payment" },
-      { ...invoice, id: "unlinked-overdue", project_id: "other", due_date: "2026-12-01" },
-      { ...invoice, id: "suggested-overdue", project_id: "overdue-project", due_date: "2026-12-01" },
+      { ...invoice, id: "unlinked-overdue", project_id: "other", status: "submitted", due_date: "2026-12-01" },
+      { ...invoice, id: "suggested-overdue", project_id: "overdue-project", status: "submitted", due_date: "2026-12-01" },
     ];
     const awards = ["draft-project", "outstanding-project", "overdue-project"].map((project_id) => ({ ...award, id: project_id, project_id }));
-    const queue = buildBillingInvoicePriorityQueue(records, {
+    const queue = buildBillingInvoicePriorityQueue(records, { calendar: null,
       now, limit: 9,
-      classifyRecord: (record, allRecords, queueNow) => classifyBillingInvoiceAwardSuggestion(record, allRecords, awards, queueNow),
+      classifyRecord: (record, allRecords, queueNow) => classifyBillingInvoiceAwardSuggestion(record, allRecords, awards, queueNow, null),
     });
     expect(queue.map((entry) => entry.record.id)).toEqual([
       "suggested-overdue", "unlinked-overdue", "suggested-outstanding", "unlinked-outstanding",
@@ -398,7 +401,7 @@ describe("invoice award suggestions and active follow-ups", () => {
       { ...invoice, id: "largest-net", amount: 900, retention_percent: 10 },
       { ...invoice, id: "largest-gross", amount: 1000, retention_percent: 60 },
     ];
-    const queue = buildBillingInvoicePriorityQueue(records, { now, limit: 5 });
+    const queue = buildBillingInvoicePriorityQueue(records, { calendar: null, now, limit: 5 });
     expect(queue.map((entry) => entry.record.id)).toEqual(["largest-net", "first-tie", "second-tie", "later", "largest-gross"]);
     expect(queue.map((entry) => entry.netAmount)).toEqual([810, 500, 500, 500, 400]);
   });
@@ -417,6 +420,12 @@ describe("invoice award suggestions and active follow-ups", () => {
 
   it.each(["fully_spent", "unknown", "ACTIVE", "", null, undefined])("withholds a suggestion for award status %s", (spending_status) => {
     expect(resolveExactBillingInvoiceAwardMatch(invoice, [invoice], [{ ...award, spending_status }])).toBeNull();
+  });
+
+  it("withholds a suggestion for an award the funder rescinded", () => {
+    const withTerms = (state: string) => ({ ...award, current_handoff_revision_id: "terms", current_terms: { state } });
+    expect(resolveExactBillingInvoiceAwardMatch(invoice, [invoice], [withTerms("rescinded")])).toBeNull();
+    expect(resolveExactBillingInvoiceAwardMatch(invoice, [invoice], [withTerms("issued")])).not.toBeNull();
   });
 
   it.each(["fully_spent", "unknown", null, undefined])("does not discard a second project award with status %s", (spending_status) => {
@@ -481,10 +490,11 @@ describe("invoice award suggestions and active follow-ups", () => {
     ["internal_review", null, 1.5, "This invoice is the only active unlinked invoice on the project and is still in review or payment flow."],
     ["submitted", null, 1.5, "This invoice is the only active unlinked invoice on the project and is still in review or payment flow."],
     ["approved_for_payment", null, 1.5, "This invoice is the only active unlinked invoice on the project and is still in review or payment flow."],
-    ["draft", "2026-12-01", 0.5, "This overdue invoice is the only active unlinked invoice on the project."],
+    ["draft", "2026-12-01", 2.5, "This invoice is the only active unlinked invoice on the project."],
+    ["submitted", "2026-12-01", 0.5, "This overdue invoice is the only active unlinked invoice on the project."],
   ] as const)("classifies a possible %s award link due %s for review", (status, due_date, priorityTier, sentence) => {
     const activeInvoice = { ...invoice, status, due_date };
-    expect(classifyBillingInvoiceAwardSuggestion(activeInvoice, [activeInvoice], [award], now)).toEqual({
+    expect(classifyBillingInvoiceAwardSuggestion(activeInvoice, [activeInvoice], [award], now, null)).toEqual({
       priorityTier,
       reason: `Review a possible award link: Synthetic planning award is the only award recorded on this project and has an open spending status. ${sentence}`,
       isExactRelink: true,
@@ -492,13 +502,13 @@ describe("invoice award suggestions and active follow-ups", () => {
   });
 
   it("returns no classification without a conservative project suggestion", () => {
-    expect(classifyBillingInvoiceAwardSuggestion(invoice, [invoice], [], now)).toBeNull();
-    expect(classifyBillingInvoiceAwardSuggestion(invoice, [invoice], [{ ...award, spending_status: "fully_spent" }], now)).toBeNull();
+    expect(classifyBillingInvoiceAwardSuggestion(invoice, [invoice], [], now, null)).toBeNull();
+    expect(classifyBillingInvoiceAwardSuggestion(invoice, [invoice], [{ ...award, spending_status: "fully_spent" }], now, null)).toBeNull();
   });
 
   it("uses a plain award label when the recorded title is missing or blank", () => {
     for (const title of [null, undefined, "   "]) {
-      expect(classifyBillingInvoiceAwardSuggestion(invoice, [invoice], [{ ...award, title }], now)?.reason)
+      expect(classifyBillingInvoiceAwardSuggestion(invoice, [invoice], [{ ...award, title }], now, null)?.reason)
         .toBe("Review a possible award link: The award is the only award recorded on this project and has an open spending status. This invoice is the only active unlinked invoice on the project.");
     }
   });
@@ -509,9 +519,9 @@ describe("invoice award suggestions and active follow-ups", () => {
       ["2026-12-15T11:59:59.999Z", false, 1.5],
       ["2026-12-15T12:00:00.000Z", true, 0.5],
     ] as const) {
-      const queue = buildBillingInvoicePriorityQueue(records, {
+      const queue = buildBillingInvoicePriorityQueue(records, { calendar: null,
         now: queueNow,
-        classifyRecord: (record, allRecords, clock) => classifyBillingInvoiceAwardSuggestion(record, allRecords, [award], clock),
+        classifyRecord: (record, allRecords, clock) => classifyBillingInvoiceAwardSuggestion(record, allRecords, [award], clock, null),
       });
       expect(queue).toHaveLength(1);
       expect(queue[0]).toMatchObject({ isOverdue: overdue, priorityTier, isExactRelink: true });

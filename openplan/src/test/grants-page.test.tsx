@@ -3,8 +3,9 @@ import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { exactCountResult } from "./helpers/exact-count-result";
+import { pagingFake } from "./helpers/paging-fake";
 import * as grantModeling from "@/lib/grants/modeling-evidence";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -43,8 +44,9 @@ const fundingOpportunitiesEqMock = vi.fn(() => ({ order: (...args: unknown[]) =>
 const fundingOpportunitiesSelectMock = vi.fn((_columns: string) => ({ eq: fundingOpportunitiesEqMock }));
 
 const projectsOrderMock = vi.fn();
-const projectsEqMock = vi.fn(() => ({ order: projectsOrderMock }));
-const projectsSelectMock = vi.fn(() => ({ eq: projectsEqMock }));
+// The server gives at most 1,000 rows to one request, and says nothing about the rest.
+const projectsEqMock = vi.fn(() => pagingFake(() => projectsOrderMock(), { serverCap: 1000 }).chain);
+const projectsSelectMock = vi.fn((_columns: string) => ({ eq: projectsEqMock }));
 
 const programsOrderMock = vi.fn();
 const programsEqMock = vi.fn(() => ({ order: programsOrderMock }));
@@ -62,7 +64,9 @@ const invoiceRecordsEqMock = vi.fn(() => ({ order: (...args: unknown[]) => invoi
 const invoiceRecordsSelectMock = vi.fn((_columns: string) => ({ eq: invoiceRecordsEqMock }));
 
 const projectFundingProfilesEqMock = vi.fn();
-const projectFundingProfilesSelectMock = vi.fn(() => ({ eq: projectFundingProfilesEqMock }));
+const projectFundingProfilesSelectMock = vi.fn(() => ({
+  eq: () => pagingFake(() => projectFundingProfilesEqMock(), { serverCap: 1000 }).chain,
+}));
 
 const reportsOrderMock = vi.fn();
 const reportsInMock = vi.fn(() => ({ order: reportsOrderMock }));
@@ -82,8 +86,12 @@ const engagementCampaignsNotMock = vi.fn(() => ({ neq: engagementCampaignsNeqMoc
 const engagementCampaignsEqMock = vi.fn(() => ({ not: engagementCampaignsNotMock }));
 const engagementCampaignsSelectMock = vi.fn(() => ({ eq: engagementCampaignsEqMock }));
 
-// Crash-evidence chain: .eq(workspace).eq(status).not(project_id, is, null).order(...)
-const safetyIngestsOrderMock = vi.fn(async () => ({ data: [], error: null }));
+const crashCounts = vi.fn(async () => ({ data: [], error: null }));
+const safetyPage = vi.fn();
+const safetyTie = vi.fn(() => ({ range: safetyPage }));
+const safetyIngestsOrderMock = vi.fn(() => ({
+  order: safetyTie,
+}));
 const safetyIngestsNotMock = vi.fn(() => ({ order: safetyIngestsOrderMock }));
 const safetyIngestsEqStatusMock = vi.fn(() => ({ not: safetyIngestsNotMock }));
 const safetyIngestsEqMock = vi.fn(() => ({ eq: safetyIngestsEqStatusMock }));
@@ -155,7 +163,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
+  loadWorkspaceContext: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
 }));
 
 vi.mock("@/lib/operations/workspace-summary", async () => {
@@ -215,8 +223,13 @@ vi.mock("@/components/grants/program-catalog-section", () => ({
 }));
 
 vi.mock("@/components/grants/grants-gov-live-section", () => ({
-  GrantsGovLiveSection: (props: { trackedTitles: string[] }) => (
-    <div data-testid="grants-gov-live-section" data-tracked-count={props.trackedTitles.length} />
+  GrantsGovLiveSection: (props: { trackedTitles: string[]; canTrack: boolean; calendar?: unknown }) => (
+    <div
+      data-testid="grants-gov-live-section"
+      data-tracked-count={props.trackedTitles.length}
+      data-can-track={String(props.canTrack)}
+      data-calendar={JSON.stringify(props.calendar)}
+    />
   ),
 }));
 
@@ -226,6 +239,10 @@ vi.mock("@/components/grants/grants-bca-screening-section", () => ({
       data-testid="grants-bca-screening-section"
       data-project-count={props.projects.length}
       data-can-save={String(props.canSave)}
+      data-costs={JSON.stringify(props.projects.map((project) => {
+        const { estimatedCostAmount, estimatedCostYear } = project as { estimatedCostAmount: string | null; estimatedCostYear: number | null };
+        return [estimatedCostAmount, estimatedCostYear];
+      }))}
     />
   ),
 }));
@@ -242,16 +259,15 @@ vi.mock("@/components/projects/project-funding-award-creator", () => ({
 }));
 
 vi.mock("@/components/projects/project-funding-profile-editor", () => ({
-  ProjectFundingProfileEditor: () => <div data-testid="project-funding-profile-editor" />,
+  ProjectFundingProfileEditor: ({ initialLocalMatchNeedAmount }: { initialLocalMatchNeedAmount?: number | null }) => (
+    <div data-testid="project-funding-profile-editor" data-match={String(initialLocalMatchNeedAmount)} />
+  ),
 }));
 
 import GrantsPage from "@/app/(app)/grants/(overview)/page";
-import {
-  INTERIM_DEFAULT_RATIONALE,
-  resolveReimbursementProfile,
-} from "@/lib/invoicing/reimbursement-profile-binding";
+import { resolveReimbursementProfile } from "@/lib/invoicing/reimbursement-profile-binding";
 
-async function renderPage(searchParams: { tab?: string; focusOpportunityId?: string } = {}) {
+async function renderPage(searchParams: Awaited<Parameters<typeof GrantsPage>[0]["searchParams"]> = {}) {
   render(await GrantsPage({ searchParams: Promise.resolve(searchParams) }));
 }
 
@@ -340,6 +356,7 @@ async function seedCalendarCallers() {
 
 describe("GrantsPage", () => {
   beforeEach(() => {
+    safetyPage.mockReset().mockResolvedValue({ data: [], error: null });
     packetEvidencePatch.mockReset();
     vi.clearAllMocks();
     draftResult.mockReset().mockResolvedValue({ data: null, error: null });
@@ -618,12 +635,13 @@ describe("GrantsPage", () => {
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
       from: fromMock,
+      rpc: crashCounts,
     });
   });
 
   it.each([
-    // Status, notice on file, award records, distinct qualifying opportunities.
-    [0, 0, 1, 0], [1, 0, 0, 1], [1, 0, 1, 1], [0, 0, 0, 0],
+    // Status, notice on file, award records, cards that say "Awarded" or "Award linked".
+    [0, 0, 1, 1], [1, 0, 0, 1], [1, 0, 1, 1], [0, 0, 0, 0],
     [0, 1, 1, 1], [1, 1, 1, 1],
   ])("distinguishes award status %i and notice %i from %i recorded awards (%i opportunities)", async (markedAwarded, notice, recordedAwards, expected) => {
     const opportunities = await fundingOpportunitiesOrderMock();
@@ -642,7 +660,7 @@ describe("GrantsPage", () => {
     await renderPage({ tab: "awards" });
     const figures = document.querySelector<HTMLDListElement>('dl[aria-label="Grant figures"]')!;
     expect(figures).not.toBeNull();
-    const figure = within(figures).getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    const figure = within(figures).getByText("Awarded or award linked", { selector: "dt" }).parentElement!;
     expect(within(figure).getByText(String(expected), { selector: "dd[data-figure]" })).toBeInTheDocument();
     expect(within(figure).getByText(`${recordedAwards} recorded award${recordedAwards === 1 ? "" : "s"}`, { selector: "dd.figure-row-note" })).toBeInTheDocument();
     const missing = document.getElementById("grants-award-conversion-lane")!;
@@ -678,9 +696,36 @@ describe("GrantsPage", () => {
       ...summary.counts, projectFundingAwardRecordProjects: missingProjects,
     } });
     await renderPage();
-    const figure = screen.getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    const figure = screen.getByText("Awarded or award linked", { selector: "dt" }).parentElement!;
     expect(within(figure).getByText("0", { selector: "dd[data-figure]" })).toBeInTheDocument();
     expect(within(figure).getByText(`1 recorded award. ${missingProjects} project${missingProjects === 1 ? "" : "s"} missing an award record`)).toBeInTheDocument();
+  });
+
+  it("offers manual entry beside the opportunities register", async () => {
+    await renderPage({ tab: "opportunities" });
+    const register = screen.getByText("Workspace funding opportunities").closest("article")!;
+    expect(within(register).getByTestId("funding-opportunity-creator")).toBeInTheDocument();
+  });
+
+  it("keeps the empty register on this tab and respects read-only access", async () => {
+    fundingOpportunitiesOrderMock.mockResolvedValue({ data: [], error: null });
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    await renderPage({ tab: "opportunities" });
+    const register = screen.getByText("Workspace funding opportunities").closest("article")!;
+    expect(within(register).getByText("No funding opportunities yet")).toBeInTheDocument();
+    expect(within(register).queryByTestId("funding-opportunity-creator")).toBeNull();
+    expect(within(register).queryByText("Add a funding opportunity")).toBeNull();
+  });
+
+  it("marks one current choice for each grant filter", async () => {
+    await renderPage({ tab: "opportunities" });
+    for (const group of ["Status", "Decision", "Pursuit"]) {
+      const links = screen.getAllByRole("link", { name: new RegExp("^" + group + ":") });
+      expect(links.filter((link) => link.getAttribute("aria-current") === "true").map((link) => link.textContent)).toEqual([group + ": All"]);
+    }
   });
 
   it.each(["opportunities", "awards"])("shows unavailable rather than zero when the %s read fails", async (source) => {
@@ -688,9 +733,25 @@ describe("GrantsPage", () => {
     query.mockResolvedValue({ data: null, count: null, error: { message: "read denied" } });
     await renderPage({ tab: "awards" });
     expect(screen.getByRole("status")).toHaveTextContent("Complete grant funding details are unavailable. Totals remain unassessed.");
-    expect(screen.queryByText("Opportunities with award status or notice", { selector: "dt" })).toBeNull();
+    expect(screen.queryByText("Awarded or award linked", { selector: "dt" })).toBeNull();
     expect(document.getElementById("grants-awards-reimbursement")).toBeNull();
   });
+
+  it("offers the way back when the filters match no opportunity", async () => {
+    await renderPage({ status: "archived" });
+    expect(screen.getByText("No matching opportunities")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Show all opportunities" })).toHaveAttribute("href", expect.stringMatching(/^\/grants(?!.*archived)/));
+  });
+
+  it.each([[null, "null"], [0, "0"], [25000, "25000"]])(
+    "hands the funding need form a local match of %s without inventing a zero", async (saved, expected) => {
+      projectFundingProfilesEqMock.mockResolvedValue({
+        data: [{ project_id: "project-1", funding_need_amount: null, local_match_need_amount: saved, notes: null }], error: null,
+      });
+      await renderPage({ tab: "gaps", focusProjectId: "project-1" });
+      expect(screen.getByTestId("project-funding-profile-editor")).toHaveAttribute("data-match", expected);
+    }
+  );
 
   it("keeps recorded awards distinct from unavailable project summaries", async () => {
     seedComposerStackAward();
@@ -700,7 +761,7 @@ describe("GrantsPage", () => {
     expect(within(register).getByText("Projects unavailable")).toBeInTheDocument();
     expect(within(register).getByText("Project award summaries unavailable")).toBeInTheDocument();
     expect(within(register).queryByText("No recorded awards yet")).toBeNull();
-    const figure = screen.getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    const figure = screen.getByText("Awarded or award linked", { selector: "dt" }).parentElement!;
     expect(within(figure).getByText("1 recorded award")).toBeInTheDocument();
   });
 
@@ -793,9 +854,9 @@ describe("GrantsPage", () => {
       expect(card?.textContent).not.toMatch(/No stored draft|Draft narrative|Regenerate draft/);
       expect(screen.queryByTestId("narrative-draft-panel")).toBeNull();
     } else {
-      expect(screen.getByTestId("narrative-draft-panel").textContent).toContain(
-        state === "saved" ? "Retained corridor draft" : "No stored draft yet"
-      );
+      expect(await within(screen.getByTestId("narrative-draft-panel")).findByText(
+        state === "saved" ? /Retained corridor draft/ : /No stored draft yet/
+      )).toBeInTheDocument();
       expect(screen.queryByText(/could not read the saved grant narrative/i)).toBeNull();
     }
   });
@@ -821,7 +882,7 @@ describe("GrantsPage", () => {
       screen.getByText(/Grant modeling evidence/i)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Within the same grant timing and decision status, opportunities with modeling support that appears decision-ready rise ahead of refresh-recommended, thin, or unsupported work/i)
+      screen.getByText(/Among opportunities with the same timing and decision, those with stronger modeling support are listed first/i)
     ).toBeInTheDocument();
     expect(screen.getAllByText("Project modeling evidence").length).toBeGreaterThan(0);
     expect(
@@ -851,7 +912,7 @@ describe("GrantsPage", () => {
       expect.objectContaining({
         opportunityId: "opp-4",
         modelingSupport: expect.objectContaining({
-          title: "Broadway Bridge modeling posture",
+          title: "Broadway Bridge modeling support",
           recommendedNextActionTitle: "Keep monitoring or add support first",
           recommendedDecisionState: "monitor",
           recommendedNextActionSummary: expect.stringContaining(
@@ -891,8 +952,8 @@ describe("GrantsPage", () => {
         expect(pages).toBe(scenario === "first page" ? 1 : 2);
         expect(packetProjectionMock.mock.calls[0][1]).toMatchObject({ entries: [], reportsUnavailable: true });
         expect(screen.getByText(/could not read report packets/i)).toBeInTheDocument();
-        expect(screen.queryByText(/no comparison-backed packet is attached yet/i)).toBeNull();
-        expect(screen.queryByText(/Every linked project shown here has/i)).toBeNull();
+        expect(screen.queryByText(/no comparison saved yet/i)).toBeNull();
+        expect(screen.queryByText(/Every linked project has a saved comparison/i)).toBeNull();
       } else {
         expect(screen.getAllByText("Modeling-backed").length).toBeGreaterThan(0);
         expect(screen.getByText("Modeling evidence unassessed: 1")).toBeInTheDocument();
@@ -911,7 +972,7 @@ describe("GrantsPage", () => {
     packetEvidencePatch.mockImplementationOnce((db) => { db.reports = []; db.report_artifacts = []; });
     await renderPage();
     expect(packetProjectionMock.mock.calls[0][1]).toMatchObject({ entries: [], reportsUnavailable: false });
-    expect(screen.getByText(/no comparison-backed packet is attached yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/no comparison saved yet/i)).toBeInTheDocument();
     expect(screen.queryByText(/Retry the report check/)).toBeNull();
     expect(fundingOpportunityDecisionControlsMock).toHaveBeenCalledWith(expect.objectContaining({
       opportunityId: "opp-1", modelingSupport: expect.objectContaining({ recommendedNextActionTitle: "Keep monitoring or add support first" }),
@@ -958,13 +1019,69 @@ describe("GrantsPage", () => {
     await renderPage({ tab: "awards", focusOpportunityId: row.id });
 
     expect(screen.getByTestId("grants-program-catalog-section")).toHaveAttribute("data-can-track", String(offered));
+    expect(screen.getByTestId("grants-gov-live-section")).toHaveAttribute("data-can-track", String(offered));
+    expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(offered ? 0 : 1);
+    // The forms a read-only member could fill in and never save.
+    for (const form of ["funding-opportunity-creator", "funding-opportunity-decision-controls"]) {
+      expect(screen.queryAllByTestId(form).length > 0, form).toBe(offered);
+    }
     const awardRow = document.getElementById(`award-opportunity-${row.id}`)!;
     expect(within(awardRow).queryAllByRole("link", { name: "Link a project to record this award", hidden: true })).toHaveLength(offered ? 1 : 0);
-    // The focus ring marks the row; no badge repeats it.
+    // The row a link pointed at is marked the same way as every other list on this page.
     expect(awardRow).toHaveClass("ring-2");
-    expect(within(awardRow).queryByText("Selected workspace priority")).toBeNull();
-    const decision = fundingOpportunityDecisionControlsMock.mock.calls.at(-1)![0] as { awardHref: string | null };
-    expect(Boolean(decision.awardHref)).toBe(offered);
+    expect(within(awardRow).getByText("Selected")).toBeInTheDocument();
+    // A read-only member gets no decision form at all (walk defect 240), so no award link inside one.
+    const decision = fundingOpportunityDecisionControlsMock.mock.calls.at(-1)?.[0] as { awardHref: string | null } | undefined;
+    expect(fundingOpportunityDecisionControlsMock.mock.calls.length > 0).toBe(offered);
+    expect(Boolean(decision?.awardHref)).toBe(offered);
+  });
+
+  it.each([["member", true], ["viewer", false]] as const)("tells a %s the next steps, with links to act on them: %s", async (role, offered) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    const step = (key: string, detail: string) => ({ key, moduleKey: "grants", title: key, detail, href: "/grants", targetProjectId: "project-1", targetOpportunityId: "opp-1", tone: "warning", priority: 1, badges: [] });
+    const summary = await loadWorkspaceOperationsSummaryForWorkspaceMock();
+    loadWorkspaceOperationsSummaryForWorkspaceMock.mockResolvedValue({
+      ...summary,
+      fullCommandQueue: [step("anchor-project-funding-needs", "Set a funding need."), step("record-awarded-funding", "Record the award.")],
+    });
+    await renderPage({ tab: "awards" });
+
+    expect(screen.getByText("Set a funding need.")).toBeInTheDocument();
+    expect(screen.getByText("Record the award.")).toBeInTheDocument();
+    expect(screen.queryAllByRole("link", { name: "Open the next step" })).toHaveLength(offered ? 1 : 0);
+    expect(screen.queryAllByRole("link", { name: "Record the award" })).toHaveLength(offered ? 1 : 0);
+  });
+
+  it.each([["member", 1], ["viewer", 0]] as const)("offers a %s the funding need form: %s", async (role, forms) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    await renderPage({ tab: "gaps" });
+    expect(screen.queryAllByTestId("project-funding-profile-editor")).toHaveLength(forms);
+    expect(screen.getByTestId("grants-bca-screening-section")).toBeInTheDocument();
+  });
+
+  // The funding need leaves out local match, so screening it as the cost would raise the ratio.
+  it("gives the benefit-cost screen the estimated cost in dollars, never the funding need", async () => {
+    projectsOrderMock.mockResolvedValue({
+      data: [
+        { id: "project-1", name: "Main Street Safety", estimated_cost_amount: "1840000.00", estimated_cost_currency: "USD", estimated_cost_basis_year: 2025 },
+        { id: "project-2", name: "River Trail", estimated_cost_amount: "900000.00", estimated_cost_currency: "CAD", estimated_cost_basis_year: null },
+        { id: "project-3", name: "Clean Fleet", estimated_cost_amount: null, estimated_cost_currency: null, estimated_cost_basis_year: null },
+      ],
+      error: null,
+    });
+    projectFundingProfilesEqMock.mockResolvedValue({
+      data: ["project-1", "project-2", "project-3"].map((project_id) => ({ project_id, funding_need_amount: 1472000, local_match_need_amount: 368000, notes: null })),
+      error: null,
+    });
+    await renderPage({ tab: "gaps" });
+    expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining("estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year"));
+    expect(JSON.parse(screen.getByTestId("grants-bca-screening-section").getAttribute("data-costs")!)).toEqual([["1840000.00", 2025], [null, null], [null, null]]);
   });
 
   // The form posts to a route that refuses a viewer, who used to fill it in first.
@@ -979,10 +1096,12 @@ describe("GrantsPage", () => {
       });
       await renderPage({ tab: "gaps" });
       expect(document.getElementById("grants-gap-resolution-lane")).not.toBeNull();
-      expect(screen.queryAllByTestId("funding-opportunity-creator")).toHaveLength(shown);
       const landing = document.getElementById("grants-opportunity-creator")!;
       expect(landing).not.toBeNull();
-      const refusal = "Your current access does not allow adding funding opportunities.";
+      expect(within(landing).queryAllByTestId("funding-opportunity-creator")).toHaveLength(shown);
+      // The other form is the opportunities list's own.
+      expect(screen.queryAllByTestId("funding-opportunity-creator")).toHaveLength(shown * 2);
+      const refusal = "Your role cannot add funding opportunities.";
       if (shown) expect(landing).not.toHaveTextContent(refusal);
       else expect(landing).toHaveTextContent(refusal);
     }
@@ -1003,7 +1122,7 @@ describe("GrantsPage", () => {
       expect(within(lane).queryAllByTestId("project-funding-award-creator")).toHaveLength(shown);
       const landing = lane.querySelector("#grants-award-conversion-composer")!;
       expect(landing).not.toBeNull();
-      const refusal = "Your current access does not allow recording awards.";
+      const refusal = "Your role cannot record awards.";
       if (shown) expect(landing).not.toHaveTextContent(refusal);
       else expect(landing).toHaveTextContent(refusal);
     }
@@ -1057,6 +1176,12 @@ describe("GrantsPage", () => {
     expect(workspacesEqMock).toHaveBeenCalledWith("id", "workspace-1");
   });
 
+  it("gives the grants.gov list the workspace calendar for its fetch time", async () => {
+    workspacesMaybeSingleMock.mockResolvedValue({ data: { time_zone: "Asia/Tokyo", home_country_code: "US" }, error: null });
+    await renderPage({ tab: "opportunities" });
+    expect(screen.getByTestId("grants-gov-live-section")).toHaveAttribute("data-calendar", JSON.stringify({ timeZone: "Asia/Tokyo", source: "workspace_setting" }));
+  });
+
   it.each(["error", "missing", "invalid"])("passes an unavailable %s calendar to both Grants callers", async (kind) => {
     await seedCalendarCallers();
     workspacesMaybeSingleMock.mockResolvedValue(kind === "error"
@@ -1096,7 +1221,9 @@ describe("GrantsPage", () => {
       })
     );
     // A posture vocabulary nobody chose is disclosed, never presented as chosen.
-    expect(screen.getByText(new RegExp(INTERIM_DEFAULT_RATIONALE.slice(0, 40)))).toBeInTheDocument();
+    expect(
+      screen.getByText(`OpenPlan does not know where this workspace works, so stages follow ${expectedResolution.binding.profileName}.`)
+    ).toBeInTheDocument();
   });
 
   it("offers award close-out to an admin, a role awards.close allows", async () => {
@@ -1153,6 +1280,40 @@ describe("GrantsPage", () => {
     expect(screen.queryByText(/^Next obligation Already obligated/)).toBeNull();
   });
 
+  it("names the open award, not one closed before its obligation date", async () => {
+    seedComposerStackAward();
+    const [award] = (await fundingAwardsOrderMock()).data;
+    fundingAwardsOrderMock.mockResolvedValue({
+      data: [
+        { ...award, title: "Award A", obligation_due_at: "2027-01-03T17:00:00Z", spending_status: "fully_spent", closure_basis: "recorded_on_import", closed_at: "2026-12-20T17:00:00Z" },
+        { ...award, id: "award-b", title: "Award B", obligation_due_at: "2027-01-07T17:00:00Z", spending_status: "active" },
+      ],
+      error: null,
+    });
+    await renderPage({ tab: "awards" });
+    expect(screen.getByText(/^Next obligation Award B/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Next obligation Award A/)).toBeNull();
+  });
+
+  it("does not total a blank match as a confirmed zero", async () => {
+    seedComposerStackAward();
+    const [award] = (await fundingAwardsOrderMock()).data;
+    const revision = "11111111-1111-4111-8111-111111111111";
+    fundingAwardsOrderMock.mockResolvedValue({
+      data: [
+        { ...award, title: "Blank match", match_posture: "partial" },
+        { ...award, id: "award-terms", title: "Zero match in its terms", match_posture: "partial", currency_code: "USD",
+          current_handoff_revision_id: revision, latest_handoff_revision_id: revision, current_terms: { state: "source_confirmed" } },
+      ],
+      error: null,
+    });
+    await renderPage({ tab: "awards" });
+    expect(fundingAwardsSelectMock.mock.calls[0][0].split(/,\s*/)).toContain("match_posture");
+    const card = screen.getByText("Match tracked", { selector: "p.module-summary-label" }).parentElement!;
+    expect(document.body).toHaveTextContent("1 award left out of match: zero or not entered.");
+    expect(card).toHaveTextContent("$0.00");
+  });
+
   it("shows completion when an obligated award has no due date", async () => {
     seedComposerStackAward();
     const [award] = (await fundingAwardsOrderMock()).data;
@@ -1161,7 +1322,7 @@ describe("GrantsPage", () => {
       error: null,
     });
     await renderPage({ tab: "awards" });
-    expect(screen.getByText("Obligated on 2026-03-31")).toBeInTheDocument();
+    expect(screen.getByText("Obligated on Mar 31, 2026")).toBeInTheDocument();
     expect(screen.queryByText(/^Next obligation /)).toBeNull();
   });
 
@@ -1185,7 +1346,7 @@ describe("GrantsPage", () => {
       expect(awardColumns, `the funding_awards select must name ${column}`).toContain(column);
     }
 
-    expect(screen.getByText("Recorded as closed on import")).toBeInTheDocument();
+    expect(screen.getByText("Recorded as already closed")).toBeInTheDocument();
     expect(screen.getByText(/No invoice coverage was checked/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Closed in the agency ledger years before this workspace existed\./i)
@@ -1254,7 +1415,7 @@ describe("GrantsPage", () => {
     );
     // A profile the workspace's own geography selected is not an interim
     // default, so no interim-default disclosure appears.
-    expect(screen.queryByText(new RegExp(INTERIM_DEFAULT_RATIONALE.slice(0, 40)))).toBeNull();
+    expect(screen.queryByText(/so stages follow/)).toBeNull();
   });
 
   /**
@@ -1465,6 +1626,159 @@ it("sums Uninvoiced award by award and shows an over-claim as its own figure (KI
   expect(card("Claimed above awards").querySelector(".module-summary-value")?.textContent).toBe("$241,300.00");
   expect(card("Claimed above awards").textContent).toContain("on 1 award.");
   expect(screen.getByText("Uninvoiced $95,000.00")).toBeInTheDocument();
+});
+
+it("includes a project beyond 1,000 acquisitions and counts only the newest valid row per project", async () => {
+  const acquisition = { project_id: "p1", status: "ready", created_at: "2026-01-01" };
+  const history = Array.from({ length: 1000 }, (_, i) => ({ ...acquisition, id: String(1000 - i) }));
+  history.push({ ...acquisition, project_id: "p2", id: "earlier", created_at: "2025-01-01" });
+  safetyPage.mockImplementation((from: number, to: number) => Promise.resolve({
+    data: history.slice(from, to + 1), count: history.length, error: null,
+  }));
+  await renderPage({});
+  expect(safetyPage).toHaveBeenCalledTimes(3);
+  expect(crashCounts).toHaveBeenCalledWith("safety_crash_evidence_counts", {
+    p_workspace_id: "workspace-1", p_ingest_ids: ["1000", "earlier"],
+  });
+});
+
+it("pages every ready project crash acquisition and discloses a failed later page", async () => {
+  safetyPage.mockResolvedValueOnce({ data: Array(500).fill({}), count: 1001, error: null })
+    .mockResolvedValueOnce({ data: Array(500).fill({}), count: 1001, error: null })
+    .mockResolvedValueOnce({ data: null, error: { message: "crash history timeout" } });
+  await renderPage({});
+  expect(safetyPage.mock.calls).toEqual([[0, 499], [500, 999], [1000, 1499]]);
+  expect(safetyTie).toHaveBeenCalledWith("id", { ascending: false });
+  expect(safetyIngestsEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+  expect(safetyIngestsEqStatusMock).toHaveBeenCalledWith("status", "ready");
+  expect(safetyIngestsNotMock).toHaveBeenCalledWith("project_id", "is", null);
+  expect(crashCounts).not.toHaveBeenCalled();
+  expect(screen.getByText(/crash history timeout/)).toBeInTheDocument();
+});
+
+it("starts the packet and crash record reads with the main batch, not after it", async () => {
+  // One main-batch read stays open, so anything behind the batch cannot start.
+  const opportunities = await fundingOpportunitiesOrderMock();
+  let answer = (_value: unknown) => {};
+  fundingOpportunitiesOrderMock.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+
+  const page = GrantsPage({ searchParams: Promise.resolve({}) });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(safetyIngestsOrderMock).toHaveBeenCalledTimes(1);
+  expect(reportsOrderMock).toHaveBeenCalledTimes(1);
+
+  answer(opportunities);
+  await expect(page).resolves.toBeTruthy();
+});
+
+it("names the award a planner just saved, with a link to it, and nothing for an id it cannot find", async () => {
+  seedClosedAward({ closure_basis: "recorded_on_import" });
+  await renderPage({ tab: "awards", savedAwardId: "award-1" });
+  const notice = document.getElementById("grants-award-saved")!;
+  expect(notice).toHaveTextContent("Safety corridor construction award saved.");
+  expect(notice).toHaveTextContent("$250,000.00 for Main Street Safety. Recorded as closed on your statement. No invoices were checked.");
+  expect(within(notice).getByRole("link", { name: "See the award" })).toHaveAttribute("href", "/grants?tab=awards#award-stack-project-1");
+  for (const tab of screen.getAllByRole("link", { name: /^(Opportunities|Funding gaps|Awards and reimbursement)/ })) {
+    expect(tab.getAttribute("href")).not.toContain("savedAwardId");
+  }
+
+  cleanup();
+  await renderPage({ tab: "awards", savedAwardId: "award-from-elsewhere" });
+  expect(document.getElementById("grants-award-saved")).toBeNull();
+});
+
+it("names the project whose funding need was just saved", async () => {
+  projectFundingProfilesEqMock.mockResolvedValue({
+    data: [{ project_id: "project-1", funding_need_amount: 2500000, local_match_need_amount: null, notes: null }],
+    error: null,
+  });
+  await renderPage({ tab: "gaps", savedNeedProjectId: "project-1" });
+  const notice = document.getElementById("grants-need-saved")!;
+  expect(notice).toHaveTextContent("Funding profile saved for Main Street Safety.");
+  expect(notice).toHaveTextContent("Need $2,500,000.00. Local match not set.");
+  expect(within(notice).getByRole("link", { name: "Open project funding" })).toHaveAttribute("href", "/projects/project-1#project-funding-opportunities");
+});
+
+it("does not say a funding need was saved when only the local match was", async () => {
+  projectFundingProfilesEqMock.mockResolvedValue({
+    data: [{ project_id: "project-1", funding_need_amount: null, local_match_need_amount: 500000, notes: null }],
+    error: null,
+  });
+  await renderPage({ tab: "gaps", savedNeedProjectId: "project-1" });
+  const notice = document.getElementById("grants-need-saved")!;
+  expect(notice).toHaveTextContent("Funding profile saved for Main Street Safety.");
+  expect(notice).toHaveTextContent("Need not set. Local match $500,000.00.");
+  expect(notice).not.toHaveTextContent("Funding need saved");
+});
+
+it("lists every project still short of its funding need in the Funding gaps tab, largest first", async () => {
+  projectsOrderMock.mockResolvedValue({
+    data: [
+      { id: "project-1", name: "Main Street Safety" },
+      { id: "project-2", name: "River Trail" },
+      { id: "project-3", name: "Clean Fleet" },
+      { id: "project-4", name: "Depot Plaza" },
+    ],
+    error: null,
+  });
+  // The seed pursues a $400,000 call for River Trail and a $300,000 one for Clean Fleet.
+  projectFundingProfilesEqMock.mockResolvedValue({
+    data: [
+      { project_id: "project-2", funding_need_amount: 500000, local_match_need_amount: null, notes: null },
+      { project_id: "project-3", funding_need_amount: 1250000, local_match_need_amount: null, notes: null },
+      { project_id: "project-4", funding_need_amount: null, local_match_need_amount: null, notes: null },
+    ],
+    error: null,
+  });
+  await renderPage({ tab: "gaps" });
+  const section = document.getElementById("grants-funding-gaps")!;
+  expect(within(section).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+    "Clean Fleet$950,000.00 of $1,250,000.00",
+    "River Trail$100,000.00 of $500,000.00",
+  ]);
+  expect(within(section).getByRole("link", { name: "River Trail" })).toHaveAttribute("href", "/projects/project-2#project-funding-opportunities");
+});
+
+it("lists a funding gap that is on row 1,001 of the projects and the needs", async () => {
+  const ids = Array.from({ length: 1001 }, (_, index) => `project-${index + 1}`);
+  projectsOrderMock.mockResolvedValue({ data: ids.map((id) => ({ id, name: `Project ${id}` })), error: null });
+  projectFundingProfilesEqMock.mockResolvedValue({
+    data: ids.map((project_id, index) => ({
+      project_id, funding_need_amount: index === 1000 ? 50000 : null, local_match_need_amount: null, notes: null,
+    })),
+    error: null,
+  });
+  await renderPage({ tab: "gaps" });
+  const section = document.getElementById("grants-funding-gaps")!;
+  expect(within(section).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+    "Project project-1001$50,000.00 of $50,000.00",
+  ]);
+  expect(section).not.toHaveTextContent("No project has a funding need yet.");
+}, 60_000);
+
+it.each(["projects", "needs"])("shows no gaps when the second page of the %s fails", async (list) => {
+  const ids = Array.from({ length: 1001 }, (_, index) => `project-${index + 1}`);
+  const projects = { data: ids.map((id) => ({ id, name: id })), error: null };
+  const needs = { data: ids.map((project_id) => ({ project_id, funding_need_amount: null, local_match_need_amount: null, notes: null })), error: null };
+  projectsOrderMock.mockResolvedValue(projects);
+  projectFundingProfilesEqMock.mockResolvedValue(needs);
+  const failing = pagingFake(() => (list === "projects" ? projects : needs), { serverCap: 1000 });
+  failing.failPage(2, { message: "timeout" });
+  // Each page is a request of its own, so both pages are answered here.
+  const select = list === "projects" ? projectsSelectMock : projectFundingProfilesSelectMock;
+  for (let page = 0; page < 2; page += 1) select.mockReturnValueOnce({ eq: () => failing.chain } as never);
+  await renderPage({ tab: "gaps" });
+  const section = document.getElementById("grants-funding-gaps")!;
+  expect(section).toHaveTextContent("Funding needs could not be loaded, so gaps are not shown.");
+  expect(section).not.toHaveTextContent(/No project/);
+}, 60_000);
+
+it("does not say there is no gap when the funding needs could not be read", async () => {
+  projectFundingProfilesEqMock.mockResolvedValue({ data: null, error: { message: "timeout" } });
+  await renderPage({ tab: "gaps" });
+  const section = document.getElementById("grants-funding-gaps")!;
+  expect(section).toHaveTextContent("Funding needs could not be loaded, so gaps are not shown.");
+  expect(section).not.toHaveTextContent(/No project/);
 });
 
 });

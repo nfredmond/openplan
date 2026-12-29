@@ -1,3 +1,5 @@
+import { chapterPacket } from "./helpers/rtp-chapter-packet";
+import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { pagingFake } from "./helpers/paging-fake";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
@@ -6,6 +8,44 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
 const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
   pagingFake(() => read(...args), { serverCap: 1000 }).chain;
+
+vi.mock("server-only", () => ({}));
+
+/** Rows only the packet comparison reads, and the reads that should fail. */
+let planTables: Db = {};
+let planReadErrors: Record<string, string> = {};
+/** What each packet's file recorded beyond which plan it came from. */
+let savedChapters: Db[string] = [];
+// The real shared rule, over the same plans, links and packets the page lists.
+vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
+  return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
+    const rows = async (read: () => Promise<{ data: Array<Record<string, unknown>> | null }>) => (await read())?.data ?? [];
+    const reports = (await rows(reportsOrderMock)).map((row) => ({ workspace_id: options.workspaceId, project_id: null, ...row }));
+    const cycles = await rows(rtpCyclesOrderMock);
+    const db: Db = {
+      reports,
+      rtp_cycles: cycles,
+      project_rtp_cycle_links: await rows(projectRtpLinksInMock),
+      report_artifacts: reports.flatMap((row: Record<string, unknown>) => row.generated_at
+        ? [{ id: `file-${row.id}`, report_id: row.id, generated_at: row.generated_at, metadata_json: {
+          generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: row.updated_at },
+          sourceContext: { reportOrigin: "rtp_cycle_packet", rtpCycleId: row.rtp_cycle_id,
+            rtpCycleUpdatedAt: cycles.find((cycle) => cycle.id === row.rtp_cycle_id)?.updated_at,  },
+        } }] : []),
+      ...planTables,
+    };
+    for (const artifact of db.report_artifacts) {
+      const report = reports.find((row: Record<string, unknown>) => row.id === artifact.report_id)!;
+      if (!cycles.some((c) => c.id === (report as Record<string, unknown>).rtp_cycle_id)) continue;
+      Object.assign((artifact.metadata_json as { sourceContext: object }).sourceContext, chapterPacket(db, report, savedChapters));
+    }
+    const sections = await reportSectionsInMock();
+    if (sections?.data?.length) db.report_sections = sections.data;
+    if (sections?.error) planReadErrors.report_sections = sections.error.message;
+    return actual.loadReportPacketFreshness(createFakeSupabase(db, planReadErrors).client, options);
+  } };
+});
 
 const createClientMock = vi.fn();
 const redirectMock = vi.fn((..._args: unknown[]) => {
@@ -23,7 +63,17 @@ const projectRtpLinksSelectMock = vi.fn(() => ({ in: paged(projectRtpLinksInMock
 
 const reportsOrderMock = vi.fn();
 const reportsInMock = vi.fn(paged(reportsOrderMock));
-const reportsSelectMock = vi.fn(() => ({ in: reportsInMock }));
+// Each linked report's newest file: report rows with one embedded file, read in pages.
+const newestFilesMock = vi.fn();
+const newestFilesInMock = vi.fn((..._filter: unknown[]) => newestFilesQuery);
+const newestFilesQuery = {
+  in: newestFilesInMock,
+  order: () => newestFilesQuery,
+  limit: () => newestFilesQuery,
+  range: async (from: number) => (from === 0 ? newestFilesMock() : { data: [], error: null }),
+};
+const reportsSelectMock = vi.fn((columns?: string) =>
+  columns?.startsWith("id, report_artifacts") ? newestFilesQuery : { in: reportsInMock });
 
 const fundingProfilesInMock = vi.fn();
 const fundingProfilesSelectMock = vi.fn(() => ({ in: paged(fundingProfilesInMock) }));
@@ -39,10 +89,6 @@ const billingInvoicesSelectMock = vi.fn(() => ({ in: paged(billingInvoicesInMock
 
 const reportSectionsInMock = vi.fn();
 const reportSectionsSelectMock = vi.fn(() => ({ in: paged(reportSectionsInMock) }));
-
-const reportArtifactsOrderMock = vi.fn();
-const reportArtifactsInMock = vi.fn(paged(reportArtifactsOrderMock));
-const reportArtifactsSelectMock = vi.fn(() => ({ in: reportArtifactsInMock }));
 
 /*
   What has been copied out of a plan DOCUMENT into each cycle: the registry
@@ -104,9 +150,6 @@ const fromMock = vi.fn((table: string) => {
   }
   if (table === "report_sections") {
     return { select: reportSectionsSelectMock };
-  }
-  if (table === "report_artifacts") {
-    return { select: reportArtifactsSelectMock };
   }
   if (table === "modeling_claim_decisions") {
     return { select: modelingClaimSelectMock };
@@ -174,6 +217,9 @@ async function renderPage(searchParams: Record<string, string> = {}) {
 describe("RtpPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    planTables = {};
+    planReadErrors = {};
+    savedChapters = [];
 
     authGetUserMock.mockResolvedValue({
       data: {
@@ -264,10 +310,7 @@ describe("RtpPage", () => {
       error: null,
     });
 
-    reportArtifactsOrderMock.mockResolvedValue({
-      data: [],
-      error: null,
-    });
+    newestFilesMock.mockResolvedValue({ data: [], error: null });
 
     modelingClaimLimitMock.mockResolvedValue({
       data: [{ county_run_id: "county-run-1" }],
@@ -394,7 +437,7 @@ describe("RtpPage", () => {
     try {
       await renderPage({ archived: "1" });
       expect(screen.getByText(/2 board packets not made yet\. 2 board packets out of date\. 1 will go back/)).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+      fireEvent.click(screen.getByRole("button", { name: "Make or update 4 board packets" }));
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(6));
     } finally {
       vi.unstubAllGlobals();
@@ -410,6 +453,19 @@ describe("RtpPage", () => {
     ]);
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({ rtpCycleId: "missing" });
     expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({ cycleIds: ["custom"] });
+  });
+
+  it("names the packet button after what it will do", async () => {
+    projectRtpLinksInMock.mockResolvedValue({ data: [], error: null });
+    rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft"), plan("b", "Two", "draft")], error: null });
+    const none = await renderPage();
+    expect(screen.getByRole("button", { name: "Make 2 board packets" })).toBeInTheDocument();
+    none.unmount();
+
+    const before = "2026-04-13T07:00:00.000Z";
+    reportsOrderMock.mockResolvedValue({ data: [packet("a", before), packet("b", before)], error: null });
+    await renderPage();
+    expect(screen.getByRole("button", { name: "Update 2 board packets" })).toBeInTheDocument();
   });
 
   it("does not reset a layout it could not read", async () => {
@@ -430,8 +486,141 @@ describe("RtpPage", () => {
     await renderPage();
 
     expect(listed()).toContain("No packet");
-    expect(screen.queryByRole("button", { name: "Update all board packets" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /board packets?$/ })).toBeNull();
     expect(screen.queryByTestId("rtp-packet-row-action")).toBeNull();
+  });
+
+  it("names every role a linked project holds, so the parts add up", async () => {
+    const roles = [...Array(6).fill("constrained"), "illustrative", "illustrative", "candidate"];
+    projectRtpLinksInMock.mockResolvedValue({
+      data: roles.map((portfolio_role, index) => ({
+        id: `link-${index}`, project_id: `project-${index}`, rtp_cycle_id: "rtp-1", portfolio_role,
+      })),
+      error: null,
+    });
+    const page = await renderPage();
+    expect(screen.getByText("9 linked: 6 constrained, 2 illustrative, 1 candidate")).toBeInTheDocument();
+    page.unmount();
+
+    projectRtpLinksInMock.mockResolvedValue({ data: [], error: null });
+    const empty = await renderPage();
+    expect(screen.getByText("None linked")).toBeInTheDocument();
+    empty.unmount();
+
+    projectRtpLinksInMock.mockResolvedValue({ data: null, error: { message: "permission denied" } });
+    await renderPage();
+    expect(screen.queryByText("None linked")).toBeNull();
+    expect(screen.getByText("Could not be loaded")).toBeInTheDocument();
+  });
+
+  it("adds reimbursements across projects to the cent, with no stray remainder", async () => {
+    const amounts = [87436.59, 16882.96, 1528.75, 0.7];
+    rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft")], error: null });
+    projectRtpLinksInMock.mockResolvedValue({ data: amounts.map((_, i) => (
+      { id: `link-${i}`, project_id: `project-${i}`, rtp_cycle_id: "a", portfolio_role: "constrained" })), error: null });
+    fundingAwardsInMock.mockResolvedValue({ data: amounts.map((awarded_amount, i) => (
+      { id: `award-${i}`, project_id: `project-${i}`, awarded_amount, match_amount: 0, risk_flag: "none", obligation_due_at: null })), error: null });
+    billingInvoicesInMock.mockResolvedValue({ data: amounts.map((amount, i) => (
+      { id: `invoice-${i}`, project_id: `project-${i}`, funding_award_id: `award-${i}`, status: "submitted", amount, retention_percent: 0, retention_amount: 0, net_amount: amount, due_date: null })), error: null });
+
+    await renderPage();
+    const figures = within(document.querySelector('[aria-label="Regional plan figures"]') as HTMLElement);
+    expect(figures.getByText("$105,849")).toBeInTheDocument();
+  });
+
+  it("counts a project and its invoices once when two plans link it", async () => {
+    rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft"), plan("b", "Two", "adopted")], error: null });
+    projectRtpLinksInMock.mockResolvedValue({ data: [
+      { id: "link-1", project_id: "project-1", rtp_cycle_id: "a", portfolio_role: "constrained" },
+      { id: "link-2", project_id: "project-1", rtp_cycle_id: "b", portfolio_role: "constrained" },
+      { id: "link-3", project_id: "project-2", rtp_cycle_id: "b", portfolio_role: "candidate" },
+    ], error: null });
+    fundingProfilesInMock.mockResolvedValue({ data: ["project-1", "project-2"].map((project_id) => (
+      { project_id, funding_need_amount: 200000, local_match_need_amount: 0 })), error: null });
+    fundingAwardsInMock.mockResolvedValue({ data: [
+      { id: "award-1", project_id: "project-1", awarded_amount: 200000, match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: "2026-04-01T00:00:00Z", created_at: "2026-04-01T00:00:00Z" },
+    ], error: null });
+    billingInvoicesInMock.mockResolvedValue({ data: [
+      { id: "invoice-1", project_id: "project-1", funding_award_id: "award-1", status: "paid", amount: 59451, retention_percent: 0, retention_amount: 0, net_amount: 59451, due_date: null, invoice_date: "2026-04-02" },
+      { id: "invoice-2", project_id: "project-1", funding_award_id: "award-1", status: "submitted", amount: 89124, retention_percent: 0, retention_amount: 0, net_amount: 89124, due_date: null, invoice_date: "2026-04-03" },
+    ], error: null });
+
+    const all = await renderPage();
+    const figures = within(document.querySelector('[aria-label="Regional plan figures"]') as HTMLElement);
+    expect(figures.getByText("$89,124")).toBeInTheDocument();
+    expect(figures.getByText("$59,451 paid, $51,425 not invoiced")).toBeInTheDocument();
+    // Two plans, and two linked projects rather than three links.
+    expect(figures.getAllByText("2")).toHaveLength(2);
+    expect(figures.getByText("1 funded, 0 likely, 1 with a gap")).toBeInTheDocument();
+    // Each plan's own row still counts the project it shares.
+    expect(screen.getByText("1 linked: 1 constrained")).toBeInTheDocument();
+    expect(screen.getByText("2 linked: 1 constrained, 1 candidate")).toBeInTheDocument();
+    all.unmount();
+
+    await renderPage({ status: "draft" });
+    expect(screen.getByText("1 funded, 0 likely, 0 with a gap", { selector: ".figure-row-note" })).toBeInTheDocument();
+  });
+
+  it("says once that no time zone is set, and links the setting only for someone who can change it", async () => {
+    workspaceMaybeSingleMock.mockResolvedValue({ data: { time_zone: null, home_country_code: "US" }, error: null });
+    rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft"), plan("b", "Two", "draft")], error: null });
+    reportsOrderMock.mockResolvedValue({ data: [packet("a", "2026-04-14T07:00:00.000Z")], error: null });
+
+    const owner = await renderPage();
+    expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Set the time zone" })).toHaveAttribute("href", "/workspace#workspace-time-zone");
+    expect(screen.getByText("Made April 14, 2026 at 07:00 (UTC)")).toBeInTheDocument();
+    owner.unmount();
+
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role: "member" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot" },
+    });
+    const member = await renderPage();
+    expect(screen.getByText(/An owner or admin can set it\./)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set the time zone" })).toBeNull();
+    member.unmount();
+
+    workspaceMaybeSingleMock.mockResolvedValue({ data: { time_zone: "America/Los_Angeles" }, error: null });
+    await renderPage();
+    expect(document.body.textContent).not.toMatch(/time zone/i);
+  });
+
+  it("dates the plan on the workspace calendar, and says Not set for an empty adoption target", async () => {
+    rtpCyclesOrderMock.mockResolvedValue({
+      data: [
+        {
+          ...plan("a", "One", "public_review"),
+          adoption_target_date: "2026-10-01",
+          public_review_open_at: "2026-05-01T16:00:00+00:00",
+          // 11 p.m. on June 15 in the workspace.
+          public_review_close_at: "2026-06-16T06:00:00+00:00",
+        },
+      ],
+      error: null,
+    });
+    const dated = await renderPage();
+    expect(screen.getByText("October 1, 2026")).toBeInTheDocument();
+    expect(screen.getByText("May 1, 2026 at 09:00 to June 15, 2026 at 23:00 (America/Los_Angeles)")).toBeInTheDocument();
+    dated.unmount();
+
+    rtpCyclesOrderMock.mockResolvedValue({ data: [plan("b", "Two", "draft")], error: null });
+    await renderPage();
+    expect(screen.getByText("Adoption target").nextElementSibling).toHaveTextContent("Not set");
+  });
+
+  it("offers a new plan only to a role that can create one, and tells the others who can", async () => {
+    rtpCyclesOrderMock.mockResolvedValue({ data: [], error: null });
+    for (const [role, offered] of [["owner", true], ["admin", true], ["member", true], ["viewer", false]] as const) {
+      loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+        membership: { workspace_id: "workspace-1", role },
+        workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot" },
+      });
+      const page = await renderPage();
+      expect(screen.queryAllByTestId("rtp-cycle-creator")).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByText("An owner, admin or member can start one.")).toHaveLength(offered ? 0 : 1);
+      page.unmount();
+    }
   });
 
   it("shows a new workspace a short invitation and no figures, filters or packets", async () => {
@@ -476,6 +665,54 @@ describe("RtpPage", () => {
     expect(screen.getByText("Could not be loaded")).toBeInTheDocument();
     expect(screen.queryByText("Not made yet")).toBeNull();
     expect(screen.queryByTestId("rtp-packet-row-action")).toBeNull();
+  });
+
+  it("counts a linked project's saved comparison from its report's newest file", async () => {
+    reportsOrderMock.mockResolvedValue({
+      data: [{
+        id: "report-project-1", project_id: "project-1", title: "Corridor comparison",
+        updated_at: "2026-04-14T18:00:00.000Z", generated_at: "2026-04-14T18:00:00.000Z", latest_artifact_kind: "html",
+      }],
+      error: null,
+    });
+    newestFilesMock.mockResolvedValue({
+      data: [{
+        id: "report-project-1",
+        report_artifacts: [{
+          generated_at: "2026-04-14T18:00:00.000Z",
+          sourceContext: JSON.stringify({ scenarioSetLinks: [{ comparisonSnapshots: [
+            { status: "ready", indicatorDeltaCount: 3, updatedAt: "2026-04-14T17:30:00.000Z" },
+          ] }] }),
+        }],
+      }],
+      error: null,
+    });
+
+    await renderPage();
+
+    expect(screen.getByText(/1 linked project has a saved comparison\./)).toBeInTheDocument();
+    expect(newestFilesInMock).toHaveBeenCalledWith("id", ["report-project-1"]);
+    // No request names the stored column whole, which also holds the report document.
+    for (const [columns] of reportsSelectMock.mock.calls) expect(columns).not.toMatch(/metadata_json(?!->sourceContext::text)/);
+  });
+
+  it("calls a packet out of date when a chapter changed, though the plan's own row did not move", async () => {
+    reportsOrderMock.mockResolvedValue({ data: [packet("rtp-1", "2026-04-14T07:00:00.000Z")], error: null });
+    planTables = { rtp_cycle_chapters: [{
+      id: "chapter-7", rtp_cycle_id: "rtp-1", title: "Adoption package", section_type: "compliance", status: "in_progress",
+      summary: null, content_markdown: "New text.", sort_order: 70, updated_at: "2026-04-14T09:00:00.000Z",
+    }] };
+    savedChapters = [{ ...planTables.rtp_cycle_chapters[0], content_markdown: "Old text.", updated_at: "2026-04-14T05:00:00.000Z" }];
+    const changed = await renderPage();
+    expect(screen.getByText(/^Out of date\. Made April 14, 2026/)).toBeInTheDocument();
+    changed.unmount();
+
+    // A read that failed cannot say the packet is up to date, and says so.
+    planTables = {};
+    planReadErrors = { rtp_cycle_chapters: "permission denied" };
+    await renderPage();
+    expect(screen.getByText(/^Made April 14, 2026 .* Could not be compared with the plan\.$/)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 
   it("does not treat the packet report self-write as stale immediately after generation", async () => {

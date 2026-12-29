@@ -9,12 +9,11 @@ import { SAFETY_SEED_CAVEAT, type SafetySeedProvenance } from "./safety-seed-ori
  *  - Only operator-FINAL text renders as application prose. A section that is
  *    not final renders a disclosed outstanding-item block, never silently
  *    disappears and never renders draft text as if approved.
- *  - Missing required attachments stamp the document DRAFT prominently; they
- *    do not block assembly, because an operator legitimately packages a work
- *    in progress — but the reader must never mistake it for submittable.
+ *  - Unfinished sections and missing required attachments stamp the document
+ *    DRAFT without blocking assembly of a work in progress.
  *    Final section text that still holds `[VERIFY]` markers or the Safety
  *    seed's unfilled placeholders stamps it DRAFT too, with the count
- *    (`application-draft-stamps.ts`). Both reasons print when both apply.
+ *    (`application-draft-stamps.ts`). Every applicable reason prints.
  *  - No email address prints: finalizers are named by workspace role.
  *  - The standing evidence caveats travel on the cover verbatim, for the
  *    evidence the document actually carries (`applicableStandingCaveats`), and
@@ -30,8 +29,15 @@ import { KB_NARRATIVE_CAVEAT } from "@/lib/grants/kb-evidence";
 import { GRANT_MODELING_PLANNING_CAVEAT } from "@/lib/grants/modeling-evidence";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
-import { attachmentRequirementLabel, type ApplicationAttachmentRow, type ApplicationSectionRow } from "@/lib/grants/application";
+import {
+  APPLICATION_ATTACHMENT_STATUS_LABELS,
+  APPLICATION_SECTION_STATUS_LABELS,
+  attachmentRequirementLabel,
+  type ApplicationAttachmentRow,
+  type ApplicationSectionRow,
+} from "@/lib/grants/application";
 import { formatMoney } from "@/lib/money/format";
+import { fundingClosing } from "@/lib/operations/funding-decision-status";
 import {
   evidenceAppendicesMarkup,
   type EvidenceAppendix,
@@ -47,6 +53,7 @@ import {
   wallClockTimeOf,
   type WorkspaceCalendar,
 } from "@/lib/time/workspace-calendar";
+import { esc } from "@/lib/export/html-escape";
 
 /**
  * The standing caveat lines a packaged application can carry on its cover, in
@@ -149,20 +156,6 @@ export function applicationExportPacketLabel(pursuitKind: string | null | undefi
   return pursuitKind === "proposal" ? "Proposal packet" : "Application packet";
 }
 
-const SECTION_STATUS_LABELS: Record<string, string> = {
-  not_started: "Not started",
-  drafting: "Drafting",
-  operator_review: "Operator review",
-  final: "Final",
-};
-
-const ATTACHMENT_STATUS_LABELS: Record<string, string> = {
-  missing: "Missing",
-  in_progress: "In progress",
-  attached: "Attached",
-  not_applicable: "Not applicable",
-};
-
 /**
  * A checklist row's status as the document prints it. An optional row with
  * nothing attached reads "Not attached": "Missing" said the application lacked
@@ -172,26 +165,17 @@ const ATTACHMENT_STATUS_LABELS: Record<string, string> = {
  */
 function attachmentStatusLabel(attachment: Pick<ApplicationAttachmentRow, "required" | "status">): string {
   if (!attachment.required && attachment.status === "missing") return "Not attached";
-  return ATTACHMENT_STATUS_LABELS[attachment.status] ?? attachment.status;
+  return APPLICATION_ATTACHMENT_STATUS_LABELS[attachment.status] ?? attachment.status;
 }
 
 const ORIGIN_LABELS: Record<GrantApplicationSectionOrigin, string> = {
-  operator_authored: "Operator-authored",
+  operator_authored: "Typed or pasted into OpenPlan",
   ai_draft_unedited: "AI draft finalized unedited (passed the grounding gate)",
-  ai_draft_edited: "AI draft, operator-edited",
+  ai_draft_edited: "AI draft, changed before it was finalized",
   none: "No final text",
   safety_seed_unedited: "Code-built Safety seed, finalized unedited",
-  safety_seed_operator_edited: "Code-built Safety seed, operator-edited",
+  safety_seed_operator_edited: "Code-built Safety seed, changed before it was finalized",
 };
-
-function esc(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 const UTC_CALENDAR: WorkspaceCalendar = { timeZone: UTC_TIME_ZONE, source: "utc_fallback" };
 
@@ -446,13 +430,13 @@ function coverMarkup(data: GrantApplicationExportData, draftStamps: readonly str
     ? `${applicantFacts}
       <div><dt>Issuing agency</dt><dd>${esc(opportunity.agency_name ?? "Not set")}</dd></div>
       <div><dt>Solicitation number</dt><dd>${esc(opportunity.solicitation_number ?? "Not set")}</dd></div>
-      <div><dt>Proposals due</dt><dd>${esc(formatDateTime(opportunity.closes_at, calendar))}</dd></div>
+      <div><dt>Proposals due</dt><dd>${esc(formatDateTime(fundingClosing(opportunity.closes_at), calendar))}</dd></div>
       <div><dt>Sections final</dt><dd>${finalCount} of ${data.sections.length}</dd></div>
       <div><dt>Assembled</dt><dd>${esc(formatDateTime(data.generatedAt, calendar))}</dd></div>`
     : `${applicantFacts}
       <div><dt>Funder / agency</dt><dd>${esc(opportunity.agency_name ?? "Not set")}</dd></div>${programFact}
       <div><dt>Expected award</dt><dd>${esc(formatAmount(opportunity.expected_award_amount))}</dd></div>
-      <div><dt>Closes</dt><dd>${esc(formatDateTime(opportunity.closes_at, calendar))}</dd></div>
+      <div><dt>Closes</dt><dd>${esc(formatDateTime(fundingClosing(opportunity.closes_at), calendar))}</dd></div>
       <div><dt>Sections final</dt><dd>${finalCount} of ${data.sections.length}</dd></div>
       <div><dt>Assembled</dt><dd>${esc(formatDateTime(data.generatedAt, calendar))}</dd></div>`;
 
@@ -472,8 +456,8 @@ function coverMarkup(data: GrantApplicationExportData, draftStamps: readonly str
       // second page (KI-2026-11-16-104).
       opportunity.summary ||
         (isProposal
-          ? "Assembled from operator-approved section texts for this solicitation response."
-          : "Assembled from operator-approved section texts and the application attachment checklist.")
+          ? "Assembled from finalized sections for this solicitation response."
+          : "Assembled from finalized sections and the application attachment checklist.")
     )}</p>
     ${
       caveats.length > 0
@@ -491,7 +475,7 @@ function coverMarkup(data: GrantApplicationExportData, draftStamps: readonly str
 
 function sectionMarkup(entry: GrantApplicationExportSection): string {
   const { section } = entry;
-  const statusLabel = SECTION_STATUS_LABELS[section.status] ?? section.status;
+  const statusLabel = APPLICATION_SECTION_STATUS_LABELS[section.status] ?? section.status;
 
   if (section.status === "final" && section.final_markdown) {
     return `<section id="${esc(section.section_key)}" class="keep-whole">
@@ -584,8 +568,8 @@ function provenanceMarkup(sections: readonly GrantApplicationExportSection[], ca
     : "";
   return `<section id="provenance-appendix">
     <h2 class="section-title">Provenance appendix</h2>
-    <p>How each section's text came to be, disclosed per section. AI drafts are writing support
-    grounded in workspace evidence; the operator who finalized a section is the authority for it.</p>
+    <p>OpenPlan records how text entered each section. It cannot verify who wrote text outside OpenPlan
+    or what tools they used. The person who finalized each section is responsible for it.</p>
     <div class="table-scroll"><table class="provenance-table">
       <colgroup><col><col><col><col><col><col><col></colgroup>
       <thead>
@@ -597,6 +581,9 @@ function provenanceMarkup(sections: readonly GrantApplicationExportSection[], ca
             const { section, provenance } = entry;
             // An empty cell says why it is empty, in words.
             const fromAiDraft = provenance.origin === "ai_draft_unedited" || provenance.origin === "ai_draft_edited";
+            const model = fromAiDraft
+              ? provenance.model ?? "Not recorded"
+              : provenance.origin === "operator_authored" ? "No OpenPlan AI draft linked" : "Not applicable";
             const isFinal = section.status === "final";
             const grounding =
               provenance.groundedSentenceCount !== null && provenance.totalSentenceCount !== null
@@ -604,9 +591,9 @@ function provenanceMarkup(sections: readonly GrantApplicationExportSection[], ca
                 : fromAiDraft ? "Not recorded" : "Not applicable";
             return `<tr>
           <td>${esc(section.title)}</td>
-          <td>${esc(SECTION_STATUS_LABELS[section.status] ?? section.status)}</td>
+          <td>${esc(APPLICATION_SECTION_STATUS_LABELS[section.status] ?? section.status)}</td>
           <td>${esc(ORIGIN_LABELS[provenance.origin])}</td>
-          <td>${esc(provenance.model ?? (fromAiDraft ? "Not recorded" : "No model"))}</td>
+          <td>${esc(model)}</td>
           <td>${esc(grounding)}</td>
           <td>${finalizedByMarkup(provenance.finalizedBy ?? (isFinal ? "Not recorded" : "Not finalized"))}</td>
           <td>${provenance.finalizedAt ? shortDateTimeMarkup(provenance.finalizedAt, calendar) : isFinal ? "Not recorded" : "Not finalized"}</td>

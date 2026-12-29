@@ -22,6 +22,13 @@
  * changed, in the refusal test, if it ever does.
  */
 import { NextRequest, NextResponse } from "next/server";
+import {
+  flightLinesForSettings,
+  flightPlanHashInput,
+  flightSettingsRow,
+  putFlightPlanSchema,
+  type FlightSettingsRow,
+} from "@/lib/aerial/flight-settings";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -50,81 +57,9 @@ const FLIGHT_PLAN_COLUMNS =
   "boundary_margin_m, corridor_width_m, crew_pilot_name, rth_altitude_m, notes, " +
   "generated_plan, generated_at, generated_with, updated_by, created_at, updated_at";
 
-/**
- * PUT replaces the plan's parameters wholesale — omitting an optional field
- * clears it. `.strict()` is load-bearing, not style: a payload carrying fields
- * beyond the plan's own (a decoy `status`, a `workspaceId` override) is
- * refused outright rather than silently stripped, so what a planner saved is
- * exactly what they sent and nothing more.
- *
- * `generatedPlan` is the grid snapshot: present-as-object saves it (with a
- * server-computed timestamp and parameter fingerprint), present-as-null clears
- * it, absent leaves the stored snapshot untouched — which is what makes a
- * later parameter edit DETECTABLY stale instead of quietly wrong.
- */
-const putFlightPlanSchema = z
-  .object({
-    cameraKey: z.string().trim().min(1).max(120),
-    targetGsdCmPerPx: z.number().positive().nullable().optional(),
-    altitudeAglM: z.number().positive().nullable().optional(),
-    // 40–95: the photogrammetric bounds, matching the table's CHECKs.
-    frontOverlapPct: z.number().min(40).max(95),
-    sideOverlapPct: z.number().min(40).max(95),
-    speedMS: z.number().positive().nullable().optional(),
-    // -90 = nadir, 0 = horizon; matching the table's CHECK.
-    gimbalPitchDeg: z.number().min(-90).max(0).nullable().optional(),
-    crossGrid: z.boolean().default(false),
-    boundaryMarginM: z.number().min(0).nullable().optional(),
-    corridorWidthM: z.number().positive().nullable().optional(),
-    crewPilotName: z.string().trim().min(1).max(200).nullable().optional(),
-    rthAltitudeM: z.number().positive().nullable().optional(),
-    notes: z.string().trim().max(4000).nullable().optional(),
-    generatedPlan: z.record(z.string(), z.unknown()).nullable().optional(),
-  })
-  .strict()
-  .refine((data) => (data.targetGsdCmPerPx ?? null) !== null || (data.altitudeAglM ?? null) !== null, {
-    message:
-      "State the plan's vertical intent: a target ground resolution (cm/px), a flight altitude (m above ground), or both. Given the camera, either one derives the other.",
-  });
-
 type RouteContext = { params: Promise<{ missionId: string }> };
 
-type FlightPlanRow = {
-  camera_key: string;
-  target_gsd_cm_per_px: number | string | null;
-  altitude_agl_m: number | string | null;
-  front_overlap_pct: number | string;
-  side_overlap_pct: number | string;
-  speed_m_s: number | string | null;
-  gimbal_pitch_deg: number | string | null;
-  cross_grid: boolean;
-  boundary_margin_m: number | string | null;
-  corridor_width_m: number | string | null;
-  generated_with: string | null;
-};
-
-/** PostgREST returns NUMERIC as a JSON string; the fingerprint needs numbers. */
-function asNumber(value: number | string | null): number | null {
-  if (value === null) return null;
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function hashInputFromRow(row: FlightPlanRow, aoiGeojson: unknown): FlightPlanHashInput {
-  return {
-    aoiGeojson: aoiGeojson ?? null,
-    cameraKey: row.camera_key,
-    targetGsdCmPerPx: asNumber(row.target_gsd_cm_per_px),
-    altitudeAglM: asNumber(row.altitude_agl_m),
-    frontOverlapPct: asNumber(row.front_overlap_pct) ?? 0,
-    sideOverlapPct: asNumber(row.side_overlap_pct) ?? 0,
-    speedMS: asNumber(row.speed_m_s),
-    gimbalPitchDeg: asNumber(row.gimbal_pitch_deg),
-    crossGrid: row.cross_grid,
-    boundaryMarginM: asNumber(row.boundary_margin_m),
-    corridorWidthM: asNumber(row.corridor_width_m),
-  };
-}
+type FlightPlanRow = FlightSettingsRow & { generated_with: string | null };
 
 /**
  * The derived half of the vertical profile, disclosed rather than assumed: the
@@ -132,18 +67,12 @@ function hashInputFromRow(row: FlightPlanRow, aoiGeojson: unknown): FlightPlanHa
  * derived. An unknown camera key (a registry entry that has since been
  * renamed) is reported as exactly that, never silently defaulted.
  */
-function verticalDisclosure(row: FlightPlanRow) {
-  const camera = getCamera(row.camera_key);
+function verticalDisclosure(settings: FlightPlanHashInput) {
+  const camera = getCamera(settings.cameraKey);
   if (!camera) {
     return { cameraKnown: false as const, profile: null };
   }
-  return {
-    cameraKnown: true as const,
-    profile: resolveVerticalProfile(camera, {
-      targetGsdCmPerPx: asNumber(row.target_gsd_cm_per_px),
-      altitudeAglM: asNumber(row.altitude_agl_m),
-    }),
-  };
+  return { cameraKnown: true as const, profile: resolveVerticalProfile(camera, settings) };
 }
 
 export async function GET(request: NextRequest, context: RouteContext) {
@@ -227,7 +156,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
 
     const row = plan as unknown as FlightPlanRow;
-    const currentFingerprint = hashFlightPlanParams(hashInputFromRow(row, mission.aoi_geojson));
+    const settings = flightPlanHashInput(row, mission.aoi_geojson);
+    const currentFingerprint = hashFlightPlanParams(settings);
     const generatedPlanStale = row.generated_with !== null && row.generated_with !== currentFingerprint;
 
     audit.info("aerial_flight_plan_read", {
@@ -241,7 +171,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     return NextResponse.json({
       flightPlan: plan,
       generatedPlanStale,
-      vertical: verticalDisclosure(row),
+      vertical: verticalDisclosure(settings),
     });
   } catch (error) {
     audit.error("aerial_flight_plan_read_unhandled_error", { error, durationMs: Date.now() - startedAt });
@@ -332,33 +262,14 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const paramsFingerprint = hashFlightPlanParams({
-      aoiGeojson: mission.aoi_geojson ?? null,
-      cameraKey: camera.key,
-      targetGsdCmPerPx: parsed.data.targetGsdCmPerPx ?? null,
-      altitudeAglM: parsed.data.altitudeAglM ?? null,
-      frontOverlapPct: parsed.data.frontOverlapPct,
-      sideOverlapPct: parsed.data.sideOverlapPct,
-      speedMS: parsed.data.speedMS ?? null,
-      gimbalPitchDeg: parsed.data.gimbalPitchDeg ?? null,
-      crossGrid: parsed.data.crossGrid,
-      boundaryMarginM: parsed.data.boundaryMarginM ?? null,
-      corridorWidthM: parsed.data.corridorWidthM ?? null,
-    });
+    const settingsRow = flightSettingsRow(parsed.data);
+    const settings = flightPlanHashInput(settingsRow, mission.aoi_geojson);
+    const paramsFingerprint = hashFlightPlanParams(settings);
 
     const row: Record<string, unknown> = {
       mission_id: mission.id,
       workspace_id: mission.workspace_id,
-      camera_key: camera.key,
-      target_gsd_cm_per_px: parsed.data.targetGsdCmPerPx ?? null,
-      altitude_agl_m: parsed.data.altitudeAglM ?? null,
-      front_overlap_pct: parsed.data.frontOverlapPct,
-      side_overlap_pct: parsed.data.sideOverlapPct,
-      speed_m_s: parsed.data.speedMS ?? null,
-      gimbal_pitch_deg: parsed.data.gimbalPitchDeg ?? null,
-      cross_grid: parsed.data.crossGrid,
-      boundary_margin_m: parsed.data.boundaryMarginM ?? null,
-      corridor_width_m: parsed.data.corridorWidthM ?? null,
+      ...settingsRow,
       crew_pilot_name: parsed.data.crewPilotName ?? null,
       rth_altitude_m: parsed.data.rthAltitudeM ?? null,
       notes: parsed.data.notes ? parsed.data.notes : null,
@@ -372,6 +283,13 @@ export async function PUT(request: NextRequest, context: RouteContext) {
         row.generated_at = null;
         row.generated_with = null;
       } else {
+        // The boundary may have changed in another tab since generation.
+        // Never stamp an old grid with the new area's fingerprint.
+        const lines = flightLinesForSettings(parsed.data.generatedPlan, settings);
+        if (!lines.ok) {
+          audit.warn("aerial_flight_plan_lines_refused", { missionId: mission.id, message: lines.message });
+          return NextResponse.json({ error: lines.message }, { status: 409 });
+        }
         row.generated_plan = parsed.data.generatedPlan;
         row.generated_at = new Date().toISOString();
         // Server-computed, never client-supplied: the fingerprint must describe
@@ -413,7 +331,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     return NextResponse.json({
       flightPlan: saved,
       generatedPlanStale,
-      vertical: verticalDisclosure(savedRow),
+      vertical: verticalDisclosure(settings),
     });
   } catch (error) {
     audit.error("aerial_flight_plan_save_unhandled_error", { error, durationMs: Date.now() - startedAt });

@@ -1,9 +1,13 @@
 "use client";
+import { errorText, schemaRefusals } from "@/lib/ui/error-text";
+import { MoneyFieldErrors } from "@/components/ui/money-field";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { bcaDraftSchema, bcaRetainedSaveSchema, readBcaDraft, type BcaDraftBasis } from "@/lib/bca/workbench/draft";
-import { formatBcaSavedAt, type BcaLatestVersionRead } from "@/lib/bca/workbench/latest-version";
+import type { BcaLatestVersionRead } from "@/lib/bca/workbench/latest-version";
+import { endSentencesOnce } from "@/lib/text/words";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   bcaDocumentSchema,
   type BcaDocument,
@@ -48,6 +52,10 @@ const tabs = [
   "Results and review",
   "Saved versions",
 ] as const;
+const INPUT_LABELS = {
+  title: "Analysis title", priceYear: "Constant-dollar year", discountYear: "Discount epoch year", startYear: "First analysis year",
+  endYear: "Last analysis year", discountRatePct: "Real discount rate", evidence: "Source", flows: "Benefit or cost",
+};
 function download(content: BlobPart, type: string, name: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const a = document.createElement("a");
@@ -60,27 +68,28 @@ function PlaceLines({ heading, snapshot }: { heading: string; snapshot: BcaProje
   const entries = snapshot.jurisdiction?.entries ?? [];
   return <div>
     <p>{heading}: {bcaPlacePlainDescription(snapshot)}</p>
-    <p>Project last changed {formatBcaPlaceDate(snapshot.projectUpdatedAt)}. Place set {snapshot.placeSetAt ? formatBcaPlaceDate(snapshot.placeSetAt) : "never"}.</p>
+    <p>Project last changed {formatBcaPlaceDate(snapshot.projectUpdatedAt)}.{snapshot.placeSetAt ? ` Place set ${formatBcaPlaceDate(snapshot.placeSetAt)}.` : ""}</p>
     <p>Jurisdiction: {entries.length ? entries.map(entry => entry.label).join("; ") : "not recorded"}.</p>
   </div>;
 }
 /** Which analysis is open, in plain words, and the choice a blank one needs. */
-function OpenAnalysisLine({ basis, recovered, latest, blankUnchosen, disabled, onOpenLatest }: {
+function OpenAnalysisLine({ basis, recovered, latest, blankUnchosen, disabled, onOpenLatest, calendar }: {
   basis: BcaDraftBasis; recovered: boolean; latest: BcaLatestVersionRead; blankUnchosen: boolean;
-  disabled: boolean; onOpenLatest: () => void;
+  disabled: boolean; onOpenLatest: () => void; calendar: WorkspaceCalendar | null;
 }) {
+  const when = (value: string) => formatWorkspaceRecordTime(value, calendar);
   const openLatest = latest.status === "found" && <button className="underline" disabled={disabled} onClick={onOpenLatest}>Open latest saved version</button>;
   if (blankUnchosen) return <div role="alert" className="space-y-1 rounded border border-amber-600 p-3 text-sm">
     <p>{latest.status === "failed" ? "Saved versions could not be read. That does not mean none exist."
-      : latest.status === "unreadable" ? `The latest saved version${latest.createdAt ? ` (${formatBcaSavedAt(latest.createdAt)})` : ""} cannot be opened here.`
-      : `This project has a version saved ${latest.status === "found" ? formatBcaSavedAt(latest.createdAt) : ""}.`}</p>
+      : latest.status === "unreadable" ? `The latest saved version${latest.createdAt ? ` (${when(latest.createdAt)})` : ""} cannot be opened here.`
+      : `This project has a version saved ${latest.status === "found" ? when(latest.createdAt) : ""}.`}</p>
     <p>{latest.status === "found" ? "Saving is off until you open it or start a blank analysis." : "Saving is off until you reload or start a blank analysis."} {openLatest}</p>
   </div>;
-  const from = basis.kind === "saved" ? `the version saved ${formatBcaSavedAt(basis.savedAt)}` : null;
+  const from = basis.kind === "saved" ? `the version saved ${when(basis.savedAt)}` : null;
   const newer = latest.status === "found" && !(basis.kind === "saved" && basis.id === latest.id);
   return <p className="text-sm">
     {recovered ? `Open: this tab's draft${from ? `, started from ${from}` : ""}.` : from ? `Open: ${from}.` : "Open: a blank analysis."}
-    {newer ? <> Latest saved: {formatBcaSavedAt(latest.createdAt)}. {openLatest}</>
+    {newer ? <> Latest saved: {when(latest.createdAt)}. {openLatest}</>
       /* A draft started from the latest version still needs a way back to it. */
       : recovered && openLatest ? <> {openLatest}</> : null}
   </p>;
@@ -95,6 +104,7 @@ export function BcaWorkbench({
   projectPlace,
   latestSaved,
   safety = { status: "read", plans: [], plansNotShown: 0 },
+  calendar = null,
 }: {
   models: BcaModelEvidence[];
   /** Saved safety plans on this project, offered on the Evidence tab. */
@@ -107,7 +117,10 @@ export function BcaWorkbench({
   projectPlace: BcaProjectPlaceRead;
   /** The project's latest saved version. With no draft in this tab, it opens. */
   latestSaved: BcaLatestVersionRead;
+  /** The workspace's calendar. A saved version's time reads the same for everyone, with the zone named. */
+  calendar?: WorkspaceCalendar | null;
 }) {
+  const when = (value: string) => formatWorkspaceRecordTime(value, calendar);
   const {confirm,confirmDialog}=useConfirmDialog();
   const [currentPlace, setCurrentPlace] = useState(projectPlace);
   const [latest, setLatest] = useState(latestSaved);
@@ -116,6 +129,8 @@ export function BcaWorkbench({
   const [basis, setBasis] = useState<BcaDraftBasis>(() => latestSaved.status === "found"
     ? { kind: "saved", id: latestSaved.id, savedAt: latestSaved.createdAt } : { kind: "blank" });
   const [recovered, setRecovered] = useState(false);
+  const [moneyErrors, setMoneyErrors] = useState(0);
+  const invalidMoney = moneyErrors > 0;
   const [tab, setTab] = useState<(typeof tabs)[number]>(tabs[0]);
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
@@ -125,6 +140,7 @@ export function BcaWorkbench({
   const [versions, setVersions] = useState<Version[]>([]);
   const [more, setMore] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const reviewPlace = useRef<HTMLButtonElement>(null);
   const key = `openplan:bca:${userId}:${projectId}`;
   useEffect(() => {
     let raw: string | null = null;
@@ -144,7 +160,7 @@ export function BcaWorkbench({
       }
     } catch (e) {
       setStorageProblem({raw});
-      setNotice(`Could not restore the browser draft: ${e instanceof Error ? e.message : "storage unavailable"}. The original has not been replaced.`);
+      setNotice(`Could not restore the browser draft: ${errorText(e, "storage unavailable")}. The original has not been replaced.`);
     }
     setLoaded(true);
   }, [key, projectId]);
@@ -160,6 +176,7 @@ export function BcaWorkbench({
   }, [doc, pending, basis, key, loaded, storageProblem]);
   const parsed = bcaDocumentSchema.safeParse(doc);
   const placeReview = bcaPlaceReview(doc, currentPlace);
+  const canReviewPlace = !pending && !busy && !storageProblem && currentPlace.status === "available" && placeReview.status !== "matched-at-read";
   // A blank analysis nobody chose may not replace saved work: the report and
   // the SS4A appendix print the latest saved version.
   const blankUnchosen = basis.kind === "blank" && latest.status !== "none";
@@ -173,7 +190,7 @@ export function BcaWorkbench({
     if (!await confirm({headline: "Latest saved analysis", prompt: "Open the latest saved version?",consequence:"It replaces the analysis open in this tab. Download analysis JSON first to keep unsaved edits.",confirmLabel:"Open saved version"})) return;
     open(latest.document, { kind: "saved", id: latest.id, savedAt: latest.createdAt });
     setTab(tabs[0]);
-    setNotice(`Opened the version saved ${formatBcaSavedAt(latest.createdAt)}.`);
+    setNotice(`Opened the version saved ${when(latest.createdAt)}.`);
   }
   async function startBlank() {
     if (pending) return;
@@ -206,53 +223,83 @@ export function BcaWorkbench({
           message: typeof p.projectPlace?.message === "string" ? p.projectPlace.message
             : "The current project place could not be read. Reload the project before reviewing a new version." });
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Could not load history");
+      setNotice(errorText(e, "Could not load history"));
     } finally {
       setBusy(false);
     }
   }
   async function save() {
-    if (!canSave || busy || storageProblem) return;
+    if (invalidMoney || !canSave || busy || storageProblem) return;
     if (!pending && blankUnchosen) {
       setNotice("Open the saved version or start a blank analysis before saving.");
       return;
     }
     if (!pending && placeReview.status !== "matched-at-read") {
-      setNotice("Review the project place for a new version before saving.");
+      setNotice("Review the project place before saving.");
       return;
     }
-    const request =
+    const initial =
       pending ??
       (parsed.success
         ? { id: crypto.randomUUID(), document: parsed.data }
         : null);
-    if (!request) {
+    if (!initial) {
       setNotice("Correct the input errors before saving.");
       return;
     }
+    function retain(request: Pending, draft: BcaDocument) {
+      sessionStorage.setItem(key, JSON.stringify({ document: draft, pending: request, basis }));
+      setPending(request);
+    }
     try {
-      sessionStorage.setItem(
-        key,
-        JSON.stringify({ document: doc, pending: request, basis }),
-      );
+      retain(initial, doc);
     } catch {
-      setNotice(
-        "Cannot retain the save for retry. Download analysis JSON and restore browser storage before saving.",
-      );
+      setNotice("Cannot retain the save for retry. Download analysis JSON and restore browser storage before saving.");
       return;
     }
-    setPending(request);
+    const send = (request: Pending) => fetch(`/api/projects/${projectId}/bca-analyses`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(request),
+      signal: AbortSignal.timeout(30000),
+    });
     setBusy(true);
     try {
-      const response = await fetch(`/api/projects/${projectId}/bca-analyses`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(request),
-        signal: AbortSignal.timeout(30000),
-      });
-      const payload = await response.json();
+      let request: Pending = initial;
+      let response = await send(request);
+      let payload = await response.json();
+      // Only a definitive place refusal permits changing a retained request.
+      // An unknown outcome always keeps the exact id and document for replay.
+      while (response.status === 409 && payload.projectPlace?.status === "available") {
+        const snapshot = bcaProjectPlaceSchema.safeParse(payload.projectPlace.snapshot);
+        if (!snapshot.success || snapshot.data.projectId !== projectId) break;
+        const current = { status: "available" as const, snapshot: snapshot.data };
+        setCurrentPlace(current);
+        const review = bcaPlaceReview(request.document, current);
+        if (review.status !== "matched-at-read") {
+          // Refused before anything was written, so sending the same request again cannot succeed.
+          setPending(null);
+          setNotice(`Nothing was saved, because ${review.status === "unbound" ? "this analysis has no project place" : "the project's place changed"}. Review the place, then save.`);
+          return;
+        }
+        // The same place under a newer project revision is sent again once.
+        if (request !== initial || review.retained?.projectUpdatedAt === snapshot.data.projectUpdatedAt) break;
+        const document = reviewBcaProjectPlace(request.document, snapshot.data);
+        request = { id: crypto.randomUUID(), document };
+        const draft = canonicalBcaJson(doc) === canonicalBcaJson(initial.document) ? document : doc;
+        retain(request, draft);
+        setDoc(draft);
+        response = await send(request);
+        payload = await response.json();
+      }
+      if (response.status === 409 && !payload.projectPlace) {
+        // Another version holds this request's id, so it can never be saved.
+        setPending(null);
+        setNotice(payload.error);
+        return;
+      }
       if (!response.ok)
-        throw new Error(payload.error ?? "Save was not confirmed");
+        throw new Error(payload.error ?? "The save is not confirmed.");
       if (
         payload.version?.id !== request.id ||
         payload.version?.created_by !== userId ||
@@ -265,18 +312,18 @@ export function BcaWorkbench({
       setRecovered(false);
       setLatest({ status: "found", id: request.id, createdAt: payload.version.created_at, document: request.document });
       setNotice(
-        `Saved an immutable version at ${new Date(payload.version.created_at).toLocaleString("en-US")}. Further edits create a new version.`,
+        `${request !== initial ? "The place is unchanged. " : ""}Saved an immutable version, ${when(payload.version.created_at)}. Further edits create a new version.`,
       );
     } catch (e) {
       setNotice(
-        `${e instanceof Error ? e.message : "Save was not confirmed"}. The original request is retained. Retry to recover the same save.`,
+        endSentencesOnce(`${errorText(e, "The save is not confirmed.")}. Your request is kept. Retry to finish the same save.`),
       );
     } finally {
       setBusy(false);
     }
   }
   async function exportPackage() {
-    if (!parsed.success) return;
+    if (invalidMoney || !parsed.success) return;
     setBusy(true);
     try {
       const response = await fetch(
@@ -301,7 +348,7 @@ export function BcaWorkbench({
         "Downloaded calculation workbook, annual data, full inputs, source register, report and checksums. Review worklist and program attachments before use.",
       );
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Export failed");
+      setNotice(errorText(e, "Export failed"));
     } finally {
       setBusy(false);
     }
@@ -337,22 +384,24 @@ export function BcaWorkbench({
         </p>
       </header>
       <div className="flex flex-wrap gap-2">
+        {canSave && canReviewPlace && <button className={buttonClass} onClick={() => reviewPlace.current?.focus()}>Review the project place</button>}
         <button
           className={buttonClass}
-          disabled={busy || !!storageProblem || !canSave || (!pending && (blankUnchosen || !parsed.success || placeReview.status !== "matched-at-read"))}
+          disabled={invalidMoney || busy || !!storageProblem || !canSave || (!pending && (blankUnchosen || !parsed.success || placeReview.status !== "matched-at-read"))}
           onClick={save}
         >
-          {pending ? "Retry retained save" : "Save a version"}
+          {pending ? "Retry the save" : "Save a version"}
         </button>
         <button
           className={buttonClass}
-          disabled={busy || !parsed.success}
+          disabled={invalidMoney || busy || !parsed.success}
           onClick={exportPackage}
         >
           Download analysis package
         </button>
         <button
           className={buttonClass}
+          disabled={invalidMoney}
           onClick={() =>
             download(
               JSON.stringify(doc, null, 2),
@@ -365,14 +414,14 @@ export function BcaWorkbench({
         </button>
         <button
           className={buttonClass}
-          disabled={!!pending || busy}
+          disabled={invalidMoney || !!pending || busy}
           onClick={() => file.current?.click()}
         >
           Import analysis JSON
         </button>
         <button
           className={buttonClass}
-          disabled={!!pending || busy}
+          disabled={invalidMoney || !!pending || busy}
           onClick={async () => {
             if (
               await confirm({headline: "Example analysis", prompt: "Replace this draft with a synthetic example?",consequence:"Download your current analysis first if needed. Saved project versions remain available.",confirmLabel:"Load the example"})
@@ -388,7 +437,7 @@ export function BcaWorkbench({
         </button>
         <button
           className={buttonClass}
-          disabled={!!pending || busy}
+          disabled={invalidMoney || !!pending || busy}
           onClick={() => void startBlank()}
         >
           Start a blank analysis
@@ -413,12 +462,12 @@ export function BcaWorkbench({
                 );
               open(next, { kind: "other" });
               if (retained.success) setPending(retained.data);
-              setNotice(retained.success ? "Retained save restored. Retry sends its original identifier and exact analysis. Editing remains paused." :
+              setNotice(retained.success ? "Opened an unconfirmed save. Retry it to finish." :
                 "Imported inputs. Calculations and review checks use the current engine.",
               );
             } catch (error) {
               setNotice(
-                error instanceof Error ? error.message : "Invalid file",
+                errorText(error, "Invalid file"),
               );
             }
             e.target.value = "";
@@ -432,8 +481,8 @@ export function BcaWorkbench({
           ? ""
           : "Your workspace role permits reading and local analysis, but not saving project records."}
       </p>
-      {loaded && <OpenAnalysisLine basis={basis} recovered={recovered} latest={latest}
-        blankUnchosen={blankUnchosen} disabled={!!pending || busy} onOpenLatest={() => void openLatest()} />}
+      {loaded && <OpenAnalysisLine calendar={calendar} basis={basis} recovered={recovered} latest={latest}
+        blankUnchosen={blankUnchosen} disabled={invalidMoney || !!pending || busy} onOpenLatest={() => void openLatest()} />}
       {notice && (
         <p
           role="status"
@@ -453,8 +502,7 @@ export function BcaWorkbench({
       )}
       {pending && (
         <p role="alert" className="rounded border border-amber-600 p-3 text-sm">
-          A save awaits confirmation. Editing is paused so retry preserves the
-          exact values. Retry the retained save or inspect saved versions.{" "}
+          This save is not confirmed. Editing is paused until you retry it.{" "}
           <button
             className="underline"
             disabled={busy}
@@ -465,19 +513,20 @@ export function BcaWorkbench({
                 "bca-retained-save.json",
               );
               if (
-                await confirm({headline: "Pending save request", prompt: "Release the retained request and resume editing?",consequence:"This does not cancel a server save that may already have completed. Inspect saved versions before creating another version.",confirmLabel:"Resume editing"})
+                await confirm({headline: "Pending save request", prompt: "Resume editing without this save?",consequence:"It may already be saved. Check Saved versions before saving again.",confirmLabel:"Resume editing"})
               ) {
                 setPending(null);
                 setNotice(
-                  "Retained request downloaded. Editing resumed; any completed server version remains in history.",
+                  "Downloaded the unconfirmed save. Check Saved versions before saving again.",
                 );
               }
             }}
           >
-            Download retained request and resume editing
+            Download it and resume editing
           </button>
         </p>
       )}
+      {invalidMoney && <p role="status">Correct the dollar amounts before continuing.</p>}
       <nav
         className="flex flex-wrap gap-2 border-b pb-3"
         aria-label="BCA workflow"
@@ -485,6 +534,7 @@ export function BcaWorkbench({
         {tabs.map((name) => (
           <button
             className={`${buttonClass} ${tab === name ? "bg-card font-semibold" : ""}`}
+            disabled={invalidMoney && tab !== name}
             aria-pressed={tab === name}
             key={name}
             onClick={() => {
@@ -496,43 +546,37 @@ export function BcaWorkbench({
           </button>
         ))}
       </nav>
-      <section aria-label="Project place and retained analysis place" className="space-y-3 rounded border p-4 text-sm">
+      <section aria-label="Project place" className="space-y-3 rounded border p-4 text-sm">
         <h2 className="text-lg font-semibold">Project place</h2>
-        <p>Analysis place status: {bcaPlaceReviewLabel(placeReview.status)}.</p>
+        {placeReview.retained && <p>{bcaPlaceReviewLabel(placeReview.status)}.</p>}
         {/* Unbound with the project place readable: an analysis saved before
             places were recorded. Unbound without it: an analysis that could
             not record the place, such as a new one on a tribal area, whose
             kind the saved-analysis rule does not admit yet. The alert below
             says why. */}
-        {placeReview.retained ? <PlaceLines heading="Retained analysis place" snapshot={placeReview.retained} />
+        {placeReview.retained ? <PlaceLines heading="Analysis place" snapshot={placeReview.retained} />
           : currentPlace.status === "available"
-            ? <p>Unbound legacy analysis. The affected-area text stays as written. Review the project place to make a new version.</p>
+            ? <p>This analysis was saved without a project place.</p>
             : <p>This analysis has no place.</p>}
         {currentPlace.status === "available" ? <PlaceLines heading="Current project place" snapshot={currentPlace.snapshot} />
-          : <p role="alert">Current project place {currentPlace.status}: {currentPlace.message}</p>}
+          : <p role="alert">The project&apos;s place could not be read. {currentPlace.message}</p>}
         <p>{BCA_PLACE_PLAIN_LIMIT}</p>
         <p>Describe the affected area and users separately below. Set or correct the place through <Link className="underline" href={`/projects/${projectId}`}>the project page</Link>.</p>
         <button className={buttonClass} disabled={busy} onClick={() => void history()}>Refresh project place and history</button>
-        <button className={buttonClass} disabled={!!pending || busy || !!storageProblem || currentPlace.status !== "available" || placeReview.status === "matched-at-read"}
+        <button ref={reviewPlace} className={buttonClass} disabled={!canReviewPlace}
           onClick={() => {
             if (currentPlace.status !== "available" || pending) return;
             setDoc(reviewBcaProjectPlace(doc, currentPlace.snapshot));
-            setNotice("Reviewed the project place for a new version. The affected-area narrative and prior saved versions remain unchanged. Review source assumptions before saving.");
-          }}>Review this place for a new version</button>
+            setNotice("The analysis now uses the current project place. Check the affected area and sources, then save.");
+          }}>Use the current project place</button>
       </section>
       {!parsed.success && (
         <div
           role="alert"
           className="space-y-1 rounded border border-destructive p-3 text-sm"
         >
-          <p>
-            Correct these document errors. Results and saving are unavailable.
-          </p>
-          {parsed.error.issues.slice(0, 8).map((i, n) => (
-            <p key={n}>
-              {i.path.join(".")}: {i.message}
-            </p>
-          ))}
+          <p>Correct these entries before saving.</p>
+          {schemaRefusals(parsed.error.issues, INPUT_LABELS).slice(0, 8).map((line) => <p key={line}>{line}</p>)}
         </div>
       )}
       <fieldset
@@ -730,7 +774,7 @@ export function BcaWorkbench({
                           );
                         } catch (e) {
                           setNotice(
-                            e instanceof Error ? e.message : "Import failed",
+                            errorText(e, "Import failed"),
                           );
                         }
                       }}
@@ -871,7 +915,7 @@ export function BcaWorkbench({
           </>
         )}
         {tab === "Benefits and costs" && (
-          <>
+          <MoneyFieldErrors.Provider value={setMoneyErrors}>
             <h2 className="text-xl font-semibold">
               Incremental quantities and costs
             </h2>
@@ -939,7 +983,7 @@ export function BcaWorkbench({
               value={doc.exclusions}
               onChange={(v) => set("exclusions", v)}
             />
-          </>
+          </MoneyFieldErrors.Provider>
         )}
         {tab === "Results and review" && (
           <>
@@ -1007,12 +1051,12 @@ export function BcaWorkbench({
           {versions.map((v) => (
             <div className="space-y-2 rounded border p-4" key={v.id}>
               <p className="font-medium">
-                {new Date(v.created_at).toLocaleString("en-US")}
+                {when(v.created_at)}
               </p>
               <p className="break-all text-xs">
                 Author {v.created_by}; analysis SHA-256 {v.inputHash}
               </p>
-              <p>Analysis place status: {bcaPlaceReviewLabel(v.projectPlaceReview?.status)}.</p>
+              <p>{bcaPlaceReviewLabel(v.projectPlaceReview?.status)}.</p>
               <button
                 className={buttonClass}
                 disabled={!!pending || busy}

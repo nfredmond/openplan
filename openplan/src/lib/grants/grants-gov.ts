@@ -311,6 +311,11 @@ export function toFundingOpportunityDraft(opportunity: GrantsGovOpportunity): Fu
     "Verify eligibility, match, and deadlines in the full NOFO before planning an application.",
   ].filter((part): part is string => Boolean(part));
 
+  // A listing that closes before it opens is refused on save, and Track has no
+  // field to correct it in. Keep the deadline and leave the opening to be set.
+  const { openDate, closeDate } = opportunity;
+  const opens = openDate && closeDate && closeDate < openDate ? null : openDate;
+
   return {
     title: truncateForField(opportunity.title, 160),
     agencyName: opportunity.agencyName ? truncateForField(opportunity.agencyName, 160) : undefined,
@@ -323,8 +328,21 @@ export function toFundingOpportunityDraft(opportunity: GrantsGovOpportunity): Fu
         : `grants.gov ${opportunity.status}: verify current timing in the NOFO.`,
       160
     ),
-    opensAt: opportunity.openDate ? `${opportunity.openDate}T00:00:00.000Z` : undefined,
+    opensAt: opens ? `${opens}T00:00:00.000Z` : undefined,
     closesAt: opportunity.closeDate ? `${opportunity.closeDate}T23:59:59.000Z` : undefined,
     summary: truncateForField(summaryParts.join(" "), 4000),
   };
+}
+
+/**
+ * Whether an opportunity was tracked from a grants.gov listing, by the words
+ * `toFundingOpportunityDraft` puts in its frequency and summary. Either one is
+ * enough, so rewriting the other does not lose the source. Older records have
+ * a dash where the colon is now.
+ */
+export function isTrackedGrantsGovListing(row: { cadence_label?: string | null; summary?: string | null }): boolean {
+  return (
+    /^grants\.gov \w+(?::| \u2014) (?:closes|verify) /.test(row.cadence_label ?? "") ||
+    /^grants\.gov opportunity .+? \(\w+\)\./.test(row.summary ?? "")
+  );
 }

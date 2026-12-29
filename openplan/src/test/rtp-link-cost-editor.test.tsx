@@ -64,9 +64,19 @@ afterEach(() => {
 describe("an unpriced project says so, rather than showing a zero", () => {
   it("tells the planner the project is not counted in the fiscal constraint", () => {
     renderEditor();
-    expect(screen.getByText(/not counted in the plan's fiscal constraint/i)).toBeInTheDocument();
+    expect(screen.getByText(/not counted in the plan's total costs/i)).toBeInTheDocument();
     // The failure this guards: rendering an absent cost as $0.
     expect(screen.queryByText("$0")).not.toBeInTheDocument();
+  });
+
+  it("keeps cents on the saved plan cost", () => {
+    renderEditor({ initialEstimatedCost: 250_000.50 });
+    expect(screen.getByText("$250,000.50")).toBeInTheDocument();
+  });
+
+  it("keeps a decimal string exact at the column limit", () => {
+    renderEditor({ initialEstimatedCost: "99999999999999.99" });
+    expect(screen.getByText("$99,999,999,999,999.99")).toBeInTheDocument();
   });
 
   it("shows the recorded cost, its basis year and its period once entered", () => {
@@ -107,7 +117,7 @@ describe("submitting", () => {
     renderEditor();
 
     fireEvent.click(screen.getByRole("button", { name: /add cost/i }));
-    fireEvent.change(screen.getByLabelText(/programmed cost in this plan/i), { target: { value: "40000000" } });
+    fireEvent.change(screen.getByLabelText(/programmed cost in this plan/i), { target: { value: "$40,000,000" } });
     fireEvent.click(screen.getByRole("button", { name: /save cost/i }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -123,12 +133,10 @@ describe("submitting", () => {
     fireEvent.change(input, { target: { value: "-5" } });
     fireEvent.click(screen.getByRole("button", { name: /save cost/i }));
 
-    // The `min="0"` constraint refuses the submit before the handler runs, so
-    // the component's own negative check never fires here — asserted as the
-    // ACTUAL behaviour rather than the one I first assumed. Both layers exist
-    // on purpose: the attribute stops a person, the handler stops a
-    // programmatic value, and the route rejects it a third time.
-    expect(input).toBeInvalid();
+    expect(screen.getByText("The programmed cost cannot be less than zero.")).toBeInTheDocument();
+    expect(input).toHaveValue("-5");
+    expect(input).toHaveFocus();
+    expect(input).toHaveAccessibleDescription("The programmed cost cannot be less than zero.");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -180,4 +188,13 @@ describe("a viewer", () => {
     expect(screen.getByText("$25,000,000")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /cost/i })).toBeNull();
   });
+});
+
+it("moves focus into the cost form, and back to its button on Escape", () => {
+  renderEditor();
+  fireEvent.click(screen.getByRole("button", { name: "Add cost" }));
+  const cost = screen.getByLabelText("Programmed cost in this plan");
+  expect(cost).toHaveFocus();
+  fireEvent.keyDown(cost, { key: "Escape" });
+  expect(screen.getByRole("button", { name: "Add cost" })).toHaveFocus();
 });

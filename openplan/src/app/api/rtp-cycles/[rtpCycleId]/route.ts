@@ -4,12 +4,14 @@ import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { columnUpdates, type EditFields, replacesSchema, saveOverSeenValues } from "@/lib/api/replaced-fields";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
   RTP_CYCLE_STATUS_OPTIONS,
 } from "@/lib/rtp/catalog";
+import { checkCyclePairs } from "@/lib/rtp/cycle-pairs";
 import {
   completeExtractionAcceptance,
   isOnlyExtractionProvenance,
@@ -84,68 +86,37 @@ const patchRtpCycleSchema = z
      * column — which is why the flip below is the only thing this field adds.
      */
     fromExtractionCandidateId: z.string().uuid().optional(),
+    /** What each changed field showed before the edit. A field that holds something else now refuses the save. */
+    replaces: replacesSchema,
   })
   // Naming a transcription is not an edit. Without the exclusion, a body
   // carrying nothing but a candidate id would pass this check, mark the
   // transcription accepted, and change no value in the plan.
-  .refine((value) => !isOnlyExtractionProvenance(value), {
-    message: "At least one field must be updated",
+  .refine(({ replaces: _replaces, ...value }) => !isOnlyExtractionProvenance(value), {
+    message: "Change at least one plan detail.",
   })
-  .superRefine((value, context) => {
-    const start = value.horizonStartYear;
-    const end = value.horizonEndYear;
-    if ((start === null) !== (end === null) && (start !== undefined || end !== undefined)) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: [start === null ? "horizonEndYear" : "horizonStartYear"],
-        message: "Both horizon years must be cleared or provided together.",
-      });
-    }
-    if (typeof start === "number" && typeof end === "number" && end < start) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["horizonEndYear"],
-        message: "The horizon end year must be greater than or equal to the start year.",
-      });
-    }
-    // Both coordinates move, or both clear, together. A cycle holding one half
-    // of a pin renders nothing and explains nothing.
-    const anchorLat = value.anchorLatitude;
-    const anchorLon = value.anchorLongitude;
-    if ((anchorLat !== undefined || anchorLon !== undefined) && (anchorLat === undefined || anchorLon === undefined)) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: [anchorLat === undefined ? "anchorLatitude" : "anchorLongitude"],
-        message: "Both anchor coordinates must be cleared or provided together.",
-      });
-    }
-    if (anchorLat !== undefined && anchorLon !== undefined && (anchorLat === null) !== (anchorLon === null)) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["anchorLongitude"],
-        message: "Both anchor coordinates must be cleared or provided together.",
-      });
-    }
+  .superRefine(checkCyclePairs);
 
-    if ((value.publicReviewOpenAt === null) !== (value.publicReviewCloseAt === null) && (value.publicReviewOpenAt !== undefined || value.publicReviewCloseAt !== undefined)) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["publicReviewCloseAt"],
-        message: "Both public review timestamps must be cleared or provided together.",
-      });
-    }
-    if (value.publicReviewOpenAt && value.publicReviewCloseAt) {
-      const open = new Date(value.publicReviewOpenAt).getTime();
-      const close = new Date(value.publicReviewCloseAt).getTime();
-      if (close < open) {
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["publicReviewCloseAt"],
-          message: "The public review close time must be after the open time.",
-        });
-      }
-    }
-  });
+const RTP_CYCLE_FIELDS = {
+  title: { column: "title", label: "title" },
+  status: { column: "status", label: "status" },
+  geographyLabel: { column: "geography_label", label: "geography label" },
+  horizonStartYear: { column: "horizon_start_year", label: "horizon start year", kind: "number" },
+  horizonEndYear: { column: "horizon_end_year", label: "horizon end year", kind: "number" },
+  adoptionTargetDate: { column: "adoption_target_date", label: "adoption target date" },
+  publicReviewOpenAt: { column: "public_review_open_at", label: "public review opening", kind: "instant" },
+  publicReviewCloseAt: { column: "public_review_close_at", label: "public review closing", kind: "instant" },
+  summary: { column: "summary", label: "summary" },
+  anchorLatitude: { column: "anchor_latitude", label: "map pin latitude", kind: "number" },
+  anchorLongitude: { column: "anchor_longitude", label: "map pin longitude", kind: "number" },
+  // A basis year of null clears the year, and an inflation rate of 0 is a real
+  // answer: a plan in constant dollars that says so.
+  financialBasisYear: { column: "financial_basis_year", label: "cost basis year", kind: "number" },
+  annualInflationRate: { column: "annual_inflation_rate", label: "inflation rate", kind: "number" },
+} satisfies EditFields;
+
+const RTP_CYCLE_COLUMNS =
+  "id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year, adoption_target_date, public_review_open_at, public_review_close_at, summary, anchor_latitude, anchor_longitude, financial_basis_year, annual_inflation_rate, created_at, updated_at";
 
 type RouteContext = {
   params: Promise<{ rtpCycleId: string }>;
@@ -169,7 +140,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const payload = patchRtpCycleSchema.safeParse(payloadBody.data);
     if (!payload.success) {
       audit.warn("validation_failed", { issues: payload.error.issues });
-      return NextResponse.json({ error: "Invalid RTP cycle update payload" }, { status: 400 });
+      return NextResponse.json({ error: payload.error.issues.find((issue) => issue.code === "custom")?.message ?? "Invalid RTP cycle update payload" }, { status: 400 });
     }
 
     const supabase = await createClient();
@@ -183,7 +154,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const { data: cycle, error: cycleError } = await supabase
       .from("rtp_cycles")
-      .select("id, workspace_id")
+      .select(RTP_CYCLE_COLUMNS)
       .eq("id", parsedParams.data.rtpCycleId)
       .maybeSingle();
 
@@ -210,26 +181,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const updates: Record<string, unknown> = {};
-    if (payload.data.title !== undefined) updates.title = payload.data.title;
-    if (payload.data.status !== undefined) updates.status = payload.data.status;
-    if (payload.data.geographyLabel !== undefined) updates.geography_label = payload.data.geographyLabel;
-    if (payload.data.horizonStartYear !== undefined) updates.horizon_start_year = payload.data.horizonStartYear;
-    if (payload.data.horizonEndYear !== undefined) updates.horizon_end_year = payload.data.horizonEndYear;
-    if (payload.data.adoptionTargetDate !== undefined) updates.adoption_target_date = payload.data.adoptionTargetDate;
-    if (payload.data.publicReviewOpenAt !== undefined) updates.public_review_open_at = payload.data.publicReviewOpenAt;
-    if (payload.data.publicReviewCloseAt !== undefined) updates.public_review_close_at = payload.data.publicReviewCloseAt;
-    if (payload.data.summary !== undefined) updates.summary = payload.data.summary;
-    if (payload.data.anchorLatitude !== undefined) updates.anchor_latitude = payload.data.anchorLatitude;
-    if (payload.data.anchorLongitude !== undefined) updates.anchor_longitude = payload.data.anchorLongitude;
-    // `!== undefined`, not truthiness: a basis year of null CLEARS the year and
-    // an inflation rate of 0 is a real answer — a plan that programmes in
-    // constant dollars and says so. `|| null` here would silently discard the
-    // second one and report escalation the agency did not adopt.
-    if (payload.data.financialBasisYear !== undefined) updates.financial_basis_year = payload.data.financialBasisYear;
-    if (payload.data.annualInflationRate !== undefined) {
-      updates.annual_inflation_rate = payload.data.annualInflationRate;
-    }
+    const updates = columnUpdates(RTP_CYCLE_FIELDS, payload.data);
 
     // Resolved after the edit is assembled and before the write, so a
     // transcription belonging to another plan refuses without changing
@@ -245,14 +197,22 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     });
     if (!candidate.ok) return candidate.response;
 
-    const { data: updatedCycle, error: updateError } = await supabase
-      .from("rtp_cycles")
-      .update(updates)
-      .eq("id", cycle.id)
-      .select(
-        "id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year, adoption_target_date, public_review_open_at, public_review_close_at, summary, anchor_latitude, anchor_longitude, financial_basis_year, annual_inflation_rate, created_at, updated_at"
-      )
-      .single();
+    const saved = await saveOverSeenValues({
+      fields: RTP_CYCLE_FIELDS,
+      edit: payload.data,
+      replaces: payload.data.replaces,
+      stored: cycle,
+      write: (onlyAt) => {
+        const update = supabase.from("rtp_cycles").update(updates).eq("id", cycle.id);
+        return (onlyAt ? update.eq("updated_at", onlyAt) : update).select(RTP_CYCLE_COLUMNS).single();
+      },
+      reread: () => supabase.from("rtp_cycles").select(RTP_CYCLE_COLUMNS).eq("id", cycle.id).maybeSingle(),
+    });
+    if (saved.refused !== null) {
+      audit.warn("cycle_update_conflict", { rtpCycleId: cycle.id, updatedFields: Object.keys(updates) });
+      return NextResponse.json({ error: saved.refused }, { status: 409 });
+    }
+    const { data: updatedCycle, error: updateError } = saved.result;
 
     if (updateError && isWriteFailure(updateError)) {
       audit.error("cycle_update_failed", { message: updateError.message, code: updateError.code ?? null });

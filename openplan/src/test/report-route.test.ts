@@ -137,6 +137,82 @@ describe("POST /api/report", () => {
     decisionInsertMock.mockResolvedValue({ error: null });
   });
 
+  it("qualifies both proxy counts, omits the incomplete share and checks both saved narratives", async () => {
+    const { data } = await runsSingleMock();
+    runsSingleMock.mockResolvedValue({ data: { ...data, summary_text: "Commute Mode Share: 0% bike.",
+      ai_interpretation: "The corridor recorded 3 fatal crashes.", metrics: {
+        ...data.metrics, tractCount: 5, disadvantagedTracts: 0, burdenedLowIncomeTracts: 0, proxyUnjudgedTracts: 1,
+        pctDisadvantaged: null, pctBike: 0, censusMeasuredUniverses: { tracts: true, bikeCommute: false },
+        sourceSnapshots: { ...data.metrics.sourceSnapshots, crashes: { ...data.metrics.sourceSnapshots.crashes, source: "state", truncated: true } },
+      } }, error: null });
+    const html = await (await postReport(jsonRequest({ runId, format: "html" }))).text();
+    expect(html).toContain("0 of 5, 1 could not be judged");
+    expect(html).not.toContain("A count of zero means no tract met those fixed lines.");
+    expect(html).toContain("Burdened Low-Income Tracts</td><td>0, 1 could not be judged");
+    expect(html).not.toMatch(/0 of 5 \(0%\)|0% bike|3 fatal crashes/);
+  });
+
+  it("says beside the accessibility score how many tracts it leaves out", async () => {
+    const { data } = await runsSingleMock();
+    const card = async (metrics: Record<string, unknown>) => {
+      runsSingleMock.mockResolvedValue({ data: { ...data, metrics: { ...data.metrics, tractCount: 5, ...metrics } }, error: null });
+      return (await postReport(jsonRequest({ runId, format: "html" }))).text();
+    };
+    const note = "2 of 5 census tracts have a withheld commute count and are left out of this score.";
+    expect(await card({ accessibilityTractsLeftOut: 2 })).toContain(note);
+    const withheld = { accessibility: { eligible: false, value: null, withheldReason: "Census inputs are unavailable." } };
+    expect(await card({ accessibilityTractsLeftOut: 2, scorePresentation: withheld })).toContain(`Census inputs are unavailable. ${note}`);
+    expect(await card({})).not.toContain("left out of");
+  });
+
+  it("keeps the percentage beside the count when only a median is missing", async () => {
+    const { data } = await runsSingleMock();
+    runsSingleMock.mockResolvedValue({ data: { ...data, metrics: {
+      ...data.metrics, tractCount: 5, disadvantagedTracts: 1, pctDisadvantaged: 20, proxyUnjudgedTracts: 1,
+    } }, error: null });
+    const html = await (await postReport(jsonRequest({ runId, format: "html" }))).text();
+    expect(html).toContain("1 of 5 (20%), 1 could not be judged");
+  });
+
+  it("exports a run with a documented withheld composite without printing its raw value", async () => {
+    const { data } = await runsSingleMock();
+    runsSingleMock.mockResolvedValue({ data: { ...data, metrics: {
+      ...data.metrics, overallScore: null, rawScores: { overallScore: 89 }, proxyUnjudgedTracts: 1,
+      scorePresentation: {
+        equity: { eligible: false, value: null, withheldReason: "Some tracts could not be judged." },
+        overall: { eligible: false, value: null, withheldReason: "Some tracts could not be judged." },
+      },
+    } }, error: null });
+    const response = await postReport(jsonRequest({ runId, format: "html" }));
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("Overall composite withheld");
+    expect(html).toContain("Some tracts could not be judged.");
+    expect(html).not.toMatch(/89\/100|>74<\/div>/);
+  });
+
+  it("says which missing scores withhold the overall score when an older run recorded no reason", async () => {
+    const { data } = await runsSingleMock();
+    runsSingleMock.mockResolvedValue({ data: { ...data, metrics: { ...data.metrics,
+      dataQuality: { censusAvailable: true, transitDataAvailable: true, crashDataAvailable: false },
+    } }, error: null });
+    const html = await (await postReport(jsonRequest({ runId, format: "html" }))).text();
+    expect(html).toContain("Overall composite withheld");
+    expect(html).toContain("It is built from three scores, and this run has no safety score to show.");
+  });
+
+  it("prints an AI section only when AI wrote the run's text", async () => {
+    const { data } = await runsSingleMock();
+    const html = async (metrics: Record<string, unknown>) => {
+      runsSingleMock.mockResolvedValue({ data: { ...data, summary_text: "Computed summary.", ai_interpretation: "Computed summary.", metrics: { ...data.metrics, ...metrics } }, error: null });
+      return (await postReport(jsonRequest({ runId, format: "html" }))).text();
+    };
+    expect(await html({ aiInterpretationSource: "ai" })).toContain("AI Interpretation (");
+    const computed = await html({ aiInterpretationSource: "summary-fallback" });
+    expect(computed).not.toContain("AI Interpretation (");
+    expect(computed.match(/Computed summary\./g)).toHaveLength(1);
+  });
+
   it("returns 400 for invalid format", async () => {
     const response = await postReport(jsonRequest({ runId, format: "docx" }));
 
@@ -211,7 +287,7 @@ describe("POST /api/report", () => {
 
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({
-      error: "Required report artifacts missing",
+      error: "No report was made. This run is missing: the written summary; the date crash data was read. Run the analysis again, then make the report from the new run.",
       decision: "HOLD",
       missingArtifacts: expect.arrayContaining([
         "summary_text",
@@ -508,12 +584,11 @@ describe("POST /api/report", () => {
     // claim a reason. It used to assert a coverage gap for every unmeasured
     // run, including outages — see the `source-unavailable` case below.
     expect(html).toContain("No safety score was produced for this run, and it did not record why");
-    expect(html).not.toContain("No crash source covered this study area");
+    expect(html).not.toMatch(/No crash source cover(s|ed) this study area/);
     // The danger red belongs to a measured low score, never to an absent one.
     expect(html).not.toMatch(/color:#dc2626[^>]*>\s*(Not measured|N\/A)/);
     // Unmeasured demographics read as unmeasured, not "not applicable" and not
-    // as a zero. (`?? "N/A"` survives on a few non-census rows this change did
-    // not touch — those are called out in the handoff, not silently asserted.)
+    // as a zero.
     expect(html).toContain("<td>Total Population</td><td>Not measured</td>");
     expect(html).toContain("<td>Public Transit</td><td>Not measured</td>");
     expect(html).not.toContain("<td>Total Population</td><td>0</td>");
@@ -567,7 +642,7 @@ describe("POST /api/report", () => {
     expect(html).toContain("NHTSA Fatality Analysis Reporting System (FARS) could not be reached");
     expect(html).toContain("This is an outage, not a finding that this area has no crash data");
     // The false cause, which is what this run would have exported before.
-    expect(html).not.toContain("No crash source covered this study area");
+    expect(html).not.toMatch(/No crash source cover(s|ed) this study area/);
     // The absence still may not read as a favorable safety finding.
     expect(html).toContain("An unmeasured corridor is not a safe one.");
   });
@@ -588,7 +663,7 @@ describe("POST /api/report", () => {
         workspace_id: "33333333-3333-4333-8333-333333333333",
         title: "Test Corridor",
         query_text: "Evaluate this corridor",
-        summary_text: "Summary text",
+        summary_text: "**Transit Access:** Not measured. Do not state or imply a transit stop count for this corridor.",
         ai_interpretation: null,
         metrics: {
           overallScore: 3,
@@ -597,16 +672,26 @@ describe("POST /api/report", () => {
           equityScore: 0,
           confidence: "low",
           tractCount: 0,
+          disadvantagedTracts: 0,
+          pctDisadvantaged: 0,
+          highMinorityTracts: 0,
+          lowIncomeTracts: 0,
+          totalJobs: 0,
+          jobsPerResident: 0,
+          rawScores: { equityScore: 0, overallScore: 3 },
+          federalJustice40Status: "not_determined",
+          federalJustice40NotDeterminedCause: "no_matching_record",
           censusMeasuredUniverses: { tracts: false, population: false },
           dataQuality: {
             censusAvailable: false,
             transitDataAvailable: true,
             crashDataAvailable: false,
+            lodesSource: "acs-estimate",
           },
           sourceSnapshots: {
-            census: { fetchedAt: "2025-01-01T00:00:00.000Z" },
+            census: { fetchedAt: "2025-01-01T00:00:00.000Z", clipStatus: "empty", note: "Census figures need a Census API key and none is set." },
             transit: { fetchedAt: "2025-01-01T00:00:00.000Z" },
-            crashes: { fetchedAt: "2025-01-01T00:00:00.000Z" },
+            crashes: { state: "source-unavailable", label: "FARS", note: "FARS could not be reached. Nothing was estimated.", fetchedAt: "2025-01-01T00:00:00.000Z" },
           },
         },
         created_at: "2025-01-01T00:00:00.000Z",
@@ -621,6 +706,16 @@ describe("POST /api/report", () => {
     expect(html.match(/Not measured/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
     expect(html).not.toContain(">5</div>");
     expect(html).not.toContain(">0</div>");
+    // No printed zero stands for a read that never happened.
+    expect(html).not.toMatch(/<td>0<\/td>|0 of 0|\b0%/);
+    expect(html).toContain("Census figures need a Census API key and none is set.");
+    expect(html).toContain("FARS could not be reached. Nothing was estimated.");
+    expect(html).not.toContain("area-based estimate");
+    expect(html).toContain("Not determined: no census tracts were read");
+    expect(html).toContain("<td>Total Jobs in Corridor</td><td>Not measured</td>");
+    expect(html).not.toContain("Not measured-Minute");
+    expect(html).toContain("Transit Access: Not measured.");
+    expect(html).not.toContain("Do not state or imply");
   });
 
   /** The caveat must be absent when the census answered — an always-on warning teaches nothing. */
@@ -734,6 +829,25 @@ describe("POST /api/report", () => {
       for (const heading of headings) {
         expect(drawn).toContain(heading);
       }
+    });
+
+    it("prints a withheld overall score with its reason and keeps the limits", async () => {
+      const { data } = await runsSingleMock();
+      runsSingleMock.mockResolvedValue({ data: { ...data, metrics: { ...data.metrics, overallScore: null, accessibilityScore: null,
+        rawScores: { overallScore: 89 },
+        scorePresentation: {
+          accessibility: { eligible: false, value: null, withheldReason: "Transit inputs are unavailable." },
+          safety: { eligible: true, value: 72, withheldReason: null },
+          equity: { eligible: true, value: 74, withheldReason: null },
+          overall: { eligible: false, value: null, withheldReason: "No transit source answered." },
+        },
+      } }, error: null });
+      const { drawn } = await pdfText();
+      const text = drawn.replace(/\s+/g, " ");
+      expect(text).toContain("Overall composite withheld");
+      expect(text).toContain("No transit source answered.");
+      expect(text).toContain("What the equity score counts:");
+      expect(text).not.toContain("89/100");
     });
 
     it("discloses the typesetting tier inside the document", async () => {

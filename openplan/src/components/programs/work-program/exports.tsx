@@ -1,7 +1,9 @@
 "use client";
 import {useEffect,useState} from "react";
+import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 import {downloadAuthenticatedArtifact} from "@/lib/export/download";
 import {Button} from "@/components/ui/button";
+import {TechnicalDetails,workProgramWord} from "./display";
 const formats = ["html","pdf","xlsx"] as const;
 type Format = typeof formats[number];
 type State = {status:string; job?:{failure_detail?:string};artifact?:{checksum:string|null}};
@@ -25,7 +27,7 @@ export function WorkProgramExports({programId,revision,packet}:{programId:string
           return [format,await response.json()] as const;
         }));
         if(active) {setStates(Object.fromEntries(results));setError(null);if(results.some(([,value])=>["queued","running"].includes(value.status)))timer=setTimeout(()=>void read(),4000);}
-      } catch(e) {if(active){setError(e instanceof Error?e.message:"Status unavailable");timer=setTimeout(()=>void read(),10000);}}
+      } catch(e) {if(active){setError(describeReadFailure(e,"read the review file status"));timer=setTimeout(()=>void read(),10000);}}
     };
     void read();
     return ()=>{active=false;clearTimeout(timer);};
@@ -35,7 +37,7 @@ export function WorkProgramExports({programId,revision,packet}:{programId:string
     if(!checksum)return;
     setDownloading(format);setError(null);
     try {await downloadAuthenticatedArtifact(`${url(format)}&download=1`,`work-program-revision-${revision}${packet?`-review-${packet.sequence}-${packet.audience}`:""}.${format}`,checksum);}
-    catch(e){setError(e instanceof Error?e.message:"Download unavailable");}
+    catch(e){setError(describeReadFailure(e,"download the file"));}
     finally{setDownloading(null);}
   }
   async function prepare() {
@@ -47,8 +49,8 @@ export function WorkProgramExports({programId,revision,packet}:{programId:string
         if(!response.ok) throw new Error(result.error??"Review files could not be queued");
         setStates(current=>({...current,[format]:{status:result.job.status,job:result.job}}));
       }
-    } catch(e) {setError(e instanceof Error?e.message:"Preparation unavailable");}
+    } catch(e) {setError(describeRequestFailure(e,"prepare the review files"));}
     finally {setBusy(false);setGeneration(value=>value+1);}
   }
-  return <div className="space-y-2"><Button type="button" variant="outline" disabled={busy || (packet?.audience === "public" && !packet.publicReviewed)} onClick={()=>void prepare()}>{busy?"Queuing review files…":"Prepare or retry review files"}</Button><p className="text-xs">Rendering continues in the Documents worker after leaving this page. Each file uses this saved revision.</p>{error&&<p role="alert">{error}</p>}<ul className="space-y-2">{formats.map(format=><li key={format}>{states[format]?.status==="succeeded"&&states[format]?.artifact?.checksum?<><Button type="button" variant="outline" disabled={downloading!==null} onClick={()=>void download(format)}>{downloading===format?"Downloading…":`Download ${format.toUpperCase()}`}</Button><p className="break-all text-xs">File SHA-256: {states[format]?.artifact?.checksum}</p></>:<span>{format.toUpperCase()}: {states[format]?.status??"Loading status"}{states[format]?.job?.failure_detail?` (${states[format]?.job?.failure_detail})`:""}</span>}</li>)}</ul></div>;
+  return <div className="space-y-2"><Button type="button" variant="outline" disabled={busy || (packet?.audience === "public" && !packet.publicReviewed)} onClick={()=>void prepare()}>{busy?"Queuing review files…":"Prepare or retry review files"}</Button><p className="text-xs">You can leave this page while files are being made. Each file uses this saved version.</p>{error&&<p role="alert">{error}</p>}<ul className="space-y-2">{formats.map(format=><li key={format}>{states[format]?.status==="succeeded"&&states[format]?.artifact?.checksum?<><Button type="button" variant="outline" disabled={downloading!==null} onClick={()=>void download(format)}>{downloading===format?"Downloading…":`Download ${format.toUpperCase()}`}</Button><TechnicalDetails>File checksum (SHA-256): {states[format]?.artifact?.checksum}</TechnicalDetails></>:<span>{format.toUpperCase()}: {!states[format]?"Checking":states[format].status==="succeeded"?"Finished, but the file is not available yet":workProgramWord(states[format].status)}{states[format]?.job?.failure_detail?` (${states[format]?.job?.failure_detail})`:""}</span>}</li>)}</ul></div>;
 }

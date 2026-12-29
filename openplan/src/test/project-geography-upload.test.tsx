@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectMapPresence } from "@/components/projects/project-map-presence";
+import { WorkspaceTimeZoneProvider } from "@/components/workspaces/workspace-time-zone-context";
 import { CORRIDOR_MAX_VERTICES } from "@/lib/cartographic/corridor-vocabulary";
 
 /**
@@ -36,7 +37,10 @@ vi.mock("next/navigation", () => ({
 // The picker owns a Mapbox surface and has its own tests. Here it only has to
 // exist; nothing in this file draws anything.
 vi.mock("@/components/engagement/geometry-picker-map", () => ({
-  GeometryPickerMap: () => <div data-testid="geometry-picker" />,
+  EN_GEOMETRY_PICKER_WORDS: { mapUnavailable: "You can still tell us what you think." },
+  GeometryPickerMap: ({ words }: { words?: { mapUnavailable: string } }) => (
+    <div data-testid="geometry-picker">{words?.mapUnavailable}</div>
+  ),
 }));
 
 const PROJECT_ID = "44444444-4444-4444-8444-444444444444";
@@ -86,6 +90,63 @@ function bodyOf(call: unknown[] | undefined): Record<string, unknown> {
 function callsTo(fetchMock: ReturnType<typeof vi.fn>, path: string) {
   return fetchMock.mock.calls.filter(([url]) => String(url).endsWith(path));
 }
+
+describe("project maps that cannot be drawn", () => {
+  it("tell staff what to use instead, not what a survey tells the public", async () => {
+    render(panel());
+    expect(await screen.findByText("This map is unavailable. Use a map file, or type the latitude and longitude.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /corridor/i }));
+    expect(await screen.findByText("This map is unavailable. Use a map file instead.")).toBeInTheDocument();
+    // Nobody is told to click along a street that is not there.
+    expect(screen.queryByText(/Click along the street/)).toBeNull();
+  });
+
+  it("explain how to draw where there is a map", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "pk.test");
+    vi.resetModules();
+    try {
+      const { ProjectMapPresence: WithMap } = await import("@/components/projects/project-map-presence");
+      render(<WithMap projectId={PROJECT_ID} initialLatitude={null} initialLongitude={null} initialCorridors={[]} canWrite />);
+      fireEvent.click(screen.getByRole("button", { name: /corridor/i }));
+      expect(screen.getByText(/Click along the street/)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+});
+
+describe("a saved corridor", () => {
+  it("gives its length in miles first and the day it was added in words, in the workspace's zone", () => {
+    render(
+      <WorkspaceTimeZoneProvider timeZone="America/Los_Angeles">
+        <ProjectMapPresence
+          projectId={PROJECT_ID}
+          initialLatitude={null}
+          initialLongitude={null}
+          initialCorridors={[
+            {
+              id: "c1",
+              workspaceId: "w1",
+              projectId: PROJECT_ID,
+              name: "Main Street",
+              corridorType: "arterial",
+              losGrade: null,
+              // 0.02 degrees of latitude, about 2.2 km.
+              geometry: { type: "LineString", coordinates: [[-100, 40], [-100, 40.02]] },
+              createdAt: "2026-12-29T03:00:00Z",
+              updatedAt: "2026-12-29T03:00:00Z",
+            },
+          ]}
+          canWrite
+        />
+      </WorkspaceTimeZoneProvider>
+    );
+
+    expect(screen.getByText(/≈ 1\.4 mi \(2\.2 km\) · added Dec 28, 2026/)).toBeInTheDocument();
+  });
+});
 
 describe("project geography, from a file", () => {
   let fetchMock: ReturnType<typeof vi.fn>;

@@ -52,7 +52,7 @@ const workspacesSelectMock = vi.fn((columns: string) => {
 // and the chain resolves to no rows and no error.
 const chartReadChainMock = () => {
   const chain: Record<string, unknown> = {};
-  for (const method of ["eq", "gte", "order", "limit"]) {
+  for (const method of ["eq", "gte", "order", "limit", "range"]) {
     chain[method] = () => chain;
   }
   chain.then = <T,>(resolve: (value: { data: unknown[]; error: null }) => T) =>
@@ -62,6 +62,7 @@ const chartReadChainMock = () => {
 
 const commentsFixtureMock = vi.fn((): { data: unknown[]; error: null } => ({ data: [], error: null }));
 const commentsPaging = pagingFake(() => commentsFixtureMock(), { serverCap: 1000 });
+const invoicesPaging = pagingFake(() => ({ data: [], error: null }), { serverCap: 1000 });
 
 const fromMock = vi.fn((table: string) => {
   if (table === "runs") {
@@ -96,7 +97,7 @@ const fromMock = vi.fn((table: string) => {
   // answer empty-and-successful here, which is what a fresh workspace looks
   // like; the figures' own refusals are proven in dashboard-chart-*.test.ts
   // against a fake that records every filter.
-  // The comment lane pages, through a fake that slices like PostgREST and
+  // The comment and invoice lanes page, through a fake that slices like PostgREST and
   // holds its 1,000-row cap.
   if (table === "engagement_items") {
     return {
@@ -106,9 +107,8 @@ const fromMock = vi.fn((table: string) => {
       },
     };
   }
-  if (table === "funding_awards" || table === "billing_invoice_records") {
-    return { select: () => chartReadChainMock() };
-  }
+  if (table === "billing_invoice_records") return { select: () => invoicesPaging.chain };
+  if (table === "funding_awards") return { select: () => chartReadChainMock() };
 
   throw new Error(`Unexpected table: ${table}`);
 });
@@ -131,7 +131,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
+  loadWorkspaceContext: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
 }));
 
 // Whether an Anthropic key resolves for the workspace (stored key OR
@@ -669,6 +669,7 @@ describe("DashboardPage", () => {
 
   it("says so when a source returned its full cap", async () => {
     const capped = myWorkResult([]);
+    capped.limitPerSource = 10;
     capped.rowsRead = { deliverables: 10 };
     loadMyWorkMock.mockResolvedValueOnce(myWorkResult([])).mockResolvedValueOnce(capped);
     await renderPage();
@@ -783,7 +784,7 @@ describe("DashboardPage", () => {
 
       expect(screen.getByRole("link", { name: "Open workspace geography" })).toHaveAttribute(
         "href",
-        "/workspace",
+        "/workspace#workspace-geography",
       );
     });
 
@@ -955,11 +956,14 @@ describe("DashboardPage", () => {
         loadWorkspaceDatesMock.mockClear();
         commentsChartCalls.length = 0;
         await renderInZone(zone);
-        expect(loadWorkspaceDatesMock.mock.calls[0][5]).toBe(zone);
+        expect(loadWorkspaceDatesMock.mock.calls[0][5]).toMatchObject({ timeZone: zone, source: "workspace_setting" });
         expect(commentsChartCalls[0][2]).toBe(zone);
       }
+      await renderInZone("UTC");
+      expect(screen.queryByText(/no workspace time zone is set/)).toBeNull();
       await renderInZone(null);
-      expect(loadWorkspaceDatesMock.mock.calls.at(-1)?.[5]).toBe("UTC");
+      expect(screen.getByText(/Dates use UTC because no workspace time zone is set/)).toBeVisible();
+      expect(loadWorkspaceDatesMock.mock.calls.at(-1)?.[5]).toMatchObject({ timeZone: "UTC", source: "utc_fallback" });
     });
 
     it("shows a grant decision due at 8 p.m. Pacific on the Pacific day in the project list", async () => {
@@ -1015,8 +1019,8 @@ describe("DashboardPage", () => {
       vi.setSystemTime(new Date("2027-01-01T06:00:00Z"));
       await renderInZone(zone);
       const [backlog, upcoming] = loadMyWorkMock.mock.calls.map((call) => call[1]);
-      expect(backlog).toMatchObject({ dueBefore: day, timeZone: zone });
-      expect(upcoming).toMatchObject({ dueOnOrAfter: day, timeZone: zone });
+      expect(backlog).toMatchObject({ dueBefore: day, calendar: { timeZone: zone } });
+      expect(upcoming).toMatchObject({ dueOnOrAfter: day, calendar: { timeZone: zone } });
       expect(loadWorkspaceDatesMock.mock.calls[0][2]).toBe(day);
     });
 
@@ -1031,7 +1035,7 @@ describe("DashboardPage", () => {
         loadMyWorkMock.mockImplementation(async (_client: unknown, options: { datedOnly?: boolean }) =>
           myWorkResult([myWorkItem(options.datedOnly
             ? { id: "today", dueOn: "2026-12-31", title: "Year end packet" }
-            : { id: "yesterday", dueOn: "2026-12-30", title: "Prior packet", isOverdue: false })])
+            : { id: "yesterday", dueOn: "2026-12-30", title: "Prior packet", isOverdue: true })])
         );
         await renderInZone("America/Los_Angeles");
         const coming = screen.getByRole("region", { name: "Dates and deadlines" });
@@ -1048,6 +1052,26 @@ describe("DashboardPage", () => {
         localMonth.mockRestore();
         localDay.mockRestore();
       }
+    });
+
+    it("lists yesterday's date as due, and as the project's next date, until the shared rule calls it overdue", async () => {
+      // No workspace time zone: the 30th is over in UTC and not yet over everywhere.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-31T06:00:00Z"));
+      const show = async (isOverdue: boolean) => {
+        cleanup();
+        loadMyWorkMock.mockImplementation(async (_client: unknown, options: { datedOnly?: boolean }) =>
+          myWorkResult([myWorkItem(options.datedOnly
+            ? { id: "later", dueOn: "2027-01-09", title: "Later packet" }
+            : { id: "yesterday", dueOn: "2026-12-30", title: "Prior packet", isOverdue })])
+        );
+        await renderInZone(null);
+        const row = within(screen.getByRole("region", { name: "Dates and deadlines" })).getByRole("link", { name: "Prior packet" }).closest("li");
+        const next = within(screen.getByRole("region", { name: "Projects" })).getByText(/^[A-Z][a-z]{2} \d+$/).textContent;
+        return { overdue: row?.hasAttribute("data-overdue"), next };
+      };
+      expect(await show(false)).toEqual({ overdue: false, next: "Dec 30" });
+      expect(await show(true)).toEqual({ overdue: true, next: "Jan 9" });
     });
 
     it("counts corridor runs in the workspace's year on New Year's Eve", async () => {
@@ -1069,5 +1093,22 @@ describe("DashboardPage", () => {
       await renderInZone(null);
       expect(runsFigure("2027")).toHaveTextContent(/2027\s*1\b/);
     });
+  });
+
+  it("starts the reads that need no workspace day before the calendar answers", async () => {
+    const calendarRow = workspaceCalendarRowMock();
+    let answer = (_value: typeof calendarRow) => {};
+    workspaceCalendarRowMock.mockReturnValueOnce(
+      new Promise((resolve) => { answer = resolve; }) as unknown as typeof calendarRow
+    );
+
+    const page = DashboardPage({});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(loadWorkspaceOperationsSummaryForWorkspaceMock).toHaveBeenCalledTimes(1);
+    expect(runsLimitMock).toHaveBeenCalled();
+    expect(hasAnthropicAccessMock).toHaveBeenCalledTimes(1);
+
+    answer(calendarRow);
+    await expect(page).resolves.toBeTruthy();
   });
 });

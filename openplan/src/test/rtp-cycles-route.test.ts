@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { HALF_PAIRS, WHOLE_PAIRS } from "@/test/fixtures/rtp-cycle-pairs";
 
 const createClientMock = vi.fn();
 const createApiAuditLoggerMock = vi.fn();
@@ -173,6 +174,19 @@ describe("/api/rtp-cycles", () => {
         created_by: USER_ID,
       })
     );
+  });
+
+  // A new plan leaves a detail out; only an edit clears one with null.
+  const withoutNull = ([details]: [Record<string, unknown>, ...unknown[]]) => !Object.values(details).includes(null);
+  it.each(HALF_PAIRS.filter(withoutNull))("POST refuses %j", async (details, message) => {
+    const response = await postRtpCycles(jsonRequest({ title: "Plan", ...details }));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe(message);
+    expect(cyclesInsertMock).not.toHaveBeenCalled();
+  });
+
+  it.each(WHOLE_PAIRS.filter(withoutNull))("POST accepts %j", async (details) => {
+    expect((await postRtpCycles(jsonRequest({ title: "Plan", ...details }))).status).toBe(200);
   });
 
   it("POST returns 403 when the helper-selected membership cannot write plans", async () => {

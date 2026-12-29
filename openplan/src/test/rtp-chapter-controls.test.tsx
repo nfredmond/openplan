@@ -112,7 +112,7 @@ describe("RTP chapter form", () => {
     answer(200, { chapter: stored({ content_markdown: "Typed, not saved." }) });
     fireEvent.click(saveButton());
     await screen.findByText("Saved");
-    expect(window.sessionStorage.getItem(KEY)).toBeNull();
+    await waitFor(() => expect(window.sessionStorage.getItem(KEY)).toBeNull());
   });
 
   it("does not show one person's kept text to another, or trust a damaged copy", async () => {

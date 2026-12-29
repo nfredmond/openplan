@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FilePlus2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { describeRtpPacketPresetStage } from "@/lib/reports/catalog";
 import { createRtpPacketRecord } from "@/lib/reports/client";
 
 export function RtpReportCreator({
@@ -62,14 +61,14 @@ export function RtpReportCreator({
   }
 
   return (
-    <div className="space-y-2">
-      <Button type="button" variant="outline" onClick={handleCreate} disabled={isSubmitting}>
+    <div className="min-w-0 space-y-2">
+      <Button type="button" variant="outline" className="h-auto max-w-full whitespace-normal py-2" onClick={handleCreate} disabled={isSubmitting}>
         {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FilePlus2 className="h-4 w-4" />}
         {buttonLabel}
       </Button>
       <p className="text-xs text-muted-foreground">
-        {describeRtpPacketPresetStage(presetStage)} will be applied automatically based on the current RTP cycle phase, then the first packet artifact will be generated immediately.
-        {modelingCountyRunId ? " Assignment modeling evidence will be attached to the packet record." : ""}
+        Makes a board report with the sections recommended for this phase.
+        {modelingCountyRunId ? " It includes the county modeling results." : ""}
       </p>
       {error ? <p className="text-xs text-destructive">{error}</p> : null}
     </div>

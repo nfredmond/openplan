@@ -115,7 +115,7 @@ describe("recorded grant deadline notifications", () => {
     expect(result.perSource.grant_application_due).toMatchObject({ pending: true, failed: false, scanned: 0, candidates: 0 });
     expect(result.perSource.grant_application_due.message).toContain("older sweep writers retire");
     expect(db.rpcCalls).toEqual(["work_notification_kind_activation", "insert_work_notification_reminders"]);
-    expect(db.reads.some((read) => read.table === "funding_opportunities" && read.select.includes("closes_at"))).toBe(false);
+    expect(db.reads.some((read) => read.table === "funding_opportunities" && read.filters.some((filter) => filter.kind === "notNull" && filter.column === "closes_at"))).toBe(false);
     expect(db.notifications.map((row) => row.kind)).toEqual(["grant_decision_due", "grant_decision_due"]);
     expect((await sweepWorkDeadlines(db as unknown as WorkSweepClient, options)).notificationsCreated).toBe(0);
     expect(db.upsertCalls).toHaveLength(0);
@@ -155,14 +155,14 @@ describe("recorded grant deadline notifications", () => {
     const { db, result, loadRoster } = await sweep(rows);
     const reminders = db.notifications.filter((r) => r.kind === "grant_application_due");
     expect(reminders.map((r) => r.subject_id)).toEqual(["active", "missed"]);
-    expect(reminders.every((r) => r.recipient_user_id === creator && r.due_on === "2026-10-18")).toBe(true);
+    expect(reminders.every((r) => r.recipient_user_id === creator && r.due_on === "2026-10-19")).toBe(true);
     expect(reminders[0].body).toContain("Application closes October 18, 2026 at 15:30 (Pacific/Honolulu).");
     expect(reminders[0].body).toContain("no assignee");
     expect(loadRoster).toHaveBeenCalledWith(expect.anything(), creator, workspace);
     expect(result.emailDigestsDisabled).toBe(1);
     expect(db.outbox).toEqual([]);
-    const sourceRead = db.reads.find((r) => r.table === "funding_opportunities" && r.select.includes("closes_at"));
-    expect(sourceRead?.select).toBe("id, workspace_id, project_id, title, opportunity_status, decision_state, closes_at, agency_name, created_by, created_at");
+    const sourceRead = db.reads.find((r) => r.table === "funding_opportunities" && r.filters.some((filter) => filter.kind === "notNull" && filter.column === "closes_at"));
+    expect(sourceRead?.select).toBe("id, workspace_id, project_id, title, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, closes_at, agency_name, created_by, created_at");
     expect(sourceRead?.filters).toContainEqual({ kind: "notNull", column: "closes_at" });
     expect(sourceRead?.filters).toContainEqual({ kind: "eq", column: "decision_state", value: "pursue" });
   });
@@ -191,8 +191,8 @@ describe("recorded grant deadline notifications", () => {
   it("filters pursuit before the source cap so monitors cannot hide a current application", async () => {
     const db = new FakeWorkDb({ tables: { funding_opportunities: [
       { ...opportunity("monitor", "monitor"), closes_at: "2020-01-01T00:00:00Z" }, opportunity("active"),
-    ] }, reminderStage: "active" });
-    await sweepWorkDeadlines(db as unknown as WorkSweepClient, { now, limitPerSource: 1, horizonDays: 7,
+    ], workspaces: [{ id: workspace, time_zone: "UTC" }] }, reminderStage: "active" });
+    await sweepWorkDeadlines(db as unknown as WorkSweepClient, { now, horizonDays: 7,
       loadRoster: async () => ({ ok: true, members: [{ userId: creator, email: null, role: "member" }] }),
     });
     expect(db.notifications.filter((r) => r.kind === "grant_application_due").map((r) => r.subject_id)).toEqual(["active"]);
@@ -351,8 +351,9 @@ describe("rollout batch classification across existing award kinds", () => {
     if (retainedKind) db.notifications.push({ ...retained });
     const result = await run();
     // The view has no obligated date, so the obligation source reads the award table.
-    expect(db.reads.filter((read) => /funding_awards$/.test(read.table)).map((read) => `${read.table}: ${read.select}`)).toEqual([
-      "funding_awards: id, workspace_id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, created_by, project_milestones(milestone_type, status, actual_date)",
+    // Each source is read a page at a time, with the same columns on every page.
+    expect([...new Set(db.reads.filter((read) => /funding_awards$/.test(read.table)).map((read) => `${read.table}: ${read.select}`))]).toEqual([
+      "funding_awards: id, workspace_id, project_id, title, obligation_due_at, obligated_on, spending_status, closure_basis, closed_at, created_by, project_milestones(milestone_type, status, actual_date)",
       "legacy_calendar_funding_awards: id, workspace_id, project_id, title, expenditure_deadline_at, spending_status, awarded_amount, match_amount, match_posture, created_by",
     ]);
     expect(result.writeError).toBeNull();
@@ -474,11 +475,12 @@ describe("rollout batch classification across existing award kinds", () => {
     });
     const result = await run();
     expect(result).toMatchObject({ writeError: null, notificationsCreated: 1, notificationsAlreadyPresent: 1000, deferredByOldKey: [], digestsComposed: 1 });
-    expect(db.reminderWriteCalls).toHaveLength(1);
-    expect(db.reminderWriteCalls[0].rows).toHaveLength(1001);
-    expect(db.reminderWriteResponses[0]).toMatchObject({ protocol: WORK_NOTIFICATION_WRITE_PROTOCOL, requested_count: 1001,
-      inserted_count: 1, duplicate_count: 1000, deferred_count: 0, outcomes: expect.any(Array) });
-    expect((db.reminderWriteResponses[0] as { outcomes: unknown[] }).outcomes).toHaveLength(1001);
+    // Three writes of at most 500, each answering for every row it was sent.
+    expect(db.reminderWriteCalls.map((call) => call.rows.length)).toEqual([500, 500, 1]);
+    const answers = db.reminderWriteResponses as Array<{ protocol: string; requested_count: number; inserted_count: number; duplicate_count: number; outcomes: unknown[] }>;
+    expect(answers.map((answer) => answer.outcomes.length)).toEqual([500, 500, 1]);
+    expect(answers.every((answer) => answer.protocol === WORK_NOTIFICATION_WRITE_PROTOCOL)).toBe(true);
+    expect(answers.map((answer) => [answer.inserted_count, answer.duplicate_count])).toEqual([[0, 500], [0, 500], [1, 0]]);
     expect(db.outbox).toHaveLength(1);
     expect(db.outbox[0].payload_json).toMatchObject({ itemCount: 1 });
     expect(db.outbox[0].body).toContain("Only new submittal");
@@ -486,7 +488,7 @@ describe("rollout batch classification across existing award kinds", () => {
     expect(db.notifications.slice(0, 1000)).toEqual(before);
     const repeat = await run();
     expect(repeat).toMatchObject({ writeError: null, notificationsCreated: 0, notificationsAlreadyPresent: 1001, digestsComposed: 0 });
-    expect(db.reminderWriteCalls).toHaveLength(2);
+    expect(db.reminderWriteCalls).toHaveLength(6);
     expect(db.outbox).toHaveLength(1);
   });
 });

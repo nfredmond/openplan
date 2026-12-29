@@ -1,14 +1,8 @@
 import { formatMoney } from "@/lib/money/format";
 import type { BoardPacketFilter, PacketAttention, PlanStageFilter } from "./_types";
 
-/**
- * RTP registry figures round to the dollar. Any surface that uses this must
- * carry `ROUNDED_MONEY_NOTE` (or, where the same records also appear in the
- * invoicing register to the cent, `ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER`)
- * beside the figures.
- */
-export function formatUsdWholeAmount(value: number) {
-  return formatMoney(value, { precision: "whole", absent:"Unassessed" });
+export function formatUsdAmount(value: number) {
+  return formatMoney(value, { precision: "auto", absent: "Unassessed" });
 }
 
 export const PLAN_STAGE_FILTERS: ReadonlyArray<{ value: PlanStageFilter; label: string }> = [

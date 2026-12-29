@@ -59,6 +59,18 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     expect(body).not.toHaveProperty("projectId");
   });
 
+  it("marks a rescinded award in the list and refuses to go on with it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => response(terms())));
+    render(<InvoiceRecordComposer {...props} fundingAwards={[{ ...props.fundingAwards[0], rescinded: true }, props.fundingAwards[1]]} />);
+    open();
+    expect(within(dialog()).getByRole("option", { name: "First award (rescinded)" })).toBeDisabled();
+    expect(within(dialog()).getByRole("option", { name: "Second award" })).toBeEnabled();
+    await act(async () => {});
+    next();
+    expect(within(dialog()).getByText("The funder rescinded this award, so no request can be added to it.")).toBeInTheDocument();
+    expect(within(dialog()).getByLabelText("Funding award")).toBeInTheDocument();
+  });
+
   it("rejects conflicting project defaults even when the returned award matches the award option", async () => {
     const other = handoffId(51);
     const get = vi.fn(async () => response({ ...terms(), award: { ...terms().award, project_id: other } }));
@@ -220,7 +232,7 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
       award: { ...terms().award, current_handoff_revision_id: null, latest_handoff_revision_id: null, currency_code: null }, history: [],
     })));
     render(<InvoiceRecordComposer {...props} />);open();
-    expect(await within(dialog()).findByText(/No retained award conditions are recorded/)).toHaveTextContent("applicability remains unassessed");
+    expect(await within(dialog()).findByText("This award has no recorded terms to check the request against.")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: reviewName })).toBeNull();
   });
 

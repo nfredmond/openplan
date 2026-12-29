@@ -122,19 +122,21 @@ export type BcaPlaceReview = {
 /** Status is an observation alongside the immutable document, never a rewrite. */
 export function bcaPlaceReview(doc: PlaceDocument, current: BcaProjectPlaceRead): BcaPlaceReview {
   const retained = doc.schemaVersion === 2 ? doc.projectPlace ?? null : null;
+  // Funding and other evidence writes also advance the aggregate revision.
+  // Keep it in both records, but compare every other field, including placeSetAt.
   return { retained, current, status: !retained ? "unbound" : current.status !== "available" ? "current-unavailable"
-    : retained.projectId === doc.projectId && canonicalBcaJson(retained) === canonicalBcaJson(current.snapshot)
+    : retained.projectId === doc.projectId && canonicalBcaJson({ ...retained, projectUpdatedAt: current.snapshot.projectUpdatedAt }) === canonicalBcaJson(current.snapshot)
       ? "matched-at-read" : "changed-since-review" };
 }
 
 export function bcaPlaceReviewLabel(status: BcaPlaceReview["status"] | "invalid-document" | undefined): string {
   switch (status) {
-    case "unbound": return "Unbound analysis";
-    case "matched-at-read": return "Retained place matches the project at last read";
-    case "changed-since-review": return "Project changed since place review";
-    case "current-unavailable": return "Retained place, current project unavailable";
-    case "invalid-document": return "Retained document cannot be assessed";
-    default: return "Not assessed";
+    case "unbound": return "This analysis has no project place";
+    case "matched-at-read": return "The analysis place matches the project";
+    case "changed-since-review": return "The project changed since its place was reviewed";
+    case "current-unavailable": return "The project could not be read to compare its place";
+    case "invalid-document": return "This version could not be read";
+    default: return "Its place was not compared";
   }
 }
 
