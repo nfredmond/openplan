@@ -16,9 +16,9 @@ type PlanRead<Row> = { data: Row[] | null; error: PlanReadError | null };
 type PlanPage<Row> = PromiseLike<PagedReadPage<Row, PlanReadError>>;
 
 /**
- * Every project listed in these plans, newest first within a plan. A project
- * added between two pages pushes a row already read onto the next one, so a
- * link that comes back twice is kept once and its cost is never counted twice.
+ * Every project listed in these plans, newest first within a plan. The read is
+ * refused when the total changes between two pages. Without a total from the
+ * server, a link that comes back twice is kept once, so no cost counts twice.
  */
 export async function readPlanProjectLinks<Row extends { id: string }>(
   supabase: PlanReadClient,
