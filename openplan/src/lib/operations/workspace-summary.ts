@@ -28,7 +28,7 @@ import {
   resolveRtpFundingFollowThrough,
 } from "@/lib/operations/grants-links";
 import { buildPlanReadiness, type PlanReadinessCheck } from "@/lib/plans/catalog";
-import { buildProjectFundingStackSummary, countPossibleGaps, fundingGapText, portfolioNeedNotSetCount } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, buildProjectFundingStackSummary, countPossibleGaps, fundingGapText, portfolioNeedNotSetCount } from "@/lib/projects/funding";
 import {
   buildRtpReleaseReviewSummary,
   parseStoredRtpPublicReviewSummary,
@@ -2306,7 +2306,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Close project funding gaps",
-      detail: `${possibleGapProjectCount > 0 ? "At most " : ""}${fundingGapProjects.length} project funding stack${fundingGapProjects.length === 1 ? " still shows" : "s still show"} an uncovered gap after current pursued dollars.${firstFundingGapProject ? ` ${firstFundingGapProject.project.name} still carries ${fundingGapText(formatCurrency(firstFundingGapProject.summary.unfundedAfterLikelyAmount), firstFundingGapProject.summary)} uncovered.` : ""}`,
+      detail: `${possibleGapProjectCount > 0 ? "At most " : ""}${fundingGapProjects.length} project funding stack${fundingGapProjects.length === 1 ? " still shows" : "s still show"} an uncovered gap after current pursued dollars.${firstFundingGapProject ? ` ${firstFundingGapProject.project.name} still carries ${fundingGapText(formatCurrency(firstFundingGapProject.summary.unfundedAfterLikelyAmount), firstFundingGapProject.summary)} uncovered, ${GAP_LEAVES_OUT}.` : ""}`,
       href: firstFundingGapProject ? `/projects/${firstFundingGapProject.project.id}#project-funding-opportunities` : "/projects",
       targetProjectId: firstFundingGapProject?.project.id ?? null,
       targetProjectName: firstFundingGapProject?.project.name ?? null,

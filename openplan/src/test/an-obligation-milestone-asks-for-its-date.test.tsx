@@ -75,15 +75,28 @@ describe("the obligation milestone status control", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("moves focus to the date, and back to the status when it closes", async () => {
+  it("moves focus to the date, and back to the button that asked when it is cancelled", () => {
     render(<RecordStatusAdvanceButton projectId="p" recordId="m" recordType="milestone" currentStatus="in_progress" today="2026-12-24" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Mark complete" }));
     expect(screen.getByLabelText("Date completed (optional)")).toHaveFocus();
     fireEvent.keyDown(screen.getByLabelText("Date completed (optional)"), { key: "Escape" });
     expect(screen.queryByLabelText("Date completed (optional)")).toBeNull();
+    expect(screen.getByRole("button", { name: "Mark complete" })).toHaveFocus();
+
+    // Asked from the status list, it goes back to the list.
+    fireEvent.change(screen.getByLabelText("Set milestone status"), { target: { value: "complete" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByLabelText("Set milestone status")).toHaveFocus();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("leaves focus on the status list after a save, since the button is about to change", async () => {
+    render(<RecordStatusAdvanceButton projectId="p" recordId="m" recordType="milestone" currentStatus="in_progress" today="2026-12-24" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    await waitFor(() => expect(screen.getByLabelText("Set milestone status")).toHaveFocus());
   });
 
   it("completes without a date when the date is cleared", async () => {

@@ -327,6 +327,8 @@ describe("the deliverable update control is reachable from the delivery board", 
       fireEvent.change(budgetField, { target: { value } });
       fireEvent.click(within(row).getByRole("button", { name: "Save budget & progress" }));
       expect(budgetField).toHaveValue(value);
+      expect(budgetField).toHaveFocus();
+      expect(budgetField).toBeInvalid();
       expect(fetchMock).not.toHaveBeenCalled();
     }
     fireEvent.change(budgetField, { target: { value: "$5,000" } });

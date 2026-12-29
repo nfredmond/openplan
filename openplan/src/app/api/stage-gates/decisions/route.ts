@@ -12,6 +12,7 @@ import { refuseOutOfScopeAgentRequest } from "@/lib/assistant/agent-request-scop
 import { USER_AUTHORED } from "@/lib/assistant/agent-principal";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { describeOffVocabularyGate, lookupStageGateInTemplate } from "@/lib/stage-gates/gate-vocabulary";
+import { projectMayCiteRun, RUN_CITATION_TABLES, type RunCitationKey } from "@/lib/stage-gates/project-runs";
 import { resolveWorkspaceStageGateBinding } from "@/lib/stage-gates/template-loader";
 
 /**
@@ -92,15 +93,6 @@ const AGENT_HOLD_BODY_KEYS = [
   "modelRunId",
   "countyRunId",
 ] as const;
-
-/** The three run tables a decision may cite, and where each one lives. */
-const RUN_CITATION_TABLES = {
-  runId: { table: "runs", column: "run_id", label: "analysis run" },
-  modelRunId: { table: "model_runs", column: "model_run_id", label: "model run" },
-  countyRunId: { table: "county_runs", column: "county_run_id", label: "county run" },
-} as const;
-
-type RunCitationKey = keyof typeof RUN_CITATION_TABLES;
 
 export async function GET(request: NextRequest) {
   const audit = createApiAuditLogger("stage_gates.decisions.get", request);
@@ -499,43 +491,30 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Verify any cited run belongs to this workspace before writing. The same
-    // rule is a CHECK constraint, so this is not the security boundary — it is
-    // what lets the refusal say "that run is not in this workspace" instead of
-    // surfacing a constraint name.
+    // A decision rests on this project's own evidence. The workspace half of the
+    // rule is a CHECK constraint too. The project half is enforced only here.
     for (const key of citedRunKeys) {
-      const citation = RUN_CITATION_TABLES[key];
-      const citedId = parsed.data[key] as string;
-      const { data: runRow, error: runError } = await supabase
-        .from(citation.table)
-        .select("id")
-        .eq("id", citedId)
-        .eq("workspace_id", workspaceId)
-        .maybeSingle();
+      const { table, label } = RUN_CITATION_TABLES[key];
+      const { allowed, error: runError } = await projectMayCiteRun(supabase, project, key, parsed.data[key] as string);
 
       if (runError) {
         audit.error("run_citation_lookup_failed", {
           workspaceId,
           projectId,
           userId: user.id,
-          table: citation.table,
+          table,
           message: runError.message,
           code: runError.code ?? null,
         });
-        return NextResponse.json({ error: `Failed to verify the cited ${citation.label}` }, { status: 500 });
+        return NextResponse.json({ error: `Failed to verify the cited ${label}` }, { status: 500 });
       }
 
-      if (!runRow) {
-        audit.warn("run_citation_not_found", {
-          workspaceId,
-          projectId,
-          userId: user.id,
-          table: citation.table,
-        });
+      if (!allowed) {
+        audit.warn("run_citation_not_found", { workspaceId, projectId, userId: user.id, table });
         return NextResponse.json(
           {
-            error: `No such ${citation.label}`,
-            details: `The cited ${citation.label} is not one this workspace can reach, so the decision was not recorded.`,
+            error: `No such ${label} on this project`,
+            details: `That ${label} does not belong to this project, so the decision was not recorded. Cite one of this project's runs, or choose "No run cited".`,
           },
           { status: 404 }
         );

@@ -1072,18 +1072,26 @@ describe("the reminder window on each workspace's calendar", () => {
     expect(reminded(db)).toEqual(["pacific-oct-21", "utc-oct-22"]);
   });
 
-  it("reminds about a returned packet only for a date after the day it was sent there", async () => {
-    // 9 p.m. Oct 9 in Los Angeles, which is already Oct 10 in UTC.
+  it("sends no reminder for a packet sent early and then returned", async () => {
     const { db, all } = calendarDb({ one: "America/Los_Angeles", two: null }, []);
-    for (const [id, due_date] of [["met", "2026-10-09"], ["resubmit-late", "2026-10-10"], ["resubmit-soon", "2026-10-16"]]) {
+    for (const [id, status, due_date] of [["returned-past", "revise_and_resubmit", "2026-10-10"], ["returned-ahead", "revise_and_resubmit", "2026-10-16"], ["draft-late", "draft", "2026-10-10"]]) {
       all.active_project_submittals.push({
-        id, project_id: PROJECT_ONE, title: id, due_date, submitted_at: "2026-10-10T04:00:00.000Z",
-        status: "revise_and_resubmit", agency_label: null, assignee_user_id: ALICE, projects: projectOne(),
+        id, project_id: PROJECT_ONE, title: id, due_date, status, agency_label: null, assignee_user_id: ALICE, projects: projectOne(),
       });
     }
     await run(db, { now: new Date("2026-10-14T20:00:00Z") });
-    expect(reminded(db)).toEqual(["resubmit-late", "resubmit-soon"]);
-    expect(String(db.notifications.find((row) => row.subject_id === "resubmit-late")?.body)).toContain("now overdue");
+    expect(reminded(db)).toEqual(["draft-late"]);
+  });
+
+  it("reminds about a draft invoice before its date and never calls it late", async () => {
+    const { db, all } = calendarDb({ one: "America/Los_Angeles", two: null }, []);
+    for (const [id, status, due_date] of [["draft-past", "draft", "2026-10-10"], ["draft-ahead", "draft", "2026-10-16"], ["sent-past", "submitted", "2026-10-10"]]) {
+      all.billing_invoice_records.push({
+        id, workspace_id: WORKSPACE_ONE, project_id: PROJECT_ONE, invoice_number: id, due_date, status, submitted_to: null, created_by: ALICE,
+      });
+    }
+    await run(db, { now: new Date("2026-10-14T20:00:00Z") });
+    expect(reminded(db)).toEqual(["draft-ahead", "sent-past"]);
   });
 
   it("counts the window on the night daylight saving time ends, and in Honolulu", async () => {

@@ -17,8 +17,9 @@ import type { StatusTone } from "@/lib/ui/status";
  * own tests pass untouched, which is the proof.
  */
 import {
-  formatWorkDeadlineDate,
+  invoiceRecipient,
   isDeadlinePast,
+  isDraftInvoice,
   isInvoiceOverdue,
   sortByEarliestDate,
   sortDeadlineItems,
@@ -43,7 +44,6 @@ export type ProjectSubmittalRecordLike = {
   title: string;
   status?: string | null;
   due_date?: string | null;
-  submitted_at?: string | null;
   submittal_type?: string | null;
   agency_label?: string | null;
   /** See ProjectMilestoneRecordLike. */
@@ -158,8 +158,7 @@ export function buildProjectControlsSummary(
   const pendingSubmittals = submittalRows.filter((item) => submittalHolder(item.status) !== "closed");
   // A sent packet is with its reviewer: still open, never overdue or next to prepare.
   const returned = pendingSubmittals.find((item) => submittalHolder(item.status) === "returned");
-  const returnedDeadline = returned ? submittalDeadline(returned, calendar?.timeZone) : null;
-  const ourSubmittals = pendingSubmittals.filter((item) => submittalDeadline(item, calendar?.timeZone) !== null);
+  const ourSubmittals = pendingSubmittals.filter((item) => submittalDeadline(item) !== null);
   const activeInvoices = invoiceRows.filter((item) => !["paid", "rejected"].includes(item.status ?? "draft"));
   const overdueMilestoneCount = openMilestones.filter((item) => isPast(item.target_date)).length;
   const overdueSubmittalCount = ourSubmittals.filter((item) => isPast(item.due_date)).length;
@@ -225,13 +224,15 @@ export function buildProjectControlsSummary(
         targetRowId: buildProjectControlRowTargetId("submittal", item.id),
       })),
     ...activeInvoices
-      .filter((item): item is ProjectInvoiceControlRecordLike & { due_date: string } => Boolean(item.due_date))
+      // A draft past its date owes no payment. It stays in the invoice register.
+      .filter((item): item is ProjectInvoiceControlRecordLike & { due_date: string } =>
+        Boolean(item.due_date) && !(isDraftInvoice(item.status) && isPast(item.due_date)))
       .map((item) => ({
         kind: "invoice" as const,
         title: item.invoice_number ? `Invoice ${item.invoice_number}` : "Invoice record",
         deadlineAt: item.due_date,
         label: isLateInvoice(item) ? "Invoice overdue" : "Invoice due",
-        detail: item.submitted_to ? `Submitted to ${item.submitted_to}` : "",
+        detail: invoiceRecipient(item.status, item.submitted_to) ?? "",
         tone: isLateInvoice(item) ? ("danger" as const) : ("warning" as const),
         isOverdue: isLateInvoice(item),
         targetId: PROJECT_CONTROL_TARGET_IDS.invoice,
@@ -394,7 +395,7 @@ export function buildProjectControlsSummary(
               : returned
                 ? {
                     label: "Revise and resubmit",
-                    detail: `${returned.title} was returned for revision. ${returnedDeadline ? `Resubmit by ${formatWorkDeadlineDate(returnedDeadline)}.` : "Confirm when to send it again."}`,
+                    detail: `${returned.title} was returned for revision. Revise it and send it again.`,
                     tone: "warning" as const,
                     targetId: PROJECT_CONTROL_TARGET_IDS.submittal,
                     targetRowId: buildProjectControlRowTargetId("submittal", returned.id),

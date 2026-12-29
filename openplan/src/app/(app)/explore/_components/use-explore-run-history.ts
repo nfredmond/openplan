@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { presentRunResult } from "@/lib/analysis/run-summary-presentation";
+import { runNarrativeSource } from "@/lib/analysis/source-transparency";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { fetchStoredRun } from "@/components/runs/fetch-stored-run";
 import { describeReadFailure } from "@/lib/http/request-failure";
@@ -105,10 +106,7 @@ export function useExploreRunHistory({
         title: run.title,
         createdAt: run.created_at,
         ...presented,
-        aiInterpretationSource:
-          (typeof runMetrics.aiInterpretationSource === "string" && runMetrics.aiInterpretationSource) ||
-          (typeof runMetrics.dataQuality?.aiInterpretationSource === "string" && runMetrics.dataQuality?.aiInterpretationSource) ||
-          (run.ai_interpretation ? "ai" : "fallback"),
+        aiInterpretationSource: runNarrativeSource(runMetrics, run.ai_interpretation),
       });
     },
     [

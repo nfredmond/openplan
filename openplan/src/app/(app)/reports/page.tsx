@@ -1,3 +1,4 @@
+import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
@@ -997,7 +998,7 @@ export default async function ReportsPage({
                       </span>
                       {(report.fundingSnapshot.unfundedAfterLikelyAmount ?? 0) > 0 ? (
                         <span className="module-record-chip">
-                          Uncovered {report.fundingSnapshot.gapAtMost ? "at most " : ""}{formatMoney(report.fundingSnapshot.unfundedAfterLikelyAmount, { precision: "auto" })}
+                          Uncovered {report.fundingSnapshot.gapAtMost ? "at most " : ""}{formatMoney(report.fundingSnapshot.unfundedAfterLikelyAmount, { precision: "auto" })}, {GAP_LEAVES_OUT}
                         </span>
                       ) : report.fundingSnapshot.hasTargetNeed &&
                         report.fundingSnapshot.unfundedAfterLikelyAmount === null ? (

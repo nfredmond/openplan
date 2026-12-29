@@ -1,3 +1,4 @@
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import type { ReportPacketFreshness } from "@/lib/reports/catalog";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
@@ -34,6 +35,7 @@ import {
 } from "@/lib/programs/catalog";
 import { buildAwardDrawdownLedger, type AwardDrawdownLedger } from "@/lib/invoicing/drawdown-ledger";
 import {
+  GAP_LEAVES_OUT,
   buildProjectFundingProfileScan,
   buildProjectFundingStackSummary,
   projectFundingProfileScanTone,
@@ -252,7 +254,7 @@ export function ProjectFundingPanel({
     : nextObligationAward?.title ?? (allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
   const obligationDetail = comparableFunding ? "Check the obligation dates for each award version."
     : nextObligationAward ? `Obligation due ${fmtDateTime(nextObligationAward.obligation_due_at, timeZone)}.`
-    : allObligated ? `${awardCount === 1 ? "Obligated" : "All obligated, latest"} on ${latestObligationMetOn}. No obligation deadline is ahead.`
+    : allObligated ? `${awardCount === 1 ? "Obligated" : "All obligated, latest"} on ${formatWorkDeadlineDate(latestObligationMetOn)}. No obligation deadline is ahead.`
     : obligationMetCount > 0 ? `${obligationMetCount} of ${awardCount} awards obligated. Check the missing obligation date.`
     : "Add obligation dates to your awards and this will warn you before a deadline passes.";
   // A pursued call with no amount is counted apart, never added as $0.
@@ -358,7 +360,7 @@ export function ProjectFundingPanel({
             <div className="module-summary-card">
               <p className="module-summary-label">Still unfunded</p>
               <p className="module-summary-value text-base leading-tight">{fundingStackSummary.comparableFunding || projectFundingProfile?.funding_need_amount != null ? `${gapAtMost ? "At most " : ""}${fmtCurrency(remainingFundingGap)}` : "Not assessed"}</p>
-              <p className="module-summary-detail">After committed awards and likely dollars.</p>
+              <p className="module-summary-detail">After committed awards and likely dollars, {GAP_LEAVES_OUT}.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Match tracked</p>
@@ -384,7 +386,7 @@ export function ProjectFundingPanel({
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
-                  ? `${fmtCurrency(committedFundingAmount)} committed, ${likelyPhrase}, leaving ${gapAtMost ? "at most " : ""}${fmtCurrency(remainingFundingGap)} still unfunded against a ${fmtCurrency(fundingNeedAmount)} target need.`
+                  ? `${fmtCurrency(committedFundingAmount)} committed, ${likelyPhrase}, leaving ${gapAtMost ? "at most " : ""}${fmtCurrency(remainingFundingGap)} still unfunded, ${GAP_LEAVES_OUT}, against a ${fmtCurrency(fundingNeedAmount)} target need.`
                   : fundingStackSummary.pipelineReason}
               </p>
               {comparisonBackedFundingReport?.comparisonDigest ? (

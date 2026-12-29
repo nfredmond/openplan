@@ -2,6 +2,8 @@
 
 import { useMemo } from "react";
 import type { Run } from "@/components/runs/RunHistory";
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
+import { runNarrativeSource } from "@/lib/analysis/source-transparency";
 import { buildMetricDeltas, compareCrashCoverage, describeMovement } from "@/lib/analysis/compare";
 import { resolveTransitMethod, transitFrequencyHalfNote } from "@/lib/data-sources/transit/method";
 import { FREQUENT_SERVICE_HEADWAY_MINUTES } from "@/lib/gtfs/service-levels";
@@ -33,7 +35,6 @@ import {
   compareMapViews,
   describeMapViewMatch,
   formatCurrency,
-  formatRunTimestamp,
   formatSourceToken,
   getComparisonNarrativeLead,
   prioritizeMapComparisonRows,
@@ -152,6 +153,7 @@ export function ExploreResultsBoard({
   onError,
   projectId = null,
 }: ExploreResultsBoardProps) {
+  const stamp = useRecordStamp();
   const comparisonDeltas = useMemo(() => {
     if (!analysisResult || !comparisonRun?.metrics) {
       return [];
@@ -611,15 +613,13 @@ export function ExploreResultsBoard({
   );
   const prioritizedMapViewComparisonRows = prioritizeMapComparisonRows(mapViewComparisonRows);
   const currentRunTitle = analysisResult.title ?? buildRunTitle(queryText);
-  const currentRunTimestampLabel = analysisResult.createdAt ? formatRunTimestamp(analysisResult.createdAt) : "Active in current session";
+  const currentRunTimestampLabel = analysisResult.createdAt ? stamp(analysisResult.createdAt) : "Active in current session";
   const currentRunNarrativeLabel = analysisResult.aiInterpretationSource === "ai" ? "AI-assisted" : "Without AI";
   const currentRunMapContextLabel = savedSettingsLabel(currentMapViewSummary);
   const currentRunOverallScore = typeof analysisResult.metrics.overallScore === "number" ? `${analysisResult.metrics.overallScore}` : "Withheld";
   const baselineRunMetrics = comparisonRun?.metrics as AnalysisResult["metrics"] | null | undefined;
   const baselineRunNarrativeLabel =
-    (typeof baselineRunMetrics?.aiInterpretationSource === "string" && baselineRunMetrics.aiInterpretationSource === "ai") ||
-    (typeof baselineRunMetrics?.dataQuality?.aiInterpretationSource === "string" && baselineRunMetrics.dataQuality.aiInterpretationSource === "ai") ||
-    Boolean(comparisonRun?.ai_interpretation)
+    runNarrativeSource(baselineRunMetrics, comparisonRun?.ai_interpretation) === "ai"
       ? "AI-assisted"
       : "Without AI";
   const baselineRunMapContextLabel = savedSettingsLabel(baselineMapViewSummary);

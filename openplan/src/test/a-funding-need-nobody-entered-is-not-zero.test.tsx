@@ -174,14 +174,14 @@ describe("the Funding tab says Not recorded for money nobody entered", () => {
     expect(screen.getAllByText("Possible gap").length).toBeGreaterThan(0);
     expect(screen.queryByText("Gap remains")).toBeNull();
     expect(screen.getByText("At least 92% covered by committed + likely funding")).toBeInTheDocument();
-    expect(screen.getByText("$200,000.00 committed, at least $75,000.00 likely, leaving at most $25,000.00 still unfunded against a $300,000.00 target need.")).toBeInTheDocument();
+    expect(screen.getByText("$200,000.00 committed, at least $75,000.00 likely, leaving at most $25,000.00 still unfunded, not counting local match, against a $300,000.00 target need.")).toBeInTheDocument();
     partial.unmount();
 
     const none = renderPanel({ need: 300000, calls: [null] });
     for (const label of ["Likely dollars", "Likely pursued"]) expect(cardValue(label)).toBe("Not recorded");
     expect(screen.getAllByText("No amount on 1 pursued call.")).toHaveLength(2);
     expect(screen.getByText(/likely amount not recorded, leaving at most \$100,000\.00/)).toBeInTheDocument();
-    expect(screen.getByText("At most $100,000.00 still unfunded")).toBeInTheDocument();
+    expect(screen.getByText("At most $100,000.00 still unfunded, not counting local match")).toBeInTheDocument();
     none.unmount();
 
     // A typed $0 is an amount.
@@ -196,7 +196,7 @@ describe("the Funding tab says Not recorded for money nobody entered", () => {
     renderPanel({ need: 300000, calls: [], callsReadFailed: true });
     expect(cardValue("Likely dollars")).toBe("Unknown");
     expect(screen.queryByText(/No pursued calls/)).toBeNull();
-    expect(screen.getByText("$200,000.00 committed, likely amount unknown, leaving at most $100,000.00 still unfunded against a $300,000.00 target need.")).toBeInTheDocument();
+    expect(screen.getByText("$200,000.00 committed, likely amount unknown, leaving at most $100,000.00 still unfunded, not counting local match, against a $300,000.00 target need.")).toBeInTheDocument();
     expect(cardValue("Still unfunded")).toBe("At most $100,000.00");
     expect(screen.getByText("At least 67% covered by committed + likely funding")).toBeInTheDocument();
     expect(screen.queryByText("Gap remains")).toBeNull();
@@ -222,6 +222,6 @@ describe("the saved funding line on the project overview", () => {
   it("says the need is not set, not a remaining gap of $0", () => {
     expect(savedLine(0)).toContain("Committed $200,000.00 · funding need not set · 1 award on record");
     expect(savedLine(0)).not.toContain("remaining gap");
-    expect(savedLine(300000)).toContain("remaining gap $100,000.00");
+    expect(savedLine(300000)).toContain("remaining gap $100,000.00, not counting local match");
   });
 });
