@@ -329,7 +329,7 @@ async function main() {
 
     await page.goto(`${productionBaseUrl}/dashboard`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: /Move into the right module lane/i }).waitFor({ timeout: 30000 });
-    const dashboardReviewLink = page.getByRole('link', { name: /Open RTP funding release review/i }).first();
+    const dashboardReviewLink = page.getByRole('link', { name: /Check RTP project funding/i }).first();
     await dashboardReviewLink.waitFor({ timeout: 30000 });
     const dashboardReviewHref = await dashboardReviewLink.getAttribute('href');
     if (dashboardReviewHref !== `/reports/${ids.reportId}#packet-release-review`) {
