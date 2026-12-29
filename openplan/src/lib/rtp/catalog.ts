@@ -751,8 +751,8 @@ export function buildRtpPublicReviewSummary({
   if (pendingCommentCount > 0) {
     actionItems.push(`Resolve ${pendingCommentCount} pending public comment${pendingCommentCount === 1 ? "" : "s"} before finalizing the packet.`);
   }
-  if (approvedCommentCount === 0) {
-    actionItems.push("Check for comments that need review.");
+  if (approvedCommentCount === 0 && pendingCommentCount === 0) {
+    actionItems.push("No comments are approved yet.");
   }
 
   if (status === "public_review" && hasReviewWindow && totalCampaignCount > 0 && hasPacketArtifact) {

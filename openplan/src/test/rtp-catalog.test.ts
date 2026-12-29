@@ -120,6 +120,18 @@ describe("buildRtpPublicReviewSummary", () => {
     expect(summary.actionItems).toContain("Create and generate a current RTP packet before board or public review begins.");
   });
 
+  it.each([
+    [0, ["No comments are approved yet."]],
+    [2, ["Resolve 2 pending public comments before finalizing the packet."]],
+  ])("gives one comment task when none are approved and %i are pending", (pendingCommentCount, expected) => {
+    expect(buildRtpPublicReviewSummary({
+      status: "public_review", publicReviewOpenAt: "2026-04-01", publicReviewCloseAt: "2026-04-30",
+      cycleLevelCampaignCount: 1, chapterCampaignCount: 0,
+      packets: { examined: true, recordCount: 1, generatedCount: 1 },
+      pendingCommentCount, approvedCommentCount: 0, readyCommentCount: 0,
+    }).actionItems).toEqual(expected);
+  });
+
   /**
    * NOT EXAMINED IS NOT ZERO, and this is the pair of assertions that says so.
    *
