@@ -887,7 +887,12 @@ export default async function GrantsPage({
                 projectOptions={projectOptions}
                 calendar={calendar}
               />
-            ) : null}
+            ) : (
+              // Links from the dashboard, the assistant and a plan still land here.
+              <p id="grants-opportunity-creator" className="scroll-mt-24 text-sm text-muted-foreground">
+                Your current access does not allow adding funding opportunities.
+              </p>
+            )}
           </div>
           {leadModelingCommand || opportunityLinkedModelingProjects.length > 0 ? (
             <GrantsModelingTriageSection

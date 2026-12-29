@@ -968,15 +968,25 @@ describe("GrantsPage", () => {
   });
 
   // The form posts to a route that refuses a viewer, who used to fill it in first.
-  it.each([["member", 1], ["viewer", 0]] as const)("offers a %s the new opportunity form: %s", async (role, shown) => {
-    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
-      membership: { workspace_id: "workspace-1", role },
-      workspace: { id: "workspace-1", name: "OpenPlan QA" },
-    });
-    await renderPage({ tab: "gaps" });
-    expect(document.getElementById("grants-gap-resolution-lane")).not.toBeNull();
-    expect(screen.queryAllByTestId("funding-opportunity-creator")).toHaveLength(shown);
-  });
+  // Links to the form come from the dashboard, the assistant and a plan, which
+  // do not know the role, so the place they point to is there for everyone.
+  it.each([["member", 1], ["viewer", 0], ["a role that cannot be read", 0]] as const)(
+    "offers %s the new opportunity form: %s",
+    async (role, shown) => {
+      loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+        membership: { workspace_id: "workspace-1", role },
+        workspace: { id: "workspace-1", name: "OpenPlan QA" },
+      });
+      await renderPage({ tab: "gaps" });
+      expect(document.getElementById("grants-gap-resolution-lane")).not.toBeNull();
+      expect(screen.queryAllByTestId("funding-opportunity-creator")).toHaveLength(shown);
+      const landing = document.getElementById("grants-opportunity-creator")!;
+      expect(landing).not.toBeNull();
+      const refusal = "Your current access does not allow adding funding opportunities.";
+      if (shown) expect(landing).not.toHaveTextContent(refusal);
+      else expect(landing).toHaveTextContent(refusal);
+    }
+  );
 
   it("ranks unreadable evidence between changed sources and thin comparisons in the rendered queue", async () => {
     packetEvidencePatch.mockImplementationOnce((db) => {
