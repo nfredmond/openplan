@@ -45,6 +45,7 @@ import { MY_WORK_LOADER_SOURCES, type MyWorkLoaderOutcome, type MyWorkLoaderSour
 import {
   DEFAULT_MY_WORK_SCOPE,
   MY_WORK_BLOCK_IDS,
+  MY_WORK_DATED_BLOCKS,
   type MyWorkBlockId,
   type MyWorkItem,
   type OtherWorkspaceDecisionPackageWork,
@@ -216,13 +217,36 @@ export const EDITOR_REVIEW_SOURCES: ReadonlySet<MyWorkSourceId> = new Set([
   "stale_ss4a_seeds",
 ]);
 
-/** The groups whose order column is the item's due date. */
-const MY_WORK_DATED_BLOCKS: readonly MyWorkBlockId[] = ["deadlines", "workspace_deadlines"];
-
 /** Sources by id, for callers that need a source's label or group. */
 export const MY_WORK_SOURCES_BY_ID = Object.fromEntries(
   [...MY_WORK_SOURCES, ...MY_WORK_LOADER_SOURCES].map((source) => [source.id, source])
 ) as Record<MyWorkSourceId, MyWorkSource | MyWorkLoaderSource>;
+
+/** Labels of the sources that returned as much as they were allowed, so more may exist. */
+export function cappedSourceLabels(
+  result: Pick<MyWorkResult, "rowsRead" | "perSource" | "limitPerSource">,
+  include: (source: MyWorkSource | MyWorkLoaderSource) => boolean = () => true
+): string[] {
+  const { rowsRead, perSource, limitPerSource } = result;
+  return (Object.keys(rowsRead) as MyWorkSourceId[]).flatMap((id) => {
+    const source = MY_WORK_SOURCES_BY_ID[id];
+    if (!source || !include(source)) return [];
+    const rows = rowsRead[id] ?? 0;
+    const listed = perSource[id]?.count ?? 0;
+    const capped =
+      "load" in source
+        ? // A loader counts every match before it cuts the list.
+          rows > limitPerSource
+        : id === "stage_gate_holds"
+          ? // The hold read stops once it has this many held gates, however long the history.
+            listed >= limitPerSource
+          : source.readLimit
+            ? // Reads more rows than it lists, so either the read or the list can be the one cut.
+              rows >= source.readLimit(limitPerSource) || listed >= limitPerSource
+            : rows >= limitPerSource;
+    return capped ? [source.label.toLowerCase()] : [];
+  });
+}
 
 /** A loader source's read; a thrown loader is a failed read, not an empty source. */
 async function readLoaderSource(
@@ -553,11 +577,9 @@ function deduplicate(items: MyWorkItem[], timeZone: string): MyWorkItem[] {
   });
 }
 
-/** Blocks that are ordered by deadline; the other two keep their read order. */
-const DEADLINE_ORDERED_BLOCKS: readonly MyWorkBlockId[] = ["deadlines", "workspace_deadlines"];
-
 function orderBlock(blockId: MyWorkBlockId, items: MyWorkItem[]): MyWorkItem[] {
-  if (!DEADLINE_ORDERED_BLOCKS.includes(blockId)) return items;
+  // Undated blocks keep their read order.
+  if (!MY_WORK_DATED_BLOCKS.includes(blockId)) return items;
   return sortDeadlineItemsBy(items, (item) => ({
     // The far-future sentinel `sortByEarliestDate` uses, so an item that
     // somehow arrives undated sorts last rather than as the epoch — i.e. as

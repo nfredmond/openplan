@@ -65,6 +65,7 @@ import {
   formatCompactDateTime,
   loadAiNarrativeDraftPanelInputs,
   loadReportAnalysisRuns,
+  loadReportArtifacts,
   retainedRunCount,
   loadProjectFundingSourceRows,
   summarizeProjectRecordDrift,
@@ -183,11 +184,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       .eq("report_id", report.id)
       .order("sort_order", { ascending: true }),
     loadReportRunCitationLinks(supabase, report.id),
-    supabase
-      .from("report_artifacts")
-      .select("id, artifact_kind, generated_at, storage_path, metadata_json")
-      .eq("report_id", report.id)
-      .order("generated_at", { ascending: false }),
+    loadReportArtifacts(supabase, report.id),
     report.rtp_cycle_id
       ? supabase
           .from("rtp_cycle_chapters")

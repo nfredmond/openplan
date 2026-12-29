@@ -847,6 +847,37 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
     );
   });
 
+  it("dates a packet and marks its comparison from the newest file only", async () => {
+    tableResults.reports = {
+      data: [{
+        id: "report-1", title: "Board packet", report_type: "board_packet", status: "generated",
+        generated_at: "2026-04-14T18:00:00.000Z", latest_artifact_kind: "html", updated_at: "2026-04-14T18:00:00.000Z",
+        // One embedded file per report, as the newest-file read asks for.
+        report_artifacts: [{
+          generated_at: "2026-04-14T18:00:00.000Z",
+          sourceContext: JSON.stringify({ scenarioSetLinks: [{ comparisonSnapshots: [
+            { status: "ready", indicatorDeltaCount: 3, updatedAt: "2026-04-14T17:30:00.000Z" },
+          ] }] }),
+        }],
+      }],
+      error: null,
+    };
+
+    // Whichever tab lists the packets.
+    const shown = { dated: false, compared: false };
+    for (const tab of RTP_CYCLE_TABS) {
+      await renderDetail(tab);
+      shown.dated ||= screen.queryAllByText(/^Last generated /).length > 0;
+      shown.compared ||= screen.queryAllByText("Includes scenario comparisons").length > 0;
+      cleanup();
+    }
+
+    expect(shown).toEqual({ dated: true, compared: true });
+    expect(selectCalls.report_artifacts).toBeUndefined();
+    expect(selectCalls.reports?.join(" ")).not.toMatch(/metadata_json(?!->sourceContext::text)/);
+    expect(inCalls.reports).toContainEqual(["id", ["report-1"]]);
+  });
+
   it("does not tell a planner to create a packet that a failed read simply could not see", async () => {
     tableResults.reports = {
       data: null,

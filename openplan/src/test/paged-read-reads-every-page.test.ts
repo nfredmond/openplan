@@ -17,14 +17,18 @@ import {
  */
 
 /** A server holding `total` rows that never returns more than `serverCap` at a time. */
-function server(total: number, serverCap: number) {
+function server(total: number, serverCap: number, statedCount?: number | null) {
   const asked: Array<[number, number]> = [];
   const fetchPage = async (from: number, to: number): Promise<PagedReadPage<number>> => {
     asked.push([from, to]);
+    // As PostgREST does: a counted request that starts past the total is refused.
+    if (typeof statedCount === "number" && from > statedCount) {
+      return { data: null, error: { message: "Requested range not satisfiable" } };
+    }
     const requested = to - from + 1;
     const allowed = Math.min(requested, serverCap);
     const rows = Array.from({ length: total }, (_, i) => i).slice(from, from + allowed);
-    return { data: rows, error: null };
+    return statedCount === undefined ? { data: rows, error: null } : { data: rows, error: null, count: statedCount };
   };
   return { fetchPage, asked };
 }
@@ -98,6 +102,61 @@ describe("readEveryPage", () => {
     expect(result.rows).toHaveLength(30);
     expect(result.complete).toBe(false);
     expect(result.error).toBeNull();
+  });
+
+  it("finishes in one request when the rows held equal the server's exact total", async () => {
+    const { fetchPage, asked } = server(3, 1000, 3);
+    const result = await readEveryPage(fetchPage, { exactCount: true });
+
+    expect(result).toEqual({ rows: [0, 1, 2], complete: true, error: null });
+    expect(asked).toHaveLength(1);
+  });
+
+  it("waits for the empty page when the caller did not ask to rely on a stated total", async () => {
+    const { fetchPage, asked } = server(3, 1000, 3);
+    const result = await readEveryPage(fetchPage);
+
+    expect(result.rows).toEqual([0, 1, 2]);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("still reads everything under a server cap below the page size when the total is stated", async () => {
+    const { fetchPage, asked } = server(1200, 250, 1200);
+    const result = await readEveryPage(fetchPage, { exactCount: true });
+
+    expect(result.complete).toBe(true);
+    expect(result.rows).toHaveLength(1200);
+    // Five capped pages and no request past the total, which the server would refuse.
+    expect(asked.map(([from]) => from)).toEqual([0, 250, 500, 750, 1000]);
+  });
+
+  it("waits for the empty page when the server states no total", async () => {
+    const { fetchPage, asked } = server(3, 1000, null);
+    const result = await readEveryPage(fetchPage, { exactCount: true });
+
+    expect(result.rows).toEqual([0, 1, 2]);
+    expect(result.complete).toBe(true);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("never takes a stated total below the rows held as the end", async () => {
+    // A stand-in that never refuses a range, so only the comparison is on trial.
+    const fetchPage = async (from: number, to: number): Promise<PagedReadPage<number>> => ({
+      data: Array.from({ length: 1200 }, (_, i) => i).slice(from, to + 1),
+      error: null,
+      count: 300,
+    });
+    const result = await readEveryPage(fetchPage, { exactCount: true });
+
+    expect(result.complete).toBe(true);
+    expect(result.rows).toHaveLength(1200);
+  });
+
+  it("reports a refused range as an unfinished read when the rows held pass the stated total", async () => {
+    const { fetchPage } = server(1200, 1000, 300);
+    const result = await readEveryPage(fetchPage, { exactCount: true });
+
+    expect(result).toEqual({ rows: [], complete: false, error: { message: "Requested range not satisfiable" } });
   });
 
   it("reports an immediately empty result as complete", async () => {

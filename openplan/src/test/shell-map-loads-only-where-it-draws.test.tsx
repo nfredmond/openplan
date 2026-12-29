@@ -113,8 +113,11 @@ describe("the shell map loader", () => {
 
   it("lets the shell answer with its page while the home area is still being read", async () => {
     const { CartographicShell } = await import("@/components/cartographic/cartographic-shell");
+    const { createClient } = await import("@/lib/supabase/server");
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
     const shell = await Promise.race([
-      CartographicShell({ children: <p>Page</p> }),
+      CartographicShell({ children: <p>Page</p>, supabase, user }),
       new Promise((resolve) => setTimeout(() => resolve("still waiting"), 500)),
     ]);
     expect(shell).not.toBe("still waiting");

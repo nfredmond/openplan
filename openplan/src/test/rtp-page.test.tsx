@@ -23,7 +23,17 @@ const projectRtpLinksSelectMock = vi.fn(() => ({ in: paged(projectRtpLinksInMock
 
 const reportsOrderMock = vi.fn();
 const reportsInMock = vi.fn(paged(reportsOrderMock));
-const reportsSelectMock = vi.fn(() => ({ in: reportsInMock }));
+// Each linked report's newest file: report rows with one embedded file, read in pages.
+const newestFilesMock = vi.fn();
+const newestFilesInMock = vi.fn((..._filter: unknown[]) => newestFilesQuery);
+const newestFilesQuery = {
+  in: newestFilesInMock,
+  order: () => newestFilesQuery,
+  limit: () => newestFilesQuery,
+  range: async (from: number) => (from === 0 ? newestFilesMock() : { data: [], error: null }),
+};
+const reportsSelectMock = vi.fn((columns?: string) =>
+  columns?.startsWith("id, report_artifacts") ? newestFilesQuery : { in: reportsInMock });
 
 const fundingProfilesInMock = vi.fn();
 const fundingProfilesSelectMock = vi.fn(() => ({ in: paged(fundingProfilesInMock) }));
@@ -39,10 +49,6 @@ const billingInvoicesSelectMock = vi.fn(() => ({ in: paged(billingInvoicesInMock
 
 const reportSectionsInMock = vi.fn();
 const reportSectionsSelectMock = vi.fn(() => ({ in: paged(reportSectionsInMock) }));
-
-const reportArtifactsOrderMock = vi.fn();
-const reportArtifactsInMock = vi.fn(paged(reportArtifactsOrderMock));
-const reportArtifactsSelectMock = vi.fn(() => ({ in: reportArtifactsInMock }));
 
 /*
   What has been copied out of a plan DOCUMENT into each cycle: the registry
@@ -104,9 +110,6 @@ const fromMock = vi.fn((table: string) => {
   }
   if (table === "report_sections") {
     return { select: reportSectionsSelectMock };
-  }
-  if (table === "report_artifacts") {
-    return { select: reportArtifactsSelectMock };
   }
   if (table === "modeling_claim_decisions") {
     return { select: modelingClaimSelectMock };
@@ -264,10 +267,7 @@ describe("RtpPage", () => {
       error: null,
     });
 
-    reportArtifactsOrderMock.mockResolvedValue({
-      data: [],
-      error: null,
-    });
+    newestFilesMock.mockResolvedValue({ data: [], error: null });
 
     modelingClaimLimitMock.mockResolvedValue({
       data: [{ county_run_id: "county-run-1" }],
@@ -574,6 +574,35 @@ describe("RtpPage", () => {
     expect(screen.getByText("Could not be loaded")).toBeInTheDocument();
     expect(screen.queryByText("Not made yet")).toBeNull();
     expect(screen.queryByTestId("rtp-packet-row-action")).toBeNull();
+  });
+
+  it("counts a linked project's saved comparison from its report's newest file", async () => {
+    reportsOrderMock.mockResolvedValue({
+      data: [{
+        id: "report-project-1", project_id: "project-1", title: "Corridor comparison",
+        updated_at: "2026-04-14T18:00:00.000Z", generated_at: "2026-04-14T18:00:00.000Z", latest_artifact_kind: "html",
+      }],
+      error: null,
+    });
+    newestFilesMock.mockResolvedValue({
+      data: [{
+        id: "report-project-1",
+        report_artifacts: [{
+          generated_at: "2026-04-14T18:00:00.000Z",
+          sourceContext: JSON.stringify({ scenarioSetLinks: [{ comparisonSnapshots: [
+            { status: "ready", indicatorDeltaCount: 3, updatedAt: "2026-04-14T17:30:00.000Z" },
+          ] }] }),
+        }],
+      }],
+      error: null,
+    });
+
+    await renderPage();
+
+    expect(screen.getByText(/1 linked project has a saved comparison\./)).toBeInTheDocument();
+    expect(newestFilesInMock).toHaveBeenCalledWith("id", ["report-project-1"]);
+    // No request names the stored column whole, which also holds the report document.
+    for (const [columns] of reportsSelectMock.mock.calls) expect(columns).not.toMatch(/metadata_json(?!->sourceContext::text)/);
   });
 
   it("does not treat the packet report self-write as stale immediately after generation", async () => {

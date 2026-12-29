@@ -140,11 +140,17 @@ describe("a workspace with 1,250 projects", () => {
   it("starts the independent reads together instead of one after another", async () => {
     const { fake } = await renderPage();
     // Requests are recorded as they are sent. Import history and reports go out
-    // before the project list's second page; read one after another, all four
-    // `projects` pages would come first.
+    // before the project list's second page; read one after another, every
+    // `projects` page would come first.
     expect(fake.queries.slice(0, 4).map((query) => query.table)).toEqual([
       "projects", "project_portfolio_import_batches", "reports", "projects",
     ]);
+  });
+
+  it("ends the project list read on the server's count, without asking for an empty page", async () => {
+    const { fake } = await renderPage();
+    // 500, 500 and 250 rows.
+    expect(fake.querySelects.filter((select) => select.startsWith("id, workspace_id, name, summary"))).toHaveLength(3);
   });
 
   it("finds the oldest project by part of its name, with its next due date", async () => {

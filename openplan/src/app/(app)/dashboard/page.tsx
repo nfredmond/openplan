@@ -47,8 +47,8 @@ import { hasAnthropicAccess } from "@/lib/integrations/anthropic-access";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
 import { formatMoney } from "@/lib/money/format";
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
-import { loadMyWork, MY_WORK_SOURCES_BY_ID } from "@/lib/my-work/query";
-import type { MyWorkResult } from "@/lib/my-work/types";
+import { cappedSourceLabels, loadMyWork, MY_WORK_SOURCES_BY_ID } from "@/lib/my-work/query";
+import { MY_WORK_DATED_BLOCKS, type MyWorkResult } from "@/lib/my-work/types";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import {
@@ -70,21 +70,9 @@ const UPCOMING_CAP_PER_SOURCE = 10;
 const BACKLOG_CAP_PER_SOURCE = 20;
 const DATED_READ_LABELS = new Set(
   Object.values(MY_WORK_SOURCES_BY_ID)
-    .filter((source) => source.block === "deadlines" || source.block === "workspace_deadlines")
+    .filter((source) => MY_WORK_DATED_BLOCKS.includes(source.block))
     .map((source) => source.readLabel)
 );
-
-/**
- * Sources that returned their full cap: more rows may exist than were read.
- * `"every"` counts every source the read touched, for the dated-only read.
- */
-function cappedLabels(result: MyWorkResult, cap: number, blocks: readonly string[] | "every"): string[] {
-  return Object.entries(result.rowsRead).flatMap(([sourceId, rows]) => {
-    const source = MY_WORK_SOURCES_BY_ID[sourceId as keyof typeof MY_WORK_SOURCES_BY_ID];
-    if (!source || rows === undefined || (blocks !== "every" && !blocks.includes(source.block))) return [];
-    return rows >= cap ? [source.label.toLowerCase()] : [];
-  });
-}
 
 function pendingLabels(result: MyWorkResult, datedOnly = false): string[] {
   return Object.entries(result.perSource).flatMap(([id, outcome]) => {
@@ -146,15 +134,33 @@ export default async function DashboardPage({
   // One clock and one calendar for the whole render, so every window agrees
   // where it starts and every date lands on the workspace's day.
   const now = new Date();
-  const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
-  const { timeZone } = calendar;
-  const calendarNotice = workspaceCalendarNotice(calendar);
-  const workspaceToday = todayIn(timeZone, now);
   // A day more than the chart's weeks: its first week starts at midnight on
   // the workspace's calendar, which a daylight-saving hour can put just
   // before an exact twelve-week cut.
   const commentWindowStart = new Date(now);
   commentWindowStart.setUTCDate(commentWindowStart.getUTCDate() - (COMMENT_WINDOW_WEEKS * 7 + 1));
+  // These need no workspace day, so they start before the calendar arrives.
+  const undatedReads = Promise.all([
+    loadWorkspaceOperationsSummaryForWorkspace(
+      supabase as unknown as WorkspaceOperationsSupabaseLike,
+      workspaceId
+    ),
+    // Identity columns only: the boundary polygon can be megabytes.
+    supabase.from("workspaces").select(HOME_GEOGRAPHY_SCOPE_COLUMNS).eq("id", workspaceId).maybeSingle(),
+    loadDashboardChartRows(supabase as unknown as DashboardChartSupabaseLike, workspaceId, commentWindowStart),
+    supabase
+      .from("projects")
+      .select("id, name, status, delivery_phase")
+      .eq("workspace_id", workspaceId)
+      .in("status", ["active", "on_hold", "draft"])
+      .order("updated_at", { ascending: false })
+      .limit(8),
+    withWorkspaceIntegrationContext(workspaceId, async () => hasAnthropicAccess()),
+  ]);
+  const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
+  const { timeZone } = calendar;
+  const calendarNotice = workspaceCalendarNotice(calendar);
+  const workspaceToday = todayIn(timeZone, now);
   // Both reads meet on the same workspace day that the rail and chart show.
   const boundary = workspaceToday;
   const windowEnd = addDays(boundary, COMING_UP_DAYS);
@@ -164,21 +170,12 @@ export default async function DashboardPage({
   const roster = { ok: true as const, members: [] };
 
   const [
-    operationsSummary,
-    homeGeographyResult,
-    chartRows,
+    [operationsSummary, homeGeographyResult, chartRows, projectsResult, aiKeyConfigured],
     backlog,
     upcoming,
     workspaceDates,
-    projectsResult,
   ] = await Promise.all([
-    loadWorkspaceOperationsSummaryForWorkspace(
-      supabase as unknown as WorkspaceOperationsSupabaseLike,
-      workspaceId
-    ),
-    // Identity columns only: the boundary polygon can be megabytes.
-    supabase.from("workspaces").select(HOME_GEOGRAPHY_SCOPE_COLUMNS).eq("id", workspaceId).maybeSingle(),
-    loadDashboardChartRows(supabase as unknown as DashboardChartSupabaseLike, workspaceId, commentWindowStart),
+    undatedReads,
     // Undated work and the overdue backlog, oldest first.
     loadMyWork(supabase, {
       workspaceId,
@@ -213,16 +210,7 @@ export default async function DashboardPage({
       now,
       timeZone
     ),
-    supabase
-      .from("projects")
-      .select("id, name, status, delivery_phase")
-      .eq("workspace_id", workspaceId)
-      .in("status", ["active", "on_hold", "draft"])
-      .order("updated_at", { ascending: false })
-      .limit(8),
   ]);
-
-  const aiKeyConfigured = await withWorkspaceIntegrationContext(workspaceId, async () => hasAnthropicAccess());
 
   const reads = new ReadFailureLog();
   const homeGeographyUnreadable = reads.check("where your agency works", homeGeographyResult);
@@ -254,7 +242,7 @@ export default async function DashboardPage({
     operationsSummary.reimbursementNotice,
   ].filter(Boolean).join(" ") || null;
   const needsYouCapped = cappedSourcesSentence(
-    cappedLabels(backlog, BACKLOG_CAP_PER_SOURCE, ["blocked_projects", "needs_review", "undated"]).map((label) => ({
+    cappedSourceLabels(backlog, (source) => !DATED_READ_LABELS.has(source.readLabel)).map((label) => ({
       label,
       shown: BACKLOG_CAP_PER_SOURCE,
     }))
@@ -271,8 +259,8 @@ export default async function DashboardPage({
   const nextDays = withinWindow(allUpcoming, windowEnd);
   const comingUpCapped = cappedSourcesSentence(
     [
-      ...cappedLabels(upcoming, UPCOMING_CAP_PER_SOURCE, "every"),
-      ...cappedLabels(backlog, BACKLOG_CAP_PER_SOURCE, ["deadlines", "workspace_deadlines"]),
+      ...cappedSourceLabels(upcoming),
+      ...cappedSourceLabels(backlog, (source) => DATED_READ_LABELS.has(source.readLabel)),
       ...workspaceDates.capped,
     ].map((label) => ({ label, shown: UPCOMING_CAP_PER_SOURCE }))
   );
