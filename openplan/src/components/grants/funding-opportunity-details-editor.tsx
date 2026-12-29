@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FUNDING_OPPORTUNITY_STATUS_OPTIONS, type FundingOpportunityStatus } from "@/lib/programs/catalog";
+import { UTC_TIME_ZONE, dateTimeInputOf, typedInstant, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 export type OpportunityDetails = {
   status: FundingOpportunityStatus;
@@ -14,6 +15,10 @@ export type OpportunityDetails = {
   ownerLabel: string | null;
   cadenceLabel: string | null;
   summary: string | null;
+  /** What the solicitation set. Shown and edited for a proposal only. */
+  solicitationNumber: string | null;
+  submissionFormatNote: string | null;
+  questionsDueAt: string | null;
 };
 
 type Draft = Record<keyof OpportunityDetails, string>;
@@ -29,6 +34,9 @@ type Props = {
    * and a program tracked for another project still shows as tracked.
    */
   catalogProgramName?: string | null;
+  isProposal: boolean;
+  /** The workspace's calendar. The questions deadline is shown and entered on its clock, or on UTC without one. */
+  calendar: WorkspaceCalendar | null;
 };
 
 const TEXT_FIELDS = [
@@ -38,7 +46,9 @@ const TEXT_FIELDS = [
   { name: "cadenceLabel", label: "Application frequency" },
 ] as const;
 
-function toDraft(details: OpportunityDetails): Draft {
+const PROPOSAL_TEXT_FIELDS = [{ name: "solicitationNumber", label: "Solicitation number" }] as const;
+
+function toDraft(details: OpportunityDetails, timeZone: string): Draft {
   return {
     status: details.status,
     title: details.title,
@@ -46,13 +56,17 @@ function toDraft(details: OpportunityDetails): Draft {
     ownerLabel: details.ownerLabel ?? "",
     cadenceLabel: details.cadenceLabel ?? "",
     summary: details.summary ?? "",
+    solicitationNumber: details.solicitationNumber ?? "",
+    submissionFormatNote: details.submissionFormatNote ?? "",
+    questionsDueAt: dateTimeInputOf(details.questionsDueAt, timeZone),
   };
 }
 
 /**
  * Edits an opportunity's status and descriptive fields through the opportunity
  * PATCH route, sending only the fields that changed. Mounted only for callers
- * who may write grants. Dates, project and decision have their own controls.
+ * who may write grants. The closing and decision dates, project and decision have
+ * their own controls.
  */
 export function FundingOpportunityDetailsEditor({
   opportunityId,
@@ -60,6 +74,8 @@ export function FundingOpportunityDetailsEditor({
   details,
   fromCatalog,
   catalogProgramName = null,
+  isProposal,
+  calendar,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -98,6 +114,8 @@ export function FundingOpportunityDetailsEditor({
             details={current}
             fromCatalog={fromCatalog}
             catalogProgramName={catalogProgramName}
+            isProposal={isProposal}
+            calendar={calendar}
             onBusy={setBusy}
             onCancel={close}
             onSaved={(next) => {
@@ -123,6 +141,8 @@ function DetailsForm({
   details,
   fromCatalog,
   catalogProgramName = null,
+  isProposal,
+  calendar,
   onBusy,
   onCancel,
   onSaved,
@@ -132,7 +152,8 @@ function DetailsForm({
   onSaved: (details: OpportunityDetails) => void;
 }) {
   const router = useRouter();
-  const [initial] = useState(() => toDraft(details));
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const [initial] = useState(() => toDraft(details, timeZone));
   const [draft, setDraft] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -156,6 +177,13 @@ function DetailsForm({
       setError("Enter a title.");
       return;
     }
+    let questionsDueAt: string | null;
+    try {
+      questionsDueAt = typedInstant(draft.questionsDueAt, timeZone, "when questions are due");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Enter a date and time for when questions are due.");
+      return;
+    }
     setSaving(true);
     onBusy(true);
     setError(null);
@@ -163,7 +191,11 @@ function DetailsForm({
       const response = await fetch(`/api/funding-opportunities/${encodeURIComponent(opportunityId)}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(Object.fromEntries(changedFields.map((name) => [name, draft[name].trim() || null]))),
+        body: JSON.stringify(
+          Object.fromEntries(
+            changedFields.map((name) => [name, name === "questionsDueAt" ? questionsDueAt : draft[name].trim() || null])
+          )
+        ),
       });
       const body = (await response.json().catch(() => null)) as {
         error?: unknown;
@@ -176,6 +208,10 @@ function DetailsForm({
           owner_label: string | null;
           cadence_label: string | null;
           summary: string | null;
+          // Returned only when one of the three was sent.
+          solicitation_number?: string | null;
+          submission_format_note?: string | null;
+          questions_due_at?: string | null;
         };
       } | null;
       if (!response.ok) {
@@ -195,6 +231,9 @@ function DetailsForm({
         ownerLabel: row.owner_label,
         cadenceLabel: row.cadence_label,
         summary: row.summary,
+        solicitationNumber: row.solicitation_number === undefined ? details.solicitationNumber : row.solicitation_number,
+        submissionFormatNote: row.submission_format_note === undefined ? details.submissionFormatNote : row.submission_format_note,
+        questionsDueAt: row.questions_due_at === undefined ? details.questionsDueAt : row.questions_due_at,
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The details were not saved. Your changes are still here.");
@@ -225,7 +264,7 @@ function DetailsForm({
             ))}
           </select>
         </div>
-        {TEXT_FIELDS.map(({ name, label }) => (
+        {[...TEXT_FIELDS, ...(isProposal ? PROPOSAL_TEXT_FIELDS : [])].map(({ name, label }) => (
           <div key={name} className="min-w-0 space-y-1.5">
             <label htmlFor={fieldId(name)} className="font-semibold text-foreground">
               {label}
@@ -240,7 +279,36 @@ function DetailsForm({
             />
           </div>
         ))}
+        {isProposal ? (
+          <div className="min-w-0 space-y-1.5">
+            <label htmlFor={fieldId("questionsDueAt")} className="font-semibold text-foreground">
+              Questions due ({workspaceZoneLabel(calendar)})
+            </label>
+            <Input
+              id={fieldId("questionsDueAt")}
+              type="datetime-local"
+              value={draft.questionsDueAt}
+              disabled={saving}
+              onChange={(event) => update("questionsDueAt", event.target.value)}
+            />
+          </div>
+        ) : null}
       </div>
+      {isProposal ? (
+        <div className="space-y-1.5">
+          <label htmlFor={fieldId("submissionFormatNote")} className="font-semibold text-foreground">
+            Format rules
+          </label>
+          <Textarea
+            id={fieldId("submissionFormatNote")}
+            rows={3}
+            value={draft.submissionFormatNote}
+            maxLength={4000}
+            disabled={saving}
+            onChange={(event) => update("submissionFormatNote", event.target.value)}
+          />
+        </div>
+      ) : null}
       <div className="space-y-1.5">
         <label htmlFor={fieldId("summary")} className="font-semibold text-foreground">
           Summary

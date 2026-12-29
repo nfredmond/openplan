@@ -225,7 +225,7 @@ export function ProjectDeliveryBoard({
               {projectControlsSummary.deadlineSummary.overdueCount} overdue · {projectControlsSummary.deadlineSummary.upcomingCount} upcoming
               {projectControlsSummary.deadlineSummary.withReviewerCount > 0
                 ? ` · ${projectControlsSummary.deadlineSummary.withReviewerCount} with reviewer`
-                : ""}.
+                : ""}.{invoiceTotalsWithheldReason ? " Invoices not counted." : ""}
             </p>
           </div>
         </div>
@@ -308,7 +308,7 @@ export function ProjectDeliveryBoard({
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
             <h3 className="text-sm font-semibold text-foreground">Next deadline</h3>
             <p className="mt-2 text-sm text-muted-foreground">
-              {projectControlsSummary.deadlineSummary.nextDeadline?.title ?? "No deadlines recorded"}
+              {projectControlsSummary.deadlineSummary.nextDeadline?.title ?? (invoiceTotalsWithheldReason ? "Invoice deadlines unavailable" : "No deadlines recorded")}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.deadlineSummary.nextDeadline
@@ -352,7 +352,9 @@ export function ProjectDeliveryBoard({
               <div>
                 <h3 className="text-sm font-semibold text-foreground">Upcoming deadlines</h3>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  These milestones, submittals and invoices appear in order of urgency.
+                  {invoiceTotalsWithheldReason
+                    ? `These milestones and submittals appear in order of urgency. ${invoiceTotalsWithheldReason}`
+                    : "These milestones, submittals and invoices appear in order of urgency."}
                 </p>
               </div>
               <StatusBadge tone={projectControlsSummary.deadlineSummary.overdueCount > 0 ? "danger" : "info"}>

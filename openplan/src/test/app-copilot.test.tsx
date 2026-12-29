@@ -558,7 +558,10 @@ describe("AppCopilot", () => {
 
       await screen.findByText("Funding for Foothill COG");
       expect(status).toHaveTextContent("Reply ready: Funding for Foothill COG");
-      expect(scrolledTo()).toEqual([expect.stringContaining("What is unpaid?"), expect.stringContaining("What is unpaid?")]);
+      // The scroll is an effect, so it can land just after the reply's text.
+      await waitFor(() =>
+        expect(scrolledTo()).toEqual([expect.stringContaining("What is unpaid?"), expect.stringContaining("What is unpaid?")])
+      );
     });
 
     it("shows named links that close the drawer, no raw address, no empty section and three actions first", async () => {

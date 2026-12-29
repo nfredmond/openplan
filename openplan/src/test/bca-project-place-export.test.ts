@@ -10,7 +10,9 @@ import { bcaProjectId, bcaProjectPlace } from "./fixtures/bca/project-place";
 it("exports retained and current scopes separately in JSON, memo, HTML and workbook", async () => {
   const legacy = exampleBcaDocument(bcaProjectId);
   const doc = reviewBcaProjectPlace(legacy, bcaProjectPlace());
-  const current = { ...bcaProjectPlace(), projectUpdatedAt: "2026-10-19T01:02:03.123457+00:00" };
+  const current = { ...bcaProjectPlace(), status: "drawn" as const,
+    place: { ...bcaProjectPlace().place, source: "drawn", bbox: { minLon: -120, minLat: 37, maxLon: -119, maxLat: 38 } },
+    placeSetAt: "2026-10-19T01:02:03Z", projectUpdatedAt: "2026-10-19T01:02:03.123457+00:00" };
   const review = bcaPlaceReview(doc, { status: "available", snapshot: current });
   const before = JSON.stringify(doc);
   const zip = await JSZip.loadAsync(await exportBcaPackage(doc, {}, review));

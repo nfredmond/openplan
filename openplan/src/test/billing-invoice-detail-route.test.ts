@@ -68,7 +68,7 @@ vi.mock("@/lib/observability/audit", () => ({
   createApiAuditLogger: (...args: unknown[]) => createApiAuditLoggerMock(...args),
 }));
 
-import { PATCH as patchInvoice } from "@/app/api/invoicing/invoices/[invoiceId]/route";
+import { DELETE as deleteInvoice, PATCH as patchInvoice } from "@/app/api/invoicing/invoices/[invoiceId]/route";
 
 function jsonRequest(payload: unknown) {
   return new NextRequest("http://localhost/api/invoicing/invoices/invoice-1", {
@@ -977,5 +977,83 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
         expect(state.saved).toEqual([]);
       });
     });
+  });
+});
+
+describe("DELETE /api/invoicing/invoices/[invoiceId]", () => {
+  const invoiceId = "99999999-9999-4999-8999-999999999999";
+  const workspaceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const userId = "22222222-2222-4222-8222-222222222222";
+  const updatedAt = "2026-12-20T18:00:00.123456+00:00";
+  const removed = { id: invoiceId, invoice_number: "INV-1", amount: 400 };
+  const deleteRow = vi.fn();
+  let filters: Array<[string, unknown]>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    filters = [];
+    createApiAuditLoggerMock.mockReturnValue(mockAudit);
+    authGetUserMock.mockResolvedValue({ data: { user: { id: userId } } });
+    workspaceMembersMaybeSingleMock.mockResolvedValue({ data: { workspace_id: workspaceId, role: "admin" }, error: null });
+    billingInvoicesSingleMock.mockReset().mockResolvedValue({ data: { id: invoiceId, workspace_id: workspaceId, status: "draft" }, error: null });
+    deleteRow.mockReset().mockResolvedValue({ data: removed, error: null });
+    createClientMock.mockResolvedValue({ auth: { getUser: authGetUserMock }, from: fromMock });
+    const chain = {
+      eq: (column: string, value: unknown) => { filters.push([column, value]); return chain; },
+      select: () => ({ maybeSingle: deleteRow }),
+    };
+    createServiceRoleClientMock.mockReset().mockReturnValue({
+      from: (table: string) => { expect(table).toBe("billing_invoice_records"); return { delete: () => chain }; },
+    });
+  });
+
+  const send = (query: Record<string, string> = {}, headers: Record<string, string> = {}) =>
+    deleteInvoice(
+      new NextRequest(`http://localhost/api/invoicing/invoices/${invoiceId}?${new URLSearchParams({ workspaceId, updatedAt, ...query })}`, { method: "DELETE", headers }),
+      { params: Promise.resolve({ invoiceId }) }
+    );
+
+  it("deletes only the draft the planner saw, and records what it held", async () => {
+    expect((await send()).status).toBe(200);
+    expect(Object.fromEntries(filters)).toEqual({ id: invoiceId, workspace_id: workspaceId, status: "draft", updated_at: updatedAt });
+    expect(mockAudit.info).toHaveBeenCalledWith("billing_invoice_draft_deleted", { invoiceId, workspaceId, userId, deleted: removed });
+  });
+
+  it.each(["internal_review", "submitted", "approved_for_payment", "paid", "rejected"])("never deletes a request that is %s", async (status) => {
+    billingInvoicesSingleMock.mockResolvedValue({ data: { id: invoiceId, workspace_id: workspaceId, status }, error: null });
+    const response = await send();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "Only a draft can be deleted. This request has left draft." });
+    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a member", 403, () => workspaceMembersMaybeSingleMock.mockResolvedValue({ data: { workspace_id: workspaceId, role: "member" }, error: null })],
+    ["someone outside the workspace", 403, () => workspaceMembersMaybeSingleMock.mockResolvedValue({ data: null, error: null })],
+    ["a signed-out caller", 401, () => authGetUserMock.mockResolvedValue({ data: { user: null } })],
+    ["a request from another workspace", 404, () => billingInvoicesSingleMock.mockResolvedValue({ data: { id: invoiceId, workspace_id: userId, status: "draft" }, error: null })],
+    ["a failed read", 503, () => billingInvoicesSingleMock.mockResolvedValue({ data: null, error: { message: "connection reset" } })],
+  ])("refuses %s before reaching the service role", async (_case, status, arrange) => {
+    arrange();
+    expect((await send()).status).toBe(status);
+    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses the Planner Agent and a call that does not name the version it saw", async () => {
+    expect((await send({}, { "x-openplan-assistant-execution-source": "planner_agent_quick_link" })).status).toBe(403);
+    expect((await send({ updatedAt: "" })).status).toBe(400);
+    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["changed while the planner was deciding", { data: null, error: null }, 409, "This request changed. Reload and try again."],
+    ["sits on a closed award", { data: null, error: { code: "23514", message: "Reopen the closed award" } }, 409, "This award is closed. Reopen it before deleting the draft."],
+    ["fails in the database", { data: null, error: { code: "57014", message: "timeout" } }, 500, "The draft was not deleted. Try again."],
+  ])("says so when the draft %s", async (_case, result, status, error) => {
+    deleteRow.mockResolvedValue(result);
+    const response = await send();
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ error });
+    expect(mockAudit.info).not.toHaveBeenCalled();
   });
 });

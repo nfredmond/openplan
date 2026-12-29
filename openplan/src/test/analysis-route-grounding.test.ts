@@ -545,6 +545,14 @@ describe("/api/analysis records the transit measurement on the run", () => {
     return (runsInsertMock.mock.calls[0][0] as { metrics: Record<string, unknown> }).metrics;
   }
 
+  it("saves the missing median count alongside the low-income count", async () => {
+    screenEquityMock.mockReturnValue({ ...EQUITY_FIXTURE, tractsWithoutReportedMedian: 2 });
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [{}, {}, {}] });
+    expect(await persistedMetrics(TRANSIT_FIXTURE)).toMatchObject({
+      tractCount: 3, lowIncomeTracts: 1, tractsWithoutReportedMedian: 2,
+    });
+  });
+
   it("keeps capped crash severity counts out of the AI fact list and score", async () => {
     fetchTransitAccessForBboxMock.mockResolvedValue(TRANSIT_FIXTURE);
     fetchCrashesForStudyAreaMock.mockResolvedValue({
@@ -667,6 +675,7 @@ describe("/api/analysis records the transit measurement on the run", () => {
 
     const sentence =
       "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again.";
+    expect(metrics.tractsWithoutReportedMedian).toBeNull();
     expect(summary).toContain(`**Demographics:** Not measured. ${sentence}`);
     expect(summary).toContain("population: not measured");
     expect(census.note).toBe(sentence);
@@ -798,6 +807,9 @@ describe("/api/analysis crash state", () => {
     const response = await postAnalysis(analysisRequest({ ...VALID_BODY, ...body }));
     expect(response.status).toBe(200);
     expect(fetchCrashesForStudyAreaMock).toHaveBeenCalledTimes(1);
+    expect(fetchCrashesForStudyAreaMock.mock.calls[0][1]).toMatchObject({
+      keptFiles: { read: expect.any(Function), write: expect.any(Function) },
+    });
     const [area] = fetchCrashesForStudyAreaMock.mock.calls[0] as [{ bbox: unknown; stateFips: unknown }];
     expect(area.bbox).toEqual(CORRIDOR_BBOX);
     return area.stateFips;

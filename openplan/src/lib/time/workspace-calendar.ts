@@ -47,6 +47,20 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 // An instant names its offset: `Z`, `+00:00`, `-0700` or `+05`.
 const EXPLICIT_OFFSET = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i;
 
+/** Shift a `YYYY-MM-DD` date by whole days. */
+export function addDays(date: string, days: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return todayIn(UTC_TIME_ZONE, new Date(Date.UTC(year, month - 1, day + days)));
+}
+
+/** The same day some months later, or that month's last day when it is shorter. */
+export function monthsAfter(day: string, months: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  const lastOfMonth = new Date(Date.UTC(year, month - 1 + months + 1, 0));
+  lastOfMonth.setUTCDate(Math.min(date, lastOfMonth.getUTCDate()));
+  return todayIn(UTC_TIME_ZONE, lastOfMonth);
+}
+
 /** Today's calendar date, `YYYY-MM-DD`, in an IANA zone. Throws a RangeError on a zone `Intl` rejects. */
 export function todayIn(timeZone: string, now: Date = new Date()): string {
   return calendarDateInTimeZone(now, timeZone);

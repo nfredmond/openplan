@@ -27,6 +27,7 @@ const KIND_ICONS: Record<ComingUpKind, LucideIcon> = {
   submittal: ClipboardCheck,
   grant: Landmark,
   "application-due": Landmark,
+  "questions-due": MessageSquareText,
   award: CircleDollarSign,
   invoice: Receipt,
   "plan-action": ScrollText,

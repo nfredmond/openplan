@@ -1,0 +1,119 @@
+import { Button } from "@/components/ui/button";
+import { comparableQuestions, type readComparisonChoice, type SurveyComparison, type SurveyComparisonVersion } from "@/lib/engagement/survey-comparison";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { pctText } from "./survey-results-panel";
+
+const SELECT_CLASS = "mt-1 block h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm";
+
+function countText(count: number | null): string {
+  return count === null ? "Hidden" : String(count);
+}
+
+/**
+ * How people who gave one answer answered another question. The choice lives in
+ * the page address. The server counts; this only draws counts it was given.
+ */
+export function SurveyAnswerComparison({
+  action,
+  query,
+  versions,
+  choice,
+  result,
+  waitingForReviewCount,
+  isOpen,
+  calendar,
+}: {
+  action: string;
+  /** The rest of the page address, kept when a new comparison opens. */
+  query: Record<string, string | string[] | undefined>;
+  versions: SurveyComparisonVersion[];
+  choice: NonNullable<ReturnType<typeof readComparisonChoice>>;
+  result: { comparison: SurveyComparison | null } | null;
+  /** Null when it could not be read. */
+  waitingForReviewCount: number | null;
+  isOpen: boolean;
+  calendar: WorkspaceCalendar | null;
+}) {
+  const { version, row, column } = choice;
+  const table = result?.comparison;
+  const saved = (item: SurveyComparisonVersion) => formatWorkspaceRecordTime(item.created_at, calendar);
+  const questionSelect = (name: string, label: string, selected: string) => (
+    <label className="min-w-0 text-sm font-medium">
+      {label}
+      <select key={selected} name={name} defaultValue={selected} className={SELECT_CLASS}>
+        {comparableQuestions(version).map((question) => <option key={question.id} value={question.id}>{question.prompt}</option>)}
+      </select>
+    </label>
+  );
+
+  return (
+    <article id="compare-answers" className="module-section-surface min-w-0 scroll-mt-24 space-y-4">
+      <h2 className="module-section-title">Compare two questions</h2>
+      <form action={action} method="get" className="grid gap-3 sm:grid-cols-2 print:hidden">
+        {Object.entries(query).map(([name, value]) =>
+          typeof value === "string" && !name.startsWith("compare") ? <input key={name} type="hidden" name={name} value={value} /> : null
+        )}
+        {versions.length > 1 ? (
+          <label className="min-w-0 text-sm font-medium sm:col-span-2">
+            Survey version
+            <select key={version.id} name="compareVersion" defaultValue={version.id} className={SELECT_CLASS}>
+              {versions.map((item) => <option key={item.id} value={item.id}>Saved {saved(item)}</option>)}
+            </select>
+          </label>
+        ) : <input type="hidden" name="compareVersion" value={version.id} />}
+        {questionSelect("compareRow", "Rows", row.id)}
+        {questionSelect("compareColumn", "Columns", column.id)}
+        <Button type="submit" variant="outline" className="w-fit">Compare</Button>
+      </form>
+      {choice.problem ? <p role="alert" className="text-sm">Choose two different questions from the same survey version.</p> : null}
+      {result && !table ? <p className="text-sm">The answers could not be read. Reload to try again.</p> : null}
+      {table ? (
+        <p className="text-sm text-muted-foreground">
+          {isOpen ? "The survey is still open. " : ""}
+          {waitingForReviewCount === null
+            ? "The number of responses waiting for review could not be read."
+            : `${waitingForReviewCount} ${waitingForReviewCount === 1 ? "response" : "responses"} waiting for review.`}
+        </p>
+      ) : null}
+      {table?.state === "withheld" ? <p className="text-sm">This table would reveal small groups, so it is not shown.</p> : null}
+      {table?.state === "shown" ? (
+        <div className="min-w-0 overflow-x-auto" tabIndex={0} role="region" aria-label="Answer comparison">
+          <table className="w-full text-right text-sm">
+            <caption className="pb-2 text-left [overflow-wrap:anywhere]">
+              <strong>{row.prompt} × {column.prompt}</strong>
+              <span className="block">
+                {table.responses} approved responses to the survey saved {saved(version)}. Percentages are shares of each row.
+                {table.hidden ? " Small groups are hidden." : ""}
+              </span>
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" className="p-2 text-left">Answer</th>
+                {table.columns.map((item, index) => <th key={index} scope="col" className="min-w-24 p-2 [overflow-wrap:anywhere]">{item.label}</th>)}
+                <th scope="col" className="p-2">All</th>
+              </tr>
+            </thead>
+            <tbody className="tabular-nums">
+              {table.rows.map((item, index) => (
+                <tr key={index} className="border-t border-border">
+                  <th scope="row" className="p-2 text-left [overflow-wrap:anywhere]">{item.label}</th>
+                  {item.cells.map((count, at) => (
+                    <td key={at} className="whitespace-nowrap p-2">
+                      {countText(count)}{count !== null && item.total ? ` · ${pctText(count / item.total)}` : ""}
+                    </td>
+                  ))}
+                  <td className="p-2">{countText(item.total)}</td>
+                </tr>
+              ))}
+              <tr className="border-t border-border">
+                <th scope="row" className="p-2 text-left">All</th>
+                {table.columns.map((item, index) => <td key={index} className="p-2">{countText(item.total)}</td>)}
+                <td className="p-2">{table.responses}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </article>
+  );
+}

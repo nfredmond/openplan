@@ -396,6 +396,8 @@ describe("shared report advice controls", () => {
   });
 
   it("keeps unavailable reports in attention without fabricating packet counts", () => {
+    expect(buildProjectControlsSummary([], [], []).controlHealth).toBe("stable");
+    expect(buildProjectControlsSummary([], [], null).controlHealth).toBe("attention");
     const summary = buildProjectControlsSummary([], [], [], { readState: "unreadable" });
     expect(summary.controlHealth).toBe("attention");
     expect(summary.attentionSummary.reportPackets.count).toBe(0);

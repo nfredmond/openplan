@@ -27,3 +27,6 @@ export const TIGERWEB_CENSUS2020_BASE = `${TIGERWEB_ROOT}/tigerWMS_Census2020/Ma
  */
 export const TIGERWEB_CURRENT_COUNTY_LAYER = 82;
 export const TIGERWEB_CENSUS2020_COUNTY_LAYER = 82;
+
+/** States, current vintage. Only the state codes are requested. */
+export const TIGERWEB_STATE_QUERY = `${TIGERWEB_ROOT}/State_County/MapServer/0/query`;

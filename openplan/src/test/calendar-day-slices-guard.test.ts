@@ -49,7 +49,6 @@ const ALLOWED: readonly AllowedSlice[] = [
   { file: "src/lib/safety/crash-export.ts", snippet: "generatedAt.slice(0, 10)", reason: FILE_NAME },
 
   { file: "src/lib/measures/receipts.ts", snippet: "parsed.toISOString().slice(0, 10)", reason: DATE_ARITHMETIC },
-  { file: "src/lib/dashboard/coming-up.ts", snippet: "shifted.toISOString().slice(0, 10)", reason: DATE_ARITHMETIC },
   { file: "src/lib/invoicing/contracts/delivery.ts", snippet: "toISOString().slice(0,10)", reason: DATE_ARITHMETIC },
   {
     file: "src/lib/work-plans/apply.ts",

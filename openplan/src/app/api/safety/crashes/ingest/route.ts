@@ -14,7 +14,7 @@ import { placeGeoidStringSchema, placeKindSchema, refinePlaceReference } from "@
 import {
   confirmCrashStudyPlace,
   crashStatesFromPlaceOfRecord,
-  crashStatesFromTribalAreaStates,
+  crashStatesForTribalBoundary,
   crashStatesOfSavedTribalArea,
   type CrashTribalAreaStates,
 } from "@/lib/safety/study-area-states";
@@ -218,14 +218,14 @@ export async function POST(request: NextRequest) {
         subdivisionCode: projectPlace.place_subdivision_code,
       });
       // A saved tribal area carries no state of its own, so the Census Bureau
-      // is asked which states its saved id lies in. One state can reach that
-      // state's crash file; several, none or no answer keep the national file.
+      // is asked which states its saved id lies in. The resolved boundary can
+      // distinguish a reservation from its out-of-state trust land.
       tribalArea = await crashStatesOfSavedTribalArea({
         source: projectPlace.place_source,
         kind: projectPlace.place_kind,
         ref: projectPlace.place_ref,
-      });
-      if (tribalArea) stateFips = crashStatesFromTribalAreaStates(tribalArea.censusStateFips);
+      }, projectPlace.place_geometry_geojson);
+      if (tribalArea) stateFips = crashStatesForTribalBoundary(tribalArea);
       if (projectPlace.place_geometry_geojson) {
         const drawn = projectPlace.place_source === DRAWN_PLACE_SOURCE || projectPlace.place_source === UPLOADED_PLACE_SOURCE;
         boundary = { geometry: projectPlace.place_geometry_geojson, source: drawn ? "drawn_area" : "project_place" };

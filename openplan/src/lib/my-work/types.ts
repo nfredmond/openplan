@@ -74,6 +74,7 @@ export const MY_WORK_SOURCE_IDS = [
   "land_use_plan_review_closing",
   "grant_decisions",
   "grant_application_due",
+  "proposal_questions_due",
   "award_obligations",
   "award_expenditures",
   "invoice_windows",
