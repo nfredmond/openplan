@@ -478,7 +478,7 @@ function StaffRowEditor({
       </div>
 
       {canWrite && open ? (
-        <div className="mt-2 space-y-2 border-t border-border/50 pt-2">
+        <fieldset disabled={busy !== null} className="mt-2 min-w-0 space-y-2 border-t border-border/50 pt-2">
           <div className="grid gap-2 md:grid-cols-3">
             <Input aria-label={`Name for ${member.name}`} value={name} onChange={(event) => setName(event.target.value)} />
             <Input
@@ -528,7 +528,7 @@ function StaffRowEditor({
               Cancel
             </button>
           </div>
-        </div>
+        </fieldset>
       ) : null}
 
       {error ? <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-200">{error}</p> : null}
@@ -660,7 +660,7 @@ function RateTableRowEditor({
       )}
 
       {canWrite && open ? (
-        <div className="mt-2 space-y-2 border-t border-border/50 pt-2">
+        <fieldset disabled={busy} className="mt-2 min-w-0 space-y-2 border-t border-border/50 pt-2">
           <div className="grid gap-2 md:grid-cols-2">
             <Input
               aria-label={`Name for ${table.name}`}
@@ -754,7 +754,7 @@ function RateTableRowEditor({
               Cancel
             </button>
           </div>
-        </div>
+        </fieldset>
       ) : null}
 
       {error ? <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-200">{error}</p> : null}

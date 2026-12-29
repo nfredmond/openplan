@@ -377,7 +377,7 @@ function ScenarioEntryCard({
   const details = { entryType, label, summary: summary || null, status, attachedEvidence, sortOrder, assumptions };
   const [savedDetails, setSavedDetails] = useState(details);
   // Only what was changed here, so an older page does not undo a colleague's edit.
-  const { assumptions: edited, ...changed } = changedFields(savedDetails, details);
+  const { assumptions: edited, ...changed } = changedFields(savedDetails, details, { sortOrder: "number" });
   const unsaved = Boolean(edited) || Object.keys(changed).length > 0;
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

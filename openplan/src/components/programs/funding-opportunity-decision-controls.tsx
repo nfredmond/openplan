@@ -106,8 +106,12 @@ export function FundingOpportunityDecisionControls({
       return;
     }
     // Only what was changed here, so an older page does not undo a colleague's edit.
-    const { expectedAwardAmount: typedAmount, ...changed } = changedFields(savedDetails, details);
-    if (typedAmount === undefined && Object.keys(changed).length === 0) {
+    const savedAmount = readTypedAmount(savedDetails.expectedAwardAmount, "likely award amount");
+    const changed = changedFields(
+      { ...savedDetails, expectedAwardAmount: savedAmount.ok ? savedAmount.value : undefined },
+      { ...details, expectedAwardAmount: amount.value }
+    );
+    if (Object.keys(changed).length === 0) {
       setMessage("No changes to save.");
       return;
     }
@@ -122,7 +126,6 @@ export function FundingOpportunityDecisionControls({
           // Newly awarded: the call's own status follows. Saving notes later
           // must not undo a status the planner has since changed.
           ...(changed.decisionState === "awarded" ? { status: "awarded" } : {}),
-          ...(typedAmount !== undefined ? { expectedAwardAmount: amount.value } : {}),
         }),
       });
 
@@ -149,7 +152,7 @@ export function FundingOpportunityDecisionControls({
   }
 
   return (
-    <div className="rounded-[0.5rem] border border-border/70 bg-background/80 p-4">
+    <fieldset disabled={isSaving} className="min-w-0 rounded-[0.5rem] border border-border/70 bg-background/80 p-4">
       <div className="space-y-3">
         <div className="grid gap-3 md:grid-cols-[180px_220px_minmax(0,1fr)] md:items-start">
           <div className="space-y-1.5">
@@ -318,6 +321,6 @@ export function FundingOpportunityDecisionControls({
           </Link>
         ) : null}
       </div>
-    </div>
+    </fieldset>
   );
 }

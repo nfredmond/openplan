@@ -10,6 +10,7 @@ import { StaffAndRatesPanel } from "@/components/invoicing/staff-and-rates-panel
 import { TimeEntryRowControls } from "@/components/invoicing/time-entry-row-controls";
 import { PlanDetailControls } from "@/components/plans/plan-detail-controls";
 import { FundingOpportunityDecisionControls } from "@/components/programs/funding-opportunity-decision-controls";
+import { ProgramDetailControls } from "@/components/programs/program-detail-controls";
 import { ProjectFundingProfileEditor } from "@/components/projects/project-funding-profile-editor";
 import { ProjectIdentityEditor } from "@/components/projects/project-identity-editor";
 import { RtpLinkCostEditor } from "@/components/projects/rtp-link-cost-editor";
@@ -71,7 +72,11 @@ afterEach(() => {
 });
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
-const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+let typedIn: HTMLElement;
+const type = (label: string | RegExp, value: string) => {
+  typedIn = screen.getByLabelText(label);
+  fireEvent.change(typedIn, { target: { value } });
+};
 
 const plan = (
   <PlanDetailControls
@@ -80,6 +85,16 @@ const plan = (
       project_id: ID, geography_label: "Countywide", horizon_year: 2045,
     }}
     projects={[{ id: ID, name: "Main Street" }]}
+  />
+);
+const program = (
+  <ProgramDetailControls
+    program={{
+      id: ID, title: "2027 RTIP", summary: null, status: "draft", program_type: "rtip", cycle_name: "2027", project_id: null, sponsor_agency: null,
+      fiscal_year_start: 2027, fiscal_year_end: 2032, nomination_due_at: null, adoption_target_at: null,
+    }}
+    projects={[]} projectsUnreadable={false} plans={[]} reports={[]} engagementCampaigns={[]} linksUnreadable={false} calendar={null}
+    selectedLinks={{ plans: [], reports: [], engagementCampaigns: [], relatedProjects: [] }}
   />
 );
 const scenarioSet = (
@@ -202,6 +217,7 @@ type Case = [name: string, form: ReactElement, edit: () => void, save: string | 
 
 const oneField: Case[] = [
   ["a plan", plan, () => type("Title", "ATP"), /save/i, { title: "ATP", replaces: { title: "Active transportation plan" } }],
+  ["a program", program, () => type("Title", "2029 RTIP"), "Save program record", { title: "2029 RTIP" }],
   ["a scenario set", scenarioSet, () => type("Planning question", "How fast?"), /save/i, { planningQuestion: "How fast?" }],
   ["a scenario", scenarioEntry, () => type("Label", "Existing"), "Save entry", { label: "Existing" }],
   ["a campaign", campaign, () => type("Title", "Open house"), "Save campaign", { title: "Open house" }],
@@ -231,6 +247,54 @@ describe("a save from an older page names only what was changed", () => {
     press(save);
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]).toEqual(sent);
+  });
+
+  // These two take typing during a save and keep it as the next change.
+  const keepsLaterTyping = ["a report", "a performance measure"];
+  it.each(oneField.filter(([name]) => !keepsLaterTyping.includes(name)))("takes no typing on %s while it saves, and gives it back when that fails", async (_name, form, edit, save) => {
+    let answer: (response: Response) => void = () => undefined;
+    const load = fetch;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) =>
+      init?.method === "PATCH" ? new Promise<Response>((resolve) => { answer = resolve; }) : load(url, init)));
+    render(form);
+    edit();
+    const typed = (typedIn as HTMLInputElement).value;
+    press(save);
+    await waitFor(() => expect(typedIn).toBeDisabled());
+    answer(new Response(JSON.stringify({ error: "Not saved." }), { status: 500 }));
+    await waitFor(() => expect(typedIn).toBeEnabled());
+    expect(typedIn).toHaveValue(typedIn.getAttribute("type") === "number" ? Number(typed) : typed);
+  });
+
+  // A trailing space or another way to write the same number is not an edit, so it is not sent beside one.
+  const sameValue: Case[] = [
+    ["a plan", plan, () => { type("Title", "Active transportation plan "); type("Horizon year", "2045.0"); type("Summary", "New"); }, /save/i, { summary: "New", replaces: { summary: "Saved summary" } }],
+    ["a regional plan's details", planDetails, () => { press("Edit plan details"); type("Geography label", " Countywide"); type("Map pin latitude", "39.20"); type("Summary", "New"); }, "Save details", { summary: "New", replaces: { summary: "Saved summary" } }],
+    ["a program", program, () => { type(/^Fiscal year start/i, "2027.0"); type("Title", "2029 RTIP"); }, "Save program record", { title: "2029 RTIP" }],
+    ["a project", project, () => { press("Edit project"); type("Summary", "Saved summary "); type(/name/i, "Main St"); }, /^save/i, { name: "Main St" }],
+    ["a cost in a plan", planCost, () => { press("Edit cost"); type("Programmed cost in this plan", "40,000,000"); type("Cost is in dollars of year", "2027"); }, "Save cost", { linkId: CYCLE, costBasisYear: 2027 }],
+    ["a funding decision", decision, () => { type("Likely award amount", "250,000.00"); type("Fit notes", "Strong fit"); }, "Save decision", { fitNotes: "Strong fit" }],
+    ["a scenario", scenarioEntry, () => { type("Sort order", "00"); type("Label", "Existing"); }, "Save entry", { label: "Existing" }],
+  ];
+  it.each(sameValue)("does not send an unchanged value retyped on %s", async (_name, form, edit, save, sent) => {
+    render(form);
+    edit();
+    press(save);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toEqual(sent);
+  });
+
+  it("keeps an unsaved funding note when the page reloads with a colleague's amount", async () => {
+    const { rerender } = render(fundingNeed);
+    type("Funding need", "3000000");
+    type("Notes", "My note");
+    rerender(<ProjectFundingProfileEditor projectId={ID} initialFundingNeedAmount={2600000} initialLocalMatchNeedAmount={700000} initialNotes="Their notes" />);
+    expect(screen.getByLabelText("Funding need")).toHaveValue("3000000");
+    expect(screen.getByLabelText("Notes")).toHaveValue("My note");
+    // Nothing was typed here, so it shows what the page brought and is not sent.
+    expect(screen.getByLabelText("Local match need")).toHaveValue("700000");
+    press("Save funding profile");
+    await waitFor(() => expect(writes).toEqual([{ fundingNeedAmount: 3000000, notes: "My note" }]));
   });
 
   // Fields one check reads together are sent together, so a pair cannot be half stale.
