@@ -234,12 +234,6 @@ html.dark .op-cart-rail__btn.is-active:hover {
   background: var(--accent);
   color: var(--accent-foreground);
 }
-.op-cart-rail__btn--ghost {
-  cursor: default;
-}
-.op-cart-rail__btn--ghost:hover {
-  background: transparent;
-}
 
 .op-cart-rail__badge {
   position: absolute;
