@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { normalizeContractCommand } from "./calculation";
+import { ContractReadError, normalizeContractCommand } from "./calculation";
 import { contractCommandSchema, type ContractCommand, type ContractState } from "./schema";
 import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import { refuseFutureDate } from "@/lib/time/refuse-future-date";
@@ -58,7 +58,11 @@ export async function saveContractCommand(request: NextRequest, engagementId: st
  const futurePayment = await refuseFuturePayment(access.service!, access.state as ContractState, [command.data]);
  if (futurePayment) return futurePayment;
  let normalized:unknown;
- try{normalized=await normalizeContractCommand(access.service!,engagementId,access.user!.id,command.data);}catch(error){return NextResponse.json(plainRefusal(error instanceof Error?error.message:"This could not be calculated."),{status:400});}
+ try{normalized=await normalizeContractCommand(access.service!,engagementId,access.user!.id,command.data);}catch(error){
+  // A failed read says nothing about an earlier try of this save, so it answers like any lost save.
+  if(error instanceof ContractReadError){audit.warn("contract_sources_unread",{engagementId,kind:command.data.kind});return reportingError(error);}
+  return NextResponse.json(plainRefusal(error instanceof Error?error.message:"This could not be calculated."),{status:400});
+ }
  const result = await access.service!.rpc("record_contract_command", { p_engagement_id: engagementId, p_actor_id: access.user!.id, p_command: normalized });
  if (result.error) audit.warn("contract_command_refused", { engagementId, kind: command.data.kind, code: result.error.code });
  else audit.info("contract_command_saved", { engagementId, kind: command.data.kind, requestId: command.data.requestId });

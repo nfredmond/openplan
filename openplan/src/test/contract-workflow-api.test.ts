@@ -7,6 +7,7 @@ vi.mock("server-only",()=>({}));
 vi.mock("@/lib/supabase/server",()=>({createClient:async()=>({auth:{getUser:mocks.getUser}}),createServiceRoleClient:()=>({rpc:mocks.rpc,from:()=>({select:()=>({eq:(_column:string,id:string)=>({maybeSingle:async()=>mocks.workspace(id)})})})})}));
 import {contractCommandSchema} from "@/lib/invoicing/contracts/schema";
 import type {CloseoutCommand} from "@/lib/invoicing/contracts/closeout-schema";
+import { sendRecoverableSave } from "@/lib/http/recoverable-save";
 import { saveContractCommand } from "@/lib/invoicing/contracts/server";
 import { POST as importCosts } from "@/app/api/invoicing/engagements/[engagementId]/management/import/route";
 const request=()=>new NextRequest("http://m11.localhost:3247/api/invoicing/engagements/synthetic/management",{method:"POST"});
@@ -25,7 +26,7 @@ describe("server calculated closeout and settlement",()=>{
   expect(write).toEqual({...f.command,_request:f.command});
  });
  it("refuses a stale closeout preview without adopting the later financial position",async()=>{const f=context();const result=await saveContractCommand(request(),f.state.engagement.id,{...f.command,expectedInputHash:"0".repeat(64)});expect(result.status).toBe(400);expect((await result.json()).error).toContain("changed since you opened this page");expect(mocks.rpc.mock.calls.some(([name])=>name==="record_contract_command")).toBe(false);});
- it("refuses a changed source set before writing or an unsupported work-acceptance claim",async()=>{const f=context();let reads=0;mocks.rpc.mockImplementation(async(name:string)=>({data:name==="read_contract_management"?{...f.state,closeout:{...f.state.closeout,inputHash:++reads<3?f.state.closeout!.inputHash:"changed"}}:f.state,error:null}));const result=await saveContractCommand(request(),f.state.engagement.id,f.command);expect(result.status).toBe(400);expect((await result.json()).error).toContain("changed during reading");expect(mocks.rpc.mock.calls.some(([name])=>name==="record_contract_command")).toBe(false);const second=context();const unsupported=await saveContractCommand(request(),second.state.engagement.id,{...second.command,workAccepted:true});expect(unsupported.status).toBe(400);expect((await unsupported.json()).error).toContain("authorized accepted deliverable");});
+ it("refuses a changed source set before writing or an unsupported work-acceptance claim",async()=>{const f=context();let reads=0;mocks.rpc.mockImplementation(async(name:string)=>({data:name==="read_contract_management"?{...f.state,closeout:{...f.state.closeout,inputHash:++reads<3?f.state.closeout!.inputHash:"changed"}}:f.state,error:null}));const result=await saveContractCommand(request(),f.state.engagement.id,f.command);expect(result.status).toBe(503);expect(await result.json()).toEqual({error:"This may not have been saved. Retry it."});expect(mocks.rpc.mock.calls.some(([name])=>name==="record_contract_command")).toBe(false);const second=context();const unsupported=await saveContractCommand(request(),second.state.engagement.id,{...second.command,workAccepted:true});expect(unsupported.status).toBe(400);expect((await unsupported.json()).error).toContain("authorized accepted deliverable");});
  it("records documented payments with unresolved holds while preserving release protection",async()=>{
   const f=context(),invoice=randomUUID(),stamp="2026-09-08T00:00:00Z";f.state.schemaVersion=7;f.state.invoices=[{id:invoice,invoice_number:"SYNTH-OVERLAP",status:"sent",subtotal_amount:"100.00",retention_amount:"20.00",currency_code:"USD",invoice_date:"2026-09-01",sent_date:"2026-09-01",updated_at:stamp}];
   const command={kind:"settlement",requestId:randomUUID(),expectedVersion:0,content:{eventId:randomUUID(),sourceKey:"SYNTH-PAYMENT",direction:"outgoing",invoiceId:invoice,invoiceVersion:stamp,date:"2026-09-08",kind:"payment",amount:"95.00",currency:"USD",state:"recorded",documentId:randomUUID(),sourceReference:"Synthetic documented payment with unresolved hold allocation",correctionEvidence:"",legacyActualId:null}};
@@ -33,6 +34,29 @@ describe("server calculated closeout and settlement",()=>{
   mocks.rpc.mockClear();const rejected=await saveContractCommand(request(),f.state.engagement.id,{...command,content:{...command.content,kind:"retention_release",amount:"21.00"}});expect(rejected.status).toBe(400);expect(mocks.rpc.mock.calls.some(([name])=>name==="record_contract_command")).toBe(false);
  });
  it("rejects excess retention release through the real command schema and computes a partial payment",async()=>{const f=context(),invoice=randomUUID(),stamp="2026-09-08T00:00:00Z";f.state.invoices=[{id:invoice,invoice_number:"SYNTH-01",status:"sent",subtotal_amount:"100.01",retention_amount:"10.00",currency_code:"USD",invoice_date:"2026-09-01",sent_date:"2026-09-01",updated_at:stamp}];const command={kind:"settlement",requestId:randomUUID(),expectedVersion:0,content:{eventId:randomUUID(),sourceKey:"SYNTH-POST-01",direction:"outgoing",invoiceId:invoice,invoiceVersion:stamp,date:"2026-09-08",kind:"retention_release",amount:"11.00",currency:"USD",state:"recorded",documentId:randomUUID(),sourceReference:"Synthetic",correctionEvidence:"",legacyActualId:null}};const refused=await saveContractCommand(request(),f.state.engagement.id,command);expect(refused.status).toBe(400);expect(mocks.rpc.mock.calls.some(([name])=>name==="record_contract_command")).toBe(false);const accepted=await saveContractCommand(request(),f.state.engagement.id,{...command,content:{...command.content,kind:"payment",amount:"40.01"}});expect(accepted.status).toBe(200);const write=mocks.rpc.mock.calls.find(([name])=>name==="record_contract_command")![1].p_command;expect(write._position[0]).toMatchObject({open:"60.00",currentlyDue:"50.00",payments:"40.01"});});
+ it.each<[string,number,(state:unknown)=>unknown]>([
+  ["the first read fails",2,()=>({data:null,error:{code:"57014",message:"canceling statement due to statement timeout"}})],
+  ["the second read fails",3,()=>({data:null,error:{message:"fetch failed"}})],
+  ["a record changes between the reads",3,state=>({data:{...state as object,closeout:{inputHash:"changed"}},error:null})],
+ ])("keeps a payment whose first try is unknown when %s during its retry",async(_name,failing,answer)=>{
+  const f=context(),stamp="2026-09-08T00:00:00Z",invoice=randomUUID(),key="contract-pending:synthetic";
+  f.state.invoices=[{id:invoice,invoice_number:"SYNTH-01",status:"sent",subtotal_amount:"100.00",retention_amount:"0.00",currency_code:"USD",invoice_date:"2026-09-01",sent_date:"2026-09-01",updated_at:stamp}];
+  const command={kind:"settlement" as const,requestId:randomUUID(),expectedVersion:0,content:{eventId:randomUUID(),sourceKey:"SYNTH-PAYMENT",direction:"outgoing",invoiceId:invoice,invoiceVersion:stamp,date:"2026-09-08",kind:"payment",amount:"40.00",currency:"USD",state:"recorded",documentId:randomUUID(),sourceReference:"Synthetic",correctionEvidence:"",legacyActualId:null}};
+  let reads=0;
+  mocks.rpc.mockImplementation(async(name:string)=>name==="read_contract_management"&&++reads===failing?answer(f.state):{data:f.state,error:null});
+  vi.stubGlobal("fetch",(_url:string,init:RequestInit)=>saveContractCommand(request(),f.state.engagement.id,JSON.parse(String(init.body))));
+  localStorage.setItem(key,JSON.stringify(command));
+  const retry=()=>sendRecoverableSave("/synthetic",key,command,command);
+  try{
+   expect(await retry()).toEqual({outcome:"unknown"});
+   expect(JSON.parse(localStorage.getItem(key)!)).toEqual(command);
+   expect(mocks.rpc.mock.calls.some(([name])=>name==="record_contract_command")).toBe(false);
+   // Once the records can be read, the same request goes to the database and is let go.
+   expect((await retry()).outcome).toBe("saved");
+   expect(mocks.rpc.mock.calls.filter(([name])=>name==="record_contract_command").map(([,args])=>args.p_command.requestId)).toEqual([command.requestId]);
+   expect(localStorage.getItem(key)).toBeNull();
+  }finally{vi.unstubAllGlobals();localStorage.clear();}
+ });
  describe("payment and due dates",()=>{
   const writes=()=>mocks.rpc.mock.calls.filter(([name])=>name==="record_contract_command");
   const stamp="2026-09-08T00:00:00Z",dayInAuckland="2026-10-11",future="2026-10-12";
