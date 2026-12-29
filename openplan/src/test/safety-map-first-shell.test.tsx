@@ -27,7 +27,8 @@
  * map on top. What is proved here is that every panel and every sentence is
  * still rendered and still attached to its figure.
  */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { CartographicProvider } from "@/components/cartographic/cartographic-context";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SafetyWorkspace } from "@/components/safety/safety-workspace";
@@ -546,6 +547,54 @@ describe("the panel's groups", () => {
     expect(crashes).not.toHaveAttribute("hidden");
     expect(crashes).toContainElement(screen.getByRole("region", { name: "Study area" }));
     expect(crashes).toHaveTextContent(SAFETY_CRASH_DATA_CAVEAT);
+  });
+
+  it("reads uploaded layers without a crash map and retries a failed list without claiming it is empty", async () => {
+    const layer = {
+      id: "bike", name: "Bike routes", workspaceId: "workspace-1",
+      style: { color: "#114477" }, defaultVisible: true, currentVersion: { id: "v1" },
+    };
+    const catalogs = [
+      { workspaceId: "other", layers: [] },
+      { workspaceId: "workspace-1", layers: [{ layer }] },
+    ];
+    vi.mocked(global.fetch).mockImplementation(async (input) => {
+      if (String(input) === "/api/workspace-gis/layers") return Response.json(catalogs.shift());
+      return Response.json({ features: [] });
+    });
+    render(
+      <CartographicProvider>
+        <SafetyWorkspace canWriteReports workspaceId="workspace-1" latestIngest={null} />
+      </CartographicProvider>
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Layers" }));
+    const panel = within(screen.getByTestId("safety-workspace-layers"));
+    expect(panel.getByRole("status")).toHaveTextContent("Loading map layers");
+    expect(panel.queryByText("None yet")).toBeNull();
+    expect(await panel.findByRole("alert")).toHaveTextContent(/could not load/i);
+    expect(panel.queryByText("None yet")).toBeNull();
+    expect(panel.queryByText(/No layers uploaded/)).toBeNull();
+    fireEvent.click(panel.getByRole("button", { name: "Try again" }));
+    expect(await panel.findByText("Bike routes")).toBeVisible();
+    expect(panel.getByText(/This site has no map/)).toBeVisible();
+    expect(panel.queryByRole("alert")).toBeNull();
+    expect(panel.queryByText(/1 of 1 on/)).toBeNull();
+    expect(panel.getByRole("checkbox")).toBeDisabled();
+    expect(vi.mocked(global.fetch).mock.calls.filter(([url]) => String(url).includes("workspace-gis"))
+      .map(([url]) => url)).toEqual(["/api/workspace-gis/layers", "/api/workspace-gis/layers"]);
+  });
+
+  it("says None yet only after the workspace returns an empty list", async () => {
+    vi.mocked(global.fetch).mockImplementation(async () => Response.json({ workspaceId: "workspace-1", layers: [] }));
+    render(
+      <CartographicProvider>
+        <SafetyWorkspace canWriteReports workspaceId="workspace-1" latestIngest={null} />
+      </CartographicProvider>
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Layers" }));
+    expect(screen.queryByText("None yet")).toBeNull();
+    expect(await screen.findByText("None yet")).toBeVisible();
+    expect(screen.getByRole("link", { name: "data hub" })).toHaveAttribute("href", "/data-hub");
   });
 
   it("keeps the layer switches mounted while their tab is closed, and shows them on request", () => {

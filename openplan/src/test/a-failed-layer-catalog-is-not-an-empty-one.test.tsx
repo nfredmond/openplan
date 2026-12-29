@@ -153,7 +153,7 @@ function stubbedFetch(catalog: "fails" | "reads") {
       return Promise.resolve({
         ok: true,
         status: 200,
-        json: async () => ({ layers: [layerListing()] }),
+        json: async () => ({ workspaceId: "ws-1", layers: [layerListing()] }),
       });
     }
     return Promise.resolve({

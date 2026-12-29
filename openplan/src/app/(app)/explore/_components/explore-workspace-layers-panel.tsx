@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { WorkspaceLayerNotice, type LayerCatalog } from "@/components/cartographic/workspace-layer-notice";
 
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useWorkspaceMapLayers } from "@/components/cartographic/cartographic-context";
@@ -34,7 +34,9 @@ import { AerialOrthoLayersPanel } from "@/components/cartographic/aerial-ortho-l
  */
 export function ExploreWorkspaceLayersPanel({
   onEmphasize,
+  catalog,
 }: {
+  catalog: LayerCatalog;
   /**
    * A layer is being pointed at, or null. Purely transient — pointer in, pointer
    * out, focus in, focus out — and never persisted anywhere.
@@ -42,12 +44,12 @@ export function ExploreWorkspaceLayersPanel({
   onEmphasize?: (layerId: string | null) => void;
 }) {
   const {
-    workspaceLayers,
-    workspaceCatalogError,
+    workspaceLayers: listings,
     workspaceLayerVisibility,
     toggleWorkspaceLayer,
     workspaceLayerStatus,
   } = useWorkspaceMapLayers();
+  const workspaceLayers = catalog.status === "ready" ? listings : [];
 
   /**
    * Every caveat that applies right now, in catalog order.
@@ -69,41 +71,21 @@ export function ExploreWorkspaceLayersPanel({
       <div className="analysis-studio-header">
         <div className="analysis-studio-heading">
           <h2 className="analysis-studio-title">Agency map layers</h2>
-          <p className="analysis-studio-description">
-            Anything your agency has uploaded to the layer library draws underneath the analysis on
-            this map, so the corridor and the crashes stay on top of it.
-          </p>
+          {catalog.mapReady && (
+            <p className="analysis-studio-description">Agency layers appear under the corridor and crashes.</p>
+          )}
         </div>
-        <StatusBadge tone={visibleCount > 0 ? "success" : "neutral"}>
-          {workspaceLayers.length === 0
-            ? "None yet"
-            : `${visibleCount} of ${workspaceLayers.length} on`}
-        </StatusBadge>
+        {catalog.status === "ready" && (catalog.mapReady || !workspaceLayers.length) && (
+          <StatusBadge tone={visibleCount > 0 ? "success" : "neutral"}>
+            {workspaceLayers.length === 0
+              ? "None yet"
+              : `${visibleCount} of ${workspaceLayers.length} on`}
+          </StatusBadge>
+        )}
       </div>
 
       <div className="analysis-studio-body">
-        {/*
-          A FAILED READ SAYS SO, rather than rendering as an empty list. These
-          two states produce the same empty array and mean opposite things:
-          "this agency has uploaded nothing" and "OpenPlan could not find out".
-          Shown ABOVE the list and as an alert, because whatever follows it has
-          to be read in its light.
-        */}
-        {workspaceCatalogError ? (
-          <p className="analysis-studio-note" role="alert">
-            {workspaceCatalogError}
-          </p>
-        ) : null}
-
-        {workspaceLayers.length === 0 && !workspaceCatalogError ? (
-          <p className="analysis-studio-note">
-            No layers uploaded yet. Add a shapefile, GeoJSON or KML in the{" "}
-            <Link href="/data-hub" className="analysis-studio-inline-link">
-              data hub
-            </Link>{" "}
-            and it will draw here.
-          </p>
-        ) : null}
+        <WorkspaceLayerNotice catalog={catalog} empty={!workspaceLayers.length} />
 
         {workspaceLayers.length > 0 ? (
           <ul className="analysis-workspace-layers" role="list">
@@ -135,6 +117,7 @@ export function ExploreWorkspaceLayersPanel({
                     <input
                       data-nothing-to-save
                       type="checkbox"
+                      disabled={!catalog.mapReady}
                       checked={checked}
                       onChange={() => toggleWorkspaceLayer(layer.id)}
                     />
@@ -161,7 +144,7 @@ export function ExploreWorkspaceLayersPanel({
           </ul>
         ) : null}
 
-        {coverageNotes.length > 0 ? (
+        {catalog.mapReady && coverageNotes.length > 0 ? (
           /*
             COLLAPSED BY DEFAULT, BUT PRESENT AND COUNTED — the shell's shape,
             for the shell's reason. These paragraphs are the honest disclosures,

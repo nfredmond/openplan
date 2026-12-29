@@ -639,12 +639,12 @@ export function SafetyWorkspace({
       ? "dark"
       : "light";
 
-  useWorkspaceGisMapBinding({
+  const { catalog } = useWorkspaceGisMapBinding({
     mapRef: crashMapRef,
     ready: crashMapReady,
     // Not before the map has a workspace to ask about: a catalog read for a
     // missing id is a request that can only fail.
-    enabled: crashMapReady && Boolean(workspaceId),
+    enabled: Boolean(workspaceId) && (crashMapReady || panelTab === "layers"),
     workspaceId,
     theme: basemapInk,
     resolveAnchorLayerId: safetyWorkspaceGisAnchorLayerId,
@@ -1723,7 +1723,7 @@ export function SafetyWorkspace({
               {crashMapReady && workspaceId && (
                 <MapViewFiles key={workspaceId} workspaceId={workspaceId} module="safety" camera={mapViewCamera(crashMapRef)} />
               )}
-              <SafetyWorkspaceLayersPanel />
+              <SafetyWorkspaceLayersPanel catalog={catalog} />
             </div>
 
             <div
