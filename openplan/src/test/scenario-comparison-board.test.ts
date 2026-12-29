@@ -378,7 +378,7 @@ describe("buildScenarioComparisonBoard", () => {
     expect(same.headlineMetrics[2].delta).toBe(0);
     const legacy = boardFor({ safetyScore: 53 }, { modelRunSummary });
     expect(legacy.headlineMetrics[2].deltaLabel).toBe("Not comparable");
-    expect(legacy.sourceContext.caveatSummary).toMatch(/crash coverage/i);
+    expect(legacy.sourceContext.caveatSummary).toMatch(/no crash source recorded/i);
   });
 
   const accessibility = (card: { headlineMetrics: Array<{ key: string }> }) =>

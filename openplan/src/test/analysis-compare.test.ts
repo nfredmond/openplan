@@ -1,6 +1,6 @@
 import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
-import { buildMetricDeltas, deltaTone, formatDelta } from "@/lib/analysis/compare";
+import { buildMetricDeltas, compareCrashCoverage, deltaTone, formatDelta } from "@/lib/analysis/compare";
 import {
   OSM_STOP_INVENTORY_METHOD,
   gtfsServiceLevelMethod,
@@ -37,6 +37,23 @@ describe("analysis comparison utilities", () => {
     }
     const same = buildMetricDeltas(run(crashes), run({ ...crashes, yearsQueried: [2022, 2021], label: "Revised label" }));
     expect(same.find(row => row.key === "totalFatalCrashes")?.delta).toBe(0);
+  });
+
+  it("says exactly why two crash reads cannot be compared", () => {
+    const reason = (current: object, baseline: object) => compareCrashCoverage(
+      { sourceSnapshots: { crashes: { ...crashes, ...current } } }, { sourceSnapshots: { crashes: { ...crashes, ...baseline } } });
+    // A crash with blank casualty counts may have been fatal, so four fatal
+    // crashes on each side is not evidence that nothing changed.
+    expect(reason({ unclassifiedCrashes: 6 }, { unclassifiedCrashes: 6 })).toEqual({
+      reason: "Crash counts not compared. Both runs: 6 crashes have no severity and could be fatal.",
+      current: "State records · 2021, 2022 · all severities · 6 crashes have no severity and could be fatal",
+      baseline: "State records · 2021, 2022 · all severities · 6 crashes have no severity and could be fatal",
+    });
+    expect(reason({ unclassifiedCrashes: 1 }, { publishedThrough: "2022-09-30" }).reason)
+      .toBe("Crash counts not compared. This run: 1 crash has no severity and could be fatal. Baseline: crash records stop at 2022-09-30.");
+    expect(reason({}, { truncated: true }).reason).toBe("Crash counts not compared. Baseline: not every crash record was read.");
+    expect(reason({}, { yearsQueried: [2020, 2022] }).reason).toBe("Crash counts not compared. Baseline: crash year 2021 is missing.");
+    expect(reason({ unclassifiedCrashes: 0 }, {}).reason).toBeNull();
   });
 
   it("never reads a legacy run's stored zero as a crash count, and names an estimate", () => {

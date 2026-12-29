@@ -302,7 +302,7 @@ describe("ExploreResultsBoard", () => {
       baseline.metrics = { ...baseline.metrics, sourceSnapshots: { transit: { source: "osm-overpass", observed: true }, crashes: snapshot } };
       render(<ExploreResultsBoard analysisResult={buildAnalysisResult()} comparisonRun={baseline}
         queryText="Check the corridor" currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
-      expect(screen.getAllByText(/Crash coverage is incomplete|different crash years/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Baseline: no crash source recorded|different crash years/).length).toBeGreaterThan(0);
       expect(screen.getAllByText(/2021, 2022 · all severities · complete read/).length).toBeGreaterThan(0);
       fireEvent.click(screen.getByRole("button", { name: "Export Comparison CSV" }));
       fireEvent.click(screen.getByRole("button", { name: "Export Comparison JSON" }));
