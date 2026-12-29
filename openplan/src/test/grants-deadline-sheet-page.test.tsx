@@ -177,12 +177,11 @@ describe("award deadline sheet page and file", () => {
     expect(listed("Check award conditions")).toEqual(["Award notice"]);
     const row = screen.getByRole("link", { name: "Award pending" }).closest("tr");
     expect(row).toHaveTextContent("Overdue");
-    // The page and the file agree that its currency is not known.
-    expect(row).toHaveTextContent("100,000, currency not recorded");
-    expect(row).not.toHaveTextContent("$");
+    // The notice is not in effect, so the award is still in the register's dollars on the page and in the file.
+    expect(row).toHaveTextContent("$100,000");
     expect(screen.getByRole("link", { name: "Award pending" })).toHaveAttribute("href", "/grants/award-conditions?awardId=pending");
     const line = (await csv()).lines.find((text) => text.includes("Award pending"));
-    expect(line).toMatch(/^Must be obligated,Main Street,Award pending,100000,Not recorded,25000,\d{4}-\d{2}-\d{2},.*,Yes$/);
+    expect(line).toMatch(/^Must be obligated,Main Street,Award pending,100000,USD,25000,\d{4}-\d{2}-\d{2},.*,Yes$/);
   });
 
   it("states the same currency on the page and in the file", async () => {

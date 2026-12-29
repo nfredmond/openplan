@@ -287,6 +287,14 @@ describe("money drawn against money awarded", () => {
       expect(awardDrawdown(awardsRead([ordinary, waiting]), rows).points).toHaveLength(2);
     });
 
+    it("leaves a rescinded award, and what was invoiced on it, out of the Awarded figure", () => {
+      const rescinded = { ...cad, id: "gone", awarded_amount: 900, current_terms: { state: "rescinded" } };
+      const rows = invoicesRead([paid("usd", "USD"), paid("gone", "CAD")]);
+      expect(awardedFigure(awardDrawdownTotals(awardsRead([usd, rescinded]), rows)!)).toEqual({ value: "$100", qualifier: "50% drawn. 1 award rescinded by the funder left out" });
+      expect(awardDrawdown(awardsRead([usd, rescinded]), rows).points).toHaveLength(1);
+      expect(awardDrawdown(awardsRead([rescinded]), rows)).toMatchObject({ points: [], blockedKind: "empty" });
+    });
+
     it("writes a workspace's one other currency as that currency", () => {
       expect(awardedFigure(awardDrawdownTotals(awardsRead([cad]), invoicesRead([paid("cad", "CAD")]))!)).toEqual({ value: "CA$100", qualifier: "50% drawn" });
     });

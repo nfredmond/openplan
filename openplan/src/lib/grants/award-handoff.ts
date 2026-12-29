@@ -59,21 +59,37 @@ export const awardTermsSchema = z.object({
   occurrences: z.array(occurrenceSchema).max(200),
   invoiceApplicability: z.array(z.object({ invoiceId: id, reason: text })).max(500),
 }).strict().superRefine((terms, ctx) => {
-  if (!terms.sources.some((source) => source.id === terms.noticeSourceId && source.family === "kb_pdf")) ctx.addIssue({ code: "custom", message: "Select an uploaded actual notice PDF" });
+  if (!terms.sources.some((source) => source.id === terms.noticeSourceId && source.family === "kb_pdf")) ctx.addIssue({ code: "custom", path: ["noticeSourceId"], message: "Select the award notice PDF." });
   const sourced=(sourceId:string|null)=>terms.sources.some((s)=>s.id===sourceId);
   const actual=(value:string)=>value.trim().length>0 && !/not recorded|unresolved|unknown/i.test(value);
-  if(['accepted','declined'].includes(terms.acceptance) && (!sourced(terms.acceptanceSourceId)||!actual(terms.acceptanceEvidence)))ctx.addIssue({code:"custom",message:"Recipient acceptance/decline requires its actual retained source and provision"});
-  if((terms.authorization.state!=='not_recorded'||terms.authorization.amount!==null) && (!sourced(terms.authorization.sourceId)||![terms.authorization.authority,terms.authorization.scope,terms.authorization.period,terms.authorization.evidence].every(actual)))ctx.addIssue({code:"custom",message:"Actual authorization state/amount requires retained source, authority, scope, period and provision"});
-  if(terms.authorization.amount!==null && (!terms.authorization.amountCurrencyCode || !currencySchema.safeParse({code:terms.authorization.amountCurrencyCode,minorUnits:2,source:terms.authorization.evidence}).success))ctx.addIssue({code:"custom",message:"Independently sourced authorization amount needs its own supported currency"});
-  if(new Set(terms.sources.map((s)=>`${s.family}/${s.id}`)).size!==terms.sources.length)ctx.addIssue({code:"custom",message:"Select each retained PDF source once"});
+  // Each issue carries the path of the box it is about, so the form can say it there.
+  if (["accepted", "declined"].includes(terms.acceptance)) {
+    if (!sourced(terms.acceptanceSourceId)) ctx.addIssue({ code: "custom", path: ["acceptanceSourceId"], message: "Select the document that records the acceptance or decline." });
+    if (!actual(terms.acceptanceEvidence)) ctx.addIssue({ code: "custom", path: ["acceptanceEvidence"], message: "Cite where the acceptance or decline is recorded." });
+  }
+  if (terms.authorization.state !== "not_recorded" || terms.authorization.amount !== null) {
+    if (!sourced(terms.authorization.sourceId)) ctx.addIssue({ code: "custom", path: ["authorization", "sourceId"], message: "Select the document that records the spending authorization." });
+    for (const field of ["authority", "scope", "period", "evidence"] as const) {
+      if (!actual(terms.authorization[field])) ctx.addIssue({ code: "custom", path: ["authorization", field], message: "Fill this in from the document that records the spending authorization." });
+    }
+  }
+  if(terms.authorization.amount!==null && (!terms.authorization.amountCurrencyCode || !currencySchema.safeParse({code:terms.authorization.amountCurrencyCode,minorUnits:2,source:terms.authorization.evidence}).success))ctx.addIssue({code:"custom",path:["authorization","amountCurrencyCode"],message:"Enter the currency of the authorized amount, such as USD."});
+  terms.sources.forEach((source, index) => {
+    if (terms.sources.findIndex((other) => other.family === source.family && other.id === source.id) !== index) ctx.addIssue({ code: "custom", path: ["sources", index, "id"], message: "This PDF is already selected above." });
+  });
   const keys = new Set<string>();
-  for (const occurrence of terms.occurrences) {
+  for (const [index, occurrence] of terms.occurrences.entries()) {
+    const refuse = (field: keyof typeof occurrence, message: string) => ctx.addIssue({ code: "custom", path: ["occurrences", index, field], message });
     const key = `${occurrence.conditionKey}/${occurrence.occurrenceKey}`;
-    if (keys.has(key)) ctx.addIssue({ code: "custom", message: "Occurrence keys must be distinct beneath each condition" });
+    if (keys.has(key)) refuse("occurrenceKey", "Another entry for this requirement has the same date code.");
     keys.add(key);
-    if (occurrence.disposition === "adopt_legacy" && (occurrence.kind !== "obligation" || !occurrence.legacyObligationId || occurrence.priorOccurrenceId || !occurrence.fulfillmentStillApplies)) ctx.addIssue({code:"custom",message:"Legacy adoption requires the selected obligation, explicit fulfillment applicability and no prior managed occurrence"});
-    if (occurrence.disposition !== "adopt_legacy" && occurrence.legacyObligationId) ctx.addIssue({code:"custom",message:"Legacy target selection belongs only to explicit adoption"});
-    if (!["new", "adopt_legacy"].includes(occurrence.disposition) && !occurrence.priorOccurrenceId) ctx.addIssue({ code: "custom", message: "Reconciliation requires its prior occurrence" });
+    if (occurrence.disposition === "adopt_legacy") {
+      if (occurrence.kind !== "obligation") refuse("kind", "Only an obligation can be brought in from an existing obligation.");
+      if (!occurrence.legacyObligationId) refuse("legacyObligationId", "Select the existing obligation.");
+      if (occurrence.priorOccurrenceId) refuse("disposition", "This entry already comes from the current terms, so it cannot be brought in again.");
+      if (!occurrence.fulfillmentStillApplies) refuse("fulfillmentStillApplies", "Tick this to keep the work already recorded on the existing obligation.");
+    } else if (occurrence.legacyObligationId) refuse("disposition", "An existing obligation is selected. Choose to bring it into the award conditions.");
+    if (!["new", "adopt_legacy"].includes(occurrence.disposition) && !occurrence.priorOccurrenceId) refuse("disposition", "This entry has no earlier requirement to change. Choose to add a new one.");
   }
 });
 export type AwardTerms = z.infer<typeof awardTermsSchema>;
@@ -111,11 +127,12 @@ export function isRescindedAward(award: Pick<ComparableAward, "current_handoff_r
 
 /**
  * The currency an award's money may be added in, or null when it may not be
- * added. An award with no terms recorded uses the register's dollars. One with
- * terms needs them current, and a currency of its own.
+ * added. An award with no current terms uses the register's dollars, and a
+ * saved notice not yet in effect does not change that. One with current terms
+ * needs a currency of its own.
  */
-export function awardMoneyCurrency(award: ComparableAward): string | null {
-  if (!award.current_handoff_revision_id && !award.latest_handoff_revision_id && !award.currency_code) return DEFAULT_MONEY_CURRENCY;
+export function awardMoneyCurrency(award: Pick<ComparableAward, "current_handoff_revision_id" | "currency_code">): string | null {
+  if (!award.current_handoff_revision_id && !award.currency_code) return DEFAULT_MONEY_CURRENCY;
   return award.current_handoff_revision_id && isSupportedCurrency(award.currency_code) ? award.currency_code! : null;
 }
 
