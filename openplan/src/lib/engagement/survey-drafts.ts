@@ -115,14 +115,18 @@ export const surveyDraftResumeTokenSchema = z
  * to save exactly the state a resident most needs saved. What IS enforced at
  * save time is that the question belongs to this campaign's active survey and
  * that the answer matches its type's STRUCTURAL shape — see the draft route.
+ *
+ * `asked` is the form's fingerprint of the question as it stood when it was
+ * answered, so an answer to a question that changed since is confirmed before
+ * it is sent. Empty when nobody knows. Drafts saved before 2026-12-29 lack it.
  */
 export const surveyDraftAnswerSchema = z
-  .object({ questionId: z.string().uuid(), answer: z.unknown() })
+  .object({ questionId: z.string().uuid(), answer: z.unknown(), asked: z.string().regex(/^[0-9a-f]{0,8}$/).optional() })
   .strict();
 
 export const surveyDraftAnswersSchema = z.array(surveyDraftAnswerSchema).max(300);
 
-export type SurveyDraftAnswer = { questionId: string; answer: unknown };
+export type SurveyDraftAnswer = { questionId: string; answer: unknown; asked?: string };
 
 /** The stored shape of `answers_json`. Versioned so a future change is readable. */
 export type SurveyDraftPayload = { version: 1; answers: SurveyDraftAnswer[] };
@@ -184,6 +188,6 @@ export function readSurveyDraftPayload(stored: unknown): SurveyDraftAnswer[] {
   if (!Array.isArray(answers)) return [];
   return answers.flatMap((entry) => {
     const parsed = surveyDraftAnswerSchema.safeParse(entry);
-    return parsed.success ? [{ questionId: parsed.data.questionId, answer: parsed.data.answer }] : [];
+    return parsed.success ? [{ ...parsed.data, answer: parsed.data.answer }] : [];
   });
 }

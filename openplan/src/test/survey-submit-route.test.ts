@@ -19,8 +19,10 @@ vi.mock("@/lib/engagement/survey-responses", () => ({
   loadSurveyDefinition: (...args: unknown[]) => loadSurveyDefinitionMock(...args),
   loadRecentFingerprintSessions: (...args: unknown[]) => loadRecentFingerprintSessionsMock(...args),
   insertRetryableSurveyResponse: (...args: unknown[]) => insertSurveyResponseMock(...args),
+  deleteSurveyDraftByTokenHash: async () => ({ ok: true }),
 }));
 
+import { surveyQuestionProblem } from "@/lib/engagement/survey";
 import { PUBLIC_SUBMISSION_MAX_PER_WINDOW } from "@/lib/engagement/public-submit";
 import { POST } from "@/app/api/engage/[shareToken]/survey/submit/route";
 
@@ -121,6 +123,25 @@ describe("POST /api/engage/[shareToken]/survey/submit", () => {
     const res = await POST(req({ answers: [{ questionId: Q_ID, answer: { option_id: OPT_ID } }] }), params);
     expect(res.status).toBe(201);
     expect(insertSurveyResponseMock.mock.calls[0][1].status).toBe("flagged");
+  });
+
+  it("accepts a complete ranking of the most options the builder publishes, and no route takes more", async () => {
+    const config_json = { require_full: true };
+    const most = Array.from({ length: 1001 }, (_, n) => n).findLast((n) => n > 0 && surveyQuestionProblem("ranking", config_json, n) === null)!;
+    const send = (count: number) => {
+      const ranking = Array.from({ length: count }, (_, n) => `22222222-2222-4222-8222-${String(n).padStart(12, "0")}`);
+      loadSurveyDefinitionMock.mockResolvedValue({
+        questions: [question({ question_type: "ranking", config_json })],
+        optionsByQuestion: new Map([[Q_ID, ranking.map((id) => ({ id, question_id: Q_ID, label: "A", value: null, sort_order: 0, metadata_json: {} }))]]),
+      });
+      return POST(req({
+        requestId: OPT_ID, answers: [{ questionId: Q_ID, answer: { ranking } }],
+        submittedBy: "\u4e2d".repeat(200), resumeToken: "t".repeat(43), website: "",
+      }), params);
+    };
+    expect((await send(most)).status).toBe(201);
+    expect(insertSurveyResponseMock.mock.calls[0][1].answers[0].answerJson.ranking).toHaveLength(most);
+    expect((await send(1001)).status).toBe(413);
   });
 
   it("skips optional-empty answers (writes no row) while inserting answered ones", async () => {

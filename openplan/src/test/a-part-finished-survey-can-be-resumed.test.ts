@@ -355,6 +355,20 @@ describe("coming back to a part-finished survey", () => {
     expect(read?.filters.some(([column]) => column === "gt:expires_at")).toBe(true);
   });
 
+  it("keeps and returns which form of each question an answer was given to", async () => {
+    const saved = { questionId: Q_WHY, answer: { text: "The bus is late" }, asked: "0a1b2c3d" };
+    const saving = standardClient();
+    createServiceRoleClientMock.mockReturnValue(saving.supabase);
+    expect((await saveDraft(draftRequest("POST", { answers: [saved] }), CONTEXT)).status).toBeLessThan(300);
+    const stored = saving.ops.find((op) => op.table === "engagement_survey_response_drafts" && op.kind === "insert");
+    expect(stored?.payload).toMatchObject({ answers_json: { version: 1, answers: [saved] } });
+
+    const resuming = standardClient({ draft: { answers_json: { version: 1, answers: [saved] } } });
+    createServiceRoleClientMock.mockReturnValue(resuming.supabase);
+    const response = await resumeDraft(draftRequest("POST", { resumeToken: "a".repeat(43) }, "draft/resume"), CONTEXT);
+    expect(((await response.json()) as { answers: unknown }).answers).toEqual([saved]);
+  });
+
   it("asks the database for the columns it hands back to the participant", async () => {
     /**
      * THE ONE ASSERTION EVERY OTHER TEST IN THIS FILE CANNOT MAKE.

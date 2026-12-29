@@ -8,6 +8,7 @@ import { buildPublicSubmissionClientFingerprint } from "@/lib/engagement/public-
 import {
   SURVEY_DRAFT_RETENTION_DAYS,
   SURVEY_QUESTION_TYPES,
+  SURVEY_REQUEST_MAX_BYTES,
   resolveSurveyVisibility,
 } from "@/lib/engagement/survey";
 import {
@@ -77,7 +78,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const parsedParams = paramsSchema.safeParse(await context.params);
     if (!parsedParams.success) return NextResponse.json({ error: "Invalid share token" }, { status: 400 });
 
-    const bodyRead = await readJsonWithLimit(request, BODY_LIMITS.smallJson);
+    const bodyRead = await readJsonWithLimit(request, SURVEY_REQUEST_MAX_BYTES);
     if (!bodyRead.ok) return bodyRead.response;
     const parsed = saveSchema.safeParse(bodyRead.data);
     if (!parsed.success) {
@@ -147,10 +148,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
       questions.map((question) => ({ id: question.id, question_type: question.question_type, config: question.config_json })),
       answersByQuestion
     );
-    const answers: SurveyDraftAnswer[] = Object.entries(visibility.answers).map(([questionId, answer]) => ({
-      questionId,
-      answer,
-    }));
+    const answers: SurveyDraftAnswer[] = parsed.data.answers.flatMap(({ questionId, asked }) =>
+      questionId in visibility.answers
+        ? [{ questionId, answer: visibility.answers[questionId], ...(asked === undefined ? {} : { asked }) }]
+        : []
+    );
 
     const payload = buildSurveyDraftPayload(answers);
     const expiresAt = surveyDraftExpiryFrom().toISOString();
