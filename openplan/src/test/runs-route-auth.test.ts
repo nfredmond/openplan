@@ -427,7 +427,7 @@ describe("/api/runs auth + membership guards", () => {
     const body = (await response.json()) as { error: string; details: string; success?: boolean };
     expect(body.success).toBeUndefined();
     expect(body.error).toBe("The run was not saved");
-    expect(body.details).toMatch(/row-level security/i);
+    expect(body.details).toMatch(/not be allowed to make this change/i);
     expect(mockAudit.error).toHaveBeenCalledWith(
       "run_delete_matched_no_rows",
       expect.objectContaining({ runId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" })

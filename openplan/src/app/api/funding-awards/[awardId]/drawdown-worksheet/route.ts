@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { BILLING_INVOICE_STATUSES } from "@/lib/invoicing/invoice-records";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
+import { requestsBeforeObligationNotice } from "@/lib/invoicing/request-dates";
 import {
   DRAWDOWN_INVOICE_COLUMNS,
   buildAwardDrawdownLedger,
@@ -234,6 +235,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
       data: (invoiceResult.data ?? null) as DrawdownInvoiceLike[] | null,
       error: invoiceResult.error,
     });
+
+    // The obligated date is often entered after the first requests were logged.
+    const earlyRequests = invoiceRead.ok ? requestsBeforeObligationNotice(award.obligated_on, invoiceRead.invoices) : null;
+    if (earlyRequests) assemblyNotices.push(earlyRequests);
 
     const ledgerResult = buildAwardDrawdownLedger({ award, invoiceRead });
 

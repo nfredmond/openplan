@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import { useReimbursementCalendarDay } from "./use-reimbursement-calendar-day";
 
 /**
@@ -141,7 +142,7 @@ export function InvoiceStatusAdvanceButton({
       setMode("idle");
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to update the request");
+      setError(describeRequestFailure(submitError, "update the request"));
     } finally {
       setIsSaving(false);
     }

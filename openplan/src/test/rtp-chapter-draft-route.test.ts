@@ -770,7 +770,7 @@ describe("/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft PATCH", () => 
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({
       error: "The chapter draft was not saved",
-      details: expect.stringContaining("row-level security policy"),
+      details: expect.stringContaining("not be allowed to make this change"),
     });
     expect(mockAudit.error).toHaveBeenCalledWith(
       "draft_review_update_matched_no_rows",

@@ -560,7 +560,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
 
           {claimLedgerResult.ledger.allocationsWithUnknownPeriodCount > 0 ? (
             <p className="mt-2 text-xs text-muted-foreground">
-              {counted(claimLedgerResult.ledger.allocationsWithUnknownPeriodCount, "allocation line belongs", "allocation lines belong")}{" "}
+              {counted(claimLedgerResult.ledger.allocationsWithUnknownPeriodCount, "allocation belongs", "allocations belong")}{" "}
               to a period this page could not read, so the ceiling above is incomplete.
             </p>
           ) : null}

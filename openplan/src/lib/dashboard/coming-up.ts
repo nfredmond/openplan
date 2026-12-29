@@ -1,4 +1,4 @@
-import type { MyWorkItem, MyWorkSourceId } from "@/lib/my-work/types";
+import { MY_WORK_DATED_BLOCKS, type MyWorkItem, type MyWorkSourceId } from "@/lib/my-work/types";
 import { calendarDayOf } from "@/lib/time/workspace-calendar";
 
 export { addDays } from "@/lib/time/workspace-calendar";
@@ -22,7 +22,8 @@ export type ComingUpKind =
   | "grant"
   | "application-due"
   | "questions-due"
-  | "award"
+  | "award-obligation"
+  | "award-spend-by"
   | "invoice"
   | "plan-action"
   | "plan-review"
@@ -63,14 +64,15 @@ const KIND_BY_SOURCE: Partial<Record<MyWorkSourceId, ComingUpKind>> = {
   deliverables: "deliverable",
   milestones: "milestone",
   submittals: "submittal",
+  returned_submittals: "submittal",
   land_use_plan_actions: "plan-action",
   land_use_plan_process: "plan-action",
   land_use_plan_review_closing: "plan-review",
   grant_decisions: "grant",
   grant_application_due: "application-due",
   proposal_questions_due: "questions-due",
-  award_obligations: "award",
-  award_expenditures: "award",
+  award_obligations: "award-obligation",
+  award_expenditures: "award-spend-by",
   invoice_windows: "invoice",
   contract_tasks: "contract-task",
   work_program_reviews: "work-program-review",
@@ -84,7 +86,8 @@ export const COMING_UP_KIND_LABELS: Record<ComingUpKind, string> = {
   grant: "Grant decision",
   "application-due": "Application due",
   "questions-due": "Questions due",
-  award: "Award deadline",
+  "award-obligation": "Award obligation due",
+  "award-spend-by": "Award spend-by date",
   invoice: "Invoice window",
   "plan-action": "Plan action",
   "plan-review": "Plan review closes",
@@ -95,8 +98,6 @@ export const COMING_UP_KIND_LABELS: Record<ComingUpKind, string> = {
   "contract-task": "Contract task",
   "work-program-review": "Work program review",
 };
-
-const DATED_BLOCKS = new Set(["deadlines", "workspace_deadlines"]);
 
 /** Whether a calendar date is before today. String order is date order for `YYYY-MM-DD`. */
 export function isCalendarDayPast(dueOn: string, today: string): boolean {
@@ -115,7 +116,7 @@ export function comingUpFromMyWork(items: readonly MyWorkItem[], timeZone: strin
   return items.flatMap((item) => {
     const dueOn = calendarDayOf(item.dueOn, timeZone);
     const kind = KIND_BY_SOURCE[item.sourceId];
-    if (!DATED_BLOCKS.has(item.block) || !dueOn || !kind) return [];
+    if (!MY_WORK_DATED_BLOCKS.includes(item.block) || !dueOn || !kind) return [];
     return [
       {
         key: `${item.sourceId}:${item.id}`,

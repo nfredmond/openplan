@@ -168,6 +168,15 @@ describe("ClientInvoiceComposer", () => {
     expect(JSON.parse(call[1].body)).toMatchObject({currencyCode:"EUR",lineItems:[{quantity:1,unitAmount:1000}]});
   });
 
+  it("does not talk about saved changes when unbilled time cannot be loaded", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    render(<ClientInvoiceComposer {...baseProps} />);
+    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+    fireEvent.click(screen.getByLabelText("Include all service dates"));
+    fireEvent.click(screen.getByRole("button", { name: "Pull unbilled time" }));
+    expect(await screen.findByText("Could not load the unbilled time. Check your connection and try again.")).toBeInTheDocument();
+  });
+
   it("keeps older time separate, avoids duplicate hours and flags only lines outside an edited period", async () => {
     const fetchMock = stubFetch();
     render(<ClientInvoiceComposer {...baseProps} />);

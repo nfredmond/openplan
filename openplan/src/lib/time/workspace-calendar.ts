@@ -245,6 +245,12 @@ export function workspaceCalendarNotice(calendar: (WorkspaceCalendar & { readErr
   return calendar.source === "utc_fallback" ? "Dates use UTC because no workspace time zone is set." : null;
 }
 
+/** What to add after a day that may not be the workspace's own. Empty when the workspace has its own calendar. */
+export function calendarDayNote(calendar: LoadedWorkspaceCalendar): string {
+  const verified = verifiedCalendar(calendar);
+  return verified && verified.source !== "utc_fallback" ? "" : ` (${workspaceZoneLabel(verified)})`;
+}
+
 /** Label the clock used for an event, including when the workspace lookup failed. */
 export function formatWorkspaceRecordTime(
   value: string | null | undefined,

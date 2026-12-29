@@ -42,7 +42,7 @@ function renderBoard(milestones: MilestoneRow[], submittals: SubmittalRow[]) {
   const summary = buildProjectControlsSummary(milestones, submittals, [], undefined, "2026-08-20T00:00:00.000Z");
   render(
     <ProjectDeliveryBoard
-      project={{ id: "p-1", workspace_id: "w-1", name: "Corridor Study" } as ProjectRow}
+      project={{ id: "p-1", workspace_id: "w-1", name: "Corridor Study", status: "active", delivery_phase: "scoping" } as ProjectRow}
       projectControlsSummary={summary}
       invoiceSummary={summary.invoiceSummary}
       recommendedReport={null}

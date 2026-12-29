@@ -16,6 +16,7 @@ import {
   RUN_TARGET_PROBLEM,
   WEB_ADDRESS_PROBLEM,
 } from "@/lib/data-sources/record-input";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 const DUPLICATE_KEY_CODE = "23505";
 
@@ -176,11 +177,10 @@ function normalizeKey(value: string): string {
   return normalized || "connector";
 }
 
-function schemaPendingResponse(details: string) {
+function schemaPendingResponse() {
   return NextResponse.json(
     {
       error: "Data Hub schema is not available yet",
-      details,
       hint: "Apply the latest Supabase migrations for the Data Hub module before writing records.",
     },
     { status: 503 }
@@ -236,7 +236,7 @@ export async function POST(request: NextRequest) {
       });
 
       if (looksLikePendingSchema(membershipError.message)) {
-        return schemaPendingResponse(membershipError.message);
+        return schemaPendingResponse();
       }
 
       return NextResponse.json({ error: "Failed to verify workspace membership" }, { status: 500 });
@@ -295,7 +295,7 @@ export async function POST(request: NextRequest) {
         });
 
         if (looksLikePendingSchema(error.message)) {
-          return schemaPendingResponse(error.message);
+          return schemaPendingResponse();
         }
 
         if (error.code === DUPLICATE_KEY_CODE) {
@@ -305,7 +305,7 @@ export async function POST(request: NextRequest) {
           );
         }
 
-        return NextResponse.json({ error: "Failed to create connector", details: error.message }, { status: 500 });
+        return saveFailedResponse(error, "Failed to create connector");
       }
 
       audit.info("connector_created", {
@@ -340,7 +340,7 @@ export async function POST(request: NextRequest) {
           });
 
           if (looksLikePendingSchema(connectorError.message)) {
-            return schemaPendingResponse(connectorError.message);
+            return schemaPendingResponse();
           }
 
           return NextResponse.json({ error: "Failed to verify connector" }, { status: 500 });
@@ -411,13 +411,10 @@ export async function POST(request: NextRequest) {
         });
 
         if (looksLikePendingSchema(datasetError?.message)) {
-          return schemaPendingResponse(datasetError?.message ?? "Schema is missing.");
+          return schemaPendingResponse();
         }
 
-        return NextResponse.json(
-          { error: "Failed to create dataset", details: datasetError?.message ?? "Unknown error" },
-          { status: 500 }
-        );
+        return saveFailedResponse(datasetError, "Failed to create dataset");
       }
 
       if (parsed.data.projectId) {
@@ -437,11 +434,11 @@ export async function POST(request: NextRequest) {
           });
 
           if (looksLikePendingSchema(linkError.message)) {
-            return schemaPendingResponse(linkError.message);
+            return schemaPendingResponse();
           }
 
           return NextResponse.json(
-            { error: "Dataset created but linking failed", details: linkError.message, datasetId: dataset.id },
+            { error: "Dataset created but linking failed", datasetId: dataset.id },
             { status: 500 }
           );
         }
@@ -551,13 +548,10 @@ export async function POST(request: NextRequest) {
       });
 
       if (looksLikePendingSchema(refreshJobError.message)) {
-        return schemaPendingResponse(refreshJobError.message);
+        return schemaPendingResponse();
       }
 
-      return NextResponse.json(
-        { error: "Failed to create refresh job", details: refreshJobError.message },
-        { status: 500 }
-      );
+      return saveFailedResponse(refreshJobError, "Failed to create refresh job");
     }
 
     audit.info("refresh_job_created", {

@@ -87,7 +87,7 @@ export async function loadProjectStatusReport(
   })) {
     if (lane.outcome.truncated) inputs.reads.check(label, { error: { message: "more rows than could be read" } });
   }
-  const { rows } = buildProjectPortfolioSummary({ projects, inputs, now });
+  const { rows } = buildProjectPortfolioSummary({ projects, inputs, now, timeZone: calendar.timeZone });
   return { state: "ready", rows, calendar, reads: inputs.reads };
 }
 

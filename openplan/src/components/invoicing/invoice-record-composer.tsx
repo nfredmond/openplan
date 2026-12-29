@@ -692,6 +692,8 @@ function InvoiceRecordComposerSession({
       <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
+          // A long label wraps inside a narrow box instead of running past its edge.
+          className="h-auto min-h-10 max-w-full whitespace-normal"
           onClick={() => {
             setMessage(null);
             invalidateSelection();
@@ -716,10 +718,10 @@ function InvoiceRecordComposerSession({
         <span className="mt-0.5 flex h-10 w-10 items-center justify-center border border-emerald-300/40 bg-emerald-500/10 text-emerald-700 dark:border-emerald-700/30 dark:text-emerald-300">
           <FileSpreadsheet className="h-5 w-5" />
         </span>
-        <div>
+        <div className="min-w-0">
           <p className="text-label font-semibold text-muted-foreground">Invoice entry</p>
           <h2 className="text-lg font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">{titleLabel}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+          <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{description}</p>
         </div>
       </div>
 

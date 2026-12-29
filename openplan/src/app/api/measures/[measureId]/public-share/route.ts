@@ -25,8 +25,8 @@ import { authorizeMeasureWrite } from "@/lib/measures/write-authorization";
  * THERE IS NO REGENERATE HERE. Rotating the credential is a different act with
  * a different consequence — every previously published link dies — and putting
  * it behind the same button as "turn it on" is how somebody rotates it by
- * accident. If an agency needs rotation it is its own route with its own
- * confirmation, and nothing in this lane pretends to offer it.
+ * accident. Replacing a link is the `share-token` route beside this one, with
+ * its own confirmation.
  *
  * ============================================================================
  * WHY `programs.write` AND NOT THE DECISION GATE

@@ -442,7 +442,7 @@ describe("PATCH /api/invoicing/staff/[staffId]", () => {
     expect(response.status).toBe(500);
     const body = await response.json();
     expect(body.error).toBe("The staff record was not saved");
-    expect(body.details).toContain("row-level security");
+    expect(body.details).toContain("not be allowed to make this change");
     expect(mockAudit.error).toHaveBeenCalledWith(
       "invoicing_staff_update_matched_no_rows",
       expect.objectContaining({ staffId: STAFF })
@@ -530,6 +530,17 @@ describe("POST /api/invoicing/time-entries", () => {
         created_by: USER,
       })
     );
+  });
+
+  it("says an entry in a closed period was refused, and logs the database's words", async () => {
+    timeEntryInsertSingleMock.mockResolvedValue({
+      data: null,
+      error: { code: "PT409", message: "This accounting period is closed. Record authorized reopening in Saved reconciliation before changing its sources." },
+    });
+    const response = await postTimeEntry(jsonRequest("http://localhost/api/invoicing/time-entries", "POST", payload));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatch(/closed accounting period/);
+    expect(mockAudit.error).toHaveBeenCalledWith("invoicing_time_entry_insert_failed", expect.objectContaining({ code: "PT409" }));
   });
 
   it("rejects out-of-range hours before touching the database", async () => {
@@ -727,7 +738,7 @@ describe("PATCH & DELETE /api/invoicing/time-entries/[timeEntryId] — billed-en
     expect(response.status).toBe(500);
     const body = await response.json();
     expect(body.error).toBe("The time entry was not saved");
-    expect(body.details).toContain("row-level security");
+    expect(body.details).toContain("not be allowed to make this change");
     expect(mockAudit.error).toHaveBeenCalledWith(
       "invoicing_time_entry_update_matched_no_rows",
       expect.objectContaining({ timeEntryId: TIME_ENTRY })
@@ -952,7 +963,7 @@ describe("PATCH /api/invoicing/rate-tables/[rateTableId]", () => {
     expect(response.status).toBe(500);
     const body = await response.json();
     expect(body.error).toBe("The rate table was not saved");
-    expect(body.details).toContain("row-level security");
+    expect(body.details).toContain("not be allowed to make this change");
     expect(mockAudit.error).toHaveBeenCalledWith(
       "invoicing_rate_table_update_matched_no_rows",
       expect.objectContaining({ rateTableId: RATE_TABLE })

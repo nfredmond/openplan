@@ -8,8 +8,10 @@
  * inline; this is the same check, in one place, for the sibling routes that had
  * no authorization at all beyond row-visibility RLS.
  *
- * Which package a version belongs to stays RLS's job, exactly as before — this
- * function changes who may write, not what they may reach.
+ * A write under a version also names that version, and row access cannot tell
+ * whether it hangs off THIS package: a member of two workspaces can reach both.
+ * Those callers pass the version id, and a version of another package reads as
+ * missing.
  */
 
 import { NextResponse } from "next/server";
@@ -27,6 +29,9 @@ type PackageQueryClient = {
     select: (columns: string) => {
       eq: (column: string, value: string) => {
         maybeSingle: () => PromiseLike<{ data: NetworkPackageRow | null; error: QueryError }>;
+        eq: (column: string, value: string) => {
+          maybeSingle: () => PromiseLike<{ data: { id: string } | null; error: QueryError }>;
+        };
       };
     };
   };
@@ -43,7 +48,8 @@ export type NetworkPackageWriteAccess =
 export async function requireNetworkPackageWriteAccess(
   supabase: unknown,
   packageId: string,
-  userId: string
+  userId: string,
+  versionId?: string
 ): Promise<NetworkPackageWriteAccess> {
   const client = supabase as PackageQueryClient;
   const { data: pkg, error } = await client
@@ -69,6 +75,28 @@ export async function requireNetworkPackageWriteAccess(
   const writeAccess = await requireWorkspaceWriteAccess(supabase, userId, pkg.workspace_id);
   if (!writeAccess.ok) {
     return { ok: false, response: writeAccess.response };
+  }
+
+  if (versionId) {
+    const version = await client
+      .from("network_package_versions")
+      .select("id")
+      .eq("id", versionId)
+      .eq("package_id", packageId)
+      .maybeSingle();
+
+    if (version.error) {
+      return {
+        ok: false,
+        response: NextResponse.json({ error: "Failed to verify network package version" }, { status: 500 }),
+      };
+    }
+    if (!version.data) {
+      return {
+        ok: false,
+        response: NextResponse.json({ error: "Network package version not found" }, { status: 404 }),
+      };
+    }
   }
 
   return { ok: true, workspaceId: pkg.workspace_id };

@@ -8,6 +8,8 @@ import {
   noRowsMatchedResponse,
   noRowsMatchedStatus,
   writeMatchedNoRows,
+  saveFailedResponse,
+  saveFailureDetails,
 } from "@/lib/http/write-outcome";
 
 /**
@@ -119,13 +121,12 @@ describe("answering a write that changed nothing", () => {
     expect(body.details).toMatch(/workspace you are not a member of/i);
   });
 
-  it("tells an operator where to look when the target was verified", () => {
+  it("tells a planner nothing was saved, in plain words, when the target was verified", () => {
     const body = noRowsMatchedBody({ subject: "RTP link", targetWasVerified: true });
     expect(body.error).toMatch(/not saved/i);
-    expect(body.details).toMatch(/row-level security/i);
+    expect(body.details).toMatch(/not be allowed to make this change/i);
     expect(body.details).toMatch(/nothing was saved/i);
-    // The sentence that stops the next reader guessing at "Failed to update".
-    expect(body.details).toMatch(/passed every check the application makes/i);
+    expect(body.details).not.toMatch(/row-level|policy|database/i);
   });
 
   it("carries the status onto the response it builds", async () => {
@@ -147,5 +148,49 @@ describe("an insert without a confirmed result", () => {
     expect(body).not.toHaveProperty("record");
     expect(body.error).toBe("Could not confirm creation of the narrative draft");
     expect(body.details).toMatch(/Check the saved state before retrying/);
+  });
+});
+
+describe("saying why a save failed", () => {
+  it("never repeats the database's own text", () => {
+    const raw = [
+      { code: "42501", message: 'new row violates row-level security policy for table "invoicing_clients"', says: /owner or admin/ },
+      { code: "23505", message: 'duplicate key value violates unique constraint "clients_name_key"', says: /already exists/ },
+      { code: "23503", message: 'insert violates foreign key constraint "clients_workspace_id_fkey"', says: /was removed/ },
+      { code: "23514", message: 'new row for relation "invoicing_clients" violates check constraint "clients_kind_check"', says: /not allowed/ },
+      { code: "22P02", message: 'invalid input syntax for type uuid: "x"', says: /not allowed/ },
+      { code: "57014", message: "canceling statement due to statement timeout", says: /Try again/ },
+    ];
+    for (const { says, ...error } of raw) {
+      const details = saveFailureDetails(error);
+      expect(details, error.code).toMatch(/^Nothing was saved\./);
+      expect(details, error.code).toMatch(says);
+      expect(details, error.code).not.toMatch(/violates|constraint|relation|policy|uuid|canceling/);
+    }
+  });
+
+  it("offers a retry only when the same save could go through", () => {
+    expect(saveFailureDetails({ code: "40001", message: "could not serialize access" })).toBe("Nothing was saved. Try again.");
+    expect(saveFailureDetails({ code: "P0001", message: "Managed model KPI requires an attempt command" })).toBe("Nothing was saved.");
+  });
+
+  it("does not claim nothing was saved when the answer never came back", () => {
+    for (const error of [null, { message: "TypeError: fetch failed" }, { code: "PGRST116", message: "x" }, { code: "08006", message: "x" }]) {
+      expect(saveFailureDetails(error)).toMatch(/could not confirm/i);
+    }
+  });
+
+  it("keeps a sentence OpenPlan's own trigger wrote", () => {
+    const message = "A reimbursement request is created as a draft";
+    expect(saveFailureDetails({ code: "23514", message })).toBe(message);
+  });
+
+  it("answers a closed period or contract as a conflict that says what to do", async () => {
+    const closed = saveFailedResponse({ code: "PT409", message: "This accounting period is closed. Record authorized reopening" }, "Failed");
+    expect(closed.status).toBe(409);
+    await expect(closed.json()).resolves.toEqual({ error: "This entry is in a closed accounting period. Reopen the period to change it." });
+    const other = saveFailedResponse({ code: "23505", message: "raw" }, "Failed to create client");
+    expect(other.status).toBe(500);
+    await expect(other.json()).resolves.toEqual({ error: "Failed to create client", details: expect.stringMatching(/already exists/) });
   });
 });

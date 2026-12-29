@@ -309,7 +309,7 @@ describe("/api/reports/[reportId]/narrative-draft/[draftId]", () => {
     expect(response.status).toBe(500);
     const payload = (await response.json()) as { error: string; details: string };
     expect(payload.error).toBe("The narrative draft was not saved");
-    expect(payload.details).toContain("row-level security policy");
+    expect(payload.details).toContain("not be allowed to make this change");
     expect(mockAudit.error).toHaveBeenCalledWith(
       "draft_review_update_matched_no_rows",
       expect.objectContaining({ draftId: DRAFT_ID, reportId: REPORT_ID })

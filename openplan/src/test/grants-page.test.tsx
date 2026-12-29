@@ -253,10 +253,7 @@ vi.mock("@/components/projects/project-funding-profile-editor", () => ({
 }));
 
 import GrantsPage from "@/app/(app)/grants/(overview)/page";
-import {
-  INTERIM_DEFAULT_RATIONALE,
-  resolveReimbursementProfile,
-} from "@/lib/invoicing/reimbursement-profile-binding";
+import { resolveReimbursementProfile } from "@/lib/invoicing/reimbursement-profile-binding";
 
 async function renderPage(searchParams: Awaited<Parameters<typeof GrantsPage>[0]["searchParams"]> = {}) {
   render(await GrantsPage({ searchParams: Promise.resolve(searchParams) }));
@@ -1191,7 +1188,9 @@ describe("GrantsPage", () => {
       })
     );
     // A posture vocabulary nobody chose is disclosed, never presented as chosen.
-    expect(screen.getByText(new RegExp(INTERIM_DEFAULT_RATIONALE.slice(0, 40)))).toBeInTheDocument();
+    expect(
+      screen.getByText(`OpenPlan does not know where this workspace works, so stages follow ${expectedResolution.binding.profileName}.`)
+    ).toBeInTheDocument();
   });
 
   it("offers award close-out to an admin, a role awards.close allows", async () => {
@@ -1349,7 +1348,7 @@ describe("GrantsPage", () => {
     );
     // A profile the workspace's own geography selected is not an interim
     // default, so no interim-default disclosure appears.
-    expect(screen.queryByText(new RegExp(INTERIM_DEFAULT_RATIONALE.slice(0, 40)))).toBeNull();
+    expect(screen.queryByText(/so stages follow/)).toBeNull();
   });
 
   /**
@@ -1560,6 +1559,21 @@ it("sums Uninvoiced award by award and shows an over-claim as its own figure (KI
   expect(card("Claimed above awards").querySelector(".module-summary-value")?.textContent).toBe("$241,300.00");
   expect(card("Claimed above awards").textContent).toContain("on 1 award.");
   expect(screen.getByText("Uninvoiced $95,000.00")).toBeInTheDocument();
+});
+
+it("starts the packet and crash record reads with the main batch, not after it", async () => {
+  // One main-batch read stays open, so anything behind the batch cannot start.
+  const opportunities = await fundingOpportunitiesOrderMock();
+  let answer = (_value: unknown) => {};
+  fundingOpportunitiesOrderMock.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+
+  const page = GrantsPage({ searchParams: Promise.resolve({}) });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(safetyIngestsOrderMock).toHaveBeenCalledTimes(1);
+  expect(reportsOrderMock).toHaveBeenCalledTimes(1);
+
+  answer(opportunities);
+  await expect(page).resolves.toBeTruthy();
 });
 
 it("names the award a planner just saved, with a link to it, and nothing for an id it cannot find", async () => {

@@ -83,7 +83,7 @@ describe.each(TEMPLATE_BINDINGS)("creating from the %s template", (templateId) =
   const template = getCampaignTemplate(templateId)!;
 
   it("creates the campaign, the template's categories, and its questions as drafts", async () => {
-    const { status, body } = await post({ title: "Template-created campaign", templateId });
+    const { status, body } = await post({ title: "Template-created campaign", templateId, publicDescription: template.suggestedPublicDescription });
 
     expect(status).toBe(201);
     expect(body.campaignId).toBe("engagement_campaigns-1");
@@ -128,6 +128,22 @@ describe.each(TEMPLATE_BINDINGS)("creating from the %s template", (templateId) =
       expect(String(row.question_id)).toMatch(/^engagement_survey_questions-\d+$/);
       expect(row.campaign_id).toBe("engagement_campaigns-1");
     }
+  });
+
+  it.each([undefined, "", "  Meet us on Tuesday.  "])("saves only submitted public wording (%s)", async (publicDescription) => {
+    expect((await post({ title: "Meeting", templateId, publicDescription })).status).toBe(201);
+    const [row] = recordedInserts("engagement_campaigns");
+    expect(row.public_description ?? null).toBe(publicDescription?.trim() || null);
+  });
+
+  it("refuses an overlong public description before creating a campaign", async () => {
+    expect((await post({ title: "Meeting", templateId, publicDescription: "x".repeat(4001) })).status).toBe(400);
+    expect(insertsByTable.size).toBe(0);
+  });
+
+  it("does not restore a summary the planner cleared", async () => {
+    await post({ title: "Meeting", templateId, summary: "" });
+    expect(recordedInserts("engagement_campaigns")[0].summary).toBeNull();
   });
 
   it("keeps the planner's own summary when they typed one", async () => {

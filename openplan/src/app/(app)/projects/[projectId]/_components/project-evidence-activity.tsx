@@ -100,12 +100,11 @@ export function ProjectEvidenceAndActivity({
           </div>
           {dataHubMigrationPending ? (
             <div className="module-alert mt-5 text-sm">
-              Project-linked datasets will appear here once the Data hub schema is available in this environment.
+              Linked datasets appear after a database update on this installation.
             </div>
           ) : linkedDatasetsReadFailed ? (
             <div className="module-alert mt-5 text-sm">
-              Linked datasets could not be read, so this panel is unavailable. The failure is named at the top of this
-              page. A failed lookup is not a project with no data sources attached.
+              Linked datasets could not be read, so this panel is unavailable. Reload the page to try again.
             </div>
           ) : linkedDatasets.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">
@@ -148,8 +147,7 @@ export function ProjectEvidenceAndActivity({
           </div>
           {recentRunsReadFailed ? (
             <div className="module-alert mt-5 text-sm">
-              Recent runs could not be read, so this panel is unavailable. Work the failure named at the top of this
-              page before treating this project as having no analysis behind it.
+              Recent runs could not be read, so this panel is unavailable. Reload the page to try again.
             </div>
           ) : !recentRuns || recentRuns.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">
@@ -168,7 +166,9 @@ export function ProjectEvidenceAndActivity({
                     </div>
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <h3 className="module-record-title">{run.title}</h3>
+                        <h3 className="module-record-title">
+                          <Link href={`/explore?runId=${run.id}`} className="transition hover:text-primary hover:underline">{run.title}</Link>
+                        </h3>
                         <p className="module-record-stamp">{fmtDateTime(run.created_at, timeZone)}</p>
                       </div>
                       <p className="module-record-summary">{run.summary_text || "Run created with no summary yet."}</p>
@@ -189,9 +189,6 @@ export function ProjectEvidenceAndActivity({
             </span>
             <div className="module-section-heading">
               <h2 className="module-section-title">Aerial missions and evidence packages</h2>
-              <p className="module-section-description">
-                Aerial missions and evidence packages linked to this project. Evidence package readiness flows into the project evidence chain.
-              </p>
             </div>
           </div>
         </div>
@@ -203,18 +200,18 @@ export function ProjectEvidenceAndActivity({
           // already exist — the expensive half of this defect, not the copy.
           <div className="module-alert mt-5 text-sm">
             {aerialReadFailed
-              ? "Aerial missions and evidence packages could not be read, so this panel is unavailable. The failure is named at the top of this page; nothing here means this project has no field collection linked to it."
-              : "Aerial missions and evidence packages will appear here once the aerial schema is available in this environment. Until then this project's field collection cannot be counted, which is not the same as it being absent."}
+              ? "Aerial missions and evidence packages could not be read, so this panel is unavailable. Reload the page to try again."
+              : "Aerial missions and evidence packages appear after a database update on this installation."}
           </div>
         ) : aerialProjectPosture.missionCount === 0 ? (
           <div className="mt-5 space-y-4">
             <div className="module-empty-state text-sm">
-              No aerial missions linked yet.{canWrite ? " Log the first mission to start connecting field collection to this project evidence chain." : ""}
+              No aerial missions linked yet.
             </div>
             {canWrite ? (
               <AerialMissionCreator
                 projectId={projectId}
-                description="Corridor surveys, site inspections, and AOI captures linked here contribute to the field evidence chain."
+                description="Corridor surveys, site inspections and area captures."
               />
             ) : null}
           </div>

@@ -1,26 +1,14 @@
 /**
- * Whether an RTP can be paid for — the fiscal-constraint check.
- *
- * 23 CFR 450.324(f)(11) requires an RTP's financial plan to "demonstrate how
- * the adopted transportation plan can be implemented". This module is that
- * demonstration, and everything unusual about its shape comes from one
- * conviction: **the honest answer to "is this plan fiscally constrained?" is
- * very often "we cannot tell yet", and saying so is worth more than a number.**
- *
- * A constraint check is the single figure a funder verifies and a board votes
- * on. A check that computes through missing data produces a plan that looks
- * affordable and is not — which is worse than no check at all, because nobody
- * looks again. So `not_determined` is a first-class verdict here, it outranks
- * both other verdicts, and every reason for it is named in `blockers` so a
- * planner is told what to go and enter.
+ * Compare recorded RTP costs and revenue. The agency assesses funding
+ * availability and financing under 23 CFR 450.324(f)(11). A positive
+ * aggregate balance alone does not establish fiscal constraint.
  *
  * FOUR THINGS THAT BLOCK A DETERMINATION, each a real failure mode:
  *
  *   1. A constrained project with no cost. NULL means unpriced, never zero.
  *   2. A constrained project in no horizon band — its cost belongs to no
  *      period, so no period's balance can include it.
- *   3. No revenue recorded at all. Zero revenue against real costs is not
- *      "over-committed", it is an empty financial element.
+ *   3. No revenue recorded at all. A recorded zero is different from no entry.
  *   4. Amounts in different base years with no inflation rate to reconcile
  *      them. Adding 2026 dollars to 2040 dollars produces a number that means
  *      nothing.
@@ -288,6 +276,7 @@ export function buildRtpFiscalConstraint(
 
   type Accumulator = {
     revenue: number;
+    revenueRecorded: boolean;
     capitalCost: number;
     operationsMaintenanceCost: number;
     otherCost: number;
@@ -296,6 +285,7 @@ export function buildRtpFiscalConstraint(
   };
   const zero = (): Accumulator => ({
     revenue: 0,
+    revenueRecorded: false,
     capitalCost: 0,
     operationsMaintenanceCost: 0,
     otherCost: 0,
@@ -328,6 +318,7 @@ export function buildRtpFiscalConstraint(
 
     if (line.entryKind === "revenue") {
       accumulator.revenue += escalated;
+      accumulator.revenueRecorded = true;
       anyRevenueRecorded = true;
     } else if (line.entryKind === "operations_maintenance") {
       accumulator.operationsMaintenanceCost += escalated;
@@ -417,7 +408,7 @@ export function buildRtpFiscalConstraint(
     summaryBlockers.push({
       code: "no_revenue_recorded",
       detail:
-        "No revenue assumptions have been recorded, so there is nothing to compare the program against. Zero revenue is an empty financial element, not an over-committed plan.",
+        "No revenue assumptions have been recorded, so there is nothing to compare the program against. Record the revenue for each period.",
       publicDetail:
         "The agency has not published expected revenue for this plan yet, so there is nothing to compare costs against.",
     });
@@ -436,9 +427,10 @@ export function buildRtpFiscalConstraint(
   // --- roll up ------------------------------------------------------------
   const bandResults: RtpFiscalBandResult[] = bands.map((band) => {
     const accumulator = perBand.get(band.id) ?? zero();
-    const totalCost =
-      accumulator.capitalCost + accumulator.operationsMaintenanceCost + accumulator.otherCost;
-    const balance = accumulator.revenue - totalCost;
+    // Sum the same cents shown in each column, including after escalation.
+    const totalCost = round2(round2(accumulator.capitalCost) +
+      round2(accumulator.operationsMaintenanceCost) + round2(accumulator.otherCost));
+    const balance = round2(round2(accumulator.revenue) - totalCost);
 
     const bandBlockers: RtpFiscalBlocker[] = [];
     if (accumulator.unpricedProjectCount > 0) {
@@ -448,7 +440,7 @@ export function buildRtpFiscalConstraint(
         publicDetail: `${accumulator.unpricedProjectCount} ${accumulator.unpricedProjectCount === 1 ? "project in this period has" : "projects in this period have"} no published cost.`,
       });
     }
-    if (accumulator.revenue === 0) {
+    if (!accumulator.revenueRecorded) {
       bandBlockers.push({
         code: "no_revenue_recorded",
         detail: "No revenue is assigned to this period.",
@@ -487,7 +479,7 @@ export function buildRtpFiscalConstraint(
   );
   const otherCost = bandResults.reduce((sum, band) => sum + band.otherCost, 0);
   const totalCost = capitalCost + operationsMaintenanceCost + otherCost;
-  const balance = revenue - totalCost;
+  const balance = round2(revenue - totalCost);
 
   // `not_determined` OUTRANKS both other verdicts. This is the line that keeps
   // an incomplete plan from reporting itself affordable.
@@ -514,16 +506,36 @@ export function buildRtpFiscalConstraint(
   };
 }
 
-export function rtpFiscalVerdictLabel(verdict: RtpFiscalVerdict): string {
-  if (verdict === "constrained") return "Fiscally constrained";
-  if (verdict === "over_committed") return "Costs exceed revenue";
-  return "Not determined";
+export const RTP_PERIOD_COLUMNS = ["Revenue", "Projects", "O&M", "Other costs", "Total cost", "Balance", "Status"];
+
+export function rtpPeriodCells(band: RtpFiscalBandResult): string[] {
+  const money = (amount: number) => formatMoney(amount, { precision: "auto" });
+  const missingRevenue = band.blockers.some((blocker) => blocker.code === "no_revenue_recorded");
+  return [
+    missingRevenue ? "Not recorded" : money(band.revenue),
+    band.unpricedProjectCount ? "Incomplete" : money(band.capitalCost),
+    money(band.operationsMaintenanceCost),
+    money(band.otherCost),
+    band.unpricedProjectCount ? "Incomplete" : money(band.totalCost),
+    band.verdict === "not_determined" ? "Unknown" : money(band.balance),
+    rtpFiscalVerdictLabel(band),
+  ];
 }
 
-export function rtpFiscalVerdictTone(verdict: RtpFiscalVerdict): "success" | "warning" | "neutral" {
-  if (verdict === "constrained") return "success";
-  if (verdict === "over_committed") return "warning";
-  return "neutral";
+function needsPeriodReview(summary: RtpFiscalConstraintSummary) {
+  return summary.bands.some((band) => band.verdict !== "constrained");
+}
+
+export function rtpFiscalVerdictLabel(result: RtpFiscalConstraintSummary | RtpFiscalBandResult): string {
+  if (result.verdict === "not_determined") return "Not determined";
+  if (result.verdict === "over_committed") return "Costs exceed revenue";
+  if (!("bands" in result)) return "Costs covered";
+  return needsPeriodReview(result) ? "Balances in total. Review periods" : "Recorded revenue covers total costs";
+}
+
+export function rtpFiscalVerdictTone(summary: RtpFiscalConstraintSummary): "success" | "warning" | "neutral" {
+  if (summary.verdict === "not_determined") return "neutral";
+  return summary.verdict === "over_committed" || needsPeriodReview(summary) ? "warning" : "success";
 }
 
 /**
@@ -565,6 +577,9 @@ export function describeRtpFiscalConstraint(
         ? `in constant ${summary.basisYear} dollars (no inflation rate recorded, so these are not year-of-expenditure figures)`
         : "in constant dollars of an unstated base year (no inflation rate recorded, so these are not year-of-expenditure figures)";
 
+  const money = (value: number) => formatMoney(value, { precision: "auto" });
+  const shortfall = (band: RtpFiscalBandResult) => `${band.label} falls short by ${money(-band.balance)}.`;
+
   if (summary.verdict === "not_determined") {
     if (audience === "public" && rtpFinancialElementIsUnpublished(summary)) {
       return RTP_FINANCIAL_ELEMENT_UNPUBLISHED;
@@ -572,18 +587,28 @@ export function describeRtpFiscalConstraint(
     const reasons = summary.blockers
       .map((blocker) => (audience === "public" ? blocker.publicDetail : blocker.detail))
       .join(" ");
-    return `Whether this plan is fiscally constrained has not been determined. ${reasons}`.trim();
+    // Amounts in different base years cannot be added, so no shortfall is known.
+    const mixedYears = summary.blockers.some((blocker) => blocker.code === "irreconcilable_base_years");
+    const short = mixedYears ? [] : summary.bands.filter((band) => band.verdict === "over_committed").map(shortfall);
+    const basis = short.length ? [`Amounts are ${basisPhrase}.`] : [];
+    return ["Recorded costs and revenue could not be compared yet.", reasons, ...short, ...basis].join(" ");
   }
 
-  const money = (value: number) =>
-    formatMoney(value, { precision: "whole" });
-
+  const periods = summary.bands.flatMap((band) => {
+    if (band.verdict === "over_committed") return [shortfall(band)];
+    if (band.verdict === "not_determined") {
+      return [`${band.label} has no recorded revenue and ${money(band.totalCost)} in costs. Its balance is undetermined.`];
+    }
+    return [];
+  });
   const scope = summary.otherCost
     ? `projects, operations and maintenance, and ${money(summary.otherCost)} in other costs`
     : "projects plus operations and maintenance";
-  const total = `The constrained program totals ${money(summary.totalCost)} for ${scope}`;
-  const result = summary.verdict === "constrained"
-    ? `leaving ${money(summary.balance)} unprogrammed`
-    : `${money(Math.abs(summary.balance))} more than the plan can pay for`;
-  return `${total} against ${money(summary.revenue)} of reasonably available revenue ${basisPhrase}, ${result}.`;
+  return [
+    `The constrained program totals ${money(summary.totalCost)} for ${scope} against ${money(summary.revenue)} of recorded revenue ${basisPhrase}.`,
+    summary.balance < 0 ? `The total shortfall is ${money(-summary.balance)}.` : `The overall balance is ${money(summary.balance)}.`,
+    ...periods,
+    periods.length ? "The recorded amounts do not show how these gaps are covered." : "",
+    "This compares the amounts recorded in this plan. It is not the agency's fiscal constraint finding.",
+  ].filter(Boolean).join(" ");
 }

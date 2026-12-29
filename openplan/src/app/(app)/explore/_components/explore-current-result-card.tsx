@@ -120,7 +120,7 @@ export function ExploreCurrentResultCard({
           </div>
         ) : null}
 
-        <div className="rounded-[0.75rem] border border-border bg-[linear-gradient(180deg,rgba(16,28,39,0.94),rgba(11,20,29,0.9))] p-4 ">
+        <div className="rounded-[0.75rem] border border-border bg-foreground/[0.04] p-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-[16rem]">
               <p className="text-label font-semibold text-[color:var(--accent-2)]">Current run status</p>

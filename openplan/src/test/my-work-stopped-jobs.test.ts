@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { RUN_STALE_THRESHOLD_MS } from "@/lib/models/run-liveness";
 import { DEFAULT_AERIAL_PROCESSING_SILENCE_MINUTES } from "@/lib/aerial/catalog";
+import { cappedSourceLabels } from "@/lib/my-work/query";
 import {
   buildDb,
   idsOf,
@@ -152,6 +153,25 @@ describe("my work — failed county runs", () => {
 });
 
 describe("my work — aerial processing", () => {
+  it("is reported as cut when more missions failed than are listed, though the job read was not full", async () => {
+    const failedMissions = (count: number) => {
+      const db = withJobs();
+      const numbers = Array.from({ length: count }, (_, index) => index);
+      db.aerial_missions = numbers.map((index) => ({ id: `m-${index}`, workspace_id: WS_A, title: `Flight ${index}` }));
+      db.aerial_processing_jobs = numbers.map((index) => ({
+        id: `j-${index}`, workspace_id: WS_A, project_id: null, mission_id: `m-${index}`, status: "failed", message: "Failed",
+        dispatch_error: null, last_callback_at: minutesBefore(30), created_at: minutesBefore(120 + index),
+      }));
+      return db;
+    };
+    const { result } = await load({ db: failedMissions(21) });
+    expect(result.rowsRead.aerial_processing).toBe(21);
+    expect(result.perSource.aerial_processing?.count).toBe(20);
+    expect(cappedSourceLabels(result)).toContain("aerial processing");
+    // A shorter list is complete.
+    expect(cappedSourceLabels((await load({ db: failedMissions(19) })).result)).not.toContain("aerial processing");
+  });
+
   it("lists the latest job per mission only when it failed or went silent", async () => {
     const { result, selects, limits } = await load({ db: withJobs() });
     const jobs = fromSource(result.items, "aerial_processing");

@@ -34,6 +34,7 @@ import {
   type RtpSafetyEvidence,
 } from "@/lib/rtp/safety-evidence";
 import type { ModelingClaimStatus } from "@/lib/models/evidence-backbone";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 function serialize(scores: RtpPriorityScores): string {
   const parsed = parsePriorityScores(scores);
@@ -117,7 +118,7 @@ export function RtpPriorityScoreEditor({
       if (!response.ok) throw new Error(payload.error || "Failed to link the model run");
       router.refresh();
     } catch (runError) {
-      setError(runError instanceof Error ? runError.message : "Failed to link the model run");
+      setError(describeRequestFailure(runError, "link the model run"));
       // Revert the select to the server-saved citation. Without this, a
       // failed PATCH left the select naming the never-saved run while the
       // prop-driven "Cited run" disclosure and warnings underneath still
@@ -158,7 +159,7 @@ export function RtpPriorityScoreEditor({
       if (!response.ok) throw new Error(payload.error || "Failed to save priority scores");
       router.refresh();
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Failed to save priority scores");
+      setError(describeRequestFailure(saveError, "save the priority scores"));
     } finally {
       setSaving(false);
     }

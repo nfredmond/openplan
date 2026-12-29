@@ -4,6 +4,7 @@ import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 const CLIENT_SELECT =
   "id, workspace_id, name, client_kind, billing_address, contact_name, contact_email, notes, created_by, created_at, updated_at";
@@ -86,7 +87,7 @@ export async function POST(request: NextRequest) {
         code: error.code ?? null,
         workspaceId: parsed.data.workspaceId,
       });
-      return NextResponse.json({ error: "Failed to create client", details: error.message }, { status: 500 });
+      return saveFailedResponse(error, "Failed to create client");
     }
 
     audit.info("invoicing_client_created", {

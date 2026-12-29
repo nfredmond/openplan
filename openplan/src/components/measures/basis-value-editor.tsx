@@ -236,7 +236,7 @@ function BasisValueFields({
               key={gap.definition.id}
               className="rounded-[0.5rem] border border-amber-300/70 bg-amber-50/70 px-3 py-2 text-sm dark:border-amber-900/60 dark:bg-amber-950/30"
             >
-              <span className="font-medium">{gap.definition.label}</span> has no figure for vintage{" "}
+              <span className="font-medium">{gap.definition.label}</span> has no figure for edition{" "}
               <span className="font-medium">{gap.vintage}</span> for{" "}
               {gap.missing.map((recipient) => recipient.name).join(", ")}. Until every active recipient has one,
               any category apportioned on this basis is held undistributed rather than split among the rest.
@@ -251,7 +251,7 @@ function BasisValueFields({
             <tr className="border-b border-border/70 text-left text-label text-muted-foreground">
               <th className="py-2 pr-3">Recipient</th>
               <th className="py-2 pr-3">Basis</th>
-              <th className="py-2 pr-3">Vintage</th>
+              <th className="py-2 pr-3">Edition</th>
               <th className="py-2 pr-3 text-right">Figure</th>
               <th className="py-2 pr-3">Stated source</th>
               {canWrite ? <th className="py-2" /> : null}
@@ -339,7 +339,7 @@ function BasisValueFields({
             )}
           </MeasureField>
 
-          <MeasureField label="Vintage" htmlFor="basis-vintage-label">
+          <MeasureField label="Edition" htmlFor="basis-vintage-label">
             <Input
               id="basis-vintage-label"
               value={vintageLabel}

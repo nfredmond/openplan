@@ -62,7 +62,12 @@ describe("project lane priorities (lib/work/deadlines)", () => {
   it("keeps a sent submittal out of the overdue tier after its due day ends", () => {
     // The packet is with the reviewer. A passed due date is not this agency's miss.
     expect(submittalPriority({ status: "submitted", due_date: "2026-10-13" }, THE_13TH_HAS_ENDED)).toBe(1);
-    for (const status of ["draft", "internal_review", "revise_and_resubmit", null, "a status added later"]) {
+    const returned = { status: "revise_and_resubmit", due_date: "2026-10-13", submitted_at: "2026-10-12T19:00:00.000Z" };
+    expect(submittalPriority({ ...returned, submitted_at: "2026-10-13T19:00:00.000Z" }, THE_13TH_HAS_ENDED)).toBe(1);
+    // Dated after it was sent, that day is when to send it again.
+    expect(submittalPriority(returned, JUST_BEFORE_THE_13TH_ENDS)).toBe(1);
+    expect(submittalPriority(returned, THE_13TH_HAS_ENDED)).toBe(0);
+    for (const status of ["draft", "internal_review", null, "a status added later"]) {
       expect(submittalPriority({ status, due_date: "2026-10-13" }, THE_13TH_HAS_ENDED), String(status)).toBe(0);
     }
   });

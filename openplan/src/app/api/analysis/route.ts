@@ -54,6 +54,8 @@ import {
 } from "@/lib/safety/study-area-states";
 import { placeOfRecordFromProject, type ProjectPlaceRow } from "@/lib/projects/project-place";
 import { studyAreaBboxesMatch, type StudyAreaBbox } from "@/lib/models/study-area";
+import { shortRunTitle } from "@/lib/whole-words";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 /**
  * This body is a GeoJSON body, and it is sized like one.
@@ -848,7 +850,7 @@ export async function POST(request: NextRequest) {
       const { error: insertError } = await supabase.from("runs").insert({
         id: runId,
         workspace_id: workspaceId,
-        title: queryText.length > 60 ? queryText.slice(0, 57) + "..." : queryText,
+        title: shortRunTitle(queryText),
         query_text: queryText,
         corridor_geojson: corridorGeojson,
         metrics: finalizedMetrics,
@@ -869,10 +871,7 @@ export async function POST(request: NextRequest) {
           details: insertError.details ?? null,
         });
 
-        return NextResponse.json(
-          { error: "Failed to persist run", details: insertError.message },
-          { status: 500 }
-        );
+        return saveFailedResponse(insertError, "Failed to persist run");
       }
 
       const durationMs = Date.now() - startedAt;

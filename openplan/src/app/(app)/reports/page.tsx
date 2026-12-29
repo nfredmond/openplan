@@ -499,12 +499,12 @@ export default async function ReportsPage({
       }
       if ((report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0) {
         badges.push({
-          label: "Comparison-backed",
+          label: "With comparisons",
           value: report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0,
         });
       }
       if (report.evidenceChainDigest?.blockedGateDetail) {
-        badges.push({ label: "Governance hold" });
+        badges.push({ label: "Awaiting sign-off" });
       }
 
       return {
@@ -522,7 +522,7 @@ export default async function ReportsPage({
               : releaseReviewSummary && releaseReviewSummary.state !== "ready"
                 ? `First action: ${releaseReviewSummary.nextActionLabel.toLowerCase()} for ${report.title}`
               : report.evidenceChainDigest?.blockedGateDetail
-                ? `First action: review the gate on hold in ${report.title}`
+                ? `First action: check sign-off for ${report.title}`
                 : packetWorkStatus.key === "generate-first"
                   ? `First action: generate the first packet for ${report.title}`
                   : packetWorkStatus.key === "refresh"
@@ -612,7 +612,7 @@ export default async function ReportsPage({
     },
     {
       value: "evidence-backed",
-      label: "Evidence-backed",
+      label: "With evidence",
       count: evidenceBackedCount,
       href: buildReportsFilterHref({
         freshness: selectedFreshnessFilter,
@@ -622,7 +622,7 @@ export default async function ReportsPage({
     },
     {
       value: "comparison-backed",
-      label: "Comparison-backed",
+      label: "With comparisons",
       count: comparisonSnapshotVisibleCount,
       href: buildReportsFilterHref({
         freshness: selectedFreshnessFilter,
@@ -632,7 +632,7 @@ export default async function ReportsPage({
     },
     {
       value: "governance-hold",
-      label: "Governance hold",
+      label: "Awaiting sign-off",
       count: blockedGovernanceCount,
       href: buildReportsFilterHref({
         freshness: selectedFreshnessFilter,
@@ -747,7 +747,7 @@ export default async function ReportsPage({
             { label: "Reports", value: reportsReadFailed ? null : reports.length, note: reportsReadFailed ? undefined : `${distinctProjects} project${distinctProjects === 1 ? "" : "s"} covered` },
             { label: "Generated", value: reportsReadFailed ? null : generatedCount, note: reportsReadFailed ? undefined : `${currentPacketCount} current` },
             { label: "Needs refresh", value: reportsReadFailed ? null : refreshRecommendedCount },
-            { label: "Governance holds", value: evidenceTotalsUnavailable ? null : blockedGovernanceCount },
+            { label: "Awaiting sign-off", value: evidenceTotalsUnavailable ? null : blockedGovernanceCount },
           ]}
         />
       </PageHeader>

@@ -115,7 +115,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to verify workspace access",
-          details: membershipError.message,
         },
         { status: 500 }
       );
@@ -189,7 +188,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to load analysis context",
-          details: projectError.message,
         },
         { status: 500 }
       );
@@ -257,7 +255,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to load project context",
-          details: firstError?.message ?? "Unknown project counts failure",
         },
         { status: 500 }
       );
@@ -277,7 +274,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to load linked datasets",
-          details: datasetLinksResult.error.message,
         },
         { status: 500 }
       );
@@ -311,7 +307,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to load linked datasets",
-          details: datasetsResult.error.message,
         },
         { status: 500 }
       );
@@ -342,7 +337,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to load linked datasets",
-          details: connectorsResult.error.message,
         },
         { status: 500 }
       );

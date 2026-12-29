@@ -438,6 +438,17 @@ describe("/api/analysis grounding provenance contract", () => {
     expect(classifyWalkBikeAccessMock).toHaveBeenCalledWith(expect.objectContaining({ pctWalk: 0, pctBike: 0, pctZeroVehicle: 0 }));
   });
 
+  it("saves a long question whole, under a title that ends on a whole word", async () => {
+    const queryText = "Where do people walking to the middle school cross the highway without a signal?";
+    const response = await postAnalysis(analysisRequest({ ...VALID_BODY, queryText }));
+
+    expect(response.status).toBe(200);
+    expect(runsInsertMock.mock.calls[0][0]).toMatchObject({
+      query_text: queryText,
+      title: "Where do people walking to the middle school cross the...",
+    });
+  });
+
   it("stores the raw [fact:N] narrative, responds stripped, and discloses dropped sentences", async () => {
     const response = await postAnalysis(analysisRequest(VALID_BODY));
 

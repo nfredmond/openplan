@@ -1051,6 +1051,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
     dataDatasetsResult,
     knowledgeDocumentsResult,
     clientInvoicesResult,
+    { missions: aerialMissions, packages: aerialPackages },
   ] = await Promise.all([
     supabase
       .from("projects")
@@ -1163,6 +1164,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
       .limit(WORKSPACE_MODULE_ROW_CAP),
+    loadWorkspaceAerialPostureInputs(supabase, workspaceId),
   ]);
 
   const unreadable: WorkspaceModuleReadFailure[] = [];
@@ -1239,9 +1241,6 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
   );
 
   const safetyCrashIngests = readRows<WorkspaceSafetyIngestSourceRow>("safety crash data pulls", safetyCrashIngestsResult);
-  const { missions: aerialMissions, packages: aerialPackages } =
-    await loadWorkspaceAerialPostureInputs(supabase, workspaceId);
-
   const aerialProjectPosture = buildAerialProjectPosture(aerialMissions, aerialPackages);
 
   const engagementCampaigns = readRows<WorkspaceEngagementCampaignSourceRow>(

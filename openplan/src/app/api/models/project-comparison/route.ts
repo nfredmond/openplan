@@ -285,9 +285,6 @@ export async function POST(request: NextRequest) {
           model_family: definition.modelFamily,
           status: "draft",
           summary: `Guided ${definition.titleSuffix} record for the project baseline and build. No result exists until its real inputs are supplied and its run succeeds.`,
-          assumptions_summary: "Not supplied yet.",
-          input_summary: "Shared network and project scenario assumptions are required before launch.",
-          output_summary: "No modeled output yet.",
           config_json: {
             guidedProjectComparison: GUIDED_PROJECT_COMPARISON_VERSION,
             method: definition.method,

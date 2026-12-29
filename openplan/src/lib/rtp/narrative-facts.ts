@@ -187,11 +187,11 @@ export function buildRtpChapterFacts(input: RtpChapterFactsInput): NarrativeFact
       disagree about whether a plan is constrained.
     */
     input.fiscalConstraint
-      ? `Fiscal constraint finding for this cycle: ${rtpFiscalVerdictLabel(
-          input.fiscalConstraint.verdict
-        )}. ${describeRtpFiscalConstraint(input.fiscalConstraint, { audience: "public" })}${
+      ? `Recorded costs and revenue for this cycle: ${rtpFiscalVerdictLabel(
+          input.fiscalConstraint
+        )}. ${describeRtpFiscalConstraint(input.fiscalConstraint, { audience: "public" })} Do not state or imply that this plan is fiscally constrained or that a constraint demonstration exists. That finding is the agency's.${
           input.fiscalConstraint.verdict === "not_determined"
-            ? " Do not state or imply that this plan is fiscally constrained, that revenues cover programmed costs, or that a constraint demonstration exists, while this finding is not determined."
+            ? " Do not state or imply that revenues cover programmed costs."
             : ""
         }`
       : null,

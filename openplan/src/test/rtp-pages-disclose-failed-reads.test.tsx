@@ -180,7 +180,9 @@ vi.mock("@/components/rtp/rtp-report-creator", () => ({
   RtpReportCreator: () => <div data-testid="rtp-report-creator" />,
 }));
 vi.mock("@/components/rtp/rtp-public-share-controls", () => ({
-  RtpPublicShareControls: ({ canWrite }: { canWrite: boolean }) => <div data-testid="rtp-public-share-controls" data-can-write={String(canWrite)} />,
+  RtpPublicShareControls: ({ canWrite }: { canWrite: boolean }) => (
+    <div data-testid="rtp-public-share-controls" data-can-write={String(canWrite)} />
+  ),
 }));
 vi.mock("@/components/rtp/rtp-cycle-creator", () => ({
   RtpCycleCreator: () => <div data-testid="rtp-cycle-creator" />,
@@ -528,15 +530,17 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
     };
   }
 
-  it("says the plan IS fiscally constrained when revenue covers the priced programme", async () => {
+  it("compares recorded amounts when revenue covers the priced programme", async () => {
     tableResults.rtp_horizon_bands = { data: [BAND], error: null };
     tableResults.rtp_financial_assumptions = { data: [revenueLine(100_000_000)], error: null };
     tableResults.project_rtp_cycle_links = { data: [link("a", 40_000_000)], error: null };
 
     await renderDetail("financial");
 
-    expect(screen.getByText("Fiscally constrained")).toBeInTheDocument();
-    expect(screen.getByText(/reasonably available revenue/i)).toBeInTheDocument();
+    expect(screen.getByText("Recorded revenue covers total costs")).toBeInTheDocument();
+    expect(screen.getByText(/of recorded revenue/i)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Other costs" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Total cost" })).toBeInTheDocument();
   });
 
   it("says NOT DETERMINED for the same revenue once one project is unpriced", async () => {
@@ -551,8 +555,8 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
 
     // Same revenue, same priced cost, and the arithmetic alone would still say
     // "constrained". The page must not.
-    expect(screen.getByText("Not determined")).toBeInTheDocument();
-    expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Not determined").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Recorded revenue covers total costs")).not.toBeInTheDocument();
     // Appears twice on purpose: in the summary sentence and again on the
     // named project row, so a planner reading either one is told the same thing.
     expect(screen.getAllByText(/no cost recorded/i).length).toBeGreaterThan(0);
@@ -567,7 +571,7 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
 
     await renderDetail("financial");
 
-    expect(screen.getByText("Costs exceed revenue")).toBeInTheDocument();
+    expect(screen.getAllByText("Costs exceed revenue").length).toBeGreaterThan(0);
   });
 
   it("discloses constant dollars rather than presenting them as year-of-expenditure", async () => {
@@ -595,8 +599,8 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
 
     await renderDetail("financial");
 
-    expect(screen.getByText("Not determined")).toBeInTheDocument();
-    expect(screen.queryByText("Fiscally constrained")).toBeNull();
+    expect(screen.getAllByText("Not determined").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Recorded revenue covers total costs")).toBeNull();
     expect(screen.getByText(/2036–2050 ha[sv]e? no period/)).toBeInTheDocument();
   });
 
@@ -644,7 +648,7 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
     await renderDetail("financial");
 
     expect(screen.getByText("Financial element unavailable")).toBeInTheDocument();
-    expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
+    expect(screen.queryByText("Recorded revenue covers total costs")).not.toBeInTheDocument();
     expect(screen.queryByText("Not determined")).not.toBeInTheDocument();
   });
 });
@@ -691,9 +695,9 @@ describe("a plan with more projects than one database response holds", () => {
   it("counts the last project's cost in the plan's totals", async () => {
     await renderDetail("financial");
 
-    // The other 1,000 projects cost nothing, so a short read says "Fiscally constrained".
-    expect(screen.getByText("Costs exceed revenue")).toBeInTheDocument();
-    expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
+    // The other 1,000 projects cost nothing, so a short read says "Recorded revenue covers total costs".
+    expect(screen.getAllByText("Costs exceed revenue").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Recorded revenue covers total costs")).not.toBeInTheDocument();
   });
 
   it("counts all 1,001 and offers only the project that is not in the plan", async () => {
@@ -719,7 +723,7 @@ describe("a plan with more projects than one database response holds", () => {
 
     await renderDetail("financial");
     expect(screen.queryByText("Costs exceed revenue")).not.toBeInTheDocument();
-    expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
+    expect(screen.queryByText("Recorded revenue covers total costs")).not.toBeInTheDocument();
   });
 
   it("counts every project on the plan list", async () => {
@@ -902,6 +906,37 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
     expect(selectCalls.engagement_items?.[0]).toBe(
       "id, campaign_id, category_id, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at"
     );
+  });
+
+  it("dates a packet and marks its comparison from the newest file only", async () => {
+    tableResults.reports = {
+      data: [{
+        id: "report-1", title: "Board packet", report_type: "board_packet", status: "generated",
+        generated_at: "2026-04-14T18:00:00.000Z", latest_artifact_kind: "html", updated_at: "2026-04-14T18:00:00.000Z",
+        // One embedded file per report, as the newest-file read asks for.
+        report_artifacts: [{
+          generated_at: "2026-04-14T18:00:00.000Z",
+          sourceContext: JSON.stringify({ scenarioSetLinks: [{ comparisonSnapshots: [
+            { status: "ready", indicatorDeltaCount: 3, updatedAt: "2026-04-14T17:30:00.000Z" },
+          ] }] }),
+        }],
+      }],
+      error: null,
+    };
+
+    // Whichever tab lists the packets.
+    const shown = { dated: false, compared: false };
+    for (const tab of RTP_CYCLE_TABS) {
+      await renderDetail(tab);
+      shown.dated ||= screen.queryAllByText(/^Last generated /).length > 0;
+      shown.compared ||= screen.queryAllByText("Includes scenario comparisons").length > 0;
+      cleanup();
+    }
+
+    expect(shown).toEqual({ dated: true, compared: true });
+    expect(selectCalls.report_artifacts).toBeUndefined();
+    expect(selectCalls.reports?.join(" ")).not.toMatch(/metadata_json(?!->sourceContext::text)/);
+    expect(inCalls.reports).toContainEqual(["id", ["report-1"]]);
   });
 
   it("does not tell a planner to create a packet that a failed read simply could not see", async () => {
@@ -1497,6 +1532,19 @@ describe("a planner adds projects from the plan's own page", () => {
     await renderDetail("projects");
     expect(screen.queryByRole("button", { name: "Add projects" })).not.toBeInTheDocument();
     expect(selectCalls.projects).toBeUndefined();
+  });
+
+  it("tells the share card whether this member may change the public link", async () => {
+    await renderDetail("document");
+    expect(screen.getByTestId("rtp-public-share-controls")).toHaveAttribute("data-can-write", "true");
+    cleanup();
+
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "Example Agency" },
+    });
+    await renderDetail("document");
+    expect(screen.getByTestId("rtp-public-share-controls")).toHaveAttribute("data-can-write", "false");
   });
 
   it("offers nothing when the plan's own project list could not be read, or the plan is archived", async () => {

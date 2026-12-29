@@ -4,6 +4,7 @@ import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 const ENGAGEMENT_SELECT =
   "id, workspace_id, client_id, project_id, parent_engagement_id, title, reference_code, engagement_kind, billing_basis, not_to_exceed_amount, start_date, end_date, status, notes, created_by, created_at, updated_at";
@@ -128,7 +129,7 @@ export async function POST(request: NextRequest) {
         code: error.code ?? null,
         workspaceId: parsed.data.workspaceId,
       });
-      return NextResponse.json({ error: "Failed to create engagement", details: error.message }, { status: 500 });
+      return saveFailedResponse(error, "Failed to create engagement");
     }
 
     audit.info("invoicing_engagement_created", {

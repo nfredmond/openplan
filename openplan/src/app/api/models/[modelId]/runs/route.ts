@@ -4,6 +4,7 @@ import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-ke
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadModelAccess } from "@/lib/models/api";
+import { validateScenarioEntryAccess, type ScenarioEntryRow } from "@/lib/scenarios/api";
 import {
   buildModelRunResultSummary,
   corridorGeojsonSchema,
@@ -153,15 +154,6 @@ const launchModelRunSchema = z.object({
 
 type RouteContext = {
   params: Promise<{ modelId: string }>;
-};
-
-type ScenarioEntryRow = {
-  id: string;
-  scenario_set_id: string;
-  label: string;
-  entry_type: string;
-  status: string;
-  assumptions_json: Record<string, unknown> | null;
 };
 
 /** Cap on census-tract zones for the synchronous in-process sketch lane.
@@ -347,11 +339,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
       let scenarioEntry: ScenarioEntryRow | null = null;
       if (parsed.data.scenarioEntryId) {
-        const { data: entry, error: entryError } = await supabase
-          .from("scenario_entries")
-          .select("id, scenario_set_id, label, entry_type, status, assumptions_json")
-          .eq("id", parsed.data.scenarioEntryId)
-          .maybeSingle();
+        const { entry, error: entryError } = await validateScenarioEntryAccess(
+          supabase,
+          access.model.workspace_id,
+          parsed.data.scenarioEntryId
+        );
 
         if (entryError) {
           audit.error("scenario_entry_lookup_failed", {
@@ -371,7 +363,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           return NextResponse.json({ error: "Scenario entry does not belong to the model's primary scenario set" }, { status: 400 });
         }
 
-        scenarioEntry = entry as ScenarioEntryRow;
+        scenarioEntry = entry;
       }
 
       let assumptionSet: { id: string; assumptions_json: Record<string, unknown> | null } | null = null;
@@ -1130,7 +1122,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
           const { error: kpiInsertError } = await supabase.from("model_run_kpis").insert(kpiRows);
           if (kpiInsertError) {
-            throw new Error(`Failed to record sketch activity model KPIs: ${kpiInsertError.message}`);
+            audit.error("sketch_abm_kpi_insert_failed", {
+              modelId: access.model.id,
+              modelRunId,
+              message: kpiInsertError.message,
+              code: kpiInsertError.code ?? null,
+            });
+            throw new Error("The results of this run could not be saved. Start the run again.");
           }
 
           // Benchmark fit — screening diagnostic against reference benchmarks
@@ -1340,7 +1338,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
           const iteKpiRows = buildIteTripGenerationKpiRows(modelRunId, result);
           const { error: kpiInsertError } = await supabase.from("model_run_kpis").insert(iteKpiRows);
           if (kpiInsertError) {
-            throw new Error(`Failed to record trip-generation KPIs: ${kpiInsertError.message}`);
+            audit.error("ite_trip_gen_kpi_insert_failed", {
+              modelId: access.model.id,
+              modelRunId,
+              message: kpiInsertError.message,
+              code: kpiInsertError.code ?? null,
+            });
+            throw new Error("The results of this run could not be saved. Start the run again.");
           }
 
           const iteCompletedAt = new Date().toISOString();

@@ -53,6 +53,15 @@ describe("engagement AI synthesis", () => {
     expect(factIdByItemId.get(items(1)[0].id)).toBe(itemFactId(items(1)[0].id));
   });
 
+  it("includes the last category and its source in free grouping beyond the model cap", () => {
+    const corpus = items(301);
+    corpus[300].category_label = "Lighting";
+    const result = buildDeterministicSynthesis(corpus);
+    expect(result.analyzed_item_count).toBe(301);
+    expect(result.themes.at(-1)).toMatchObject({ label: "Lighting", fact_ids: [itemFactId(corpus[300].id)] });
+    expect(result.grounding.is_fully_grounded).toBe(true);
+  });
+
   it("falls back to a fully grounded deterministic synthesis when AI is offline", async () => {
     const synthesis = await generateEngagementSynthesis(items(6), { reserveUsage });
     expect(synthesis.source).toBe("deterministic-fallback");

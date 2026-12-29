@@ -134,4 +134,13 @@ describe("ProjectEvidenceAndActivity", () => {
     const link = screen.getByText("Corridor analysis").closest("a");
     expect(link?.getAttribute("href")).toBe("/explore?projectId=proj-b");
   });
+
+  const run = (id: string) => ({ id, title: `Run ${id}`, created_at: "2026-11-16T10:00:00.000Z", summary_text: null });
+
+  it("opens each listed run from its title", () => {
+    render(<ProjectEvidenceAndActivity timeZone="UTC" {...baseProps("proj-a")} recentRuns={[run("run-a"), run("run-b")]} />);
+
+    expect(screen.getByRole("link", { name: "Run run-a" })).toHaveAttribute("href", "/explore?runId=run-a");
+    expect(screen.getByRole("link", { name: "Run run-b" })).toHaveAttribute("href", "/explore?runId=run-b");
+  });
 });

@@ -77,6 +77,37 @@ describe("model readiness helpers", () => {
     });
   });
 
+  it("does not count the guided comparison's old placeholder text as supplied", () => {
+    const guided = {
+      hasProject: true,
+      hasScenario: true,
+      configVersion: "abm-v1.3",
+      ownerLabel: "Model Ops",
+      assumptionsSummary: "Not supplied yet.",
+      inputDatasetCount: 0,
+      inputSummary: "Shared network and project scenario assumptions are required before launch.",
+      outputReportCount: 0,
+      outputRunCount: 0,
+      outputSummary: "No modeled output yet.",
+      lastValidatedAt: "2026-03-15T08:00:00.000Z",
+    };
+    expect(buildModelReadiness(guided).missingCheckLabels).toEqual([
+      "Assumptions",
+      "Input provenance",
+      "Output traceability",
+    ]);
+
+    // A planner's own words count, even when they mention something is missing.
+    expect(
+      buildModelReadiness({
+        ...guided,
+        assumptionsSummary: "Transit fares not supplied yet. All else from the 2045 plan.",
+        inputSummary: "2045 land use.",
+        outputSummary: "Corridor volumes.",
+      }).ready
+    ).toBe(true);
+  });
+
   it("builds review workflow cues from readiness and evidence counts", () => {
     const readiness = buildModelReadiness({
       hasProject: true,

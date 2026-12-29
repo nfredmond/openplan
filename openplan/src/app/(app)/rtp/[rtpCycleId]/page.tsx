@@ -11,13 +11,12 @@ import { RtpProgrammeLists } from "./_components/rtp-programme-lists";
 import { RtpAddProjects } from "@/components/rtp/rtp-add-projects";
 import { loadRtpAddableProjects } from "@/lib/rtp/addable-projects";
 import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
-import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type {
   EngagementCampaignRow,
   EngagementItemSummaryRow,
   ModelingClaimDecisionDefaultRow,
   ProjectRtpLinkRow,
-  ReportArtifactRow,
   RtpCycleChapterRow,
   RtpCycleRow,
   RtpPacketReportRow,
@@ -62,6 +61,7 @@ import {
   describeComparisonSnapshotAggregate,
   parseStoredComparisonSnapshotAggregate,
 } from "@/lib/reports/catalog";
+import { loadNewestReportArtifacts } from "@/lib/reports/newest-artifact";
 import {
   loadScenarioComparisonSummaryForProjects,
   totalReadySnapshotCount,
@@ -415,26 +415,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
   const packetReportsState = classifyRead(reads, "the board packet records for this cycle", packetReportsResult);
   const packetReports = packetReportsResult.data ?? [];
-  const packetReportIds = packetReports.map((report) => report.id);
-  const packetArtifactsResult = await readEveryPageByIds<ReportArtifactRow>(
-    packetReportIds,
-    (ids, from, to) =>
-      supabase
-        .from("report_artifacts")
-        .select("report_id, generated_at, metadata_json")
-        .in("report_id", ids)
-        .order("generated_at", { ascending: false })
-        .order("id", { ascending: true })
-        .range(from, to),
-    "these board packets have more files than could be read"
-  );
+  const packetArtifactsResult = await loadNewestReportArtifacts(supabase, packetReports.map((report) => report.id));
   const packetArtifactsState = classifyRead(reads, "the generated packet artifacts", packetArtifactsResult);
-  const latestArtifactByReportId = new Map<string, ReportArtifactRow>();
-  for (const artifact of packetArtifactsResult.data ?? []) {
-    if (!latestArtifactByReportId.has(artifact.report_id)) {
-      latestArtifactByReportId.set(artifact.report_id, artifact);
-    }
-  }
+  const latestArtifactByReportId = new Map(
+    (packetArtifactsResult.data ?? []).map((artifact) => [artifact.report_id, artifact])
+  );
   const packetReportsWithComparison = packetReports.map((report) => ({
     ...report,
     comparisonDigest: describeComparisonSnapshotAggregate(

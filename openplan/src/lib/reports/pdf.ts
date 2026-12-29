@@ -22,8 +22,11 @@
  * on the stored artifact record, and on the dashboard's deployment-health panel.
  */
 
-import type { Browser, PaperFormat } from "puppeteer-core";
+import type { Browser, HTTPRequest, Page, PaperFormat } from "puppeteer-core";
 import { existsSync } from "node:fs";
+import { sniffEngagementPhotoContentType } from "@/lib/engagement/photo";
+import { readBytesWithLimitStreaming } from "@/lib/http/body-limit";
+import { fetchPublicUrl } from "@/lib/http/outbound-url";
 import { htmlToPdfBlocks } from "./pdf-text";
 import { writeTextPdf } from "./pdf-writer";
 import { esc } from "@/lib/export/html-escape";
@@ -68,6 +71,48 @@ async function launchBrowser(): Promise<Browser> {
   });
 }
 
+const MAX_LINKED_PICTURES = 24;
+const MAX_LINKED_PICTURE_BYTES = 8 * 1024 * 1024;
+const LINKED_PICTURE_TIMEOUT_MS = 8_000;
+
+/**
+ * The page may not reach the network itself. A plan chapter or grant section
+ * is written by a workspace member and can link a picture at any address, so
+ * the browser would otherwise contact machines inside the agency's network,
+ * or wait on a host that never answers until the whole PDF fell back to the
+ * built-in writer. A linked picture is fetched here through the shared
+ * public-address check, with a time and size limit, and only real picture
+ * bytes are handed on. Everything else is refused.
+ */
+async function keepPageOffTheNetwork(page: Page): Promise<void> {
+  let linkedPictures = 0;
+  const answer = async (request: HTTPRequest) => {
+    const url = request.url();
+    if (/^(data|about):/i.test(url)) return request.continue();
+    if (request.resourceType() !== "image" || ++linkedPictures > MAX_LINKED_PICTURES) return request.abort();
+    const fetched = await fetchPublicUrl(url, { signal: AbortSignal.timeout(LINKED_PICTURE_TIMEOUT_MS) });
+    if (!fetched.ok || !fetched.response.ok) return request.abort();
+    const read = await readBytesWithLimitStreaming(fetched.response, MAX_LINKED_PICTURE_BYTES);
+    const contentType = read.ok ? sniffEngagementPhotoContentType(read.bytes) : null;
+    if (!read.ok || !contentType) return request.abort();
+    return request.respond({ status: 200, contentType, body: read.bytes });
+  };
+  await page.setJavaScriptEnabled(false);
+  await page.setRequestInterception(true);
+  page.on("request", (request) => {
+    // A picture that fails must not fail the PDF, and the page may be gone.
+    void answer(request).catch(() => request.abort().catch(() => undefined));
+  });
+}
+
+/** Say where a picture is missing, so the PDF does not come out short in silence. */
+function nameMissingPictures(pictures: HTMLImageElement[]): void {
+  for (const picture of pictures) {
+    if (picture.naturalWidth > 0) continue;
+    picture.replaceWith(picture.alt ? `[Picture not loaded: ${picture.alt}]` : "[Picture not loaded]");
+  }
+}
+
 export async function renderHtmlToPdf(
   html: string,
   options: RenderHtmlToPdfOptions = {}
@@ -78,15 +123,12 @@ export async function renderHtmlToPdf(
   const browser = await launchBrowser();
   try {
     const page = await browser.newPage();
-    // puppeteer-core 25 removed `networkidle0`, which this used to pass (the
-    // move off 23.x was forced by GHSA-jmr9-qjv8-65gv). `load` is the right
-    // replacement HERE rather than merely the available one: the packet HTML
-    // is self-contained, issues no XHR, and names only system fonts
-    // (see the stylesheet in reports/html.ts), so there is no late-arriving
-    // subresource for a network idle to have been waiting on. If a future
-    // packet embeds a webfont or fetches anything, this needs a
-    // `document.fonts.ready` wait added back with the mocks widened to match.
+    await keepPageOffTheNetwork(page);
+    // `load` waits for every picture, which is all these documents fetch: they
+    // issue no XHR and name only system fonts (see the stylesheet in
+    // reports/html.ts). A webfont would need a `document.fonts.ready` wait.
     await page.setContent(html, { waitUntil: "load" });
+    await page.$$eval("img", nameMissingPictures);
     const pdf = await page.pdf({
       format,
       printBackground: true,

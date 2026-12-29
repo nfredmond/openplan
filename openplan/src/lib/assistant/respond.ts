@@ -882,16 +882,16 @@ function describeRtpFiscalPosture(context: RtpAssistantContext): string | null {
   const failure = readFailure(context, ...RTP_FISCAL_READ_SUBJECTS);
   if (failure || !fiscal.summary) {
     const lead = failure
-      ? unknownBecauseUnread(failure, "whether this plan is fiscally constrained")
-      : "Unknown: whether this plan is fiscally constrained. Its financial element could not be assembled.";
-    return `${lead} That is a read failure, not a finding that this plan is unconstrained.`;
+      ? unknownBecauseUnread(failure, "how this plan's recorded costs and revenue compare")
+      : "Unknown: how this plan's recorded costs and revenue compare. Its financial element could not be assembled.";
+    return `${lead} That is a read failure, not a finding about this plan.`;
   }
 
   if (fiscal.summary.verdict === "not_determined") {
     const blocker = fiscal.summary.blockers[0];
     return blocker
-      ? `Fiscal constraint: not determined. ${blocker.detail}`
-      : "Fiscal constraint: not determined.";
+      ? `Recorded costs and revenue could not be compared yet. ${blocker.detail}`
+      : "Recorded costs and revenue could not be compared yet.";
   }
 
   return describeRtpFiscalConstraint(fiscal.summary);

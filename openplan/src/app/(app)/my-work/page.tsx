@@ -7,9 +7,10 @@ import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-m
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { loadMyWork, loadOtherWorkspaceDecisionPackageWork } from "@/lib/my-work/query";
 import { normalizeMyWorkScope } from "@/lib/my-work/types";
+import { buildWeekAhead } from "@/lib/my-work/week-ahead";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar, workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, todayIn, workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadWorkspaceContext } from "@/lib/workspaces/current";
@@ -53,7 +54,7 @@ export default async function MyWorkPage({
     redirect("/sign-in");
   }
 
-  const { membership, options: workspaceOptions } = await loadWorkspaceContext(supabase, user.id);
+  const { membership, workspace, options: workspaceOptions } = await loadWorkspaceContext(supabase, user.id);
   if (!membership) {
     const participantWork=await loadParticipantWork(supabase);
     if(!participantWork.complete||participantWork.rows.length)return <ContractParticipantWork work={participantWork} standalone/>;
@@ -82,10 +83,10 @@ export default async function MyWorkPage({
     ]);
     const { timeZone } = calendar;
     const work = await loadMyWork(supabase, { workspaceId, userId: user.id, scope, roster, timeZone, readOnly: isViewer });
-    return { roster, timeZone, work, calendarNotice: workspaceCalendarNotice(calendar) };
+    return { roster, calendar, work };
   };
   // Only the queue needs the roster and the calendar, so nothing else waits for them.
-  const [{ roster, timeZone, work, calendarNotice }, participantWork, otherDecisionPackageWork] = await Promise.all([
+  const [{ roster, calendar, work }, participantWork, otherDecisionPackageWork] = await Promise.all([
     loadQueue(),
     loadParticipantWork(supabase),
     loadOtherWorkspaceDecisionPackageWork(supabase, {
@@ -115,8 +116,11 @@ export default async function MyWorkPage({
       departedIncludedInUnassigned={work.departedIncludedInUnassigned}
       isViewer={isViewer}
       otherWorkspaceDecisionPackageWork={otherDecisionPackageWork.workspaces}
-      timeZone={timeZone}
-      calendarNotice={calendarNotice}
+      timeZone={calendar.timeZone}
+      calendarNotice={workspaceCalendarNotice(calendar)}
+      // Built from the queue above. Printing reads nothing more.
+      weekAhead={buildWeekAhead(work, { today: todayIn(calendar.timeZone), calendar, roster })}
+      workspaceName={workspace?.name?.trim() || null}
     />
   );
 }

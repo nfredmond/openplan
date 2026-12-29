@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 export const CLIENT_KIND_OPTIONS = [
   { value: "public_agency", label: "Public agency" },
@@ -94,7 +95,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
       setOpen(false);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to save client");
+      setError(describeRequestFailure(submitError, "save the client"));
     } finally {
       setIsSaving(false);
     }

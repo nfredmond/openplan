@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import {
+  FundingAwardCloseoutGuidance,
   FundingAwardCloseoutPanel,
   type FundingAwardCloseoutAward,
 } from "@/components/grants/funding-award-closeout-control";
@@ -52,6 +53,9 @@ describe("FundingAwardCloseoutPanel", () => {
     renderPanel({ awards: [{ ...OPEN_AWARD, title }] });
     expect(screen.getByText(title)).toHaveClass("[overflow-wrap:anywhere]");
     expect(screen.getByText(title)).not.toHaveClass("truncate");
+    // The guidance is the page's to say once, so a card does not repeat it.
+    expect(screen.queryByText(/Keep the award open/)).toBeNull();
+    render(<FundingAwardCloseoutGuidance canClose />);
     expect(screen.getByText(/Keep the award open while the funder holds retention/)).toBeVisible();
   });
 
@@ -405,7 +409,9 @@ describe("FundingAwardCloseoutPanel", () => {
     // `canClose` is now the route's own action, awards.close (owner and admin,
     // the lead's November 17, 2026 decision), so the panel can state the rule
     // plainly instead of hedging about what the server might allow.
+    render(<FundingAwardCloseoutGuidance canClose={false} />);
     expect(screen.getByText("Only an owner or admin can close out, reconcile or reopen an award.")).toBeInTheDocument();
+    expect(screen.queryByText(/Keep the award open/)).toBeNull();
   });
 
   it("says the breakdown is missing rather than rendering absent counts as three zeroes", async () => {

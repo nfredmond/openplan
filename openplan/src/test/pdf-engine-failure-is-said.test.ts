@@ -25,6 +25,9 @@ vi.mock("@sparticuz/chromium", () => ({ default: { args: ["--no-sandbox"], execu
 
 import { describePdfEngineFailure, renderReportPdf } from "@/lib/reports/pdf";
 
+const PAGE = {
+  setJavaScriptEnabled: async () => {}, setRequestInterception: async () => {}, on: () => {}, setContent: async () => {}, $$eval: async () => {},
+};
 const HTML = "<html><body><h1>Safety action plan</h1><p>One paragraph.</p></body></html>";
 const OPTIONS = { title: "Safety action plan", generatedAt: "2026-11-14T00:00:00.000Z" };
 
@@ -58,7 +61,7 @@ describe("the serverless browser engine", () => {
   });
 
   it("is silent and reports no failure when the browser renders", async () => {
-    const page = { setContent: vi.fn(async () => undefined), pdf: vi.fn(async () => new Uint8Array([37, 80, 68, 70, 45])) };
+    const page = { ...PAGE, pdf: vi.fn(async () => new Uint8Array([37, 80, 68, 70, 45])) };
     launch.mockResolvedValue({ newPage: async () => page, close: async () => undefined });
     const result = await renderReportPdf(HTML, OPTIONS);
     expect(result.engine).toBe("chrome");
@@ -68,7 +71,7 @@ describe("the serverless browser engine", () => {
   });
 
   it("launches the bundle with the headless shell and no option the bundle no longer exports", async () => {
-    const page = { setContent: vi.fn(async () => undefined), pdf: vi.fn(async () => new Uint8Array([37, 80, 68, 70, 45])) };
+    const page = { ...PAGE, pdf: vi.fn(async () => new Uint8Array([37, 80, 68, 70, 45])) };
     launch.mockResolvedValue({ newPage: async () => page, close: async () => undefined });
     await renderReportPdf(HTML, OPTIONS);
     expect(launch).toHaveBeenCalledTimes(1);

@@ -491,6 +491,14 @@ describe("DashboardPage", () => {
     expect(upcomingCall.dueOnOrAfter).toBe(backlogCall.dueBefore);
   });
 
+  it("lists a returned submittal under Pending actions even when the dated read is the one that finds it", async () => {
+    loadMyWorkMock.mockResolvedValueOnce(myWorkResult([])).mockResolvedValueOnce(myWorkResult([
+      myWorkItem({ sourceId: "returned_submittals", block: "undated", title: "Returned packet", dueOn: null }),
+    ]));
+    await renderPage();
+    expect(screen.getByRole("region", { name: "Pending actions" })).toHaveTextContent("Returned packet");
+  });
+
   it("offers a viewer no reviews and no next steps, which only an editor can act on", async () => {
     await renderPage();
     expect(screen.getByRole("link", { name: "Run release review on current packets" })).toBeInTheDocument();
@@ -669,6 +677,7 @@ describe("DashboardPage", () => {
 
   it("says so when a source returned its full cap", async () => {
     const capped = myWorkResult([]);
+    capped.limitPerSource = 10;
     capped.rowsRead = { deliverables: 10 };
     loadMyWorkMock.mockResolvedValueOnce(myWorkResult([])).mockResolvedValueOnce(capped);
     await renderPage();
@@ -1072,5 +1081,22 @@ describe("DashboardPage", () => {
       await renderInZone(null);
       expect(runsFigure("2027")).toHaveTextContent(/2027\s*1\b/);
     });
+  });
+
+  it("starts the reads that need no workspace day before the calendar answers", async () => {
+    const calendarRow = workspaceCalendarRowMock();
+    let answer = (_value: typeof calendarRow) => {};
+    workspaceCalendarRowMock.mockReturnValueOnce(
+      new Promise((resolve) => { answer = resolve; }) as unknown as typeof calendarRow
+    );
+
+    const page = DashboardPage({});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(loadWorkspaceOperationsSummaryForWorkspaceMock).toHaveBeenCalledTimes(1);
+    expect(runsLimitMock).toHaveBeenCalled();
+    expect(hasAnthropicAccessMock).toHaveBeenCalledTimes(1);
+
+    answer(calendarRow);
+    await expect(page).resolves.toBeTruthy();
   });
 });

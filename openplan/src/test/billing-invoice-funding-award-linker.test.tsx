@@ -120,6 +120,13 @@ describe("InvoiceFundingAwardLinker", () => {
     expect(fetchMock.mock.calls.every(([url]) => url.endsWith("/handoff"))).toBe(true);
   });
 
+  it("does not talk about saved changes when award conditions cannot be loaded", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    render(<InvoiceFundingAwardLinker {...baseProps} fundingAwards={[openAward, otherAward]} exactMatchFundingAwardId={openAward.id} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Funding award link" }), { target: { value: otherAward.id } });
+    expect(await screen.findByText("Could not load the award conditions. Check your connection and try again.")).toBeInTheDocument();
+  });
+
   it("keeps a stale invoice on the conflict notice until its saved link is refreshed", async () => {
     const fetchMock = vi.fn(async (url: string) => url.endsWith("/handoff")
       ? { ok: true, json: async () => handoff(null, "USD", url.split("/")[3]) }

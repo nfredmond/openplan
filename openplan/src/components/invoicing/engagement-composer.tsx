@@ -7,6 +7,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 export const ENGAGEMENT_KIND_OPTIONS = [
   { value: "contract", label: "Contract" },
@@ -136,7 +137,7 @@ export function EngagementComposer({
       setOpen(false);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to save engagement");
+      setError(describeRequestFailure(submitError, "save the engagement"));
     } finally {
       setIsSaving(false);
     }

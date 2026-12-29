@@ -418,7 +418,8 @@ describe("loadReportPacketFreshness", () => {
     expect(result.failures).toEqual([]);
     expect(result.entries.map((entry) => entry.reportId).sort()).toEqual(ids.sort());
     const filters = fake.queries.filter((query) => query.table === "reports").flatMap((query) => query.ops.filter((op) => op.verb === "in"));
-    expect(filters).toHaveLength(6);
+    // One request per batch: the exact count ends each without a further empty page.
+    expect(filters).toHaveLength(3);
     expect(filters.every((op) => (op.args[1] as string[]).length <= 100)).toBe(true);
   });
 
@@ -439,11 +440,11 @@ describe("loadReportPacketFreshness", () => {
     db.reports = Array.from({ length: 101 }, (_, index) => ({ ...template, id: `selected-${index}` }));
     let reads = 0;
     const failures = {};
-    Object.defineProperty(failures, "reports", { get: () => ++reads > 2 ? "later batch denied" : undefined });
+    Object.defineProperty(failures, "reports", { get: () => ++reads > 1 ? "later batch denied" : undefined });
     const result = await loadReportPacketFreshness(createFakeSupabase(db, failures).client, {
       workspaceId: FRESH_WS, reportIds: db.reports.map((row) => String(row.id)),
     });
-    expect(reads).toBe(3);
+    expect(reads).toBe(2);
     expect(result.entries).toEqual([]);
     expect(result.failures).toEqual([expect.objectContaining({ message: "later batch denied" })]);
   });
@@ -471,6 +472,8 @@ describe("loadReportPacketFreshness", () => {
     db.safety_crash_ingests.push(...Array.from({ length: 501 }, (_, index) => ({
       id: `i-${index}`, workspace_id: FRESH_WS, project_id: FRESH_P1, created_at: EARLIER,
     })));
+    // A real second page: a counted read asks for no page it does not need.
+    if (table === "reports") db.reports = Array.from({ length: 101 }, (_, index) => ({ ...db.reports[0], id: `r-${index}` }));
     let reads = 0;
     const failures = {};
     Object.defineProperty(failures, table, { get: () => ++reads > 1 ? "second page denied" : undefined });

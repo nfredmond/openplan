@@ -72,7 +72,7 @@ function installClient() {
         select(columns: string) { projections.push({ table, columns }); return query; },
         eq() { return query; }, order() { return query; }, limit() { return query; },
         insert(value: unknown) { inserted = true; inserts.push({ table, value }); return query; },
-        maybeSingle: async () => ({ data: table === "projects" ? { place_country_code: "US" } : selectedEntry, error: null }),
+        maybeSingle: async () => ({ data: table === "projects" ? { place_country_code: "US" } : { ...selectedEntry, scenario_set: { workspace_id: id(2) } }, error: null }),
         then<TResult1 = { data: unknown; error: null }, TResult2 = never>(
           fulfilled?: ((value: { data: unknown; error: null }) => TResult1 | PromiseLike<TResult1>) | null,
           rejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
@@ -114,7 +114,7 @@ describe("common-population request at the real model run creation route", () =>
     expect(inserts.find((write) => write.table === "model_runs")?.value).toMatchObject({
       scenario_entry_id: baseline.id, assumption_snapshot_json: {}, input_snapshot_json: { commonPopulation: generated },
     });
-    expect(projections).toContainEqual({ table: "scenario_entries", columns: "id, scenario_set_id, label, entry_type, status, assumptions_json" });
+    expect(projections).toContainEqual({ table: "scenario_entries", columns: expect.stringContaining("id, scenario_set_id, label, entry_type, status, assumptions_json") });
     expect(projections).toContainEqual({ table: "scenario_entries", columns: "id, scenario_set_id, entry_type, assumptions_json" });
     expect(projections.some((read) => read.table === "model_runs")).toBe(false);
     expect(mocks.outputs).not.toHaveBeenCalled();
@@ -125,7 +125,7 @@ describe("common-population request at the real model run creation route", () =>
     expect(response.status).toBe(201);
     expect(inserts.find((write) => write.table === "model_runs")?.value).toMatchObject({ input_snapshot_json: { commonPopulation: generated } });
     expect(mocks.outputs).not.toHaveBeenCalled();
-    expect(projections).toContainEqual({ table: "scenario_entries", columns: "id, scenario_set_id, label, entry_type, status, assumptions_json" });
+    expect(projections).toContainEqual({ table: "scenario_entries", columns: expect.stringContaining("id, scenario_set_id, label, entry_type, status, assumptions_json") });
   });
 
   it("stamps exact reuse identity from the scoped baseline and calls only the scoped stage-custody RPC", async () => {

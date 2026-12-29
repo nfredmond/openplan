@@ -77,6 +77,9 @@ describe("my work, award spend-by dates", () => {
     expect(idsOf(spendBy(result.items))).toEqual(["a-lapsed", "a-evening", "a-date-field"]);
     expect(result.perSource.award_expenditures).toEqual({ count: 3, pending: false, failed: false });
     // The same award's obligation date is a different deadline and stays.
+    for (const item of result.items.filter((item) => item.id === "a-evening")) {
+      expect(item.detail).toContain("Marked Watch");
+    }
     expect(result.items.filter((item) => item.id === "a-evening").map((item) => item.sourceId).sort()).toEqual([
       "award_expenditures",
       "award_obligations",
@@ -94,7 +97,7 @@ describe("my work, award spend-by dates", () => {
   it("shows an 8 p.m. Pacific instant on that Pacific day, and the next day in UTC", async () => {
     const pacific = spendBy((await load({ db: seededDb(), timeZone: LA })).result.items).find((item) => item.id === "a-evening");
     expect(pacific?.dueOn).toBe(PACIFIC_EVENING);
-    expect(pacific?.detail).toBe("Funds must be spent by Sep 30, 2026 · risk flag: watch");
+    expect(pacific?.detail).toBe("Funds must be spent by Sep 30, 2026 · Marked Watch");
     expect(pacific?.badge).toEqual({ label: "Spending due", tone: "info" });
     expect(pacific?.isOverdue).toBe(false);
 
@@ -149,15 +152,15 @@ describe("my work, award spend-by dates", () => {
     expect(await read(LA, { dueBefore: "2026-08-11" })).toEqual(["a-lapsed"]);
   });
 
-  it("appears once in Coming up, on the Pacific day, as an award deadline", async () => {
+  it("appears once in Coming up, on the Pacific day, as a spend-by date", async () => {
     const { result } = await load({ db: seededDb(), timeZone: LA });
     const coming = comingUpFromMyWork(result.items, LA).filter((entry) => entry.key.startsWith("award_expenditures:"));
 
     expect(coming.map((entry) => [entry.key, entry.kind, entry.dueOn, entry.overdue])).toEqual([
-      ["award_expenditures:a-lapsed", "award", "2026-08-01", true],
-      ["award_expenditures:a-evening", "award", "2026-09-30", false],
-      ["award_expenditures:a-date-field", "award", "2026-12-31", false],
+      ["award_expenditures:a-lapsed", "award-spend-by", "2026-08-01", true],
+      ["award_expenditures:a-evening", "award-spend-by", "2026-09-30", false],
+      ["award_expenditures:a-date-field", "award-spend-by", "2026-12-31", false],
     ]);
-    expect(COMING_UP_KIND_LABELS.award).toBe("Award deadline");
+    expect(COMING_UP_KIND_LABELS["award-spend-by"]).toBe("Award spend-by date");
   });
 });

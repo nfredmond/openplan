@@ -108,19 +108,22 @@ function boundRows<Row>(rows: Row[] | null): { rows: Row[]; truncated: boolean }
   return { rows: all.slice(0, PROJECT_LANE_READ_BOUND), truncated: all.length > PROJECT_LANE_READ_BOUND };
 }
 
-async function loadLane(
-  supabase: ProjectRecordLaneSupabaseLike,
-  projectId: string,
-  reads: ReadFailureLog,
-  lane: (typeof LANES)[keyof typeof LANES]
-): Promise<{ rows: unknown[]; failed: boolean; truncated: boolean }> {
-  const result = await supabase
+type Lane = (typeof LANES)[keyof typeof LANES];
+
+function readLane(supabase: ProjectRecordLaneSupabaseLike, projectId: string, lane: Lane) {
+  return supabase
     .from(lane.table)
     .select(lane.columns)
     .eq("project_id", projectId)
     .order("updated_at", { ascending: false })
     .limit(PROJECT_LANE_READ_BOUND + 1);
+}
 
+function checkLane(
+  reads: ReadFailureLog,
+  lane: Lane,
+  result: Awaited<ReturnType<typeof readLane>>
+): { rows: unknown[]; failed: boolean; truncated: boolean } {
   const failed = reads.check(lane.label, result);
   return { ...boundRows(failed ? [] : result.data), failed };
 }
@@ -130,14 +133,15 @@ export async function loadProjectRecordLanes(
   projectId: string,
   reads: ReadFailureLog
 ): Promise<ProjectRecordLanes> {
-  // Sequential, matching the order the page read them in before this was
-  // extracted — these are small bounded reads and the page already awaits a
-  // long chain, so parallelising them would change failure ordering in the
-  // disclosure sentence for no measurable gain.
-  const risks = await loadLane(supabase, projectId, reads, LANES.risks);
-  const issues = await loadLane(supabase, projectId, reads, LANES.issues);
-  const decisions = await loadLane(supabase, projectId, reads, LANES.decisions);
-  const meetings = await loadLane(supabase, projectId, reads, LANES.meetings);
+  // Read together, then checked in a fixed order, so the disclosure sentence
+  // lists failed lanes the same way whichever answer came back first.
+  const [riskResult, issueResult, decisionResult, meetingResult] = await Promise.all(
+    [LANES.risks, LANES.issues, LANES.decisions, LANES.meetings].map(async (lane) => readLane(supabase, projectId, lane))
+  );
+  const risks = checkLane(reads, LANES.risks, riskResult);
+  const issues = checkLane(reads, LANES.issues, issueResult);
+  const decisions = checkLane(reads, LANES.decisions, decisionResult);
+  const meetings = checkLane(reads, LANES.meetings, meetingResult);
 
   return {
     risks: risks.rows as RiskRow[],
@@ -192,23 +196,26 @@ export async function loadProjectScheduleLanes(
   projectId: string,
   reads: ReadFailureLog
 ): Promise<ProjectScheduleLanes> {
-  const milestoneResult = await supabase
-    .from("project_milestones")
-    .select(MILESTONE_COLUMNS)
-    .eq("project_id", projectId)
-    .order("target_date", { ascending: true })
-    .limit(PROJECT_LANE_READ_BOUND + 1);
+  // Read together, checked milestones first, as the page has always listed them.
+  const [milestoneResult, submittalResult] = await Promise.all([
+    supabase
+      .from("project_milestones")
+      .select(MILESTONE_COLUMNS)
+      .eq("project_id", projectId)
+      .order("target_date", { ascending: true })
+      .limit(PROJECT_LANE_READ_BOUND + 1),
+    supabase
+      .from("project_submittals")
+      .select(SUBMITTAL_COLUMNS)
+      .eq("project_id", projectId)
+      .order("due_date", { ascending: true })
+      .limit(PROJECT_LANE_READ_BOUND + 1),
+  ]);
   const milestonesPending = looksLikePendingSchema(milestoneResult.error?.message);
   const milestonesReadFailed = milestonesPending
     ? false
     : reads.check("this project's milestones", milestoneResult);
 
-  const submittalResult = await supabase
-    .from("project_submittals")
-    .select(SUBMITTAL_COLUMNS)
-    .eq("project_id", projectId)
-    .order("due_date", { ascending: true })
-    .limit(PROJECT_LANE_READ_BOUND + 1);
   const submittalsPending = looksLikePendingSchema(submittalResult.error?.message);
   const submittalsReadFailed = submittalsPending
     ? false

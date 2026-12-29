@@ -7,6 +7,7 @@ import type { DocumentLibraryEntry, LinkedDocumentLibraryEntry } from "@/lib/doc
 import { formatProjectEstimate, projectEstimateDecimal } from "@/lib/projects/estimated-cost";
 import { uploadKnowledgeBaseFile } from "@/lib/knowledge-base/upload-client";
 import { CODE_DID_NOT_LOAD_NEXT_STEP } from "@/lib/ui/code-did-not-load";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 type ProjectCostRecord = {
   id: string;
@@ -108,7 +109,7 @@ export function ProjectEstimatedCostEditor({
       setMessage(estimatedCost ? "Project candidate and estimated cost saved." : "Estimated project cost cleared.");
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not save the estimate.");
+      setMessage(describeRequestFailure(error, "save the estimate"));
     } finally {
       setSaving(false);
     }
@@ -208,11 +209,9 @@ export function ProjectEstimatedCostEditor({
     <article className="module-section-surface min-w-0 max-w-full" aria-labelledby="estimated-project-cost-heading">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <p className="module-section-label">Project identity</p>
           <h2 id="estimated-project-cost-heading" className="module-section-title">Planning-level cost estimate</h2>
           <p className="module-section-description">
-            The candidate&apos;s estimated capital or planning cost. This is separate from the
-            project-management budget, funding need, and awards below.
+            Separate from the funding need, awards and project budget below.
           </p>
         </div>
       </div>
