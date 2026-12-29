@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { deploymentMapEngine, labelFontsFor, startMap } from "@/lib/maps/map-engine";
@@ -25,7 +25,7 @@ import type { PortalTranslator } from "@/lib/engagement/portal-i18n/translator";
 import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
 import { translatePublicBasemapChoices } from "@/lib/engagement/portal-i18n/basemap-words";
 import type { PublicBasemapChoice, PublicBasemapId } from "@/lib/cartographic/basemaps";
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { PublicMapPickers } from "./public-map-pickers";
 import { PublicMapPlaceSearch } from "./public-map-place-search";
 import type { PlaceSearchResult } from "@/lib/engagement/place-search";
@@ -278,6 +278,7 @@ export function PublicMapStage({
   drawMode = "point",
   initialGeometry = null,
   onGeometryChange,
+  onStartupFailure,
   basemapChoices,
   selectedBasemapId,
   onBasemapSelect,
@@ -307,6 +308,7 @@ export function PublicMapStage({
   drawMode?: EngagementDrawMode;
   initialGeometry?: EngagementGeometry | null;
   onGeometryChange?: (geometry: EngagementGeometry | null) => void;
+  onStartupFailure?: (failed: boolean) => void;
   /**
    * From `resolvePublicBasemapConfig` on the server. EMPTY MEANS NO MAP, not
    * "no choice of background": there is no default style to fall back to, and
@@ -330,7 +332,7 @@ export function PublicMapStage({
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   /** The map library in use: Mapbox, or MapLibre once loaded. */
-  const glRef = useRef<typeof mapboxgl>(mapboxgl);
+  const glRef = useRef<typeof mapboxgl | null>(null);
   /** Bumped when an asynchronously loaded map exists, so the paint runs on it. */
   const [mapGeneration, setMapGeneration] = useState(0);
   const [draw, setDraw] = useState<DrawState>(() => drawStateFrom(initialGeometry, drawMode));
@@ -350,6 +352,7 @@ export function PublicMapStage({
     single failed source is a hiccup on a working map, and blanking a map a
     resident is already using over one of those would be its own defect.
   */
+  const [cannotStart, setCannotStart] = useState(false);
   const [styleFailed, setStyleFailed] = useState(false);
   /** The background whose style reported an error, so the picker can mark it. */
   const [failedBasemapId, setFailedBasemapId] = useState<PublicBasemapId | null>(null);
@@ -468,6 +471,7 @@ export function PublicMapStage({
       }
       return;
     }
+    if (!glRef.current) return;
     const bounds = new glRef.current.LngLatBounds();
     collectGeometryPositions(geometry).forEach((position) => bounds.extend(position));
     map.fitBounds(bounds, {
@@ -546,14 +550,10 @@ export function PublicMapStage({
 
   useEffect(() => {
     const container = mapContainerRef.current;
-    if (!container || mapRef.current || !MAP_ENGINE || !selectedStyleUrl) return;
+    if (cannotStart || !container || mapRef.current || !MAP_ENGINE || !selectedStyleUrl) return;
 
-    /*
-      ONE MOUNT, EITHER LIBRARY. Mapbox is built synchronously, as it always
-      was; MapLibre is fetched first, then built the same way, and the paint
-      effect is told the map now exists.
-    */
-    const mount = (gl: typeof mapboxgl, container: HTMLDivElement) => {
+    // Both engines arrive after the shell and its comment list are usable.
+    return startMap(DEPLOYMENT_MAP_ENGINE, (gl) => {
       const map = new gl.Map({
         container,
         style: selectedStyleUrl,
@@ -732,6 +732,9 @@ export function PublicMapStage({
       });
 
       mapRef.current = map;
+      glRef.current = gl;
+      setMapGeneration((previous) => previous + 1);
+      onStartupFailure?.(false);
       // The style this map was BUILT with. The repaint effect compares against it
       // to decide whether it must swap; leaving it unset is what silently broke
       // the background picker.
@@ -742,31 +745,16 @@ export function PublicMapStage({
         stopSizing();
         map.remove();
         mapRef.current = null;
+        glRef.current = null;
         buildingsControlRef.current = null;
       };
-    };
-
-    /*
-      A library that never arrives, or a map that cannot be built (no WebGL2
-      for MapLibre), gets the same honest notice as a background that never
-      arrived, not a blank stage.
-    */
-    return startMap(
-      DEPLOYMENT_MAP_ENGINE,
-      mapboxgl,
-      (gl) => {
-        glRef.current = gl;
-        const unmount = mount(gl, container);
-        // Mapbox is built in this effect's own pass; MapLibre arrives later, and
-        // the paint effect is told the map now exists.
-        if (gl !== mapboxgl) setMapGeneration((previous) => previous + 1);
-        return unmount;
-      },
-      () => setStyleFailed(true),
-    );
+    }, () => {
+      setCannotStart(true);
+      onStartupFailure?.(true);
+    });
     // Registered once; the handlers above read live state through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [cannotStart]);
 
   /*
     EVERYTHING THAT LIVES ON THE MAP, PAINTED IN ONE PLACE — and re-painted from
@@ -1016,6 +1004,7 @@ export function PublicMapStage({
       if (!initialView && !framedRef.current) {
         // Once. A filter or a vote repaints the data; it must not move the camera.
         framedRef.current = true;
+        if (!glRef.current) return;
         const bounds = new glRef.current.LngLatBounds();
         pointItems.forEach((item) => bounds.extend([item.longitude, item.latitude]));
         shapeItems.forEach((item) =>
@@ -1081,7 +1070,7 @@ export function PublicMapStage({
     if (!flipped || !map || !styleLoadedRef.current) return;
     syncBuildings(map, buildings3d);
     map.easeTo(buildings3d ? { pitch: BUILDINGS_PITCH } : { pitch: 0, bearing: 0 });
-  }, [buildings3d, t]);
+  }, [buildings3d, t, mapGeneration]);
 
   // Keep the sketch source in step with the state the keyboard and pointer
   // paths share.
@@ -1213,7 +1202,7 @@ export function PublicMapStage({
   */
   if (!MAP_ENGINE) return null;
 
-  const mapUnavailable = !selectedStyleUrl || styleFailed;
+  const mapUnavailable = !selectedStyleUrl || cannotStart || styleFailed;
 
   /*
     NOTHING ANYWHERE SAYS WHERE THIS CAMPAIGN IS. Not just "no campaign area":
@@ -1234,6 +1223,7 @@ export function PublicMapStage({
     <div className={cn("relative isolate h-full w-full overflow-hidden bg-muted/20", className)} data-testid="portal-map-stage">
       <div
         ref={mapContainerRef}
+        inert={mapUnavailable || undefined}
         role="application"
         tabIndex={0}
         aria-roledescription={t("portal.mapRoleDescription")}
@@ -1293,7 +1283,7 @@ export function PublicMapStage({
           inert={feed?.open || undefined}
         >
         {/* Place search uses Mapbox's geocoder, so it needs the Mapbox key. */}
-        {placeSearch && MAPBOX_ACCESS_TOKEN ? (
+        {placeSearch && mapGeneration > 0 && MAPBOX_ACCESS_TOKEN ? (
           <div className="pointer-events-auto">
             <PublicMapPlaceSearch
               token={MAPBOX_ACCESS_TOKEN}
@@ -1351,7 +1341,7 @@ export function PublicMapStage({
         </div>
       )}
 
-      {mapUnavailable ? null : feed?.panel}
+      {feed?.panel}
 
       {/*
         NOBODY SAID WHERE THIS IS ABOUT. Not an error and not a failure — the
@@ -1390,13 +1380,17 @@ export function PublicMapStage({
       {mapUnavailable ? (
         <div
           data-testid="portal-map-stage-unavailable"
-          className="absolute inset-0 z-30 flex items-center justify-center bg-background/95 p-6"
+          className="absolute inset-0 z-10 flex flex-col gap-3 overflow-auto bg-background/95 p-3"
+          inert={feed?.open || undefined}
         >
+          {feed?.button ? <div className="w-full max-w-64">{feed.button}</div> : null}
           <MapUnavailableNotice
-            className="max-w-md"
+            className="m-auto max-w-md"
             title={t("portal.mapMissingTitle")}
             residentMessage={t("portal.mapMissingBody")}
-          />
+          >
+            {cannotStart ? <MapRetryButton label={t("portal.mapRetry")} onRetry={() => setCannotStart(false)} /> : null}
+          </MapUnavailableNotice>
         </div>
       ) : null}
 

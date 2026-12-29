@@ -24,6 +24,7 @@
  * THE TOKEN IS READ AT MODULE SCOPE by `public-map-stage.tsx`, so every case
  * resets the module registry and imports fresh under the environment it wants.
  */
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { useState } from "react";
@@ -195,6 +196,7 @@ async function renderStage(overrides: Partial<StageProps> = {}) {
     ...overrides,
   };
   const view = render(<PublicMapStage {...props} />);
+  await mapLibraryLoaded();
   return {
     view,
     rerender: (next: Partial<StageProps>) => view.rerender(<PublicMapStage {...props} {...next} />),
@@ -442,6 +444,7 @@ describe("drawing reports geometry after the stage commits its own state", () =>
       );
     }
     render(<Parent />);
+    await mapLibraryLoaded();
     const map = mapboxMocks.instances.at(-1) as
       | { handlers: Record<string, Array<(payload?: unknown) => void>> }
       | undefined;

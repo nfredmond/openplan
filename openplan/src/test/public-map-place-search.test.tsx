@@ -5,6 +5,7 @@
  * still answers in this shape. That was checked live in a browser on the day:
  * "125 Mill Street" returned Grass Valley first, in English and Spanish.
  */
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 import type { ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -131,6 +132,7 @@ async function renderShell(overrides: Partial<ShellProps> = {}) {
       {...overrides}
     />
   );
+  await mapLibraryLoaded();
   const map = lastFakeMap();
   act(() => map.loadStyle());
   return map;

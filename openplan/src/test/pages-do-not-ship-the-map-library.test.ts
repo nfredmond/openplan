@@ -22,11 +22,8 @@ import { resolveImport, SRC, staticImports } from "./helpers/static-imports";
 const MAP_FIRST_PAGES = [
   "app/(app)/aerial/missions/[missionId]/edit/page.tsx",
   "app/(app)/aerial/missions/[missionId]/page.tsx",
-  "app/(app)/engagement/[campaignId]/preview/page.tsx",
   "app/(app)/explore/page.tsx",
   "app/(app)/safety/page.tsx",
-  "app/(embed)/embed/[shareToken]/page.tsx",
-  "app/(portal)/engage/[shareToken]/page.tsx",
 ];
 
 function reachesMapbox(entry: string): boolean {

@@ -34,6 +34,7 @@
  * built, which popup a pin carries, what the camera is asked to do, and which
  * style URL reaches `setStyle`.
  */
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 import type { ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -154,6 +155,7 @@ function shellProps(overrides: Partial<ShellProps> = {}): ShellProps {
 async function renderWithLoadedMap(overrides: Partial<ShellProps> = {}) {
   const { PublicMapShell } = await import("@/components/engagement/public-map-shell");
   const view = render(<PublicMapShell {...shellProps(overrides)} />);
+  await mapLibraryLoaded();
   const map = lastFakeMap();
   act(() => map.loadStyle());
   return { ...view, map };
@@ -403,6 +405,7 @@ describe("when the map does not come", () => {
   it("says so, in the resident's own words, when no background ever loaded", async () => {
     const { PublicMapShell } = await import("@/components/engagement/public-map-shell");
     render(<PublicMapShell {...shellProps()} />);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
 
     expect(screen.queryByTestId("portal-map-stage-unavailable")).not.toBeInTheDocument();
