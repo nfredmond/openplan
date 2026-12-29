@@ -584,6 +584,14 @@ describe("ReportsPage", () => {
     expect(screen.getByText("Uncovered $500,000, not counting local match")).toBeInTheDocument();
   });
 
+  it.each([true, false])("offers the first report only with a project (has one: %s)", async (hasProject) => {
+    reportsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+    if (!hasProject) projectsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+    await renderPage();
+    expect(screen.getByText("No reports yet")).toBeInTheDocument();
+    expect(Boolean(screen.queryByRole("link", { name: "Create a report" }))).toBe(hasProject);
+  });
+
   it("keeps the workspace report registry readable without offering viewer writes", async () => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
       membership: { workspace_id: "workspace-1", role: "viewer" },

@@ -117,6 +117,7 @@ describe("the scenario set creator", () => {
     render(<ScenarioSetCreator projects={[]} />);
 
     expect(screen.getByText("No projects available")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Create a project/ })).toHaveAttribute("href", "/projects#create-project");
     expect(screen.queryByText("Projects could not be read")).toBeNull();
     expect(screen.queryByTestId("scenario-set-creator-open")).toBeNull();
   });
