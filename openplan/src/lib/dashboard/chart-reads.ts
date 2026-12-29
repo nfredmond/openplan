@@ -120,11 +120,11 @@ async function readUpToCap<Row>(
 ): Promise<ChartReadOutcome<Row>> {
   const read = await readEveryPage<Row, NonNullable<ReadResult["error"]>>(
     (from, toInclusive) =>
-      query(from, toInclusive) as PromiseLike<{ data: Row[] | null; error: ReadResult["error"] }>,
-    { pageSize: READ_PAGE_SIZE, maxPages: cap / READ_PAGE_SIZE }
+      from >= cap ? Promise.resolve({ data: [], error: null }) : query(from, Math.min(toInclusive, cap - 1)) as PromiseLike<{ data: Row[] | null; error: ReadResult["error"] }>,
+    { pageSize: Math.min(cap, READ_PAGE_SIZE), maxPages: Math.max(2, Math.ceil(cap / READ_PAGE_SIZE)) }
   );
   if (read.error) return outcome<Row>({ data: null, error: read.error }, cap);
-  return { rows: read.rows, failed: false, pending: false, truncated: !read.complete };
+  return { rows: read.rows, failed: false, pending: false, truncated: !read.complete || read.rows.length >= cap };
 }
 
 /**
@@ -143,7 +143,7 @@ export async function loadDashboardChartRows(
     return noDashboardChartRows();
   }
 
-  const [comments, awardsResult, invoices, runsResult] = await Promise.all([
+  const [comments, awards, invoices, runsResult] = await Promise.all([
     readUpToCap<EngagementCommentRow>(
       (from, toInclusive) =>
         supabase
@@ -156,18 +156,22 @@ export async function loadDashboardChartRows(
           .range(from, toInclusive),
       COMMENT_READ_CAP
     ),
-    supabase
-      .from("funding_awards")
-      .select("id, title, awarded_amount, currency_code")
-      .eq("workspace_id", workspaceId)
-      .order("awarded_amount", { ascending: false })
-      .limit(AWARD_READ_CAP),
+    readUpToCap<FundingAwardRow>(
+      (from, toInclusive) =>
+        supabase
+          .from("funding_awards")
+          .select("id, title, awarded_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id")
+          .eq("workspace_id", workspaceId)
+          .order("id", { ascending: true })
+          .range(from, toInclusive),
+      AWARD_READ_CAP
+    ),
     // Ordered by id alone, so an edit between two pages cannot move a row across them.
     readUpToCap<AwardInvoiceRow>(
       (from, toInclusive) =>
         supabase
           .from("billing_invoice_records")
-          .select("funding_award_id, amount, status, currency_code")
+          .select("funding_award_id, amount, status, currency_code, award_handoff_revision_id, handoff_applicable_revision_id")
           .eq("workspace_id", workspaceId)
           .order("id", { ascending: true })
           .range(from, toInclusive),
@@ -189,7 +193,7 @@ export async function loadDashboardChartRows(
 
   return {
     comments,
-    awards: outcome<FundingAwardRow>(awardsResult, AWARD_READ_CAP),
+    awards,
     invoices,
     runs: outcome<DashboardRunRow>(runsResult, RUN_READ_CAP),
   };

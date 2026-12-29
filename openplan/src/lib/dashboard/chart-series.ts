@@ -31,7 +31,8 @@ import {
   type InsightSeries,
 } from "@/lib/dashboard/insights";
 import { addDays } from "@/lib/dashboard/coming-up";
-import { currencyMix, groupByCurrency, type CurrencyMix } from "@/lib/money/currency-mix";
+import { invoiceUsesAwardTerms } from "@/lib/grants/award-handoff";
+import { currencyMix, groupByCurrency } from "@/lib/money/currency-mix";
 import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
 import { calendarDayOf, todayIn } from "@/lib/time/workspace-calendar";
 
@@ -52,11 +53,15 @@ export type FundingAwardRow = {
   id?: string | null;
   title?: string | null;
   awarded_amount?: number | string | null;
+  current_handoff_revision_id?: string | null;
+  latest_handoff_revision_id?: string | null;
   currency_code?: string | null;
 };
 
 export type AwardInvoiceRow = {
   funding_award_id?: string | null;
+  award_handoff_revision_id?: string | null;
+  handoff_applicable_revision_id?: string | null;
   amount?: number | string | null;
   status?: string | null;
   currency_code?: string | null;
@@ -177,6 +182,44 @@ export function commentsReceivedOverTime(
   return series(points);
 }
 
+// Ordinary records predate award terms and use the register's dollar convention.
+// A managed award must have both a current revision and its own currency.
+function awardCurrency(award: FundingAwardRow) {
+  return award.current_handoff_revision_id || award.latest_handoff_revision_id || award.currency_code
+    ? award.current_handoff_revision_id && award.currency_code
+    : "USD";
+}
+
+function drawdownInputs(awards: readonly FundingAwardRow[], invoices: readonly AwardInvoiceRow[], withUnlinked = false) {
+  const priced = awards.filter((award) => (toAmount(award.awarded_amount) ?? 0) > 0);
+  const byId = new Map(priced.map((award) => [award.id, award]));
+  const codes = priced.map(awardCurrency);
+  const missingTerms = codes.some((code) => !code);
+  let unmatched = false;
+  let unattributedCount = 0;
+  const drawn = invoices.filter((row) => {
+    if (!(DRAWN_INVOICE_STATUSES as readonly string[]).includes(row.status ?? "") || toAmount(row.amount) === null) return false;
+    const award = byId.get(row.funding_award_id);
+    if (!row.funding_award_id) {
+      unattributedCount++;
+      if (!withUnlinked) return false;
+    } else if (!award) return false;
+    const managed = row.award_handoff_revision_id || row.handoff_applicable_revision_id || row.currency_code;
+    codes.push(managed ? row.currency_code : "USD");
+    if (award && (managed || award.current_handoff_revision_id) && !invoiceUsesAwardTerms(row, award)) unmatched = true;
+    return true;
+  });
+  const currencies = currencyMix(codes);
+  const reason = missingTerms
+    ? "An award is missing its currency or current terms."
+    : currencies.stated.length > 1
+      ? `Awards and their invoices here are in ${currencies.stated.join(" and ")}, which are not drawn on one scale.`
+      : unmatched || !currencies.addable
+        ? "An invoice could not be matched to the current award terms and currency."
+        : null;
+  return { priced, drawn, currencies, reason, missingTerms, unattributedCount };
+}
+
 /**
  * Money drawn against money authorised, one row per award.
  *
@@ -194,25 +237,6 @@ export function commentsReceivedOverTime(
  * money exists, it just cannot be attributed to an award, and a drawdown figure
  * that dropped it silently would understate the draw.
  */
-/** An award with an amount to measure a draw against. */
-function isPriced(award: FundingAwardRow): boolean {
-  return (toAmount(award.awarded_amount) ?? 0) > 0;
-}
-
-/**
- * The currencies behind a drawdown: each priced award's, and each drawn
- * invoice's that is linked to one. `withUnlinked` adds the drawn invoices
- * linked to no award, for the chart, whose footnote adds those up too. Whether
- * they may be added is `currencyMix`'s answer, the same rule the invoicing sums use.
- */
-function drawdownCurrencies(awards: readonly FundingAwardRow[], invoices: readonly AwardInvoiceRow[], withUnlinked = false): CurrencyMix {
-  const priced = new Map(awards.filter(isPriced).map((award) => [award.id, award.currency_code]));
-  const drawn = invoices.filter((invoice) =>
-    (DRAWN_INVOICE_STATUSES as readonly string[]).includes(invoice.status ?? "") && toAmount(invoice.amount) !== null &&
-    (invoice.funding_award_id ? priced.has(invoice.funding_award_id) : withUnlinked));
-  return currencyMix([...priced.values(), ...drawn.map((invoice) => invoice.currency_code)]);
-}
-
 export function awardDrawdown(
   awards: ChartReadOutcome<FundingAwardRow>,
   invoices: ChartReadOutcome<AwardInvoiceRow>,
@@ -230,31 +254,17 @@ export function awardDrawdown(
     );
   }
 
-  // Bars share one scale, so they are drawn only when every figure on them is one currency.
-  const currencies = drawdownCurrencies(awards.rows, invoices.rows, true);
-  if (!currencies.addable) {
-    return blocked(
-      `Awards and their invoices here are in ${currencies.stated.join(" and ")}, which are not drawn on one scale. Open Grants for each award's own figures.`,
-      "mixed"
-    );
-  }
-  const money = (value: number) => formatMoney(value, { precision: "whole", currency: currencies.currency ?? undefined });
-
+  const inputs = drawdownInputs(awards.rows, invoices.rows, true);
+  if (inputs.reason) return blocked(`${inputs.reason} Open Grants for each award's own figures.`, "mixed");
+  const money = (value: number) => formatMoney(value, { precision: "whole", currency: inputs.currencies.currency });
   const drawnByAward = new Map<string, number>();
   let unattributedDrawn = 0;
-  let unattributedCount = 0;
-  for (const invoice of invoices.rows) {
-    const status = typeof invoice.status === "string" ? invoice.status : "";
-    if (!(DRAWN_INVOICE_STATUSES as readonly string[]).includes(status)) continue;
-    const amount = toAmount(invoice.amount);
-    if (amount === null) continue;
-    const awardId = typeof invoice.funding_award_id === "string" ? invoice.funding_award_id : "";
-    if (!awardId) {
-      unattributedDrawn += amount;
-      unattributedCount += 1;
-      continue;
-    }
-    drawnByAward.set(awardId, (drawnByAward.get(awardId) ?? 0) + amount);
+  const { unattributedCount } = inputs;
+  for (const invoice of inputs.drawn) {
+    const amount = toAmount(invoice.amount)!;
+    const id = invoice.funding_award_id;
+    if (!id) unattributedDrawn += amount;
+    else drawnByAward.set(id, (drawnByAward.get(id) ?? 0) + amount);
   }
 
   let unpricedAwards = 0;
@@ -326,78 +336,50 @@ export function awardDrawdownTotals(
   awards: ChartReadOutcome<FundingAwardRow>,
   invoices: ChartReadOutcome<AwardInvoiceRow>
 ): {
-  authorised: number; drawn: number; percent: number; disclosure: string | null;
-  currency: string | null; byCurrency?: Array<{ currency: string | null; authorised: number }>;
+  authorised: number | null; drawn: number | null; percent: number | null; disclosure: string | null;
+  currency: string | null; byCurrency?: Array<{ currency: string; authorised: number }>;
 } | null {
   if (blockedRead(awards, "funding awards") || blockedRead(invoices, "invoice records")) return null;
 
-  const drawnByAward = new Map<string, number>();
-  let unattributedCount = 0;
-  for (const invoice of invoices.rows) {
-    const status = typeof invoice.status === "string" ? invoice.status : "";
-    if (!(DRAWN_INVOICE_STATUSES as readonly string[]).includes(status)) continue;
-    const amount = toAmount(invoice.amount);
-    if (amount === null) continue;
-    const awardId = typeof invoice.funding_award_id === "string" ? invoice.funding_award_id : "";
-    if (!awardId) {
-      unattributedCount += 1;
-      continue;
-    }
-    drawnByAward.set(awardId, (drawnByAward.get(awardId) ?? 0) + amount);
-  }
-
-  let authorised = 0;
-  let drawn = 0;
-  let unpriced = 0;
-  for (const award of awards.rows) {
-    const amount = toAmount(award.awarded_amount);
-    if (amount === null || amount <= 0) {
-      unpriced += 1;
-      continue;
-    }
-    authorised += amount;
-    drawn += drawnByAward.get(typeof award.id === "string" ? award.id : "") ?? 0;
-  }
-  if (authorised <= 0) return null;
-
+  const inputs = drawdownInputs(awards.rows, invoices.rows);
+  if (!inputs.priced.length) return null;
+  const unpriced = awards.rows.length - inputs.priced.length;
+  const { unattributedCount, currencies } = inputs;
   const notes: string[] = [];
   if (unpriced > 0) notes.push(`${unpriced} award${unpriced === 1 ? "" : "s"} with no amount left out`);
-  if (unattributedCount > 0) {
-    notes.push(`${unattributedCount} invoice${unattributedCount === 1 ? "" : "s"} not linked to an award`);
+  if (unattributedCount > 0) notes.push(`${unattributedCount} invoice${unattributedCount === 1 ? "" : "s"} not linked to an award`);
+  const disclosure = notes.length > 0 ? notes.join("; ") : null;
+  const withheld = { authorised: null, drawn: null, percent: null, currency: null, disclosure };
+  if (inputs.missingTerms) return { ...withheld, disclosure: inputs.reason };
+
+  const groups = groupByCurrency(inputs.priced, awardCurrency);
+  const byCurrency = groups.map(({ currency, rows }) => ({
+    currency: currency!,
+    authorised: rows.reduce((sum, award) => sum + toAmount(award.awarded_amount)!, 0),
+  }));
+  if (byCurrency.length > 1) return { ...withheld, byCurrency };
+  const { authorised, currency } = byCurrency[0];
+  if (inputs.reason) {
+    const reason = currencies.stated.length > 1 ? "Share drawn not shown: its invoices are in another currency" : inputs.reason;
+    return { ...withheld, authorised, currency, disclosure: [reason, disclosure].filter(Boolean).join(". ") };
   }
-  const currencies = drawdownCurrencies(awards.rows, invoices.rows);
-  return {
-    authorised,
-    drawn,
-    percent: Math.round((drawn / authorised) * 100),
-    disclosure: notes.length > 0 ? notes.join("; ") : null,
-    currency: currencies.currency,
-    ...(currencies.addable ? {} : {
-      byCurrency: groupByCurrency(awards.rows.filter(isPriced), (award) => award.currency_code).map((group) => ({
-        currency: group.currency,
-        authorised: group.rows.reduce((sum, award) => sum + (toAmount(award.awarded_amount) ?? 0), 0),
-      })),
-    }),
-  };
+  const drawn = inputs.drawn.reduce((sum, row) => sum + toAmount(row.amount)!, 0);
+  return { authorised, drawn, percent: Math.round((drawn / authorised) * 100), currency, disclosure };
 }
 
 /** The Awarded figure's words. One currency reads as it always has. More than one gets a subtotal each and no total. */
 export function awardedFigure(totals: NonNullable<ReturnType<typeof awardDrawdownTotals>>): { value: string; qualifier: string } {
   const money = (amount: number, currency: string | null) => formatMoney(amount, { precision: "whole", currency: currency ?? undefined });
-  if (!totals.byCurrency) {
+  if (totals.byCurrency) {
+    const subtotals = totals.byCurrency.map((entry) => money(entry.authorised, entry.currency));
     return {
-      value: money(totals.authorised, totals.currency),
-      qualifier: [`${totals.percent}% drawn`, totals.disclosure].filter(Boolean).join(". "),
+      value: `${subtotals.length} currencies`,
+      qualifier: [`${subtotals.join(" and ")}. Not added together`, totals.disclosure].filter(Boolean).join(". "),
     };
   }
-  const subtotals = totals.byCurrency.map((entry) =>
-    entry.currency ? money(entry.authorised, entry.currency) : `${formatMoney(entry.authorised, { precision: "whole" })} with no currency stated`);
   return {
-    value: subtotals.length === 1 ? subtotals[0] : `${subtotals.length} currencies`,
-    qualifier: [
-      subtotals.length === 1 ? "Share drawn not shown: its invoices are in another currency" : `${subtotals.join(" and ")}. Not added together`,
-      totals.disclosure,
-    ].filter(Boolean).join(". "),
+    value: totals.authorised === null ? "Unavailable" : money(totals.authorised, totals.currency),
+    qualifier: [totals.percent === null ? null : `${totals.percent}% drawn`, totals.disclosure].filter(Boolean).join(". "),
   };
 }
 

@@ -206,12 +206,13 @@ describe("money drawn against money awarded", () => {
 
   // One USD 100 award and one CAD 100 award were a single $200 Awarded, with one share drawn.
   describe("awards and invoices in more than one currency", () => {
-    const usd = { id: "usd", title: "Federal", awarded_amount: 100, currency_code: "USD" };
-    const cad = { id: "cad", title: "Provincial", awarded_amount: 100, currency_code: "CAD" };
-    const paid = (award: string | null, currency_code: string | null, amount = 50) => ({ funding_award_id: award, amount, status: "paid", currency_code });
+    const usd = { id: "usd", current_handoff_revision_id: "current", title: "Federal", awarded_amount: 100, currency_code: "USD" };
+    const cad = { id: "cad", current_handoff_revision_id: "current", title: "Provincial", awarded_amount: 100, currency_code: "CAD" };
+    const paid = (award: string | null, currency_code: string | null, amount = 50) => ({ funding_award_id: award, award_handoff_revision_id: "current", amount, status: "paid", currency_code });
 
     it("gives the Awarded figure a subtotal for each currency, no total and no share drawn", () => {
       const totals = awardDrawdownTotals(awardsRead([usd, cad, { ...cad, id: "cad-2", awarded_amount: 25 }]), invoicesRead([paid("usd", "USD")]))!;
+      expect(totals).toMatchObject({ authorised: null, drawn: null, percent: null });
       expect(totals.byCurrency).toEqual([{ currency: "CAD", authorised: 125 }, { currency: "USD", authorised: 100 }]);
       expect(awardedFigure(totals)).toEqual({ value: "2 currencies", qualifier: "CA$125 and $100. Not added together" });
     });
@@ -221,20 +222,41 @@ describe("money drawn against money awarded", () => {
       expect(awardedFigure(totals)).toEqual({ value: "$100", qualifier: "Share drawn not shown: its invoices are in another currency" });
     });
 
-    it("reads one currency exactly as before, whether stated on every record or on none", () => {
+    it("keeps a single currency and ordinary dollar awards unchanged", () => {
       const stated = awardDrawdownTotals(awardsRead([usd, { ...usd, id: "usd-2" }]), invoicesRead([paid("usd", "USD")]))!;
-      const unstated = awardDrawdownTotals(
-        awardsRead([{ ...usd, currency_code: null }, { ...usd, id: "usd-2", currency_code: undefined }]),
-        invoicesRead([paid("usd", null)])
+      const ordinary = awardDrawdownTotals(
+        awardsRead([{ id: "legacy", awarded_amount: 200 }]),
+        invoicesRead([{ funding_award_id: "legacy", amount: 50, status: "paid" }])
       )!;
-      const older = awardDrawdownTotals(awardsRead([usd, { ...usd, id: "usd-2", currency_code: null }]), invoicesRead([paid("usd", null)]))!;
-      for (const totals of [stated, unstated, older]) {
+      for (const totals of [stated, ordinary]) {
         expect(totals).toMatchObject({ authorised: 200, drawn: 50, percent: 25 });
         expect(totals.byCurrency).toBeUndefined();
         expect(awardedFigure(totals)).toEqual({ value: "$200", qualifier: "25% drawn" });
       }
       // An invoice in another currency that is in no figure does not withhold the total.
       expect(awardDrawdownTotals(awardsRead([usd]), invoicesRead([paid(null, "CAD"), { ...paid("usd", "CAD"), status: "draft" }]))!.byCurrency).toBeUndefined();
+    });
+
+    it("checks the invoice against the current award terms before computing a share", () => {
+      const prior = { ...paid("usd", "USD"), award_handoff_revision_id: "prior" };
+      for (const invoice of [prior, { ...prior, award_handoff_revision_id: null }, paid("usd", null)]) {
+        const totals = awardDrawdownTotals(awardsRead([usd]), invoicesRead([invoice]))!;
+        expect(totals.percent).toBeNull();
+        expect(awardedFigure(totals).qualifier).toMatch(/terms|currency/);
+        expect(awardDrawdown(awardsRead([usd]), invoicesRead([invoice])).points).toEqual([]);
+      }
+      const accepted = { ...prior, handoff_applicable_revision_id: "current" };
+      expect(awardDrawdownTotals(awardsRead([usd]), invoicesRead([accepted]))?.percent).toBe(50);
+      expect(awardDrawdown(awardsRead([usd]), invoicesRead([accepted])).points[0].value).toBe(50);
+    });
+
+    it("does not add an award with missing terms or currency to a verified award", () => {
+      for (const incomplete of [{ ...cad, currency_code: null }, { ...cad, current_handoff_revision_id: null }]) {
+        const totals = awardDrawdownTotals(awardsRead([usd, incomplete]), invoicesRead([]))!;
+        expect(totals.authorised).toBeNull();
+        expect(awardedFigure(totals).qualifier).toMatch(/terms|currency/);
+        expect(awardDrawdown(awardsRead([usd, incomplete]), invoicesRead([])).points).toEqual([]);
+      }
     });
 
     it("writes a workspace's one other currency as that currency", () => {
