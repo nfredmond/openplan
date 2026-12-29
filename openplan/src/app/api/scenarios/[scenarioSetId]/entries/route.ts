@@ -9,6 +9,7 @@ import {
 import { SCENARIO_ENTRY_STATUSES, SCENARIO_ENTRY_TYPES, makeScenarioEntrySlug } from "@/lib/scenarios/catalog";
 import { loadScenarioSetAccess, validateRunAccess } from "@/lib/scenarios/api";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const paramsSchema = z.object({
   scenarioSetId: z.string().uuid(),
@@ -136,7 +137,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         message: insertError?.message ?? "unknown",
         code: insertError?.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to create scenario entry" }, { status: 500 });
+      return linkedRecordRefusal(insertError) ?? NextResponse.json({ error: "Failed to create scenario entry" }, { status: 500 });
     }
 
     const staleWriteback = await markScenarioLinkedReportsBasisStale({

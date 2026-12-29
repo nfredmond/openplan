@@ -56,8 +56,8 @@ def run(repo,out):
     records=[]
     def positive(label):
         code,data,failed=execute(label)
-        if code or not data['success'] or failed or data['numPassedTests']!=11:raise AssertionError(label+' positive differs')
-        records.append({'control':label,'outcome':'survived','cases':11});print(label+' survived',flush=True)
+        if code or not data['success'] or failed or data['numPassedTests']!=14:raise AssertionError(label+' positive differs')
+        records.append({'control':label,'outcome':'survived','cases':14});print(label+' survived',flush=True)
     try:
         positive('baseline')
         for path in (route,):path.write_bytes(original[path]+b'\n// Harmless health transport recovery note.\n')

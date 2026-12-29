@@ -1203,7 +1203,7 @@ const WORKSPACE_RLS_PROBES: WorkspaceRlsProbe[] = [
   {
     table: "workspace_invitations",
     select: "id,workspace_id",
-    expectedMemberReadable: true,
+    expectedMemberReadable: false,
     build: ({ workspaceBId, suffix }) => ({
       id: randomUUID(),
       workspace_id: workspaceBId,
@@ -1384,6 +1384,16 @@ const WORKSPACE_RLS_PROBES: WorkspaceRlsProbe[] = [
       title: `RLS decision ${suffix}`,
       rationale: `RLS rationale ${suffix}`,
     }),
+  },
+  {
+    // Its only column is the decision's id, so that decision borrows the project's.
+    table: "project_budget_clears",
+    select: "decision_id",
+    expectedMemberReadable: true,
+    scope: { column: "decision_id", value: (context) => context.projectBId },
+    build: ({ projectBId }) => ({ decision_id: projectBId }),
+    seedSql: ({ projectBId }) =>
+      `WITH decision AS (INSERT INTO project_decisions(id,project_id,title,rationale,status) VALUES('${projectBId}','${projectBId}','RLS budget clear','RLS synthetic','approved') RETURNING id) INSERT INTO project_budget_clears(decision_id) SELECT id FROM decision`,
   },
   {
     /**
@@ -1761,7 +1771,7 @@ describe("workspace RLS isolation inventory", () => {
   it("covers every direct workspace-scoped table in the paid-access audit set", () => {
     const tables = WORKSPACE_RLS_PROBES.map((probe) => probe.table).sort();
 
-    expect(tables).toHaveLength(96);
+    expect(tables).toHaveLength(97);
     expect(new Set(tables).size).toBe(tables.length);
     expect(tables).toEqual([
       "aerial_evidence_packages",
@@ -1821,6 +1831,7 @@ describe("workspace RLS isolation inventory", () => {
       "network_packages",
       "plans",
       "programs",
+      "project_budget_clears",
       "project_corridors",
       "project_decision_package_decisions",
       "project_decision_package_submissions",

@@ -5,6 +5,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { SCENARIO_SET_STATUSES } from "@/lib/scenarios/catalog";
 import { loadProjectAccess } from "@/lib/scenarios/api";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const listScenarioSetsSchema = z.object({
   projectId: z.string().uuid().optional(),
@@ -185,7 +186,7 @@ export async function POST(request: NextRequest) {
         message: insertError?.message ?? "unknown",
         code: insertError?.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to create scenario set" }, { status: 500 });
+      return linkedRecordRefusal(insertError) ?? NextResponse.json({ error: "Failed to create scenario set" }, { status: 500 });
     }
 
     audit.info("scenario_set_created", {

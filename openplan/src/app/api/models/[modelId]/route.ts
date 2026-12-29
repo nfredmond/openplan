@@ -6,7 +6,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadModelAccess } from "@/lib/models/api";
 import { addLinks, dedupeLinks, LINK_OWNERS, removeLinks, type LinkOwner } from "@/lib/api/link-changes";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, linkedRecordRefusal, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { MODEL_LINK_TARGETS } from "@/lib/models/link-targets";
 import {
   buildModelReadiness,
@@ -464,7 +464,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         message: updateError?.message ?? "unknown",
         code: updateError?.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to update model. Nothing was saved." }, { status: 500 });
+      return linkedRecordRefusal(updateError) ?? NextResponse.json({ error: "Failed to update model. Nothing was saved." }, { status: 500 });
     }
     // A refused link change says what the save already kept. Sending the same save again is safe.
     const detailsKept = detailsChanged ? "The details were saved. " : "";

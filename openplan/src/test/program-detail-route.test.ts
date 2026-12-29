@@ -297,6 +297,9 @@ describe("/api/programs/[programId]", () => {
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
       from: fromMock,
+      rpc: async () => ({ data: null, error: {
+        code: "PGRST202", message: "Could not find the function public.change_program_links in the schema cache",
+      } }),
     });
   });
 

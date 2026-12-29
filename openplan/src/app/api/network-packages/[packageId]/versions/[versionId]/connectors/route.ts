@@ -4,7 +4,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireNetworkPackageWriteAccess } from "@/lib/network-packages/access";
 import { isUuid } from "@/lib/uuid";
-import { saveFailedResponse } from "@/lib/http/write-outcome";
+import { linkedRecordRefusal, saveFailedResponse } from "@/lib/http/write-outcome";
 
 // GET /api/network-packages/[packageId]/versions/[versionId]/connectors
 export async function GET(
@@ -101,7 +101,7 @@ export async function POST(
       message: error.message,
       code: error.code ?? null,
     });
-    return saveFailedResponse(error, "Failed to create the connector");
+    return linkedRecordRefusal(error) ?? saveFailedResponse(error, "Failed to create the connector");
   }
   return NextResponse.json(data, { status: 201 });
 }

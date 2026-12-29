@@ -58,6 +58,8 @@ vi.mock("@/lib/observability/audit", () => ({
   }),
 }));
 
+import { NextRequest } from "next/server";
+import { POST as adopt } from "@/app/api/title-vi/policy/route";
 import { GET } from "@/app/api/title-vi/service-equity/route";
 import { DEFAULT_PAGED_READ_MAX_PAGES, ID_FILTER_BATCH_SIZE } from "@/lib/supabase/paged-read";
 
@@ -550,5 +552,43 @@ describe("what it computes with what it read", () => {
     expect(result.refusal.code).toBe("no_feed");
     // Nothing further was read: there is no version to scope a read to.
     expect(serviceRecorder.queriesFor("gtfs_tract_service")).toHaveLength(0);
+  });
+});
+
+describe("the two adopted threshold measures", () => {
+  const post = (over = {}) => adopt(new NextRequest("https://openplan.test/api/title-vi/policy", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      workspaceId: WORKSPACE_ID, adoptedOn: "2026-01-15", adoptedBy: "Board",
+      minorityDefinitionMethod: "service_area_average", lowIncomeDefinitionMethod: "service_area_average",
+      disparateImpactThresholdPct: 10, disparateImpactMeasure: "percentage_points",
+      disproportionateBurdenThresholdPct: 120, disproportionateBurdenMeasure: "relative_percent", ...over,
+    }),
+  }));
+  it("reads and records independent units", async () => {
+    const row = { ...POLICY_ROW, disparate_impact_measure: "percentage_points", disproportionate_burden_measure: "relative_percent" };
+    install({ ...defaultTables(), title_vi_policies: row });
+    expect((await get()).body.policy).toMatchObject({ disparateImpactMeasure: "percentage_points", disproportionateBurdenMeasure: "relative_percent" });
+    expect((await post()).status).toBe(201);
+    const inserted = recorder.queriesFor("title_vi_policies").flatMap(q => q.ops).find(op => op.verb === "insert");
+    expect(inserted?.args[0]).toMatchObject({ disparate_impact_measure: "percentage_points", disproportionate_burden_measure: "relative_percent" });
+  });
+  it("refuses invalid or missing units before touching a current adoption", async () => {
+    for (const over of [{ disparateImpactMeasure: null }, { disparateImpactMeasure: "minutes" },
+      { disproportionateBurdenMeasure: "percentage_points" }, { disparateImpactThresholdPct: null }]) {
+      expect((await post(over)).status).toBe(400);
+    }
+    expect(recorder.queriesFor("title_vi_policies")).toHaveLength(0);
+  });
+  it("reads a lagging installation and never supersedes its policy for an unsupported points adoption", async () => {
+    install(defaultTables(), { title_vi_policies: q => q.projection?.includes("disparate_impact_measure")
+      ? { data: null, error: { code: "42703", message: "column disparate_impact_measure does not exist" } } : null });
+    expect((await get()).body.policy).toMatchObject({ disparateImpactMeasure: null });
+    expect((await post()).status).toBe(503);
+    expect(recorder.queriesFor("title_vi_policies").flatMap(q => q.ops).some(op => ["update","insert"].includes(op.verb))).toBe(false);
+    expect((await post({ disparateImpactMeasure: "relative_percent" })).status).toBe(201);
+    const write = recorder.queriesFor("title_vi_policies").flatMap(q => q.ops).find(op => op.verb === "insert");
+    expect(write?.args[0]).not.toHaveProperty("disparate_impact_measure");
+    expect(write?.args[0]).toMatchObject({ disparate_impact_threshold_pct: 10 });
   });
 });

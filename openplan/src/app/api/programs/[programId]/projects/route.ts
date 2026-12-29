@@ -3,7 +3,7 @@ import { z } from "zod";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { addLinks, readLinkedRecords, removeLinks } from "@/lib/api/link-changes";
+import { changeProgramLinks, readLinkedRecords } from "@/lib/api/link-changes";
 import { loadProgramAccess } from "@/lib/programs/api";
 import { PROGRAM_PROJECTS_PER_REQUEST } from "@/lib/programs/catalog";
 import { createClient } from "@/lib/supabase/server";
@@ -101,8 +101,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const { added, failure } = await addLinks(supabase, {
-      owner: { kind: "program", id: program.id },
+    const { added, failure } = await changeProgramLinks(supabase, {
+      programId: program.id,
       userId: user.id,
       links: projectIds.map((id) => ({
         link_type: "project_record",
@@ -143,21 +143,20 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     if (prepared.refusal) return prepared.refusal;
     const { supabase, user, program, projectIds } = prepared;
 
-    const { removed, error } = await removeLinks(supabase, {
-      owner: { kind: "program", id: program.id },
-      links: projectIds.map((id) => ({ link_type: "project_record", linked_id: id })),
+    const { removed, failure } = await changeProgramLinks(supabase, {
+      userId: user.id,
+      programId: program.id,
+      removing: projectIds.map((id) => ({ link_type: "project_record", linked_id: id })),
     });
-    if (error) {
+    if (failure) {
       audit.error("program_projects_delete_failed", {
-        programId: program.id,
-        removed,
-        message: error.message,
-        code: error.code ?? null,
+        programId: program.id, removed, message: failure.cause?.message ?? failure.message,
+        code: failure.cause?.code ?? null,
       });
-      return NextResponse.json(
-        { error: `Failed to remove the projects. ${removed} of ${projectIds.length} were removed.`, removed },
-        { status: 500 }
-      );
+      const error = failure.removalFailed
+        ? `Failed to remove the projects. ${removed} of ${projectIds.length} were removed.`
+        : failure.message;
+      return NextResponse.json({ error, removed }, { status: failure.status });
     }
 
     audit.info("program_projects_removed", {
