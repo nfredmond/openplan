@@ -384,11 +384,18 @@ function seedDividedYear() {
   ];
 }
 
-/** The amount inside the figure block headed `heading`, as a number. */
-function figureAmount(html: string, heading: string): number {
+/** The words inside the figure block headed `heading`, with any flag beside them. */
+function figureText(html: string, heading: string): string {
   const at = html.indexOf(`<h2>${heading}</h2>`);
   expect(at, `the statement has no figure headed "${heading}"`).toBeGreaterThan(-1);
-  const amount = /<p class="figure">([^<]+)/.exec(html.slice(at))?.[1] ?? "";
+  const figure = /<p class="figure">([^]*?)<\/p>/.exec(html.slice(at))?.[1] ?? "";
+  return figure.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** The amount inside the figure block headed `heading`, as a number. */
+function figureAmount(html: string, heading: string): number {
+  const amount = figureText(html, heading);
+  expect(amount, `"${heading}" holds no amount`).toMatch(/[0-9]/);
   return Number(amount.replace(/[^0-9.-]/g, ""));
 }
 
@@ -640,7 +647,7 @@ describe("the annual statement route", () => {
     const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
     expect(response.status).toBe(200);
     const html = (await response.text()).replaceAll("\u00a0", " ");
-    expect(figureAmount(html, MEASURE_OVERSIGHT_COPY.divisionTakenOutHeading)).toBe(0);
+    expect(figureText(html, MEASURE_OVERSIGHT_COPY.divisionTakenOutHeading)).toBe("Not recorded");
     expect(html).toContain("The ordinance may call for no deduction.");
     expect(html).toContain("Check the ordinance and period records to confirm which applies.");
     expect(html).toContain("A matching total does not show whether the agency recorded all receipts, deductions and reserves.");
@@ -1026,15 +1033,14 @@ describe("the annual statement route", () => {
    *
    * No deduction is recorded in the fixture. The ordinance might call for
    * no deduction, or staff might have calculated one outside this record.
-   * The statement must explain both possibilities beside the recorded zero.
+   * The statement must say the record is absent, as the public page does, and
+   * explain both possibilities beside it. It may not print a zero.
    */
-  it("prints a year with no recorded takes as a floor, not as an ordinance that took nothing", async () => {
+  it("prints a year with no recorded takes as not recorded, not as an ordinance that took nothing", async () => {
     const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
     const html = (await response.text()).replaceAll(" ", " ");
 
-    expect(figureAmount(html, MEASURE_OVERSIGHT_COPY.divisionTakenOutHeading)).toBe(0);
-    // The zero never stands alone: the caveat, and the flag that says the
-    // figure is a lower bound, travel with it.
+    expect(figureText(html, MEASURE_OVERSIGHT_COPY.divisionTakenOutHeading)).toBe("Not recorded");
     expect(html).toContain("no amount recorded as taken out");
     expect(html).toContain("The ordinance may call for no deduction.");
     expect(html).toContain("Staff may also have calculated a deduction by hand or before the agency began tracking it here.");
@@ -1209,6 +1215,21 @@ describe("the annual statement route", () => {
 
     expect(response.status).toBe(404);
     expect((await response.json()).error).toContain("FY 2099");
+  });
+
+  it("scopes each empty section to the statement's year instead of speaking for the measure", async () => {
+    scenario.claims = scenario.claims.filter((claim) => claim.fiscal_year_label !== "FY 2026");
+    scenario.allocations = scenario.allocations.filter((line) => line.period_id === "p-2025");
+    expect(scenario.claims.length + scenario.allocations.length).toBeGreaterThan(1);
+
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain("No claims are recorded for FY 2026.");
+    expect(html).toContain("No local-spending commitments are recorded for FY 2026.");
+    expect(html).toContain("No reporting period in FY 2026 has been divided up under the ordinance");
+    expect(html).not.toMatch(/claim against this measure|recorded for this measure|taken out of this measure/);
   });
 
   it("refuses to produce a document at all when a section could not be read", async () => {

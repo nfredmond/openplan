@@ -108,13 +108,15 @@ describe("Reports reached through an authorized project in a different workspace
       { verb: "eq", args: ["workspace_id", WS_A] }, { verb: "eq", args: ["user_id", ME] }, { verb: "maybeSingle", args: [] },
     ] });
     for (const query of queries.slice(2)) {
-      expect(query.ops, query.table).toContainEqual({ verb: "eq", args: ["workspace_id", WS_A] });
+      const workspaceColumn = query.table === "workspaces" ? "id" : "workspace_id";
+      expect(query.ops, query.table).toContainEqual({ verb: "eq", args: [workspaceColumn, WS_A] });
       if (["reports", "projects", "safety_crash_ingests"].includes(query.table)) {
         expect(query.ops).toContainEqual({ verb: "eq", args: [query.table === "projects" ? "id" : "project_id", P1] });
       }
     }
-    expect(Object.keys(projections).sort()).toEqual(["county_runs", "modeling_claim_decisions", "projects", "reports", "runs", "safety_crash_ingests", "workspace_members"]);
-    expect(projections.runs).toEqual(["id, workspace_id, title, created_at"]);
+    expect(Object.keys(projections).sort()).toEqual(["county_runs", "modeling_claim_decisions", "projects", "reports", "runs", "safety_crash_ingests", "workspace_members", "workspaces"]);
+    expect(projections.workspaces).toEqual([expect.stringContaining("time_zone")]);
+    expect(projections.runs).toEqual(["id, workspace_id, project_id, title, created_at"]);
     expect(projections.county_runs[0]).toContain("id, workspace_id, run_name");
     expect(projections.modeling_claim_decisions[0]).toContain("county_run_id, claim_status");
     expect(projections.safety_crash_ingests[0]).toBe("id, source_label, created_at, crash_count, geocoded_count");

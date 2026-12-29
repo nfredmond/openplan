@@ -51,7 +51,8 @@ function describePresetOption(preset: string): string {
 }
 
 type StoredImageryCapability =
-  | { status: "counted"; count: number }
+  // `count` is what a dispatch would send; `total` also counts stored files it cannot.
+  | { status: "counted"; count: number; total: number }
   | { status: "unavailable"; reason: string };
 
 type DispatchCapability = {
@@ -64,24 +65,22 @@ type DispatchCapability = {
  * sentence that says what actually happened, because "Failed to process" would
  * hide the one difference that matters: whether the imagery was ever dispatched.
  */
-async function describeFailure(response: Response): Promise<string> {
-  const payload = (await response.json().catch(() => null)) as
-    | {
-        error?: string;
-        detail?: string;
-        requestId?: string;
-        reason?: string;
-        nextStep?: string;
-        issues?: Array<{ message?: unknown }>;
-      }
-    | null;
+type RefusalPayload = {
+  error?: string;
+  detail?: string;
+  requestId?: string;
+  reason?: string;
+  issues?: Array<{ message?: unknown }>;
+  canLeaveOut?: boolean;
+};
 
+function describeFailure(status: number, payload: RefusalPayload | null): string {
   // The route validates the imagery URL with zod and returns the reason in
   // `issues`. Collapsing that to "Invalid processing request payload" would hide
   // the single most likely refusal — an http:// link the worker will not accept
   // — behind a sentence that names nothing. The rule is not restated here; the
   // server's own wording is shown.
-  if (response.status === 400 && Array.isArray(payload?.issues)) {
+  if (status === 400 && Array.isArray(payload?.issues)) {
     const reasons = payload.issues
       .map((issue) => (typeof issue?.message === "string" ? issue.message.trim() : ""))
       .filter((message) => message.length > 0);
@@ -90,34 +89,34 @@ async function describeFailure(response: Response): Promise<string> {
     }
   }
 
-  if (response.status === 409 && payload?.error === "processing_already_active") {
+  if (status === 409 && payload?.error === "processing_already_active") {
     return `This mission already has an open processing job${
       payload.requestId ? ` (request ${payload.requestId})` : ""
     }. It is listed below. Wait for it to finish, or have it canceled on the worker, before requesting another.`;
   }
 
-  if (response.status === 422 && payload?.error === "no_imagery_available") {
+  if (status === 422 && payload?.error === "no_imagery_available") {
     return payload.detail ?? "This mission has no imagery to dispatch.";
   }
 
-  if (response.status === 501) {
+  if (status === 501) {
     return (
       payload?.reason ??
       "This deployment has no processing worker configured, so nothing can be dispatched."
     );
   }
 
-  if (response.status === 502) {
+  if (status === 502) {
     return `The worker did not accept the request, so no processing was started: ${
       payload?.detail ?? "no detail was returned"
     }. The attempt is recorded below as a failed dispatch.`;
   }
 
-  if (response.status === 403) {
+  if (status === 403) {
     return payload?.error ?? "You do not have permission to request processing in this workspace.";
   }
 
-  return payload?.detail ?? payload?.error ?? `The request failed (HTTP ${response.status}).`;
+  return payload?.detail ?? payload?.error ?? `The request failed (HTTP ${status}).`;
 }
 
 export function AerialProcessingRequestForm({ missionId }: { missionId: string }) {
@@ -130,6 +129,9 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Offered only after the server has named stored photos it cannot process.
+  const [canLeaveOut, setCanLeaveOut] = useState(false);
+  const [leaveOut, setLeaveOut] = useState(false);
 
   // null = still asking; "unreadable" = the capability read itself failed, and
   // the form says so rather than treating it as "the worker speaks v1".
@@ -168,7 +170,7 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
     capability !== null && capability !== "unreadable" && capability.workerContract === "v1.1"
       ? capability.storedImagery
       : null;
-  const usingStoredPhotos = stored?.status === "counted" && stored.count > 0;
+  const usingStoredPhotos = stored?.status === "counted" && stored.total > 0;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -201,7 +203,9 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
           // pasted-link fields are not sent at all: the server reads the
           // photos, mints the links, and computes the counts itself.
           ...(usingStoredPhotos
-            ? {}
+            ? leaveOut
+              ? { leaveOutUnreadable: true }
+              : {}
             : {
                 imageryZipUrl: imageryZipUrl.trim(),
                 ...(parsedImageCount !== undefined ? { imageCount: parsedImageCount } : {}),
@@ -213,7 +217,10 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
       });
 
       if (!response.ok) {
-        setError(await describeFailure(response));
+        const refusal = (await response.json().catch(() => null)) as RefusalPayload | null;
+        setCanLeaveOut(refusal?.canLeaveOut === true);
+        setLeaveOut(false);
+        setError(describeFailure(response.status, refusal));
         // A refused dispatch still writes a row (dispatch_failed), so the list
         // below has to be re-read either way.
         router.refresh();
@@ -221,18 +228,28 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
       }
 
       const payload = (await response.json().catch(() => null)) as
-        | { requestId?: string; jobReference?: string; imageryType?: string }
+        | {
+            requestId?: string;
+            jobReference?: string;
+            imageryType?: string;
+            photosSent?: number;
+            photosLeftOut?: number;
+          }
         | null;
 
       setImageryZipUrl("");
       setImageCount("");
       setSizeBytes("");
       setNotes("");
+      setCanLeaveOut(false);
+      setLeaveOut(false);
       setMessage(
         `The worker accepted ${
-          payload?.imageryType === "photo_manifest"
-            ? "this mission's stored photos"
-            : "the request"
+          payload?.imageryType !== "photo_manifest"
+            ? "the request"
+            : payload.photosSent && payload.photosLeftOut
+              ? `${payload.photosSent} of ${payload.photosSent + payload.photosLeftOut} stored photos`
+              : "this mission's stored photos"
         }${payload?.jobReference ? ` as job ${payload.jobReference}` : ""}. It appears below and advances only when the worker calls back.`
       );
       router.refresh();
@@ -252,10 +269,13 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
       {usingStoredPhotos ? (
         <p className="text-sm text-muted-foreground" data-testid="aerial-stored-photos-source">
           <span className="font-medium text-foreground">
-            {stored.count} stored photo{stored.count === 1 ? "" : "s"} on this mission
+            {stored.count === stored.total ? "" : `${stored.count} of `}
+            {stored.total} stored photo{stored.total === 1 ? "" : "s"} on this mission
           </span>{" "}
-          will be dispatched. The server mints signed, time-limited links for them at request
-          time. No ZIP link is needed.
+          {stored.count === stored.total ? "will be dispatched." : "can be processed."}{" "}
+          {stored.count === 0
+            ? "Upload JPEG or TIFF copies first."
+            : "The server mints signed, time-limited links for them at request time. No ZIP link is needed."}
         </p>
       ) : (
         <div className="space-y-1.5">
@@ -275,7 +295,7 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
           <p className="text-label text-muted-foreground">
             A link the worker itself can fetch: https, or plain http only for a worker on the
             same machine. The link is passed through to the worker as-is.
-            {stored?.status === "counted" && stored.count === 0
+            {stored?.status === "counted"
               ? " This mission has no stored photos yet. Upload them in the imagery panel to dispatch them directly instead of zipping them yourself."
               : null}
             {stored?.status === "unavailable" ? ` ${stored.reason}` : null}
@@ -358,6 +378,13 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
           placeholder="Flight conditions, ground control, overlap, or anything the operator should know."
         />
       </div>
+
+      {canLeaveOut ? (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={leaveOut} onChange={(event) => setLeaveOut(event.target.checked)} />
+          Leave out photos that cannot be processed
+        </label>
+      ) : null}
 
       <Button type="submit" disabled={isSubmitting}>
         {isSubmitting ? (

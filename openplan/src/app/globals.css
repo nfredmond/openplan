@@ -1523,6 +1523,8 @@
 
   .module-record-stamp {
     flex-shrink: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     font-size: var(--fs-label);
     font-weight: 700;
     color: var(--muted-foreground);

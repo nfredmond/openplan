@@ -12,6 +12,8 @@ const ENGAGEMENT_STATUS_FILTER_OPTIONS = [
   { value: "archived", label: "Archived" },
 ] as const;
 import { EngagementCampaignCreator } from "@/components/engagement/engagement-campaign-creator";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { EngagementPortalStatusChip } from "@/components/engagement/portal-status-chip";
 import { PageHeader } from "@/components/ui/page-header";
 import { navLabel } from "@/components/nav/nav-registry";
@@ -26,7 +28,7 @@ import {
 import { getEngagementHandoffReadiness } from "@/lib/engagement/readiness";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { moduleMetadata } from "@/lib/ui/page-title";
@@ -117,12 +119,6 @@ type CampaignCategoryRow = {
   created_at: string | null;
   updated_at: string | null;
 };
-
-function fmtDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
 
 export default async function EngagementPage({
   searchParams,
@@ -345,6 +341,10 @@ export default async function EngagementPage({
   const totalCategories = campaigns.reduce((sum, campaign) => sum + campaign.categoryCount, 0);
   const recentActivityItems = campaigns.reduce((sum, campaign) => sum + campaign.counts.recentActivity.count, 0);
 
+  // The same check the campaign create route makes, so the button is only
+  // offered to a member whose request would be accepted.
+  const canCreateCampaign = canAccessWorkspaceAction("engagement.write", membership.role);
+
   return (
     <section className="module-page">
       <PlanningContextStrip context={planningContext} className="mb-4" />
@@ -362,12 +362,16 @@ export default async function EngagementPage({
         actions={
           // The id stays on this wrapper, which the page owns, so links to
           // #create-campaign from the empty state still land on the button.
-          <div id="create-campaign" className="scroll-mt-24 text-right">
-            <EngagementCampaignCreator
-              projects={(projectsData ?? []) as Array<{ id: string; name: string }>}
-              initialProjectId={planningContext.status === "active" ? planningContext.project.id : null}
-            />
-          </div>
+          canCreateCampaign ? (
+            <div id="create-campaign" className="scroll-mt-24 text-right">
+              <EngagementCampaignCreator
+                projects={(projectsData ?? []) as Array<{ id: string; name: string }>}
+                initialProjectId={planningContext.status === "active" ? planningContext.project.id : null}
+              />
+            </div>
+          ) : (
+            <ReadOnlyAccessNote />
+          )
         }
       >
         {projectFilterId ? (
@@ -496,10 +500,10 @@ export default async function EngagementPage({
                 description={
                   hasActiveFilters
                     ? `This catalog is filtered to ${activeFilterLabels.join(", ")}. Clear the filters to see every campaign in this workspace. An empty filtered list is not a statement that none exist.`
-                    : "Engagement is where your agency hears from the public: campaigns collect map comments, survey answers, and feedback on draft plans, and nothing a resident writes appears publicly until you approve it. Create your first campaign to open a public comment window."
+                    : `Engagement is where your agency hears from the public: campaigns collect map comments, survey answers, and feedback on draft plans, and nothing a resident writes appears publicly until you approve it.${canCreateCampaign ? " Create your first campaign to open a public comment window." : ""}`
                 }
                 action={
-                  hasActiveFilters ? undefined : (
+                  hasActiveFilters || !canCreateCampaign ? undefined : (
                     <a href="#create-campaign" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
                       Create a campaign
                     </a>
@@ -549,7 +553,7 @@ export default async function EngagementPage({
                         <h3 className="module-record-title transition group-hover:text-primary">
                           {campaign.title}
                         </h3>
-                        <p className="module-record-stamp shrink-0">Updated {fmtDateTime(campaign.updated_at)}</p>
+                        <p className="module-record-stamp shrink-0">Updated {formatWorkspaceRecordTime(campaign.updated_at, verifiedCalendar(workspaceCalendar))}</p>
                       </div>
                       <p className="module-record-summary line-clamp-2">
                         {campaign.summary || "No summary yet."}

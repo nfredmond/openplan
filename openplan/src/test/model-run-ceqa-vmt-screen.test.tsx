@@ -18,7 +18,7 @@ function mockKpisFetch(kpis: Array<Record<string, unknown>>) {
 
 function renderPanel(overrides?: { runStatus?: string | null; engineKey?: string | null }) {
   return render(
-    <ModelRunCeqaVmtScreen
+    <ModelRunCeqaVmtScreen canWrite
       modelId={MODEL_ID}
       modelRunId={MODEL_RUN_ID}
       runTitle="Live worker run"

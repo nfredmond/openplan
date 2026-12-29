@@ -235,7 +235,7 @@ describe("the submittal status control", () => {
 });
 
 describe("the obligation milestone on the Delivery tab once its award is obligated", () => {
-  async function renderBoard(obligatedOn: string | null, milestone: Record<string, unknown> = {}) {
+  async function renderBoard(obligatedOn: string | null, milestone: Record<string, unknown> = {}, canWrite = true) {
     const db = buildDb();
     db.funding_awards.find((row) => row.id === AWARD_MIRRORED)!.obligated_on = obligatedOn;
     db.project_milestones = db.project_milestones
@@ -267,10 +267,17 @@ describe("the obligation milestone on the Delivery tab once its award is obligat
         budgetSummaryByDeliverableId={new Map()}
         assigneeRoster={{ ok: true, members: [] }}
         deliverableAssigneeColumnPending={false}
-        canWrite={false}
+        canWrite={canWrite}
       />
     );
   }
+
+  it.each([null, "2026-04-10"])("shows a read-only member the milestone without a control (obligated %s)", async (obligatedOn) => {
+    await renderBoard(obligatedOn, {}, false);
+    expect(screen.queryByLabelText("Set milestone status")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Change the date" })).toBeNull();
+    expect(screen.queryAllByText(/Complete because the award is obligated/)).toHaveLength(obligatedOn ? 1 : 0);
+  });
 
   it("points to the award's date instead of offering a status that would not show", async () => {
     await renderBoard("2026-04-10");

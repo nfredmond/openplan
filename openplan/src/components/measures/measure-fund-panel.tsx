@@ -3,6 +3,7 @@
 import { moneyCents } from "@/lib/money/optional-amount";
 import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { useEffect, useRef, useState } from "react";
+import { counted } from "@/lib/text/words";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { STACKED_CELL, StackedCellLabel } from "@/components/ui/data-table";
@@ -306,7 +307,7 @@ export function MeasureFundPanel({
                   ? `; no receipt has been reported for ${ledger.coverage.missingPeriods.join(", ")}`
                   : "") +
                 (ledger.coverage.calendarGaps.length > 0
-                  ? `; ${ledger.coverage.calendarGaps.length === 1 ? "1 stretch of calendar is" : `${ledger.coverage.calendarGaps.length} stretches of calendar are`} covered by no period at all`
+                  ? `; ${counted(ledger.coverage.calendarGaps.length, "stretch of the calendar is", "stretches of the calendar are")} covered by no period at all`
                   : "") +
                 ". An unreported amount is not zero."
               : `Every one of the ${ledger.coverage.openedPeriodCount} periods opened has a reported receipt.`}
@@ -566,11 +567,7 @@ export function MeasureFundPanel({
                     <StackedCellLabel>Allocation</StackedCellLabel>
                     <div>
                       <span className="text-xs text-muted-foreground">
-                        {period.allocationRowCount === 0
-                          ? "Not allocated"
-                          : period.allocationRowCount === 1
-                            ? "1 allocation"
-                            : `${period.allocationRowCount} allocations`}
+                        {period.allocationRowCount === 0 ? "Not allocated" : counted(period.allocationRowCount, "allocation")}
                       </span>
                       {canWrite && period.receivedAmount !== null ? !period.allocation.available ? (
                         <p className="mt-1 text-xs text-muted-foreground">{period.allocation.reason}</p>

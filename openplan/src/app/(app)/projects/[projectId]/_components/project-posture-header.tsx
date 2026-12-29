@@ -477,7 +477,7 @@ export function ProjectReportStatus({
                 <StatusBadge tone="success">{projectReports.length === 1 ? "Most recent packet current" : "Recent packets current"}</StatusBadge>
               )}
               {comparisonBackedReportCount > 0 ? (
-                <StatusBadge tone="info">{comparisonBackedReportCount} comparison-backed</StatusBadge>
+                <StatusBadge tone="info">{comparisonBackedReportCount} with comparisons</StatusBadge>
               ) : null}
             </div>
 

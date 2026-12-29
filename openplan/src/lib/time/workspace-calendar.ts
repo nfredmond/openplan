@@ -113,26 +113,6 @@ export function formatRecordedMoment(
 }
 
 /**
- * The same value in the short form a list row has room for:
- * "Dec 14, 2026, 4:00 PM PST". The zone is always named, so a time shown on a
- * workspace with no zone of its own says UTC. A date-only value is the day
- * alone. Null for an empty, offset-less or unreadable value.
- */
-export function formatShortMoment(value: string | null | undefined, timeZone: string): string | null {
-  if (!calendarDayOf(value, timeZone)) return null;
-  if (isDateOnly(value)) return formatWorkDeadlineDate(value);
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  }).format(new Date(String(value).trim()));
-}
-
-/**
  * The zone that reaches each calendar day first (UTC+14). POSIX `Etc/` names
  * invert the sign, so `Etc/GMT-14` is fourteen hours ahead of UTC.
  */
@@ -295,6 +275,34 @@ export function formatHandoutDay(value: string | null | undefined, calendar: Wor
   const day = formatRecordedMoment(calendarDayOf(value, timeZone ?? UTC_TIME_ZONE), UTC_TIME_ZONE);
   if (!day) return value ? "date unavailable" : "date not recorded";
   return timeZone ? day : `${day} (UTC)`;
+}
+
+/**
+ * A short stamp for a list or a card: "Dec 24, 2026, 5:10 PM PST". The zone is
+ * required and always named: the server's own clock printed a 2 p.m. meeting
+ * as 10 p.m. A workspace with no zone says UTC. A date-only value is the day
+ * alone. A missing value is "Unknown", and a value with no readable instant is
+ * printed as stored.
+ */
+export function formatRecordStamp(value: string | null | undefined, timeZone: string): string {
+  if (!value) return "Unknown";
+  const text = String(value).trim();
+  const parsed = new Date(text);
+  if (DATE_ONLY.test(text)) {
+    // "2026-02-31" would roll into March. Print an impossible day as stored.
+    const real = !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(text);
+    return real ? (formatWorkDeadlineDate(text) ?? value) : value;
+  }
+  if (!EXPLICIT_OFFSET.test(text) || Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleString("en-US", {
+    timeZone: validTimeZone(timeZone) ?? UTC_TIME_ZONE,
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
 }
 
 /** Whether a value is a calendar day (`YYYY-MM-DD`) rather than an instant. */

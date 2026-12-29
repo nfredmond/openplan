@@ -138,6 +138,24 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     expect("opensAt" in body).toBe(false);
   });
 
+  it("refuses a closing before the opening beside the closing field, and keeps the entry", async () => {
+    render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={null} />);
+    fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
+    fireEvent.change(screen.getByLabelText("Opportunity name"), { target: { value: "Backwards call" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.change(screen.getByLabelText(/^Opens/), { target: { value: "2027-05-01T09:00" } });
+    fireEvent.change(screen.getByLabelText(/^Closes/), { target: { value: "2027-04-01T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log the opportunity" }));
+    expect((await screen.findAllByText("Applications close before they open. Check both dates.")).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText(/^Closes/)).toHaveValue("2027-04-01T09:00");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/^Closes/), { target: { value: "2027-06-01T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log the opportunity" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  });
+
   it("trims the solicitation number rather than storing the spaces", async () => {
     render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={null} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));

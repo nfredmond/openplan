@@ -45,7 +45,7 @@ function stage(overrides: Partial<ModelRunStage> & { id: string }): ModelRunStag
 
 function renderRun(run: Record<string, unknown>) {
   return render(
-    <ModelRunManager
+    <ModelRunManager canWrite
       modelId={MODEL_ID}
       modelTitle="Grass Valley"
       defaultQueryText="Screening run"
@@ -124,7 +124,7 @@ describe("a running stage's console output", () => {
       `${PROGRESS_LOG}\nAssignment iteration 300 of at most 3,000 — relative gap 0.0018, target 0.0005, step 0.11`
     );
     rerender(
-      <ModelRunManager
+      <ModelRunManager canWrite
         modelId={MODEL_ID}
         modelTitle="Grass Valley"
         defaultQueryText="Screening run"
@@ -146,7 +146,7 @@ describe("a running stage's console output", () => {
 
     const grown = runningRun(`${PROGRESS_LOG}\nAssignment iteration 300 — relative gap 0.0018`);
     rerender(
-      <ModelRunManager
+      <ModelRunManager canWrite
         modelId={MODEL_ID}
         modelTitle="Grass Valley"
         defaultQueryText="Screening run"

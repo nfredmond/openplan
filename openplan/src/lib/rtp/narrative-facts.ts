@@ -1,4 +1,5 @@
 import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import { counted } from "@/lib/text/words";
 /**
  * RTP chapter narrative facts — the numbered fact list a chapter draft may
  * cite, assembled from the SAME deterministic summaries the RTP packet path
@@ -160,20 +161,20 @@ export function buildRtpChapterFacts(input: RtpChapterFactsInput): NarrativeFact
     `Cycle readiness: ${readiness.label}. ${readiness.reason} (${readiness.readyCheckCount} of ${readiness.totalCheckCount} readiness checks in place).`,
     `Cycle workflow posture: ${workflow.label}. ${workflow.detail}`,
     linkedProjects.length > 0
-      ? `${linkedProjects.length} project(s) are linked to this RTP cycle: ${portfolioRoleBreakdown(linkedProjects)}.`
+      ? `${counted(linkedProjects.length, "project is", "projects are")} linked to this RTP cycle: ${portfolioRoleBreakdown(linkedProjects)}.`
       : `No projects are linked to this RTP cycle yet.`,
     portfolioFunding
       ? `Linked-project funding posture: ${portfolioFunding.label}. ${portfolioFunding.reason}`
       : null,
     portfolioFunding && portfolioFunding.trackedProjectCount > 0
-      ? portfolioFunding.comparableFunding ? comparableFundingDisclosure(portfolioFunding.comparableFunding) : `Across ${portfolioFunding.linkedProjectCount} linked project(s): ${formatAmount(portfolioFunding.committedFundingAmount)} committed, ${formatAmount(portfolioFunding.likelyFundingAmount)} pursued-likely, ${formatAmount(portfolioFunding.unfundedAfterLikelyAmount)} uncovered after likely dollars; ${portfolioFunding.fundedProjectCount} funded, ${portfolioFunding.likelyCoveredProjectCount} likely covered, ${portfolioFunding.gapProjectCount} with a funding gap${
+      ? portfolioFunding.comparableFunding ? comparableFundingDisclosure(portfolioFunding.comparableFunding) : `Across ${counted(portfolioFunding.linkedProjectCount, "linked project")}: ${formatAmount(portfolioFunding.committedFundingAmount)} committed, ${formatAmount(portfolioFunding.likelyFundingAmount)} pursued-likely, ${formatAmount(portfolioFunding.unfundedAfterLikelyAmount)} uncovered after likely dollars; ${portfolioFunding.fundedProjectCount} funded, ${portfolioFunding.likelyCoveredProjectCount} likely covered, ${portfolioFunding.gapProjectCount} with a funding gap${
           portfolioNeedNotSetCount(portfolioFunding) > 0
             ? `, ${portfolioNeedNotSetCount(portfolioFunding)} with no funding need set and left out of the uncovered amount`
             : ""
         }.`
       : null,
     engagement && engagement.campaignCount > 0
-      ? `${engagement.campaignCount} engagement campaign(s) are attached to this cycle (${engagement.cycleLevelCampaignCount} cycle-level, ${engagement.chapterLevelCampaignCount} chapter-level) with ${engagement.totalItems} submitted comment(s): ${engagement.approvedCount} approved, ${engagement.readyForHandoffCount} ready for handoff, ${engagement.pendingCount} pending moderation. ${ENGAGEMENT_NARRATIVE_CAVEAT}`
+      ? `${counted(engagement.campaignCount, "engagement campaign is", "engagement campaigns are")} attached to this cycle (${engagement.cycleLevelCampaignCount} cycle-level, ${engagement.chapterLevelCampaignCount} chapter-level) with ${counted(engagement.totalItems, "submitted comment")}: ${engagement.approvedCount} approved, ${engagement.readyForHandoffCount} ready for handoff, ${engagement.pendingCount} pending moderation. ${ENGAGEMENT_NARRATIVE_CAVEAT}`
       : null,
     /*
       The fiscal verdict in the engine's OWN words.

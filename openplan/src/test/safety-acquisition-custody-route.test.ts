@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION } from "@/lib/safety/crash-evidence";
 const state = vi.hoisted(() => ({ retained: 4 as number | null, unavailable: false,
   queries: [] as Array<{ table: string; projection: string; filters: Array<[string, unknown]> }> }));
 const workspaceId = "11111111-1111-4111-8111-111111111111";
@@ -15,7 +16,7 @@ vi.mock("@/lib/supabase/server", () => ({
       state.queries.push(query);
       const result = () => {
         if (table === "safety_crash_ingests") {
-          const row: Record<string, unknown> = { id: ingestId, project_id: null, status: "ready",
+          const row: Record<string, unknown> = { id: ingestId, project_id: null, status: "ready", coverage_state: "full",
             geocoded_count: 40, stored_count: 4, truncated: true, severity_completeness: "kabco_full" };
           const selected = Object.fromEntries(projection.split(",").map((key) => [key.trim(), row[key.trim()]]));
           return { data: state.unavailable ? [] : [selected], error: null };
@@ -69,10 +70,40 @@ describe("the visible acquisition and export share custody", () => {
     expect(custodyQueries.length).toBeGreaterThanOrEqual(2);
     for (const query of custodyQueries) expect(query.filters).toContainEqual(["ingest_id", ingestId]);
   });
+  it("looks up the last ready import inside all four study-area bounds before limiting", async () => {
+    const req = request();
+    req.nextUrl.searchParams.delete("ingestId");
+    req.nextUrl.searchParams.set("matchArea", "true");
+    const body = await (await GET(req)).json();
+    expect(body.acquisition).toMatchObject({ id: ingestId, coverageState: "full", severityCompleteness: "kabco_full" });
+    const lookup = state.queries.find((q) => q.table === "safety_crash_ingests")!;
+    expect(lookup.projection).toBe(`${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`);
+    expect(lookup.filters).toContainEqual(["status", "ready"]);
+    for (const key of ["min_lon", "min_lat", "max_lon", "max_lat"]) {
+      expect(lookup.filters.filter(([column]) => column === key)).toHaveLength(2);
+    }
+  });
+  it("answers a newly picked area with nothing stored without a custody warning or a count", async () => {
+    state.unavailable = true;
+    const req = request();
+    req.nextUrl.searchParams.delete("ingestId");
+    req.nextUrl.searchParams.set("matchArea", "true");
+    const body = await (await GET(req)).json();
+    expect(body.acquisition).toBeNull();
+    expect(body.custodyWarning).toBeUndefined();
+    expect(body.severityTotals).toBeNull();
+    expect(body.features).toEqual([]);
+    expect(state.queries.some((q) => q.table === "safety_crashes")).toBe(false);
+    // A named import that cannot be found is still a custody failure.
+    const named = request();
+    named.nextUrl.searchParams.set("matchArea", "true");
+    expect((await (await GET(named)).json()).custodyWarning).toContain("No crash count has been established");
+  });
   it("does not turn a context without an acquisition into zero fatal crashes", async () => {
     state.unavailable = true;
     const body = await (await GET(request())).json();
     expect(body.severityTotals).toBeNull();
     expect(body.custodyWarning).toBe("No retrieved crashes are available here. No crash count has been established.");
+    expect(body.acquisition).toBeUndefined();
   });
 });

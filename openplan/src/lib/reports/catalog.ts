@@ -1,5 +1,6 @@
+import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 import { comparableFundingDisclosure, readComparableFunding } from "@/lib/grants/award-handoff";
-import { isDateOnly } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceRecordTime, isDateOnly, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { type EvidenceChainSummary } from "@/lib/reports/evidence-chain";
 import { fitReportTitle } from "@/lib/reports/text-limits";
 import {
@@ -1176,7 +1177,8 @@ export function describeEvidenceChainSummary(
 }
 
 export function describeComparisonSnapshotAggregate(
-  summary: ReportComparisonSnapshotAggregate | null | undefined
+  summary: ReportComparisonSnapshotAggregate | null | undefined,
+  calendar?: WorkspaceCalendar | null
 ): ReportComparisonSnapshotDigest | null {
   if (!summary || summary.comparisonSnapshotCount <= 0) {
     return null;
@@ -1186,7 +1188,7 @@ export function describeComparisonSnapshotAggregate(
   const readyLabel = `${summary.readyComparisonSnapshotCount} ready`;
   const deltaLabel = `${summary.indicatorDeltaCount} indicator delta${summary.indicatorDeltaCount === 1 ? "" : "s"}`;
   const updatedLabel = summary.latestComparisonSnapshotUpdatedAt
-    ? `Latest comparison updated ${formatDateTime(summary.latestComparisonSnapshotUpdatedAt)}`
+    ? `Latest comparison updated ${formatDateTime(summary.latestComparisonSnapshotUpdatedAt, calendar)}`
     : "Latest comparison timing unavailable";
   const sourceContextSnapshotCount = summary.sourceContextSnapshotCount ?? 0;
   const exportReadySnapshotCount = summary.exportReadySnapshotCount ?? 0;
@@ -1221,13 +1223,14 @@ export function describeComparisonSnapshotAggregate(
 }
 
 export function describeFundingSnapshot(
-  summary: ReportFundingSnapshot | null | undefined
+  summary: ReportFundingSnapshot | null | undefined,
+  calendar?: WorkspaceCalendar | null
 ): ReportFundingDigest | null {
   if (!summary) {
     return null;
   }
 
-  if (summary.comparableFunding) return {headline:"Recorded award ceilings; coverage unassessed",detail:comparableFundingDisclosure(summary.comparableFunding),timingDetail:summary.latestSourceUpdatedAt ? `Funding sources current through ${formatDateTime(summary.latestSourceUpdatedAt)}.` : null};
+  if (summary.comparableFunding) return {headline:"Recorded award ceilings; coverage unassessed",detail:comparableFundingDisclosure(summary.comparableFunding),timingDetail:summary.latestSourceUpdatedAt ? `Funding sources current through ${formatDateTime(summary.latestSourceUpdatedAt, calendar)}.` : null};
 
   const headlineParts = [
     summary.awardCount > 0 ? `${summary.awardCount} award${summary.awardCount === 1 ? "" : "s"}` : null,
@@ -1261,7 +1264,7 @@ export function describeFundingSnapshot(
   ].filter((value): value is string => Boolean(value));
 
   const timingDetail = summary.latestSourceUpdatedAt
-    ? `Funding snapshot reflects source records through ${formatDateTime(summary.latestSourceUpdatedAt)}.`
+    ? `Funding snapshot reflects source records through ${formatDateTime(summary.latestSourceUpdatedAt, calendar)}.`
     : null;
 
   return {
@@ -1273,7 +1276,27 @@ export function describeFundingSnapshot(
   };
 }
 
-function formatDateTimeIn(value: string | null | undefined, timeZone: "UTC" | undefined): string {
+/**
+ * Rows arrive newest first. An undated meeting counts but cannot be called the
+ * latest. `total` is the exact count when the rows are only the first few.
+ */
+export function buildProjectRecordEntry<T extends { title: string | null }>(
+  items: readonly T[],
+  getAt: (item: T) => string | null,
+  total?: number | null
+) {
+  const latest = items[0];
+  const latestAt = latest ? getAt(latest) : null;
+  return { count: total ?? items.length, latestTitle: latestAt ? latest.title : null, latestAt };
+}
+
+/** A saved time on the workspace calendar, or in UTC for a caller that has none. Stored fact hashes keep their original UTC text. */
+export function formatDateTime(value: string | null | undefined, calendar?: WorkspaceCalendar | null): string {
+  if (!value) return "Unknown";
+  return calendar === undefined ? formatEvidenceTimestamp(value) : formatWorkspaceRecordTime(value, calendar);
+}
+
+export function formatFactDateTime(value: string | null | undefined): string {
   if (!value) return "Unknown";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
@@ -1282,21 +1305,5 @@ function formatDateTimeIn(value: string | null | undefined, timeZone: "UTC" | un
       ? parsed.toLocaleDateString("en-US", { timeZone: "UTC" })
       : value;
   }
-  return timeZone ? parsed.toLocaleString("en-US", { timeZone }) : parsed.toLocaleString("en-US");
-}
-
-/** A timestamp for a screen, in the time zone of whatever renders it. */
-export function formatDateTime(value: string | null | undefined): string {
-  return formatDateTimeIn(value, undefined);
-}
-
-/**
- * A timestamp inside a stored fact claim. Accepted narratives keep a hash of
- * their facts, so the text must not move with the server's time zone. Always
- * UTC, and on a UTC host byte-identical to `formatDateTime`, so hashes stored
- * by the hosted site (which runs in UTC) still match. No zone label: adding
- * one would change every stored hash.
- */
-export function formatFactDateTime(value: string | null | undefined): string {
-  return formatDateTimeIn(value, "UTC");
+  return parsed.toLocaleString("en-US", { timeZone: "UTC" });
 }

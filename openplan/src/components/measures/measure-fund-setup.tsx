@@ -451,7 +451,7 @@ export function MeasureFundSetup({
           <MeasureField
             label="What the ordinance says, in its own words"
             htmlFor="measure-narrative"
-            hint="Allocations for this measure are then entered by hand and labelled staff-entered everywhere they appear."
+            hint="Allocations for this measure are then entered by hand and labeled staff-entered everywhere they appear."
           >
             <Textarea
               id="measure-narrative"

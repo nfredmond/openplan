@@ -247,8 +247,8 @@ function installClient(overrides?: {
 }
 
 const FINANCIAL_PROJECTIONS: Record<FinancialTable, string> = {
-  funding_awards: "project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance",
-  funding_opportunities: "project_id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance",
+  funding_awards: "project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, funding_opportunity_id",
+  funding_opportunities: "id, project_id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance",
   billing_invoice_records: "project_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
 };
 const FINANCIAL_TABLES = Object.keys(FINANCIAL_PROJECTIONS) as FinancialTable[];
@@ -371,7 +371,7 @@ describe("/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft POST", () => {
       bucketKey: "document_narrative_draft",
       eventKey: "rtp_chapter_narrative_draft",
       sourceRoute: "/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft",
-      metadataJson: { model: "claude-opus-5-5", chapterId: CHAPTER_ID },
+      metadataJson: { model: "claude-opus-5-6", chapterId: CHAPTER_ID },
     });
     expect(meter.insert).toHaveBeenCalledTimes(1);
     expect(meter.insert.mock.invocationCallOrder[0]).toBeLessThan(generateTextMock.mock.invocationCallOrder[0]);
@@ -420,7 +420,7 @@ describe("/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft POST", () => {
     expect(generationArgs.prompt).toContain('The RTP chapter "Financial Element"');
     expect(generationArgs.prompt).toContain("2050 Regional Transportation Plan");
     expect(generationArgs.prompt).toContain("planning horizon 2026–2050");
-    expect(generationArgs.prompt).toContain("1 project(s) are linked to this RTP cycle: 1 constrained.");
+    expect(generationArgs.prompt).toContain("1 project is linked to this RTP cycle: 1 constrained.");
     // The engagement caveat contract and the KB caveat contract ship verbatim.
     expect(generationArgs.prompt).toContain(ENGAGEMENT_NARRATIVE_CAVEAT);
     expect(generationArgs.prompt).toContain(KB_NARRATIVE_CAVEAT);
@@ -661,7 +661,7 @@ describe("/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft POST", () => {
       const response = await postChapterDraft(jsonRequest("POST"), routeContext());
 
       expect(response.status).toBe(500);
-      expect(promptsSent()).not.toContain("0 submitted comment(s)");
+      expect(promptsSent()).not.toContain("0 submitted comment");
     });
 
     it("never tells the model no claim decision is recorded when the evidence loader failed", async () => {

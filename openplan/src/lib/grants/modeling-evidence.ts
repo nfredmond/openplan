@@ -147,7 +147,7 @@ export function describeProjectGrantModelingReadiness(
       key: "stale",
       label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED,
       tone: "warning",
-      detail: `${leadReport.title} has comparison-backed planning support, but the packet should be refreshed before operators lean on it for grant readiness or prioritization. ${leadReport.packetFreshness.detail}`,
+      detail: `${leadReport.title} has comparison-backed planning support, but the packet should be refreshed before staff lean on it for grant readiness or prioritization. ${leadReport.packetFreshness.detail}`,
     };
   }
 
@@ -481,12 +481,12 @@ export function buildGrantDecisionModelingSupport(
       : "No visible modeling-backed packet is linked yet.";
 
     return {
-      title: projectName ? `${projectName} modeling posture` : "Modeling posture",
+      title: projectName ? `${projectName} modeling support` : "Modeling support",
       summary: `${subject} Keep monitoring or add support before relying on modeling language for this opportunity. ${GRANT_MODELING_PLANNING_CAVEAT}`,
-      readinessNoteSuggestion: `Recommended next action: keep this opportunity in monitor posture or add supporting packet evidence first because no visible modeling support is linked yet. ${GRANT_MODELING_PLANNING_CAVEAT}`,
-      decisionRationaleSuggestion: `Decision context should stay in monitor posture until operators add visible modeling support or confirm the funding source can proceed without it. ${GRANT_MODELING_PLANNING_CAVEAT}`,
+      readinessNoteSuggestion: `Recommended next action: keep this opportunity on Monitor or add supporting packet evidence first because no visible modeling support is linked yet. ${GRANT_MODELING_PLANNING_CAVEAT}`,
+      decisionRationaleSuggestion: `Decision context should stay on Monitor until staff add visible modeling support or confirm the funding source can proceed without it. ${GRANT_MODELING_PLANNING_CAVEAT}`,
       recommendedNextActionTitle: "Keep monitoring or add support first",
-      recommendedNextActionSummary: `No visible modeling-backed packet is linked yet, so keep this opportunity in monitor posture or add support before relying on modeling language. ${GRANT_MODELING_PLANNING_CAVEAT}`,
+      recommendedNextActionSummary: `No visible modeling-backed packet is linked yet, so keep this opportunity on Monitor or add support before relying on modeling language. ${GRANT_MODELING_PLANNING_CAVEAT}`,
       recommendedDecisionState: "monitor",
     };
   }
@@ -498,10 +498,10 @@ export function buildGrantDecisionModelingSupport(
     return {
       title: leadReport.title,
       summary: `${readiness.detail} ${GRANT_MODELING_PLANNING_CAVEAT}`,
-      readinessNoteSuggestion: `Recommended next action: advance this opportunity to pursue now because modeling posture appears decision-ready in ${leadReport.title}. ${leadReport.comparisonDigest.headline}. ${GRANT_MODELING_PLANNING_CAVEAT}`,
+      readinessNoteSuggestion: `Recommended next action: advance this opportunity to pursue now because the modeling support in ${leadReport.title} appears decision-ready. ${leadReport.comparisonDigest.headline}. ${GRANT_MODELING_PLANNING_CAVEAT}`,
       decisionRationaleSuggestion: `Advance this opportunity to pursue now because ${leadReport.title} appears decision-ready as planning support for prioritization. ${leadReport.comparisonDigest.headline}. ${GRANT_MODELING_PLANNING_CAVEAT}`,
       recommendedNextActionTitle: "Advance to pursue now",
-      recommendedNextActionSummary: `${leadReport.title} appears decision-ready, so operators can advance this opportunity to pursue now while the packet is current. ${GRANT_MODELING_PLANNING_CAVEAT}`,
+      recommendedNextActionSummary: `${leadReport.title} appears decision-ready, so staff can advance this opportunity to pursue now while the packet is current. ${GRANT_MODELING_PLANNING_CAVEAT}`,
       recommendedDecisionState: "pursue",
     };
   }
@@ -510,8 +510,8 @@ export function buildGrantDecisionModelingSupport(
     return {
       title: leadReport.title,
       summary: `${readiness.detail} ${GRANT_MODELING_PLANNING_CAVEAT}`,
-      readinessNoteSuggestion: `Recommended next action: keep this opportunity in monitor posture and review the unassessed evidence in ${leadReport.title} before final pursue language. ${leadReport.packetFreshness.detail} ${GRANT_MODELING_PLANNING_CAVEAT}`,
-      decisionRationaleSuggestion: `Keep this opportunity in monitor posture until operators review the unassessed evidence in ${leadReport.title}. ${GRANT_MODELING_PLANNING_CAVEAT}`,
+      readinessNoteSuggestion: `Recommended next action: keep this opportunity on Monitor and review the unassessed evidence in ${leadReport.title} before final pursue language. ${leadReport.packetFreshness.detail} ${GRANT_MODELING_PLANNING_CAVEAT}`,
+      decisionRationaleSuggestion: `Keep this opportunity on Monitor until staff review the unassessed evidence in ${leadReport.title}. ${GRANT_MODELING_PLANNING_CAVEAT}`,
       recommendedNextActionTitle: "Review unassessed supporting evidence",
       recommendedNextActionSummary: `${leadReport.title} retains planning context. Review its unassessed evidence before relying on it for final pursue language. ${GRANT_MODELING_PLANNING_CAVEAT}`,
       recommendedDecisionState: "monitor",
@@ -522,10 +522,10 @@ export function buildGrantDecisionModelingSupport(
     return {
       title: leadReport.title,
       summary: `${readiness.detail} ${GRANT_MODELING_PLANNING_CAVEAT}`,
-      readinessNoteSuggestion: `Recommended next action: keep this opportunity in monitor posture and refresh ${leadReport.title} before final pursue language. ${leadReport.packetFreshness.detail} ${GRANT_MODELING_PLANNING_CAVEAT}`,
-      decisionRationaleSuggestion: `Keep this opportunity in monitor posture until ${leadReport.title} is refreshed; the current packet is useful for planning support but should not drive final pursue language yet. ${GRANT_MODELING_PLANNING_CAVEAT}`,
+      readinessNoteSuggestion: `Recommended next action: keep this opportunity on Monitor and refresh ${leadReport.title} before final pursue language. ${leadReport.packetFreshness.detail} ${GRANT_MODELING_PLANNING_CAVEAT}`,
+      decisionRationaleSuggestion: `Keep this opportunity on Monitor until ${leadReport.title} is refreshed; the current packet is useful for planning support but should not drive final pursue language yet. ${GRANT_MODELING_PLANNING_CAVEAT}`,
       recommendedNextActionTitle: "Refresh supporting packet before final pursue language",
-      recommendedNextActionSummary: `${leadReport.title} still helps with planning context, but operators should refresh the supporting packet before leaning on it for final pursue language. ${GRANT_MODELING_PLANNING_CAVEAT}`,
+      recommendedNextActionSummary: `${leadReport.title} still helps with planning context, but staff should refresh the supporting packet before leaning on it for final pursue language. ${GRANT_MODELING_PLANNING_CAVEAT}`,
       recommendedDecisionState: "monitor",
     };
   }
@@ -533,10 +533,10 @@ export function buildGrantDecisionModelingSupport(
   return {
     title: leadReport.title,
     summary: `${readiness?.detail ?? `Saved comparison context from ${leadReport.title} can support readiness and prioritization language for this opportunity. ${leadReport.comparisonDigest.detail}`} ${GRANT_MODELING_PLANNING_CAVEAT}`,
-    readinessNoteSuggestion: `Recommended next action: keep this opportunity in monitor posture and strengthen evidence before relying on ${leadReport.title} for grant triage. ${leadReport.comparisonDigest.headline}. ${GRANT_MODELING_PLANNING_CAVEAT}`,
-    decisionRationaleSuggestion: `Keep this opportunity in monitor posture until ${leadReport.title} carries stronger comparison-backed planning support for prioritization. ${leadReport.comparisonDigest.headline}. ${GRANT_MODELING_PLANNING_CAVEAT}`,
+    readinessNoteSuggestion: `Recommended next action: keep this opportunity on Monitor and strengthen evidence before relying on ${leadReport.title} for grant triage. ${leadReport.comparisonDigest.headline}. ${GRANT_MODELING_PLANNING_CAVEAT}`,
+    decisionRationaleSuggestion: `Keep this opportunity on Monitor until ${leadReport.title} carries stronger comparison-backed planning support for prioritization. ${leadReport.comparisonDigest.headline}. ${GRANT_MODELING_PLANNING_CAVEAT}`,
     recommendedNextActionTitle: "Strengthen evidence before relying on it",
-    recommendedNextActionSummary: `${leadReport.title} is still thin as planning support, so operators should strengthen the evidence before relying on it for pursue language. ${GRANT_MODELING_PLANNING_CAVEAT}`,
+    recommendedNextActionSummary: `${leadReport.title} is still thin as planning support, so staff should strengthen the evidence before relying on it for pursue language. ${GRANT_MODELING_PLANNING_CAVEAT}`,
     recommendedDecisionState: "monitor",
   };
 }

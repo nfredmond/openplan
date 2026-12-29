@@ -138,6 +138,22 @@ describe("ProjectIdentityEditor", () => {
     });
   });
 
+  it("returns the keyboard to the study area button when its editor closes", async () => {
+    render(<ProjectIdentityEditor project={PROJECT} canWrite />);
+    const trigger = () => screen.getByRole("button", { name: /set study area/i });
+
+    fireEvent.click(trigger());
+    fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+    expect(document.activeElement).toBe(trigger());
+
+    trigger().blur();
+    fireEvent.click(trigger());
+    fireEvent.click(screen.getByRole("button", { name: /resolve place/i }));
+    fireEvent.click(screen.getByRole("button", { name: /save study area/i }));
+    await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+    expect(document.activeElement).toBe(trigger());
+  });
+
   /**
    * A HAND-DRAWN AREA HAS NO PLACE NAME, AND THIS ONCE READ THAT AS NO AREA.
    *

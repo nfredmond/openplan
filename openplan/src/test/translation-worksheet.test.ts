@@ -179,6 +179,13 @@ describe("translation worksheet", () => {
     expect(result.problems[0]).toMatch(message);
   });
 
+  it("identifies multiple missing or repeated headings as separate columns", () => {
+    const result = read("Route,Trips\nExample,2");
+    expect(result).toMatchObject({ ok: false, problems: [
+      "These columns must each appear once in the first row. Check Key, Language, Original text, Translation, Translation at download (do not change). Use the worksheet downloaded from this page.",
+    ] });
+  });
+
   it("names every unknown row", () => {
     const result = read(filled({}, (records) => { records[1][0] = "nope"; records[4][0] = "campaign:x:title"; records[6][0] = "also nope"; }));
     expect(result).toEqual({ ok: false, problems: ["Rows 2, 5 and 7 have keys this campaign does not use. Check this is the worksheet for this campaign, or delete those rows."] });

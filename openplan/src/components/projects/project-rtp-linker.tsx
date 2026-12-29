@@ -239,7 +239,7 @@ export function ProjectRtpLinker({
                     criteria={criteria}
                     canWrite={canWrite}
                   />
-                  <div className="mt-3">
+                  <div id={`project-rtp-cost-${link.id}`} className="mt-3 scroll-mt-24">
                     {/* Close the cost form when plan editing access changes. */}
                     <RtpLinkCostEditor
                       key={canWrite ? "write" : "read"}
@@ -356,7 +356,7 @@ export function ProjectRtpLinker({
         ) : (
           <p className="text-xs text-muted-foreground">
             {availableCycles.length === 0 ? "This workspace has no RTP cycles yet. " : null}
-            You can view RTP links. Changing them requires plan editing access. Browse{" "}
+            Browse{" "}
             <Link href="/rtp" className="font-semibold underline underline-offset-4">RTP cycles</Link>.
           </p>
         )}

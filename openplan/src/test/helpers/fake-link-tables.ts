@@ -1,17 +1,19 @@
 /**
- * A small in-memory stand-in for the tables behind a program's project list.
+ * A small in-memory stand-in for the tables behind a plan's, model's or
+ * program's linked records.
  *
- * Filters are applied, writes change the rows, the unique key on
- * `program_links` is kept, and an answer stops at the 1,000-row cap, so a test
- * can check what is stored rather than which calls were made.
+ * Filters are applied, writes change the rows, the unique key on each links
+ * table is kept, and an answer stops at the 1,000-row cap, so a test can check
+ * what is stored rather than which calls were made.
  */
 type Row = Record<string, unknown>;
 type Failure = { message: string; code?: string };
 
 const ROW_CAP = 1000;
-const LINK_KEY = ["program_id", "link_type", "linked_id"];
+/** `plan_links` is unique on plan_id, link_type and linked_id, and so on. */
+const linkKeyOf = (table: string) => [`${table.replace(/_links$/, "")}_id`, "link_type", "linked_id"];
 
-export function fakeProgramTables(tables: Record<string, Row[]>, userId: string) {
+export function fakeLinkTables(tables: Record<string, Row[]>, userId: string) {
   const failures = new Map<string, Failure>();
   const hooks = new Map<string, () => void>();
   let nextId = 1;
@@ -24,9 +26,10 @@ export function fakeProgramTables(tables: Record<string, Row[]>, userId: string)
     let range: [number, number] | null = null;
     let orderBy: string | null = null;
 
+    const linkKey = linkKeyOf(table);
     const matching = () => tables[table].filter((row) => filters.every((keep) => keep(row)));
     const insert = (rows: Row[], skipDuplicates: boolean) => () => {
-      const sameKey = (left: Row, right: Row) => LINK_KEY.every((column) => left[column] === right[column]);
+      const sameKey = (left: Row, right: Row) => linkKey.every((column) => left[column] === right[column]);
       const fresh = rows.filter((row) => !tables[table].some((stored) => sameKey(stored, row)));
       if (fresh.length < rows.length && !skipDuplicates) {
         return { data: [], error: { message: "duplicate key value", code: "23505" } };
@@ -74,13 +77,14 @@ export function fakeProgramTables(tables: Record<string, Row[]>, userId: string)
       },
       upsert: (rows: Row[], options: { onConflict: string; ignoreDuplicates: boolean }) => {
         kind = "insert";
-        write = insert(rows, options.ignoreDuplicates && options.onConflict === LINK_KEY.join(","));
+        write = insert(rows, options.ignoreDuplicates && options.onConflict === linkKey.join(","));
         return builder;
       },
       update: (values: Row) => {
         kind = "update";
         write = () => {
-          const rows = matching();
+          // An update that sets nothing matches no row, as PostgREST answers one.
+          const rows = Object.keys(values).length > 0 ? matching() : [];
           rows.forEach((row) => Object.assign(row, values));
           return { data: rows, error: null };
         };
@@ -98,6 +102,11 @@ export function fakeProgramTables(tables: Record<string, Row[]>, userId: string)
       maybeSingle: async () => {
         const result = run();
         return { data: result.data?.[0] ?? null, error: result.error };
+      },
+      single: async () => {
+        const result = run();
+        const none = { message: "JSON object requested, multiple (or no) rows returned", code: "PGRST116" };
+        return { data: result.data?.[0] ?? null, error: result.error ?? (result.data?.length === 1 ? null : none) };
       },
       then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
         Promise.resolve().then(run).then(resolve, reject),

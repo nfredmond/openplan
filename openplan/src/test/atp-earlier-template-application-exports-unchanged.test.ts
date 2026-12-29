@@ -72,8 +72,12 @@ import { seedId } from "./fixtures/grants/safety-seed";
 // and markup that carry the layout. No section title, no attachment title, no Required or Optional
 // word and no DRAFT count changed. HTML from `229b94c6...`, PDF from `bd6e3ee3...` (lane 83's values
 // before lane 82's note, `3eba1e6a...` and `43af2277...`, are gone with the merge).
-const PINNED_HTML_SHA256 = "e39cdf3c749decb591ea503038d0c46927cfb5d023ff45bc4b9f1af70a0dea38";
-const PINNED_PDF_SHA256 = "c1945f4dd08b9883909155fa904af3751a3bac1ce84a804915d86faf986287ce";
+//
+// Re-taken on December 29, 2026: two Appendix sentences count in plain words, "1 public engagement
+// campaign is on record" and "7 comments", where they said "campaign(s) are" and "comment(s)". Putting
+// the old words back into the new HTML gives the previous pin (`e39cdf3c...`; PDF `c1945f4d...`).
+const PINNED_HTML_SHA256 = "6f41cf5ef1cfcab02cb892f0f7568b53bab5bc12403cdcb0baf5e8be14f041a0";
+const PINNED_PDF_SHA256 = "34c225ec4d4be4a9779978b98e5b704b94837d2f3516dbe011a4e43461d23dd7";
 
 const createClientMock = vi.fn();
 const createServiceRoleClientMock = vi.fn();

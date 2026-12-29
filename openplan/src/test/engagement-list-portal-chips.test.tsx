@@ -133,6 +133,21 @@ describe("EngagementPage portal status chips", () => {
     });
   });
 
+  it.each([
+    ["viewer", 0],
+    ["member", 1],
+  ])("offers a %s the campaign creator the create route would accept: %i", async (role, count) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { name: "OpenPlan QA", plan: "pilot" },
+    });
+
+    await renderPage();
+
+    expect(screen.queryAllByTestId("engagement-campaign-creator")).toHaveLength(count);
+    expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(1 - count);
+  });
+
   it("selects the public-portal columns the chip logic needs (per migration 20260321000032)", async () => {
     await renderPage();
 

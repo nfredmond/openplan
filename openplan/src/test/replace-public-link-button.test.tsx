@@ -138,4 +138,17 @@ describe.each(CONTROLS)("Replace link on the $name share card", ({ endpoint, pub
     expect(screen.getByRole("button", { name: "Replace link" })).toBeEnabled();
     expect(screen.queryByRole("status")).toBeNull();
   });
+
+  it("says the link may already be replaced when no reply came back", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    show();
+    fireEvent.click(within(askToReplace()).getByRole("button", { name: "Replace link" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("OpenPlan did not receive a response while trying to replace the link.");
+    expect(alert).toHaveTextContent("The action may have completed and saved changes.");
+    expect(alert).not.toHaveTextContent(/failed to fetch/i);
+    expect(screen.getByRole("button", { name: "Replace link" })).toBeEnabled();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
 });

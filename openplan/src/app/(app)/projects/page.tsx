@@ -12,6 +12,7 @@ import {
   ProjectPortfolioImporter,
   type PortfolioImportSummary,
 } from "@/components/projects/project-portfolio-importer";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ReportPacketCommandQueue } from "@/components/reports/report-packet-command-queue";
 import {
@@ -223,6 +224,8 @@ export default async function ProjectsPage({
   }
 
   const workspaceId = membership.workspace_id;
+  // The create, import and work plan routes refuse a read-only member, so
+  // their controls are left out for one. The import history stays readable.
   const canWriteProjects = canAccessWorkspaceAction("programs.write", membership.role);
 
   // Every read behind this registry is collected rather than discarded. The
@@ -594,7 +597,7 @@ export default async function ProjectsPage({
       <PageHeader
         title={navLabel("/projects")}
         description="Review project status, deadlines and outstanding decisions."
-        actions={canWriteProjects && (
+        actions={canWriteProjects ? (
           <>
             <a
               className="inline-flex min-h-11 items-center rounded-md border border-border bg-background/70 px-4 py-2 text-sm font-semibold text-foreground no-underline transition-colors hover:bg-muted"
@@ -608,7 +611,7 @@ export default async function ProjectsPage({
               <ProjectWorkspaceCreator />
             </div>
           </>
-        )}
+        ) : <ReadOnlyAccessNote />}
       >
         <FigureRow
           label="Project figures"

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { checkInvoiceTimeSources } from "@/lib/invoicing/invoice-time-sources";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { computeLineItemAmount, summarizeClientInvoiceTotals } from "@/lib/invoicing/receivables";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -41,8 +42,6 @@ const lineItemSchema = z.object({
   sourceTimeEntryIds: z.array(z.string().uuid()).max(500).optional(),
 });
 
-type LineItemInput = z.infer<typeof lineItemSchema>;
-
 const misplacedStatusDate = "Enter a sent date only when marking an invoice sent, and a paid date only when marking it paid.";
 
 const patchClientInvoiceSchema = z
@@ -79,22 +78,6 @@ type SupabaseLike = Awaited<ReturnType<typeof createClient>>;
 type CurrentLineRow = { id: string };
 
 type ReplacedLineRow = { id: string };
-
-function collectSourceTimeEntryIds(lines: readonly LineItemInput[]): {
-  ids: string[];
-  duplicateId: string | null;
-} {
-  const seen = new Set<string>();
-  for (const line of lines) {
-    for (const id of line.sourceTimeEntryIds ?? []) {
-      if (seen.has(id)) {
-        return { ids: [...seen], duplicateId: id };
-      }
-      seen.add(id);
-    }
-  }
-  return { ids: [...seen], duplicateId: null };
-}
 
 /**
  * Release every time entry stamped to the given line items back to the
@@ -175,7 +158,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const { data: invoiceRow, error: invoiceError } = await supabase
       .from("client_invoices")
-      .select("id, workspace_id, engagement_id, project_id, status, retention_percent, invoice_date, sent_date")
+      .select("id, workspace_id, engagement_id, project_id, status, retention_percent, invoice_date, sent_date, period_start, period_end")
       .eq("id", parsedParams.data.invoiceId)
       .single();
 
@@ -186,6 +169,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       project_id: string | null;
       status: string;
       retention_percent: number | string | null;
+      period_start: string | null;
+      period_end: string | null;
       invoice_date?: string | null;
       sent_date?: string | null;
     } | null;
@@ -337,73 +322,16 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         }
       }
 
-      const { ids: timeEntryIds, duplicateId } = collectSourceTimeEntryIds(lines);
-      if (duplicateId) {
-        return NextResponse.json({ error: "A time entry may back only one line item" }, { status: 400 });
-      }
-
-      if (timeEntryIds.length > 0) {
-        if (!invoice.engagement_id) {
-          return NextResponse.json(
-            { error: "Time-entry-backed line items require the invoice to reference an engagement" },
-            { status: 400 }
-          );
-        }
-
-        const { data: timeEntries, error: timeEntriesError } = await supabase
-          .from("invoicing_time_entries")
-          .select("id, workspace_id, engagement_id, billed_line_item_id")
-          .in("id", timeEntryIds);
-
-        const rows = (timeEntries ?? []) as Array<{
-          id: string;
-          workspace_id: string;
-          engagement_id: string;
-          billed_line_item_id: string | null;
-        }>;
-
-        if (
-          timeEntriesError ||
-          rows.length !== timeEntryIds.length ||
-          rows.some((row) => row.workspace_id !== parsed.data.workspaceId)
-        ) {
-          audit.warn("time_entry_workspace_mismatch", {
-            invoiceId: invoice.id,
-            workspaceId: parsed.data.workspaceId,
-            timeEntryIds,
-            message: timeEntriesError?.message ?? null,
-          });
-          return NextResponse.json(
-            { error: "Time entry is not available in the requested workspace" },
-            { status: 400 }
-          );
-        }
-
-        if (rows.some((row) => row.engagement_id !== invoice.engagement_id)) {
-          return NextResponse.json(
-            { error: "Time entry does not belong to the invoice's engagement" },
-            { status: 400 }
-          );
-        }
-
-        // Stamped to one of THIS invoice's current lines is fine — the
-        // replacement re-stamps it. Stamped anywhere else is a conflict.
-        const currentLineIdSet = new Set(currentLineIds);
-        const billedElsewhere = rows.find(
-          (row) => row.billed_line_item_id !== null && !currentLineIdSet.has(row.billed_line_item_id)
-        );
-        if (billedElsewhere) {
-          audit.warn("billed_time_entry_refused", {
-            invoiceId: invoice.id,
-            workspaceId: parsed.data.workspaceId,
-            timeEntryId: billedElsewhere.id,
-            billedLineItemId: billedElsewhere.billed_line_item_id,
-          });
-          return NextResponse.json(
-            { error: "Time entry is already billed on another invoice; void that invoice or remove its line item first" },
-            { status: 409 }
-          );
-        }
+      const refusal = await checkInvoiceTimeSources(supabase, lines, {
+        workspaceId: invoice.workspace_id,
+        engagementId: invoice.engagement_id,
+        periodStart: invoice.period_start,
+        periodEnd: invoice.period_end,
+        allDates: !invoice.period_start && !invoice.period_end,
+      }, currentLineIds);
+      if (refusal) {
+        audit.warn("invoice_time_refused", { invoiceId: invoice.id, workspaceId: invoice.workspace_id, ...refusal });
+        return NextResponse.json({ error: refusal.error }, { status: refusal.status });
       }
 
       const totals = summarizeClientInvoiceTotals(

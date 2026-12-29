@@ -117,7 +117,7 @@ describe("the fourth job's controls are the product's", () => {
   it("names Mark rejected, Mark paid, Resubmit, the composer and Close out award", () => {
     expect(button).toContain(`"${RULE.controls.moves.rejected}"`);
     expect(button).toContain(`"${RULE.controls.moves.paid}"`);
-    expect(button).toContain(`>\n        ${RULE.controls.resubmit}\n`);
+    expect(button).toMatch(new RegExp(`>\\s*${RULE.controls.resubmit}\\s*<`));
     expect(code("openplan/src/components/invoicing/invoice-record-composer.tsx")).toContain(`data-testid="${RULE.controls.create}-open"`);
     expect(code("openplan/src/components/grants/funding-award-closeout-control.tsx")).toMatch(new RegExp(`>\\s*${RULE.controls.closeOut}\\s*<`));
   });

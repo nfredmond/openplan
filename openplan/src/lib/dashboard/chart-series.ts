@@ -203,7 +203,7 @@ export function awardDrawdown(
 
   if (awards.rows.length === 0) {
     return blocked(
-      "No funding awards are recorded in this workspace, so there is no authorised money to draw against.",
+      "No funding awards are recorded in this workspace, so there is no authorized money to draw against.",
       "empty"
     );
   }
@@ -245,15 +245,15 @@ export function awardDrawdown(
         formattedValue: drawnText,
         detail:
           percent > 100
-            ? `${drawnText} drawn against ${authorisedText} authorised (${percent}%), which is MORE than the award. Check the invoices on it.`
-            : `${drawnText} drawn against ${authorisedText} authorised (${percent}%)`,
+            ? `${drawnText} drawn against ${authorisedText} authorized (${percent}%), which is MORE than the award. Check the invoices on it.`
+            : `${drawnText} drawn against ${authorisedText} authorized (${percent}%)`,
       },
     ];
   });
 
   if (priced.length === 0) {
     return blocked(
-      `None of the ${awards.rows.length} award${awards.rows.length === 1 ? "" : "s"} here records an amount, so there is no authorised figure to measure a draw against.`,
+      `None of the ${awards.rows.length} award${awards.rows.length === 1 ? "" : "s"} here records an amount, so there is no authorized figure to measure a draw against.`,
       "empty"
     );
   }

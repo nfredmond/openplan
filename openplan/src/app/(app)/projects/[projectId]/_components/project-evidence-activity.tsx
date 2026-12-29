@@ -5,7 +5,9 @@ import { AerialMissionCreator } from "@/components/aerial/aerial-mission-creator
 import { AerialMissionStatusEditor } from "@/components/aerial/aerial-mission-status-editor";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
+  aerialMissionStatusTone,
   aerialVerificationReadinessTone,
+  formatAerialMissionStatusLabel,
   formatAerialMissionTypeLabel,
   formatAerialVerificationReadinessLabel,
   type AerialMissionStatus,
@@ -42,10 +44,6 @@ type ProjectEvidenceAndActivityProps = {
   linkedDatasetsReadFailed?: boolean;
   recentRuns: RecentRun[] | null;
   recentRunsReadFailed?: boolean;
-  /** `recentRuns` holds the workspace's newest, because no run of this project's own was found. */
-  recentRunsAreWorkspaceWide?: boolean;
-  /** This project's own runs could not be read, so the note may not say none are linked. */
-  projectRunsUnread?: boolean;
   aerialProjectPosture: AerialProjectPosture;
   aerialProjectPostureDetail: string | null;
   aerialMissions: AerialMission[];
@@ -57,6 +55,8 @@ type ProjectEvidenceAndActivityProps = {
   projectId: string;
   /** The project's study area label, seeded into a new mission's geography note. */
   projectPlaceLabel: string | null;
+  /** False for a read-only member: missions and packages are shown, not logged or changed. */
+  canWrite: boolean;
   /** The workspace's time zone. Every time here is printed on its clock. */
   timeZone: string;
   /**
@@ -73,8 +73,6 @@ export function ProjectEvidenceAndActivity({
   linkedDatasetsReadFailed = false,
   recentRuns,
   recentRunsReadFailed = false,
-  recentRunsAreWorkspaceWide = false,
-  projectRunsUnread = false,
   aerialProjectPosture,
   aerialProjectPostureDetail,
   aerialMissions,
@@ -83,6 +81,7 @@ export function ProjectEvidenceAndActivity({
   aerialSchemaPending = false,
   projectId,
   projectPlaceLabel,
+  canWrite,
   timeZone,
 }: ProjectEvidenceAndActivityProps) {
   return (
@@ -143,11 +142,6 @@ export function ProjectEvidenceAndActivity({
               </span>
               <div className="module-section-heading">
                 <h2 className="module-section-title">Recent analysis runs</h2>
-                {recentRunsAreWorkspaceWide && recentRuns?.length ? (
-                  <p className="module-section-description">
-                    {projectRunsUnread ? null : "None are linked to this project. "}These are the newest from any project.
-                  </p>
-                ) : null}
               </div>
             </div>
           </div>
@@ -214,10 +208,12 @@ export function ProjectEvidenceAndActivity({
             <div className="module-empty-state text-sm">
               No aerial missions linked yet.
             </div>
-            <AerialMissionCreator
-              projectId={projectId}
-              description="Corridor surveys, site inspections and area captures."
-            />
+            {canWrite ? (
+              <AerialMissionCreator
+                projectId={projectId}
+                description="Corridor surveys, site inspections and area captures."
+              />
+            ) : null}
           </div>
         ) : (
           <div className="mt-5 space-y-4">
@@ -256,10 +252,14 @@ export function ProjectEvidenceAndActivity({
                   <div key={mission.id} className="module-record-row">
                     <div className="module-record-main">
                       <div className="module-record-kicker">
-                        <AerialMissionStatusEditor
-                          missionId={mission.id}
-                          currentStatus={mission.status as AerialMissionStatus}
-                        />
+                        {canWrite ? (
+                          <AerialMissionStatusEditor
+                            missionId={mission.id}
+                            currentStatus={mission.status as AerialMissionStatus}
+                          />
+                        ) : (
+                          <StatusBadge tone={aerialMissionStatusTone(mission.status)}>{formatAerialMissionStatusLabel(mission.status)}</StatusBadge>
+                        )}
                         <StatusBadge tone="neutral">{formatAerialMissionTypeLabel(mission.mission_type)}</StatusBadge>
                       </div>
                       <div className="space-y-1.5">
@@ -288,14 +288,18 @@ export function ProjectEvidenceAndActivity({
               })}
             </div>
 
-            <AerialEvidencePackageCreator
-              missionOptions={aerialMissions.map((m) => ({ id: m.id, title: m.title }))}
-            />
-            <AerialMissionCreator
-            projectId={projectId}
-            defaultGeographyLabel={projectPlaceLabel}
-            titleLabel="Log another mission"
-          />
+            {canWrite ? (
+              <>
+                <AerialEvidencePackageCreator
+                  missionOptions={aerialMissions.map((m) => ({ id: m.id, title: m.title }))}
+                />
+                <AerialMissionCreator
+                  projectId={projectId}
+                  defaultGeographyLabel={projectPlaceLabel}
+                  titleLabel="Log another mission"
+                />
+              </>
+            ) : null}
           </div>
         )}
       </article>

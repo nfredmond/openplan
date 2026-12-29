@@ -15,8 +15,6 @@ vi.mock("next/navigation",()=>({useRouter:()=>({refresh:vi.fn()})}));
 vi.mock("@/components/invoicing/invoice-record-composer",()=>({InvoiceRecordComposer:(props:{workspaceCalendar:unknown})=>{caller.composer(props);sources.composerCalendars.push(props.workspaceCalendar);return null;}}));
 vi.mock("@/components/invoicing/invoice-funding-award-linker",()=>({InvoiceFundingAwardLinker:(props: unknown)=>{caller.linker(props);return null;}}));
 vi.mock("@/components/invoicing/invoice-triage-link-copy",()=>({InvoiceTriageLinkCopy:()=>null}));
-vi.mock("@/components/operations/workspace-runtime-cue",()=>({WorkspaceRuntimeCue:()=>null}));
-vi.mock("@/lib/operations/workspace-summary",()=>({loadWorkspaceOperationsSummaryForWorkspace:async()=>({nextCommand:null})}));
 vi.mock("@/lib/supabase/server",()=>({createClient:async()=>({from:(table:string)=>{
   const data=table==="billing_invoice_records" ? sources.rows : table==="funding_awards" ? sources.awards : table==="projects" ? [{id:"p1",name:"Synthetic project",status:"active",delivery_phase:null}] : [];
   const result:ReadResult={data,error:null,count:data.length};
@@ -75,6 +73,13 @@ describe("reviewing award suggestions in the reimbursement register", () => {
     expect(document.body).toHaveTextContent("Review a possible award link");
     expect(document.body).toHaveTextContent("This invoice has no saved award link.");
     expect(document.body).not.toHaveTextContent(/only eligible|only safe|exact relink|exact match ready|link saved for/i);
+  });
+
+  it("returns to the focused invoice in Grants without a workspace recommendation", async () => {
+    sources.rows = [invoice(draft)];
+    render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: { focusInvoiceId: "i1" } }));
+    expect(within(document.body).getByRole("link", { name: "Open reimbursement triage" }))
+      .toHaveAttribute("href", "/grants?focusInvoiceId=i1#grants-reimbursement-triage");
   });
 
   it.each(["failed", "capped", "uncounted", "pending"] as const)("withholds award choices on a %s award read without losing invoice records", async (kind) => {

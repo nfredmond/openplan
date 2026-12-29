@@ -80,7 +80,7 @@ describe("the caveats a county run carries", () => {
     // ActivitySim's coefficients are still estimated for other regions, and
     // in most runs it has not executed at all.
     const caveats = getCountyRunCaveats("validated-screening", FITTED_POPULATION);
-    expect(caveats.join(" ")).toContain("travel behaviour still not modelled");
+    expect(caveats.join(" ")).toContain("travel behavior still not modeled");
   });
 
   it("says not behavioral demand when the population is the scaffold", () => {

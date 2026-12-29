@@ -169,7 +169,7 @@ export function GrantsAwardsReimbursementSection({
         <div className="module-section-heading">
           <h2 className="module-section-title">Awards and reimbursement status</h2>
           <p className="module-section-description">
-            The same funding records shown on each project, brought together in one workspace view so you can see where award dollars are still uninvoiced, in flight, or fully reimbursed.
+            Every project&apos;s awards, and what has been claimed and paid on them.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -193,17 +193,14 @@ export function GrantsAwardsReimbursementSection({
         <div className="module-summary-card">
           <p className="module-summary-label">Award records</p>
           <p className="module-summary-value">{fundingAwardsCount}</p>
-          <p className="module-summary-detail">Committed awards recorded in the current workspace.</p>
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Committed dollars</p>
           <p className="module-summary-value text-base leading-tight">{comparable ? comparableFundingText(comparable) : formatCurrency(committedAwardAmount)}</p>
-          <p className="module-summary-detail">Awarded funding already committed to projects.</p>
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Match tracked</p>
           <p className="module-summary-value text-base leading-tight">{comparable ? comparableFundingText(comparable,'match') : formatCurrency(trackedMatchAmount)}</p>
-          <p className="module-summary-detail">Local or partner match attached to committed awards.</p>
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Requested</p>
@@ -232,7 +229,7 @@ export function GrantsAwardsReimbursementSection({
         <div className="module-summary-card">
           <p className="module-summary-label">Award risk</p>
           <p className="module-summary-value">{awardWatchCount}</p>
-          <p className="module-summary-detail">Award records currently flagged watch or critical.</p>
+          <p className="module-summary-detail">Flagged watch or critical.</p>
         </div>
       </div>
 
@@ -252,7 +249,12 @@ export function GrantsAwardsReimbursementSection({
             title={awardProjectsUnavailable ? "Project award summaries unavailable" : "No recorded awards yet"}
             description={awardProjectsUnavailable
               ? "Award records exist, but their project summaries are unavailable in this view."
-              : "Record an award to track its project's reimbursement requests, invoices and obligation dates here."}
+              : "Record an award on a project's Funding tab to track its requests, invoices and obligation dates here."}
+            action={awardProjectsUnavailable ? undefined : (
+              <Link href="/projects" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
+                Choose a project
+              </Link>
+            )}
           />
         </div>
       ) : (

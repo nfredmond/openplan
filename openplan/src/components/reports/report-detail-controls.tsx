@@ -1,5 +1,6 @@
 "use client";
 
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { useState } from "react";
 import { GuidedComparisonPicker } from "@/components/reports/guided-comparison-picker";
 import type { GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
@@ -81,6 +82,7 @@ function sourceReviewPostureClassName(state: ReportSourceReviewPosture["state"])
 }
 
 export function ReportDetailControls({
+  calendar = null,
   report,
   metadataOnly = false,
   driftSummary,
@@ -99,6 +101,7 @@ export function ReportDetailControls({
   initialSafetyIngestId = null,
   guidedComparison,
 }: {
+  calendar?: WorkspaceCalendar | null;
   report: {
     id: string;
     title: string;
@@ -436,7 +439,7 @@ export function ReportDetailControls({
               <option value="">Do not include crash evidence</option>
               {safetyIngestOptions.map((option) => (
                 <option key={option.id} value={option.id}>
-                  {option.sourceLabel} · {option.crashCount.toLocaleString("en-US")} reported · {new Date(option.createdAt).toLocaleDateString("en-US")}
+                  {option.sourceLabel} · {option.crashCount.toLocaleString("en-US")} reported · {formatWorkspaceRecordTime(option.createdAt, calendar)}
                 </option>
               ))}
             </select>
@@ -607,7 +610,7 @@ export function ReportDetailControls({
                 <span className="min-w-0 text-xs">
                   <span className="block font-semibold text-foreground">{layer.missionTitle}</span>
                   <span className="block text-muted-foreground">
-                    {layer.collectedAt ? `Captured ${new Date(layer.collectedAt).toLocaleDateString("en-US")} · ` : "Capture date not recorded · "}
+                    {layer.collectedAt ? `Captured ${formatWorkspaceRecordTime(layer.collectedAt, calendar)} · ` : "Capture date not recorded · "}
                     {layer.pixelSizeM ? `${layer.pixelSizeM.toLocaleString("en-US")} m/pixel` : "Resolution not recorded"}
                   </span>
                 </span>

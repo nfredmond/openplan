@@ -20,6 +20,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { counted } from "@/lib/text/words";
 import { seriousInjuryAvailabilityForRecord, type SeriousInjuryAvailability } from "@/lib/safety/serious-injury-availability";
 import { BCA_NARRATIVE_CAVEAT } from "@/lib/bca/parameters";
 import { formatUsd } from "@/lib/bca/render";
@@ -32,6 +33,7 @@ import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 import { buildEngagementFactClaims, type ProjectEngagementEvidence } from "@/lib/grants/engagement-evidence";
 import { buildStaffReviewFindingClaims, type StaffReviewRead } from "@/lib/engagement/staff-review-finding";
 import { getCrashSourceById } from "@/lib/safety/sources/registry";
+import { esc } from "@/lib/export/html-escape";
 
 export type EvidenceAppendixStatus = "included" | "missing" | "unreadable" | "omitted";
 
@@ -277,7 +279,7 @@ export function bcaEvidenceAppendix<K extends string>(
         ? ["Inputs marked as an assumption, missing or model screening are not documented values. Each needs a source before the analysis is relied on."]
         : []),
       ...(doc.flows.some((flow) => flow.sourceIds.length === 0 && flow.parameterSourceId === null && flow.conversionSourceId === null)
-        ? [`${doc.flows.filter((flow) => flow.sourceIds.length === 0 && flow.parameterSourceId === null && flow.conversionSourceId === null).length} stream(s) cite no input source.`]
+        ? [`${counted(doc.flows.filter((flow) => flow.sourceIds.length === 0 && flow.parameterSourceId === null && flow.conversionSourceId === null).length, "stream cites", "streams cite")} no input source.`]
         : []),
     ],
   };
@@ -447,15 +449,6 @@ const STATUS_LABELS: Record<EvidenceAppendixStatus, string> = {
   unreadable: "Could not be read",
   omitted: "Not selected",
 };
-
-function esc(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 function dateText(value: string | null): string {
   return formatEvidenceTimestamp(value);

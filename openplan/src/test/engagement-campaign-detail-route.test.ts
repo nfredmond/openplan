@@ -465,6 +465,38 @@ describe("/api/engagement/campaigns/[campaignId]", () => {
     });
   });
 
+  it("GET leaves each resident's connection code and browser string out of the recent comments", async () => {
+    const stored = await itemsOrderMock();
+    itemsOrderMock.mockResolvedValue({
+      ...stored,
+      data: [
+        {
+          ...stored.data[1],
+          metadata_json: {
+            submitted_via: "public_portal",
+            body_fingerprint: "feedface0123456789abcdef",
+            source_fingerprint: "c0ffee0123456789abcdef01",
+            user_agent: "SYNTHETIC-BROWSER/1.0",
+          },
+        },
+      ],
+    });
+
+    const response = await getCampaignDetail(new NextRequest("http://localhost/api/engagement/campaigns/1"), {
+      params: Promise.resolve({ campaignId: "11111111-1111-4111-8111-111111111111" }),
+    });
+    const payload = await response.json();
+
+    expect(JSON.stringify(payload)).not.toMatch(/metadata_json|fingerprint|c0ffee|SYNTHETIC-BROWSER/);
+    // The control: the comment itself still arrives, and the counts still read its saved fields.
+    expect(payload.recentItems).toEqual([
+      expect.objectContaining({ id: "77777777-7777-4777-8777-777777777777", body: "Waiting area is exposed.", category: null }),
+    ]);
+    expect(payload.counts.sourceSummaries).toEqual(
+      expect.arrayContaining([expect.objectContaining({ sourceType: "public", count: 1 })])
+    );
+  });
+
   it("GET succeeds for a viewer — the read-only tier reads, it does not write", async () => {
     membershipMaybeSingleMock.mockResolvedValueOnce({
       data: {

@@ -99,7 +99,7 @@ function AnswerValue({ answer, campaignId }: { answer: Answer; campaignId: strin
     return <SurveyReviewAttachments campaignId={campaignId} sessionId={answer.session_id} answerId={answer.id} value={answer.answer_json} />;
   }
   if (!answer.answer_text) {
-    return <p className="text-muted-foreground">{answer.answer_text === null ? "This answer has no readable text. Open Details to see what was saved." : "Left blank"}</p>;
+    return <p className="text-muted-foreground">{answer.answer_text === null ? "This answer has no readable text. Open Record details to see what was saved." : "Left blank"}</p>;
   }
   return <p dir="auto" className="whitespace-pre-wrap break-words" style={{ unicodeBidi: "plaintext" }}>{answer.answer_text}</p>;
 }
@@ -249,7 +249,7 @@ function ResponseCard({
       </dl>
       {answers.length === 0 ? <p className="text-sm text-muted-foreground">No answers in this response.</p> : null}
 
-      <Details summary={hiddenCharacters > 0 ? `Details, ${hiddenCharacters} hidden character${hiddenCharacters === 1 ? "" : "s"}` : "Details"}>
+      <Details summary={hiddenCharacters > 0 ? `Record details, ${hiddenCharacters} hidden character${hiddenCharacters === 1 ? "" : "s"}` : "Record details"}>
         {() => (
           <>
             <p className="break-all text-xs">Response {session.id}</p>
@@ -439,7 +439,7 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
   }, [data]);
 
   return (
-    <section className="module-section-surface space-y-4" aria-busy={loading}>
+    <section id="survey-review" className="module-section-surface scroll-mt-24 space-y-4" aria-busy={loading}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="module-section-title">
           {data && data.receivedTotal > 0 ? `Survey responses: ${data.waitingTotal} waiting for review` : "Survey responses"}

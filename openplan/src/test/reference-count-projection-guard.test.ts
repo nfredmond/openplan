@@ -100,10 +100,9 @@ const DYNAMIC_TABLE_PROJECTIONS: Record<string, { tables: string[]; reason: stri
     tables: ["measure_funds", "rtp_cycles"],
     reason: "replacePublicShareToken's `table` parameter is typed as exactly these two, one per share-token route.",
   },
-  "src/lib/api/link-replacement.ts": {
+  "src/lib/api/link-changes.ts": {
     tables: ["model_links", "plan_links", "program_links"],
-    reason:
-      "replaceLinkSet({ table }) — the three link tables passed by the models, plans and programs routes.",
+    reason: "LINK_OWNERS, whose three entries name the link tables of the models, plans and programs routes.",
   },
   "src/app/api/stage-gates/decisions/route.ts": {
     tables: ["runs", "model_runs", "county_runs"],

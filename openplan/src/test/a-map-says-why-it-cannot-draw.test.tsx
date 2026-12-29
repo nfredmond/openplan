@@ -93,12 +93,55 @@ describe("the participant map without a usable token", () => {
     render(<LocationDisplayMap items={[LOCATED_ITEM]} />);
 
     const notice = screen.getByTestId("engagement-map-unavailable");
-    expect(notice).toHaveTextContent("can't be shown");
-    expect(notice).toHaveTextContent("no map key configured");
+    expect(notice).toHaveTextContent("Map unavailable");
+    expect(notice).not.toHaveTextContent(/deployment/i);
+    expect(notice).toHaveTextContent("has no map key set up");
     expect(notice).toHaveTextContent("Commenting and surveys work without it");
     // The operator line names the fix, because "contact your administrator"
     // with no detail is a dead end on a self-hosted product.
     expect(notice).toHaveTextContent("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN");
+  });
+
+  it.each(["en", "es"])("gives a resident reading the public feed in %s their own words, not the key", async (requested) => {
+    const { PublicEngagementPortal } = await import("@/components/engagement/public-engagement-portal");
+    const { resolvePortalLocale } = await import("@/lib/engagement/portal-i18n/locales");
+    const { buildPortalMessageBundle } = await import("@/lib/engagement/portal-i18n/messages");
+    const { resolvePortalMapFraming } = await import("@/lib/engagement/public-portal-data");
+    const locale = resolvePortalLocale({ requested, acceptLanguage: null });
+    const messages = buildPortalMessageBundle(locale);
+    render(
+      <PublicEngagementPortal
+        shareToken="share-token-12345"
+        acceptingSubmissions={false}
+        engagementType="map_feedback"
+        categories={[]}
+        approvedItems={[{
+          id: "aaaaaaa1-0000-4000-8000-000000000001", categoryId: null, title: "Crosswalk request",
+          body: "A crosswalk is needed here.", submittedBy: null, latitude: 39.2, longitude: -121.1,
+          geometry: null, votesCount: 1, photoUrl: null, createdAt: "2026-07-02T12:00:00.000Z",
+        }]}
+        mapFraming={resolvePortalMapFraming({})}
+        locale={locale}
+        messages={messages}
+      />
+    );
+
+    const notice = screen.getByTestId("engagement-map-unavailable");
+    const resident = notice.cloneNode(true) as HTMLElement;
+    resident.querySelector("details")?.remove();
+    expect(resident).toHaveTextContent(messages.messages["portal.mapMissingTitle"]);
+    expect(resident).toHaveTextContent(messages.messages["portal.mapMissingBody"]);
+    expect(resident.textContent).not.toMatch(/map key|whoever runs|Commenting and surveys/i);
+    expect(notice.querySelector("details")).toHaveTextContent("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN");
+  }, 60_000); // Loads the whole public page afresh, which is slow on a busy machine.
+
+  it("shows one notice for the campaign overview and its paged review list", async () => {
+    const LocationDisplayMap = await importLocationDisplayMap();
+    render(<>
+      <LocationDisplayMap items={[LOCATED_ITEM]} privateAerialOrthos />
+      <LocationDisplayMap items={[LOCATED_ITEM]} onSelectItem={() => undefined} />
+    </>);
+    expect(screen.getAllByTestId("engagement-map-unavailable")).toHaveLength(1);
   });
 
   it("still renders NOTHING when there is genuinely nothing to map", async () => {
@@ -156,7 +199,7 @@ describe("the Explore map stage without a usable token", () => {
     );
 
     const notice = screen.getByTestId("explore-map-unavailable");
-    expect(notice).toHaveTextContent("can't be drawn");
+    expect(notice).toHaveTextContent("has no map key set up");
     expect(notice).toHaveTextContent("Corridor runs still work");
     // The variable name sits behind the disclosure, not in the planner's line.
     expect(within(notice).getByText(/NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN/).closest("details")).not.toBeNull();

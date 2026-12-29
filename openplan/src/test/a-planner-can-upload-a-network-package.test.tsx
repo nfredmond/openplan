@@ -194,7 +194,7 @@ function installFetch(
 
 async function renderPanel(packages = PACKAGE_ROWS) {
   createClientMock.mockResolvedValue(supabaseStub({ packages }));
-  return render(await NetworkPackagesPanel({ workspaceId: "workspace-1" }));
+  return render(await NetworkPackagesPanel({ workspaceId: "workspace-1", canWrite: true }));
 }
 
 function inputByLabel(label: string): HTMLInputElement {

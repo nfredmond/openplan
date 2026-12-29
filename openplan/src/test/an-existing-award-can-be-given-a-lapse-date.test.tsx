@@ -141,9 +141,9 @@ describe("the lapse date is reachable from the project funding lane", () => {
 
     // Not silence, and not a blank. An award with no lapse date is an award
     // whose money can lapse with no warning, and the row says so.
-    expect(
-      screen.getByText(/no lapse date recorded: no expenditure reminder will be sent for this award/)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/No lapse date recorded\. No reminder will be sent for this award\./)).toBeInTheDocument();
+    // The sentence once ran on: "Funds must be spent by no lapse date recorded".
+    expect(screen.queryByText(/Funds must be spent by/)).toBeNull();
   });
 
   it("sends the date to the award PATCH route in the shape its schema accepts", async () => {
@@ -162,6 +162,8 @@ describe("the lapse date is reachable from the project funding lane", () => {
     });
 
     await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());
+    // Save goes disabled once the saved date matches, so focus moves to the date.
+    expect(document.activeElement).toBe(screen.getByLabelText("Award lapse date"));
   });
 
   it("clears a lapse date with an explicit null, not by omitting the key", async () => {
@@ -185,6 +187,7 @@ describe("the lapse date is reachable from the project funding lane", () => {
     // The date is still shown — reading it is not a write.
     expect(screen.getByText("2027-06-30")).toBeInTheDocument();
     expect(screen.queryByLabelText("Award lapse date")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Award conditions" })).toBeInTheDocument();
   });
 
   it("links an awarded call to its award form only for a reader with programs.write", () => {
@@ -205,11 +208,36 @@ describe("the lapse date is reachable from the project funding lane", () => {
     expect(screen.queryByRole("link", { name: "Record the award" })).toBeNull();
   });
 
+  it("leaves the funding need, award and decision forms out for a reader without programs.write", () => {
+    const fundingOpportunities = [{
+      id: "op-1", program_id: null, project_id: PROJECT_ID, title: "Ridge call",
+      opportunity_status: "open", decision_state: "monitor", agency_name: null,
+      closes_at: null, decision_due_at: null, expected_award_amount: null, summary: null,
+      fit_notes: "Fits the corridor", readiness_notes: null, decision_rationale: null, decided_at: null,
+      updated_at: "2026-05-02T18:00:00.000Z", created_at: "2026-04-01T18:00:00.000Z",
+      programs: null, program: null,
+    }] as unknown as ComponentProps<typeof ProjectFundingPanel>["fundingOpportunities"];
+    const writeControls = () => [
+      ...screen.queryAllByTestId("project-funding-profile-editor"),
+      ...screen.queryAllByTestId("project-funding-award-creator"),
+      ...screen.queryAllByLabelText("Decision rationale"),
+    ];
+
+    const { unmount } = renderPanel({ expenditureDeadlineAt: null, fundingOpportunities });
+    expect(writeControls()).toHaveLength(3);
+    unmount();
+
+    renderPanel({ expenditureDeadlineAt: null, fundingOpportunities, canWriteAwards: false });
+    expect(writeControls()).toHaveLength(0);
+    // What was recorded stays readable.
+    expect(screen.getByText("Fits the corridor")).toBeInTheDocument();
+  });
+
   it("distinguishes a column the page did not select from an award with no date", () => {
     renderPanel({ expenditureDeadlineAt: undefined });
 
     expect(screen.getByText(/Lapse date not loaded on this view/)).toBeInTheDocument();
-    expect(screen.queryByText(/no lapse date recorded/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/no lapse date recorded/i)).not.toBeInTheDocument();
   });
 
   it("round-trips a calendar date through UTC midnight", () => {
@@ -242,5 +270,15 @@ describe("the project page actually selects the lapse column", () => {
 
     expect(awardSelect, "the funding-award .select() line was not found").toBeTruthy();
     expect(awardSelect).toContain("expenditure_deadline_at");
+  });
+});
+
+describe("editing an award from the funding panel", () => {
+  it("offers the editor only to a member who may write programs", () => {
+    const { unmount } = renderPanel({ expenditureDeadlineAt: null });
+    expect(screen.getByText("Edit award")).toBeInTheDocument();
+    unmount();
+    renderPanel({ expenditureDeadlineAt: null, canWriteAwards: false });
+    expect(screen.queryByText("Edit award")).toBeNull();
   });
 });

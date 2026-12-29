@@ -1,4 +1,5 @@
 import { Marked, type RendererObject } from "marked";
+import { esc as escapeHtml } from "@/lib/export/html-escape";
 
 const SAFE_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"]);
 const SAFE_IMAGE_PROTOCOLS = new Set(["http:", "https:"]);
@@ -32,15 +33,6 @@ function decodeHtmlEntities(value: string): string {
     }
     return HTML_ENTITY_MAP[normalized] ?? match;
   });
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 function stripDangerousHtmlBlocks(value: string): string {

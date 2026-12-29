@@ -6,7 +6,12 @@ import { Camera, MapPin, Trash2, Upload } from "lucide-react";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { formatFileSize } from "@/lib/models/evidence-packet";
-import type { AerialImageryRow } from "@/lib/aerial/imagery";
+import {
+  AERIAL_PHOTO_EXTENSIONS,
+  AERIAL_PHOTO_FILES,
+  isProcessablePhotoName,
+  type AerialImageryRow,
+} from "@/lib/aerial/imagery";
 import { sendFileThroughStorage } from "@/lib/files/staged-upload-client";
 
 /**
@@ -152,6 +157,7 @@ export function AerialImageryPanel({
 
   const total = rows?.length ?? 0;
   const totalBytes = rows?.reduce((sum, row) => sum + (row.byte_size ?? 0), 0) ?? 0;
+  const unreadable = rows?.filter((row) => !isProcessablePhotoName(row.original_filename)).length ?? 0;
   const withLocation = rows?.filter((row) => row.gps_lat !== null && row.gps_lon !== null).length ?? 0;
 
   return (
@@ -180,7 +186,7 @@ export function AerialImageryPanel({
               ref={fileInputRef}
               type="file"
               multiple
-              accept="image/jpeg,image/png,image/tiff,.jpg,.jpeg,.png,.tif,.tiff,.dng"
+              accept={AERIAL_PHOTO_EXTENSIONS.join(",")}
               className="hidden"
               id={`aerial-imagery-upload-${missionId}`}
               onChange={(event) => {
@@ -228,6 +234,20 @@ export function AerialImageryPanel({
         </div>
       ) : null}
 
+      {unreadable > 0 ? (
+        <div className="mt-2">
+          <StateBlock
+            tone="warning"
+            compact
+            title={`${unreadable} photo${unreadable === 1 ? "" : "s"} cannot be processed`}
+            description={
+              `Processing reads ${AERIAL_PHOTO_FILES} files only.` +
+              (canWrite ? " Upload a JPEG or TIFF copy of each marked photo." : "")
+            }
+          />
+        </div>
+      ) : null}
+
       <div className="mt-3">
         {loading ? (
           <p className="text-xs text-muted-foreground">Loading photos…</p>
@@ -245,7 +265,7 @@ export function AerialImageryPanel({
             title="No mission photos"
             description={
               canWrite
-                ? "Upload the mission's source photos to hold them in OpenPlan and build processing requests from them."
+                ? `Upload the mission's ${AERIAL_PHOTO_FILES} photos.`
                 : "Nobody has uploaded source photos for this mission."
             }
           />
@@ -261,6 +281,9 @@ export function AerialImageryPanel({
                     {row.original_filename}
                   </a>
                   <p className="mt-0.5 text-label text-muted-foreground">
+                    {isProcessablePhotoName(row.original_filename) ? null : (
+                      <span className="font-medium text-foreground">Cannot be processed · </span>
+                    )}
                     {formatFileSize(row.byte_size) ?? `${row.byte_size} bytes`}
                     {" · "}
                     {row.gps_lat !== null && row.gps_lon !== null ? (

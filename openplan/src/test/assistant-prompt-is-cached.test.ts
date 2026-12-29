@@ -21,7 +21,7 @@ describe("the Planner Agent's system prompt is cached", () => {
         bodies.push(JSON.parse(String(init?.body)));
         return new Response(
           JSON.stringify({
-            id: "msg_synthetic", type: "message", role: "assistant", model: "claude-opus-5-5",
+            id: "msg_synthetic", type: "message", role: "assistant", model: "claude-opus-5-6",
             content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", stop_sequence: null,
             usage: { input_tokens: 1, output_tokens: 1 },
           }),
@@ -31,7 +31,7 @@ describe("the Planner Agent's system prompt is cached", () => {
     });
 
     await generateText({
-      model: withAgentModelPolicy(provider("claude-opus-5-5"), "claude-opus-5-5"),
+      model: withAgentModelPolicy(provider("claude-opus-5-6"), "claude-opus-5-6"),
       system: {
         role: "system",
         content: "You are the OpenPlan Planner Agent.",

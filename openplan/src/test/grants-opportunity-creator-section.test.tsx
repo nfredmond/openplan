@@ -36,9 +36,9 @@ describe("GrantsOpportunityCreatorSection", () => {
 
     expect(screen.getByTestId("creator-title")).toHaveTextContent("New funding opportunity");
     expect(screen.getByTestId("creator-description")).toHaveTextContent(
-      /Create a shared grant record/
+      "Add a grant or proposal, and link it to a project or program."
     );
-    expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected")).not.toBeInTheDocument();
   });
 
   it("uses sourcing-mode title when focused on a sourcing project", () => {
@@ -58,7 +58,7 @@ describe("GrantsOpportunityCreatorSection", () => {
     expect(screen.getByTestId("creator-title")).toHaveTextContent(
       "Funding opportunity for Grass Valley Corridor"
     );
-    expect(screen.getByText("Selected workspace priority")).toBeInTheDocument();
+    expect(screen.getByText("Selected")).toBeInTheDocument();
     expect(screen.getByText(/Funding need \$300,000/)).toBeInTheDocument();
     expect(screen.getByText(/Local match \$50,000/)).toBeInTheDocument();
   });
@@ -105,6 +105,6 @@ describe("GrantsOpportunityCreatorSection", () => {
       />
     );
 
-    expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected")).not.toBeInTheDocument();
   });
 });

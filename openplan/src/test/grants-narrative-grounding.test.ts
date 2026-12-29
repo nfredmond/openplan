@@ -19,12 +19,12 @@ describe("buildNarrativeFactList", () => {
       null,
       "   ",
       undefined,
-      "Committed award dollars: $500,000 across 1 award record(s)",
+      "Committed award dollars: $500,000 across 1 award",
     ]);
 
     expect(facts).toEqual([
       { fact_id: "fact_1", claim_text: "Funding need: $2,000,000." },
-      { fact_id: "fact_2", claim_text: "Committed award dollars: $500,000 across 1 award record(s)" },
+      { fact_id: "fact_2", claim_text: "Committed award dollars: $500,000 across 1 award" },
     ]);
   });
 

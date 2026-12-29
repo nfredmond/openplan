@@ -26,6 +26,18 @@ beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); vi.stubGlobal("fetc
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("mounted creation recovery", () => {
+  it("names the missing study boundary and keeps the rest of a reviewed draft", async () => {
+    const draft = creationDraftFixture();
+    draft.fields.context.place.geometryText = "";
+    saveCreationDraft(localStorage, draft, null);
+    render(<LandUsePlanCreator {...props} />);
+    await restore();
+    expect(screen.getByRole("button", { name: "Create plan and first working version" })).toBeDisabled();
+    expect(screen.getByText(/Set the study boundary/)).toBeVisible();
+    expect(screen.getByLabelText("Plan title")).toHaveValue("SYNTHETIC plan");
+    expect(transport).not.toHaveBeenCalled();
+  });
+
   it("retains a distinct checklist hash and requires another review when the plan kind changes", async () => {
     render(<LandUsePlanCreator {...props}/>);
     fireEvent.change(await screen.findByLabelText("Legal checklist"), { target: { value: "us-ca-general-plan" } });

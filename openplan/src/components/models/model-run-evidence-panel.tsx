@@ -1,5 +1,6 @@
 "use client";
 
+import { inWords } from "@/lib/text/words";
 import { modelRelaunchNotice, type ModelRecoveryStatus } from "@/lib/models/recovery-status";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -432,6 +433,8 @@ function formatServiceFound(provenance: TransitFeedProvenance): string | null {
 }
 
 type ModelRunEvidencePanelProps = {
+  /** models.write, as the relaunch route checks. */
+  canWrite: boolean;
   modelId: string;
   modelRunId: string;
   runTitle: string;
@@ -458,6 +461,7 @@ type ModelRunEvidencePanelProps = {
 };
 
 export function ModelRunEvidencePanel({
+  canWrite,
   modelId,
   modelRunId,
   runTitle,
@@ -529,7 +533,7 @@ export function ModelRunEvidencePanel({
    */
   const relaunchNotice = modelRelaunchNotice(recovery);
   const canRelaunch =
-    relaunchNotice === null && isWorkerExecutedRunMode(engineKey) && routeAcceptsRelaunchOfStatus(runStatus);
+    canWrite && relaunchNotice === null && isWorkerExecutedRunMode(engineKey) && routeAcceptsRelaunchOfStatus(runStatus);
   const packetHref = `/api/models/${modelId}/runs/${modelRunId}/evidence-packet`;
   const runMode = useMemo(() => getManagedRunModeDefinition(engineKey), [engineKey]);
 
@@ -756,7 +760,7 @@ export function ModelRunEvidencePanel({
               ? "What went into this run and what came out: inputs, sources, results, and caveats. Refresh it after the worker runs again."
               : canRelaunch
                 ? "This worker run can be reset and queued again without leaving the model page."
-                : isWorkerExecutedRunMode(engineKey) && routeAcceptsRelaunchOfStatus(runStatus)
+                : relaunchNotice !== null && isWorkerExecutedRunMode(engineKey) && routeAcceptsRelaunchOfStatus(runStatus)
                   ? relaunchNotice
                   : "Evidence becomes available after the run completes successfully."}
           </p>
@@ -1369,7 +1373,7 @@ export function ModelRunEvidencePanel({
                     </div>
                     <div className="flex items-start justify-between gap-3">
                       <dt>Run status</dt>
-                      <dd className="text-right text-foreground">{evidence.provenance.run_status || runStatus}</dd>
+                      <dd className="text-right text-foreground">{inWords(evidence.provenance.run_status || runStatus)}</dd>
                     </div>
                     <div className="flex items-start justify-between gap-3">
                       <dt>Engine version</dt>
@@ -1819,7 +1823,7 @@ export function ModelRunEvidencePanel({
                               <p className="text-muted-foreground">{formatDurationSeconds(stage.duration_s) ?? "Duration unavailable"}</p>
                             </div>
                             <StatusBadge tone={stage.status === "succeeded" ? "success" : stage.status === "failed" ? "warning" : "neutral"}>
-                              {stage.status}
+                              {inWords(stage.status)}
                             </StatusBadge>
                           </div>
                         ))}

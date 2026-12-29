@@ -179,7 +179,7 @@ function installClient(overrides?: {
 }
 
 const FINANCIAL_PROJECTIONS: Record<FinancialTable, string> = {
-  funding_awards: "id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",
+  funding_awards: "id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",
   funding_opportunities: "id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance",
   billing_invoice_records: "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
 };
@@ -350,7 +350,7 @@ describe("/api/reports/[reportId]/narrative-draft", () => {
       bucketKey: "document_narrative_draft",
       eventKey: "report_section_narrative_draft",
       sourceRoute: "/api/reports/[reportId]/narrative-draft",
-      metadataJson: { model: "claude-opus-5-5", sectionKey: "executive_summary" },
+      metadataJson: { model: "claude-opus-5-6", sectionKey: "executive_summary" },
     });
     expect(meter.insert).toHaveBeenCalledTimes(1);
     expect(meter.insert.mock.invocationCallOrder[0]).toBeLessThan(generateTextMock.mock.invocationCallOrder[0]);

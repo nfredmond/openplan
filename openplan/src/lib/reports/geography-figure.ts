@@ -322,12 +322,12 @@ function describeGroundDistance(metres: number): string {
   return `${metric} (${customary})`;
 }
 
-function formatLatitude(value: number): string {
+export function formatLatitude(value: number): string {
   const hemisphere = value >= 0 ? "N" : "S";
   return `${Math.abs(value).toFixed(3)}°${hemisphere}`;
 }
 
-function formatLongitude(value: number): string {
+export function formatLongitude(value: number): string {
   const hemisphere = value >= 0 ? "E" : "W";
   return `${Math.abs(value).toFixed(3)}°${hemisphere}`;
 }

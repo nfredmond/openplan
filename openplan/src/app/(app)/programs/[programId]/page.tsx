@@ -9,6 +9,7 @@ import {
   MessagesSquare,
 } from "lucide-react";
 import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
+import { likelyFundingOpportunities } from "@/lib/projects/funding";
 import { ProgramDetailControls } from "@/components/programs/program-detail-controls";
 import { ProgramProjectList } from "@/components/programs/program-project-list";
 import { ReportPacketCommandQueue } from "@/components/reports/report-packet-command-queue";
@@ -18,7 +19,9 @@ import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
-import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { createClient } from "@/lib/supabase/server";
 import { formatDeadline } from "@/lib/grants/deadline-edit";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
@@ -28,13 +31,10 @@ import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   buildProgramReadiness,
   buildProgramWorkflowSummary,
-  formatFundingOpportunityDecisionLabel,
-  formatFundingOpportunityStatusLabel,
+  fundingOpportunityBadges,
   formatFiscalWindow,
   formatProgramStatusLabel,
   formatProgramTypeLabel,
-  fundingOpportunityDecisionTone,
-  fundingOpportunityStatusTone,
   programStatusTone,
   summarizePursuedDollars,
 } from "@/lib/programs/catalog";
@@ -56,7 +56,7 @@ import {
 } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { formatMoney } from "@/lib/money/format";
-import { readLinkedRecords } from "@/lib/programs/links";
+import { readLinkedRecords } from "@/lib/api/link-changes";
 import { readProgramProjectRows } from "@/lib/programs/project-list-read";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
@@ -151,6 +151,7 @@ type FundingOpportunityDetailRow = {
   closes_at: string | null;
   decision_due_at: string | null;
   summary: string | null;
+  pursuit_kind: "grant" | "proposal";
   updated_at: string;
   created_at: string;
   projects:
@@ -239,15 +240,8 @@ export default async function ProgramDetailPage({
 
   // The controls are hidden from a role the server would refuse. A failed read
   // hides them too, and is named at the top of the page.
-  const membershipResult = await supabase
-    .from("workspace_members")
-    .select("role")
-    .eq("workspace_id", program.workspace_id)
-    .eq("user_id", user.id)
-    .maybeSingle();
-  const canEdit =
-    !reads.check("your role in this workspace", membershipResult) &&
-    canAccessWorkspaceAction("programs.write", membershipResult.data?.role);
+  const workspaceRole = await readRecordWorkspaceRole(supabase, user.id, program.workspace_id, reads);
+  const canEdit = canAccessWorkspaceAction("programs.write", workspaceRole);
 
   // The work program is offered on an Overall Work Program, and on any other
   // program that already holds work program records (an uploaded source, a
@@ -319,7 +313,7 @@ export default async function ProgramDetailPage({
           supabase
             .from("funding_opportunities")
             .select(
-              "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, projects(id, name), has_source_backed_issuance"
+              "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, pursuit_kind, created_at, updated_at, projects(id, name), has_source_backed_issuance"
             )
             .eq("program_id", program.id)
             .order("updated_at", { ascending: false })
@@ -719,7 +713,22 @@ export default async function ProgramDetailPage({
     ...item,
     project: Array.isArray(item.projects) ? (item.projects[0] ?? null) : item.projects ?? null,
   }));
-  const pursuedDollars = summarizePursuedDollars(fundingOpportunities);
+  // A pursued call with a recorded award is committed money, not likely money, the
+  // same as on the project page. Only awards naming a pursued call can change the total.
+  const pursuedCallIds = likelyFundingOpportunities(fundingOpportunities, []).map((opportunity) => opportunity.id);
+  const awardLinksResult =
+    pursuedCallIds.length > 0 && !fundingOpportunitiesUnreadable
+      ? await supabase
+          .from("funding_awards")
+          .select("funding_opportunity_id", { count: "exact" })
+          .eq("workspace_id", program.workspace_id)
+          .in("funding_opportunity_id", pursuedCallIds)
+      : { data: [], error: null, count: 0 };
+  // A failed or cut-short read cannot say which calls have an award.
+  const awardLinksUnreadable =
+    reads.check("awards recorded for these calls", awardLinksResult) ||
+    awardLinksResult.count !== (awardLinksResult.data ?? []).length;
+  const pursuedDollars = summarizePursuedDollars(fundingOpportunities, awardLinksResult.data ?? []);
 
   // The readiness checklist and the workflow verdict are computed FROM those
   // counts. A zero that came from a failed read produces a confident "nothing is
@@ -853,6 +862,7 @@ export default async function ProgramDetailPage({
           "Track scope, timing, delivery relationships, and linked work in a single record for the program."
         }
       />
+      {isReadOnlyWorkspaceRole(workspaceRole) ? <ReadOnlyAccessNote /> : null}
 
       {reads.any ? (
         <StateBlock
@@ -966,14 +976,16 @@ export default async function ProgramDetailPage({
               <div className="module-summary-card">
                 <p className="module-summary-label">Likely dollars</p>
                 <p className="module-summary-value text-base leading-tight">
-                  {fundingOpportunitiesUnreadable
+                  {fundingOpportunitiesUnreadable || awardLinksUnreadable
                     ? UNKNOWN_COUNT
                     : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not set" })}
                 </p>
                 <p className="module-summary-detail">
                   {fundingOpportunitiesUnreadable
                     ? "A dollar total cannot be shown when the opportunities behind it could not be read. A $0 here would read as a finding."
-                    : pursuedDollars.note}
+                    : awardLinksUnreadable
+                      ? "Unknown. The awards recorded for these calls could not be read."
+                      : pursuedDollars.note}
                 </p>
               </div>
             </div>
@@ -1005,18 +1017,17 @@ export default async function ProgramDetailPage({
                       <div className="module-record-head">
                         <div className="module-record-main">
                           <div className="module-record-kicker">
-                            <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
-                              {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
-                            </StatusBadge>
-                            <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
-                              {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
-                            </StatusBadge>
+                            {fundingOpportunityBadges(opportunity).map((badge) => (
+                              <StatusBadge key={badge.label} tone={badge.tone}>{badge.label}</StatusBadge>
+                            ))}
                           </div>
 
                           <div className="space-y-1.5">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                               <h3 className="module-record-title text-[1.02rem]">{opportunity.title}</h3>
-                              <Link className="text-sm underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Save award conditions</Link>
+                              {canEdit && opportunity.project && opportunity.pursuit_kind === "grant" ? (
+                                <Link className="text-sm underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Award conditions</Link>
+                              ) : null}
                               {opportunity.has_source_backed_issuance?<p className="text-sm">Source-backed issuance is documented, independent of pursuit status.</p>:null}
                               <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(opportunity.updated_at, workspaceCalendar)}</p>
                             </div>

@@ -61,6 +61,8 @@ type LineDraft = {
   amount: string;
   deliverableId: string;
   sourceTimeEntryIds: string[];
+  source?: { engagementId: string; dates: string[]; rateNote: string };
+  staleTime?: boolean;
   /** True for pulled time whose labor category resolved no rate: a manual amount is REQUIRED. */
   needsRate: boolean;
 };
@@ -128,12 +130,15 @@ export function ClientInvoiceComposer({
   const [invoiceDate, setInvoiceDate] = useState("");
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
+  const [allDates, setAllDates] = useState(false);
+  const [outsideCounts, setOutsideCounts] = useState({ older: 0, later: 0 });
+  /** The engagement whose last pull stopped at the entry limit. */
+  const [cappedEngagementId, setCappedEngagementId] = useState<string | null>(null);
   const [dueDate, setDueDate] = useState("");
   const [retentionPercent, setRetentionPercent] = useState("0");
   const [paymentTerms, setPaymentTerms] = useState("");
   const [notes, setNotes] = useState("");
   const [lineItems, setLineItems] = useState<LineDraft[]>([emptyLine()]);
-  const [rateSourceNotes, setRateSourceNotes] = useState<string[]>([]);
   const [pullNotice, setPullNotice] = useState<string | null>(null);
   const [isPulling, setIsPulling] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -162,18 +167,42 @@ export function ClientInvoiceComposer({
   }
 
   function removeLine(key: string) {
+    setError(null);
     setLineItems((current) => {
       const remaining = current.filter((line) => line.key !== key);
       return remaining.length > 0 ? remaining : [emptyLine()];
     });
   }
 
+  const readyToPull = allDates || Boolean(periodStart && periodEnd && periodStart <= periodEnd);
+  const timeProblems = lineItems.map(({ source, staleTime }) => {
+    if (!source) return null;
+    if (staleTime) return "This time changed. Remove this line and pull time again.";
+    if (source.engagementId !== engagementId) return "This time belongs to another engagement. Restore it or remove this line.";
+    if (!readyToPull) return "Check both period dates or choose all service dates.";
+    const outside = !allDates && source.dates.find((date) => date < periodStart || date > periodEnd);
+    return outside ? `Time on ${outside} falls outside this period. Adjust the dates or remove this line and pull again.` : null;
+  });
+  const hasTimeProblem = timeProblems.some(Boolean);
+  // Both notices follow the pulled lines still on the invoice, not the last pull.
+  const pulledSources = lineItems.flatMap(({ source }) => (source?.engagementId === engagementId ? [source] : []));
+  const rateSourceNotes = [...new Set(pulledSources.map((source) => source.rateNote))];
+  const moreTimeRemains = pulledSources.length > 0 && cappedEngagementId === engagementId;
+
+  function resetPull() {
+    setAllDates(false);
+    setPullNotice(null);
+    setOutsideCounts({ older: 0, later: 0 });
+  }
+
   function handleClientChange(nextClientId: string) {
+    resetPull();
     setClientId(nextClientId);
     setEngagementId("");
   }
 
   function handleEngagementChange(nextEngagementId: string) {
+    resetPull();
     setEngagementId(nextEngagementId);
     const engagement = engagements.find((candidate) => candidate.id === nextEngagementId) ?? null;
     if (engagement?.projectId) {
@@ -185,25 +214,32 @@ export function ClientInvoiceComposer({
   }
 
   async function handlePullUnbilledTime() {
-    if (!engagementId) {
-      return;
-    }
+    if (!engagementId || !readyToPull) return;
     setPullNotice(null);
+    setOutsideCounts({ older: 0, later: 0 });
     setError(null);
     setIsPulling(true);
 
     try {
-      const response = await fetch(
-        `/api/invoicing/time-entries?workspaceId=${workspaceId}&engagementId=${engagementId}&unbilled=1`
-      );
+      const params = new URLSearchParams({ workspaceId, engagementId, unbilled: "1" });
+      if (allDates) params.set("allDates", "1");
+      else {
+        params.set("periodStart", periodStart);
+        params.set("periodEnd", periodEnd);
+      }
+      const response = await fetch(`/api/invoicing/time-entries?${params}`);
       const payload = (await response.json()) as {
-        timeEntries?: TimeEntryLike[];
+        timeEntries?: (TimeEntryLike & { id: string; entry_date: string })[];
         hasMore?: boolean;
+        olderCount?: number;
+        laterCount?: number;
         error?: string;
       };
-      if (!response.ok) {
-        throw new Error(payload.error || "Failed to load unbilled time");
+      if (!response.ok || !payload.timeEntries || payload.timeEntries.some((entry) => !entry.id || !entry.entry_date)) {
+        throw new Error(payload.error || "Could not load unbilled time. Try again.");
       }
+      setOutsideCounts({ older: payload.olderCount ?? 0, later: payload.laterCount ?? 0 });
+      setCappedEngagementId(payload.hasMore ? engagementId : null);
 
       // A second pull must not re-draft hours already sitting in this
       // composer's lines — the server would 409 the duplicate ids, but the
@@ -211,15 +247,11 @@ export function ClientInvoiceComposer({
       const alreadyPulledIds = new Set(
         lineItems.flatMap((line) => line.sourceTimeEntryIds ?? [])
       );
-      const entries = (payload.timeEntries ?? []).filter(
-        (entry) => !alreadyPulledIds.has(String(entry.id))
-      );
+      const entries = payload.timeEntries.filter((entry) => !alreadyPulledIds.has(entry.id));
       if (entries.length === 0) {
-        setPullNotice(
-          alreadyPulledIds.size > 0
-            ? "Every unbilled entry on this engagement is already drafted below."
-            : "No unbilled billable time on this engagement."
-        );
+        setPullNotice(payload.timeEntries.length
+          ? "The entries read are already drafted below."
+          : "No unbilled time found. Check the dates or add time to the ledger.");
         return;
       }
 
@@ -242,33 +274,17 @@ export function ClientInvoiceComposer({
         staffNamesById,
       });
 
-      // Disclose where each labor category's rate came from — or that none
-      // was found. A rate is never invented client-side or server-side.
-      const categories = Array.from(
-        new Set(
-          entries
-            .map((entry) => (typeof entry.labor_category === "string" ? entry.labor_category.trim() : ""))
-            .filter((category) => category.length > 0)
-        )
-      );
-      const sourceNotes = categories.map((category) => {
-        const resolved = resolveHourlyRate({
-          laborCategory: category,
-          engagementRateEntries,
-          defaultRateEntries,
-        });
-        if (resolved.source === "engagement_table") {
-          return `${category}: ${formatMoney(resolved.rate ?? 0, { precision: "cents" })}/hour from the engagement rate table`;
-        }
-        if (resolved.source === "default_table") {
-          return `${category}: ${formatMoney(resolved.rate ?? 0, { precision: "cents" })}/hour from the workspace default rate table`;
-        }
-        return `${category}: no rate found in any table; enter the amount manually`;
-      });
-      if (entries.some((entry) => !entry.labor_category || !String(entry.labor_category).trim())) {
-        sourceNotes.push("Uncategorized time: no labor category, so no rate; enter the amount manually");
+      // Disclose where each line's rate came from, or that none was found. A
+      // line holds one labor category. A rate is never invented.
+      function rateNoteFor(laborCategory: string | null | undefined): string {
+        const category = laborCategory?.trim();
+        if (!category) return "Uncategorized time: no labor category, so no rate; enter the amount manually";
+        const { rate, source } = resolveHourlyRate({ laborCategory: category, engagementRateEntries, defaultRateEntries });
+        if (source === "none") return `${category}: no rate found in any table; enter the amount manually`;
+        const table = source === "engagement_table" ? "engagement rate table" : "workspace default rate table";
+        return `${category}: ${formatMoney(rate ?? 0, { precision: "cents" })}/hour from the ${table}`;
       }
-      setRateSourceNotes(sourceNotes);
+      const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
 
       const pulledLines: LineDraft[] = drafts.map((draft) => ({
         key: nextLineKey(),
@@ -279,20 +295,23 @@ export function ClientInvoiceComposer({
         amount: draft.unit_amount == null && draft.amount != null ? String(draft.amount) : "",
         deliverableId: "",
         sourceTimeEntryIds: draft.sourceTimeEntryIds,
+        source: {
+          engagementId,
+          dates: draft.sourceTimeEntryIds.map((id) => entriesById.get(id)!.entry_date),
+          rateNote: rateNoteFor(entriesById.get(draft.sourceTimeEntryIds[0])!.labor_category),
+        },
         needsRate: draft.needsRate,
       }));
 
-      setLineItems((current) => {
-        const kept = current.filter(
-          (line) => line.description.trim() || line.amount || line.unitAmount || line.quantity
-        );
-        return [...kept, ...pulledLines];
-      });
+      const kept = lineItems.filter(
+        (line) => line.source || line.description.trim() || line.amount || line.unitAmount || line.quantity || line.deliverableId
+      );
+      const added = pulledLines.slice(0, 200 - kept.length);
+      setLineItems([...kept, ...added]);
+      const count = added.reduce((total, line) => total + line.sourceTimeEntryIds.length, 0);
       setPullNotice(
-        `${drafts.length} draft line${drafts.length === 1 ? "" : "s"} pulled from ${entries.length} unbilled time entr${entries.length === 1 ? "y" : "ies"}.` +
-          (payload.hasMore
-            ? " Only the first 500 unbilled entries were loaded. Invoice these, then pull again for the rest."
-            : "")
+        `${added.length} draft line${added.length === 1 ? "" : "s"} pulled from ${count} unbilled time entr${count === 1 ? "y" : "ies"}.` +
+          (added.length < drafts.length ? " This invoice has 200 lines. Save it and pull the remaining time on another invoice." : "")
       );
     } catch (pullError) {
       setError(describeReadFailure(pullError, "load the unbilled time"));
@@ -307,6 +326,7 @@ export function ClientInvoiceComposer({
     setMessage(null);
     setNteNotice(null);
 
+    if (isPulling || isSaving || hasTimeProblem) return;
     const activeLines = lineItems.filter(
       (line) => line.description.trim() || line.amount || line.unitAmount || line.quantity || line.sourceTimeEntryIds.length > 0
     );
@@ -354,6 +374,7 @@ export function ClientInvoiceComposer({
           invoiceNumber,
           currencyCode,
           invoiceDate: invoiceDate || undefined,
+          allDates: allDates || undefined,
           periodStart: periodStart || undefined,
           periodEnd: periodEnd || undefined,
           dueDate: dueDate || undefined,
@@ -375,10 +396,13 @@ export function ClientInvoiceComposer({
       const payload = (await response.json()) as {
         error?: string;
         details?: string;
+        timeLine?: number;
         nteWarning?: EngagementNteWarning;
         ntePositionSource?: { state: "complete" | "pending" | "unavailable" };
       };
       if (!response.ok) {
+        const stale = payload.timeLine === undefined ? null : activeLines[payload.timeLine];
+        if (stale?.source) updateLine(stale.key, { staleTime: true });
         throw new Error(payload.details || payload.error || "Failed to save client invoice");
       }
 
@@ -397,8 +421,7 @@ export function ClientInvoiceComposer({
       setDueDate("");
       setNotes("");
       setLineItems([emptyLine()]);
-      setRateSourceNotes([]);
-      setPullNotice(null);
+      resetPull();
       setMessage("Client invoice saved as draft.");
       router.refresh();
     } catch (submitError) {
@@ -436,7 +459,8 @@ export function ClientInvoiceComposer({
             Draft an invoice to one of this workspace&apos;s clients, line by line or pulled from the engagement&apos;s unbilled time ledger.
           </p>
 
-          <form className="mt-5 space-y-5" onSubmit={handleSubmit}>
+          <form className="mt-5" onSubmit={handleSubmit}>
+          <fieldset disabled={isPulling || isSaving} className="min-w-0 space-y-5">
             <div className="grid gap-4 md:grid-cols-3">
               <div className="space-y-2">
                 <label htmlFor="client-invoice-client" className="text-sm font-medium">
@@ -532,13 +556,13 @@ export function ClientInvoiceComposer({
                 <label htmlFor="client-invoice-period-start" className="text-sm font-medium">
                   Period start
                 </label>
-                <Input id="client-invoice-period-start" type="date" value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} />
+                <Input id="client-invoice-period-start" type="date" value={periodStart} onChange={(event) => { resetPull(); setPeriodStart(event.target.value); }} />
               </div>
               <div className="space-y-2">
                 <label htmlFor="client-invoice-period-end" className="text-sm font-medium">
                   Period end
                 </label>
-                <Input id="client-invoice-period-end" type="date" min={periodStart || undefined} value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} />
+                <Input id="client-invoice-period-end" type="date" min={periodStart || undefined} value={periodEnd} onChange={(event) => { resetPull(); setPeriodEnd(event.target.value); }} />
               </div>
               <div className="space-y-2">
                 <label htmlFor="client-invoice-retention" className="text-sm font-medium">
@@ -563,6 +587,7 @@ export function ClientInvoiceComposer({
                   <button
                     type="button"
                     className="openplan-inline-label"
+                    disabled={lineItems.length >= 200}
                     onClick={() => setLineItems((current) => [...current, emptyLine()])}
                   >
                     Add line
@@ -570,7 +595,7 @@ export function ClientInvoiceComposer({
                   <button
                     type="button"
                     className="openplan-inline-label"
-                    disabled={!engagementId || isPulling}
+                    disabled={!engagementId || !readyToPull || lineItems.length >= 200}
                     onClick={() => void handlePullUnbilledTime()}
                   >
                     {isPulling ? "Pulling…" : "Pull unbilled time"}
@@ -582,7 +607,30 @@ export function ClientInvoiceComposer({
                   Choose an engagement to pull its unbilled time into draft lines.
                 </p>
               ) : null}
-              {pullNotice ? <p className="text-xs text-muted-foreground">{pullNotice}</p> : null}
+              {engagementId && !periodStart && !periodEnd ? (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={allDates} onChange={(event) => {
+                    setAllDates(event.target.checked);
+                    setPullNotice(null);
+                  }} />
+                  Include all service dates
+                </label>
+              ) : null}
+              {engagementId && !readyToPull ? (
+                <p className="text-xs text-muted-foreground">Enter both period dates to pull time, including the first and last day.</p>
+              ) : null}
+              <div role="status" className="space-y-1 text-xs text-muted-foreground">
+                {pullNotice && <p>{pullNotice}</p>}
+                {moreTimeRemains && (
+                  <p>More unbilled time remains. Only the newest 500 entries were read. Narrow the period or save these and pull again.</p>
+                )}
+                {outsideCounts.older > 0 && (
+                  <p>{outsideCounts.older} older unbilled {outsideCounts.older === 1 ? "entry" : "entries"} before {periodStart}. Move the start date back to include them.</p>
+                )}
+                {outsideCounts.later > 0 && (
+                  <p>{outsideCounts.later} later unbilled {outsideCounts.later === 1 ? "entry" : "entries"} after {periodEnd}. Move the end date forward to include them.</p>
+                )}
+              </div>
               {rateSourceNotes.length > 0 ? (
                 <div className="border-l-2 border-sky-300/80 bg-sky-50/80 px-3 py-2 text-xs text-sky-950 dark:border-sky-800/60 dark:bg-sky-950/25 dark:text-sky-100">
                   <p className="font-semibold">Rate sources</p>
@@ -604,6 +652,9 @@ export function ClientInvoiceComposer({
                         : "border-border/50 bg-background/80"
                     }`}
                   >
+                    {timeProblems[index] && (
+                      <p role="alert" className="text-sm font-medium text-amber-800 dark:text-amber-200">{timeProblems[index]}</p>
+                    )}
                     <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
                       <div className="space-y-1">
                         <label htmlFor={`line-description-${line.key}`} className="text-xs font-medium">
@@ -740,9 +791,9 @@ export function ClientInvoiceComposer({
 
             <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-muted-foreground">
-                Saves as a draft; send it from the register when it is ready.
+                {hasTimeProblem ? "Fix the flagged time lines to save." : "Saves as a draft; send it from the register when it is ready."}
               </p>
-              <Button type="submit" disabled={isSaving} className="sm:min-w-44">
+              <Button type="submit" disabled={isSaving || isPulling || hasTimeProblem} className="sm:min-w-44">
                 {isSaving ? (
                   <span className="inline-flex items-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -753,6 +804,7 @@ export function ClientInvoiceComposer({
                 )}
               </Button>
             </div>
+          </fieldset>
           </form>
         </div>
 

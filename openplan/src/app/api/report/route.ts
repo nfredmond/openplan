@@ -26,6 +26,7 @@ import {
 } from "@/lib/data-sources/equity";
 import { formatMoney } from "@/lib/money/format";
 import { scoreValueForPresentation, scoreWithheldReason } from "@/lib/analysis/score-presentation";
+import { esc } from "@/lib/export/html-escape";
 
 const REPORT_REQUEST_MAX_BODY_BYTES = BODY_LIMITS.documentJson;
 
@@ -97,15 +98,6 @@ const reportRequestSchema = z.object({
   template: z.enum(["atp", "ss4a"]).default("atp"),
   mapViewState: mapViewStateSchema.optional(),
 });
-
-function esc(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 /**
  * "Not measured", not "N/A".
@@ -551,7 +543,7 @@ ${title6Flags.map((f: string) => `<div class="flag">${esc(f)}</div>`).join("\n")
 
 ${federalJ40?.status === "disadvantaged" ? `
 <div class="flag green">
-  This corridor includes tract(s) designated disadvantaged in the Climate and
+  This corridor includes at least one tract designated disadvantaged in the Climate and
   Economic Justice Screening Tool (${esc(federalJ40.datasetLabel ?? "CEJST v1.0")}).
   <strong>Important:</strong> ${esc(PROGRAM_DISCONTINUED_CAVEAT)}
   Verify any program eligibility (e.g. RAISE, SS4A, Reconnecting Communities)

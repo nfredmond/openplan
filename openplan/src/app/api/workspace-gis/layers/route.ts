@@ -31,7 +31,7 @@ const createLayerSchema = z
     // sends none produces the same layer the database would.
     color: z
       .string()
-      .regex(/^#[0-9a-fA-F]{6}$/, "A layer colour is a #rrggbb hex value.")
+      .regex(/^#[0-9a-fA-F]{6}$/, "A layer color is a #rrggbb hex value.")
       .optional(),
     opacity: z.number().gt(0).max(1).optional(),
     lineWidth: z.number().gt(0).max(12).optional(),
