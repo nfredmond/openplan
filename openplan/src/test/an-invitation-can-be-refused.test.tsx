@@ -37,9 +37,28 @@ vi.mock("@/lib/supabase/client", () => ({
 const loadInvitationByTokenMock = vi.fn();
 const getUserByIdMock = vi.fn();
 const workspaceMaybeSingleMock = vi.fn();
+/** Membership rows the signed-in person may read, filtered as the database would. */
+let memberRows: { workspace_id: string; user_id: string; role: string }[] = [];
+let memberReadError: { message: string } | null = null;
 
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ auth: { getUser: getUserMock } }),
+  createClient: async () => ({
+    auth: { getUser: getUserMock },
+    from: () => ({
+      select: () => ({
+        eq: (_workspace: string, workspaceId: string) => ({
+          eq: (_user: string, userId: string) => ({
+            maybeSingle: async () => ({
+              data: memberReadError
+                ? null
+                : (memberRows.find((row) => row.workspace_id === workspaceId && row.user_id === userId) ?? null),
+              error: memberReadError,
+            }),
+          }),
+        }),
+      }),
+    }),
+  }),
   createServiceRoleClient: () => ({
     auth: { admin: { getUserById: getUserByIdMock } },
     from: () => ({
@@ -84,6 +103,8 @@ describe("an invitation can be refused", () => {
     signOutMock.mockResolvedValue({ error: null });
     getSessionMock.mockResolvedValue({ data: { session: null }, error: null });
     vi.stubGlobal("fetch", vi.fn());
+    memberRows = [];
+    memberReadError = null;
   });
 
   it("shows what is being offered before either answer is possible", async () => {
@@ -98,6 +119,9 @@ describe("an invitation can be refused", () => {
 
     expect(screen.getByRole("button", { name: /accept and join/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /decline/i })).toBeInTheDocument();
+    // The role is the invited person's, not everyone's.
+    expect(document.body).toHaveTextContent("Accepting adds your account to this workspace with the role above.");
+    expect(document.body).not.toHaveTextContent(/everyone in it/);
   });
 
   it("writes nothing merely because the invitation was opened", async () => {
@@ -338,6 +362,56 @@ describe("an invitation can be refused", () => {
     const withdrawn = await renderPage();
     expect(withdrawn.container.textContent).toMatch(/no longer open/i);
     expect(screen.getByRole("link", { name: "Go to your dashboard" })).toHaveAttribute("href", "/dashboard");
+  });
+
+  describe("opened again after joining", () => {
+    beforeEach(() => {
+      loadInvitationByTokenMock.mockResolvedValue({
+        ok: false,
+        reason: "not_pending",
+        invitation: { ...INVITATION, status: "accepted" },
+      });
+      memberRows = [{ workspace_id: "ws-1", user_id: "user-1", role: "member" }];
+    });
+
+    it("says so and opens that workspace", async () => {
+      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, json: async () => ({}) });
+      const page = await renderPage();
+
+      expect(screen.getByRole("heading", { name: "You already joined this workspace" })).toBeInTheDocument();
+      expect(page.container.textContent).not.toMatch(/new link|no longer open/i);
+      expect(fetch).not.toHaveBeenCalled();
+
+      // The page's only action is a full-size one.
+      expect(screen.getByRole("button", { name: "Open City of Example" })).toHaveClass("min-h-11");
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Open City of Example" })));
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/workspaces/active",
+        expect.objectContaining({ method: "POST", body: JSON.stringify({ workspaceId: "ws-1" }) })
+      );
+      expect(routerPush).toHaveBeenCalledWith("/dashboard");
+    });
+
+    it("names no workspace to someone who is not in it", async () => {
+      memberRows = [{ workspace_id: "ws-1", user_id: "someone-else", role: "member" }];
+      const page = await renderPage();
+      expect(page.container.textContent).toMatch(/no longer open/i);
+      expect(page.container.textContent).not.toContain("City of Example");
+    });
+
+    it("still tells a teammate that a link sent to someone else expired", async () => {
+      getUserMock.mockResolvedValue({ data: { user: { id: "user-1", email: "director@city.example" } } });
+      loadInvitationByTokenMock.mockResolvedValue({ ok: false, reason: "expired", invitation: INVITATION });
+      await renderPage();
+      expect(screen.getByRole("heading", { name: "Expired invitation" })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "You already joined this workspace" })).not.toBeInTheDocument();
+    });
+
+    it("does not call the invitation closed when the membership could not be read", async () => {
+      memberReadError = { message: "timeout" };
+      await renderPage();
+      expect(screen.getByText(/problem on our side/i)).toBeInTheDocument();
+    });
   });
 
   it("does not blame the link when the read itself failed", async () => {

@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import type { WorkspaceOption } from "@/lib/workspaces/current";
 
 async function postActiveWorkspace(workspaceId: string): Promise<void> {
@@ -17,13 +18,20 @@ async function postActiveWorkspace(workspaceId: string): Promise<void> {
   }
 }
 
-/** Direct switch used where OpenPlan knows which workspace contains waiting work. */
+/**
+ * Direct switch used where OpenPlan knows which workspace contains waiting work.
+ * `href` opens a page in that workspace; without it the current page refreshes.
+ */
 export function WorkspaceSwitchButton({
   workspaceId,
   workspaceName,
+  href,
+  className,
 }: {
   workspaceId: string;
   workspaceName: string;
+  href?: string;
+  className?: string;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -34,12 +42,16 @@ export function WorkspaceSwitchButton({
       <button
         type="button"
         disabled={pending}
-        className="inline-flex items-center gap-1.5 rounded-[0.4rem] border border-border bg-background px-2.5 py-1.5 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-60"
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-[0.4rem] border border-border bg-background px-2.5 py-1.5 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-60",
+          className,
+        )}
         onClick={async () => {
           setPending(true);
           setError(null);
           try {
             await postActiveWorkspace(workspaceId);
+            if (href) router.push(href);
             router.refresh();
           } catch (switchError) {
             setError(switchError instanceof Error ? switchError.message : "Could not switch workspace");

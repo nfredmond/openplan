@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { InvitationDecision } from "@/components/workspaces/invitation-decision";
 import { InvitationSwitchAccount } from "@/components/workspaces/invitation-switch-account";
+import { WorkspaceSwitchButton } from "@/components/workspaces/workspace-switcher";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import {
   invitationPath,
@@ -11,6 +12,7 @@ import {
   WORKSPACE_ROLE_DESCRIPTIONS,
   type WorkspaceInvitationRow,
 } from "@/lib/workspaces/invitations";
+import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
 
 export const metadata = { title: "Workspace invitation" };
 
@@ -65,6 +67,28 @@ async function inviterEmail(
   }
 }
 
+/**
+ * A workspace whose name could not be read is still a workspace someone may
+ * join, so the caller gets null and renders a neutral placeholder.
+ */
+async function workspaceNameOf(
+  service: ReturnType<typeof createServiceRoleClient>,
+  workspaceId: string
+): Promise<string | null> {
+  const result = await service.from("workspaces").select("name").eq("id", workspaceId).maybeSingle();
+  return (result.data as { name?: string | null } | null)?.name?.trim() || null;
+}
+
+/** A read that failed says nothing about the invitation, so ask for another try. */
+function TemporarilyUnavailable() {
+  return (
+    <Refusal
+      heading="Invitation temporarily unavailable"
+      detail="The invitation could not be loaded because of a problem on our side. Try the same link again in a moment."
+    />
+  );
+}
+
 function Refusal({
   heading,
   detail,
@@ -103,12 +127,7 @@ export default async function InvitationPage({ params }: PageProps) {
     // A read that FAILED is not an invitation that does not exist, and saying
     // "this link is not valid" about a database outage sends someone to ask for
     // a replacement link that will fail in exactly the same way.
-    return (
-      <Refusal
-        heading="Invitation temporarily unavailable"
-        detail="The invitation could not be loaded because of a problem on our side. Try the same link again in a moment."
-      />
-    );
+    return <TemporarilyUnavailable />;
   }
 
   const supabase = await createClient();
@@ -139,7 +158,37 @@ export default async function InvitationPage({ params }: PageProps) {
     redirect(`/sign-up?invite=${encodeURIComponent(token)}&redirect=${encodeURIComponent(target)}`);
   }
 
+  const signedInEmail = normalizeInvitationEmail(user.email ?? "");
+
   if (!lookup.ok) {
+    // A link opened again after joining is not a problem to solve. Only the
+    // invited person is told so, and their own membership decides: a stranger
+    // learns nothing, and a teammate checking a link they sent still sees that
+    // it expired or closed.
+    if (lookup.invitation && signedInEmail && signedInEmail === lookup.invitation.email_normalized) {
+      const workspaceId = lookup.invitation.workspace_id;
+      const membership = await checkWorkspaceMembership(supabase, user.id, workspaceId);
+      if (membership.ok) {
+        const joinedName = await workspaceNameOf(service, workspaceId);
+        return (
+          <Refusal
+            heading="You already joined this workspace"
+            detail={joinedName ?? "This invitation needs no answer."}
+          >
+            <div className="mt-4">
+              <WorkspaceSwitchButton
+                workspaceId={workspaceId}
+                workspaceName={joinedName ?? "the workspace"}
+                href="/dashboard"
+                className="min-h-11 px-4"
+              />
+            </div>
+          </Refusal>
+        );
+      }
+      if (membership.kind !== "not_member") return <TemporarilyUnavailable />;
+    }
+
     const expired =
       lookup.reason === "expired" ||
       (lookup.invitation ? isInvitationExpired(lookup.invitation) : false);
@@ -168,7 +217,6 @@ export default async function InvitationPage({ params }: PageProps) {
   // than a refusal to look at, because the ordinary cause is a person signed in
   // on a personal account reading a work invitation — a fixable situation, not
   // an attack. Both addresses are named so they can see WHICH two disagree.
-  const signedInEmail = normalizeInvitationEmail(user.email ?? "");
   if (!signedInEmail || signedInEmail !== invitation.email_normalized) {
     return (
       <Refusal
@@ -180,22 +228,10 @@ export default async function InvitationPage({ params }: PageProps) {
     );
   }
 
-  const workspaceResult = await service
-    .from("workspaces")
-    .select("name")
-    .eq("id", invitation.workspace_id)
-    .maybeSingle();
-
-  // A workspace whose name could not be read is still a workspace someone may
-  // join; the decision does not depend on the label. `null` renders as a
-  // neutral placeholder rather than an empty heading.
-  const workspaceName =
-    (workspaceResult.data as { name?: string | null } | null)?.name?.trim() || null;
-
   return (
     <InvitationDecision
       token={token}
-      workspaceName={workspaceName}
+      workspaceName={await workspaceNameOf(service, invitation.workspace_id)}
       role={invitation.role}
       roleDescription={WORKSPACE_ROLE_DESCRIPTIONS[invitation.role]}
       invitedEmail={invitation.email}
