@@ -35,7 +35,7 @@ const opportunity = {
   fit_notes: "Fits the corridor plan", readiness_notes: null, decision_rationale: "Board direction", program: null,
 };
 
-function renderPanel(canWriteAwards: boolean) {
+function renderPanel(canWriteAwards: boolean, overrides: Loose = {}) {
   const profile = { funding_need_amount: 300000, local_match_need_amount: 0, notes: "Match from the road fund" };
   const summary = buildProjectFundingStackSummary(profile as Loose, [], [opportunity] as Loose, []);
   return render(
@@ -66,6 +66,7 @@ function renderPanel(canWriteAwards: boolean) {
       unlinkedProjectInvoices={[]}
       unlinkedProjectInvoiceSummary={summarizeBillingInvoiceRecords([])}
       comparisonBackedFundingReport={null}
+      {...overrides}
     />
   );
 }
@@ -83,6 +84,31 @@ describe("the project Funding tab for a reader", () => {
   it("still gives the forms to a role that can save them", () => {
     renderPanel(true);
     for (const form of ["funding-profile-form", "award-form", "decision-form"]) expect(screen.getByTestId(form), form).toBeInTheDocument();
+  });
+
+  const register = () => Object.fromEntries(
+    ["Tracked", "Pursue", "Monitor", "Skip", "Open now", "Likely dollars"].map((label) => [
+      label, screen.queryByText(label, { selector: ".module-summary-label" })?.nextElementSibling?.textContent,
+    ])
+  );
+
+  it("counts the calls when both reads arrived", () => {
+    renderPanel(true);
+    expect(register()).toEqual({ Tracked: "1", Pursue: "1", Monitor: "0", Skip: "0", "Open now": "1", "Likely dollars": "$250,000.00" });
+  });
+
+  it("shows no counts after a failed read of the calls", () => {
+    renderPanel(true, { fundingOpportunitiesReadFailed: true, fundingOpportunities: [] });
+    expect(Object.values(register())).toEqual(Array(6).fill(undefined));
+    expect(screen.getByText(/could not be read, so none are listed/)).toBeInTheDocument();
+  });
+
+  it.each(["fundingAwardsReadFailed", "fundingAwardsPending"])("withholds every figure that rests on the awards under %s", (state) => {
+    renderPanel(true, { [state]: true });
+    expect(register()).toEqual({
+      Tracked: "1", Pursue: "Unknown", Monitor: "Unknown", Skip: "Unknown", "Open now": "Unknown", "Likely dollars": "Unknown",
+    });
+    expect(screen.getByText("The awards for these calls could not be read.")).toBeInTheDocument();
   });
 
   it("lets each posture badge wrap inside its own column", () => {
