@@ -106,15 +106,17 @@ describe("an unfinished entry beside a save", () => {
     expect(kept()).toMatchObject({ description: "Entry B" });
   });
 
-  it("leaves the newer entry another tab kept when this tab's save finishes", async () => {
+  it("offers the newer entry another tab kept when this tab's save finishes, so typing does not replace it", async () => {
     const { open } = page(() => { localStorage.setItem(DRAFT, JSON.stringify({ ...kept(), description: "Entry B", hours: "3" })); return Response.json({ entryId: id(8) }); });
     open();
     await openActuals();
     entry("Entry A", "2");
     save();
     await screen.findByText("Saved.");
-    expect(box("Description")).toHaveValue("");
+    expect(box("Description")).toHaveValue("Entry B");
     expect(kept()).toMatchObject({ description: "Entry B", hours: "3" });
+    type("Hours, empty if unknown", "4");
+    expect(kept()).toMatchObject({ description: "Entry B", hours: "4" });
   });
 });
 
@@ -143,6 +145,7 @@ describe("a correction", () => {
 });
 
 describe("a save sent after someone else signs in", () => {
+  const unsure = () => screen.queryByText(/may have gone through/), dismiss = () => screen.queryByRole("button", { name: "I checked, dismiss it" });
   const other = () => Response.json({ code: "signed_in_as_another", error: "Someone else is now signed in on this browser, so this was refused." }, { status: 409 });
   it("says whose save it is, apart from the entry, and keeps it for its owner when it is refused", async () => {
     const { sent, headers, open } = page(other, other);
@@ -151,6 +154,9 @@ describe("a save sent after someone else signs in", () => {
     entry("Entry A", "2");
     save();
     await screen.findByText("Someone else is now signed in on this browser, so this was refused. The save is kept here for them.");
+    // Refused before anything was saved, and the copy is not this person's to delete.
+    expect(unsure()).toBeNull();
+    expect(dismiss()).toBeNull();
     expect(headers[0].get("x-openplan-expected-user")).toBe("planner");
     expect(JSON.stringify(sent[0])).not.toContain("planner");
     const copy = localStorage.getItem(PENDING);
@@ -167,6 +173,27 @@ describe("a save sent after someone else signs in", () => {
     await screen.findByText("Saved.");
     expect(sent[2]).toEqual(sent[0]);
     expect(localStorage.getItem(PENDING)).toBeNull();
+  });
+
+  it("still says an earlier try may have gone through, and keeps the copy from being dismissed until its owner's try is answered", async () => {
+    const { open } = page(lost, other, lost);
+    open();
+    await openActuals();
+    entry("Entry A", "2");
+    save();
+    await screen.findByText(/may have gone through/);
+    expect(dismiss()).toBeInTheDocument();
+    for (const answer of [/^Someone else is now signed in/, null]) {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      if (answer) await screen.findByText(answer);
+      else await waitFor(() => expect(screen.queryByText(/^Someone else is now signed in/)).toBeNull());
+      await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
+      expect(unsure()).toBeInTheDocument();
+      expect(dismiss()).toBeNull();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText("Saved.");
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 
   it("names the owner of a save kept before this change, from the key it was kept under", async () => {

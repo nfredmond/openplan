@@ -34,6 +34,8 @@ const billingDirections:Record<string,string>={outgoing:"Billing: invoices sent 
  * `timeZone` is the workspace calendar's zone: every date a form fills in is today on it. Absent means UTC. */
 export function ContractManagement({userId,initial,timeZone}:{userId:string;initial:ContractState;timeZone?:string}) {
  const [state,setState]=useState(initial),[requestedTab,setTab]=useState<typeof tabs[number]>("Position"),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[pending,setPending]=useState<ContractCommand|null>(null),[correcting,setCorrecting]=useState<ActualVersion|undefined>(),[savedEntry,setSavedEntry]=useState<ContractActual|undefined>();
+ // Set once the kept save is refused because someone else is signed in: "refused" when no try can have been saved, "unsure" when one may have been.
+ const [notOwner,setNotOwner]=useState<"refused"|"unsure"|null>(null);
  const refusal=useEntryRefusal(),{confirm,confirmDialog}=useConfirmDialog();
  const [downloads,setDownloads]=useState<Record<string,{id:string;status:string}>>({});
  const endpoint=`/api/invoicing/engagements/${state.engagement.id}/management`,key=`contract-pending:${userId}:${state.engagement.id}`,unownedKey=`contract-pending:${state.engagement.id}`,admin=["owner","admin","pm","finance"].includes(state.role),finance=["owner","admin","finance"].includes(state.role),owner=["owner","admin"].includes(state.role);
@@ -50,11 +52,12 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
   setBusy(true);
   try{
    const result=await sendRecoverableSave(endpoint,key,command,pending,userId);
+   if(result.outcome==="unknown"||result.outcome==="held")setNotOwner(was=>was&&"unsure");
    if(result.outcome==="unknown"){setPending(command);notice.focus();return false;}
    if(result.outcome==="held"){setPending(result.command);if(!refusal.refuse({error:HELD_SAVE}))tellAtTop(HELD_SAVE);return false;}
    // Refused only because someone else is signed in: it waits here for its owner, and what is on the page stays.
-   if(result.outcome==="refused"&&result.kept){setPending(command);tellAtTop(`${result.body.error} The save is kept here for them.`);return false;}
-   const retry=!!pending;setPending(null);
+   if(result.outcome==="refused"&&result.kept){setNotOwner(was=>!pending||was==="refused"?"refused":"unsure");setPending(command);tellAtTop(`${result.body.error} The save is kept here for them.`);return false;}
+   const retry=!!pending;setPending(null);setNotOwner(null);
    if(result.outcome==="refused"){
     const {body}=result;
     if(retry)await reload().catch(()=>{});
@@ -90,7 +93,7 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {!linked&&state.role!=="consultant"&&<p className="rounded border p-3">This contract has no project. {owner?<><Link className="underline" href={`/invoicing?direction=receivables&workspaceId=${state.engagement.workspace_id}#contract-${state.engagement.id}`}>Choose one in Edit contract</Link> to add a baseline, entries or bills.</>:"A workspace owner or administrator must choose one before anyone can add a baseline, entries or bills."}</p>}
  <div ref={notice.ref} tabIndex={-1} className="space-y-3">
  {message&&<p className="rounded border p-3" role="status">{message}</p>}
- {pending&&<RetrySave what={contractCommandName(pending,currency)} busy={busy} onRetry={()=>void send(pending)} onDismiss={()=>setPending(dropKeptSave(key,pending))}/>}
+ {pending&&<RetrySave what={contractCommandName(pending,currency)} busy={busy} refused={notOwner==="refused"} onRetry={()=>void send(pending)} onDismiss={notOwner?undefined:()=>setPending(dropKeptSave(key,pending))}/>}
  {unowned&&<div role="alert" className="flex flex-wrap items-center gap-3 rounded border p-3"><p className="text-sm">This browser kept an earlier save and we cannot tell whose it is. Check below whether it was saved before you enter it again.</p><Button variant="outline" onClick={()=>{localStorage.removeItem(unownedKey);setUnowned(false);}}>I checked, dismiss it</Button></div>}
  </div>
  {admin&&<CalculationJobs engagementId={state.engagement.id} onCompleted={async()=>{await reload();setMessage("The calculation is done. Its result is below.");}}/>}

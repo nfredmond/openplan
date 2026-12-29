@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useEffect, useState, useId, cloneElement, isValidElement, type ReactNode, type ReactElement } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useState, useId, cloneElement, isValidElement, type ReactNode, type ReactElement } from "react";
 import type { ActualVersion,ContractState } from "@/lib/invoicing/contracts/schema";
 import { UTC_TIME_ZONE, formatRecordedMoment } from "@/lib/time/workspace-calendar";
 /** A saved time on the workspace clock, with the zone named. Absent means UTC. */
@@ -19,14 +19,18 @@ export function dropRetainedDraft<T>(userId:string,name:string,made:(kept:T)=>bo
 export function useRetainedDraft<T>(name:string,initial:T) {
  const owner=useContext(EntryOwner),key=owner&&retainedDraftKey(owner,name);
  const [value,setState]=useState(initial),[error,setError]=useState("");
+ /** Shows the kept copy, when there is one. */
+ function showKept(){if(key)try{const saved=localStorage.getItem(key);if(saved)setState(JSON.parse(saved) as T);}catch{setError("Your unfinished entry could not be read. It is still in this browser.");}}
+ const showKeptOnOpen=useEffectEvent(showKept);
  useEffect(()=>{
   // Browser storage is unavailable during server rendering. Read it after hydration.
-  const frame=requestAnimationFrame(()=>{if(key)try{const saved=localStorage.getItem(key);if(saved)setState(JSON.parse(saved) as T);}catch{setError("Your unfinished entry could not be read. It is still in this browser.");}});
+  const frame=requestAnimationFrame(()=>showKeptOnOpen());
   return ()=>cancelAnimationFrame(frame);
  },[key]);
  function setValue(next:T){setState(next);const text=JSON.stringify(next);if(key&&!error)try{if(text===JSON.stringify(initial))localStorage.removeItem(key);else localStorage.setItem(key,text);}catch{setError("This browser could not keep your unfinished entry. Save before you leave this page.");}}
- /** Shows `next` on this form alone. The kept copy may be a newer entry from another tab. */
- return {value,setValue,restart:setState,error};
+ /** Starts over from `next`, or from the kept copy, which another tab may have made. Typing would replace that copy, so it is shown. */
+ function restart(next:T){setState(next);showKept();}
+ return {value,setValue,restart,error};
 }
 /** `boxName` turns a refused entry's path into the name of its box, for a form that names its boxes another way. */
 export type CommandSender=(command:import("@/lib/invoicing/contracts/schema").ContractCommand,boxName?:(field:string)=>string)=>Promise<boolean>;

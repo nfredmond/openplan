@@ -19,7 +19,7 @@ export function ActualForm({state,send,busy,correcting,saved,onSaved,timeZone=UT
  const initial=correcting?{...correcting.command,expectedVersion:correcting.version,amount:correcting.amount,timeEntryId:correcting.time_entry_id??null,spendEntryId:correcting.spend_entry_id??null,correctionNote:""}:emptyActual(state.staff[0]?.id??null,timeZone);
  const draft=useRetainedDraft<ContractActual>(`contract-actual:${state.engagement.id}:${correcting?.id??"new"}`,initial),value=draft.value;
  function set<K extends keyof ContractActual>(key:K,v:ContractActual[K]){draft.setValue({...value,[key]:v});}
- // Clears the entry that was saved. Anything typed since then stays.
+ // Clears the entry that was saved. Anything typed since then stays, here or in another tab.
  const settle=useEffectEvent((entry:ContractActual)=>{if(entry.expectedVersion!==(correcting?.version??0)||(correcting&&entry.entryId!==correcting.entry_id)||!sameEntry(value,entry))return;draft.restart(emptyActual(state.staff[0]?.id??null,timeZone));onSaved();});
  useEffect(()=>{if(saved)settle(saved);},[saved]);
  return <form className="space-y-4" onSubmit={e=>{e.preventDefault();void send({...value,timeEntryId:value.timeEntryId??null,spendEntryId:value.spendEntryId??null,requestId:crypto.randomUUID(),entryId:correcting?.entry_id??crypto.randomUUID(),expectedVersion:correcting?.version??0});}}>
