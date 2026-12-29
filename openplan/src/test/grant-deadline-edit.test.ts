@@ -65,4 +65,20 @@ describe("deliberate recorded deadline edits", () => {
     const backwards = { ...opened, opensAt: "2026-12-01T00:00:00Z" };
     expect(grantDeadlinePatch(backwards, { ...grantDeadlineDraft(backwards, "UTC"), decisionDueAt: "" }, "UTC")).toEqual({ decisionDueAt: null });
   });
+
+  // grants.gov publishes days, kept as midnight and 23:59:59 UTC. Read on the
+  // workspace's clock, a May 1 opening filled the field with April 30 at 17:00.
+  it.each(["America/Los_Angeles", "Pacific/Guam", "UTC"])("keeps a published day on its own day in %s and leaves it alone", (zone) => {
+    const listing = { opensAt: "2027-05-01T00:00:00+00:00", closesAt: "2027-06-30T23:59:59+00:00", decisionDueAt: null };
+    const draft = grantDeadlineDraft(listing, zone);
+    expect(draft).toEqual({ opensAt: "2027-05-01T00:00", closesAt: "2027-06-30T23:59", decisionDueAt: "" });
+    expect(grantDeadlinePatch(listing, draft, zone)).toEqual({});
+
+    // The whole published day counts, from its start to its end on the workspace's clock.
+    const order = "Applications close before they open. Check both dates.";
+    expect(Object.keys(grantDeadlinePatch(listing, { ...draft, closesAt: "2027-05-01T09:00" }, zone))).toEqual(["closesAt"]);
+    expect(Object.keys(grantDeadlinePatch(listing, { ...draft, opensAt: "2027-06-30T20:00" }, zone))).toEqual(["opensAt"]);
+    expect(() => grantDeadlinePatch(listing, { ...draft, closesAt: "2027-04-30T18:00" }, zone)).toThrow(order);
+    expect(() => grantDeadlinePatch(listing, { ...draft, opensAt: "2027-07-01T00:00" }, zone)).toThrow(order);
+  });
 });

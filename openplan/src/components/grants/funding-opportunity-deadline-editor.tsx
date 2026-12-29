@@ -67,7 +67,7 @@ export function FundingOpportunityDeadlineEditor(props: Props) {
           setRecorded(values); setBusy(false); close();
           setSaved({
             sessions: [session, sessionOf(props, values)],
-            message: decisionFallsAfterClosing(values, props.decisionState)
+            message: decisionFallsAfterClosing(grantDeadlineDraft(values, props.calendar?.timeZone ?? UTC_TIME_ZONE), props.decisionState)
               ? `Recorded dates saved. ${DECISION_AFTER_CLOSING_NOTE}`
               : "Recorded dates saved.",
           });

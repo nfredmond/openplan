@@ -129,6 +129,19 @@ describe("normal-user recorded deadline editor", () => {
     expect(screen.getByText(note)).toBeInTheDocument();
   });
 
+  // A published closing day kept as 23:59:59 UTC is 05:29 the next morning in Kolkata.
+  it("warns the same way after saving as in the form when the closing is a published day", async () => {
+    const day = { ...props, closesAt: "2026-10-19T23:59:59Z", decisionDueAt: null };
+    patchReply = response({ opportunity: { ...saved(), closes_at: day.closesAt, decision_due_at: "2026-10-19T19:30:00.000Z" } });
+    render(<FundingOpportunityDeadlineEditor {...day} />); await open();
+    expect(screen.getByLabelText(closing)).toHaveValue("2026-10-19T23:59");
+    fireEvent.change(screen.getByLabelText(decision), { target: { value: "2026-10-20T01:00" } });
+    expect(screen.getByText("The decision deadline is after applications close.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
+    await screen.findByText("Recorded dates saved. The decision deadline is after applications close.");
+    expect(JSON.parse(String(patches()[0][1]?.body))).toEqual({ decisionDueAt: "2026-10-19T19:30:00.000Z" });
+  });
+
   it("refuses a closing before the opening, keeps the entries, and takes a corrected opening", async () => {
     render(<FundingOpportunityDeadlineEditor {...props} />); await open();
     fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-08-01T09:00" } });
