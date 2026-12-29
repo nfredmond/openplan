@@ -8,6 +8,8 @@ const workspaceEq = vi.fn(() => ({ maybeSingle: workspaceMaybeSingle }));
 const workspaceSelect = vi.fn(() => ({ eq: workspaceEq }));
 const loadWorkerFacts = vi.fn();
 const loadWorkerHealth = vi.fn();
+const evaluateHealth = vi.fn();
+const savedKeys = new Map<"census" | "anthropic", string>();
 const storageRpc = vi.fn();
 const serviceRoleClient = vi.fn(() => ({ rpc: storageRpc }));
 
@@ -34,11 +36,19 @@ vi.mock("@/lib/workspaces/current", () => ({
 }));
 
 vi.mock("@/lib/config/deployment-health", () => ({
-  evaluateDeploymentHealth: () => ({ status: "ready", problems: [] }),
+  evaluateDeploymentHealth: (...args: unknown[]) => evaluateHealth(...args),
 }));
 
+vi.mock("@/lib/integrations/workspace-keys", async () => {
+  const { runWithWorkspaceIntegrationKeys } = await import("@/lib/integrations/context");
+  return {
+    withWorkspaceIntegrationContext: async (workspaceId: string, fn: () => Promise<unknown>) =>
+      runWithWorkspaceIntegrationKeys(workspaceId, savedKeys, fn),
+  };
+});
+
 vi.mock("@/lib/config/deployment-health-facts", () => ({
-  readDeploymentEnvFacts: () => ({}),
+  readDeploymentEnvFacts: () => ({ censusApiKeyPresent: false }),
   resolveModelingWorkerDeclaration: () => "declared",
   loadModelingWorkerFacts: (...args: unknown[]) => loadWorkerFacts(...args),
 }));
@@ -94,6 +104,8 @@ describe("WorkspacePage", () => {
     });
     workspaceMaybeSingle.mockResolvedValue({ data: { id: "workspace-1" }, error: null });
     loadWorkerFacts.mockResolvedValue({ declared: true });
+    evaluateHealth.mockReturnValue({ status: "ready", problems: [] });
+    savedKeys.clear();
     storageRpc.mockResolvedValue({ data: 1288490189, error: null });
     serviceRoleClient.mockImplementation(() => ({ rpc: storageRpc }));
     vi.unstubAllEnvs();
@@ -136,6 +148,16 @@ describe("WorkspacePage", () => {
     expect(screen.queryByTestId("deployment-health")).not.toBeInTheDocument();
     expect(loadWorkerFacts).not.toHaveBeenCalled();
     expect(loadWorkerHealth).not.toHaveBeenCalled();
+  });
+
+  it("counts a Census key this workspace saved for itself, so its data is not reported as off", async () => {
+    vi.stubEnv("CENSUS_API_KEY", "");
+    render(await WorkspacePage());
+    expect(evaluateHealth).toHaveBeenLastCalledWith(expect.objectContaining({ censusApiKeyPresent: false }));
+
+    savedKeys.set("census", "workspace-key");
+    render(await WorkspacePage());
+    expect(evaluateHealth).toHaveBeenLastCalledWith(expect.objectContaining({ censusApiKeyPresent: true }));
   });
 
   it("states the workspace's storage use and limit in one plain line", async () => {
