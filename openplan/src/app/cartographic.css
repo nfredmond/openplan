@@ -2324,6 +2324,10 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
   .op-cart-mapdock {
     max-height: 164px;
   }
+  /* Let the notes expand over the page only while the reader has them open. */
+  .op-cart-mapdock:has(.op-cart-layers__notes[open]) {
+    max-height: 60dvh;
+  }
   body[data-map-reading="true"] .op-cart-mapdock {
     max-height: none;
   }
