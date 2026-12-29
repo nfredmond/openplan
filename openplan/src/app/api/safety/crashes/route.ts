@@ -218,7 +218,8 @@ export async function GET(request: NextRequest) {
     if (query.ingestId) ingestLookup = ingestLookup.eq("id", query.ingestId);
     // Search the selected area before taking the newest row, as on page load.
     // Other map consumers can still request a viewport within a larger import.
-    if (!query.ingestId && query.matchArea) {
+    const matchingArea = !query.ingestId && query.matchArea;
+    if (matchingArea) {
       ingestLookup = matchRecordedStudyArea(ingestLookup.eq("status", "ready"), query);
     }
     if (query.projectId) {
@@ -249,7 +250,11 @@ export async function GET(request: NextRequest) {
             matchedCount: 0,
             undrawableCount: 0,
             severityTotals: null,
-            custodyWarning: "No crash acquisition is available in this context. No crash count has been established.",
+            // A place picked for the first time has no import yet. That is where
+            // the page starts, not a custody failure, so it carries no warning.
+            ...(matchingArea
+              ? { acquisition: null }
+              : { custodyWarning: "No crash acquisition is available in this context. No crash count has been established." }),
             ksiConcentrations: null,
             roadContext: [],
             roadContextCoverageLimit: "No crash acquisition is attached to this project, so no concentration can be matched to a road.",

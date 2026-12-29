@@ -245,6 +245,25 @@ describe("SafetyWorkspace coverage disclosure", () => {
     await waitFor(() => expect(fetchMock.mock.calls.at(-1)?.[0]).toContain("ingestId=ingest-1"));
   });
 
+  it("starts a newly picked area with nothing stored without an alert or a count of zero", async () => {
+    const nothingStored = { ...await mockCrashResponse().json(), severityTotals: null, acquisition: null };
+    const fetchMock = routedFetch({ ok: true, json: async () => nothingStored } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    selectStudyArea();
+    await waitFor(() => expect(fetchMock.mock.calls[0]?.[0]).toContain("matchArea=true"));
+    const coverage = screen.getByLabelText("Crash data coverage");
+    await waitFor(() => expect(screen.queryByText(/Loading crashes/)).toBeNull());
+    expect(coverage).toHaveTextContent("No crash data has been retrieved for this study area yet");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Showing 0 of 0|No crash acquisition/)).toBeNull();
+    expect(screen.getByLabelText("Crash filters")).toHaveTextContent(/nothing to filter/i);
+    // An import that exists but is incomplete still raises its warning.
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ...nothingStored, acquisition: undefined, custodyWarning: "Missing records are not zero." }) } as Response);
+    selectStudyArea("tx-county");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Missing records are not zero.");
+  });
+
   it("restores the selected place and years after retrieval in the same tab and workspace only", async () => {
     const fetchMock = routedFetch();
     vi.stubGlobal("fetch", fetchMock);

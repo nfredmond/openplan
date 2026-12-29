@@ -83,10 +83,27 @@ describe("the visible acquisition and export share custody", () => {
       expect(lookup.filters.filter(([column]) => column === key)).toHaveLength(2);
     }
   });
+  it("answers a newly picked area with nothing stored without a custody warning or a count", async () => {
+    state.unavailable = true;
+    const req = request();
+    req.nextUrl.searchParams.delete("ingestId");
+    req.nextUrl.searchParams.set("matchArea", "true");
+    const body = await (await GET(req)).json();
+    expect(body.acquisition).toBeNull();
+    expect(body.custodyWarning).toBeUndefined();
+    expect(body.severityTotals).toBeNull();
+    expect(body.features).toEqual([]);
+    expect(state.queries.some((q) => q.table === "safety_crashes")).toBe(false);
+    // A named import that cannot be found is still a custody failure.
+    const named = request();
+    named.nextUrl.searchParams.set("matchArea", "true");
+    expect((await (await GET(named)).json()).custodyWarning).toContain("No crash count has been established");
+  });
   it("does not turn a context without an acquisition into zero fatal crashes", async () => {
     state.unavailable = true;
     const body = await (await GET(request())).json();
     expect(body.severityTotals).toBeNull();
     expect(body.custodyWarning).toContain("No crash count has been established");
+    expect(body.acquisition).toBeUndefined();
   });
 });

@@ -2238,6 +2238,10 @@ export function SafetyWorkspace({
                  mappable total rather than the stored query's — mixing the two
                  would describe one dataset with another's denominator. */
               `Showing ${visibleFeatures.length.toLocaleString("en-US")} of ${liveRead.geocodedCount.toLocaleString("en-US")} mappable crashes from this live read, matching these filters.`
+            : response?.acquisition === null
+              ? /* Nothing is stored for this area yet. The coverage card says
+                   so, and "0 of 0" would read as a count somebody made. */
+                ""
             : response
               ? /* "AT LEAST" WHEN THE DENOMINATOR IS A FALLBACK. If the count
                    query failed, the route falls back to the number of rows it
