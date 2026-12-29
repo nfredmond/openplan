@@ -170,6 +170,12 @@ describe("an invitation can be refused", () => {
       expect(container).toHaveTextContent("This invitation is no longer open.");
       expect(container).toHaveTextContent(/send a new link/i);
       expect(container).not.toHaveTextContent(/@|City of Example|accepted|declined|revoked|sign up/i);
+      // The one way back in for a member, identical whatever the link's state.
+      expect(container).toHaveTextContent("Already joined? Sign in");
+      expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+        "href",
+        "/sign-in?redirect=%2Finvitations%2Finvite-token-1234567890123456"
+      );
       expect(redirectMock).not.toHaveBeenCalled();
       expect(workspaceMaybeSingleMock).not.toHaveBeenCalled();
       expect(getUserByIdMock).not.toHaveBeenCalled();

@@ -118,10 +118,24 @@ export default async function InvitationPage({ params }: PageProps) {
 
   if (!user) {
     // Only an open link needs an account. Keep every closed outcome anonymous.
-    if (!lookup.ok) {
-      return <Refusal requestNewLink heading="Closed invitation" detail="This invitation is no longer open." />;
-    }
     const target = invitationPath(token);
+    if (!lookup.ok) {
+      // The same sign-in link for every closed or unknown link, so it says
+      // nothing about this one. A member who reopens the emailed link gets back in.
+      return (
+        <Refusal requestNewLink heading="Closed invitation" detail="This invitation is no longer open.">
+          <p className="mt-4 text-sm text-muted-foreground">
+            Already joined?{" "}
+            <Link
+              href={`/sign-in?redirect=${encodeURIComponent(target)}`}
+              className="font-semibold text-foreground underline underline-offset-4"
+            >
+              Sign in
+            </Link>
+          </p>
+        </Refusal>
+      );
+    }
     redirect(`/sign-up?invite=${encodeURIComponent(token)}&redirect=${encodeURIComponent(target)}`);
   }
 
