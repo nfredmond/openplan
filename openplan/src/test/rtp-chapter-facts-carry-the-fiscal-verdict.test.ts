@@ -174,6 +174,10 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
     expect(mixed).toMatch(/^Across 9 linked projects: /);
     expect(mixed).toContain("; 0 funded, 0 likely covered, 2 with a funding gap, 7 with no funding need set");
 
+    const none = funding([{ ...unset, awards: [{ awarded_amount: 100 }] }]);
+    expect(none).toContain("the amount uncovered after likely dollars not known; 0 funded");
+    expect(none).toContain("1 with no funding need set");
+
     const known = funding([short, pursued]);
     expect(known).toMatch(/^Across 2 linked projects: /);
     expect(known).toMatch(/; 0 funded, 1 likely covered, 1 with a funding gap\.$/);

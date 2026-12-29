@@ -1232,13 +1232,12 @@ describe("public RTP document page — the fiscal verdict is never computed from
     read "covers total costs" for a plan whose staff page and packet said "Not
     determined". One plan, every surface.
   */
-  it("gives the staff page, the export, the board packet and the public page one answer when years have no period", async () => {
+  async function everySurface(): Promise<string[]> {
     const cycle = tableData.rtp_cycles as Parameters<typeof buildRtpCycleExportInput>[0]["cycle"];
-    cycle.horizon_end_year = 2050;
     cycle.updated_at = LAST_MONTH;
     const supabase = { from: fromMock } as unknown as Parameters<typeof buildRtpCycleExportInput>[0]["supabase"];
 
-    const pages = [(await renderPage()).container.textContent];
+    const pages = [(await renderPage()).container.textContent ?? ""];
     const { bands, lines } = await loadRtpFinancialElement(
       supabase as unknown as Parameters<typeof loadRtpFinancialElement>[0], PLAN_ID);
     pages.push(render(
@@ -1246,7 +1245,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
         projects={[{ linkId: "link-1", projectId: "p1", projectName: "Main Street", portfolioRole: "constrained",
           horizonBandId: "band-1", estimatedCost: "400000", costBasisYear: 2026 }]}
         readFailed={false} measuresReadFailed={false} canWrite={false} lineTranscriptions={{}} measureTranscriptions={{}} />
-    ).container.textContent);
+    ).container.textContent ?? "");
     for (const composition of [
       { kind: "whole_plan" as const },
       { kind: "report_sections" as const, sectionKeys: ["financial_element"] },
@@ -1260,7 +1259,25 @@ describe("public RTP document page — the fiscal verdict is never computed from
     }
 
     expect(pages).toHaveLength(4);
-    for (const page of pages) {
+    return pages;
+  }
+
+  it("gives the staff page, the export, the board packet and the public page one answer when no operations cost is recorded", async () => {
+    tableData.rtp_financial_assumptions = (tableData.rtp_financial_assumptions as Array<{ entry_kind: string }>)
+      .filter((line) => line.entry_kind === "revenue");
+
+    for (const page of await everySurface()) {
+      expect(page).toContain("Not determined");
+      expect(page).toContain("Not recorded");
+      expect(page).toMatch(/operations and maintenance costs[^.]*, so the total cost is incomplete/);
+      expect(page).not.toMatch(/Recorded revenue covers total costs|Costs covered/);
+    }
+  });
+
+  it("gives the staff page, the export, the board packet and the public page one answer when years have no period", async () => {
+    (tableData.rtp_cycles as { horizon_end_year: number }).horizon_end_year = 2050;
+
+    for (const page of await everySurface()) {
       expect(page).toContain("Not determined");
       expect(page).toContain("2036–2050");
       expect(page).not.toContain("Recorded revenue covers total costs");

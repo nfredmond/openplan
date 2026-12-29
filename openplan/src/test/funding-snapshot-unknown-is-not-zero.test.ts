@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildFundingPostureDriftItem } from "@/app/(app)/reports/[reportId]/_components/_funding-drift";
+import { buildProjectFundingSnapshot } from "@/lib/projects/funding";
 import { describeFundingSnapshot, parseStoredFundingSnapshot } from "@/lib/reports/catalog";
 import { buildReportGenerationReadiness } from "@/lib/reports/generation-readiness";
 
@@ -85,6 +86,30 @@ describe("a saved funding snapshot with a missing gap", () => {
     const digest = describeFundingSnapshot(snapshot);
     expect(digest?.headline).toBe("2 awards · $650,000 committed · Funding gap unknown");
     expect(digest?.headline).not.toContain("Gap covered");
+  });
+});
+
+describe("a saved funding snapshot whose awards leave the match blank", () => {
+  const profile = { funding_need_amount: 500_000, local_match_need_amount: 50_000 };
+  const saved = (match_posture: string) =>
+    parseStoredFundingSnapshot(JSON.parse(JSON.stringify({
+      sourceContext: {
+        projectFundingSnapshot: buildProjectFundingSnapshot({
+          profile, awards: [{ awarded_amount: 500_000, match_amount: 0, match_posture, risk_flag: "none" }],
+        }),
+      },
+    })))!;
+
+  it("says the match is not recorded, as the project's Funding tab does", () => {
+    expect(fundingCheck(saved("partial"))?.detail).toContain("Local match: Match not recorded.");
+  });
+
+  it("leaves a confirmed zero, and a packet saved before this was kept, as they were", () => {
+    expect(saved("not_required")).not.toHaveProperty("matchLeftOut");
+    expect(fundingCheck(saved("not_required"))?.detail).toContain("Local match: No match committed.");
+    const { matchLeftOut, ...older } = saved("partial");
+    expect(matchLeftOut).toBe(true);
+    expect(fundingCheck(older)?.detail).toContain("Local match: No match committed.");
   });
 });
 

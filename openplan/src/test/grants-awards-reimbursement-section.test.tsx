@@ -121,6 +121,14 @@ describe("Grants reimbursement closure presentation", () => {
     expect(screen.getByText("Next obligation Open award · January 7, 2027 at 17:00 (UTC, no workspace time zone set). Check the award conditions for other dates")).toBeInTheDocument();
   });
 
+  it("does not repeat the awards left out of match beside the section's totals when an award has conditions", () => {
+    const managed = award({ id: "managed", currency_code: "USD", current_handoff_revision_id: "revision", latest_handoff_revision_id: "revision" });
+    render(<GrantsAwardsReimbursementSection {...props(stack([managed, award({ id: "blank", match_amount: 0, match_posture: "partial" })]))} />);
+    // Once over the whole section and once in the project's own row.
+    expect(document.body.textContent?.match(/1 award left out of match/g)).toHaveLength(2);
+    expect(card("Match tracked")).not.toHaveTextContent("left out of match");
+  });
+
   it("does not print $0.00 when no award states its match", () => {
     render(<GrantsAwardsReimbursementSection {...props(stack([award({ match_amount: 0, match_posture: "partial" })]))} trackedMatchAmount={Number.NaN} />);
     expect(card("Match tracked")).not.toHaveTextContent("$0.00");

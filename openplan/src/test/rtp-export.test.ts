@@ -28,6 +28,8 @@ describe("buildRtpExportHtml", () => {
     expect(html).toContain('<strong>Unassessed</strong><br/><span class="muted">uncovered after likely dollars, not counting local match</span>');
     const unset=buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[]},{profile:null,awards:[]}]});
     expect(render(unset)).toContain('uncovered after likely dollars, not counting local match or 1 project with no funding need set</span>');
+    const none=render(buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[]},{profile:null,awards:[]}]}));
+    expect(none).toContain('<strong>Not known</strong><br/><span class="muted">uncovered after likely dollars, not counting local match or 2 projects with no funding need set</span>');
     const call=(amount:number|null)=>render(buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[],opportunities:[{decision_state:'pursue',expected_award_amount:amount}]}]}));
     expect(call(40)).toContain('<strong>$60</strong><br/><span class="muted">uncovered');
     expect(call(null)).toContain('<strong>At most $100</strong><br/><span class="muted">uncovered');

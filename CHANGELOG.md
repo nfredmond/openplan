@@ -20,7 +20,7 @@ stable enough to promise smooth upgrades indefinitely.
 
 ## Unreleased
 
-### Working faster and with fewer dead ends (December 24 to 28, 2026)
+### Working faster and with fewer dead ends (December 24 to 29, 2026)
 
 No database change. If you run the aerial processing worker, rebuild it with this release. Each saved flight plan needs its lines generated, checked and saved once more before it can be downloaded. Saved report packets may say their registry inputs changed. Regenerate them before handoff.
 
@@ -31,6 +31,10 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - The best match comes first in the header search, with pages and records in one list. Short names such as "TIP" find the right page.
 - Header search finds the Regional plan page by "MTP" or "LRTP", and names with hyphens such as "SR-49" rank correctly. Enter waits for the new results, and pressing the shortcut again selects your last search.
 - Loading screens, progress bars, the contract timeline and the Corridor analysis score and map legend follow light and dark mode.
+- Every menu entry, including Help, shows without scrolling at 1440 by 900 and on other common window heights.
+- The header shows as much of the workspace name as fits at each window width.
+- Links to a record on another tab of the same page open that tab and show the record.
+- A link to a record on another tab moves keyboard focus to that record.
 
 **Forms, dates and messages**
 
@@ -41,10 +45,23 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Saved times across the app show the workspace clock with the zone named, and say UTC when no zone is set. Files are named for the workspace's day.
 - Dates for completed work, sent packets, recorded decisions, budget approvals, obligations, receipts and payments cannot be in the future.
 - Statuses, phases and types mostly read as plain words, such as "PS&E" or "Not started", and text uses US spelling.
+- Saving an older page no longer undoes a colleague's edits to other fields on projects, programs, plans, regional plans, grants, awards, campaigns, scenarios, models, reports and invoicing records. For plan and regional plan details, a change to the same field is refused by name and your text is kept.
+- Forms hold still while they save, give back what you typed if the save fails, and say so when nothing was changed.
+- Step-by-step forms say what is missing once, beside the field, and the message goes away as you type. Refused entries no longer show raw technical text.
+- A date and time typed in a form is read in the time zone the form showed. A grants.gov closing day no longer shifts to the next day in Guam or Tokyo.
+- Saved times show in the workspace's time zone, with the zone named.
+- After you save with the keyboard, focus returns to the field you changed or the button that opened the form.
+- If a link opens a record in another of your workspaces, OpenPlan offers to switch to that workspace first.
+- Unsent contract saves and entries, reviewed award terms, review file requests, and Planner Agent pins, snoozes and notes kept in a browser now belong to the person who made them. Copies kept before this update are no longer shown. For an older contract save, the page asks you to check whether it went through.
+- Before you retry a contract save, the page says what will be sent, with its kind and amount. Two tabs open on the same contract no longer clear or resend each other's saves.
+- Reloading a work program you have not changed opens the newest version instead of an older copy. Review actions wait until you load the newest version if someone saved one while you had the page open.
+- An end date before its start date is explained beside the box on contract, invoice and work program forms.
+- Contract, work program, measure and public sharing controls say in plain words when a request gets no answer.
 
 **View-only access**
 
 - People with view-only access can read projects, plans, programs, grants, campaigns, scenarios, models, aerial missions, map packages, Safety, Corridor analysis and the document library without buttons or forms they cannot save. Saved award conditions, applications and assumptions read as text.
+- Read-only members see campaign responses, activity, contracts, safety results, the work program, land use plans and Corridor Analysis as content to read, without forms or buttons that would be refused.
 
 **Projects**
 
@@ -68,6 +85,15 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - A project counts and lists every reimbursement request. Overdue totals used to look at only the six newest.
 - The project status report reads on a phone without sideways scrolling. It compares deliverable budgets only with spending on those deliverables, and says how much spending that leaves out.
 - Name the award a project submittal went out under when you add or edit it. The project page and My Work show it.
+- Funding gaps say they do not count local match, and the Funding need field says to leave it out.
+- The quick benefit-cost screen starts from the project's estimated cost instead of its funding need, which leaves out local match. Check the capital cost in screenings saved earlier.
+- Cost candidate files can hold amounts with a dollar sign and commas. Using a row changes the cost estimate only, and renaming the project is a separate choice.
+- The project status report and the Projects list count project invoices in Next due and Overdue.
+- Milestones and submittals dropped from an award's current terms stay on the project schedule, marked No longer in award terms, and are left out of counts and reminders.
+- A stage-gate decision can cite only runs that belong to its own project.
+- A project's run summaries are at most three lines, name the figures the run did not measure, and link to the full run.
+- A project's recent runs and activity list always show which figures a run did not measure, and Open full run opens that run's result.
+- Clearing a project location or a study area also removes its mark from the map.
 
 **Deadlines and reminders**
 
@@ -83,6 +109,17 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Grant decision reminders use the day on your workspace calendar. An unread one follows the current dates, and goes away if the decision date is moved or removed.
 - A program's nomination deadline and adoption target appear in the dashboard's list of dates.
 - Recording an award clears that grant's open decision and application reminders.
+- A record is overdue on every screen, file and reminder at the same moment: when its due day ends on your workspace's calendar, or when its exact time passes. With no time zone set, a due day is overdue only once it has ended everywhere.
+- Award reminders name the obligation and spend-by day on your workspace's calendar. They go away when the date moves or is cleared, when the money is fully spent, or when the dates move to a reviewed award notice.
+- The dashboard's Next date no longer skips a date that is still due, and a grant decision shows as overdue as soon as its time passes.
+- A submittal returned for revision is no longer overdue because of its first due date. My Work shows its type, agency, award and due date, and editing it asks for the day to resubmit by. No reminder is sent for that date.
+- A draft reimbursement request says who it is for and is not counted as overdue until it moves out of draft.
+- The printed My Work sheet is sorted by day, says what each date is, and gives the reason beside a blocked project.
+- Reminders disappear when their date moves or is cleared, when the work is finished, or when you stop pursuing the grant.
+- The printed My Work sheet also lists open work that has no due date.
+- A returned submittal's edit form names the date already saved under the Resubmit by box.
+- Changing a workspace's time zone no longer sends a second reminder for the same grant closing, and an award spend-by reminder shows one date on the workspace's calendar.
+- If a workspace's calendar cannot be read, its grant closing reminders wait for the next daily run instead of going out with a wrong day.
 
 **Grants and awards**
 
@@ -111,6 +148,25 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - After you record an award or a project's funding need on Grants, a notice names what was saved and the amounts. The form no longer carries typed amounts over to the next project.
 - Saving a benefit-cost analysis tries once more by itself when someone else edited the project but its place is unchanged. Benefit-cost history and exports no longer say the place changed after an unrelated edit.
 - A pursued call with no amount is no longer counted as $0. Projects, reports, regional plans and the assistant then say the funding gap is "at most" that figure and call it a possible gap.
+- A grant the funder rescinded says so on its card, the project's Funding tab and the deadline sheet. Its money is no longer counted as committed or open.
+- Recording one award's currency no longer blanks the other awards' totals. Awards add up by currency, and the page says how many were left out and why.
+- The award conditions form says beside each box what is missing or wrong and accepts amounts with commas. A saved version reads as plain text, with the exact stored copy as a download.
+- Editing an award stops and asks you to reload if someone else changed it after you opened the page. If claims change while you lower an award, OpenPlan says when the claimed total is now more than the award.
+- Grants, Programs, projects and reports count open, pursued and monitored calls the same way, without awarded or archived calls. The count of overdue decisions matches the cards.
+- Grants lists every project with a funding gap, largest first.
+- If a teammate saves an application section first, your words stay on screen beside theirs and nothing is overwritten. An AI draft saved without edits is now always checked against its sources.
+- An opening time typed for a funding call stays on the day and time you typed, in every time zone.
+- The award deadline sheet and its file state the same currency, and an award entered by hand as closed is no longer described as imported.
+- When a project's place changes, the benefit-cost workbench gives one instruction: review the place, then save.
+- The funding gap list covers every project in workspaces with more than 1,000, and says so when the list cannot be read.
+- The next obligation date skips awards closed before their date, and still shows when another award keeps its dates in its award conditions.
+- Match totals leave out awards whose match is zero or was never entered, and say how many were left out.
+- Finalizing an application section keeps the paragraphs you typed.
+- When a funder rescinds an award, its milestone dates leave My Work, reminders, the projects list, the fact sheet and the Planner Agent's list. The project schedule keeps the milestone and says why. Reports due under that award stay listed and marked, because a final report can still be owed. To end one, withdraw it in the award's terms.
+- A rescinded award is marked in the award lists and cannot be chosen for a new reimbursement request. A rejected request on it no longer offers Resubmit, and its worksheet says the award was rescinded on every page.
+- Requested, paid and outstanding reimbursement on Grants, Invoicing and a project's invoices are totaled by currency. A request that cannot be added is named with the reason and no longer blanks the total.
+- The Awards tab counts projects whose reimbursement is not assessed, so its counts add up to every project.
+- A project's Local match line says Match not recorded when its awards leave the match blank, instead of No match committed. New project reports say the same.
 
 **Invoicing and local measures**
 
@@ -133,6 +189,26 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - The Invoicing page no longer shows workspace suggestions. They stay on the dashboard and in Grants.
 - Residents can open and print one fiscal year from a shared sales tax measure. A deduction nobody recorded reads "Not recorded" instead of $0.
 - Replace a leaked public link for a regional plan or a measure from its share card. The old link stops working, and the page stays published or unpublished as it was.
+- Client invoicing, including its messages and the invoice PDF, says "contract" instead of "engagement", and says plainly when a contract's billing totals could not be read.
+- Client invoices in different currencies appear as separate subtotals on the contract and the invoice PDF, and the invoice form says when that prevents a check against the contract limit.
+- A client invoice line works out its amount from the quantity and rate. Pulled hours use the applicable rate even when it is on a later page of the rate list, and time without a rate accepts a typed one.
+- Correcting an excluded payment or approving a draft cannot put a future payment into today's balance. An incomplete balance says how many invoices were left out and why.
+- Invoice downloads stop if any line items are missing from the read.
+- The reimbursement register flags requests without an award that cannot be totaled in dollars.
+- Removing a time entry asks first, and deleting a draft request says which draft was deleted.
+- A measure period that could not hand out all its money says how much is left, and names who had no figure when the saved records show it. A year with nothing reported says so instead of showing zero.
+- Replacing an old public link leaves a colleague's newer link intact.
+- Overdue amounts, measure tables and public measure pages fit a phone, and printed amounts stay inside their cards.
+- A draft request whose due date has passed reads "Due date passed, still a draft" on the dashboard, My Work and the printed week. Work by person counts these drafts apart from overdue work.
+- Recording a payment above the open balance asks first and names the difference. Money overpaid is shown apart from money still to collect.
+- Invoice PDFs you send to a client no longer show the amounts of drafts you have not sent or your internal cautions. A draft's PDF says its totals do not include that invoice.
+- Saves on the contract page are confirmed beside the button you pressed, and the entry form clears. A contract with no project says so, and its accounting file downloads after the contract is closed.
+- Contract members and viewers see only the links they can open.
+- A contract's row in Invoicing says when sent invoices exceed its not-to-exceed amount, and by how much. The warning on a new invoice also names other unsent drafts on the same contract.
+- Marking an invoice sent asks for the invoice date when the draft has none. A sent invoice with missing dates says to void it and issue a corrected one.
+- An invoice marked paid with money still open says so once, with the open, retained and disputed amounts. Marking an invoice paid no longer asks you to check its earlier payments, which had kept finances from being marked settled at closeout.
+- Recomputing a measure period shows the result in that period's row. A contract page says when a calculation is done but its figures could not be updated, and keeps trying.
+- On a phone or other narrow screen, the settlement and time entry tables stack each row with its labels.
 
 **Regional plans**
 
@@ -151,6 +227,28 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Public review opening and closing times show with the time zone, and are entered on the workspace clock.
 - Saving a plan or a travel model no longer removes a linked record that a colleague added while your edit page was open.
 - Compare two implementation reports for the same adopted land use plan version, and print what changed in each action's status and evidence links.
+- A board packet is marked out of date only when something it printed has changed: plan details, chapters, project costs, funding, public responses or model evidence. The page names what changed. Reports, Regional Plans, the dashboard and the Planner Agent give the same answer.
+- A packet file made before this release says that only its saved counts were compared, and lists the records saved since. Make a new file to have everything checked.
+- Packet generation stops if it cannot read a required page of records.
+- A plan period that mixes dollars of different years no longer shows a balance or "Costs covered". It says the amounts are not comparable and names the years.
+- The plan's financial table shows every money column when there is room. On phones, narrow windows and paper, each period becomes a block of labeled amounts. The heading names the periods that fall short or have no recorded revenue.
+- Project costs, plan totals, report figures and public plan pages show cents when a figure has them.
+- The totals at the top of the regional plan list count a project and its invoices once, even when two plans include it.
+- A public review must close after it opens, and horizon years, review dates and the map pin must be entered or cleared in pairs. The forms say so before you submit.
+- The public plan says once that its funding figures do not establish legal compliance or authorize spending. Its chapter lists show their numbers and bullets, and residents are no longer told to set up a map key.
+- The plan export and board packet list their sections in the order they print. Printed plans keep project cards, boxes and headings together across pages.
+- Project lists no longer say the plan, or a period, pays for illustrative and candidate projects.
+- Staff can see which adoption checks remain, and packet editors show section names instead of codes.
+- The implementation report form says beside the dates when the end date is before the start date, and the new land use plan form names each empty box.
+- The public plan, staff page, exported plan and board packet give the same fiscal result when the plan's periods do not cover all of its years. When a plan has an inflation rate and an amount has no price year, the check says Not determined and names the amounts that need a year.
+- Project lists give a separate subtotal for each price year instead of adding dollars of different years.
+- A board packet needs at least one section turned on. When you make several packets at once, OpenPlan skips one with no sections, makes the rest and says how many need a section.
+- A board packet made by an earlier version is marked as changed when the reimbursement status it printed has changed, such as an award financially closed since. Making a new file dates its funding summary to that file.
+- A board packet's next step for public review fits the plan's stage and its campaign, whether the campaign is a draft, not open yet, open, past its end date, closed or not created yet. An adopted or archived plan is no longer told to start public review.
+- Flagged comments count as waiting for staff review on a regional plan, its packet and its printed document.
+- A regional plan with no operations and maintenance costs recorded now says Not recorded and Not determined, instead of $0 and "Recorded revenue covers total costs". Enter 0 for a period with none. If recorded costs already exceed revenue, the plan still says so, and gives the shortfall as "at least" unless a period also has no recorded revenue.
+- The cost and revenue sentence names the price year when every amount is in the same year's dollars, and names each source without a price year once.
+- A plan's funding gap reads Not known when none of its projects has a funding need. Counts of projects with a gap also say how many have no need set.
 
 **Programs**
 
@@ -163,6 +261,10 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Owners and administrators can compare a corrected period report with the issue it replaces, and download the differences.
 - Period review also checks time and expenses with no program assigned, including expenses with no project or amount yet.
 - Performance measures in percent show the gap to the target in percentage points. A program that covers one fiscal year shows that year once.
+- Contract and work program amounts read as money in the record's own currency, and entries are listed by person, date and description instead of an ID.
+- When a contract or work program entry, or a row in an import, is refused, the page names the box or row and the reason, and keeps what you typed. Retry appears only when a save may have gone through.
+- The contract position says when the baseline does not state who bills whom.
+- A new work program report includes entries saved up to the moment you save it, unless you set a cutoff. The preview gives the time its entries were read and says how many known entries were left out.
 
 **Public engagement**
 
@@ -182,6 +284,24 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Residents' connection codes and browser details are no longer sent to staff browsers with their comments.
 - The representativeness panel says why there are no census figures instead of always asking you to try again.
 - Engagement review PDFs number comments that have no title, leave out empty survey sections and keep a staff response together when it fits on a page.
+- When the census withholds a count, survey comparisons leave the affected share unknown instead of treating it as zero. They also explain when a show-when rule could reveal small groups.
+- An old confirmation email for a closed, archived or draft campaign can no longer add a subscriber or show the campaign's title.
+- Residents can check a photo and its filename before they send a comment, and can still see and remove it after a reload.
+- The survey tells returning residents when their saved answers were brought back, says where answers are kept, and tells people on a shared computer how to clear them. It warns if some questions could not load.
+- When a map is unavailable, residents see only what still works, and staff find the setup instructions on staff maps.
+- When part of a campaign cannot be read, the page says so once above the tabs and marks the tab it affects.
+- After you save, publish or unpublish a survey question, the builder shows whether it is still a draft without a reload.
+- A survey map question answered only in words now keeps the answer, shows it in the results and includes it in the export.
+- After sending a survey, the page moves to the receipt. A problem is stated once, beside its question, with dollar signs, percent signs or points. The survey explains what happens to a name and to answers.
+- The comment form says when it brought back a saved comment, and people on a shared computer can clear it. Cancelling a reply no longer erases a separate comment you had not sent. Choosing a wrong file no longer removes the photo already attached.
+- The campaign Record tab uses plain words, and says it checks only for comments with the same title and text. Reports made from a campaign are titled Engagement Report.
+- The full public link shows on a phone, answer names stay in view when you scroll a survey comparison, and public forms give no map instructions when the map cannot start.
+- Representativeness gives no ratio for a measure that fewer than two census tracts reported, and calls its comparison figure a weighted average of tract rates, not the area's rate.
+- Surveys with more than 1,000 answer choices show residents every published question and choice, and exports name every choice. When a survey cannot be fully loaded, the public page says so and does not accept answers.
+- A survey question nobody could answer, such as one asking for two choices when only one is left, can no longer go live. The builder marks it and says what to change. Publish waits until what is on screen is saved, and gives the reason.
+- Long tables on printed public pages continue across pages instead of leaving most of a page blank.
+- The map on the public comment form drops its mark when a resident clears the place, starts over, cancels a reply or shares another response, and draws it again when an unsent comment or survey answer comes back.
+- Discard saved answers on a survey removes the copy on the site and the copy in the browser, and says so only when both are gone. Answers brought back in a shared browser offer Start a new draft.
 
 **Team and sign-in**
 
@@ -199,6 +319,9 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Roles read Owner, Admin, Member and Viewer everywhere, and a refused workspace name says which rule it broke.
 - If you run your own installation and people open it at more than one address, add `https://<address>/**` for each to Redirect URLs in Supabase Auth. Local installs work as `localhost` or `127.0.0.1` on any port.
 - Owners and administrators can print who has access to the workspace and which invitations are still open, for example before closing a contract.
+- A role change or removal stops if the member's role changed while you were working.
+- A workspace name over 120 characters is refused in Settings with a message instead of being cut short.
+- Sign-in, sign-up and password reset say when an email address is not valid instead of asking you to try later. An invitation shows the same closing day as the team list.
 
 **Reports**
 
@@ -214,6 +337,9 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Campaign reports show all topics and sources, explain why an approved item was left out and say what a grouping of comments means.
 - A failed read no longer marks a regional plan packet as out of date, and its funding changes show as dollar amounts.
 - PDFs print linked pictures only from public https addresses. A picture that cannot be loaded is named where it would have been, and one slow link no longer costs the PDF its layout.
+- Printing a report page leaves out the app's menu and header, the page's tabs and navigation links, and the report settings form.
+- The AI interpretation box and report section appear only when AI wrote the text.
+- Saved summaries that state crash or census figures the run cannot support are left out of results and reports.
 
 **Safety**
 
@@ -227,6 +353,8 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - The Imports list says how each retrieval ended in words. The note under the downloads tells apart no retrieval, no source and filters that match nothing.
 - Compare recorded crashes before and after construction on a saved area, and download the table with its dates, filters and limits. The difference is held back when the later period is too recent for the source.
 - Countermeasures that match a segment's recorded crashes come first in the list. Every choice stays available.
+- Switching off every severity shows no crashes and turns the downloads off, instead of showing them all.
+- Safety says when a project has no study area yet and links to where you set it.
 
 **Planner Agent**
 
@@ -238,6 +366,11 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Its grants, invoicing, engagement, aerial, library and data summaries count every record instead of the first 200. Records or amounts it could not read are called unknown, not missing, ready or zero.
 - Review what the Planner Agent and members did by start date and outcome, page back to older actions and download every match. Each action says who did it and who approved it.
 - Chat, drafting and document reading use Claude Opus 5.6 by default. Your own model settings still apply.
+- Grants and the Planner Agent put the same overdue decision first, and the Planner Agent also names the next grant date.
+- Requests to the Planner Agent can no longer change awards, replace public links, edit project records or create project and engagement reports. A person does that in OpenPlan.
+- Built-in answers to common grant and report questions no longer start with an AI key warning. Asking how many grants gives separate counts of funding opportunities and awards.
+- Agent activity names the member who acted and the record when they are available.
+- The Planner Agent gives the same counts of watched and pursued grants as the Grants and project pages.
 
 **Corridor analysis and Data hub**
 
@@ -263,6 +396,16 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Corridors in Connecticut get census, jobs and equity figures. A model worker that reads the Census with its own key still gets none there.
 - Loading census tracts for a county fails and stores nothing when the Census boundary service returns only part of it. A short county used to be reported as fully loaded.
 - Save a map view to a file and open it on another signed-in device. OpenPlan warns when a layer has changed since.
+- When the census withheld a count, the affected share, score or rating is unknown on maps, in corridor results and in stored tract rates. Equity results say how many tracts could not be judged.
+- A saved run with no crash record labels unsupported zeros "Not recorded". Older runs with a cut-off crash record withhold severity counts, density and the safety score, and keep the number of matched records.
+- A corridor run whose overall score is withheld can be downloaded as a report or PDF, which says why.
+- Two runs with nothing in common say nothing could be compared. When two crash reads cannot be compared, the page gives a reason.
+- Choosing a project fills in its study area, or offers it if you already have one.
+- Transit feed cards show routes, stops and trips, with an import history and a short way to update an uploaded feed.
+- Adding a GeoJSON or KML map layer lists the attributes the file carries.
+- When a transit file is refused, the reason appears on that feed's card.
+- The accessibility score, walk and bike rating and mode-split benchmark add commute shares only from census tracts that reported all of them, and say how many tracts were left out. Reports that cite a model run and scenario comparisons say so too.
+- Scenario comparisons no longer subtract a corridor's census figures from a whole county's, and comparing two runs no longer treats two map overlays as the same because they share a name.
 
 **Models and aerial**
 
@@ -273,6 +416,10 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Plan a repeat drone visit from a saved flight plan. It carries over the area and settings, and the crew generates and checks new flight lines.
 - A flight plan cannot be saved or exported when its lines came from a different area, height, speed or other settings. The page and the KML file say to set the return-to-home altitude on the controller.
 - Drone photo upload accepts only JPEG, PNG and TIFF, the types that can be processed. A processing request includes every photo, not only the first 1,000, and the finished job says which files in a ZIP were not used.
+- Scenario assumptions are edited as labeled lines with a name and a value, instead of a block of code. Trip generation has ordinary fields for land uses, quantities, shares and trip length.
+- Everyone sees the same labels, units and "Not recorded" on a scenario entry, and a baseline no longer asks for a run once one is attached.
+- Saving a model, a scenario set or an existing scenario entry shows "Saved."
+- Aerial mission pages say area instead of AOI, and the zoom buttons on the Aerial map no longer cover the legend. Corridor and flight plan lengths show miles first.
 
 **Projects and help**
 
@@ -292,6 +439,12 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - The dashboard, My Work, Projects, Grants, Reports and the document library no longer read the full text of every report.
 - Projects, campaigns, the dashboard, Grants and long-lived reports open sooner, because their records are read together and large tools load only when you open them.
 - The site health check fails when a scheduled job stops succeeding.
+- Funding and schedule counts show Unknown instead of zero when the records behind them could not be read.
+- The code font loads only where code is shown.
+- The hosting guide lists why a public map can be unavailable even when a map key or style is set.
+- The Title VI policy form names what its thresholds are compared with: how much worse service is, as a percent of the rest of the service area's.
+- Dashboard, Projects, Grants, Engagement, Safety, My Work and Invoicing open faster: they check your sign-in and workspace once per page and read only what the page shows. My Work shows your queue while reminders load.
+- Grants finds a project's crash records however many the workspace holds, and warns when it cannot read them all.
 
 **Local measure claims and annual limits.** Back up the database and private files
 before upgrading. After migration 459, install the following files in order before
