@@ -130,7 +130,7 @@ async function packetRow() {
   const cycle = (await rtpCycleMaybeSingleMock.mock.results.at(-1)?.value)?.data ?? null;
   const metadata = artifact?.metadata_json ?? {};
   return { data: [{ ...row,
-    rtp_cycles: cycle && { id: cycle.id, workspace_id: "workspace-1", updated_at: cycle.updated_at },
+    rtp_cycles: cycle && { ...cycle, workspace_id: "workspace-1", workspaces: {} },
     report_artifacts: artifact ? [{ id: artifact.id, generated_at: artifact.generated_at,
       ...Object.fromEntries(Object.entries(metadata).map(([key, value]) => [key, JSON.stringify(value)])) }] : [],
   }], error: null };
@@ -187,7 +187,8 @@ const artifactsOrderMock = vi.fn();
 const artifactContentsMock = vi.fn(async (): Promise<{ data: unknown; error: { message: string } | null }> => ({
   data: (await artifactsOrderMock.mock.results.at(-1)?.value)?.data?.[0] ?? null, error: null,
 }));
-const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: artifactsOrderMock, maybeSingle: artifactContentsMock }));
+const orderFiles = vi.fn(() => ({ order: artifactsOrderMock }));
+const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: orderFiles, maybeSingle: artifactContentsMock }));
 const artifactsSelectMock = vi.fn(() => ({ eq: artifactsEqMock }));
 
 /** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
@@ -497,6 +498,19 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(fromMock).not.toHaveBeenCalledWith("projects");
   });
 
+  it("orders tied file dates by id and withholds the comparison when another file is now newest", async () => {
+    packetRowsSelectMock.mockImplementationOnce(() => pagingFake(async () => {
+      const result = await packetRow();
+      result.data[0].report_artifacts[0].id = "other-file";
+      return result;
+    }).chain);
+    await renderPage();
+    expect(orderFiles).toHaveBeenCalledWith("generated_at", { ascending: false });
+    expect(artifactsOrderMock).toHaveBeenCalledWith("id", { ascending: false });
+    expect(screen.getAllByText("Source evidence unassessed").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Still 42\./)).not.toBeInTheDocument();
+  });
+
   it("withholds the funding-posture drift row when the live funding reads FAILED", async () => {
     rtpFundingAwardsInMock.mockResolvedValueOnce({
       data: null,
@@ -586,7 +600,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(screen.getAllByText(/Generated with 31, current source is 1234/i).length).toBeGreaterThan(0);
     expect(engagementItemsPaging.calls[0]).toEqual([
       "select",
-      "id, campaign_id, category_id, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at",
+      "campaign_id, category_id, status", { count: "exact" },
     ]);
     expect(engagementItemsPaging.calls).toContainEqual(["in", "campaign_id", ["campaign-1", "campaign-2", "campaign-3"]]);
     expect(

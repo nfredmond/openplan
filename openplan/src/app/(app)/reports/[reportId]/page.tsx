@@ -438,7 +438,9 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     for (const { label, message } of packetLoad.failures) {
       if (!reads.all.some((failed) => failed.label === label)) reads.check(label, { error: { message } });
     }
-    const packetEntry = packetLoad.entries.find((entry) => entry.reportId === report.id);
+    const selected = packetLoad.entries.find((entry) => entry.reportId === report.id);
+    // The list and the preview can straddle a generation. Never certify a different file.
+    const packetEntry = !artifactsUnreadable && selected?.latestArtifact?.id === latestArtifact?.id ? selected : undefined;
     // Null wherever a read failed: "unknown", never a zero.
     const livePlan = packetEntry?.livePlan ?? null;
     const rtpComparisonDigest = describeComparisonSnapshotAggregate(
