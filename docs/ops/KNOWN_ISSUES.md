@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 71 open and 170 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 63 open and 171 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -33,11 +33,9 @@ Rows are grouped by the module a user meets them in.
 | --- | --- | --- | --- | --- |
 | KI-2026-08-31-013 | Medium | Open | A project with an uploaded boundary can have its jurisdiction declared separately. Whether readiness then answers was not rechecked in a browser. | A browser check of readiness for a declared jurisdiction. |
 | KI-2026-09-05-039 | Medium | Open | Some summaries can say a project has no study area while its maps use an uploaded or inherited one. The project page and campaign map step are fixed. The rest were not rechecked. | One study-area status used by every summary. |
-| KI-2026-09-05-042 | Medium | Open | In the project import preview, a row with an unsupported phase cannot be corrected in place. The planner goes back to column mapping. | Let the planner correct the phase in the row. |
-| KI-2026-09-05-051 | Medium | Open | Costs in the exported project workbook are text cells, so Excel will not total them. | Write costs as numbers and keep unknown values blank. |
-| KI-2026-11-01-001 | Medium, was High | Open | Tribal areas and New England towns can be chosen as places. The equity tract notice prints their stored kind code, tract data does not load for them, and tribal areas are not ranked by population in search. | Name the kind in words. Tract loading across counties is a large change. |
+| KI-2026-11-01-001 | Medium, was High | Open | Tribal areas and New England towns can be chosen as places, but tract data does not load for them, and tribal areas are not ranked by population in search. | Tract loading across counties is a large change. |
 | KI-2026-11-02-020 | Medium, was Critical | Open | Large crash pulls now store. Other writes that touch a project with a large boundary, such as files, comments and model outputs, are still slow. | Stop the project trigger converting the whole row to JSON. Needs a migration. |
-| KL-2026-09-04-003 | Medium | Open | Loading an exported project list back creates projects. It does not update the ones it came from, and a renamed project is not recognized. | Warn when a row matches a project OpenPlan already has. |
+| KL-2026-09-04-003 | Medium | Accepted | Loading an exported project list back creates new projects and never updates the ones it came from. The preview now warns when a row matches a project OpenPlan already has. A project's place is not restored. | Stays: import only creates. Change an existing project on its own page. |
 | KL-2026-09-04-004 | Medium | Open | The project GeoPackage leaves out model traffic links and land use designations. | Add both layers to the file. |
 | KI-2026-08-31-016 | Low | Open | The project import preview warns that a name already exists but counts zero conflicts. | Count existing names in the summary. |
 | KI-2026-09-05-033 | Low | Open | Saving straight after choosing a place can return a missing-area error. Saving again works. | Disable Save while the boundary loads. |
@@ -76,7 +74,6 @@ Rows are grouped by the module a user meets them in.
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
 | KI-2026-11-02-053 | High | Open | On a public plan page, a link that points at another workspace's model run would show that run's title. Project reads are already limited to the plan's workspace. | Limit the run title read to the plan's own workspace. |
-| KI-2026-11-14-330 | Low | Open | A planner in two workspaces who opens a shared regional plan or local measure link from the other workspace gets the not-found screen until they switch workspace. | Read the record's own workspace and the reader's role there, as the project page does. |
 | KL-2026-09-04-031 | Limit | Accepted | A regional plan has a fixed chapter shell, no register of policy dispositions, and no complete frozen adopted revision. | Stays: a large adoption redesign on the roadmap (M12). |
 
 ## Land use plans
@@ -155,7 +152,6 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-10-12-007 | High | Open | A workspace member can change or delete billed hours through the Data API, so the same hours could be billed twice. Invoice status rules are held in the database. | A database guard on billed time entries. Needs a migration. |
 | KI-2026-11-17-010 | Medium | Open | An award with award conditions can close above its ceiling with no written basis, and an owner or admin can still change an approved request's award link through the Data API. | Require the note and hold the link in the database. Needs a migration. |
 | KI-2026-11-17-013 | Medium | Open | Closing, reconciling or reopening an award without conditions leaves no closure history. | A closure history table for ordinary awards. Needs a migration. |
-| KI-2026-11-17-015 | Low | Open | The warning for costs dated before the award was obligated shows only when a request is logged or a draft is edited. Older requests are not flagged on the register or the worksheet. | Run the same check on each register row and the worksheet. |
 | KI-2026-11-02-054 | Medium | Accepted | A Save click could once run a stale handler in guided forms. Fixed and tested for the invoice form. Other guided forms were not each checked. | Stays: no other form has shown a consequence. |
 | KI-2026-11-16-131 | Low, was High | Accepted | A claim above an award's ceiling needs a written explanation. Awards bound to a handoff version are not assessed this way, and the form does not show the amount remaining. | Stays by design for version-bound awards. |
 | KI-2026-11-16-135 | Low, was High | Accepted | A reimbursement request can be rejected and resubmitted from the Invoicing register. The Grants queue does not offer Resubmit. | Stays: the Invoicing register is the place for it. |
@@ -198,7 +194,6 @@ Rows are grouped by the module a user meets them in.
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
 | KI-2026-11-16-122 | Low | Open | The tract hover note and some sentences describe the equity proxy in fixed words, not from its constants, and the benefit-cost memo prints "1 years". | Read the lines from the constants and fix the plural. |
-| KI-2026-11-16-125 | Low | Open | A long analysis question is stored as its first 57 characters and three dots, wherever that falls in a word. The application PDF trims it to a whole word. | Cut at a word when the run is saved. |
 | KI-2026-11-16-037 | Medium | Accepted | Without a Census key a corridor run has no tract data and withholds its equity score. Without a Mapbox key or an open map style address, the Safety and Corridor maps do not draw. | Stays: working as designed. A bundled default style is a tile-source decision. |
 
 ## Safety
@@ -206,7 +201,6 @@ Rows are grouped by the module a user meets them in.
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
 | KI-2026-11-14-050 | High | Open | A place with fatal-only data and more than about 40 crash locations still ranks half-mile squares, not named roads. A later crash pull still ranks against the first pull's roads. A report generated before Safety is opened looks up fewer roads. | Look up roads for every crash location, extend them when a pull widens, and make the report use the same lookup. That work was built and held back for a redesign. |
-| KI-2026-11-14-070 | Medium | Open | The countermeasure list holds all six roadway-departure items, but a planner finds them by name. They are not sorted by the segment's crash types. | Put matching countermeasures first where the source records crash type. |
 | KI-2026-11-01-021 | High | Accepted | A drawn or metro study area gets national fatal-only crash data, and says so, until the planner picks a county or city. | Stays: guessing the state could pick the wrong source. |
 | KI-2026-11-02-001 | High | Accepted | Outside the five places with state injury data, Safety reads fatal crashes only, so it cannot give a killed-or-seriously-injured figure there. It is labeled fatal-only. | Stays: each further state needs its data license read first. |
 | KI-2026-11-02-021 | High | Accepted | Crash pulls made before November 2 count every crash in the place's bounding rectangle. New pulls count inside the boundary and label capped pulls as a lower bound. | Stays: an old pull changes only when a planner retrieves again. |
@@ -231,9 +225,8 @@ Rows are grouped by the module a user meets them in.
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
 | KI-2026-10-12-029 | Medium | Open | A machine translation request names the language but not the script, so Chinese can come back Simplified and Punjabi in Gurmukhi. There is no Traditional Chinese or Shahmukhi catalog, and no fluent reader has checked any translation. | Name the script in the request. Catalogs and quality need fluent reviewers. |
-| KI-2026-11-15-042 | Medium | Open | The public review PDF cuts long staff responses, writes "1 contributions", prints an empty survey heading and labels a comment "Untitled contribution". The second proven job's record stands with its stated limits. | Tidy those four things in the review PDF. |
 | KI-2026-11-02-015 | Low | Open | On a translated public comment page the map label and the "Open for comments" chip stay in English. | Translate the map label. The chip waits for a fluent reader. |
-| KI-2026-11-02-016 | Low | Open | Engagement staff panels show raw times, account ids, "group category-3" and reason codes such as missing_api_key. | Replace the codes and ids with words. |
+| KI-2026-11-02-016 | Low | Open | Engagement staff panels show raw times, response ids and account ids, and can show "group category-3". | Replace the ids with names and use the workspace calendar for times. |
 | KI-2026-11-14-400 | Low | Open | Comment history answers "Staff access unavailable" both when the account may not read it and when the access check itself failed. | Answer with an error when the access check fails. |
 | KI-2026-09-05-055 | Medium | Accepted | Engagement summaries made by the retired generator show no source links. | Stays: they are read-only history. |
 | KI-2026-11-14-322 | Medium | Accepted | A published staff response does not show the project decision it is linked to. The link stays private. | Stays: publishing a decision is an agency choice that needs its own staff step. |
@@ -292,7 +285,7 @@ Rows are grouped by the module a user meets them in.
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
-| KI-2026-08-31-011 | Medium | Open | Workspace health can say the worker is undeclared while showing a current worker heartbeat in the same panel. Not rechecked since August. | Show one worker state. |
+| KI-2026-08-31-011 | Low, was Medium | Open | On the server checks panel, the operator's settings can say nothing declares a modeling worker while the line below shows one reporting. What planners read there no longer disagrees. | Drop the operator's note while a worker is reporting. |
 | KL-2026-09-04-044 | Limit | Open | An agency cannot download all of its own records in one file to leave, move or answer a records request. | A workspace export job. Probably needs a migration. |
 | KI-2026-10-12-013 | High | Accepted | Sign-up has no bot check, so a flood of sign-ups could use up the hosted mail allowance. Update emails are capped. | Stays until the operator adds a CAPTCHA key and turns the hosted setting on. |
 
@@ -316,7 +309,7 @@ Rows are grouped by the module a user meets them in.
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
-| KI-2026-10-12-033 | High | Open | Nobody is told when a scheduled job, such as deadline reminders, stops succeeding. Uptime, error tracking and a database health check exist. | Alert when a scheduled job fails, and confirm the hosted error-tracking address is set. |
+| KI-2026-10-12-033 | Medium, was High | Open | The hosted health check now alerts the owner when a scheduled job, such as deadline reminders, goes too long without succeeding. A job that has never succeeded raises no alert, only a line in the check's log. The hosted notes list no error-tracking address as set. | Alert on a job with no first success after a set time, and set the hosted error-tracking address. |
 | KI-2026-11-14-301 | High | Open | When the browser engine cannot start, a PDF comes out in plain type with no map, and the page does not say why. No standing check prints a hosted PDF. | Say that the browser engine failed. A standing hosted check needs a hosted exercise. |
 | KI-2026-11-14-160 | High | Accepted | The backup key and the install kit were lost with the October workstation and have been rebuilt. Captures encrypted to the lost key cannot be read. | Stays: the remaining steps are hosted windows run by the lead. |
 | KI-2026-11-14-161 | High | Accepted | Both copies of the backup key sit on one workstation, on unencrypted disks, with the passphrase beside them. Losing that machine loses every backup. | Stays by the owner's decision. A copy kept off the machine by the account owner would close it. |
