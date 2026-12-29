@@ -17,9 +17,14 @@ import { summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records"
 import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 
 /**
- * Walk defect 240 on the project's Funding tab. The funding target, the award
- * form and each opportunity's decision form save through routes that need
- * programs.write, and a viewer was offered all three.
+ * Walk defects 240 and 258 on the project's Funding tab. The funding target,
+ * the award form and each opportunity's decision form save through routes that
+ * need programs.write, and a viewer was offered all three. The posture badges
+ * do not wrap by default, and a grid child may be narrower than its content,
+ * so "Reimbursement posture unknown" ran over the column beside it.
+ *
+ * Blind category: jsdom lays nothing out, so the badge test pins the classes
+ * that let it wrap, not the pixels.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- fixture rows mirror the page's loose row types
 type Loose = any;
@@ -79,5 +84,18 @@ describe("the project Funding tab for a reader", () => {
   it("still gives the forms to a role that can save them", () => {
     renderPanel(true);
     for (const form of ["funding-profile-form", "award-form", "decision-form"]) expect(screen.getByTestId(form), form).toBeInTheDocument();
+  });
+
+  it("lets each posture badge wrap inside its own column", () => {
+    renderPanel(false);
+    const badges = screen.getAllByText("Reimbursement posture unknown");
+    // The claims card and the review row.
+    expect(badges).toHaveLength(2);
+    for (const badge of badges) {
+      expect(badge).toHaveAttribute("data-slot", "badge");
+      expect(badge.className).toMatch(/\bmax-w-full\b/);
+      expect(badge.className).toMatch(/\bwhitespace-normal\b/);
+      expect(badge.className).not.toMatch(/\bwhitespace-nowrap\b/);
+    }
   });
 });
