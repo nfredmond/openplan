@@ -19,7 +19,10 @@ export function EngagementPublicLinkCompact({
   campaign,
   publicSlug,
   timeZone,
+  canManage,
 }: {
+  /** False for a read-only member: the sharing settings are not on their page, so no link to them. */
+  canManage: boolean;
   campaign: PublicPortalCampaignLike;
   /** The saved easy link name, used for the QR code. */
   publicSlug?: string | null;
@@ -47,12 +50,14 @@ export function EngagementPublicLinkCompact({
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-compact font-semibold">Public link</p>
         <EngagementPortalStatusChip campaign={campaign} timeZone={timeZone} />
-        <a
-          href="#public-share-controls"
-          className="ml-auto text-xs font-medium text-muted-foreground underline-offset-2 transition hover:text-foreground hover:underline"
-        >
-          Manage sharing
-        </a>
+        {canManage ? (
+          <a
+            href="#public-share-controls"
+            className="ml-auto text-xs font-medium text-muted-foreground underline-offset-2 transition hover:text-foreground hover:underline"
+          >
+            Manage sharing
+          </a>
+        ) : null}
       </div>
 
       {shareUrl && portal.portalPath ? (

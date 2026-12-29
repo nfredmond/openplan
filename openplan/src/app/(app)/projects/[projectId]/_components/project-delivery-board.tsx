@@ -538,12 +538,17 @@ export function ProjectDeliveryBoard({
                           keeps its own recorded outcome. */}
                       {milestone.recorded && !milestone.handoff_origin_revision_id ? (
                         <p className="text-xs text-muted-foreground">
-                          Complete because the award is obligated.{" "}
-                          <Link href="?tab=funding" className="module-inline-action">
-                            Change the date
-                          </Link>
+                          Complete because the award is obligated.
+                          {canWrite ? (
+                            <>
+                              {" "}
+                              <Link href="?tab=funding" className="module-inline-action">
+                                Change the date
+                              </Link>
+                            </>
+                          ) : null}
                         </p>
-                      ) : (
+                      ) : canWrite ? (
                         <RecordStatusAdvanceButton
                           projectId={project.id}
                           recordId={milestone.id}
@@ -553,7 +558,7 @@ export function ProjectDeliveryBoard({
                           completionDateRecorded={Boolean((milestone.recorded ?? milestone).actual_date)}
                           today={today}
                         />
-                      )}
+                      ) : null}
                     </div>
                     {/* Reassign or unassign — the chip above only READS. */}
                     <RecordAssigneeControl
@@ -636,17 +641,19 @@ export function ProjectDeliveryBoard({
                     <p className="mt-1.5 text-label text-muted-foreground">
                       Cycle {submittal.review_cycle}{submittal.agency_label ? ` · ${submittal.agency_label}` : ""}{submittal.reference_number ? ` · Ref ${submittal.reference_number}` : ""}{sentLabel(submittal)}
                     </p>
-                    <div className="mt-3">
-                      <RecordStatusAdvanceButton
-                        projectId={project.id}
-                        recordId={submittal.id}
-                        recordType="submittal"
-                        currentStatus={submittal.status}
-                        reviewCycle={submittal.review_cycle}
-                        sentOn={calendarDayOf(submittal.submitted_at, timeZone)}
-                        today={today}
-                      />
-                    </div>
+                    {canWrite ? (
+                      <div className="mt-3">
+                        <RecordStatusAdvanceButton
+                          projectId={project.id}
+                          recordId={submittal.id}
+                          recordType="submittal"
+                          currentStatus={submittal.status}
+                          reviewCycle={submittal.review_cycle}
+                          sentOn={calendarDayOf(submittal.submitted_at, timeZone)}
+                          today={today}
+                        />
+                      </div>
+                    ) : null}
                     {/* Who owes the packet can change; the chip above only READS. */}
                     <RecordAssigneeControl
                       projectId={project.id}
@@ -752,13 +759,15 @@ export function ProjectDeliveryBoard({
                       unrelated financial read withholds the calculated chips.
                       The control still sends only fields the planner touches.
                     */}
-                    <DeliverableUpdateControls
-                      projectId={project.id}
-                      deliverableId={deliverable.id}
-                      currentStatus={deliverable.status}
-                      currentBudgetAmount={parseOptionalAmount(deliverable.budget_amount)}
-                      currentPercentComplete={parseOptionalAmount(deliverable.percent_complete)}
-                    />
+                    {canWrite ? (
+                      <DeliverableUpdateControls
+                        projectId={project.id}
+                        deliverableId={deliverable.id}
+                        currentStatus={deliverable.status}
+                        currentBudgetAmount={parseOptionalAmount(deliverable.budget_amount)}
+                        currentPercentComplete={parseOptionalAmount(deliverable.percent_complete)}
+                      />
+                    ) : null}
                     {/*
                       Reassignment. `assignee_user_id` is UNDEFINED here when the
                       projection could not ask for it (the panel discloses that

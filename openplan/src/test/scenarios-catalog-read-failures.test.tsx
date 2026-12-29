@@ -133,6 +133,22 @@ describe("the scenario catalog discloses a failed read instead of claiming an ab
     cleanup();
   });
 
+  it.each([
+    ["member", true],
+    ["viewer", false],
+  ])("offers a %s the create form: %s", async (role, offered) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: WORKSPACE_ID, role, workspaces: { name: "Test Agency" } },
+      workspace: { name: "Test Agency" },
+    });
+
+    await renderPage();
+
+    expect(screen.queryAllByTestId("scenario-set-creator")).toHaveLength(offered ? 1 : 0);
+    expect(screen.queryAllByRole("link", { name: "Create a scenario set" })).toHaveLength(offered ? 1 : 0);
+    expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(offered ? 0 : 1);
+  });
+
   it("does not say the workspace has no scenario sets when the list could not be read", async () => {
     setTable("scenario_sets", { data: null, error: { message: "permission denied for table scenario_sets" } });
 

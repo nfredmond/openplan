@@ -95,7 +95,12 @@ const modelRunsSelectMock = vi.fn((columns: string) => {
 
 const buildScenarioComparisonBoardMock = vi.fn();
 
+const memberRoleMock = vi.fn();
+
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspace_members") {
+    return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: memberRoleMock }) }) }) };
+  }
   if (table === "scenario_sets") {
     return { select: scenarioSetSelectMock };
   }
@@ -191,6 +196,7 @@ async function renderPage(tab?: ScenarioTabKey) {
 describe("ScenarioSetDetailPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    memberRoleMock.mockResolvedValue({ data: { role: "member" }, error: null });
 
     authGetUserMock.mockResolvedValue({
       data: {

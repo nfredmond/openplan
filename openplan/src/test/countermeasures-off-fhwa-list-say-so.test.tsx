@@ -62,7 +62,7 @@ afterEach(() => cleanup());
 
 function renderPicker(countermeasureIds: string[]) {
   render(
-    <HighInjuryNetworkPanel
+    <HighInjuryNetworkPanel canWriteReports
       network={NETWORK}
       sourceLabel="NHTSA Fatality Analysis Reporting System (FARS)"
       showOnMap
