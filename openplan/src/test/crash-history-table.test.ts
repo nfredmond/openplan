@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   size: 12,
   scope: [] as [string, unknown][],
   cutoff: "2023-06-30" as string | null,
+  retrieved: "2025-04-01T00:00:00Z",
   severity: "kabco_full",
   matched: 12 as number | null,
   reported: 12,
@@ -41,7 +42,7 @@ vi.mock("@/lib/supabase/server", () => ({
           if (table === "safety_crash_ingests") {
             const ingest = {
               id: INGEST_ID, project_id: null, status: "ready", source_id: "odot-or", severity_completeness: state.severity,
-              min_lon: -101, max_lon: -99, min_lat: 39, max_lat: 41, created_at: "2025-04-01T00:00:00Z",
+              min_lon: -101, max_lon: -99, min_lat: 39, max_lat: 41, created_at: state.retrieved,
               crash_count: state.reported, geocoded_count: state.size, stored_count: state.size, truncated: state.truncated, years_requested: [2018, 2019, 2020, 2021, 2022, 2023],
               dimension_coverage: null, involvement_basis: "crash_flags", published_through: state.cutoff, published_through_provenance: null,
             };
@@ -244,6 +245,7 @@ describe("the route", () => {
     state.scope = [];
     state.severity = "kabco_full";
     state.cutoff = "2023-06-30";
+    state.retrieved = "2025-04-01T00:00:00Z";
     state.size = 12;
     state.matched = 12;
     state.reported = 12;
@@ -346,6 +348,34 @@ describe("the route", () => {
     state.severity = "kabco_full";
     state.rows.forEach(row => { if (row.collision_year === 2019) row.collision_year = 2018; });
     expect(await (await periods()).json()).toMatchObject({ difference: null, before: null, after: 1 });
+  });
+
+  it("withholds a recent drop the source may not have finished publishing", async () => {
+    completePeriods();
+    state.rows[1001].pedestrian_involved = true;
+    state.cutoff = null;
+    state.retrieved = "2023-01-01T09:00:00Z";
+    const recent = await (await periods()).json();
+    expect(recent).toMatchObject({ before: 2, after: 1, difference: null, reason: expect.stringMatching(/less than six months/) });
+    expect(recent.csv).toMatch(/Difference,After minus before,Withheld,.*recent months may be incomplete/);
+    state.retrieved = "2023-07-04T00:00:00Z";
+    const older = await (await periods()).json();
+    expect(older).toMatchObject({ difference: -1, reason: null, cutoffNote: expect.stringMatching(/recent months may be incomplete/) });
+    expect(older.csv).toMatch(/Difference,After minus before,-1,.*recent months may be incomplete/);
+    state.cutoff = "2022-12-31";
+    state.retrieved = "2023-01-01T09:00:00Z";
+    expect(await (await periods()).json()).toMatchObject({ difference: -1, cutoffNote: null });
+  });
+
+  it("prints the same short yearly rates on screen and in the file, under the shared file header", async () => {
+    completePeriods();
+    const body = await (await periods({ beforeEnd: "2020-12-31" })).json();
+    expect(body).toMatchObject({ before: 2, after: 1, beforeRate: 0.67, afterRate: 0.5, difference: -0.17, annual: true });
+    expect(body.csv).toContain("Before per year,0.67\nAfter per year,0.5\nDifference per year,After minus before,-0.17");
+    expect(body.csv).toMatch(/^OpenPlan crash export,.*\nGenerated,20/);
+    expect(body.csv).toContain("Caveat,");
+    expect(body.csv).toContain("Years checked");
+    expect(body.csv).not.toMatch(/Collisions in this file|Collision year:|empty people-killed/);
   });
 
   it("returns the table as a named CSV", async () => {

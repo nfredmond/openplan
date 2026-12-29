@@ -14,7 +14,7 @@ const fields = [
 ] as const;
 
 function rate(value: number) {
-  return value.toLocaleString("en-US", { maximumSignificantDigits: 5 }) + " crashes per year";
+  return value.toLocaleString("en-US") + " crashes per year";
 }
 
 export function CrashPeriodReview({ workspaceId, projectId, ingestId, bbox, filters }: {
@@ -71,10 +71,11 @@ export function CrashPeriodReview({ workspaceId, projectId, ingestId, bbox, filt
         <div role="status" className="space-y-1 [overflow-wrap:anywhere]">
           <p>Mapped crashes · {result.source} · {result.area}</p>
           <p>Construction dates omitted · {result.omitted}</p>
-          <p>Before · {result.before ?? "Withheld"} {result.beforeRate !== null && "(" + rate(result.beforeRate) + ")"} · Years with records · {result.beforeYears}</p>
-          <p>After · {result.after ?? "Withheld"} {result.afterRate !== null && "(" + rate(result.afterRate) + ")"} · Years with records · {result.afterYears}</p>
+          <p>Before · {result.before ?? "Withheld"} {result.beforeRate !== null && "(" + rate(result.beforeRate) + ")"} · Years checked · {result.beforeYears}</p>
+          <p>After · {result.after ?? "Withheld"} {result.afterRate !== null && "(" + rate(result.afterRate) + ")"} · Years checked · {result.afterYears}</p>
           <p className="font-medium">{result.reason ? "Difference withheld. " + result.reason :
             "After minus before · " + (result.annual && result.difference !== null ? rate(result.difference) : result.difference + (Math.abs(result.difference ?? 0) === 1 ? " crash" : " crashes"))}</p>
+          {result.cutoffNote && <p>{result.cutoffNote}</p>}
           <p>{result.caution}</p>
           <p className="text-muted-foreground">{result.note}</p>
           <details><summary className="cursor-pointer">Filters for both periods</summary>

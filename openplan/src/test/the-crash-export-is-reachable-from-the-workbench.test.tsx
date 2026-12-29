@@ -229,9 +229,11 @@ describe("a planner can actually download the crashes they are looking at", () =
       beforeYears: "2018, 2019", afterYears: "2021, 2022", filters: ["Severity: Fatal"],
       omitted: "2020-01-01 to 2020-12-31", difference: -1, annual: false, source: "Public file",
       caution: "Counts alone cannot show whether the project caused a change.",
+      cutoffNote: "The source gives no publication cutoff, so recent months may be incomplete.",
     })));
     fireEvent.click(screen.getByRole("button", { name: "Compare crash records" }));
     expect(await screen.findByText(/After minus before/)).toHaveTextContent("-1");
+    expect(screen.getByText(/recent months may be incomplete/)).toBeVisible();
     expect(screen.getByText(/Construction dates omitted/)).toHaveTextContent("2020-01-01 to 2020-12-31");
     fireEvent.click(screen.getByRole("button", { name: "Comparison table (CSV)" }));
     expect(await saved[0].text()).toBe("Before,2\nAfter,1\n");

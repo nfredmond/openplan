@@ -3,9 +3,9 @@ import { addDays } from "@/lib/dashboard/coming-up";
 import { csvCellForValue } from "@/lib/export/csv";
 import { calendarDayOf, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { describeCrashesLeftOutOfTable } from "./caveats";
-import { readFailedCrashSourceYears, type SafetyCrashFeature } from "./client-types";
+import { readFailedCrashSourceYears } from "./client-types";
 import type { SafetyCrashEvidenceIngest } from "./crash-evidence";
-import { describeCrashExportFilters } from "./crash-export";
+import { CASUALTY_BLANK_NOTE, crashExportHeaderRows, describeCrashExportFilters, type CrashExportInput } from "./crash-export";
 import {
   CRASH_FILTER_FACETS, crashFeatureMatchesFilters, facetAvailability, narrowedChoice, type CrashFilterSelection,
 } from "./crash-filters";
@@ -44,9 +44,9 @@ function unavailableFilter(ingest: SafetyCrashEvidenceIngest, selection: CrashFi
 export function compareCrashPeriods(
   dates: z.infer<typeof periodDates>,
   ingest: SafetyCrashEvidenceIngest,
-  features: SafetyCrashFeature[],
-  selection: CrashFilterSelection,
+  input: CrashExportInput,
 ) {
+  const { features, selection } = input;
   const { beforeStart, beforeEnd, afterStart, afterEnd } = dates;
   const omittedStart = addDays(beforeEnd, 1);
   const omittedEnd = addDays(afterStart, -1);
@@ -92,16 +92,23 @@ export function compareCrashPeriods(
   const unequal = whole ? before.years !== after.years :
     Date.parse(beforeEnd) - Date.parse(beforeStart) !== Date.parse(afterEnd) - Date.parse(afterStart);
   const gaps = [...new Set([before.problem, after.problem].filter(Boolean))].join(" ");
+  // State files keep filling in after a period ends. Without a cutoff, a recent
+  // period can read as a drop that is only late reporting.
+  const noCutoff = !publication.publishedThrough;
+  const tooRecent = noCutoff && retrieved !== null && addDays(afterEnd, 183) > retrieved;
+  const cutoffNote = noCutoff ? "The source gives no publication cutoff, so recent months may be incomplete." : null;
   const reason = gaps || (fatalOnly
     ? "This source covers fatal crashes only."
     : unequal && !whole ? "Use whole calendar years to compare periods of different lengths."
-    : unequal && !publication.publishedThrough ? "The source gives no publication cutoff to verify full years." : null);
+    : unequal && noCutoff ? "Periods of different lengths need a source with a publication cutoff."
+    : tooRecent ? "The after period ended less than six months before these records were retrieved." : null);
   const annual = !reason && unequal;
-  const beforeRate = annual && before.count !== null ? before.count / before.years : null;
-  const afterRate = annual && after.count !== null ? after.count / after.years : null;
+  const twoPlaces = (value: number) => Math.round(value * 100) / 100;
+  const beforeRate = annual && before.count !== null ? twoPlaces(before.count / before.years) : null;
+  const afterRate = annual && after.count !== null ? twoPlaces(after.count / after.years) : null;
   const difference = reason || before.count === null || after.count === null ? null :
-    beforeRate !== null && afterRate !== null ? afterRate - beforeRate : after.count - before.count;
-  const caution = "Counts alone cannot show whether the project caused a change.";
+    annual ? twoPlaces(after.count / after.years - before.count / before.years) : after.count - before.count;
+  const caution = "Small counts vary by chance. Counts alone cannot show whether the project caused a change.";
   const filters = describeCrashExportFilters(selection).slice(0, -1);
   const source = ingest.sourceLabel || ingest.sourceId;
   const area = crashAreaBasisLabel(readCrashStudyAreaCoverage(ingest.dimensionCoverage));
@@ -109,22 +116,24 @@ export function compareCrashPeriods(
     describeCrashPublicationEvidence(ingest.publishedThrough, ingest.publishedThroughProvenance),
     describeCrashesLeftOutOfTable(ingest.crashCount, ingest.geocodedCount),
   ].filter(Boolean).join(" ");
-  const bounds = ingest.scopeBounds;
+  // These describe the crash list. Each period below has its own years and count.
+  const header = crashExportHeaderRows({
+    ...input, provenance: { ...input.provenance, sourceLabel: source ?? null, attribution: ingest.attribution ?? null },
+  }).filter(([label, value]) => label !== "Collisions in this file" && value !== CASUALTY_BLANK_NOTE &&
+    (label !== "Filter" || filters.includes(value)));
   const rows = [
+    ...header, ["Retrieved", ingest.createdAt], ["Area counted", area], ["Published data", note],
     ["Recorded crashes", "Mapped records only", caution],
-    ["Source", source, ingest.attribution], ["Acquisition", ingest.id, ingest.createdAt], ["Area", area],
-    ...(bounds ? [["Extent (WGS84)", bounds.minLon, bounds.minLat, bounds.maxLon, bounds.maxLat]] : []),
-    ["Published data", note], ...filters.map(line => ["Filter", line]),
     ["Construction dates omitted", omitted],
-    ["Period", "Dates", "Crashes", "Years with records", "Coverage limits"],
+    ["Period", "Dates", "Crashes", "Years checked", "Coverage limits"],
     ["Before", before.label, before.count ?? "Withheld", before.covered, before.problem],
-    ["After", after.label, after.count ?? "Withheld", after.covered, after.problem],
+    ["After", after.label, after.count ?? "Withheld", after.covered, after.problem ?? cutoffNote],
     ...(annual ? [["Before per year", beforeRate], ["After per year", afterRate]] : []),
-    [annual ? "Difference per year" : "Difference", "After minus before", difference ?? "Withheld", reason],
+    [annual ? "Difference per year" : "Difference", "After minus before", difference ?? "Withheld", [reason, cutoffNote].filter(Boolean).join(" ")],
   ];
   return {
     before: before.count, after: after.count, beforeYears: before.covered, afterYears: after.covered,
-    beforeRate, afterRate, difference, annual, reason, omitted, caution, filters, source, area, note,
+    beforeRate, afterRate, difference, annual, reason, omitted, caution, cutoffNote, filters, source, area, note,
     csv: rows.map(row => row.map(csvCellForValue).join(",")).join("\n") + "\n",
   };
 }

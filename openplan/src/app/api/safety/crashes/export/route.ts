@@ -348,17 +348,14 @@ export async function GET(request: NextRequest) {
           features.some(({ properties }) => !properties.id || properties.sourceId !== acquisition.sourceId)) {
         return refuseHistory("The records do not match the saved crash retrieval. Retrieve crashes again.");
       }
-      const result = compareCrashPeriods(dates.data, acquisition, features, selection);
-      audit.info("safety_crash_periods_compared", { workspaceId: query.workspaceId, ingestId: acquisition.id });
-      return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
     }
 
     const sourceIds = Array.from(new Set(features.map((feature) => feature.properties.sourceId)));
     const adapters = sourceIds.map((id) => getCrashSourceById(id)).filter((adapter) => adapter !== null);
 
     const caveats: string[] = [SAFETY_CRASH_DATA_CAVEAT];
-    // That sentence is about the map. The history table states its own shortfall.
-    if (query.format !== "history") caveats.push(SAFETY_GEOCODING_CAVEAT);
+    // That sentence is about the map. The two tables state their own shortfall.
+    if (query.format !== "history" && !dates) caveats.push(SAFETY_GEOCODING_CAVEAT);
     if (features.some((feature) => feature.properties.severity === "unknown")) {
       caveats.push(SAFETY_UNCLASSIFIED_SEVERITY_CAVEAT);
     }
@@ -401,6 +398,12 @@ export async function GET(request: NextRequest) {
       caveats,
       generatedAt,
     };
+
+    if (query.format === "periods") {
+      const result = compareCrashPeriods(dates!.data!, acquisition, input);
+      audit.info("safety_crash_periods_compared", { workspaceId: query.workspaceId, ingestId: acquisition.id });
+      return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+    }
 
     const format: CrashExportFormat = query.format;
     const body = format === "history"
