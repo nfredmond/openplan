@@ -23,6 +23,7 @@ import {
 } from "@/lib/safety/high-injury-network-export";
 import {
   COUNTERMEASURE_CRASH_TYPE_LABELS,
+  COUNTERMEASURE_FOCUS_AREAS,
   countermeasureListStatus,
   describeCountermeasureSource,
   SAFETY_COUNTERMEASURE_FILE,
@@ -36,6 +37,32 @@ import { REPORT_TITLE_MAX_LENGTH } from "@/lib/reports/text-limits";
 import { withPlanningContext } from "@/lib/projects/planning-context";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+
+const focusLabels = {
+  speed_management: "Speed management",
+  pedestrian_bicyclist: "Walking and bicycling",
+  roadway_departure: "Roadway departure",
+  intersections: "Intersections",
+  crosscutting: "Other measures",
+};
+
+function treatmentGroups(patterns: HighInjuryNetworkSegment["patterns"]) {
+  const matches = SAFETY_COUNTERMEASURES.filter(item => item.crashTypes.some(type =>
+    (type === "rear_end" || type === "pedestrian" || type === "bicyclist") && patterns?.[type]
+  ));
+  const others = SAFETY_COUNTERMEASURES.filter(item => !matches.includes(item));
+  // Neither an overturn nor striking an object establishes departure from the roadway.
+  const possible = patterns?.hit_object || patterns?.overturn
+    ? others.filter(item => item.crashTypes.includes("roadway_departure")) : [];
+  const rest = others.filter(item => !possible.includes(item));
+  return [
+    { label: "Matches crashes recorded here", items: matches },
+    { label: "Check for roadway departure after an object strike or overturn", items: possible },
+    ...COUNTERMEASURE_FOCUS_AREAS.map(area => ({
+      label: focusLabels[area], items: rest.filter(item => item.focusArea === area),
+    })),
+  ].filter(group => group.items.length);
+}
 
 export type HighInjuryNetworkReportTarget = {
   id: string;
@@ -389,24 +416,29 @@ export function HighInjuryNetworkPanel({
                       <summary className="cursor-pointer text-muted-foreground">
                         Countermeasures ({chosen.length})
                       </summary>
-                      <ul className="mt-1 flex flex-col gap-1">
-                        {SAFETY_COUNTERMEASURES.map((countermeasure) => (
-                          <li key={countermeasure.id}>
-                            <label className="flex items-start gap-1">
-                              <input
-                                type="checkbox"
-                                checked={chosen.includes(countermeasure.id)}
-                                disabled={!canWriteReports}
-                                onChange={() => toggle(segment.id, countermeasure.id)}
-                              />
-                              <span>
-                                {countermeasure.name}
-                                <ListStatus countermeasure={countermeasure} />
-                              </span>
-                            </label>
-                          </li>
-                        ))}
-                      </ul>
+                      {treatmentGroups(segment.patterns).map(({ label, items }) => (
+                        <fieldset key={label} className="mt-2 min-w-0">
+                          <legend className="font-medium">{label}</legend>
+                          <ul className="mt-1 flex flex-col gap-1">
+                            {items.map((countermeasure) => (
+                              <li key={countermeasure.id}>
+                                <label className="flex items-start gap-1">
+                                  <input
+                                    type="checkbox"
+                                    checked={chosen.includes(countermeasure.id)}
+                                    disabled={!canWriteReports}
+                                    onChange={() => toggle(segment.id, countermeasure.id)}
+                                  />
+                                  <span>
+                                    {countermeasure.name}
+                                    <ListStatus countermeasure={countermeasure} />
+                                  </span>
+                                </label>
+                              </li>
+                            ))}
+                          </ul>
+                        </fieldset>
+                      ))}
                     </details>
                   </td>
                   <td className="py-1 pr-1 text-right tabular-nums">

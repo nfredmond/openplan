@@ -33,7 +33,9 @@ import { matchSafetyRoadIdentity, roadDisplayName, type SafetyRoadContextFeature
 export type HighInjuryNetworkBasis = "ksi" | "fatal_only";
 export type HighInjuryNetworkMethod = "road_segments" | "grid_cells";
 
+export type SegmentCrashPattern = "rear_end" | "hit_object" | "overturn" | "pedestrian" | "bicyclist";
 export type HighInjuryNetworkCrash = {
+  patterns?: SegmentCrashPattern[];
   id: string;
   longitude: number;
   latitude: number;
@@ -44,6 +46,8 @@ type LineGeometry = { type: "LineString"; coordinates: [number, number][] };
 type PolygonGeometry = { type: "Polygon"; coordinates: [number, number][][] };
 
 export type HighInjuryNetworkSegment = {
+  /** Picker only. Never part of ranking, segment identity or saved evidence. */
+  patterns?: Partial<Record<SegmentCrashPattern, number>>;
   /** Stable for the same road line or grid square: `road:<line key>:<piece>` or `grid:<col>:<row>`. */
   id: string;
   rank: number;
@@ -622,6 +626,16 @@ export function computeHighInjuryNetwork(input: {
     crashesPerMile: candidate.crashesPerMile,
     roadSource: candidate.roadSource,
   }));
+
+  // Reuse the exact placements made above, including tie breaks and grid fallback.
+  const byId = new Map(segments.map(segment => [segment.id, segment]));
+  for (const crash of crashes) {
+    if (!crash.patterns) continue;
+    const segment = byId.get(built.placements.get(crash.id) ?? "");
+    if (!segment) continue;
+    const counts: Partial<Record<SegmentCrashPattern, number>> = segment.patterns ??= {};
+    for (const type of crash.patterns) counts[type] = (counts[type] ?? 0) + 1;
+  }
 
   return {
     status: "computed",
