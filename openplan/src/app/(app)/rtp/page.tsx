@@ -248,9 +248,26 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       "the linked projects have more reports than could be read"
     );
 
-  const [funding, comparisons] = await Promise.all([
-    readPlanFunding(supabase, linkedProjectIds),
+  const packetReports = packetReportsResult.data ?? [];
+  const latestPacketReportByCycleId = new Map<string, RtpPacketReportRow>();
+  for (const report of packetReports) {
+    if (!latestPacketReportByCycleId.has(report.rtp_cycle_id)) {
+      latestPacketReportByCycleId.set(report.rtp_cycle_id, report);
+    }
+  }
+
+  const latestPacketReportIds = [...latestPacketReportByCycleId.values()].map((report) => report.id);
+  // Packet sections can load before funding returns. The comparison reuses
+  // this same read once it knows which projects are in the saved portfolio.
+  const fundingRead = readPlanFunding(supabase, linkedProjectIds);
+  const [funding, comparisons, packetLoad] = await Promise.all([
+    fundingRead,
     readLinkedReports(true),
+    loadReportPacketFreshness(supabase, {
+      workspaceId: membership.workspace_id,
+      reportIds: latestPacketReportIds,
+      regionalFunding: { funding: fundingRead, projectIds: new Set(linkedProjectIds) },
+    }),
   ]);
   // A failed embed must not hide the reports or imply that none had files.
   const linkedProjectReportsResult = comparisons.error ? await readLinkedReports(false) : comparisons;
@@ -328,20 +345,6 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   // must not offer to make one: it could be a second copy.
   const packetsUnavailable =
     classifyRead(reads, "the board packet records for these cycles", packetReportsResult) !== "ok";
-  const packetReports = packetReportsResult.data ?? [];
-  const latestPacketReportByCycleId = new Map<string, RtpPacketReportRow>();
-  for (const report of packetReports) {
-    if (!latestPacketReportByCycleId.has(report.rtp_cycle_id)) {
-      latestPacketReportByCycleId.set(report.rtp_cycle_id, report);
-    }
-  }
-
-  const latestPacketReportIds = [...latestPacketReportByCycleId.values()].map((report) => report.id);
-  const packetLoad = await loadReportPacketFreshness(supabase, {
-    workspaceId: membership.workspace_id,
-    reportIds: latestPacketReportIds,
-    regionalFunding: { funding, projectIds: new Set(linkedProjectIds) },
-  });
   classifyRead(reads, "the plan records those packets are compared with", { error: packetLoad.failures[0] });
   const packetById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry]));
 

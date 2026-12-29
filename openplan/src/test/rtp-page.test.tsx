@@ -472,6 +472,20 @@ describe("RtpPage", () => {
     expect(screen.getByRole("button", { name: "Update 2 board packets" })).toBeInTheDocument();
   });
 
+  it("starts the packet check while linked funding is still pending", async () => {
+    reportsOrderMock.mockResolvedValue({ data: [packet("rtp-1", "2026-04-14T07:00:00.000Z")], error: null });
+    let release!: () => void;
+    fundingProfilesInMock.mockReturnValueOnce(new Promise((resolve) => {
+      release = () => resolve({ data: [], error: null });
+    }));
+    const page = renderPage();
+    await vi.waitFor(() => expect(fundingProfilesInMock).toHaveBeenCalled());
+    const started = reportSectionsInMock.mock.calls.length;
+    release();
+    await page;
+    expect(started).toBe(1);
+  });
+
   it("does not reset a layout it could not read", async () => {
     plansNeedingPackets();
     reportSectionsInMock.mockResolvedValue({ data: null, error: { message: "permission denied for table report_sections" } });
