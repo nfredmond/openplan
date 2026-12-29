@@ -74,8 +74,10 @@ import { seedId } from "./fixtures/grants/safety-seed";
 // before lane 82's note, `3eba1e6a...` and `43af2277...`, are gone with the merge).
 // December 28, 2026. Five unfinished sections now stamp the cover. Provenance describes text entry and draft links.
 // Re-rendered the same fixture (previous HTML e39cdf3c, PDF c1945f4d).
-const PINNED_HTML_SHA256 = "44063dd1b6bff6867472b498875205ff86c8d81e024cc267389991d6e5948393";
-const PINNED_PDF_SHA256 = "5222f5fe9473aba49236ea08c64e1603be5ef0d61aef5f55ad49a8e22c7905fd";
+// December 28, 2026. Appendix A now names the adopted Guidelines and the day the program facts were read.
+// Re-rendered the same fixture (previous HTML 44063dd1, PDF 5222f5fe).
+const PINNED_HTML_SHA256 = "fd7bf30d0ab5e651229f97f06a8ccd621ef91be32d2ea9243a71007dd30d7bc2";
+const PINNED_PDF_SHA256 = "df4368cd14ceb1da1cb6d889d5b8e28cb32c80fb1c0aca9ed6c42098921e7b09";
 
 const createClientMock = vi.fn();
 const createServiceRoleClientMock = vi.fn();

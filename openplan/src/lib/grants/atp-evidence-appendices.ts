@@ -60,6 +60,7 @@ import { ATP_VERIFY_GUIDELINES, formatPacketScore } from "@/lib/planner-pack/ren
 import { formatProjectEstimate } from "@/lib/projects/estimated-cost";
 import type { SafetyCrashEvidence } from "@/lib/safety/crash-evidence";
 import { crashAreaBasisLabel, crashBoundaryCountLabel } from "@/lib/safety/crash-study-area";
+import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 
 export type AtpAppendix = EvidenceAppendix<AtpAppendixKey>;
 
@@ -214,7 +215,11 @@ function programFacts(): Array<{ label: string; value: string }> {
     { label: "Program page", value: entry.url },
     { label: "Cycle (program registry note)", value: `${entry.cycleNote} ${ATP_VERIFY_GUIDELINES}` },
     { label: "Local match (program registry note)", value: `${entry.matchRequirement} ${ATP_VERIFY_GUIDELINES}` },
-    { label: "Date these program facts were checked", value: "Not recorded. The program registry stores no check date." },
+    {
+      label: "Source of program facts",
+      value: entry.factsSource ? `${entry.factsSource.title}. ${entry.factsSource.url}` : "Not recorded",
+    },
+    { label: "Program facts read on", value: formatRecordedMoment(entry.factsReadOn, UTC_TIME_ZONE) ?? "Not recorded" },
   ];
 }
 

@@ -495,7 +495,7 @@
     {
       "id": "california-grant-adapter",
       "path": "openplan/src/lib/grants/programs/us-ca.ts",
-      "sha256": "738fecb2312e2e4611eabf8e6caac069a514b7dbb7741e0a0ae78ff87fdd193d"
+      "sha256": "a72161b59ca7d7fcd5c643ddcd0cf34cfaeef44a526e797d6664640b18d0a16b"
     },
     {
       "id": "comparable-observation-proof-v041",
