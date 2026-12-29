@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,6 +74,8 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
   const { name, clientKind, contactName, contactEmail, billingAddress, notes } = details;
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  useLeaveWarning(open && Object.keys(changedFields(opened, details)).length > 0);
 
   if (!canWrite) {
     return null;

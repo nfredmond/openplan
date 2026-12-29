@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { ArrowRight, FileStack, Loader2, Play, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -379,6 +380,7 @@ function ScenarioEntryCard({
   // Only what was changed here, so an older page does not undo a colleague's edit.
   const { assumptions: edited, ...changed } = changedFields(savedDetails, details, { sortOrder: "number" });
   const unsaved = Boolean(edited) || Object.keys(changed).length > 0;
+  useLeaveWarning(unsaved);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);

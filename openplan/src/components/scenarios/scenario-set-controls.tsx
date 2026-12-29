@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { inWords } from "@/lib/text/words";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +45,7 @@ export function ScenarioSetControls({
   const [savedDetails, setSavedDetails] = useState(details);
   // Only what was changed here, so an older page does not undo a colleague's edit.
   const changes = changedFields(savedDetails, details);
+  useLeaveWarning(Object.keys(changes).length > 0);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);

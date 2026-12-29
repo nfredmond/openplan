@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
@@ -132,6 +133,8 @@ export function StageGateDecisionRecorder({
   const focus = useInlineFormFocus<HTMLButtonElement>(open, () => {
     if (!saving && !rationale.trim()) reset();
   });
+
+  useLeaveWarning(open && Boolean(rationale.trim() || missingArtifacts.trim() || runCitationId.trim()));
 
   if (!canWrite) return null;
 

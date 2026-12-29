@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngagementCloseLoopBuilder } from "@/components/engagement/close-loop-builder";
 import type { CloseLoopEntryRow } from "@/lib/engagement/close-loop";
+import { hasUnsavedForms } from "@/lib/ui/use-leave-warning";
 
 const CATEGORIES = [{ id: "cat-safety", label: "Safety" }];
 
@@ -73,6 +74,7 @@ describe("EngagementCloseLoopBuilder", () => {
     render(<EngagementCloseLoopBuilder calendar={null} canWrite workspaceId="50000000-0000-4000-8000-000000000005" userId="staff-1" campaignId="10000000-0000-4000-8000-000000000001" categories={CATEGORIES} initialEntries={[entry()]} />);
 
     fireEvent.change(screen.getByLabelText("Reason for this change"), { target: { value: "Reviewed for publication" } });
+    expect(hasUnsavedForms()).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: /^publish$/i }));
 
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
@@ -83,6 +85,9 @@ describe("EngagementCloseLoopBuilder", () => {
     await screen.findByText("Published");
     // Now the toggle offers Unpublish.
     await screen.findByRole("button", { name: /unpublish/i });
+    // The reason was for publishing, so the next change asks for its own.
+    expect(screen.getByLabelText("Reason for this change")).toHaveValue("");
+    expect(hasUnsavedForms()).toBe(false);
   });
 
   it("names the older comments left out of a capped model draft", async () => {

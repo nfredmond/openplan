@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Clock3, Link2, Loader2, Save, Settings2 } from "lucide-react";
 import { ChipMultiSelect } from "@/components/ui/chip-multi-select";
 import { Button } from "@/components/ui/button";
@@ -153,6 +154,7 @@ export function ModelDetailControls({
   };
   const [savedDetails, setSavedDetails] = useState(details);
   const unsaved = Object.keys({ ...changedFields(savedDetails, details), ...changedLinks(savedLinks, links) }).length > 0;
+  useLeaveWarning(unsaved);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);

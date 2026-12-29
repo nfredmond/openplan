@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input";
 import { MoneyField, focusInvalidAmount } from "@/components/ui/money-field";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { changedFields } from "@/lib/api/changed-fields";
+import { changedFields, sameAnswer } from "@/lib/api/changed-fields";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import {
   SURVEY_CONDITION_OPERATORS_BY_TYPE,
   SURVEY_QUESTION_TYPES,
@@ -241,6 +242,8 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
   const [nameError, setNameError] = useState<{ at: string; message: string } | null>(null);
   const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   const options = question.options ?? [];
+  const renamed = options.find((option) => option.id === editing?.id);
+  useLeaveWarning(Boolean(label.trim()) || Boolean(renamed && !sameAnswer(editing?.label, renamed.label)));
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}/options`;
 
   /** Typing in a box, or leaving it, answers the refusal shown beside that box only. */
@@ -698,6 +701,8 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
   const fields = { prompt, helpText: helpText.trim() || null, required, config };
   // What this card opened with or last saved. A save names only what differs.
   const [saved, setSaved] = useState(fields);
+  const changes = changedFields(saved, fields);
+  useLeaveWarning(Object.keys(changes).length > 0);
   const [nothingToSave, setNothingToSave] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -710,7 +715,6 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
     // An unreadable total stays on screen with its reason, and nothing is sent.
     if (focusInvalidAmount(settings.current)) return;
     setError(null);
-    const changes = changedFields(saved, fields);
     setNothingToSave(Object.keys(changes).length === 0);
     if (Object.keys(changes).length === 0) return;
     setBusy(true);
@@ -818,7 +822,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
             />
           ) : null}
           {error ? <p role="alert" className={ERROR_CLASS}>{error}</p> : null}
-          {nothingToSave && Object.keys(changedFields(saved, fields)).length === 0 ? (
+          {nothingToSave && Object.keys(changes).length === 0 ? (
             <p role="status" className="text-sm text-foreground">No changes to save.</p>
           ) : null}
           {/* These wait for a move to finish: it is rewriting positions, and a question deleted or archived under it would come back or break the order check. */}
@@ -869,6 +873,7 @@ export function EngagementSurveyBuilder({
   const [required, setRequired] = useState(false);
   // Settings a type cannot be added without. Only a budget has one, its total.
   const [config, setConfig] = useState<Record<string, unknown>>({});
+  useLeaveWarning(Boolean(prompt.trim()) || Object.keys(config).length > 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<{ id: string; direction: "up" | "down" } | null>(null);

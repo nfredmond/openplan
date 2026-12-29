@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { changedFields } from "@/lib/api/changed-fields";
 import { Loader2 } from "lucide-react";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
@@ -50,6 +52,8 @@ export function DecisionOutcomeControl({
   const focus = useInlineFormFocus<HTMLButtonElement>(open, () => {
     if (!isSaving && draft.rationale === initial.rationale && draft.impactSummary === initial.impactSummary) setOpen(false);
   });
+
+  useLeaveWarning(open && Object.keys(changedFields({ status: "", decidedOn: "", ...initial }, draft)).length > 0);
 
   if (!canWrite) return null;
 

@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { inWords } from "@/lib/text/words";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { sameAnswer } from "@/lib/api/changed-fields";
 import { GitCompareArrows, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,6 +44,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
   const [attachedRunId, setAttachedRunId] = useState("");
   const [assumptions, setAssumptions] = useState(() => assumptionDraft({}));
   const [isSubmitting, setIsSubmitting] = useState(false);
+  useLeaveWarning(Boolean(label.trim() || summary.trim() || attachedRunId) || !sameAnswer(assumptions, assumptionDraft({})));
   const [error, setError] = useState<string | null>(null);
 
   const canCreateBaseline = !hasBaseline;

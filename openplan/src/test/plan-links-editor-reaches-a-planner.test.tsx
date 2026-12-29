@@ -3,6 +3,7 @@ import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { PLAN_LINK_TYPE_OPTIONS } from "@/lib/plans/catalog";
+import { hasUnsavedForms } from "@/lib/ui/use-leave-warning";
 
 /**
  * THE PATH TO THE UNIT — a plan link a planner can actually attach and detach.
@@ -542,6 +543,23 @@ describe("plan links reach a planner", () => {
     expect(store.plan_links.find((row) => row.linked_id === REPORT_LINKED_ID)?.id).toBe(
       "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"
     );
+  });
+
+  it("counts a changed link as unsaved, but not a stored link whose record is gone", async () => {
+    const store = baseStore();
+    store.plan_links.push({
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4", plan_id: PLAN_ID, link_type: "report",
+      linked_id: "99999999-9999-4999-8999-000000000000", label: "Deleted report",
+    });
+    createClientMock.mockResolvedValue(createSupabaseDouble(store).client);
+    await renderPlanDetailPage();
+    await waitFor(() => expect(selectFor("Linked reports")).toBeInTheDocument());
+    expect(hasUnsavedForms()).toBe(false);
+    setSelected(selectFor("Linked reports"), [REPORT_LINKED_ID, REPORT_UNLINKED_ID]);
+    expect(hasUnsavedForms()).toBe(true);
+    submitPlanForm();
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    await waitFor(() => expect(hasUnsavedForms()).toBe(false));
   });
 
   it("keeps a link a colleague added after this page loaded, and sends no link when none changed", async () => {

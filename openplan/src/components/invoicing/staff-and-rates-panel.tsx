@@ -3,6 +3,7 @@
 import { typedAmountOrThrow } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { changedFields } from "@/lib/api/changed-fields";
@@ -40,6 +41,14 @@ type StaffAndRatesPanelProps = {
 };
 
 type RateEntryDraft = { key: number; laborCategory: string; hourlyRate: string };
+
+function rateDrafts(entries: RateTableRow["entries"]): RateEntryDraft[] {
+  return entries.map((entry, index) => ({
+    key: index,
+    laborCategory: entry.laborCategory,
+    hourlyRate: String(entry.hourlyRate),
+  }));
+}
 
 function rateEntries(drafts: RateEntryDraft[]) {
   return drafts.flatMap((draft) => {
@@ -87,6 +96,12 @@ export function StaffAndRatesPanel({
   const [entryDrafts, setEntryDrafts] = useState<RateEntryDraft[]>([{ key: 0, laborCategory: "", hourlyRate: "" }]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<"staff" | "table" | null>(null);
+  useLeaveWarning(
+    (staffOpen && Boolean(staffName || staffTitle || staffUserId || staffCategory)) ||
+      (tableOpen &&
+        (Boolean(tableName || tableEngagementId || tableEffectiveDate) ||
+          entryDrafts.some((draft) => draft.laborCategory || draft.hourlyRate)))
+  );
 
   async function handleCreateStaff(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -415,6 +430,9 @@ function StaffRowEditor({
   // The person as they stood when the form opened.
   const [opened, setOpened] = useState(member);
   const [busy, setBusy] = useState<"save" | "active" | null>(null);
+  // Only what was changed here, so an older page does not undo a colleague's edit.
+  const changes = changedFields(staffDetails(opened), staffDetails({ name, title, defaultLaborCategory: category, userId }));
+  useLeaveWarning(open && Object.keys(changes).length > 0);
   const [error, setError] = useState<string | null>(null);
 
   function openForm() {
@@ -500,13 +518,7 @@ function StaffRowEditor({
               type="button"
               size="sm"
               disabled={busy === "save" || name.trim() === ""}
-              // Only what was changed here, so an older page does not undo a colleague's edit.
-              onClick={() =>
-                void run(
-                  "save",
-                  changedFields(staffDetails(opened), staffDetails({ name, title, defaultLaborCategory: category, userId }))
-                )
-              }
+              onClick={() => void run("save", changes)}
             >
               {busy === "save" ? (
                 <span className="inline-flex items-center gap-2">
@@ -561,16 +573,12 @@ function RateTableRowEditor({
   const [name, setName] = useState(table.name);
   const [engagementId, setEngagementId] = useState(table.engagementId ?? "");
   const [effectiveDate, setEffectiveDate] = useState(table.effectiveDate ?? "");
-  const [drafts, setDrafts] = useState<RateEntryDraft[]>(
-    table.entries.map((entry, index) => ({
-      key: index,
-      laborCategory: entry.laborCategory,
-      hourlyRate: String(entry.hourlyRate),
-    }))
-  );
+  const [drafts, setDrafts] = useState(() => rateDrafts(table.entries));
   // The table as it stood when the form opened.
   const [opened, setOpened] = useState(table);
   const [busy, setBusy] = useState(false);
+  const asOpened = { name: opened.name, engagementId: opened.engagementId, effectiveDate: opened.effectiveDate, drafts: rateDrafts(opened.entries) };
+  useLeaveWarning(open && Object.keys(changedFields(asOpened, { name, engagementId, effectiveDate, drafts })).length > 0);
   const [error, setError] = useState<string | null>(null);
 
   function openForm() {
@@ -580,13 +588,7 @@ function RateTableRowEditor({
     setName(table.name);
     setEngagementId(table.engagementId ?? "");
     setEffectiveDate(table.effectiveDate ?? "");
-    setDrafts(
-      table.entries.map((entry, index) => ({
-        key: index,
-        laborCategory: entry.laborCategory,
-        hourlyRate: String(entry.hourlyRate),
-      }))
-    );
+    setDrafts(rateDrafts(table.entries));
   }
 
   async function save() {

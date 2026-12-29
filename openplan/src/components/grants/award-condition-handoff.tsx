@@ -1,11 +1,12 @@
 "use client";
 import { errorText } from "@/lib/ui/error-text";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
-import { changedFields } from "@/lib/api/changed-fields";
+import { changedFields, sameAnswer } from "@/lib/api/changed-fields";
 import { counted, inWords } from "@/lib/text/words";
 import { downloadText } from "@/lib/export/download";
 import { readAwardTermsEntry, type EntryRefusals } from "@/lib/grants/award-terms-entry";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -95,6 +96,9 @@ function editingTerms(data:History):AwardTerms {
 function AwardConditionHandoffSession({ awardId, opportunityId, title, initiallyOpen = false, canWrite, calendar = null }: HandoffProps) {
   const router = useRouter(); const [manualOpen, setOpen] = useState<boolean|null>(null); const open=manualOpen??initiallyOpen; const [history, setHistory] = useState<History | null>(null);
   const [terms, setTerms] = useState<AwardTerms>(emptyTerms); const [review, setReview] = useState<Review | null>(null);
+  // The terms this form opened with or last saved.
+  const [openedTerms, setOpenedTerms] = useState(terms);
+  useLeaveWarning(!sameAnswer(terms, openedTerms));
   const [key, setKey] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<"checking"|"saving"|null>(null);
   // Counts the refused reviews. Above zero, each box says what it still needs.
@@ -124,7 +128,7 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, initially
       if(!active.current || controller.signal.aborted || request.current!==controller)return;
       if(!response.ok)throw new Error(data.error);
       if(data.award.id!==awardId)throw new Error("Award history does not match this selection");
-      if(!reviewRef.current && (intent==="rebase" || (intent==="initialize" && !initialized.current))){setTerms(editingTerms(data));initialized.current=true;}
+      if(!reviewRef.current && (intent==="rebase" || (intent==="initialize" && !initialized.current))){const next=editingTerms(data);setTerms(next);setOpenedTerms(next);initialized.current=true;}
       setHistory(data);
     } catch(error){if(active.current && !controller.signal.aborted && request.current===controller)setMessage(messageOf(error));}
     finally {if(active.current && request.current===controller)setBusy(false);}
@@ -144,7 +148,7 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, initially
     if (!review || !confirmed || recoveryBlocked) return; setBusy(true); setStep("saving"); try {
       const response = await fetch(`/api/funding-awards/${awardId}/handoff`, { method: "POST", headers: { "Content-Type": "application/json" }, body: serializeHandoffApply(review) });
       const data = await response.json(); if (!active.current) return; if (!response.ok) throw new Error(`${data.error} Your reviewed terms are kept in this tab.`);
-      sessionStorage.removeItem(storageKey); retainReview(null); setConfirmed(false); setKey(crypto.randomUUID()); setMessage(`Saved as revision ${data.receipt.sequence}.`); router.refresh(); await load("rebase");
+      sessionStorage.removeItem(storageKey); retainReview(null); setOpenedTerms(terms); setConfirmed(false); setKey(crypto.randomUUID()); setMessage(`Saved as revision ${data.receipt.sequence}.`); router.refresh(); await load("rebase");
     } catch (error) { if(active.current)setMessage(messageOf(error)); } finally { if(active.current){setBusy(false);setStep(null);} }
   }
   const set = <K extends keyof AwardTerms>(field: K, value: AwardTerms[K]) => setTerms((old) => ({ ...old, [field]: value }));
@@ -253,9 +257,10 @@ function OccurrenceOutcome({occurrence:o,projectId,onSaved,canWrite}:{occurrence
  const fields={status,note:evidence,...(o.submittal_id?{submittedAt:date||null}:{actualDate:date||null})};
  // What this form opened with or last saved. A save names only what differs.
  const [saved,setSaved]=useState<Record<string,unknown>>(fields);
+ const changes=changedFields(saved,fields);useLeaveWarning(Object.keys(changes).length>0);
  const target=o.submittal_id??o.milestone_id;if(!target)return null;
  if(!canWrite)return <p className="text-sm">{[`Work done: ${o.requirement.requirement} (${inWords(status)})`,date,evidence].filter(Boolean).join(". ")}</p>;
- async function save(){const changes=changedFields(saved,fields);if(Object.keys(changes).length===0){setMessage('No changes to save.');return;}try{const response=await fetch(`/api/projects/${projectId}/records/${target}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({recordType:o.submittal_id?'submittal':'milestone',...('status' in changes?{status}:{}),...('note' in changes?{note:evidence}:{}),...('submittedAt' in changes?{submittedAt:date||null}:{}),...('actualDate' in changes?{actualDate:date||null}:{})})});const result=await response.json();if(!response.ok)throw new Error(result.error);setSaved(fields);setMessage('Saved.');onSaved();}catch(e){setMessage(messageOf(e));}}
+ async function save(){if(Object.keys(changes).length===0){setMessage('No changes to save.');return;}try{const response=await fetch(`/api/projects/${projectId}/records/${target}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({recordType:o.submittal_id?'submittal':'milestone',...('status' in changes?{status}:{}),...('note' in changes?{note:evidence}:{}),...('submittedAt' in changes?{submittedAt:date||null}:{}),...('actualDate' in changes?{actualDate:date||null}:{})})});const result=await response.json();if(!response.ok)throw new Error(result.error);setSaved(fields);setMessage('Saved.');onSaved();}catch(e){setMessage(messageOf(e));}}
  return <details><summary>Work done: {o.requirement.requirement} ({inWords(status)})</summary><div className="space-y-2"><Choice label="Status" value={status} options={(o.submittal_id?['draft','internal_review','submitted','accepted','revise_and_resubmit']:['not_started','scheduled','in_progress','blocked','complete']).map((s)=>[s,inWords(s)] as const)} change={setStatus}/><Field label={o.submittal_id?'Date and time submitted, with UTC offset':'Date completed'} type={o.submittal_id?undefined:'date'} value={date} change={setDate}/><Field label="Evidence" value={evidence} change={setEvidence} multiline/><Button onClick={()=>void save()}>Save work done</Button><p role="status">{message}</p></div></details>;
 }
 

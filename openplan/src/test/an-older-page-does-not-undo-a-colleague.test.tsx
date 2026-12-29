@@ -23,6 +23,7 @@ import { ScenarioEntryRegistry } from "@/components/scenarios/scenario-entry-reg
 import { ScenarioSetControls } from "@/components/scenarios/scenario-set-controls";
 import { resolvePortalMapFraming } from "@/lib/engagement/public-portal-data";
 import { EMPTY_PLACE_OF_RECORD } from "@/lib/geographies/place-of-record";
+import { hasUnsavedForms } from "@/lib/ui/use-leave-warning";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn() }) }));
@@ -73,8 +74,10 @@ afterEach(() => {
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 let typedIn: HTMLElement;
+let was: string;
 const type = (label: string | RegExp, value: string) => {
   typedIn = screen.getByLabelText(label);
+  was = (typedIn as HTMLInputElement).value;
   fireEvent.change(typedIn, { target: { value } });
 };
 
@@ -294,6 +297,21 @@ describe("a save from an older page names only what was changed", () => {
     expect(canLeave()).toBe(false);
     fireEvent.change(field, { target: { value: original } });
     await waitFor(() => expect(canLeave()).toBe(true));
+  });
+
+  // A question asked with nothing to lose teaches people to dismiss it.
+  it.each(oneField)("counts typing in %s as unsaved only until it is undone or saved", async (_name, form, edit, save) => {
+    render(form);
+    expect(hasUnsavedForms()).toBe(false);
+    edit();
+    expect(hasUnsavedForms()).toBe(true);
+    const typed = (typedIn as HTMLInputElement).value;
+    fireEvent.change(typedIn, { target: { value: was } });
+    expect(hasUnsavedForms()).toBe(false);
+    fireEvent.change(typedIn, { target: { value: typed } });
+    press(save);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    await waitFor(() => expect(hasUnsavedForms()).toBe(false));
   });
 
   it("saves another field of a contract whose stored dates are reversed, and still checks a changed date", async () => {

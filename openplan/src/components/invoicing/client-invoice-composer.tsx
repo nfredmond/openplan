@@ -3,6 +3,8 @@
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { changedFields } from "@/lib/api/changed-fields";
 import { FileSpreadsheet, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -83,6 +85,11 @@ function emptyLine(): LineDraft {
     sourceTimeEntryIds: [],
     rateGap: null,
   };
+}
+
+/** Anything on this line that a planner typed, chose or pulled. */
+function isStarted(line: LineDraft) {
+  return Boolean(line.source || line.description.trim() || line.amount || line.unitAmount || line.quantity || line.unitLabel || line.deliverableId);
 }
 
 /** Quantity and rate together set the amount, so there is none to type. */
@@ -171,6 +178,14 @@ export function ClientInvoiceComposer({
   const [message, setMessage] = useState<string | null>(null);
   const [nteNotice, setNteNotice] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  // These stay in the form after a save, ready for the next invoice.
+  const reused = { clientId, engagementId, projectId, currencyCode, retentionPercent, paymentTerms };
+  const [savedReused, setSavedReused] = useState(reused);
+  useLeaveWarning(
+    [invoiceNumber, invoiceDate, periodStart, periodEnd, dueDate, notes].some((value) => value.trim()) ||
+      lineItems.some(isStarted) ||
+      Object.keys(changedFields(savedReused, reused)).length > 0
+  );
 
   const visibleEngagements = useMemo(
     () => engagements.filter((engagement) => !clientId || engagement.clientId === clientId),
@@ -317,9 +332,7 @@ export function ClientInvoiceComposer({
         };
       });
 
-      const kept = lineItems.filter(
-        (line) => line.source || line.description.trim() || line.amount || line.unitAmount || line.quantity || line.deliverableId
-      );
+      const kept = lineItems.filter(isStarted);
       const added = pulledLines.slice(0, 200 - kept.length);
       setLineItems([...kept, ...added]);
       const count = added.reduce((total, line) => total + line.sourceTimeEntryIds.length, 0);
@@ -429,6 +442,7 @@ export function ClientInvoiceComposer({
         );
       }
 
+      setSavedReused(reused);
       setInvoiceNumber("");
       setInvoiceDate("");
       setPeriodStart("");

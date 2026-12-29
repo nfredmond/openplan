@@ -65,6 +65,7 @@
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2, PencilLine, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -344,6 +345,8 @@ export function RtpFinancialLedgerEditor({
   // screen (a delete) falls back to the top.
   const [error, setError] = useState<{ scope: string; message: string } | null>(null);
 
+  useLeaveWarning((addingBandId ?? editingLineId) !== null && Object.keys(changedFields(openedDraft, draft)).length > 0);
+
   // One write at a time. `pendingKey` holds a single key, so a second write
   // started while the first is in flight would take the spinner with it and
   // leave the first line looking idle while it is still saving.
@@ -386,6 +389,7 @@ export function RtpFinancialLedgerEditor({
     setEditingLineId(null);
     setAddingBandId(bandId);
     setDraft({ ...EMPTY_DRAFT, horizonBandId: bandId });
+    setOpenedDraft({ ...EMPTY_DRAFT, horizonBandId: bandId });
   }
 
   /** The refusal for one write, rendered where that write was asked for. */

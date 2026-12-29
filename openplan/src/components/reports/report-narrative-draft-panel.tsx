@@ -2,6 +2,8 @@
 
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { useMemo, useState } from "react";
+import { sameAnswer } from "@/lib/api/changed-fields";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import {
   Check,
   CloudOff,
@@ -116,6 +118,8 @@ function SectionDraftCard({
   const [isReviewing, setIsReviewing] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useLeaveWarning(draft?.status === "draft" && !sameAnswer(editText, stripFactCitationTokens(draft.draft_markdown)));
 
   async function handleGenerate() {
     setIsGenerating(true);

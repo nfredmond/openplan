@@ -331,7 +331,8 @@ export function EngagementCampaignControls({
       }
 
       setSavedDetails(details);
-      setSavedProjectIds(projectIds);
+      // The projects may have loaded during a save that did not name them.
+      if (projectChanges.projectIds) setSavedProjectIds(projectIds);
       setMessage("Saved.");
       router.refresh();
     } catch (submitError) {

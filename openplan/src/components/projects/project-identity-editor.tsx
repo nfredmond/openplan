@@ -4,6 +4,7 @@ import { ProjectJurisdictionEditor } from "./project-jurisdiction-editor";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import Link from "next/link";
 import { AlertTriangle, Loader2, MapPin, Pencil, Trash2, X } from "lucide-react";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
@@ -156,6 +157,22 @@ export function ProjectIdentityEditor({
   const [uploadedBoundary, setUploadedBoundary] = useState<unknown>(null);
   const [savingPlace, setSavingPlace] = useState(false);
 
+  // Only what was changed here, so an older page does not undo a colleague's edit.
+  const changes = changedFields(
+    {
+      name: opened.name,
+      summary: opened.summary,
+      status: opened.status,
+      planType: opened.planType,
+      deliveryPhase: opened.deliveryPhase,
+    },
+    { name, summary: summary.trim() || null, status, planType: projectPlanTypeFromText(planTypeText, opened.planType), deliveryPhase }
+  );
+  useLeaveWarning(
+    (editing && Object.keys(changes).length > 0) ||
+      (editingPlace && Boolean(placeText.trim() || pickedPlace || uploadedBoundary))
+  );
+
   // Escape closes the form only while there is no typed summary to lose.
   const focus = useInlineFormFocus<HTMLButtonElement>(editing, () => {
     if (!saving && summary === (project.summary ?? "")) resetToRecord();
@@ -178,17 +195,6 @@ export function ProjectIdentityEditor({
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    // Only what was changed here, so an older page does not undo a colleague's edit.
-    const changes = changedFields(
-      {
-        name: opened.name,
-        summary: opened.summary,
-        status: opened.status,
-        planType: opened.planType,
-        deliveryPhase: opened.deliveryPhase,
-      },
-      { name, summary: summary.trim() || null, status, planType: projectPlanTypeFromText(planTypeText, opened.planType), deliveryPhase }
-    );
     if (Object.keys(changes).length === 0) {
       setEditing(false);
       return;
@@ -282,6 +288,7 @@ export function ProjectIdentityEditor({
         return;
       }
       setStatus("complete");
+      setOpened((current) => ({ ...current, status: "complete" }));
       router.refresh();
     } catch {
       setError("Could not reach the server to retire this project.");

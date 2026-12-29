@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { sameAnswer } from "@/lib/api/changed-fields";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 /**
  * The workspace name at the top of the setup page, with Rename for owners and
@@ -29,6 +31,8 @@ export function WorkspaceNameField({
   const inputRef = useRef<HTMLInputElement>(null);
   const renameRef = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
+
+  useLeaveWarning(editing && !sameAnswer(draft, shown));
 
   // The button that was pressed leaves the page each way, so focus follows.
   useEffect(() => {

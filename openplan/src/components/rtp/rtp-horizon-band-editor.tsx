@@ -36,6 +36,7 @@
  */
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { CalendarRange, Loader2, PencilLine, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -279,7 +280,9 @@ function HorizonBandForm({
   onSubmit: (values: BandValues) => void;
   onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState<BandDraft>(initialDraft);
+  const [opened] = useState(initialDraft);
+  const [draft, setDraft] = useState(opened);
+  useLeaveWarning(Object.keys(changedFields(opened, draft)).length > 0);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const startYear = parseOptionalYear(draft.startYear);

@@ -2,6 +2,8 @@
 
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { changedFields } from "@/lib/api/changed-fields";
 import { Loader2, ReceiptText } from "lucide-react";
 import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import type { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
@@ -56,6 +58,8 @@ export function ProjectSpendEntryForm({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const refusal = useFieldRefusal((field: "amount" | "description" | "entry-date") => `${fieldId}-${field}`);
+
+  useLeaveWarning(Object.keys(changedFields(initial, { amount, description, entryDate, vendorLabel, deliverableId })).length > 0);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

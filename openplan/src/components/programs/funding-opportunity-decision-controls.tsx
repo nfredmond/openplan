@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { changedFields } from "@/lib/api/changed-fields";
@@ -80,6 +81,7 @@ export function FundingOpportunityDecisionControls({
   const [decisionRationale, setDecisionRationale] = useState(initialDecisionRationale ?? "");
   const details = { decisionState, expectedAwardAmount, fitNotes, readinessNotes, decisionRationale };
   const [savedDetails, setSavedDetails] = useState(details);
+  useLeaveWarning(Object.keys(changedFields(savedDetails, details, { expectedAwardAmount: "number" })).length > 0);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

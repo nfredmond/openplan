@@ -175,8 +175,10 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
    */
   const savedLinks = useMemo(() => {
     const byType: Record<string, string[]> = {};
+    /** The ones the pickers can show, which is what they open with. */
+    const shown: Record<string, string[]> = {};
     let gone = 0;
-    if (linkEditor.status !== "ready") return { byType, gone };
+    if (linkEditor.status !== "ready") return { byType, shown, gone };
 
     for (const linkType of LINK_TYPES) {
       const optionSet = linkEditor.options[linkType];
@@ -184,14 +186,18 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
       const readWhole = Boolean(optionSet) && !optionSet?.unreadable && !optionSet?.truncated;
       const stored = linkEditor.storedLinks.filter((link) => link.link_type === linkType).map((link) => link.linked_id);
       byType[linkType] = stored.filter((id) => offered.has(id) || readWhole);
-      gone += byType[linkType].filter((id) => !offered.has(id)).length;
+      shown[linkType] = stored.filter((id) => offered.has(id));
+      gone += byType[linkType].length - shown[linkType].length;
     }
 
-    return { byType, gone };
+    return { byType, shown, gone };
   }, [linkEditor]);
 
   const changed = Object.keys(changedFields(savedDetails, details, { horizonYear: "number" })) as Array<keyof Details>;
-  useLeaveWarning(changed.length > 0);
+  useLeaveWarning(
+    changed.length > 0 ||
+      (linkEditor.status === "ready" && Object.keys(changedLinks(savedLinks.shown, selectedLinkIds)).length > 0)
+  );
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -5,6 +5,7 @@ import { changedFields } from "@/lib/api/changed-fields";
 import { typedAmountOrThrow } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -115,6 +116,8 @@ export function EngagementComposer({
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  useLeaveWarning(open && Object.keys(changedFields(opened, details, { notToExceedAmount: "number" })).length > 0);
+
   if (!canWrite) {
     return null;
   }
@@ -167,7 +170,9 @@ export function EngagementComposer({
       }
 
       if (!isEdit) {
-        edit({ title: "", referenceCode: "", notToExceedAmount: "", startDate: "", endDate: "", notes: "" });
+        const next = { ...details, title: "", referenceCode: "", notToExceedAmount: "", startDate: "", endDate: "", notes: "" };
+        setOpened(next);
+        setDetails(next);
       }
       setOpen(false);
       router.refresh();

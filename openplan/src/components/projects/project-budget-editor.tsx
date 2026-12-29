@@ -3,6 +3,8 @@
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { sameAnswer } from "@/lib/api/changed-fields";
 import { Loader2 } from "lucide-react";
 import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { ActionFeedback } from "@/components/ui/action-feedback";
@@ -35,12 +37,15 @@ export function ProjectBudgetEditor({
   const router = useRouter();
   const fieldId = useId();
   const [amount, setAmount] = useState(budgetText(currentBudget));
+  const [savedAmount, setSavedAmount] = useState(amount);
   const [reason, setReason] = useState("");
   const [approvedOn, setApprovedOn] = useState("");
   const [saving, setSaving] = useState<"save" | "clear" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const refusal = useFieldRefusal((field: "amount" | "reason" | "approved-on") => `${fieldId}-${field}`);
+
+  useLeaveWarning(!sameAnswer(amount, savedAmount, "number") || Boolean(reason.trim() || approvedOn));
 
   if (!canWrite) return null;
 
@@ -76,6 +81,7 @@ export function ProjectBudgetEditor({
       router.refresh();
       if (!response.ok) throw new Error(body.error || "The project budget was not saved. Try again.");
       setAmount(budgetText(budgetAmount));
+      setSavedAmount(budgetText(budgetAmount));
       setReason("");
       setApprovedOn("");
       setMessage(

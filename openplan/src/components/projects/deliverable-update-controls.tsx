@@ -3,6 +3,7 @@
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,6 +70,7 @@ export function DeliverableUpdateControls({
   // reverts whatever a colleague changed since this page was rendered.
   const [budgetEdited, setBudgetEdited] = useState(false);
   const [percentEdited, setPercentEdited] = useState(false);
+  useLeaveWarning(budgetEdited || percentEdited);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);

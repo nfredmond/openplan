@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -304,6 +305,8 @@ function FundingAwardCloseoutRow({
   const [reopenReason, setReopenReason] = useState("");
   const [reopenStatus, setReopenStatus] =
     useState<(typeof FUNDING_AWARD_OPEN_SPENDING_STATUS_OPTIONS)[number]["value"] | "">("");
+
+  useLeaveWarning(Boolean((isConfirming && note.trim()) || (isReopening && reopenReason.trim())));
 
   // Through the catalog constant rather than the literal: this one comparison
   // decides whether the panel offers a close-out or a re-open, and a spelling

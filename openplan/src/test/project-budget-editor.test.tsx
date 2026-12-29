@@ -5,6 +5,7 @@ const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 import { ProjectBudgetEditor } from "@/components/projects/project-budget-editor";
+import { hasUnsavedForms } from "@/lib/ui/use-leave-warning";
 
 const fetchMock = vi.fn();
 const amount = () => screen.getByLabelText("Budget amount") as HTMLInputElement;
@@ -28,9 +29,12 @@ describe("project budget editor", () => {
     expect(screen.queryByLabelText("Reason for the change")).toBeNull();
     expect(screen.queryByLabelText("Date approved")).toBeNull();
     expect(screen.queryByText(/approval/)).toBeNull();
+    expect(hasUnsavedForms()).toBe(false);
     fireEvent.change(amount(), { target: { value: "$500,000" } });
+    expect(hasUnsavedForms()).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Save budget" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Project budget saved.");
+    expect(hasUnsavedForms()).toBe(false);
     expect(sent()).toEqual({ budgetAmount: 500000, budgetReplaces: null });
     expect(refresh).toHaveBeenCalled();
   });

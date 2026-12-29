@@ -2,6 +2,8 @@
 
 import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { changedFields } from "@/lib/api/changed-fields";
 import { useMemo, useState } from "react";
 import type { DocumentLibraryEntry, LinkedDocumentLibraryEntry } from "@/lib/document-library/types";
 import { formatProjectEstimate, projectEstimateDecimal } from "@/lib/projects/estimated-cost";
@@ -87,6 +89,9 @@ export function ProjectEstimatedCostEditor({
   const [currency, setCurrency] = useState(project.estimated_cost_currency ?? "");
   const [priceYear, setPriceYear] = useState(project.estimated_cost_basis_year === null ? "" : String(project.estimated_cost_basis_year));
   const [sourceDocumentId, setSourceDocumentId] = useState(project.estimated_cost_source_document_id ?? "");
+  const typed = { amount, currency, priceYear, sourceDocumentId };
+  const [saved, setSaved] = useState(typed);
+  useLeaveWarning(Object.keys(changedFields(saved, typed)).length > 0);
   const [csvPreview, setCsvPreview] = useState<CsvPreview | null>(null);
   const [nameColumn, setNameColumn] = useState("");
   const [costColumn, setCostColumn] = useState("");
@@ -116,6 +121,7 @@ export function ProjectEstimatedCostEditor({
       });
       const body = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(body.error ?? "Could not save the estimate.");
+      setSaved(typed);
       setMessage(!estimatedCost
         ? "Estimated project cost cleared."
         : payload.name ? "Estimated cost and project name saved." : "Estimated cost saved.");
