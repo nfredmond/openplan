@@ -9,6 +9,7 @@ import {
   MessagesSquare,
 } from "lucide-react";
 import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
+import { likelyFundingOpportunities } from "@/lib/projects/funding";
 import { ProgramDetailControls } from "@/components/programs/program-detail-controls";
 import { ProgramProjectList } from "@/components/programs/program-project-list";
 import { ReportPacketCommandQueue } from "@/components/reports/report-packet-command-queue";
@@ -719,7 +720,22 @@ export default async function ProgramDetailPage({
     ...item,
     project: Array.isArray(item.projects) ? (item.projects[0] ?? null) : item.projects ?? null,
   }));
-  const pursuedDollars = summarizePursuedDollars(fundingOpportunities);
+  // A pursued call with a recorded award is committed money, not likely money, the
+  // same as on the project page. Only awards naming a pursued call can change the total.
+  const pursuedCallIds = likelyFundingOpportunities(fundingOpportunities, []).map((opportunity) => opportunity.id);
+  const awardLinksResult =
+    pursuedCallIds.length > 0 && !fundingOpportunitiesUnreadable
+      ? await supabase
+          .from("funding_awards")
+          .select("funding_opportunity_id", { count: "exact" })
+          .eq("workspace_id", program.workspace_id)
+          .in("funding_opportunity_id", pursuedCallIds)
+      : { data: [], error: null, count: 0 };
+  // A failed or cut-short read cannot say which calls have an award.
+  const awardLinksUnreadable =
+    reads.check("awards recorded for these calls", awardLinksResult) ||
+    awardLinksResult.count !== (awardLinksResult.data ?? []).length;
+  const pursuedDollars = summarizePursuedDollars(fundingOpportunities, awardLinksResult.data ?? []);
 
   // The readiness checklist and the workflow verdict are computed FROM those
   // counts. A zero that came from a failed read produces a confident "nothing is
@@ -966,14 +982,16 @@ export default async function ProgramDetailPage({
               <div className="module-summary-card">
                 <p className="module-summary-label">Likely dollars</p>
                 <p className="module-summary-value text-base leading-tight">
-                  {fundingOpportunitiesUnreadable
+                  {fundingOpportunitiesUnreadable || awardLinksUnreadable
                     ? UNKNOWN_COUNT
                     : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not set" })}
                 </p>
                 <p className="module-summary-detail">
                   {fundingOpportunitiesUnreadable
                     ? "A dollar total cannot be shown when the opportunities behind it could not be read. A $0 here would read as a finding."
-                    : pursuedDollars.note}
+                    : awardLinksUnreadable
+                      ? "Unknown. The awards recorded for these calls could not be read."
+                      : pursuedDollars.note}
                 </p>
               </div>
             </div>
@@ -1016,7 +1034,7 @@ export default async function ProgramDetailPage({
                           <div className="space-y-1.5">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                               <h3 className="module-record-title text-[1.02rem]">{opportunity.title}</h3>
-                              <Link className="text-sm underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Save award conditions</Link>
+                              <Link className="text-sm underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Award conditions</Link>
                               {opportunity.has_source_backed_issuance?<p className="text-sm">Source-backed issuance is documented, independent of pursuit status.</p>:null}
                               <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(opportunity.updated_at, workspaceCalendar)}</p>
                             </div>

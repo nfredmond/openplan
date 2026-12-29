@@ -98,7 +98,7 @@ export function ProjectFundingProfileEditor({
 
       <div className="mt-3 space-y-1.5">
         <label htmlFor="project-funding-profile-notes" className="text-label font-semibold text-muted-foreground">Notes</label>
-        <Textarea id="project-funding-profile-notes" rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Capture the target funding need or any funding stack assumptions for this project." />
+        <Textarea id="project-funding-profile-notes" rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Assumptions behind these amounts" />
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-3">

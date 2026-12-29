@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { FundingOpportunityApplicationBodyProps } from "@/components/grants/funding-opportunity-application-body";
+import { useKeptSectionText } from "@/components/grants/use-kept-section-text";
 import { Button } from "@/components/ui/button";
 import { loadOnUse } from "@/components/ui/load-on-use";
+import { StatusBadge } from "@/components/ui/status-badge";
 
 const ApplicationBody = loadOnUse<FundingOpportunityApplicationBodyProps>("The workspace", () =>
   import("@/components/grants/funding-opportunity-application-body").then(
@@ -19,8 +21,15 @@ const ApplicationBody = loadOnUse<FundingOpportunityApplicationBodyProps>("The w
  */
 export function FundingOpportunityApplicationWorkspace({
   pursuitKind = "grant",
+  viewerId = null,
   ...props
-}: FundingOpportunityApplicationBodyProps) {
+}: Omit<FundingOpportunityApplicationBodyProps, "keptText"> & {
+  /** The signed-in person. Unsaved section text survives a reload only when this is known. */
+  viewerId?: string | null;
+}) {
+  // Typed section text lives here, so a closed workspace still says there is some.
+  const keptText = useKeptSectionText(viewerId, props.opportunityId);
+  const hasKeptText = Object.keys(keptText.drafts).length > 0;
   const [isOpen, setIsOpen] = useState(false);
   // Mounted on first open and kept, so closing it keeps what was loaded and typed.
   const [wasOpened, setWasOpened] = useState(false);
@@ -36,29 +45,32 @@ export function FundingOpportunityApplicationWorkspace({
               : "Assemble this opportunity's application section by section: seed the structure from a catalog template or build it custom, draft narrative sections against workspace evidence, and track the attachment checklist. Every section is operator-reviewed before it is final."}
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            setIsOpen(!isOpen);
-            setWasOpened(true);
-          }}
-        >
-          {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-          {isOpen
-            ? pursuitKind === "proposal"
-              ? "Close proposal workspace"
-              : "Close application workspace"
-            : pursuitKind === "proposal"
-              ? "Open proposal workspace"
-              : "Open application workspace"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {hasKeptText && !isOpen ? <StatusBadge tone="warning">Unsaved text</StatusBadge> : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setIsOpen(!isOpen);
+              setWasOpened(true);
+            }}
+          >
+            {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            {isOpen
+              ? pursuitKind === "proposal"
+                ? "Close proposal workspace"
+                : "Close application workspace"
+              : pursuitKind === "proposal"
+                ? "Open proposal workspace"
+                : "Open application workspace"}
+          </Button>
+        </div>
       </div>
 
       {wasOpened ? (
         <div className="mt-4" hidden={!isOpen}>
-          <ApplicationBody pursuitKind={pursuitKind} {...props} />
+          <ApplicationBody pursuitKind={pursuitKind} {...props} keptText={keptText} />
         </div>
       ) : null}
     </div>
