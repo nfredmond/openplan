@@ -114,6 +114,8 @@ describe("RecordEditControl", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a title.");
+    expect(screen.getByLabelText("Title")).toHaveFocus();
+    expect(screen.getByLabelText("Title")).toHaveAccessibleDescription("Enter a title.");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

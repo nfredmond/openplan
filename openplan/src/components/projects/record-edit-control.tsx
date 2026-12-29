@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { UTC_TIME_ZONE, browserToday, typedInstant, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { describeRequestFailure } from "@/lib/http/request-failure";
@@ -171,6 +172,8 @@ export function RecordEditControl({
   const [initial, setInitial] = useState(start);
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState<string | null>(null);
+  const idOf = (key: FieldKey) => `record-edit-${recordId}-${key}`;
+  const refusal = useFieldRefusal(idOf);
   const [isSaving, setIsSaving] = useState(false);
 
   // Escape closes the form only while there is no typed long text to lose.
@@ -203,6 +206,7 @@ export function RecordEditControl({
               setInitial(opened);
               setDraft(opened);
               setError(null);
+              refusal.clear();
               setOpen(true);
             }}
           >
@@ -220,14 +224,15 @@ export function RecordEditControl({
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    if (offers("title") && !text("title")) return setError("Enter a title.");
+    refusal.clear();
+    if (offers("title") && !text("title")) return refusal.refuse("title", "Enter a title.");
     if (!fields.some((field) => changed(field.key))) return setOpen(false);
     // A cleared time is sent as null. A typed one that is not a real time is not.
     let meetingAt: string | null = null;
     try {
       if (changed("meetingAt")) meetingAt = typedInstant(text("meetingAt"), calendar?.timeZone ?? UTC_TIME_ZONE, "the meeting");
     } catch (cause) {
-      return setError(cause instanceof Error ? cause.message : "Enter a date and time for the meeting.");
+      return refusal.refuse("meetingAt", cause instanceof Error ? cause.message : "Enter a date and time for the meeting.");
     }
 
     setIsSaving(true);
@@ -277,7 +282,7 @@ export function RecordEditControl({
       {awardNote}
       <form ref={focus.formRef} onKeyDown={focus.onKeyDown} onSubmit={save} className="mt-3 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/80 p-3 sm:grid-cols-2">
         {fields.map((field) => {
-          const id = `record-edit-${recordId}-${field.key}`;
+          const id = idOf(field.key);
           const resubmitBy = returned && field.key === "dueDate";
           const replaces = resubmitBy ? formatWorkDeadlineDate(values.dueDate) : null;
           const set = (value: string) => setDraft((current) => ({ ...current, [field.key]: value }));
@@ -317,8 +322,10 @@ export function RecordEditControl({
                   disabled={isSaving}
                   aria-describedby={resubmitBy ? `${id}-note` : undefined}
                   onChange={(event) => set(event.target.value)}
+                  {...refusal.propsFor(field.key)}
                 />
               )}
+              {refusal.noteFor(field.key)}
               {/* submittalDeadline tracks no date on a returned packet, so the form says nothing will follow it up. */}
               {resubmitBy ? (
                 <p id={`${id}-note`} className="text-xs text-muted-foreground">

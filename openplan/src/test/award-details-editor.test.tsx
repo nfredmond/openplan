@@ -93,6 +93,8 @@ describe("AwardDetailsEditor", () => {
     type("Award amount", value);
     save();
     expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+    expect(screen.getByLabelText("Award amount")).toHaveFocus();
+    expect(screen.getByLabelText("Award amount")).toHaveAccessibleDescription(new RegExp(reason.slice(0, 20)));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
