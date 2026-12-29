@@ -170,6 +170,14 @@ describe("record details", () => {
 });
 
 describe("single contribution review reason", () => {
+  it("focuses the next contribution from the bottom of an open review", async () => {
+    render(<EngagementItemRegistry items={[item, { ...item, id: "next", title: "Next crossing" }]} categories={[]} counts={counts} />);
+    const next = screen.getByRole("button", { name: "Review next contribution" });
+    next.focus();
+    fireEvent.click(next);
+    await waitFor(() => expect(document.activeElement?.id).toBe("contribution-next"));
+  });
+
   it("approves one comment when the planner fills the field the refusal names", async () => {
     render(<EngagementItemRegistry items={[item, { ...item, id: "next", title: "Next crossing" }]} categories={[]} counts={counts} />);
     fireEvent.change(screen.getByLabelText("Review reason"), { target: { value: "Checked against the crossing site visit." } });
