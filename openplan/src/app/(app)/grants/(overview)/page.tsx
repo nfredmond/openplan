@@ -107,7 +107,7 @@ import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { resolvePageTab } from "@/lib/ui/page-tabs";
 import { GRANTS_TABS, defaultGrantsTab } from "../_tabs";
-import { isAwardedFundingOpportunity } from "@/lib/operations/funding-decision-status";
+import { isActiveFundingCall, isAwardedFundingOpportunity } from "@/lib/operations/funding-decision-status";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
@@ -716,9 +716,10 @@ export default async function GrantsPage({
   });
 
   const trackedCount = opportunities.length;
-  const openCount = opportunities.filter((opportunity) => !opportunity.awardRecorded && opportunity.opportunity_status === "open").length;
-  const pursueCount = opportunities.filter((opportunity) => !opportunity.awardRecorded && opportunity.decision_state === "pursue").length;
-  const monitorCount = opportunities.filter((opportunity) => !opportunity.awardRecorded && opportunity.decision_state === "monitor").length;
+  const activeCalls = opportunities.filter(isActiveFundingCall);
+  const openCount = activeCalls.filter((opportunity) => opportunity.opportunity_status === "open").length;
+  const pursueCount = activeCalls.filter((opportunity) => opportunity.decision_state === "pursue").length;
+  const monitorCount = activeCalls.filter((opportunity) => opportunity.decision_state === "monitor").length;
   const closingSoonCount = opportunities.filter((opportunity) => isOpportunityClosingSoon(opportunity)).length;
   const awardedOpportunities = opportunities.filter((opportunity) =>
     isAwardedFundingOpportunity({

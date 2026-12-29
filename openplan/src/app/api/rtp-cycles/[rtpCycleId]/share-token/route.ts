@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { replacePublicShareToken } from "@/lib/api/public-share-token";
+import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
@@ -19,6 +20,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ rt
     const routeParams = paramsSchema.safeParse(await context.params);
     if (!routeParams.success) {
       return NextResponse.json({ error: "Invalid cycle id" }, { status: 400 });
+    }
+
+    if (readAssistantExecutionSource(request) !== "manual") {
+      audit.warn("planner_agent_execution_refused", { rtpCycleId: routeParams.data.rtpCycleId });
+      return NextResponse.json(
+        { error: "Replacing a public link is not a registered Planner Agent action. Replace it on the plan's page." },
+        { status: 403 }
+      );
     }
 
     const supabase = await createClient();

@@ -20,6 +20,7 @@ import { buildProjectBudgetSnapshot, type DeliverableBudgetSummary } from "@/lib
 import { loadProjectBudgetInputs, projectDeliverableReadState, type ProjectBudgetQuerySupabaseLike } from "@/lib/projects/budget-queries";
 import { buildProjectControlsSummary } from "@/lib/projects/controls";
 import { amountsLeftOut, awardForNextObligation, buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { isActiveFundingCall } from "@/lib/operations/funding-decision-status";
 import { buildProjectSpineCrosslinkSummary, geographyLaneInput } from "@/lib/projects/project-spine-crosslinks";
 import { buildProjectSpineReadinessRollup } from "@/lib/projects/spine-readiness";
 import {
@@ -751,7 +752,7 @@ export default async function ProjectDetailPage({
     if (priorityDiff !== 0) return priorityDiff;
     return compareDateValues(left.due_date, right.due_date);
   });
-  const firstBlockedMilestone = prioritizedMilestones.find((milestone) => milestone.status === "blocked") ?? null;
+  const firstBlockedMilestone = prioritizedMilestones.find((milestone) => milestone.status === "blocked" && !milestone.withdrawn) ?? null;
   const firstOverdueMilestone =
     prioritizedMilestones.find(
       (milestone) => milestone.status !== "complete" && isDeadlinePast(milestone.target_date, now, workspaceCalendar)
@@ -803,10 +804,11 @@ export default async function ProjectDetailPage({
   // the aliases existed at all.
   const { fundingNeedAmount, committedFundingAmount, committedMatchAmount, likelyFundingAmount, unfundedAfterLikelyAmount: remainingFundingGap, awardRiskCount: awardWatchCount } = fundingStackSummary;
   const nextObligationAward = awardForNextObligation(awardsWithObligations, fundingStackSummary.nextObligationAt);
-  const pursueFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "pursue").length;
-  const monitorFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "monitor").length;
-  const skipFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "skip").length;
-  const openFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.opportunity_status === "open").length;
+  const activeCalls = fundingOpportunities.filter(isActiveFundingCall);
+  const pursueFundingCount = activeCalls.filter((item) => item.decision_state === "pursue").length;
+  const monitorFundingCount = activeCalls.filter((item) => item.decision_state === "monitor").length;
+  const skipFundingCount = activeCalls.filter((item) => item.decision_state === "skip").length;
+  const openFundingCount = activeCalls.filter((item) => item.opportunity_status === "open").length;
   const linkedRtpCycleCount = existingRtpLinks.length;
   const constrainedRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "constrained").length;
   const illustrativeRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "illustrative").length;
@@ -1247,6 +1249,7 @@ export default async function ProjectDetailPage({
             openRiskCount,
             openIssueCount,
             countsTruncated: { ...scheduleTruncated, ...recordTruncated },
+            scheduleUnread: { milestones: projectMilestonesReadFailed || projectMilestonesPending, submittals: projectSubmittalsReadFailed || projectSubmittalsPending },
             kbDocumentCount: documentsLane.kbCount,
             reportRecordCount,
             reportListReadState: projectReportsPending ? "pending" : projectReportLane.failed ? "unreadable" : "readable",

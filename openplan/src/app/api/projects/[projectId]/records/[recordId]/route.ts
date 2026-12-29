@@ -48,13 +48,14 @@ const paramsSchema = z.object({
  */
 
 /**
- * Wording and dates. A person edits these on the project page; no approved
- * assistant action covers them, so a request that is not manual is refused.
+ * Wording and dates, plus the day a submittal was sent, its review cycle and
+ * the day a decision was made: naming any one of them is a real edit.
  */
 const EDIT_FIELDS = [
   "title", "summary", "description", "mitigation", "severity",
   "ownerLabel", "agencyLabel", "referenceNumber", "targetDate", "dueDate",
   "notes", "meetingAt", "attendeesSummary", "fundingAwardId",
+  "submittedOn", "reviewCycle", "decidedOn",
 ] as const;
 
 /**
@@ -64,14 +65,6 @@ const EDIT_FIELDS = [
  * status and the outcome dates stay editable there.
  */
 const AWARD_OWNED_FIELDS = ["title", "summary", "targetDate", "dueDate", "agencyLabel", "referenceNumber", "fundingAwardId"] as const;
-
-/**
- * What only a person sends: wording and dates, plus the day a submittal was
- * sent and its review cycle, which the status control asks for, and the day a
- * decision was made, which every decision request carries. No assistant action
- * may record that something was approved or rejected.
- */
-const MANUAL_ONLY_FIELDS = [...EDIT_FIELDS, "submittedOn", "reviewCycle", "decidedOn"] as const;
 
 function namesAny(data: object, fields: readonly string[]): boolean {
   return fields.some((field) => (data as Record<string, unknown>)[field] !== undefined);
@@ -166,7 +159,7 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
     ("note" in value && value.note !== undefined) ||
     ("budgetAmount" in value && value.budgetAmount !== undefined) ||
     ("percentComplete" in value && value.percentComplete !== undefined) ||
-    namesAny(value, MANUAL_ONLY_FIELDS);
+    namesAny(value, EDIT_FIELDS);
 
   // Two answers to "when was it sent" in one request is a request to guess.
   if ("submittedOn" in value && value.submittedOn !== undefined && value.submittedAt !== undefined) {
@@ -196,6 +189,15 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (!parsedParams.success) {
       audit.warn("params_validation_failed", { issues: parsedParams.error.issues });
       return NextResponse.json({ error: "Invalid record id" }, { status: 400 });
+    }
+
+    // The registered action only creates a submittal. No action changes a record.
+    if (readAssistantExecutionSource(request) !== "manual") {
+      audit.warn("planner_agent_execution_refused", { ...parsedParams.data });
+      return NextResponse.json(
+        { error: "Editing a project record is not a registered Planner Agent action. Edit it on the project." },
+        { status: 403 }
+      );
     }
 
     const payloadBody = await readJsonOrNullWithLimit(request, BODY_LIMITS.normalJson);
@@ -239,18 +241,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const writeAccess = await requireWorkspaceWriteAccess(supabase, user.id, project.workspace_id);
     if (!writeAccess.ok) return writeAccess.response;
 
-    const manual = readAssistantExecutionSource(request) === "manual";
-    if (!manual && namesAny(parsed.data, MANUAL_ONLY_FIELDS)) {
-      audit.warn("record_edit_not_manual", { projectId: project.id, recordId: parsedParams.data.recordId });
-      return NextResponse.json({ error: "Editing a record's wording or dates requires manual entry. No approved action covers this mutation." }, { status: 403 });
-    }
     let recordFundingAwardId: string | null = null;
     if (parsed.data.recordType === "milestone" || parsed.data.recordType === "submittal") {
       const table = parsed.data.recordType === "milestone" ? "project_milestones" : "project_submittals";
       const origin = await supabase.from(table).select("id, project_id, funding_award_id, handoff_origin_revision_id").eq("id",parsedParams.data.recordId).eq("project_id",project.id).maybeSingle();
       if (origin.error) return NextResponse.json({error:"Record origin unavailable"},{status:503});
       if (!origin.data) return NextResponse.json({error:"Record not found"},{status:404});
-      if (!manual && origin.data.handoff_origin_revision_id) return NextResponse.json({error:"Managed award outcomes require manual entry. No approved action covers this mutation."},{status:403});
       if (origin.data.handoff_origin_revision_id && namesAny(parsed.data, AWARD_OWNED_FIELDS)) {
         return NextResponse.json({ error: "This record comes from the award terms, so its title, dates and award cannot be edited here." }, { status: 409 });
       }
@@ -348,7 +344,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         : {};
 
     if (parsed.data.recordType === "milestone") {
-      const mutation = supabase
+      const { data, error } = await supabase
         .from("project_milestones")
         .update({
           ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
@@ -363,9 +359,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         })
         .eq("id", parsedParams.data.recordId)
         .eq("project_id", project.id)
-        .select("id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, created_at, updated_at");
-      if (!manual) mutation.is("handoff_origin_revision_id",null);
-      const { data, error } = await mutation.maybeSingle();
+        .select("id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, created_at, updated_at")
+        .maybeSingle();
 
       if (error && isWriteFailure(error)) {
         audit.error("project_record_update_failed", {
@@ -688,7 +683,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (!sentAt) return NextResponse.json({ error: "Enter the date it was sent." }, { status: 400 });
     }
 
-    const mutation = supabase
+    const { data, error } = await supabase
       .from("project_submittals")
       .update({
         ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
@@ -705,9 +700,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       })
       .eq("id", parsedParams.data.recordId)
       .eq("project_id", project.id)
-      .select("id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, funding_award_id, due_date, submitted_at, review_cycle, notes, created_at, updated_at");
-    if (!manual) mutation.is("handoff_origin_revision_id",null);
-    const { data, error } = await mutation.maybeSingle();
+      .select("id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, funding_award_id, due_date, submitted_at, review_cycle, notes, created_at, updated_at")
+      .maybeSingle();
 
     if (error && isWriteFailure(error)) {
       audit.error("project_record_update_failed", {

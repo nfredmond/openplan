@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { ShowAllRecords } from "@/components/projects/show-all-records";
 
-/** A count read from a lane past its bound is a floor, and says so. */
-export function atLeast(count: number, truncated: boolean | undefined): string {
+/** A count read from a lane past its bound is a floor, and says so. An unread lane has no count. */
+export function atLeast(count: number, truncated: boolean | undefined, unread = false): string {
+  if (unread) return "Unknown";
   return truncated ? `At least ${count}` : String(count);
 }
 

@@ -24,6 +24,7 @@ import {
 
 export type EditableAward = {
   id: string;
+  updated_at: string;
   title: string;
   awarded_amount: number | string | null;
   match_amount: number | string | null;
@@ -107,7 +108,7 @@ function changedFields(initial: Draft, draft: Draft, calendar: WorkspaceCalendar
 export function AwardDetailsEditor(props: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ warning: string | null } | null>(null);
 
   return (
     <>
@@ -117,7 +118,7 @@ export function AwardDetailsEditor(props: Props) {
           onClick={(event) => {
             event.preventDefault();
             if (busy) return;
-            setMessage(null);
+            setSaved(null);
             setOpen(!open);
           }}
         >
@@ -128,16 +129,21 @@ export function AwardDetailsEditor(props: Props) {
             {...props}
             onBusy={setBusy}
             onCancel={() => setOpen(false)}
-            onSaved={(next) => {
+            onSaved={(warning) => {
               setOpen(false);
-              setMessage(next);
+              setSaved({ warning });
             }}
           />
         ) : null}
       </details>
-      {message ? (
+      {saved ? (
         <p role="status" className="mt-2 text-sm text-emerald-700 dark:text-emerald-300">
-          {message}
+          Award saved.
+        </p>
+      ) : null}
+      {saved?.warning ? (
+        <p role="alert" className="mt-1 break-words text-sm text-amber-800 dark:text-amber-200">
+          {saved.warning}
         </p>
       ) : null}
     </>
@@ -150,10 +156,11 @@ function AwardForm({
   onBusy,
   onCancel,
   onSaved,
-}: Props & { onBusy: (busy: boolean) => void; onCancel: () => void; onSaved: (message: string) => void }) {
+}: Props & { onBusy: (busy: boolean) => void; onCancel: () => void; onSaved: (warning: string | null) => void }) {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
-  const [initial] = useState(() => toDraft(award, calendar));
+  const [opened] = useState(() => ({ draft: toDraft(award, calendar), version: award.updated_at }));
+  const initial = opened.draft;
   const [draft, setDraft] = useState(initial);
   const [dateIncomplete, setDateIncomplete] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -164,16 +171,23 @@ function AwardForm({
   const fieldId = (name: keyof Draft) => `award-details-${award.id}-${name}`;
   const unchanged = !dateIncomplete && (Object.keys(draft) as Array<keyof Draft>).every((name) => draft[name] === initial[name]);
 
+  // The version whose values this form started from. A change elsewhere on the
+  // page that left all of them alone, such as the lapse date, moves it forward.
+  const latest = toDraft(award, calendar);
+  const version = (Object.keys(latest) as Array<keyof Draft>).every((name) => latest[name] === initial[name])
+    ? award.updated_at
+    : opened.version;
+
   function update(name: keyof Draft, value: string) {
     setDraft((previous) => ({ ...previous, [name]: value }));
     setError(null);
   }
 
-  async function send(patch: Record<string, unknown>): Promise<string | null> {
+  async function send(patch: Record<string, unknown>): Promise<{ warning: string | null } | null> {
     const response = await fetch(`/api/funding-awards/${encodeURIComponent(award.id)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(patch),
+      body: JSON.stringify({ ...patch, expectedUpdatedAt: version }),
     });
     const body = (await response.json().catch(() => null)) as {
       code?: unknown;
@@ -182,7 +196,7 @@ function AwardForm({
       warning?: unknown;
       claimedAmount?: unknown;
     } | null;
-    if (response.ok) return ["Award saved.", body?.warning].filter((part) => typeof part === "string").join(" ");
+    if (response.ok) return { warning: typeof body?.warning === "string" ? body.warning : null };
     if (body?.code === "amount_below_claims" && typeof body.claimedAmount === "number") {
       const agreed = await confirm({
         headline: "Award amount below claims",
@@ -213,10 +227,10 @@ function AwardForm({
       }
       setSaving(true);
       onBusy(true);
-      const message = await send(patch);
-      if (message === null) return;
+      const result = await send(patch);
+      if (!result) return;
       router.refresh();
-      onSaved(message);
+      onSaved(result.warning);
     } catch (cause) {
       setError(
         cause instanceof TypeError || !(cause instanceof Error)

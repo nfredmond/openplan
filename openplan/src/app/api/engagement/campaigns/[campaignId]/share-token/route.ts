@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadCampaignAccess } from "@/lib/engagement/api";
@@ -37,6 +38,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const parsedParams = paramsSchema.safeParse(await context.params);
     if (!parsedParams.success) {
       return NextResponse.json({ error: "Invalid campaign id" }, { status: 400 });
+    }
+
+    if (readAssistantExecutionSource(request) !== "manual") {
+      audit.warn("planner_agent_execution_refused", { campaignId: parsedParams.data.campaignId });
+      return NextResponse.json(
+        { error: "Replacing a public link is not a registered Planner Agent action. Replace it on the campaign's page." },
+        { status: 403 }
+      );
     }
 
     const supabase = await createClient();
