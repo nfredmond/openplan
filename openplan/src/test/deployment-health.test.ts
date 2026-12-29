@@ -67,19 +67,13 @@ describe("deployment health — PDF rendering tier", () => {
 
     expect(check?.status).toBe("warn");
     expect(health.status).toBe("degraded");
-    // The detail must not let an operator think the export is abridged.
-    expect(check?.detail).toMatch(/Every section is present and nothing is shortened/);
+    // The line must not let a planner think the export is abridged.
+    expect(check?.detail).toMatch(/keep every section/);
     expect(check?.remedy).toMatch(/CHROME_EXECUTABLE_PATH/);
     // Managed platforms need no action; say so rather than sending them looking.
     expect(check?.remedy).toMatch(/Vercel or AWS Lambda/);
   });
 
-  it("states a consequence, never a bare variable name, in the detail", () => {
-    const check = evaluateDeploymentHealth(
-      facts({ pdfRendering: { browserEngineAvailable: false } })
-    ).checks.find((c) => c.key === "pdf-rendering");
-    expect(check?.detail).not.toMatch(/CHROME_EXECUTABLE_PATH/);
-  });
 });
 
 describe("deployment health — overall posture", () => {
@@ -122,12 +116,12 @@ describe("deployment health — Mapbox", () => {
     ).checks.find((check) => check.key === "mapbox")!;
 
     expect(invalid.status).toBe("fail");
-    expect(invalid.detail).toMatch(/not a public token/i);
+    expect(invalid.remedy).toMatch(/not a public token/i);
     expect(invalid.remedy).toMatch(/pk\./);
     // The two must not read the same — an operator who already set a token and
     // is told it is "missing" goes looking for work they have already done.
-    expect(invalid.detail).not.toBe(missing.detail);
-    expect(missing.detail).toMatch(/no mapbox token/i);
+    expect(missing.remedy).toMatch(/no mapbox token is set/i);
+    expect(invalid.remedy).not.toMatch(/no mapbox token/i);
   });
 
   it("reports the open map style as a partial answer, not a blank map", () => {
@@ -135,8 +129,20 @@ describe("deployment health — Mapbox", () => {
       facts({ mapbox: { hasValidToken: false, hasInvalidToken: false, hasOpenStyle: true } })
     ).checks.find((check) => check.key === "mapbox")!;
     expect(open.status).toBe("warn");
-    expect(open.detail).toMatch(/open map style/);
-    expect(open.detail).not.toMatch(/no map draws/);
+    // Every map shares one engine choice, so all of them draw here.
+    expect(open.detail).toMatch(/^Maps draw/);
+    // Both things a planner loses without Mapbox are named.
+    expect(open.detail).toMatch(/no satellite view/);
+    expect(open.detail).toMatch(/no place search on public maps/);
+
+    // The engine ignores an unusable token and uses the open style, so this
+    // deployment draws maps too, and its operator is still told about the token.
+    const openWithBadToken = evaluateDeploymentHealth(
+      facts({ mapbox: { hasValidToken: false, hasInvalidToken: true, hasOpenStyle: true } })
+    ).checks.find((check) => check.key === "mapbox")!;
+    expect(openWithBadToken.status).toBe("warn");
+    expect(openWithBadToken.detail).toBe(open.detail);
+    expect(openWithBadToken.remedy).toMatch(/not a public token/i);
 
     const none = evaluateDeploymentHealth(
       facts({ mapbox: { hasValidToken: false, hasInvalidToken: false } })
@@ -144,7 +150,7 @@ describe("deployment health — Mapbox", () => {
     expect(none.status).toBe("fail");
     // The key-free route is offered, not only the paid-account one.
     expect(none.remedy).toContain("NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL");
-    expect(none.detail).not.toMatch(/every map renders blank/);
+    expect(none.detail).toMatch(/^No page can draw its map/);
   });
 
   it("accepts the legacy variable name as a working configuration", () => {
@@ -166,26 +172,23 @@ describe("deployment health — Census key", () => {
     expect(check.status).toBe("warn");
     // The specific confusion being prevented: a planner reading an empty equity
     // layer as "my county has no data".
-    expect(check.detail).toMatch(/return no data rather than an error/i);
+    expect(check.detail).toMatch(/stay empty, even where the Census has data/i);
     expect(check.detail).toMatch(/equity/i);
     expect(check.remedy).toMatch(/free/i);
+    // A workspace can also bring its own.
+    expect(check.remedy).toMatch(/own key under Integration keys/);
   });
 });
 
 describe("deployment health — modeling worker", () => {
   it("claims nothing when no run is in flight", () => {
     const check = modelingWorkerCheck({ declaration: "deployed" });
-    expect(check.status).toBe("pass");
-    // This pure configuration check cannot turn a declaration into an
-    // observation. The separate heartbeat loader supplies current health.
-    expect(check.detail).toMatch(/declares/i);
-    expect(check.detail).toMatch(/heartbeat observations are reported separately/i);
+    expect(check).toMatchObject({ status: "pass", detail: null, remedy: null });
   });
 
   it("passes while runs are progressing", () => {
     const check = modelingWorkerCheck({ declaration: "deployed", nonTerminalRunCount: 2 });
     expect(check.status).toBe("pass");
-    expect(check.detail).toMatch(/2 model runs are in flight/i);
   });
 
   it("fails when runs have stopped progressing, and points at the worker", () => {
@@ -208,16 +211,16 @@ describe("deployment health — what a modeling-worker declaration may claim", (
     const check = modelingWorkerCheck({ declaration: "undeclared" });
 
     expect(check.status).toBe("warn");
-    expect(check.detail).toMatch(/nothing declares/i);
-    // The consequence a planner pays, not a variable name (rule 2 of the module).
-    expect(check.detail).toMatch(/first worker-backed run/i);
-    expect(check.detail).not.toMatch(/OPENPLAN_MODELING_WORKER/);
-    // The remedy is where an operator instruction belongs, and it must offer
-    // BOTH answers — "absent" is a legitimate configuration, not a lesser tier.
+    // Only the operator can answer this, so the planner is not told of it here:
+    // the launch gate says what a new run would do.
+    expect(check.detail).toBeNull();
+    expect(check.remedy).toMatch(/nothing declares/i);
+    expect(check.remedy).toMatch(/a first run can queue, wait and fail/i);
+    // It must offer BOTH answers — "absent" is a legitimate configuration, not
+    // a lesser tier.
     expect(check.remedy).toMatch(/OPENPLAN_MODELING_WORKER/);
     expect(check.remedy).toMatch(/"deployed"/);
     expect(check.remedy).toMatch(/"absent"/);
-    expect(check.detail).not.toMatch(/poller with no heartbeat/i);
   });
 
   it("does not turn young runs into proof that something is executing them, undeclared either", () => {
@@ -231,11 +234,9 @@ describe("deployment health — what a modeling-worker declaration may claim", (
     const check = modelingWorkerCheck({ declaration: "undeclared", nonTerminalRunCount: 2 });
 
     expect(check.status).toBe("warn");
-    expect(check.detail).toMatch(/2 model runs are queued or running/i);
-    expect(check.detail).not.toMatch(/something is executing/i);
-    expect(check.detail).not.toMatch(/progressing,/i);
+    expect(check.remedy).not.toMatch(/something is executing/i);
     // It still has to name the gap the declaration would close.
-    expect(check.detail).toMatch(/nothing declares/i);
+    expect(check.remedy).toMatch(/nothing declares/i);
     expect(check.remedy).toMatch(/OPENPLAN_MODELING_WORKER/);
   });
 
@@ -243,10 +244,10 @@ describe("deployment health — what a modeling-worker declaration may claim", (
     const check = modelingWorkerCheck({ declaration: "absent" });
 
     expect(check.status).toBe("warn");
-    expect(check.detail).toMatch(/declares that it runs no AequilibraE worker/i);
+    expect(check.remedy).toMatch(/declares that it runs no AequilibraE worker/i);
     // The whole point of the declaration: refused at the button, not reaped.
-    expect(check.detail).toMatch(/refused at the launch button/i);
-    expect(`${check.detail} ${check.remedy}`).not.toMatch(
+    expect(check.remedy).toMatch(/refused at the launch button/i);
+    expect(check.remedy).not.toMatch(
       /upgrade|subscription|billing|pricing|paid tier|plan tier|contact sales/i
     );
   });
@@ -255,11 +256,10 @@ describe("deployment health — what a modeling-worker declaration may claim", (
     const check = modelingWorkerCheck({ declaration: "unrecognized" });
 
     expect(check.status).toBe("warn");
-    expect(check.detail).toMatch(/does not understand/i);
-    expect(check.detail).toMatch(/being ignored/i);
+    expect(check.remedy).toMatch(/does not understand/i);
     // Guessing either way would be worse than not knowing, because a guessed
     // declaration is a trusted one.
-    expect(check.detail).toMatch(/Nothing is being guessed/i);
+    expect(check.remedy).toMatch(/being ignored/i);
   });
 
   it("reports the run history contradicting a declared worker, and calls it a contradiction", () => {
@@ -270,10 +270,11 @@ describe("deployment health — what a modeling-worker declaration may claim", (
     });
 
     expect(check.status).toBe("fail");
-    expect(check.detail).toMatch(/disagree/i);
+    expect(check.detail).toMatch(/2 model runs have stopped making progress/i);
+    expect(check.remedy).toMatch(/disagrees/i);
     // Evidence outranks the declaration, but the declaration is not deleted —
     // an operator can only fix what they are shown.
-    expect(check.detail).toMatch(/declares that an AequilibraE worker runs against it/i);
+    expect(check.remedy).toMatch(/declares that an AequilibraE worker runs against it/i);
     expect(check.remedy).toMatch(/DEPLOY\.md/);
   });
 
@@ -281,14 +282,15 @@ describe("deployment health — what a modeling-worker declaration may claim", (
     const check = modelingWorkerCheck({ declaration: "absent", nonTerminalRunCount: 2 });
 
     expect(check.status).toBe("warn");
-    expect(check.detail).toMatch(/out of date/i);
+    expect(check.remedy).toMatch(/2 model runs are queued or running/i);
+    expect(check.remedy).toMatch(/out of date/i);
     expect(check.remedy).toMatch(/"deployed"/);
     // A queued run that nothing has picked up is non-terminal and not yet stale
     // — exactly what this count sees on a deployment with no worker at all. So
     // the absence of a symptom may not be reported as proof of execution, and
     // the remedy may not talk an operator into declaring a worker they lack.
-    expect(check.detail).not.toMatch(/something is executing/i);
-    expect(check.detail).toMatch(/not evidence that a worker exists/i);
+    expect(check.remedy).not.toMatch(/something is executing/i);
+    expect(check.remedy).toMatch(/not evidence that a worker exists/i);
     expect(check.remedy).not.toMatch(/demonstrably can/i);
   });
 
@@ -307,7 +309,7 @@ describe("deployment health — what a modeling-worker declaration may claim", (
             stalledRunCount,
             pushDispatch: { configured, configurationProblem: null },
           });
-          const rendered = `${check.detail} ${check.remedy ?? ""}`;
+          const rendered = `${check.detail ?? ""} ${check.remedy ?? ""}`;
           expect(rendered).not.toMatch(/OpenPlan (has )?(checked|verified|confirmed|probed)/i);
           expect(rendered).not.toMatch(/worker is (running|alive|up)\b/i);
         }
@@ -340,7 +342,7 @@ describe("deployment health — a remedy names every way to give this deployment
       expect(check.remedy).toMatch(/OPENPLAN_MODELING_WORKER_TOKEN/);
       expect(check.remedy).toMatch(/poll/i);
       // Still free, still not a tier.
-      expect(`${check.detail} ${check.remedy}`).not.toMatch(
+      expect(check.remedy).not.toMatch(
         /upgrade|subscription|billing|pricing|paid tier|plan tier|contact sales/i
       );
     }
@@ -355,11 +357,8 @@ describe("deployment health — a remedy names every way to give this deployment
     // The warning it replaces exists because a planner had to wait out a wasted
     // run before anything could tell them. A push endpoint answers at launch,
     // so that specific cost is gone and the check no longer reports it.
-    expect(check.status).toBe("pass");
-    expect(check.detail).toMatch(/answered at launch/i);
-    // But acceptance is not completion, and it must say so.
-    expect(check.detail).toMatch(/Acceptance is not completion/i);
-    expect(check.detail).not.toMatch(/failed by the reaper before anything can warn/i);
+    // It says nothing at all, so it cannot claim the worker behind it is up.
+    expect(check).toMatchObject({ status: "pass", detail: null, remedy: null });
   });
 
   it("reports a half-configured push endpoint instead of calling it 'no push endpoint'", () => {
@@ -370,10 +369,7 @@ describe("deployment health — a remedy names every way to give this deployment
     });
 
     expect(check.status).toBe("warn");
-    // The consequence in the detail, the variable names in the remedy — an
-    // operator who thinks they configured this must not be told nothing is set.
-    expect(check.detail).toMatch(/partly configured/i);
-    expect(check.detail).toMatch(/nothing is pushed/i);
+    // An operator who thinks they configured this must not be told nothing is set.
     expect(check.remedy).toContain(problem);
   });
 
@@ -384,11 +380,46 @@ describe("deployment health — a remedy names every way to give this deployment
     });
 
     expect(check.status).toBe("warn");
-    expect(check.detail).toMatch(/disagree/i);
+    expect(check.remedy).toMatch(/disagree/i);
     // Neither operator statement may be silently preferred over the other, and
     // the cost of leaving it wrong is named: planners refused runs that work.
-    expect(check.detail).toMatch(/refused at the button/i);
-    expect(check.remedy).toMatch(/OPENPLAN_MODELING_WORKER/);
+    expect(check.remedy).toMatch(/launches are refused/i);
+    // A push-only operator must be told to unset it: "deployed" would be false.
+    expect(check.remedy).toMatch(/only ever pushed, unset OPENPLAN_MODELING_WORKER\b/);
+  });
+});
+
+describe("deployment health: what the planner reads", () => {
+  it("is one short line with no setting, server word or place to configure it", () => {
+    const seen = new Set<string>();
+    for (const mapbox of [
+      { hasValidToken: false, hasInvalidToken: false },
+      { hasValidToken: false, hasInvalidToken: true },
+      { hasValidToken: false, hasInvalidToken: false, hasOpenStyle: true },
+    ]) {
+      for (const declaration of ["deployed", "absent", "undeclared", "unrecognized"] as const) {
+        for (const stalledRunCount of [0, 1, 2]) {
+          const { problems } = evaluateDeploymentHealth(
+            facts({
+              mapbox,
+              censusApiKeyPresent: false,
+              anthropicApiKeyPresent: false,
+              pdfRendering: { browserEngineAvailable: false },
+              modelingWorker: { declaration, nonTerminalRunCount: 2, stalledRunCount, pushDispatch: NO_PUSH_ENDPOINT },
+            })
+          );
+          for (const { detail } of problems) if (detail) seen.add(detail);
+        }
+      }
+    }
+
+    // Two for maps, one each for Census, AI and PDFs, and stalled runs in the
+    // singular and the plural.
+    expect(seen.size).toBe(7);
+    for (const line of seen) {
+      expect(line.length, line).toBeLessThanOrEqual(90);
+      expect(line, line).not.toMatch(/[A-Z]+_[A-Z]+|token|\bkey\b|deploy|configur|worker|heartbeat|build|server/i);
+    }
   });
 });
 

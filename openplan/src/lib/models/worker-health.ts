@@ -67,9 +67,8 @@ function reduceKind(args: {
   schemaAvailable: boolean;
 }): WorkerCapabilityState {
   const { kind, now, declaration, schemaAvailable } = args;
-  if (!schemaAvailable) {
-    return unknown(kind, "Worker heartbeat schema is unavailable; using deployment declaration and run history.", "schema");
-  }
+  // The declaration needs no heartbeat to be read, so an unreadable table does
+  // not turn "no worker exists" into "unknown".
   if (kind === "aequilibrae" && declaration === "absent") {
     return {
       kind,
@@ -80,6 +79,9 @@ function reduceKind(args: {
       currentWork: [],
       reason: "This deployment explicitly declares that no AequilibraE worker exists.",
     };
+  }
+  if (!schemaAvailable) {
+    return unknown(kind, "Worker heartbeat schema is unavailable; using deployment declaration and run history.", "schema");
   }
   const rows = args.rows.filter((row) => row.worker_kind === kind);
   if (rows.length === 0) {
