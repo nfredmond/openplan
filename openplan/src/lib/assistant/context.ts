@@ -2190,6 +2190,9 @@ async function loadModuleLaneContext(
   };
 }
 
+/** How many of a project's newest runs are read. A full read is not a total. */
+export const PROJECT_RECENT_RUN_LIMIT = 5;
+
 async function loadProjectContext(
   supabase: SupabaseLike,
   userId: string,
@@ -2307,7 +2310,7 @@ async function loadProjectContext(
       .eq("workspace_id", project.workspace_id)
       .eq("project_id", project.id)
       .order("created_at", { ascending: false })
-      .limit(5),
+      .limit(PROJECT_RECENT_RUN_LIMIT),
     supabase
       .from("data_dataset_project_links")
       .select("dataset_id, relationship_type, linked_at")

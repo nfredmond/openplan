@@ -5,7 +5,7 @@ import {
   type AssistantPreview,
   type AssistantResponse,
 } from "@/lib/assistant/catalog";
-import { ASSISTANT_READ_SUBJECTS, type AssistantContextReadFailure } from "@/lib/assistant/context";
+import { ASSISTANT_READ_SUBJECTS, PROJECT_RECENT_RUN_LIMIT, type AssistantContextReadFailure } from "@/lib/assistant/context";
 import type {
   AssistantContext,
   AssistantModuleLaneSummary,
@@ -478,7 +478,7 @@ function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview
         : `${context.counts.linkedDatasets} linked datasets are visible, with ${context.counts.overlayReadyDatasets} already usable as analysis overlays.`,
       recentRunsFailure
         ? unknownBecauseUnread(recentRunsFailure, "recent analysis activity")
-        : `This project has ${pluralize(context.counts.recentRuns, "recent analysis run")}.`,
+        : `This project has ${context.counts.recentRuns >= PROJECT_RECENT_RUN_LIMIT ? "at least " : ""}${pluralize(context.counts.recentRuns, "recent analysis run")}.`,
     ].filter(Boolean) as string[],
     operatorCue: context.stageGateSummary.blockedGate
       ? {
