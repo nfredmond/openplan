@@ -2,8 +2,9 @@
 -- One line for each link that has any: how many point into another workspace
 -- (another package version, for connectors), how many point at a record that is
 -- gone, and the ids of those rows (dataset ids for data_dataset_project_links,
--- which has no id of its own). No line means no such row. Nothing here
--- blocks the installation: the triggers leave stored rows alone.
+-- which has no id of its own). No line means no such row. The triggers leave
+-- stored rows alone, so nothing here stops the installation. Some saves copy an
+-- old link and would then fail: see Old links in the README before installing.
 WITH links(link, row_id, home, target) AS (
   SELECT 'data_dataset_project_links.project_id', r.dataset_id, (SELECT workspace_id FROM public.data_datasets WHERE id = r.dataset_id),
     (SELECT workspace_id FROM public.projects WHERE id = r.project_id)

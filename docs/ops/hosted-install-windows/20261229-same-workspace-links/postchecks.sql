@@ -2,27 +2,39 @@
 DO $check$
 DECLARE failures text;
 BEGIN
-  WITH found(name, actual, expected) AS (
-    SELECT 'trigger functions run as owner with an empty search_path', count(*), 2::bigint
-      FROM pg_catalog.pg_proc
-      WHERE oid IN (to_regprocedure('public.refuse_cross_workspace_link()'), to_regprocedure('public.refuse_linked_record_move()'))
-        AND prosecdef AND proconfig = ARRAY['search_path=""']
+  WITH link_function(signature, definer, body_md5) AS (VALUES
+    ('public.linked_record_scope(text,uuid)', false, 'a54555afbe2f506e2157ef789c154387'),
+    ('public.refuse_cross_workspace_link()', true, '012d11c28d21747b67f722b505ab3aef'),
+    ('public.refuse_linked_record_move()', true, '8ba41dd6e1494ccd6601289caec70ffb')
+  ), installed AS (
+    SELECT p.*, e.definer, e.body_md5
+      FROM link_function e JOIN pg_catalog.pg_proc p ON p.oid = to_regprocedure(e.signature)
+  ), found(name, actual, expected) AS (
+    SELECT 'link functions with the written body and settings', count(*), 3::bigint
+      FROM installed
+      WHERE md5(replace(prosrc, E'\r\n', E'\n')) = body_md5
+        AND prosecdef = definer AND provolatile = 'v' AND proconfig = ARRAY['search_path=""']
     UNION ALL
-    SELECT 'lookup function runs as caller with an empty search_path', count(*), 1
-      FROM pg_catalog.pg_proc
-      WHERE oid = to_regprocedure('public.linked_record_scope(text,uuid)')
-        AND NOT prosecdef AND proconfig = ARRAY['search_path=""']
+    SELECT 'link functions owned by postgres', count(*), 3
+      FROM installed WHERE proowner = 'postgres'::regrole
     UNION ALL
-    SELECT 'execute held by an API role', count(*), 0
-      FROM pg_catalog.pg_proc p, unnest(ARRAY['anon', 'authenticated', 'service_role']) AS caller
-      WHERE p.pronamespace = 'public'::regnamespace
-        AND p.proname IN ('refuse_cross_workspace_link', 'refuse_linked_record_move', 'linked_record_scope')
-        AND has_function_privilege(caller, p.oid, 'EXECUTE')
+    SELECT 'link functions only their owner can execute', count(*), 3
+      FROM installed
+      WHERE (SELECT array_agg(a.grantee) = ARRAY[proowner] AND bool_and(a.privilege_type = 'EXECUTE' AND NOT a.is_grantable)
+               FROM pg_catalog.aclexplode(coalesce(proacl, pg_catalog.acldefault('f', proowner))) a)
     UNION ALL
-    SELECT 'link and move checks that lock what they read', count(*), 2
-      FROM pg_catalog.pg_proc
-      WHERE (oid = to_regprocedure('public.linked_record_scope(text,uuid)') AND provolatile = 'v' AND prosrc LIKE '%FOR KEY SHARE%')
-        OR (oid = to_regprocedure('public.refuse_linked_record_move()') AND provolatile = 'v' AND prosrc LIKE '%FOR UPDATE%')
+    SELECT 'trigger functions whose owner can run the lookup', count(*), 2
+      FROM installed
+      WHERE definer AND has_function_privilege(proowner, to_regprocedure('public.linked_record_scope(text,uuid)'), 'EXECUTE')
+    UNION ALL
+    -- The function's schema is printed only when it is off the search path.
+    SELECT 'link and move triggers as written', count(*), 49
+      FROM pg_catalog.pg_trigger t
+      WHERE t.tgfoid IN (SELECT oid FROM installed)
+        AND (SELECT md5(string_agg(replace(pg_get_triggerdef(d.oid), ' EXECUTE FUNCTION public.', ' EXECUTE FUNCTION '), E'\n'
+                                   ORDER BY c.relname COLLATE "C", d.tgname COLLATE "C"))
+               FROM pg_catalog.pg_trigger d JOIN pg_catalog.pg_class c ON c.oid = d.tgrelid
+               WHERE d.tgfoid IN (SELECT oid FROM installed)) = '6ae316774213a993a3407e2ba4da0fc4'
     UNION ALL
     SELECT 'program links lock and count', count(*), 1
       FROM pg_catalog.pg_proc

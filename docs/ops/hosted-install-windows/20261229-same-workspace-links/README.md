@@ -3,18 +3,20 @@
 December 29, 2026. The first three migrations make the database refuse a link from a
 record in one workspace to a record in another, for every writer. They add
 three functions and 49 triggers. They change no table, policy or stored row.
-Code already on `main` works with them installed.
+Code already on `main` works with them installed, except on records whose stored
+links already break the rule. See [Old links](#old-links) before installing.
 
 | Migration | Tables locked | Time held |
 | --- | --- | --- |
-| `20261229000100_model_links_same_workspace.sql` | 3 | 15 to 21 ms |
-| `20261229000200_record_links_same_workspace.sql` | 24 | 27 to 35 ms |
-| `20261229000300_linked_records_keep_workspace.sql` | 22, of which 12 are new | 25 to 51 ms |
+| `20261229000100_model_links_same_workspace.sql` | 3 | 9 to 21 ms |
+| `20261229000200_record_links_same_workspace.sql` | 24 | 18 to 35 ms |
+| `20261229000300_linked_records_keep_workspace.sql` | 22, of which 12 are new | 23 to 25 ms |
 
 The first three times come from an empty private copy. The files read no table rows, so the
 size of the hosted tables does not change them. Each lock is SHARE ROW
-EXCLUSIVE, which lets reads continue and makes writes wait. Installing needs
-the usual three second lock timeout, because one long write would hold it up.
+EXCLUSIVE, which lets reads continue and makes writes wait. The kit's dry run and
+installation set a lock timeout of one second. A write that holds one of these
+tables for longer stops the installation, and everything rolls back.
 
 The fourth migration, `20261229000400_change_program_links.sql`, adds an
 authenticated caller function. It took 2 to 14 ms in three private trials,
@@ -50,22 +52,60 @@ finds those by their generated wording. Without the migration, it uses the old
 two writes and attempts to restore the budget if the decision fails.
 
 Install the files in order. The second and third use functions from the first.
+These are the SHA-256 values of the files tested here.
+
+| Migration | SHA-256 |
+| --- | --- |
+| `20261229000100` | `9ac6180a1cbbe40e85941890f3b8a5c7d49e66bbf166bf54f0792dc9c7111e1b` |
+| `20261229000200` | `aef3c1d861f37ea3c4f14476bca40b8f3d1a32acc9b80d845723c4defad439ae` |
+| `20261229000300` | `a29572debf1d38171cc1b1ba28dab43a487d71983bde02b3d0607cd9943ceaab` |
+| `20261229000400` | `0326b772d1bb26f5f55f5155b5c60804d1a7acd645be118344b3f8cedc12ada3` |
+| `20261229000500` | `746308f2c5e29a7177370d689f4a4890ce8d368be90580fcedddafec3d73bc81` |
 
 | File here | Use |
 | --- | --- |
-| [prechecks/10-old-links.sql](prechecks/10-old-links.sql) | Read only. Lists stored links the rule would refuse today, as counts and ids. A result does not block the installation. |
+| [prechecks/10-old-links.sql](prechecks/10-old-links.sql) | Read only. Lists stored links the rule would refuse today, as counts and ids. A result does not stop the installation, but read [Old links](#old-links) first. |
 | [prechecks/20-program-links.sql](prechecks/20-program-links.sql) | Lists program ids and counts above 500. These do not block installation. |
 | [prechecks/30-budget-history.sql](prechecks/30-budget-history.sql) | Lists ids and counts of approved clears recognized by wording. No backfill or decision review is required to install. |
-| [postchecks.sql](postchecks.sql) | Run in the installation transaction. It stops the installation if a function, permission or trigger is not as written. |
-| [undo.sql](undo.sql) | Before cutover only. Removes all five changes and refuses if any clear is already recorded. After cutover keep the history and repair forward. |
+| [postchecks.sql](postchecks.sql) | Run in the installation transaction. For the first three files it compares each function's body, settings, owner and grants, and all 49 triggers, with fixed values. A later edit to one of those files needs new values here. For the last two it checks the parts that matter. Any difference stops the installation. |
+| [undo-links.sql](undo-links.sql) | Removes the first three files. Works at any time, also after a budget clear is recorded. |
+| [undo-program-and-budget.sql](undo-program-and-budget.sql) | Removes the last two files. Refuses once a budget clear is recorded. After that keep the history and repair forward. |
 
-A stored row that breaks the rule stays as it is and stays editable. Someone
-has to decide what each one should name instead. Do not repair them in the
-installation window.
+The two undo files do not depend on each other. Run each in its own transaction.
+Dropping a trigger takes ACCESS EXCLUSIVE on its table until the commit, so
+`undo-links.sql` makes reads and writes wait on 39 tables. The other file does
+that to `project_budget_clears` and `project_decisions`. Both set a lock timeout of
+one second, and a timeout rolls everything back. An app built with these
+migrations still expects them, so a comparison with the health route lists the
+removed ones as missing.
+
+## Old links
+
+A stored row that breaks the rule stays as it is, and its other columns stay
+editable. Some saves copy a stored link into a new row, and the database refuses
+that copy. Run [prechecks/10-old-links.sql](prechecks/10-old-links.sql) first.
+
+| Listed by the precheck | What fails once installed |
+| --- | --- |
+| `land_use_plan_content_nodes`, `land_use_plan_implementation_actions` | Amending or revising that plan, on `main` only. It answers "Failed to copy plan content into the amendment" or "Failed to copy implementation actions into the amendment", and the new version is removed. The new app leaves the old link out and says so. |
+| `models.scenario_set_id` | Starting any run of that model, on `main` and in the new app. |
+| `model_runs.model_id`, `.scenario_set_id` or `.scenario_entry_id` | Starting a replacement run from that run's saved population, on `main` and in the new app. |
+| `plan_links`, `model_links` | Changing that plan's or model's links, on `main` only, if a later step of the save fails. That save removes the old links first and puts them all back in one statement. One bad link refuses that statement, and every link on the record is lost. The new app only adds and removes the links that changed. |
+
+If the precheck returns none of these, there is nothing to do. If it returns any,
+decide before the window what each row should name, or clear the link, and make
+that change through a reviewed save. Do not repair rows inside the installation
+window. If they must wait, keep the time between installation and deployment short
+and expect these failures until then. No other save was found that copies a
+stored link, so rows in other tables need no action first.
+
+## Locks while saving
 
 Saving a link now locks the linked record the way a foreign key does, until the
 save commits. Ordinary edits to that record do not wait. Moving it to another
-workspace or deleting it does. Without that lock, a link and a move made at the
-same moment could both succeed.
+workspace, changing its id or deleting it does. Without that lock, a link and a
+move made at the same moment could both succeed. A move under any isolation level
+but read committed is refused, because it could miss a link saved a moment
+before. The Data API uses read committed.
 
 The live test is `openplan/src/test/same-workspace-links-rls.test.ts`.

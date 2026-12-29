@@ -23,7 +23,7 @@ type Row = Record<string, unknown>;
 type Records = Record<string, string>;
 
 const REFUSED = { code: "23503", message: "Linked record not found in this workspace" };
-const REFUSED_MOVE = { code: "23514", message: "A record with linked records cannot move to another workspace" };
+const REFUSED_MOVE = { code: "23514", message: "A record with linked records cannot change its workspace or id" };
 
 /** Row access answers these before the link check: a grant's opportunity, and a data set's project that does not exist. */
 const DENIED = { code: "42501" };
@@ -318,6 +318,88 @@ live("links between records stay inside one workspace", () => {
     expect(free.data).toHaveLength(1);
   });
 
+  /** A record of each kind a link can name, that nothing links to yet. */
+  const UNLINKED: Record<string, () => [table: string, row: Row]> = {
+    project_record: () => ["projects", { workspace_id: a.workspace, name: "Synthetic" }],
+    run: () => ["runs", { workspace_id: a.workspace, query_text: "Synthetic" }],
+    scenario_set: () => ["scenario_sets", { workspace_id: a.workspace, project_id: a.project, title: "Synthetic" }],
+    plan: () => ["plans", { workspace_id: a.workspace, title: "Synthetic", plan_type: "other" }],
+    report: () => ["reports", { ...reportRow(a), project_id: a.project }],
+    engagement_campaign: () => ["engagement_campaigns", { workspace_id: a.workspace, title: "Synthetic" }],
+    data_dataset: () => ["data_datasets", { workspace_id: a.workspace, name: "Synthetic" }],
+  };
+
+  it.each(LINKS.filter(([, , column]) => column === "linked_id").map(([table, row]) => [table, String(row({}).link_type), row] as const))(
+    "keeps the id and the workspace of a record named by %s as a %s",
+    async (links, kind, row) => {
+      const [table, record] = UNLINKED[kind]();
+      const id = await add(service, table, record);
+      const link = await add(person, links, { ...row(a), linked_id: id });
+
+      const renamed = await person.from(table).update({ id: randomUUID() }).eq("id", id).select("id");
+      expect(renamed.error, "a new id").toMatchObject(REFUSED_MOVE);
+      const moved = await person.from(table).update({ workspace_id: b.workspace }).eq("id", id).select("id");
+      expect(moved.error, "another workspace").toMatchObject(REFUSED_MOVE);
+      // An ordinary save sends both back unchanged.
+      const saved = await person.from(table).update({ ...record, id }).eq("id", id).select("id");
+      expect(saved).toMatchObject({ error: null, data: [{ id }] });
+      const upserted = await person.from(table).upsert({ ...record, id }).select("id");
+      expect(upserted).toMatchObject({ error: null, data: [{ id }] });
+
+      expect((await person.from(links).delete().eq("id", link).select("id")).data).toHaveLength(1);
+      const free = await person.from(table).update({ id: randomUUID() }).eq("id", id).select("id");
+      // A campaign's own configuration history still holds its id.
+      expect(free.error?.code, "no longer linked").toBe(kind === "engagement_campaign" ? "23503" : undefined);
+    }
+  );
+
+  it("counts only links that name this kind of record", async () => {
+    const id = randomUUID();
+    const plan = await add(service, "plans", { id, workspace_id: a.workspace, title: "Synthetic", plan_type: "other" });
+    const run = await add(service, "runs", { id, workspace_id: a.workspace, query_text: "Synthetic" });
+    await add(person, "model_links", { model_id: a.model, link_type: "run", linked_id: run });
+
+    const linked = await person.from("runs").update({ workspace_id: b.workspace }).eq("id", run).select("id");
+    expect(linked.error).toMatchObject(REFUSED_MOVE);
+    const other = await person.from("plans").update({ workspace_id: b.workspace }).eq("id", plan).select("id");
+    expect(other).toMatchObject({ error: null, data: [{ id }] });
+  });
+
+  it("refuses to hand a linked record's id to another workspace's record in one save", async () => {
+    // A foreign key accepts this: the id still exists when the statement ends.
+    const entry = entryRow(a);
+    const other = entryRow(b);
+    const id = await add(person, "scenario_entries", entry);
+    await add(person, "scenario_entries", other);
+    const run = await add(person, "model_runs", {
+      workspace_id: a.workspace, model_id: a.model, scenario_entry_id: id, run_title: "Synthetic",
+    });
+    const swapped = await person
+      .from("scenario_entries")
+      .upsert([{ ...entry, id: randomUUID() }, { ...other, id }], { onConflict: "scenario_set_id,slug" });
+    expect(swapped.error).toMatchObject(REFUSED_MOVE);
+
+    // With nothing linked, the same save goes through.
+    expect((await service.from("model_runs").update({ scenario_entry_id: null }).eq("id", run)).error).toBeNull();
+    const free = await person
+      .from("scenario_entries")
+      .upsert([{ ...entry, id: randomUUID() }, { ...other, id }], { onConflict: "scenario_set_id,slug" });
+    expect(free.error).toBeNull();
+  });
+
+  it("moves a record under read committed isolation only, and saves one under any", async () => {
+    const plan = await add(service, "plans", { workspace_id: a.workspace, title: "Synthetic", plan_type: "other" });
+    const attempt = (isolation: string, change: string) => () =>
+      executeSql(container, `BEGIN ISOLATION LEVEL ${isolation}; UPDATE public.plans SET ${change} WHERE id = '${plan}'; COMMIT`);
+    const move = `workspace_id = '${b.workspace}'`;
+    for (const isolation of ["REPEATABLE READ", "SERIALIZABLE"]) {
+      expect(attempt(isolation, move)).toThrow("Record moves require read committed isolation");
+      expect(attempt(isolation, `id = '${randomUUID()}'`)).toThrow("Record moves require read committed isolation");
+      expect(attempt(isolation, `id = id, workspace_id = workspace_id, title = 'Renamed'`)).not.toThrow();
+    }
+    expect(attempt("READ COMMITTED", move)).not.toThrow();
+  });
+
   /**
    * Run `first` and leave its transaction open, start `second` in another
    * session, and commit `first` once `second` has finished or is waiting for a
@@ -586,7 +668,7 @@ live("links between records stay inside one workspace", () => {
          SELECT tab, split_part(a, '=', 1) AS col, split_part(a, '=', 2) AS target, attrs, tgrelid
            FROM t, unnest(args[1:array_length(args, 1) - 1]) a WHERE tgname = 'A_same_workspace_links'
        ), moves AS (
-         SELECT tab, a AS child FROM t, unnest(args[1:array_length(args, 1) - 1]) a
+         SELECT tab, a AS child, attrs, tgrelid FROM t, unnest(args[1:array_length(args, 1) - 1]) a
           WHERE tgname = 'linked_record_keeps_workspace'
        )
        SELECT 'unwatched ' || tab || '.' || col FROM links l
@@ -595,6 +677,12 @@ live("links between records stay inside one workspace", () => {
        SELECT 'no move check ' || target || ' for ' || tab || '.' || col FROM links
         WHERE target <> '' AND target NOT LIKE '@%'
           AND NOT EXISTS (SELECT 1 FROM moves m WHERE m.tab = target AND m.child = links.tab || '.' || links.col)
+       UNION ALL
+       SELECT DISTINCT 'id not watched on ' || tab FROM moves m
+        WHERE NOT EXISTS (SELECT 1 FROM pg_attribute x WHERE x.attrelid = m.tgrelid AND x.attname = 'id' AND x.attnum = ANY (m.attrs))
+       UNION ALL
+       SELECT 'no kind for ' || tab || ' in ' || child FROM moves
+        WHERE split_part(child, '.', 2) = 'linked_id' AND split_part(child, '.', 3) = ''
        UNION ALL
        SELECT 'links checked: ' || count(*) FROM links WHERE target <> ''`
     );
