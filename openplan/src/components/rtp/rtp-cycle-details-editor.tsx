@@ -14,7 +14,7 @@
  * Everything here is a field the route already validated and already
  * authorized. This is the missing control, not a new capability.
  */
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2, PencilLine } from "lucide-react";
@@ -110,21 +110,6 @@ const SAVED_TOGETHER: Field[][] = [
   ["publicReviewOpenAt", "publicReviewCloseAt"], ["summary"], ["anchorLatitude", "anchorLongitude"],
 ];
 
-const INPUT_IDS: Record<Field, string> = {
-  title: "rtp-edit-title",
-  geographyLabel: "rtp-edit-geography",
-  horizonStartYear: "rtp-edit-horizon-start",
-  horizonEndYear: "rtp-edit-horizon-end",
-  financialBasisYear: "rtp-edit-basis-year",
-  annualInflationRate: "rtp-edit-inflation-rate",
-  adoptionTargetDate: "rtp-edit-adoption",
-  publicReviewOpenAt: "rtp-edit-review-open",
-  publicReviewCloseAt: "rtp-edit-review-close",
-  summary: "rtp-edit-summary",
-  anchorLatitude: "rtp-edit-lat",
-  anchorLongitude: "rtp-edit-lon",
-};
-
 const FIELD_KINDS: Partial<Record<Field, FieldKind>> = {
   horizonStartYear: "number", horizonEndYear: "number", financialBasisYear: "number", annualInflationRate: "number", anchorLatitude: "number", anchorLongitude: "number",
 };
@@ -213,24 +198,28 @@ function RtpCycleDetailsForm({
 
   useLeaveWarning(Object.keys(changedFields(opened.shown, details, FIELD_KINDS)).length > 0);
 
+  // The plan page holds this form on two tabs, and a hidden tab's open form stays in the document.
+  const uid = useId();
+  const idOf = (field: Field | "problem") => `rtp-edit-${field}-${uid}`;
+
   /** One input's value, and its mark and message when it is the one to correct. */
   const control = (field: Field) => ({
-    id: INPUT_IDS[field],
+    id: idOf(field),
     value: details[field],
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       const { value } = event.target;
       setDetails((current) => ({ ...current, [field]: value }));
     },
     "aria-invalid": problem?.field === field ? true : undefined,
-    "aria-describedby": problem?.field === field ? "rtp-edit-problem" : undefined,
+    "aria-describedby": problem?.field === field ? idOf("problem") : undefined,
   });
   const problemAt = (field: Field) => problem?.field === field
-    ? <p id="rtp-edit-problem" role="alert" className="text-sm text-destructive">{problem.message}</p>
+    ? <p id={idOf("problem")} role="alert" className="text-sm text-destructive">{problem.message}</p>
     : null;
 
   function refuse(found: Problem) {
     setProblem(found);
-    document.getElementById(INPUT_IDS[found.field])?.focus();
+    document.getElementById(idOf(found.field))?.focus();
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -297,7 +286,7 @@ function RtpCycleDetailsForm({
 
       {!props.financialOnly && <>
         <div className="space-y-1">
-          <label htmlFor="rtp-edit-title" className="text-xs font-medium text-foreground">
+          <label htmlFor={idOf("title")} className="text-xs font-medium text-foreground">
             Plan title
           </label>
           <Input {...control("title")} maxLength={160} required />
@@ -305,7 +294,7 @@ function RtpCycleDetailsForm({
         </div>
 
         <div className="space-y-1">
-          <label htmlFor="rtp-edit-geography" className="text-xs font-medium text-foreground">
+          <label htmlFor={idOf("geographyLabel")} className="text-xs font-medium text-foreground">
             Geography label
           </label>
           <Input {...control("geographyLabel")} maxLength={160} />
@@ -314,14 +303,14 @@ function RtpCycleDetailsForm({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
-            <label htmlFor="rtp-edit-horizon-start" className="text-xs font-medium text-foreground">
+            <label htmlFor={idOf("horizonStartYear")} className="text-xs font-medium text-foreground">
               Horizon start year
             </label>
             <Input {...control("horizonStartYear")} type="number" />
             {problemAt("horizonStartYear")}
           </div>
           <div className="space-y-1">
-            <label htmlFor="rtp-edit-horizon-end" className="text-xs font-medium text-foreground">
+            <label htmlFor={idOf("horizonEndYear")} className="text-xs font-medium text-foreground">
               Horizon end year
             </label>
             <Input {...control("horizonEndYear")} type="number" />
@@ -332,14 +321,14 @@ function RtpCycleDetailsForm({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
-          <label htmlFor={INPUT_IDS.financialBasisYear} className="text-xs font-medium text-foreground">
+          <label htmlFor={idOf("financialBasisYear")} className="text-xs font-medium text-foreground">
             Base year for costs
           </label>
           <Input {...control("financialBasisYear")} type="number" />
           {problemAt("financialBasisYear")}
         </div>
         <div className="space-y-1">
-          <label htmlFor={INPUT_IDS.annualInflationRate} className="text-xs font-medium text-foreground">
+          <label htmlFor={idOf("annualInflationRate")} className="text-xs font-medium text-foreground">
             Annual inflation rate (%)
           </label>
           <Input {...control("annualInflationRate")} inputMode="decimal" />
@@ -349,7 +338,7 @@ function RtpCycleDetailsForm({
 
       {!props.financialOnly && <>
         <div className="space-y-1">
-          <label htmlFor="rtp-edit-adoption" className="text-xs font-medium text-foreground">
+          <label htmlFor={idOf("adoptionTargetDate")} className="text-xs font-medium text-foreground">
             Adoption target date
           </label>
           <Input {...control("adoptionTargetDate")} type="date" />
@@ -358,14 +347,14 @@ function RtpCycleDetailsForm({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
-            <label htmlFor="rtp-edit-review-open" className="text-xs font-medium text-foreground">
+            <label htmlFor={idOf("publicReviewOpenAt")} className="text-xs font-medium text-foreground">
               Public review opens ({zoneLabel})
             </label>
             <Input {...control("publicReviewOpenAt")} type="datetime-local" />
             {problemAt("publicReviewOpenAt")}
           </div>
           <div className="space-y-1">
-            <label htmlFor="rtp-edit-review-close" className="text-xs font-medium text-foreground">
+            <label htmlFor={idOf("publicReviewCloseAt")} className="text-xs font-medium text-foreground">
               Public review closes ({zoneLabel})
             </label>
             <Input {...control("publicReviewCloseAt")} type="datetime-local" />
@@ -374,7 +363,7 @@ function RtpCycleDetailsForm({
         </div>
 
         <div className="space-y-1">
-          <label htmlFor="rtp-edit-summary" className="text-xs font-medium text-foreground">
+          <label htmlFor={idOf("summary")} className="text-xs font-medium text-foreground">
             Summary
           </label>
           <Textarea {...control("summary")} rows={3} maxLength={4000} />
@@ -383,14 +372,14 @@ function RtpCycleDetailsForm({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
-            <label htmlFor="rtp-edit-lat" className="text-xs font-medium text-foreground">
+            <label htmlFor={idOf("anchorLatitude")} className="text-xs font-medium text-foreground">
               Map pin latitude
             </label>
             <Input {...control("anchorLatitude")} />
             {problemAt("anchorLatitude")}
           </div>
           <div className="space-y-1">
-            <label htmlFor="rtp-edit-lon" className="text-xs font-medium text-foreground">
+            <label htmlFor={idOf("anchorLongitude")} className="text-xs font-medium text-foreground">
               Map pin longitude
             </label>
             <Input {...control("anchorLongitude")} />

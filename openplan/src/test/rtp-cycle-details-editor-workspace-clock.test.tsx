@@ -162,6 +162,22 @@ describe("the inflation rate in the plan details form", () => {
     });
   });
 
+  it("marks and focuses its own year box while the Overview form is open too", () => {
+    const request = openForm(0.02);
+    openForm(0.02, true);
+    const inputs = screen.getAllByLabelText("Base year for costs");
+    expect(inputs).toHaveLength(2);
+    const [overview, financial] = inputs;
+    expect(new Set([...document.querySelectorAll("[id]")].map((element) => element.id)).size).toBe(document.querySelectorAll("[id]").length);
+    fireEvent.change(financial, { target: { value: "1500" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Save details" })[1]);
+    expect(financial).toHaveFocus();
+    expect(financial).toBeInvalid();
+    expect(financial).toHaveAccessibleDescription("Enter a year between 1900 and 2200.");
+    expect(overview).not.toBeInvalid();
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("suggests no rate, and saves a typed percent as the fraction the plan stores", async () => {
     const fetchMock = openForm(null);
     expect(rateBox()).toHaveValue("");
