@@ -224,36 +224,55 @@ export function BcaWorkbench({
       setNotice("Review the project place for a new version before saving.");
       return;
     }
-    const request =
+    const initial =
       pending ??
       (parsed.success
         ? { id: crypto.randomUUID(), document: parsed.data }
         : null);
-    if (!request) {
+    if (!initial) {
       setNotice("Correct the input errors before saving.");
       return;
     }
+    function retain(request: Pending, draft: BcaDocument) {
+      sessionStorage.setItem(key, JSON.stringify({ document: draft, pending: request, basis }));
+      setPending(request);
+    }
     try {
-      sessionStorage.setItem(
-        key,
-        JSON.stringify({ document: doc, pending: request, basis }),
-      );
+      retain(initial, doc);
     } catch {
-      setNotice(
-        "Cannot retain the save for retry. Download analysis JSON and restore browser storage before saving.",
-      );
+      setNotice("Cannot retain the save for retry. Download analysis JSON and restore browser storage before saving.");
       return;
     }
-    setPending(request);
+    const send = (request: Pending) => fetch(`/api/projects/${projectId}/bca-analyses`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(request),
+      signal: AbortSignal.timeout(30000),
+    });
     setBusy(true);
     try {
-      const response = await fetch(`/api/projects/${projectId}/bca-analyses`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(request),
-        signal: AbortSignal.timeout(30000),
-      });
-      const payload = await response.json();
+      let request: Pending = initial;
+      let response = await send(request);
+      let payload = await response.json();
+      // Only a definitive place refusal permits changing a retained request.
+      // An unknown outcome always keeps the exact id and document for replay.
+      if (response.status === 409 && payload.projectPlace?.status === "available") {
+        const snapshot = bcaProjectPlaceSchema.safeParse(payload.projectPlace.snapshot);
+        if (snapshot.success && snapshot.data.projectId === projectId) {
+          const current = { status: "available" as const, snapshot: snapshot.data };
+          setCurrentPlace(current);
+          const review = bcaPlaceReview(request.document, current);
+          if (review.status === "matched-at-read" && review.retained?.projectUpdatedAt !== snapshot.data.projectUpdatedAt) {
+            const document = reviewBcaProjectPlace(request.document, snapshot.data);
+            request = { id: crypto.randomUUID(), document };
+            const draft = canonicalBcaJson(doc) === canonicalBcaJson(initial.document) ? document : doc;
+            retain(request, draft);
+            setDoc(draft);
+            response = await send(request);
+            payload = await response.json();
+          }
+        }
+      }
       if (!response.ok)
         throw new Error(payload.error ?? "Save was not confirmed");
       if (
@@ -268,11 +287,11 @@ export function BcaWorkbench({
       setRecovered(false);
       setLatest({ status: "found", id: request.id, createdAt: payload.version.created_at, document: request.document });
       setNotice(
-        `Saved an immutable version at ${new Date(payload.version.created_at).toLocaleString("en-US")}. Further edits create a new version.`,
+        `${request !== initial ? "The place is unchanged. " : ""}Saved an immutable version at ${new Date(payload.version.created_at).toLocaleString("en-US")}. Further edits create a new version.`,
       );
     } catch (e) {
       setNotice(
-        `${e instanceof Error ? e.message : "Save was not confirmed"}. The original request is retained. Retry to recover the same save.`,
+        `${e instanceof Error ? e.message : "Save was not confirmed"}. The request is retained. Retry to recover the same save.`,
       );
     } finally {
       setBusy(false);
