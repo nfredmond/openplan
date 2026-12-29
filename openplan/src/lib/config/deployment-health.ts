@@ -157,6 +157,10 @@ export type DeploymentHealthFacts = {
 
 const SEVERITY: Record<DeploymentCheckStatus, number> = { fail: 0, warn: 1, pass: 2 };
 
+/** Census and AI keys can also be saved by one workspace, for itself. */
+const WORKSPACE_KEY_ROUTE =
+  "each workspace can add its own key under Integration keys on this page, which needs OPENPLAN_INTEGRATION_KEY_SECRET set";
+
 /** Nothing is off, so there is nothing to say to either reader. */
 function passed(key: string, label: string): DeploymentCheck {
   return { key, label, status: "pass", detail: null, remedy: null };
@@ -166,7 +170,8 @@ function passed(key: string, label: string): DeploymentCheck {
  * Maps are the substrate of nearly every OpenPlan surface, so having none at
  * all is a `fail` rather than a `warn`. An open style is a partial answer: every
  * map picks its library through `lib/maps/map-engine.ts` and draws, but the
- * satellite background is a Mapbox style.
+ * satellite background is a Mapbox style and the public map's place search is
+ * Mapbox's.
  */
 function mapboxCheck(facts: DeploymentHealthFacts): DeploymentCheck {
   const base = { key: "mapbox", label: "Maps" } as const;
@@ -185,7 +190,7 @@ function mapboxCheck(facts: DeploymentHealthFacts): DeploymentCheck {
     return {
       ...base,
       status: "warn",
-      detail: "Maps draw on one street background, with no satellite view.",
+      detail: "Maps draw on one street background: no satellite view, no place search on public maps.",
       remedy: `Maps use the open map style named in NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL. ${setToken} ${rebuild}`,
     };
   }
@@ -212,7 +217,7 @@ function censusCheck(facts: DeploymentHealthFacts): DeploymentCheck {
     status: "warn",
     detail: "Demographics and equity layers stay empty, even where the Census has data.",
     remedy:
-      "Set CENSUS_API_KEY. The key is free from the U.S. Census Bureau (api.census.gov/data/key_signup.html).",
+      `Set CENSUS_API_KEY. The key is free from the U.S. Census Bureau (api.census.gov/data/key_signup.html). Or ${WORKSPACE_KEY_ROUTE}.`,
   };
 }
 
@@ -225,7 +230,7 @@ function anthropicCheck(facts: DeploymentHealthFacts): DeploymentCheck {
     status: "warn",
     detail: "AI drafting, comment summaries, translation and the assistant are off.",
     remedy:
-      "Set ANTHROPIC_API_KEY to an Anthropic API key, and in a production build also set OPENPLAN_SHARED_AI_KEY=allow. Leave that unset on a deployment with public signup; each workspace then adds its own key in workspace settings.",
+      `Set ANTHROPIC_API_KEY to an Anthropic API key, and in a production build also set OPENPLAN_SHARED_AI_KEY=allow. Leave that unset on a deployment with public signup: ${WORKSPACE_KEY_ROUTE}.`,
   };
 }
 
@@ -238,7 +243,7 @@ function anthropicCheck(facts: DeploymentHealthFacts): DeploymentCheck {
  * WHAT A PLANNER IS TOLD. Only that runs have stopped, which is all this check
  * can see that touches their work. Whether a NEW run would start is the launch
  * gate's answer (`evaluateWorkerHealthLaunchGate`), and the panel says that
- * from the gate itself, so this check cannot disagree with the launch button.
+ * from the gate itself, so this check never answers it a second way.
  * Every other finding here is a setting only the operator can correct, so its
  * `detail` is null and `remedy` carries the diagnosis.
  *

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { DeploymentHealthPanel } from "@/components/dashboard/deployment-health-panel";
@@ -41,7 +41,8 @@ const HEALTHY: DeploymentHealthFacts = {
 function show(
   facts: Partial<DeploymentHealthFacts>,
   rows: ModelingWorkerHeartbeatRow[],
-  declaration: DeploymentHealthFacts["modelingWorker"]["declaration"] = "deployed"
+  declaration: DeploymentHealthFacts["modelingWorker"]["declaration"] = "deployed",
+  { schemaAvailable = true, canSaveWorkspaceKeys = true } = {}
 ) {
   render(
     <DeploymentHealthPanel
@@ -50,7 +51,8 @@ function show(
         modelingWorker: { ...HEALTHY.modelingWorker, declaration },
         ...facts,
       })}
-      workerHealth={reduceModelingWorkerHealth({ rows, now: NOW, declaration })}
+      workerHealth={reduceModelingWorkerHealth({ rows, now: NOW, declaration, schemaAvailable })}
+      canSaveWorkspaceKeys={canSaveWorkspaceKeys}
     />
   );
   const panel = screen.getByRole("region", { name: "Server checks" });
@@ -73,8 +75,8 @@ describe("the server checks on Workspace setup & health", () => {
 
     expect(lines).toEqual([
       "Maps: No page can draw its map. Your saved work is not affected.",
-      "Census and equity data: Demographics and equity layers stay empty, even where the Census has data.",
-      "AI assistance: AI drafting, comment summaries, translation and the assistant are off.",
+      "Census and equity data: Demographics and equity layers stay empty, even where the Census has data. Add your own key",
+      "AI assistance: AI drafting, comment summaries, translation and the assistant are off. Add your own key",
       "Fast Screening and Behavioral Demand: New runs may wait and then fail, because the modeling service they need is not confirmed ready.",
     ]);
 
@@ -94,6 +96,29 @@ describe("the server checks on Workspace setup & health", () => {
     expect(panel.textContent).not.toMatch(/[A-Z]+_[A-Z]+|heartbeat|AequilibraE|deployment/);
   });
 
+  it("sends the owner to add a workspace key only for what one turns on, and only where one can be saved", () => {
+    const off = {
+      mapbox: { hasValidToken: false, hasInvalidToken: false },
+      censusApiKeyPresent: false,
+      anthropicApiKeyPresent: false,
+    };
+    const linked = () =>
+      screen.queryAllByRole("link", { name: "Add your own key" }).map((link) => [
+        link.closest("li")!.textContent!.split(":")[0],
+        link.getAttribute("href"),
+      ]);
+
+    show(off, []);
+    expect(linked()).toEqual([
+      ["Census and equity data", "#workspace-integrations"],
+      ["AI assistance", "#workspace-integrations"],
+    ]);
+
+    cleanup();
+    show(off, [], "deployed", { canSaveWorkspaceKeys: false });
+    expect(linked()).toEqual([]);
+  });
+
   it("says nothing is off when every check passes, and keeps the worker reports", () => {
     const { control, lines } = show({}, [heartbeat("aequilibrae"), heartbeat("activitysim")]);
     expect(screen.getByRole("heading", { name: "Server checks found nothing off" })).toBeInTheDocument();
@@ -104,6 +129,10 @@ describe("the server checks on Workspace setup & health", () => {
   it("does not warn a planner about an undeclared worker that is reporting", () => {
     const { control, lines } = show({}, [heartbeat("aequilibrae"), heartbeat("activitysim")], "undeclared");
     expect(lines).toEqual([]);
+    // The planner has lost nothing, and whoever runs the server is told to look.
+    expect(
+      screen.getByRole("heading", { name: "Nothing is off for your work, but a server setting needs attention" })
+    ).toBeInTheDocument();
     expect(control).toHaveTextContent("Nothing declares whether this deployment runs an AequilibraE worker");
   });
 
@@ -128,5 +157,10 @@ describe("the server checks on Workspace setup & health", () => {
       "Model runs: 1 model run has stopped making progress and may never finish.",
       "Fast Screening and Behavioral Demand: New runs are refused.",
     ]);
+  });
+
+  it("still says runs are refused when the worker reports cannot be read", () => {
+    const { lines } = show({}, [], "absent", { schemaAvailable: false });
+    expect(lines).toEqual(["Fast Screening and Behavioral Demand: New runs are refused."]);
   });
 });

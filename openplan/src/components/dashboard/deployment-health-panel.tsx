@@ -1,6 +1,7 @@
 import { AlertTriangle, Info } from "lucide-react";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import type { DeploymentHealth } from "@/lib/config/deployment-health";
+import { integrationProvider } from "@/lib/integrations/providers";
 import { getManagedRunModeDefinition, WORKER_EXECUTED_RUN_MODE_KEYS } from "@/lib/models/run-modes";
 import {
   evaluateWorkerHealthLaunchGate,
@@ -8,7 +9,7 @@ import {
   type WorkerHealthLaunchGate,
 } from "@/lib/models/worker-health";
 
-type OffLine = { key: string; label: string; text: string };
+type OffLine = { key: string; label: string; text: string; ownKey?: boolean };
 
 /**
  * Tells a workspace owner what is off on this server and what that means for
@@ -17,21 +18,30 @@ type OffLine = { key: string; label: string; text: string };
  *
  * ONE SHORT LINE EACH, THEN ONE CONTROL. The reader may be a planner on a server
  * somebody else runs. Every setting name, worker report and fix is folded into
- * the single disclosure at the end, for whoever does run it.
+ * the single disclosure at the end, for whoever does run it. The exception is
+ * what the owner can fix alone: a service that takes a workspace's own key links
+ * to the Integration keys panel on this page.
  */
 export function DeploymentHealthPanel({
   health,
   workerHealth,
+  canSaveWorkspaceKeys,
 }: {
   health: DeploymentHealth;
   workerHealth: ModelingWorkerHealth;
+  /** Whether this server can store a key a workspace adds for itself. */
+  canSaveWorkspaceKeys: boolean;
 }) {
   const gates = WORKER_EXECUTED_RUN_MODE_KEYS.map((key) => ({
     label: getManagedRunModeDefinition(key).label,
     gate: evaluateWorkerHealthLaunchGate(key, workerHealth),
   }));
   const off: OffLine[] = [
-    ...health.problems.flatMap(({ key, label, detail }) => (detail ? [{ key, label, text: detail }] : [])),
+    ...health.problems.flatMap(({ key, label, detail }) =>
+      detail
+        ? [{ key, label, text: detail, ownKey: canSaveWorkspaceKeys && integrationProvider(key)?.workspaceConfigurable }]
+        : []
+    ),
     ...newRunLines(gates),
   ];
   const attention = health.status === "blocked" || gates.some(({ gate }) => gate.blocked);
@@ -52,7 +62,11 @@ export function DeploymentHealthPanel({
           className={`mt-0.5 h-4 w-4 flex-shrink-0 ${attention ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}`}
         />
         <h2 className="text-sm font-semibold text-foreground">
-          {off.length > 0 ? "Off or limited on this server" : "Server checks found nothing off"}
+          {off.length > 0
+            ? "Off or limited on this server"
+            : health.problems.length > 0
+              ? "Nothing is off for your work, but a server setting needs attention"
+              : "Server checks found nothing off"}
         </h2>
       </div>
 
@@ -61,6 +75,14 @@ export function DeploymentHealthPanel({
           {off.map((line) => (
             <li key={line.key}>
               <span className="font-medium text-foreground">{line.label}:</span> {line.text}
+              {line.ownKey ? (
+                <>
+                  {" "}
+                  <a href="#workspace-integrations" className="underline underline-offset-2 hover:text-foreground">
+                    Add your own key
+                  </a>
+                </>
+              ) : null}
             </li>
           ))}
         </ul>

@@ -66,7 +66,9 @@ vi.mock("@/components/dashboard/build-identity-line", () => ({
   BuildIdentityLine: () => <div data-testid="build-identity" />,
 }));
 vi.mock("@/components/dashboard/deployment-health-panel", () => ({
-  DeploymentHealthPanel: () => <div data-testid="deployment-health" />,
+  DeploymentHealthPanel: ({ canSaveWorkspaceKeys }: { canSaveWorkspaceKeys: boolean }) => (
+    <div data-testid="deployment-health" data-can-save-keys={String(canSaveWorkspaceKeys)} />
+  ),
 }));
 vi.mock("@/components/workspaces/workspace-geography-panel", () => ({
   WorkspaceGeographyPanel: ({ workspaceId, canManage }: { workspaceId: string; canManage: boolean }) => (
@@ -158,6 +160,17 @@ describe("WorkspacePage", () => {
     savedKeys.set("census", "workspace-key");
     render(await WorkspacePage());
     expect(evaluateHealth).toHaveBeenLastCalledWith(expect.objectContaining({ censusApiKeyPresent: true }));
+  });
+
+  it("tells the server checks whether a workspace key can be saved here", async () => {
+    vi.stubEnv("OPENPLAN_INTEGRATION_KEY_SECRET", "");
+    const { unmount } = render(await WorkspacePage());
+    expect(screen.getByTestId("deployment-health")).toHaveAttribute("data-can-save-keys", "false");
+    unmount();
+
+    vi.stubEnv("OPENPLAN_INTEGRATION_KEY_SECRET", "a-test-only-secret-value");
+    render(await WorkspacePage());
+    expect(screen.getByTestId("deployment-health")).toHaveAttribute("data-can-save-keys", "true");
   });
 
   it("states the workspace's storage use and limit in one plain line", async () => {

@@ -91,6 +91,15 @@ describe("deployment-global modeling worker health", () => {
     expect(gate.acknowledgementKey).toBeNull();
   });
 
+  it("keeps a declared absence a refusal when the heartbeats cannot be read", () => {
+    const health = reduceModelingWorkerHealth({ rows: [], now: NOW, declaration: "absent", schemaAvailable: false });
+    expect(evaluateWorkerHealthLaunchGate("aequilibrae", health)).toMatchObject({
+      blocked: true,
+      acknowledgementKey: null,
+    });
+    expect(health.activitysim.state).toBe("unknown");
+  });
+
   it("keeps pending schema unknown and labels a current unversioned worker separately", () => {
     const pending = reduceModelingWorkerHealth({
       rows: [],

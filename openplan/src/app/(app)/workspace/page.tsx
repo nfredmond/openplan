@@ -29,6 +29,7 @@ import { moduleMetadata } from "@/lib/ui/page-title";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { censusApiKey } from "@/lib/data-sources/census-api-key";
 import { hasAnthropicAccess } from "@/lib/integrations/anthropic-access";
+import { integrationKeyEncryptionAvailable } from "@/lib/integrations/key-crypto";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
 import { buildJurisdictionReadinessPayload } from "@/lib/jurisdiction-readiness/payload";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
@@ -138,7 +139,11 @@ export default async function WorkspacePage() {
       </PageHeader>
 
       {deploymentHealth && modelingWorkerHealth ? (
-        <DeploymentHealthPanel health={deploymentHealth} workerHealth={modelingWorkerHealth} />
+        <DeploymentHealthPanel
+          health={deploymentHealth}
+          workerHealth={modelingWorkerHealth}
+          canSaveWorkspaceKeys={integrationKeyEncryptionAvailable()}
+        />
       ) : null}
 
       <WorkspaceGeographyPanel workspaceId={workspaceId} canManage={canManage} />

@@ -131,6 +131,9 @@ describe("deployment health — Mapbox", () => {
     expect(open.status).toBe("warn");
     // Every map shares one engine choice, so all of them draw here.
     expect(open.detail).toMatch(/^Maps draw/);
+    // Both things a planner loses without Mapbox are named.
+    expect(open.detail).toMatch(/no satellite view/);
+    expect(open.detail).toMatch(/no place search on public maps/);
 
     // The engine ignores an unusable token and uses the open style, so this
     // deployment draws maps too, and its operator is still told about the token.
@@ -172,6 +175,8 @@ describe("deployment health — Census key", () => {
     expect(check.detail).toMatch(/stay empty, even where the Census has data/i);
     expect(check.detail).toMatch(/equity/i);
     expect(check.remedy).toMatch(/free/i);
+    // A workspace can also bring its own.
+    expect(check.remedy).toMatch(/own key under Integration keys/);
   });
 });
 
