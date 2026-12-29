@@ -1,5 +1,6 @@
 import { federalJustice40NarrativeLine, proxyEquityNarrativeLine } from "@/lib/data-sources/equity-designation/disclosure";
 import { notDeterminedJustice40 } from "@/lib/data-sources/equity-designation/types";
+import { withoutZeroDensities } from "./density-figure";
 import { resolveEstimatedDomains } from "./estimated-source";
 import { presentRunGeojson, presentRunMetrics, unmeasuredCensusFigures, withMeasuredFigures } from "./run-evidence";
 import { scoreValueForPresentation } from "./score-presentation";
@@ -24,7 +25,7 @@ function withoutUnreadTracts(text: string): string {
  * instructions that were meant for the AI rather than for a reader.
  */
 export function plainRunText(text: string): string {
-  return withoutUnreadTracts(text)
+  return withoutZeroDensities(withoutUnreadTracts(text))
     .replace(JOBS_FROM_NOBODY, "$1 Not measured. The ACS estimate requires population data that is unavailable.")
     .replace(/\*\*/g, "")
     .replace(/^[ \t]*(?:#{1,6}|>)[ \t]*/gm, "")
@@ -50,7 +51,7 @@ const crashReadings = {
   bicyclistFatalities: reading("(?:bicyclist|cyclist|bike) (?:fatalit(?:y|ies)|deaths?)|involving a bicyclist"),
   totalInjuryCrashes: reading("(?<!severe |serious )(?:non-?fatal )?injury crash(?:es)?"),
   severeInjuryCrashes: reading("(?:severe|serious) injury crash(?:es)?|with a suspected serious injury"),
-  crashesPerSquareMile: /\bcrash density\s*:\s*\d|\d+\s+crashes per square mile/i,
+  crashesPerSquareMile: /\bcrash density\s*:\s*(?:less than )?\d|\d+\s+crashes per square mile/i,
 };
 function commuteReading(mode: string) {
   return reading(`(?:of (?:workers|commuters) )?(?:${mode})`, percent);

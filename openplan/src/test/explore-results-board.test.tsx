@@ -176,6 +176,22 @@ describe("ExploreResultsBoard", () => {
     expect(screen.getByText("Source checks look good")).toBeInTheDocument();
   });
 
+  it("does not show a small crash or stop density as 0", () => {
+    const base = buildAnalysisResult();
+    render(
+      <ExploreResultsBoard
+        analysisResult={{ ...base, metrics: { ...base.metrics, totalFatalCrashes: 21, crashesPerSquareMile: 0, stopsPerSquareMile: 0 } }}
+        comparisonRun={null}
+        queryText=""
+        currentMapViewState={currentMapViewState}
+        onClearComparison={vi.fn()}
+        onError={vi.fn()}
+      />
+    );
+    expect(screen.getByText("less than 0.1/sq mi")).toBeInTheDocument();
+    expect(screen.getByText("less than 0.1")).toBeInTheDocument();
+  });
+
   it("exports an exact CRS and feature-layer inventory with Corridor GeoJSON", () => {
     const geojson: GeoJSON.FeatureCollection = {
       type: "FeatureCollection",

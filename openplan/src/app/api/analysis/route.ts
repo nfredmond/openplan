@@ -593,6 +593,7 @@ export async function POST(request: NextRequest) {
               pctBike: reportedCensus.pctBike,
               pctZeroVehicle: reportedCensus.pctZeroVehicle,
               transitStopsPerSqMile: transit.stopsPerSqMile,
+              transitStops: transit.totalStops,
             })
           : null;
 

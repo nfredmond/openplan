@@ -1,3 +1,4 @@
+import { printedMetric } from "@/lib/analysis/density-figure";
 import { formatRecordStamp, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -223,9 +224,11 @@ function buildHtml(
       (typeof m.pctDisadvantaged === "number" ? " (" + pct(m.pctDisadvantaged) + ")" : "") + proxyNote
     : NOT_MEASURED;
   const estimated = resolveEstimatedDomains(stored);
-  const orAbsent = (key: string) => esc(String(m[key] ?? absentFigureLabel(stored, key)));
-  const countOf = (key: string, isEstimate: boolean) =>
-    typeof m[key] === "number" ? `${fmt(m[key])}${isEstimate ? " (estimated)" : ""}` : orAbsent(key);
+  const orAbsent = (key: string) => esc(String(printedMetric(m, key) ?? absentFigureLabel(stored, key)));
+  const countOf = (key: string, isEstimate: boolean) => {
+    const figure = printedMetric(m, key);
+    return (typeof figure === "number" ? fmt(figure) : orAbsent(key)) + (isEstimate && typeof m[key] === "number" ? " (estimated)" : "");
+  };
   const crashCount = (key: string) => countOf(key, estimated.crashes);
   const templateMeta = getTemplateMeta(template);
   const createdAtValue = typeof run.created_at === "string" ? run.created_at : null;

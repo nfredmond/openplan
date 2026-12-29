@@ -1,3 +1,5 @@
+import { densityFigure } from "@/lib/analysis/density-figure";
+
 export type WalkBikeAccessTier = "low" | "medium" | "high";
 
 export interface WalkBikeAccessInputs {
@@ -10,6 +12,8 @@ export interface WalkBikeAccessInputs {
    * would score an unmeasured area as if it had been measured and found bare.
    */
   transitStopsPerSqMile: number | null;
+  /** The stops behind that density, so a small count is not described as none. */
+  transitStops?: number | null;
 
   // Future network provider signals (OpenTripPlanner, Valhalla, etc.) can be
   // merged here once deterministic catchments are available from OSM routing.
@@ -120,7 +124,7 @@ export function classifyWalkBikeAccess(inputs: WalkBikeAccessInputs): WalkBikeAc
     `Proxy signals: walk+bike mode share ${roundPct(walkBikeModeShare)}%, ` +
     `zero-vehicle households ${roundPct(inputs.pctZeroVehicle)}%, ` +
     (stopDensityMeasured
-      ? `transit stop density ${roundPct(inputs.transitStopsPerSqMile as number)}/sq mi.`
+      ? `transit stop density ${densityFigure(roundPct(inputs.transitStopsPerSqMile as number), inputs.transitStops)}/sq mi.`
       : "transit stop density not available (scored without it, not as zero).");
 
   return {

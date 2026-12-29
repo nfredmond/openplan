@@ -1,5 +1,6 @@
 "use client";
 
+import { printedMetric } from "@/lib/analysis/density-figure";
 import { useMemo } from "react";
 import type { Run } from "@/components/runs/RunHistory";
 import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
@@ -331,7 +332,7 @@ export function ExploreResultsBoard({
       },
       {
         label: "Stops / sq mi",
-        value: metricDisplay(analysisResult.metrics.stopsPerSquareMile).value,
+        value: metricDisplay(analysisResult.metrics.stopsPerSquareMile, () => `${printedMetric(analysisResult.metrics, "stopsPerSquareMile")}`).value,
         // The METHOD, not a fixed sentence about a "proxy layer". Two runs of the
         // same corridor can now carry stop counts on two different scales, and a
         // tile that describes only one of them is the reason a planner would
@@ -349,7 +350,7 @@ export function ExploreResultsBoard({
         label: "Crash intensity",
         value:
           typeof analysisResult.metrics.crashesPerSquareMile === "number"
-            ? `${analysisResult.metrics.crashesPerSquareMile}/sq mi`
+            ? `${printedMetric(analysisResult.metrics, "crashesPerSquareMile")}/sq mi`
             : absentFigureLabel(analysisResult.metrics, "crashesPerSquareMile"),
         note: crashReason ?? "Crashes a year for each square mile.",
         estimated: estimatedDomains.crashes,
