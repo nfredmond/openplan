@@ -136,7 +136,7 @@ describe("the evidence behind an award's badge", () => {
   const submittal = (funding_award_id: string | null) => ({ project_id: "p1", funding_award_id, submitted_at: "2026-05-01T09:00:00Z" });
   beforeEach(() => {
     sources.awards = [unmanaged];
-    sources.evidence = { project_milestones: [obligation], project_submittals: [submittal(null)] };
+    sources.evidence = { active_project_milestones: [obligation], project_submittals: [submittal(null)] };
   });
 
   it("never counts a submittal bound to another award on the same project", async () => {
@@ -167,7 +167,7 @@ describe("the evidence behind an award's badge", () => {
     expect(item.queryByText(/award not recorded/)).toBeNull();
   });
 
-  it.each(["project_milestones", "project_submittals"])("finds the only supporting record past the first 1,000 %s", async (table) => {
+  it.each(["active_project_milestones", "project_submittals"])("finds the only supporting record past the first 1,000 %s", async (table) => {
     const [support] = sources.evidence[table];
     const others = Array.from({ length: 1100 }, () => ({ ...support, funding_award_id: "a2" }));
     sources.awards = [unmanaged, { ...unmanaged, id: "a2", title: "Other award" }];
@@ -181,7 +181,7 @@ describe("the evidence behind an award's badge", () => {
     expect((await row(plain)).getByText("Substantiated")).toBeInTheDocument();
   });
 
-  it.each(["project_milestones", "project_submittals"])("shows no badge when the %s read stops part way", async (table) => {
+  it.each(["active_project_milestones", "project_submittals"])("shows no badge when the %s read stops part way", async (table) => {
     sources.cutOff = table;
     const item = await row(plain);
     expect(item.queryByText(/substantiat/i)).toBeNull();
