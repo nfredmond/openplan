@@ -478,6 +478,25 @@ describe("actual reimbursement register row",()=>{
     expect(item.getByRole("button",{name:"Mark approved for payment"})).toBeInTheDocument();
     expect(item.getByRole("button",{name:"Mark rejected"})).toBeInTheDocument();
   });
+  it("offers no resubmission of a rejected request once the funder rescinded its award",async()=>{
+    const read=async(state:string|null)=>{
+      cleanup();caller.composer.mockClear();
+      sources.awards[0].current_terms=state?{state}:null;
+      sources.rows=[invoice({status:"rejected"})];
+      render(await ReimbursementLane({workspaceId:"w1",canWriteInvoices:true,resolvedParams:{focusInvoiceId:"i1",resubmit:"i1"}}));
+      return {link:within(document.getElementById("invoice-record-i1")!).queryByRole("link",{name:/resubmit/i}),composer:caller.composer.mock.calls[0][0]};
+    };
+    // An award whose terms could not be read keeps the link; the server checks again.
+    for(const state of ["issued",null]){
+      const standing=await read(state);
+      expect(standing.link).toBeInTheDocument();
+      expect(standing.composer).toMatchObject({defaultFundingAwardId:"a1",resubmits:{invoiceId:"i1"}});
+    }
+    const rescinded=await read("rescinded");
+    expect(rescinded.link).toBeNull();
+    expect(rescinded.composer).not.toHaveProperty("resubmits");
+    expect(rescinded.composer).not.toHaveProperty("defaultFundingAwardId");
+  });
   it("leaves ordinary unmanaged USD rows available",async()=>{
     sources.awards=[{id:"a1",project_id:"p1",title:"Synthetic legacy award",current_handoff_revision_id:null,latest_handoff_revision_id:null,currency_code:null}];
     const item=await row({award_handoff_revision_id:null,handoff_applicable_revision_id:null,currency_code:null});

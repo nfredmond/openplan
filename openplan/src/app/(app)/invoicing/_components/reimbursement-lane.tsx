@@ -291,18 +291,18 @@ export async function ReimbursementLane({
   const projectNameById = new Map(workspaceProjects.map((project) => [project.id, project.name]));
   // "Resubmit" on a rejected request opens this page's composer prefilled with
   // the next number and linked to the request it replaces. Only a rejected
-  // request on an award with no resubmission yet qualifies; anything else
-  // leaves the composer empty.
+  // request on an award that still stands, with no resubmission yet, qualifies;
+  // anything else leaves the composer empty.
   const resubmittedIds = new Set(invoiceRecords.map((invoice) => invoice.resubmits_invoice_id).filter(Boolean));
+  const rescindedAwardIds = new Set(fundingAwardOptions.filter((award) => award.rescinded).map((award) => award.id));
+  const canResubmit = (invoice: (typeof invoiceRecords)[number]) =>
+    invoice.status === "rejected" &&
+    Boolean(invoice.funding_award_id) &&
+    !rescindedAwardIds.has(invoice.funding_award_id ?? "") &&
+    !resubmittedIds.has(invoice.id);
   const requestedResubmitId = typeof resolvedParams.resubmit === "string" ? resolvedParams.resubmit : null;
   const resubmitSource =
-    invoiceRecords.find(
-      (invoice) =>
-        invoice.id === requestedResubmitId &&
-        invoice.status === "rejected" &&
-        invoice.funding_award_id &&
-        !resubmittedIds.has(invoice.id)
-    ) ?? null;
+    invoiceRecords.find((invoice) => invoice.id === requestedResubmitId && canResubmit(invoice)) ?? null;
   const invoiceNumberById = new Map(invoiceRecords.map((invoice) => [invoice.id, invoice.invoice_number]));
   const activeProjectFilterId = requestedProjectFilterId && projectNameById.has(requestedProjectFilterId) ? requestedProjectFilterId : null;
   const activeProjectFilterName = activeProjectFilterId ? projectNameById.get(activeProjectFilterId) ?? activeProjectFilterId : null;
@@ -849,7 +849,7 @@ export async function ReimbursementLane({
                       workspaceCalendar={workspaceCalendar}
                       currentStatus={invoice.status}
                       canWrite={canWriteInvoices}
-                      canResubmit={Boolean(invoice.funding_award_id) && !resubmittedIds.has(invoice.id)}
+                      canResubmit={canResubmit(invoice)}
                     />
                     <InvoiceRequestEditor workspaceId={workspaceId} request={invoice} canWrite={canWriteInvoices} />
                   </div>
