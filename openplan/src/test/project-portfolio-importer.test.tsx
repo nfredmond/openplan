@@ -145,6 +145,43 @@ describe("ProjectPortfolioImporter", () => {
     ]));
   });
 
+  it("lets staff correct a blocked phase before deciding to create", async () => {
+    vi.stubGlobal("fetch", stagedUploadFetch({
+      complete: () => jsonAnswer({ document: { id: SOURCE_ID, title: "list.xlsx" } }, 201),
+      other: async (_input, init) => {
+        const body = JSON.parse(String(init?.body));
+        if (body.mode === "inspect") return jsonResponse({ source: { id: SOURCE_ID, format: "xlsx" }, inspection });
+        const review = reviewed(body.rowReviews);
+        if (body.rowReviews[0]?.deliveryPhase !== "programming") {
+          Object.assign(review.rows[0], {
+            state: "blocked", deliveryPhase: "Concept study", canCreate: false,
+            errors: [{ code: "invalid_delivery_phase", message: "Choose a supported OpenPlan delivery phase." }],
+          });
+        }
+        review.rows[1].state = "created_before";
+        return jsonResponse({ review });
+      },
+    }).fetch);
+    render(<ProjectPortfolioImporter workspaceId={WORKSPACE_ID} recentImports={[]} historyReadFailed={false} />);
+    fireEvent.change(screen.getByLabelText(/Project list, up to/i), {
+      target: { files: [new File(["bytes"], "list.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Store source and inspect worksheets/i }));
+    fireEvent.click(await screen.findByLabelText("Select worksheet North"));
+    fireEvent.change(screen.getByLabelText("Project name for North"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview selected worksheets" }));
+    const phase = await screen.findByLabelText("Phase for North row 2");
+    expect(phase).toBeEnabled();
+    expect(phase).toHaveDisplayValue("Choose a phase");
+    expect(screen.getByText(/Concept study/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Decision for North row 2")).toBeDisabled();
+    expect(screen.getByLabelText("Phase for South row 2")).toBeDisabled();
+    fireEvent.change(phase, { target: { value: "programming" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review selections" }));
+    await waitFor(() => expect(screen.getByLabelText("Decision for North row 2")).toBeEnabled());
+    expect(screen.queryByText(/Concept study/)).toBeNull();
+  });
+
   it("lets a planner inspect every worksheet row before selecting it", async () => {
     const sampleRows = Array.from({ length: 12 }, (_, index) => ({
       rowNumber: index + 1,
