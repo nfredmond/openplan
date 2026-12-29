@@ -1,3 +1,4 @@
+import { area } from "./fixtures/comparison-area";
 import { currentArtifactMetadata, GENERATED, EARLIER, LATER } from "./helpers/report-freshness-fixtures";
 vi.mock("server-only", () => ({}));
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
@@ -108,7 +109,20 @@ const workspaceSelectMock = vi.fn(() => ({ eq: workspaceEqMock }));
 const runsLimitMock = vi.fn();
 const runsOrderMock = vi.fn(() => ({ limit: runsLimitMock }));
 const runsEqMock = vi.fn(() => ({ order: runsOrderMock }));
-const runsSelectMock = vi.fn(() => ({ eq: runsEqMock, in: async () => ({ data: [], error: null }) }));
+// These reads request an exact count, so even the latency fixture finishes on the first full response.
+const countedPage = (read: () => Promise<ProjectReadResult>) => () => {
+  const chain = pagingFake(read).chain;
+  chain.range = async (from: number, to: number) => {
+    const result = await read();
+    return { ...result, data: result.data?.slice(from, to + 1) ?? null, count: result.data?.length };
+  };
+  return chain;
+};
+const scenarioRuns = vi.fn();
+const scenarioRunScope = vi.fn(countedPage(scenarioRuns));
+const runsSelectMock = vi.fn((columns: string) => columns.includes("corridor_geojson")
+  ? { eq: scenarioRunScope }
+  : { eq: runsEqMock, in: async () => ({ data: [], error: null }) });
 
 // Typed loosely (see ProjectReadResult below) so a test can seed real picker rows.
 const modelRunsLimitMock = vi.fn<() => Promise<ProjectReadResult>>(() => Promise.resolve({ data: [], error: null }));
@@ -148,12 +162,10 @@ const reportsWorkspaceMock = vi.fn(() => ({ eq: reportsEqMock }));
 const reportsSelectMock = vi.fn(() => ({ eq: reportsWorkspaceMock }));
 
 const scenarioSetsLimitMock = vi.fn();
-const scenarioSetsOrderMock = vi.fn(() => ({ limit: scenarioSetsLimitMock }));
-const scenarioSetsEqMock = vi.fn(() => ({ order: scenarioSetsOrderMock }));
-const scenarioSetsSelectMock = vi.fn(() => ({ eq: scenarioSetsEqMock }));
-
+const scenarioSetsSelectMock = vi.fn(countedPage(scenarioSetsLimitMock));
 const scenarioEntriesInMock = vi.fn();
-const scenarioEntriesSelectMock = vi.fn(() => ({ in: scenarioEntriesInMock }));
+const scenarioEntriesSelectMock = vi.fn(countedPage(scenarioEntriesInMock));
+
 
 const reportArtifactsOrderMock = vi.fn();
 const reportArtifactsInMock = vi.fn(() => ({ order: reportArtifactsOrderMock }));
@@ -1064,6 +1076,10 @@ describe("ProjectDetailPage", () => {
       error: null,
     });
 
+    scenarioRuns.mockResolvedValue({
+      data: ["run-1", "run-2"].map(id => ({ id, title: id, corridor_geojson: area, metrics: { equityScore: 50 } })),
+      error: null,
+    });
     scenarioEntriesInMock.mockResolvedValue({
       data: [
         {
@@ -3822,6 +3838,30 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/No datasets linked yet\./i)).toBeInTheDocument();
     expect(screen.getByText(/No runs yet\./i)).toBeInTheDocument();
     expect(screen.queryByText(/could not be read, so this panel is unavailable/i)).toBeNull();
+  });
+
+  it("does not count a ready alternative whose study area differs from the baseline", async () => {
+    scenarioRuns.mockResolvedValue({
+      data: [
+        { id: "run-1", title: "Base", corridor_geojson: area, metrics: { equityScore: 50 } },
+        { id: "run-2", title: "Other", corridor_geojson: { type: "Polygon", coordinates: [[[0,0],[2,0],[1,1],[0,0]]] }, metrics: { equityScore: 60 } },
+      ],
+      error: null,
+    });
+    await renderPage("overview");
+    expect(screen.getByText(/^1 scenario set · 1 active · 1 baseline$/)).toBeInTheDocument();
+    expect(screen.queryByText(/1 ready alternative/i)).toBeNull();
+    expect(scenarioSetsSelectMock).toHaveBeenCalledWith("id, status, baseline_entry_id", { count: "exact" });
+    expect(scenarioEntriesSelectMock).toHaveBeenCalledWith("id, scenario_set_id, label, entry_type, attached_run_id, attached_model_run_id", { count: "exact" });
+    expect(runsSelectMock).toHaveBeenCalledWith("id, title, metrics, corridor_geojson", { count: "exact" });
+    expect(scenarioRunScope).toHaveBeenCalledWith("workspace_id", "workspace-1");
+  });
+
+  it("discloses unreadable attachments instead of reporting a readiness count", async () => {
+    scenarioRuns.mockResolvedValue({ data: [], error: null });
+    await renderPage("overview");
+    expect(screen.getAllByText(/scenario entries and attached runs/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/1 ready alternative/i)).toBeNull();
   });
 
   it("lists only this project's analysis runs, never the workspace's", async () => {
