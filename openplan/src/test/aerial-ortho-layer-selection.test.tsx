@@ -121,7 +121,7 @@ describe("aerial orthophoto layer selection", () => {
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("status")).toHaveTextContent("Loading aerial imagery");
-    expect(screen.queryByText(/No map-ready aerial preview yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No finished imagery to show on the map yet/)).not.toBeInTheDocument();
     expect(screen.queryByText("None ready")).not.toBeInTheDocument();
 
     answer();
@@ -129,9 +129,21 @@ describe("aerial orthophoto layer selection", () => {
     if (state === "verified") {
       expect(screen.getByRole("checkbox", { name: /River crossing survey/ })).toBeVisible();
     } else {
-      expect(screen.getByText(/No map-ready aerial preview yet/)).toBeVisible();
+      expect(screen.getByText(/No finished imagery to show on the map yet/)).toBeVisible();
       expect(screen.getByText("None ready")).toBeVisible();
     }
+  });
+
+  it("gives the empty Aerial dock a heading, spacing and no link to itself", async () => {
+    mockCatalog({ state: "absent", layers: [], notes: [] });
+    render(
+      <AerialOrthoLayerProvider workspaceId={WORKSPACE_ID}>
+        <AerialOrthoLayersPanel />
+      </AerialOrthoLayerProvider>,
+    );
+    expect(screen.getByRole("heading", { name: "Aerial imagery" })).toBeVisible();
+    expect(await screen.findByText("No finished imagery to show on the map yet.")).toHaveClass("px-3.5", "pb-3");
+    expect(screen.queryByRole("link", { name: "Open Aerial" })).toBeNull();
   });
 
   it("does not wait for a catalog when there is no workspace", () => {
@@ -182,7 +194,7 @@ describe("aerial orthophoto layer selection", () => {
       </AerialOrthoLayerProvider>,
     );
 
-    await screen.findByText(/No map-ready aerial preview yet/);
+    await screen.findByText(/No finished imagery to show on the map yet/);
     await waitFor(() => expect(readStoredAerialOrthoSelection(WORKSPACE_ID)).toEqual({}));
   });
 

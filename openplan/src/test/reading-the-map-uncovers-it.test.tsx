@@ -58,6 +58,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { CartographicLayerDeepLink } from "@/components/cartographic/cartographic-layer-deep-link";
+import { CartographicMapLegend } from "@/components/cartographic/cartographic-map-legend";
 import { CartographicLayersPanel } from "@/components/cartographic/cartographic-layers-panel";
 import { CartographicMapReadingToggle } from "@/components/cartographic/cartographic-map-reading-toggle";
 import { CartographicOverviewSurface } from "@/components/cartographic/cartographic-overview-surface";
@@ -225,6 +226,49 @@ describe("reading the map uncovers it", () => {
   afterEach(() => {
     global.fetch = ORIGINAL_FETCH;
     delete document.body.dataset.mapReading;
+  });
+
+  it("offers closed layers and legend only while reading a narrow map", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 1100px)",
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    try {
+      render(
+        <CartographicProvider>
+          <Seed listings={[listing("layer-1", "Bike network")]} />
+          <CartographicMapReadingToggle />
+          <CartographicLayersPanel workspaceId="ws-1" />
+          <CartographicMapLegend />
+        </CartographicProvider>
+      );
+      const readMap = screen.getByRole("button", { name: "Read the map" });
+      expect(screen.queryByRole("button", { name: /Map layers|Legend/ })).toBeNull();
+      expect(screen.queryByRole("checkbox")).toBeNull();
+      fireEvent.click(readMap);
+      const layers = screen.getByRole("button", { name: "Map layers", expanded: false });
+      const legend = screen.getByRole("button", { name: "Legend", expanded: false });
+      fireEvent.click(layers);
+      const bike = screen.getByRole("checkbox", { name: /Bike network/ });
+      const checked = (bike as HTMLInputElement).checked;
+      fireEvent.click(bike);
+      fireEvent.click(legend);
+      expect(screen.getByText("Corridors by LOS")).toBeVisible();
+      fireEvent.click(layers);
+      expect(screen.queryByRole("checkbox")).toBeNull();
+      expect(legend).toHaveAttribute("aria-expanded", "true");
+      fireEvent.click(layers);
+      expect(bike).toHaveProperty("checked", !checked);
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(readMap).toHaveFocus();
+      fireEvent.click(readMap);
+      for (const name of ["Map layers", "Legend"]) {
+        expect(screen.getByRole("button", { name, expanded: false })).toBeVisible();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("leaves the page exactly as it was until the planner asks", () => {
@@ -667,6 +711,58 @@ describe("the map-reading rules in the shell stylesheet", () => {
   const css = stripSourceComments(
     readFileSync(path.join(process.cwd(), "src/app/cartographic.css"), "utf8")
   );
+
+  it("keeps every touch target below the header and outside the return control", () => {
+    const mobile = css.match(/@media \(max-width: 1100px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+    // Read the map, both headings, the layer rows, the notes and the details' buttons.
+    expect(mobile).toMatch(
+      /\.op-cart-mapdock :is\(button, summary, \.op-cart-layer-item\),\s*\.op-cart-inspector \.op-cart-btn\s*\{[^}]*min-height: 44px/
+    );
+    expect(mobile).toMatch(/\.op-cart-layers,\s*\.op-cart-legend\s*\{[^}]*min-height: 46px/);
+    // Server HTML has both desktop panels until the media query subscription starts.
+    expect(mobile).toMatch(/\.op-cart-mapread:has\(\[aria-pressed="false"\]\) ~ aside:not\(:has\(\.op-cart-layers__notes\)\)[^{]*\{[^}]*display: none/);
+    expect(mobile).not.toMatch(/\.op-cart-legend,?[^{}]*\{[^}]*display: none/);
+    expect(css).toMatch(/@media \(min-width: 721px\) and \(max-width: 1100px\)[^{]*\{\s*[^{}]*\.op-cart-mapdock\s*\{\s*top: 80px/);
+    expect(css).toMatch(/\.op-cart-mapread\s*\{[^}]*flex: 0 0 auto/);
+    expect(css).toMatch(/\.op-cart-layers\s*\{[^}]*flex-shrink: 100/);
+    expect(css).toMatch(/\.op-cart-legend\s*\{[^}]*flex-shrink: 1;/);
+  });
+
+  it("keeps the selection details clear of the map controls while a narrow map is read", () => {
+    const block = (query: string) =>
+      [...css.matchAll(/@media ([^{]+?)\s*\{([\s\S]*?)\n\}/g)]
+        .filter((match) => match[1] === query)
+        .map((match) => match[2])
+        .join("\n");
+    const clearOfDock = /right: calc\(272px \+ var\(--cp-reserved, 0px\)\)/;
+    const tablet = block("(min-width: 721px) and (max-width: 1100px)").match(
+      /body\[data-map-reading="true"\][^{]*\.op-cart-inspector\s*\{([^}]*)\}/
+    )?.[1] ?? "";
+    expect(tablet).toMatch(clearOfDock);
+    expect(tablet).toMatch(/left: calc\(var\(--op-cart-rail-width\) \+ 16px\)/);
+    // From 1,024px the page sits beside the map, so its controls stay in use without the mode.
+    expect(block("(min-width: 1024px)").match(
+      /body\[data-surface-beside-map="true"\] \.op-cart-inspector\s*\{([^}]*)\}/
+    )?.[1]).toMatch(clearOfDock);
+
+    const phone = block("(max-width: 720px)");
+    const details = phone.match(/body\[data-map-reading="true"\] \.op-cart-inspector:not\(\.is-hidden\)\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(details).toMatch(/left: 16px/);
+    expect(details).toMatch(/right: 16px/);
+    expect(details).toMatch(/bottom: calc\(var\(--op-cart-safe-bottom\) \+ 16px\)/);
+    expect(details).toMatch(/max-height: var\(--op-cart-inspector-room\)/);
+    expect(phone).toMatch(
+      /:has\(\.op-cart-inspector:not\(\.is-hidden\)\) \.op-cart-mapdock\s*\{\s*bottom: calc\(var\(--op-cart-safe-bottom\) \+ var\(--op-cart-inspector-room\) \+ 26px\)/
+    );
+  });
+
+  it("bounds scrolling notes to the strip above the page until it moves away", () => {
+    const strip = css.match(/@media \(max-width: 1023px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(strip).toMatch(/\.op-cart-mapdock\s*\{[^}]*max-height: 164px/);
+    expect(strip).toMatch(/body\[data-map-reading="true"\] \.op-cart-mapdock\s*\{[^}]*max-height: none/);
+    expect(css).toMatch(/@media \(max-width: 1023px\)\s*\{[^{}]*data-surface-beside-map[^{}]*\.op-cart-surface\s*\{\s*top: 244px/);
+    expect(css).toMatch(/\.op-cart-layers\s*\{[^}]*overflow-y: auto/);
+  });
 
   /** Every rule whose selector mentions the mode, as [selector, body] pairs. */
   const modeRules = [...css.matchAll(/([^{}]*data-map-reading[^{}]*)\{([^}]*)\}/g)].map(

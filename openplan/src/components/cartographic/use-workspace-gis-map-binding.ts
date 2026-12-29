@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type mapboxgl from "mapbox-gl";
 import { deploymentMapEngine, labelFontsFor } from "@/lib/maps/map-engine";
 import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
@@ -122,6 +122,8 @@ export function useWorkspaceGisMapBinding({
     workspaceLayers,
     registerWorkspaceLayers,
     registerWorkspaceCatalogError,
+    workspaceCatalogError,
+    workspaceCatalogRetry,
     workspaceLayerVisibility,
     workspaceViewOpen,
     registerWorkspaceLayerStatus,
@@ -148,8 +150,14 @@ export function useWorkspaceGisMapBinding({
    * behind a ticked checkbox.
    */
   const layerViewportRef = useRef<Map<string, string>>(new Map());
-  /** The workspace whose layer catalog has been requested. */
-  const catalogFetchedForRef = useRef<string | null | undefined>(undefined);
+  // An empty array alone cannot distinguish pending, failed and empty reads.
+  // A checked view file can replace a failed read through the same provider.
+  const [answeredFor, setAnsweredFor] = useState<string | null>();
+  const status = answeredFor !== workspaceId ? "loading" : workspaceCatalogError ? "failed" : "ready";
+  const retry = useCallback(() => {
+    registerWorkspaceCatalogError(null);
+    setAnsweredFor(undefined);
+  }, [registerWorkspaceCatalogError]);
   /** The anchor resolver, read through a ref so an inline lambda is not a dep. */
   const resolveAnchorRef = useRef(resolveAnchorLayerId);
 
@@ -170,17 +178,14 @@ export function useWorkspaceGisMapBinding({
    * costs nothing like the geometry does.
    */
   useEffect(() => {
-    if (!enabled) return;
-    if (catalogFetchedForRef.current === workspaceId) return;
-    catalogFetchedForRef.current = workspaceId;
+    if (!enabled || status !== "loading") return;
 
     let cancelled = false;
-    let settled = false;
     (async () => {
       try {
-        const listings = await fetchWorkspaceGisLayers();
+        const listings = await fetchWorkspaceGisLayers({ expectedWorkspaceId: workspaceId ?? undefined });
         if (cancelled) return;
-        settled = true;
+        setAnsweredFor(workspaceId);
         registerWorkspaceLayers(listings, workspaceId);
       } catch (error) {
         if (cancelled) return;
@@ -196,20 +201,15 @@ export function useWorkspaceGisMapBinding({
         if (process.env.NODE_ENV !== "production") {
           console.warn("[workspace-gis-binding] workspace GIS catalog fetch failed", error);
         }
-        registerWorkspaceCatalogError(
-          "OpenPlan could not load this workspace's map layers, so this list is not a statement that there " +
-            "are none. Reload the page to try again.",
-        );
+        setAnsweredFor(workspaceId);
+        registerWorkspaceCatalogError("Could not load the map layers.", retry);
       }
     })();
 
     return () => {
       cancelled = true;
-      // Only a completed read may be remembered — otherwise a navigation during
-      // the request leaves the catalog permanently unfetched for this workspace.
-      if (!settled) catalogFetchedForRef.current = undefined;
     };
-  }, [enabled, workspaceId, registerWorkspaceLayers, registerWorkspaceCatalogError]);
+  }, [enabled, status, workspaceId, registerWorkspaceLayers, registerWorkspaceCatalogError, retry]);
 
   /**
    * Track the map window, so the workspace layers can be read for it.
@@ -270,8 +270,7 @@ export function useWorkspaceGisMapBinding({
    * nothing here" — that this layer refuses to allow.
    */
   useEffect(() => {
-    if (!enabled) return;
-    if (!viewportBbox) return;
+    if (!enabled || !ready || status !== "ready" || !viewportBbox) return;
     const viewport = viewportKeyFor(viewportBbox);
 
     const visible = workspaceLayers.filter(
@@ -332,6 +331,8 @@ export function useWorkspaceGisMapBinding({
     return () => controller.abort();
   }, [
     enabled,
+    ready,
+    status,
     viewportBbox,
     workspaceLayers,
     workspaceLayerVisibility,
@@ -444,5 +445,12 @@ export function useWorkspaceGisMapBinding({
     applyWorkspaceGisEmphasis(map, workspaceLayers, emphasisLayerId);
   }, [mapRef, ready, enabled, workspaceLayers, emphasisLayerId, collections]);
 
-  return { workspaceLayers, workspaceLayerVisibility, collections };
+  const catalog = {
+    status,
+    mapReady: ready,
+    noMap: MAP_ENGINE.kind === "none",
+    error: workspaceCatalogError,
+    retry: workspaceCatalogRetry,
+  } as const;
+  return { workspaceLayers, workspaceLayerVisibility, collections, catalog };
 }

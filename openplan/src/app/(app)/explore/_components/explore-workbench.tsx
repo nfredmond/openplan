@@ -174,10 +174,10 @@ export function ExploreWorkbench({
    * registers a catalog error the panel would then show a planner who did
    * nothing wrong.
    */
-  const { workspaceLayers, workspaceLayerVisibility } = useWorkspaceGisMapBinding({
+  const { workspaceLayers, workspaceLayerVisibility, catalog } = useWorkspaceGisMapBinding({
     mapRef,
     ready: mapReady,
-    enabled: mapReady && workspaceId !== "",
+    enabled: workspaceId !== "",
     workspaceId: workspaceId || null,
     // Explore's basemap is dark-v11 whatever the app chrome is set to, so the
     // casing under every workspace line is the dark ink. Passing the app theme
@@ -1085,7 +1085,7 @@ export function ExploreWorkbench({
             {mapReady && workspaceId && (
               <MapViewFiles key={workspaceId} workspaceId={workspaceId} module="explore" camera={mapViewCamera(mapRef)} />
             )}
-            <ExploreWorkspaceLayersPanel onEmphasize={setEmphasisLayerId} />
+            {workspaceId && <ExploreWorkspaceLayersPanel catalog={catalog} onEmphasize={setEmphasisLayerId} />}
 
             <ExploreHoverInspector
               showTracts={showTracts}

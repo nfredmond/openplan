@@ -18,7 +18,14 @@ function shortHash(checksum: string): string {
   return `${checksum.slice(0, 12)}...`;
 }
 
-export function AerialOrthoLayersPanel({ compact = false }: { compact?: boolean }) {
+export function AerialOrthoLayersPanel({
+  compact = false,
+  mapReady = true,
+}: {
+  compact?: boolean;
+  /** Without a map the previews are listed and their controls are off. */
+  mapReady?: boolean;
+}) {
   const { loading, catalogState, layers, notes, selected, failures, toggleSelected, requestFocus } = useAerialOrthoLayers();
   const onCount = layers.filter((layer) => selected[layer.custodyId] === true).length;
 
@@ -26,7 +33,7 @@ export function AerialOrthoLayersPanel({ compact = false }: { compact?: boolean 
     <section aria-label="Aerial imagery layers" data-testid="aerial-ortho-layers-panel">
       <div className={compact ? "mb-2 flex items-center justify-between gap-2" : "op-cart-layers__hd op-cart-layers__hd--sub"}>
         <h3>Aerial imagery</h3>
-        {compact && !loading ? (
+        {compact && !loading && (mapReady || layers.length === 0) ? (
           <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
             {layers.length === 0 ? "None ready" : `${onCount} of ${layers.length} on`}
           </span>
@@ -42,11 +49,11 @@ export function AerialOrthoLayersPanel({ compact = false }: { compact?: boolean 
           {notes[0]}
         </p>
       ) : layers.length === 0 ? (
-        <p className={compact ? "text-xs text-muted-foreground" : "op-cart-layer-item__note"}>
+        <p className={compact ? "text-xs text-muted-foreground" : "px-3.5 pb-3 text-xs text-muted-foreground"}>
           {catalogState === "unavailable"
             ? "Processed previews exist, but none has been checked and placed on the map yet."
-            : "No map-ready aerial preview yet. Process a mission in Aerial first."}{" "}
-          <Link href="/aerial" className="underline underline-offset-2">Open Aerial</Link>
+            : "No finished imagery to show on the map yet."}
+          {compact && <> <Link href="/aerial" className="underline underline-offset-2">Open Aerial</Link></>}
         </p>
       ) : (
         <ul className={compact ? "flex flex-col gap-2" : "op-cart-layers__list"} role="list">
@@ -56,6 +63,7 @@ export function AerialOrthoLayersPanel({ compact = false }: { compact?: boolean 
                 <input
                   data-nothing-to-save
                   type="checkbox"
+                  disabled={!mapReady}
                   checked={selected[layer.custodyId] === true}
                   onChange={() => toggleSelected(layer.custodyId)}
                 />
@@ -87,7 +95,7 @@ export function AerialOrthoLayersPanel({ compact = false }: { compact?: boolean 
                   </details>
                 </span>
               </label>
-              {selected[layer.custodyId] === true ? (
+              {mapReady && selected[layer.custodyId] === true ? (
                 <button
                   type="button"
                   className="ml-6 mt-1 text-xs underline underline-offset-2"

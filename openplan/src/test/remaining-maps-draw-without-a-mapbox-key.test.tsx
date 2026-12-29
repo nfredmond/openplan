@@ -334,6 +334,9 @@ describe("mission area editor", () => {
     failNextFakeMapConstruction("Failed to initialize WebGL");
     await renderWithBoundary(null);
     await screen.findByText("This browser could not start the map.");
+    failNextFakeMapConstruction("Failed to initialize WebGL");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toHaveFocus());
     loadBoundary();
     expect(screen.getByText("Shape closed (3 points)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save area" })).toBeEnabled();
