@@ -168,7 +168,7 @@ describe("the project Funding tab for a reader", () => {
     const fundingStackSummary = buildProjectFundingStackSummary({ funding_need_amount: 300000 }, awards, [], []);
     const { unmount } = renderPanel(true, { fundingAwards: awards, fundingStackSummary });
     expect(screen.getByText("Funding need", { selector: ".module-summary-label" }).nextElementSibling).toHaveTextContent("$300,000.00");
-    expect(screen.getByText("Pipeline comparison unassessed")).toBeInTheDocument();
+    expect(screen.getByText("Expected funding not compared")).toBeInTheDocument();
     expect(screen.queryByText("Funding target not set yet")).toBeNull();
     unmount();
     renderPanel(true, { fundingAwards: awards, fundingStackSummary, projectFundingProfile: null });

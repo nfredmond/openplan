@@ -100,7 +100,7 @@ export function ReportNavigationPreview({
 
       {latestHtml || latestArtifact ? (
         <article className="module-section-surface">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <div>
               <p className="text-label font-semibold text-muted-foreground">
                 Preview
@@ -109,7 +109,7 @@ export function ReportNavigationPreview({
                 Latest report preview
               </h2>
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               {latestArtifact ? (
                 <a
                   className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-semibold transition hover:bg-muted"
@@ -120,7 +120,7 @@ export function ReportNavigationPreview({
                 </a>
               ) : null}
               {latestArtifact ? (
-                <StatusBadge tone="info">
+                <StatusBadge tone="info" className="max-w-full whitespace-normal">
                   {formatWorkspaceRecordTime(latestArtifact.generated_at, calendar)}
                 </StatusBadge>
               ) : null}

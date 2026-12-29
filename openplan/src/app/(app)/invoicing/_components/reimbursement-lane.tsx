@@ -96,7 +96,7 @@ export async function ReimbursementLane({
   // caltrans_posture stays selected as the legacy read fallback for rows that
   // predate the reimbursement-profile backfill (20260727000009).
   const invoiceRegisterSelectLegacy =
-    "id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, updated_at, funding_awards(id, title)";
+    "id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, original_terms:funding_award_handoff_revisions!award_handoff_revision_id(sequence), applicable_terms:funding_award_handoff_revisions!handoff_applicable_revision_id(sequence), supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, updated_at, funding_awards(id, title)";
   const invoiceRegisterSelect = invoiceRegisterSelectLegacy.replace(
     "caltrans_posture,",
     "caltrans_posture, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, paid_date, rejection_reason, resubmits_invoice_id,"
@@ -860,6 +860,7 @@ export async function ReimbursementLane({
                     projectId={invoice.project_id}
                     isFocusedRow={isFocusedRow}
                     currentFundingAwardId={invoice.funding_award_id}
+                    hasRecordedTerms={Boolean(invoice.award_handoff_revision_id)}
                     requestStatus={invoice.status}
                     exactMatchFundingAwardId={exactMatchFundingAward?.id ?? null}
                     autoSelectExactMatch={isFocusedRow}

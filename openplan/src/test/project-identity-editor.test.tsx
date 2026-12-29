@@ -96,6 +96,7 @@ describe("ProjectIdentityEditor", () => {
 
   it("prints the plan type as a planner's label, read from the record (KI-2026-11-16-036)", () => {
     const { unmount } = render(<ProjectIdentityEditor project={PROJECT} canWrite />);
+    expect(screen.getByText(/The map marker shows the project site/)).toBeInTheDocument();
     expect(screen.getByText("Corridor plan")).toBeInTheDocument();
     expect(screen.queryByText("corridor_plan")).not.toBeInTheDocument();
     unmount();

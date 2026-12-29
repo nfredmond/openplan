@@ -25,7 +25,7 @@ const versionsSchema = z.object({ extractions: z.array(z.object({ id: z.string()
   workerConfigured: z.boolean(), latestJob: z.object({ status: z.string(), failure_detail: z.string().nullable().optional() }).nullable() });
 
 export function ManualSourceIntake({ rtpCycleId, actorId, documents, canWrite, calendar }: {
-  rtpCycleId: string; actorId: string; documents: Array<{ id: string; title: string }>; canWrite: boolean;
+  rtpCycleId: string; actorId: string; documents: Array<{ id: string; title: string; unreadableReason?: string | null }>; canWrite: boolean;
   /** The workspace's clock for version times. Null when it could not be read. */
   calendar: WorkspaceCalendar | null;
 }) {
@@ -34,16 +34,19 @@ export function ManualSourceIntake({ rtpCycleId, actorId, documents, canWrite, c
   const [hydrated, setHydrated] = useState(false);
   const [source, setSource] = useState<RetainedSourcePage | null>(null);
   const [versions, setVersions] = useState<Array<{ id: string; created_at: string; page_count: number }>>([]);
+  const readable = documents.filter((document) => !document.unreadableReason);
+  const available = readable.some((document) => document.id === draft.kbDocumentId);
+  const [step, setStep] = useState<"versions" | "page" | "save">("versions");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [recovery, setRecovery] = useState("Draft recovery stays in this browser tab. Reopen the retained page after reloading.");
+  const [recovery, setRecovery] = useState("This tab saves your draft. Reopen the page after reloading.");
   const storageKey = `rtp-manual-source:${actorId}:${rtpCycleId}`;
   useEffect(() => {
     try {
       const retained = sessionStorage.getItem(storageKey);
       if (retained) {
         const parsed = draftSchema.safeParse(JSON.parse(retained));
-        if (parsed.success) { setDraft(parsed.data); setRecovery("Draft restored in this tab. Reload versions and open the selected page before staging."); }
+        if (parsed.success) { setDraft(parsed.data); setRecovery("Draft restored in this tab. Find the text version and reopen the page before saving."); }
         else setRecovery("The saved draft could not be restored. Keep a separate copy before reloading.");
       }
     } catch { setRecovery("Draft recovery is unavailable. Keep a separate copy before reloading."); }
@@ -57,6 +60,7 @@ export function ManualSourceIntake({ rtpCycleId, actorId, documents, canWrite, c
 
   function update(patch: Partial<Draft>) { setDraft((current) => ({ ...current, ...patch })); }
   async function loadVersions() {
+    setStep("versions");
     setBusy(true); setSource(null); setVersions([]); setMessage("");
     try {
       const response = await fetch(`/api/knowledge-base/documents/${draft.kbDocumentId}/ocr`, { cache: "no-store" });
@@ -66,11 +70,14 @@ export function ManualSourceIntake({ rtpCycleId, actorId, documents, canWrite, c
       if (!parsed.success) throw new Error("Retained version status could not be interpreted. Keep your draft and retry.");
       const data = parsed.data;
       setVersions(data.extractions);
-      if (!data.extractions.length) setMessage(`No retained page version is available. Latest reading: ${data.latestJob?.status ?? "not requested"}. ${data.latestJob?.failure_detail ?? ""} ${data.workerConfigured ? "Use Documents to request local text reading or OCR, then reload versions." : "A text/OCR worker is unavailable on this installation. The retained original remains available in Documents."}`);
+      if (!data.extractions.length) setMessage(data.workerConfigured
+        ? "No page text found. Request a reading in Documents and try again."
+        : "Page reading is unavailable. The original is still in Documents.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Retained versions are unavailable."); }
     finally { setBusy(false); }
   }
   async function openPage() {
+    setStep("page");
     setBusy(true); setSource(null); setMessage("");
     try {
       const query = new URLSearchParams({ kbDocumentId: draft.kbDocumentId, documentExtractionId: draft.documentExtractionId, page: String(draft.sourcePage) });
@@ -84,6 +91,7 @@ export function ManualSourceIntake({ rtpCycleId, actorId, documents, canWrite, c
     finally { setBusy(false); }
   }
   async function stage() {
+    setStep("save");
     if (!source) return;
     const requestId = draft.requestId || crypto.randomUUID();
     update({ requestId }); setBusy(true); setMessage("");
@@ -97,28 +105,31 @@ export function ManualSourceIntake({ rtpCycleId, actorId, documents, canWrite, c
       }) });
       const payload = await response.json();
       if (!response.ok) throw new Error([payload.error, ...(Array.isArray(payload.details) ? payload.details : []).map((detail: { field: string | null; message: string }) => `${detail.field ? `${EXTRACTION_FIELD_LABELS[detail.field] ?? "Value"}: ` : ""}${detail.message}`)].filter(Boolean).join(" "));
-      setMessage(payload.deduped ? "This same proposal is already retained. Review it below or use Place copied chapter text." : "Proposal retained for review. Review it below or use Place copied chapter text. No plan text or figures changed.");
+      setMessage(payload.deduped ? "This proposal is already saved. Review it below or use Place copied chapter text." : "Proposal saved. Review it below or use Place copied chapter text. No plan text or figures changed.");
       router.refresh();
     } catch (error) { setMessage(error instanceof Error ? error.message : "The save could not be confirmed. Retry the same proposal."); }
     finally { setBusy(false); }
   }
+  const feedback = message ? <p role="status" className="whitespace-pre-wrap text-sm">{message}</p> : null;
   const spec = RTP_EXTRACTION_TARGETS[draft.targetKind];
   return <details className="mt-4 rounded border p-4">
     <summary className="cursor-pointer font-semibold">Manual source entry</summary>
     <p className="my-3 text-sm">Copy one item from a saved page without AI (up to 200,000 characters per page). Check the original for missing pages, source authority and adoption.</p>
     <p className="text-sm">Leave unknown values blank. Enter whole dollars without rounding. Check categories, columns, units and scanned text against the original. Review maps and tables that span pages separately.</p>
-    <p className="my-2 text-sm"><Link className="underline" href="/knowledge-base">Open Documents for the retained original and local text/OCR reading</Link>. Retained text is required for verified proposals.</p>
+    <p className="my-2 text-sm"><Link className="underline" href="/knowledge-base">Open Documents</Link>. Only documents with page text can be cited here.</p>
     <p role="status" className="my-2 text-sm">{recovery}</p>
     <fieldset disabled={!canWrite || busy || !hydrated} className="space-y-3 disabled:opacity-60">
-      <label className="block">Source document<select className="mt-1 block w-full rounded border bg-background p-2" value={draft.kbDocumentId} onChange={(event) => { update({ kbDocumentId: event.target.value, documentExtractionId: "", sourcePage: 1 }); setSource(null); setVersions([]); }}>
-        <option value="">Choose a document</option>{documents.map((doc) => <option key={doc.id} value={doc.id}>{doc.title}</option>)}
+      <label className="block">Source document<select className="mt-1 block w-full rounded border bg-background p-2" disabled={!readable.length} value={available ? draft.kbDocumentId : ""} onChange={(event) => { setMessage(""); update({ kbDocumentId: event.target.value, documentExtractionId: "", sourcePage: 1 }); setSource(null); setVersions([]); }}>
+        <option value="">Choose a document</option>{readable.map((doc) => <option key={doc.id} value={doc.id}>{doc.title}</option>)}
       </select></label>
-      <button type="button" className="module-inline-action" disabled={!draft.kbDocumentId} onClick={loadVersions}>Load retained versions</button>
-      <label className="block">Retained text version<select className="mt-1 block w-full rounded border bg-background p-2" value={draft.documentExtractionId} onChange={(event) => { update({ documentExtractionId: event.target.value }); setSource(null); }}>
-        <option value="">Choose a version</option>{versions.map((version) => <option key={version.id} value={version.id}>{formatWorkspaceTime(version.created_at, calendar)} · {version.page_count} pages · {version.id}</option>)}
+      <button type="button" className="module-inline-action" disabled={!available} onClick={loadVersions}>{busy && step === "versions" ? "Looking for text…" : "Find text versions"}</button>
+      {step === "versions" ? feedback : null}
+      <label className="block">Text version<select className="mt-1 block w-full rounded border bg-background p-2" value={draft.documentExtractionId} onChange={(event) => { update({ documentExtractionId: event.target.value }); setSource(null); }}>
+        <option value="">Choose a version</option>{versions.map((version) => <option key={version.id} value={version.id}>{formatWorkspaceTime(version.created_at, calendar)} · {version.page_count} pages</option>)}
       </select></label>
       <label className="block">PDF page number<input className="mt-1 block w-full rounded border bg-background p-2" type="number" min={1} value={draft.sourcePage} onChange={(event) => { const page = Number(event.target.value); if (Number.isInteger(page) && page > 0) update({ sourcePage: page }); setSource(null); }} /></label>
-      <button type="button" className="module-inline-action" disabled={!draft.documentExtractionId} onClick={openPage}>Open retained page</button>
+      <button type="button" className="module-inline-action" disabled={!available || !versions.some((v) => v.id === draft.documentExtractionId)} onClick={openPage}>{busy && step === "page" ? "Opening…" : "Open page"}</button>
+      {step === "page" ? feedback : null}
       {source ? <section aria-label="Retained source page" className="min-w-0 space-y-2">
         <p className="text-sm">Page {source.page} of {source.pageCount}. {source.source === "ocr" ? "Text recognized from a scan" : "PDF text layer"}. Retained version <span className="break-all">{source.extractionId}</span>.</p>
         <a className="text-sm underline" href={`/api/knowledge-base/documents/${source.documentId}/download`}>Download retained original</a>
@@ -142,11 +153,11 @@ export function ManualSourceIntake({ rtpCycleId, actorId, documents, canWrite, c
           ) : null}
         </label>;
       })}
-      <div className="flex flex-wrap gap-3"><button type="button" className="module-inline-action" disabled={!source || !draft.quote} onClick={stage}>{busy ? "Saving proposal…" : "Stage source proposal"}</button>
-        <button type="button" className="module-inline-action" onClick={() => { update({ requestId: "" }); setMessage("New proposal started. Enter the next source record before staging."); }}>Start a new proposal</button></div>
-      <p className="text-sm">Retry unchanged work with the same request. After changing a saved or uncertain request, start a new proposal explicitly. Earlier proposals remain available.</p>
+      <div className="flex flex-wrap gap-3"><button type="button" className="module-inline-action" disabled={!available || !source || !draft.quote} onClick={stage}>{busy && step === "save" ? "Saving proposal…" : "Save proposal"}</button>
+        <button type="button" className="module-inline-action" onClick={() => { setStep("save"); update({ requestId: "" }); setMessage("New proposal started."); }}>Start a new proposal</button></div>
+      <p className="text-sm">If a save is uncertain, retry without edits. Start a new proposal before changing a saved or uncertain entry.</p>
     </fieldset>
     {!canWrite ? <p className="text-sm">Your role has read-only access.</p> : null}
-    {message ? <p role="status" className="mt-3 whitespace-pre-wrap text-sm">{message}</p> : null}
+    {step === "save" ? feedback : null}
   </details>;
 }

@@ -302,6 +302,9 @@ describe("ProjectEstimatedCostEditor", () => {
     await screen.findByText(/stored and indexed/);
     expect(staged.uploads[0].putBody).toBe(file);
     fireEvent.click(screen.getByRole("button", { name: "Use this candidate" }));
+    const action = screen.getByRole("button", { name: "Use this candidate" });
+    expect(action.parentElement).toContainElement(screen.getByRole("status"));
+    expect(screen.getByRole("status")).toHaveTextContent("Candidate");
     if (amount) {
       expect(screen.getByLabelText("Amount")).toHaveValue(amount);
       fireEvent.click(screen.getByRole("button", { name: "Save estimated cost" }));

@@ -50,6 +50,7 @@ import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
   buildRtpPublicReviewSummary,
+  planReviewNow,
   type RtpPacketRecordKnowledge,
 } from "@/lib/rtp/catalog";
 import {
@@ -121,7 +122,7 @@ export const RTP_EXPORT_PORTFOLIO_COLUMNS = RTP_EXPORT_LINKED_PROJECT_COLUMNS.sl
   ", project_funding_profiles(project_id, funding_need_amount, local_match_need_amount, updated_at))";
 
 export const RTP_EXPORT_CAMPAIGN_COLUMNS =
-  "id, title, status, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, summary, rtp_cycle_chapter_id";
+  "id, title, status, share_token, allow_public_submissions, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, summary, rtp_cycle_chapter_id";
 
 /** The comment columns the public-review counts are computed from. */
 export const RTP_EXPORT_ENGAGEMENT_ITEM_COLUMNS =
@@ -714,14 +715,26 @@ export async function buildRtpCycleExportInput(input: {
     publicReviewOpenAt: cycle.public_review_open_at,
     publicReviewCloseAt: cycle.public_review_close_at,
   });
-  const workflow = buildRtpCycleWorkflowSummary({ status: cycle.status, readiness });
+  // The calendar the document's dates are read on. Not a refusal when it
+  // fails: the document prints UTC and says the workspace calendar was
+  // unavailable, which is true, instead of a clock with no zone named.
+  const workspaceCalendar = await loadWorkspaceCalendar(supabase, cycle.workspace_id);
+  if (workspaceCalendar.readError) {
+    audit.warn("rtp_export_workspace_calendar_unreadable", { rtpCycleId: cycle.id });
+  }
+  const calendar = workspaceCalendar.readError
+    ? null
+    : { timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source };
+
+  const reviewNow = planReviewNow(cycle, { calendar, campaigns });
+  const workflow = buildRtpCycleWorkflowSummary({ status: cycle.status, readiness, reviewNow });
   const publicReviewSummary = buildRtpPublicReviewSummary({
     status: cycle.status,
     publicReviewOpenAt: cycle.public_review_open_at,
     publicReviewCloseAt: cycle.public_review_close_at,
     cycleLevelCampaignCount,
     chapterCampaignCount: chapterLevelCampaignCount,
-    campaigns,
+    reviewNow,
     packets: input.packetRecords,
     waitingCommentCount: engagementCounts.moderationQueue.actionableCount,
     approvedCommentCount: engagementCounts.moderationQueue.approvedCount,
@@ -805,17 +818,6 @@ export async function buildRtpCycleExportInput(input: {
   const transcriptions = provenance ? packetCitations(
     provenance.transcriptions, cycle, linkedProjects, financialElement.bands, financialElement.lines, financialElement.measures
   ) : null;
-
-  // The calendar the document's dates are read on. Not a refusal when it
-  // fails: the document prints UTC and says the workspace calendar was
-  // unavailable, which is true, instead of a clock with no zone named.
-  const workspaceCalendar = await loadWorkspaceCalendar(supabase, cycle.workspace_id);
-  if (workspaceCalendar.readError) {
-    audit.warn("rtp_export_workspace_calendar_unreadable", { rtpCycleId: cycle.id });
-  }
-  const calendar = workspaceCalendar.readError
-    ? null
-    : { timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source };
 
   const fiscalConstraint = packetFiscalConstraint(cycle, linkedProjects, financialElement.bands, financialElement.lines);
 

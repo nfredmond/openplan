@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { RtpCycleOverviewSummary } from "@/app/(app)/rtp/[rtpCycleId]/_components/rtp-cycle-overview-summary";
 import { RtpCyclePhaseControls } from "@/components/rtp/rtp-cycle-phase-controls";
-import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary } from "@/lib/rtp/catalog";
+import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, planReviewNow } from "@/lib/rtp/catalog";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
@@ -61,7 +61,7 @@ describe("the regional plan overview", () => {
         scenarioComparisonState="ok"
         scenarioComparisonIndicatorCount={0}
         scenarioComparisonReadyCount={0}
-        workflow={buildRtpCycleWorkflowSummary({ status, readiness })}
+        workflow={buildRtpCycleWorkflowSummary({ status, readiness, reviewNow: planReviewNow({ status }, { calendar: null, campaigns: [] }) })}
         cycle={cycle}
         calendar={{ timeZone: "UTC", source: "workspace_setting" }}
       />
@@ -89,7 +89,9 @@ describe("the regional plan overview", () => {
       publicReviewOpenAt: null,
       publicReviewCloseAt: null,
     });
-    const workflow = buildRtpCycleWorkflowSummary({ status: "draft", readiness });
+    const workflow = buildRtpCycleWorkflowSummary({
+      status: "draft", readiness, reviewNow: planReviewNow({ status: "draft" }, { calendar: null, campaigns: [] }),
+    });
 
     expect(workflow.detail).toBe(`${missing} of 4 plan details still missing.`);
     expect(new Set(workflow.actionItems).size).toBe(missing);

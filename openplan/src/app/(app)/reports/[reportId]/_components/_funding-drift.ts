@@ -16,8 +16,11 @@ type FundingSnapshotLike = {
   unfundedAfterLikelyAmount: number | null;
   gapAtMost?: boolean;
   uninvoicedAwardAmount: number | null;
+  status: string;
   label: string;
+  pipelineStatus: string;
   pipelineLabel: string;
+  reimbursementStatus: string;
   reimbursementLabel: string;
   latestSourceUpdatedAt: string | null;
 };
@@ -96,19 +99,20 @@ export function buildFundingPostureDriftItem(
     );
   }
 
-  if (storedFundingSnapshot.label !== liveFundingSnapshot.label) {
+  // The codes decide what changed. A reworded label is not a change to the record.
+  if (storedFundingSnapshot.status !== liveFundingSnapshot.status) {
     fundingLabelChanges.push(
       `Funding posture: ${storedFundingSnapshot.label} -> ${liveFundingSnapshot.label}.`
     );
   }
-  if (storedFundingSnapshot.pipelineLabel !== liveFundingSnapshot.pipelineLabel) {
+  if (storedFundingSnapshot.pipelineStatus !== liveFundingSnapshot.pipelineStatus) {
     fundingLabelChanges.push(
       `Pipeline posture: ${storedFundingSnapshot.pipelineLabel} -> ${liveFundingSnapshot.pipelineLabel}.`
     );
   }
   if (
-    storedFundingSnapshot.reimbursementLabel !==
-    liveFundingSnapshot.reimbursementLabel
+    storedFundingSnapshot.reimbursementStatus !==
+    liveFundingSnapshot.reimbursementStatus
   ) {
     fundingLabelChanges.push(
       `Reimbursement posture: ${storedFundingSnapshot.reimbursementLabel} -> ${liveFundingSnapshot.reimbursementLabel}.`

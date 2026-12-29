@@ -40,6 +40,7 @@ import { amountsLeftOut, buildProjectFundingStackSummary, countPossibleGaps, noA
 import {
   buildRtpAdoptionRecordProofSummary,
   buildRtpCycleReadiness,
+  planReviewNow,
   buildRtpCycleWorkflowSummary,
   buildRtpPublicReviewSummary,
   formatRtpChapterStatusLabel,
@@ -210,7 +211,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     readPlanCampaigns<EngagementCampaignRow>(
       supabase,
       cycle,
-      "id, title, summary, status, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
+      "id, title, summary, status, share_token, allow_public_submissions, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
     ),
     readEveryPageAsResult<RtpPacketReportRow>(
       (from, to) =>
@@ -471,14 +472,17 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     publicReviewOpenAt: cycle.public_review_open_at,
     publicReviewCloseAt: cycle.public_review_close_at,
   });
-  const workflow = buildRtpCycleWorkflowSummary({ status: cycle.status, readiness });
+  const reviewNow = planReviewNow(cycle, {
+    calendar, now: commentPlaceNow, campaigns: campaignsState === "failed" ? null : engagementCampaigns,
+  });
+  const workflow = buildRtpCycleWorkflowSummary({ status: cycle.status, readiness, reviewNow });
   const publicReviewSummary = buildRtpPublicReviewSummary({
     status: cycle.status,
     publicReviewOpenAt: cycle.public_review_open_at,
     publicReviewCloseAt: cycle.public_review_close_at,
     cycleLevelCampaignCount: cycleLevelCampaigns.length,
     chapterCampaignCount: engagementCampaigns.length - cycleLevelCampaigns.length,
-    campaigns: engagementCampaigns,
+    reviewNow,
     // A failed packet read is NOT "no packets": counting it as zero would have
     // this card tell a cycle that already has a generated packet to create one.
     packets: packetRecordsUnavailable
@@ -1139,11 +1143,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
-              <StatusBadge tone={publicReviewSummary.tone}>{publicReviewSummary.label}</StatusBadge>
+              <StatusBadge className="max-w-full whitespace-normal" tone={reviewNow.tone}>{reviewNow.label}</StatusBadge>
               <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{formatRtpCycleStatusLabel(cycle.status)}</StatusBadge>
             </div>
 
-            <p className="text-sm text-muted-foreground">{publicReviewSummary.detail}</p>
+            <p className="text-sm text-muted-foreground">{reviewNow.detail}</p>
+            {!publicReviewInputsUnavailable && publicReviewSummary.detail !== reviewNow.detail ? (
+              <p className="text-sm text-muted-foreground">{publicReviewSummary.detail}</p>
+            ) : null}
 
             {publicReviewInputsUnavailable ? (
               <p className="rounded-[0.5rem] border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">

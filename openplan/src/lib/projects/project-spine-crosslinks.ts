@@ -578,7 +578,12 @@ export function buildProjectSpineCrosslinkSummary(
           : scenarioReadiness === "attention"
             ? "Scenario sets exist, but the baseline/ready-alternative comparison basis is still thin."
             : "Project-linked scenario sets include baseline and ready alternative evidence.",
-      detail: `${counted(input.scenarios.scenarioSetCount, "scenario set")} · ${counted(input.scenarios.activeScenarioSetCount, "active")} · ${counted(input.scenarios.baselineCount, "baseline")} · ${counted(input.scenarios.readyAlternativeCount, "ready alternative")}`,
+      detail: [
+        input.scenarios.scenarioSetCount && counted(input.scenarios.scenarioSetCount, "scenario set"),
+        input.scenarios.activeScenarioSetCount && `${input.scenarios.activeScenarioSetCount} active`,
+        input.scenarios.baselineCount && counted(input.scenarios.baselineCount, "baseline"),
+        input.scenarios.readyAlternativeCount && counted(input.scenarios.readyAlternativeCount, "ready alternative"),
+      ].filter(Boolean).join(" · "),
       evidence:
         input.scenarios.attachedRunCount > 0
           ? `${counted(input.scenarios.attachedRunCount, "attached run")} keep scenario evidence traceable into reports.`

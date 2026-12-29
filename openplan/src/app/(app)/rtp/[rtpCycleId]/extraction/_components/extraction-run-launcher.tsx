@@ -118,9 +118,7 @@ export function ExtractionRunLauncher({
     <div className="space-y-3">
       {readable.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No document in this workspace&apos;s library can be transcribed from yet. Upload the adopted
-          plan as a document, and OpenPlan will read its pages so figures or text can be copied with
-          the page they came from.
+          No document in this workspace&apos;s library can be transcribed from yet. Check the page text in Documents.
         </p>
       ) : (
         <div className="flex flex-wrap items-end gap-2">

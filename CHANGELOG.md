@@ -55,6 +55,24 @@ Install the database changes before you deploy, in this order. They add tables a
 - Results, reports and the Planner Agent say when transit stops were not measured or no crash source answered. Grant packets say the crash source is not recorded instead of printing "Unknown".
 - The travel modeling sequence marks the road network done only once it has been built. Before the first run it points to the AequilibraE run, which builds the network.
 
+**Grants, projects and reports**
+
+- The reports list names changed sources and says when funding was not compared there. A report made before the funding wording changed is no longer marked as changed when the funding is the same.
+- Report steps show a check mark only when something is linked, and say Unavailable when a link could not be read.
+- A stage gate decision can cite any of the project's finished runs, including county validation runs.
+- The funding summary says which amounts can be compared and drops the deadline reminder when every award is rescinded.
+- Requests show the award's revision number and say why an award with recorded terms must stay linked.
+- Award conditions list selected PDFs by title and say what is missing.
+- The deadline sheet stacks dates and amounts on phones, and the report preview keeps its download button in view.
+- Cost imports show the result beside the selected project, and project forms explain the jurisdiction and study area choices.
+
+**Plans**
+
+- The plan list, Comments tab, reports and packet give one public review status and next step, from the review dates and whether a campaign can take comments. Chapter drafts and the Planner Agent use the same one.
+- Plan packets show the next step once and list unchanged sources in one line.
+- Adding a source from a document offers only documents with page text and answers beside each button.
+- A ledger error takes you to the field that needs correcting.
+
 **Getting around**
 
 - The header shows as much of the workspace name as fits, and the workspace menu works fully from the keyboard. The side menu shows when there is more to scroll to.

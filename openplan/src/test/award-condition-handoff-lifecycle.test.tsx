@@ -22,6 +22,19 @@ function preparePreview(){
 beforeEach(()=>{sessionStorage.clear();});
 
 describe("handoff editing reconciliation, prepared and unrun",()=>{
+  it("numbers supporting PDFs from 1, the same in each box and in the document lists",async()=>{
+    const saved=history(r1,o1);
+    const [notice]=saved.history[0].terms.sources;
+    saved.history[0].terms.sources=[notice,{...notice,id:handoffId(71)},{...notice,id:handoffId(72)}];
+    vi.stubGlobal("fetch",vi.fn(async()=>reply(saved)));
+    render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    for(const [name,id] of [["Supporting PDF 1",handoffId(71)],["Supporting PDF 2",handoffId(72)]]){
+      expect(within(await screen.findByRole("group",{name})).getByLabelText(name)).toHaveValue(id);
+      expect(within(screen.getByLabelText("Document showing the acceptance or decline")).getByRole("option",{name})).toHaveValue(id);
+    }
+    expect(screen.queryByText("Supporting PDF 3")).toBeNull();
+  });
+
   it("retains an exact stale R1 request until discard, then previews carry from fresh R2/O2",async()=>{
     const oldTerms=awardTermsFixture();oldTerms.occurrences=[{...oldTerms.occurrences[0],disposition:"carry",priorOccurrenceId:o1,fulfillmentStillApplies:true}];
     const retained=ready(oldTerms);sessionStorage.setItem(`award-handoff-pending:planner:${awardId}`,JSON.stringify(retained));
@@ -146,7 +159,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     const rescinded=await view("rescinded");
     const after=await current();
     expect(after.getByText("Issuance decision: Award rescinded. Synthetic funder letter")).toBeInTheDocument();
-    expect(after.getByText(`Prior issuance version: ${handoffId(10)}.`)).toBeInTheDocument();
+    expect(after.getByText(`Prior issuance version: name unavailable.`)).toBeInTheDocument();
     rescinded.unmount();
     await view("corrected");
     expect((await current()).getByText("Issuance decision: Award corrected. Synthetic funder letter")).toBeInTheDocument();
@@ -163,6 +176,25 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     render(<AwardConditionHandoff userId="planner" canWrite={false} awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
     expect(await screen.findByText("The current terms could not be read completely. The stored copy is under its revision.")).toBeInTheDocument();
     expect(screen.queryByText(/Recorded award ceiling/)).toBeNull();
+  });
+
+  it("names missing amounts and offers only selected PDF titles for evidence", async () => {
+    const empty = { ...history(null, o1), award: { ...history(null, o1).award, workspace_id: awardId }, history: [] };
+    const notice = { workspace_id: awardId, id: r2, title: "Bridge award letter", content_type: "application/pdf", source_kind: "uploaded_pdf", status: "stored" };
+    vi.stubGlobal("fetch", vi.fn(async (url) => reply(String(url).includes("documents") ? { documents: [notice] } : empty)));
+    render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Review these terms" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Review these terms" }));
+    expect.soft(screen.getByLabelText("Currency code, such as USD")).toHaveAccessibleDescription("Enter the currency code, such as USD.");
+    expect.soft(screen.getByLabelText("Required match, or 0 if none")).toHaveAccessibleDescription("Enter the required match, or 0 if none.");
+    fireEvent.change(screen.getByLabelText("Notice version"), {target: {value: "1"}});
+    expect.soft(screen.getAllByLabelText(/^Document showing/)[0]).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Find an uploaded notice" }));
+    await screen.findByRole("option", { name: notice.title });
+    fireEvent.change(screen.getByLabelText("Award notice PDF"), {target: {value: r2}});
+    for (const choice of screen.getAllByLabelText(/^Document showing/)) {
+      expect(within(choice).getByRole("option", { name: notice.title })).toHaveValue(r2);
+    }
   });
 
   // Defect 3 of the grants walk: a refused review printed raw checks and 250,000 was not an amount.

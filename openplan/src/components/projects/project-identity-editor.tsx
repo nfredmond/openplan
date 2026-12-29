@@ -522,9 +522,7 @@ export function ProjectIdentityEditor({
           <div>
             <p className="text-sm font-medium text-foreground">Study area</p>
             <p className="text-sm text-muted-foreground">
-              The area this project covers. Model runs, county onboarding, and safety acquisitions
-              start here instead of asking again. This is separate from the map marker below, which
-              is the project&apos;s site.
+              Model runs, county setup and safety data use this area. The map marker shows the project site.
             </p>
           </div>
           {canWrite && !editingPlace ? (

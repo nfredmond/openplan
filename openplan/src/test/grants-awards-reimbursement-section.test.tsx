@@ -481,6 +481,13 @@ describe("Grants award project counts", () => {
     expect(within(screen.getByTestId("composer")).queryByText("rescinded")).toBeNull();
   });
 
+  it("names the missing comparison without changing the assessment", () => {
+    expect(buildProjectFundingStackSummary(null, [award(terms("source_confirmed", "USD"))])).toMatchObject({
+      status: "unknown", reason: "To compare awards with the funding target, confirm the target currency and which costs it covers.",
+      reimbursementStatus: "unknown",
+    });
+  });
+
   it("totals requests by currency, names one it cannot add, and agrees with the invoicing register", () => {
     const bound = { award_handoff_revision_id: "revision-1", funding_award_id: "with-terms" };
     const linked = [
@@ -519,6 +526,7 @@ describe("Grants award project counts", () => {
   it("shows a rescinded award as rescinded and does not offer to close it out", () => {
     const view = render(<GrantsAwardsReimbursementSection {...props(stack([award(terms("rescinded", "USD"))], []))} />);
     expect(screen.getByText("Rescinded by the funder")).toBeInTheDocument();
+    expect(screen.getByText("No obligation dates to check. All awards were rescinded.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /close out award/i })).toBeNull();
     view.rerender(<GrantsAwardsReimbursementSection {...props(stack([award(terms("source_confirmed", "USD"))], []))} />);
     expect(screen.queryByText("Rescinded by the funder")).toBeNull();

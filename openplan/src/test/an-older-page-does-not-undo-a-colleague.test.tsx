@@ -205,6 +205,25 @@ it("lets the period totals and Add a line wrap together in a narrow card", () =>
   expect(row).toHaveClass("flex-wrap", "[overflow-wrap:anywhere]");
 });
 
+it("marks a bad amount beside the field and returns focus on add and edit", () => {
+  for (const adding of [true, false]) {
+    const view = render(moneyLine);
+    press(adding ? "Add a line" : "Edit Sales tax");
+    if (adding) type("Source or cost name", "Local tax");
+    type("Amount (US dollars)", "12abc");
+    press(adding ? "Add line" : "Save line");
+    const amount = screen.getByLabelText("Amount (US dollars)");
+    expect(amount).toHaveFocus();
+    expect(amount).toHaveAttribute("aria-invalid", "true");
+    expect(amount).toHaveAccessibleDescription(/Give the amount in dollars and cents/);
+    expect(amount.parentElement).toContainElement(screen.getByRole("alert"));
+    expect(amount).toHaveValue("12abc");
+    type("Amount (US dollars)", "12.00");
+    expect(amount).not.toHaveAttribute("aria-invalid", "true");
+    view.unmount();
+  }
+});
+
 const moneyLineNow = <RtpFinancialLedgerEditor rtpCycleId={ID} bands={BANDS} lines={[{ ...LINE, amount: 6000000 }]} canWrite />;
 const measure = (
   <RtpPerformanceMeasureEditor
@@ -233,7 +252,7 @@ const oneField: Case[] = [
   ["a funding need", fundingNeed, () => type("Funding need", "3,000,000"), "Save funding profile", { fundingNeedAmount: 3000000 }],
   ["a cost in a plan", planCost, () => { press("Edit cost"); type("Cost is in dollars of year", "2027"); }, "Save cost", { linkId: CYCLE, costBasisYear: 2027 }],
   ["a funding decision", decision, () => type("Fit notes", "Strong fit"), "Save decision", { fitNotes: "Strong fit" }],
-  ["a report", report, () => type("Title", "Safety report"), "Save metadata", { title: "Safety report" }],
+  ["a report", report, () => type("Title", "Safety report"), "Save report details", { title: "Safety report" }],
   ["a time entry", timeEntry, () => { press("Correct"); type("Corrected hours", "3"); }, "Save correction", { workspaceId: ID, hours: 3 }],
   ["a staff record", invoicing, () => { press("Edit"); type("Title for Sam", "Lead"); }, "Save staff record", { workspaceId: ID, title: "Lead" }],
   ["a billing client", billingClient, () => { press("Edit client"); type("Contact name", "Ben"); }, "Save client", { workspaceId: ID, contactName: "Ben" }],
@@ -327,7 +346,7 @@ describe("a save from an older page names only what was changed", () => {
   it.each([
     ["a plan", plan, /save/i], ["a scenario set", scenarioSet, /save/i], ["a scenario", scenarioEntry, "Save entry"],
     ["a campaign", campaign, "Save campaign"], ["a funding need", fundingNeed, "Save funding profile"],
-    ["a funding decision", decision, "Save decision"], ["a report", report, "Save metadata"],
+    ["a funding decision", decision, "Save decision"], ["a report", report, "Save report details"],
   ] as Array<[string, ReactElement, string | RegExp]>)("says so and sends nothing when nothing changed on %s", async (_name, form, save) => {
     render(form);
     press(save);

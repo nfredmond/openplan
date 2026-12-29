@@ -81,6 +81,8 @@ import {
   withPlanningContext,
 } from "@/lib/projects/planning-context";
 
+const FUNDING_NOT_CHECKED = "Funding not checked here. Open the report to compare it.";
+
 export const metadata = moduleMetadata("Reports");
 
 type ReportsPageSearchParams = Promise<{
@@ -347,13 +349,15 @@ export default async function ReportsPage({
         packetMetadataUnavailable,
         evidenceSummary: evidenceChainDigest,
         evidenceChainApplies: reportRecordsProjectEvidence(report),
+        partialComparison: reportRecordsProjectEvidence(report),
         driftSummary: sourceReviewDriftSummary,
         guidedComparison,
       });
       const rtpReleaseReviewSummary = storedRtpPublicReviewSummary
         ? buildRtpReleaseReviewSummary({
             packetFreshnessLabel: packetFreshness.label,
-            publicReviewSummary: storedRtpPublicReviewSummary,
+            publicReviewSummary: packet?.livePlan?.publicReview ?? storedRtpPublicReviewSummary,
+            reviewNow: packet?.livePlan?.reviewNow,
           })
         : null;
       const project = Array.isArray(report.projects)
@@ -392,10 +396,19 @@ export default async function ReportsPage({
         project?.name ?? null
       );
 
+      // This list never reads live funding, so a packet that carries some is not known to be current.
+      const fundingUnchecked = Boolean(
+        report.project_id && fundingSnapshot && packetFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT
+      );
+
       return {
         ...report,
         latestArtifact,
         packetMetadataUnavailable,
+        fundingUnchecked,
+        packetWorkStatus: fundingUnchecked
+          ? { ...getReportPacketWorkStatus(packetFreshness.label), label: "Compare funding", detail: FUNDING_NOT_CHECKED }
+          : getReportPacketWorkStatus(packetFreshness.label),
         project,
         rtpCycle,
         engagementCampaign,
@@ -483,7 +496,7 @@ export default async function ReportsPage({
   const reportQueueItems = queuedReports
     .slice(0, 5)
     .map((report) => {
-      const packetWorkStatus = getReportPacketWorkStatus(report.packetFreshness.label);
+      const { packetWorkStatus } = report;
       const releaseReviewSummary = report.rtpReleaseReviewSummary;
       const grantsFollowThroughFirst =
         packetWorkStatus.key === "release-review" ? report.grantsFollowThrough : null;
@@ -679,7 +692,7 @@ export default async function ReportsPage({
     // A missing read cannot establish that a packet is current or absent.
     if (report.packetMetadataUnavailable) {
       current.unavailablePacketCount += 1;
-    } else if (finding === PACKET_FRESHNESS_LABELS.CURRENT) {
+    } else if (finding === PACKET_FRESHNESS_LABELS.CURRENT && !report.fundingUnchecked) {
       current.currentPacketCount += 1;
     } else if (finding === PACKET_FRESHNESS_LABELS.NO_PACKET) {
       current.noPacketCount += 1;
@@ -746,7 +759,7 @@ export default async function ReportsPage({
           label="Report figures"
           figures={[
             { label: "Reports", value: reportsReadFailed ? null : reports.length, note: reportsReadFailed ? undefined : `${distinctProjects} project${distinctProjects === 1 ? "" : "s"} covered` },
-            { label: "Generated", value: reportsReadFailed ? null : generatedCount, note: reportsReadFailed ? undefined : `${currentPacketCount} current` },
+            { label: "Generated", value: reportsReadFailed ? null : generatedCount, note: reportsReadFailed ? undefined : `${reports.filter((report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT && !report.fundingUnchecked).length} current` },
             { label: "Needs refresh", value: reportsReadFailed ? null : refreshRecommendedCount },
             { label: "Awaiting sign-off", value: evidenceTotalsUnavailable ? null : blockedGovernanceCount },
           ]}
@@ -879,13 +892,18 @@ export default async function ReportsPage({
         ) : (
           <div className="mt-5 module-record-list">
             {filteredReports.map((report) => {
-              const packetWorkStatus = getReportPacketWorkStatus(report.packetFreshness.label);
+              const { packetWorkStatus } = report;
+              const freshness = report.fundingUnchecked
+                ? { label: "Checked sources match", tone: "neutral" as const, detail: FUNDING_NOT_CHECKED }
+                : report.packetFreshness;
               const releaseReviewSummary = report.rtpReleaseReviewSummary;
               const actionLabel = releaseReviewSummary
                 ? releaseReviewSummary.state === "ready"
                   ? "Open release review"
                   : releaseReviewSummary.nextActionLabel
-                : getReportPacketActionLabel(report.packetFreshness.label);
+                : report.fundingUnchecked
+                  ? "Next action: open this report and compare its funding."
+                  : getReportPacketActionLabel(report.packetFreshness.label);
 
               return (
               <CartographicSelectionLink
@@ -898,7 +916,7 @@ export default async function ReportsPage({
                 selection={{
                   kind: "report",
                   title: report.title,
-                  kicker: `${formatReportStatusLabel(report.status)} · ${report.packetFreshness.label}`,
+                  kicker: `${formatReportStatusLabel(report.status)} · ${freshness.label}`,
                   avatarChar: report.title[0],
                   meta: [
                     ...(report.project?.name ? [{ label: "project", value: report.project.name }] : []),
@@ -915,14 +933,14 @@ export default async function ReportsPage({
                       <StatusBadge tone={reportStatusTone(report.status)}>
                         {formatReportStatusLabel(report.status)}
                       </StatusBadge>
-                      <StatusBadge tone={report.packetFreshness.tone}>{report.packetFreshness.label}</StatusBadge>
+                      <StatusBadge tone={freshness.tone}>{freshness.label}</StatusBadge>
                     </div>
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title transition group-hover:text-primary">{report.title}</h3>
                         <p className="module-record-stamp shrink-0">Updated {formatWorkspaceRecordTime(report.updated_at, calendar)}</p>
                       </div>
-                      <p className="text-sm text-muted-foreground">{report.packetFreshness.detail}</p>
+                      <p className="text-sm text-muted-foreground">{freshness.detail}</p>
                       <p className="module-record-summary line-clamp-2">
                         {report.summary || "No summary provided."}
                       </p>
@@ -1020,21 +1038,26 @@ export default async function ReportsPage({
                   {/* Why a packet is or is not current stays on the row: the
                       changed sources and a failed evidence read are the facts
                       that decide whether to rebuild. */}
-                  <p className="flex flex-wrap items-center gap-2">
-                    <StatusBadge tone={report.sourceReviewPosture.state === "ready" ? "success" : "warning"}>
-                      {report.sourceReviewPosture.label}
-                    </StatusBadge>
-                    <span className="text-foreground/90">{report.sourceReviewPosture.headline}</span>
-                    {report.sourceReviewPosture.changedSourceText ? (
-                      <span className="text-muted-foreground">
-                        Changed sources: {report.sourceReviewPosture.changedSourceText}.
-                      </span>
-                    ) : null}
-                  </p>
+                  {report.fundingUnchecked && report.sourceReviewPosture.state === "ready" ? null : (
+                    <p className="flex flex-wrap items-center gap-2">
+                      <StatusBadge tone={report.sourceReviewPosture.state === "ready" ? "success" : "warning"}>
+                        {report.sourceReviewPosture.label}
+                      </StatusBadge>
+                      <span className="text-foreground/90">{report.sourceReviewPosture.headline}</span>
+                      {report.project_id && report.fundingSnapshot ? (
+                        <span className="text-muted-foreground">Funding is compared in the report.</span>
+                      ) : null}
+                      {report.sourceReviewPosture.changedSourceText ? (
+                        <span className="text-muted-foreground">
+                          Changed sources: {report.sourceReviewPosture.changedSourceText}.
+                        </span>
+                      ) : null}
+                    </p>
+                  )}
                   {report.sourceReviewPosture.state === "ready" ? null : (
                     <p className="text-muted-foreground">{report.sourceReviewPosture.detail}</p>
                   )}
-                  <p className="text-muted-foreground">{packetWorkStatus.label}</p>
+                  {report.fundingUnchecked ? null : <p className="text-muted-foreground">{packetWorkStatus.label}</p>}
                   {report.comparisonSnapshotAggregate?.comparisonSnapshotCount ? (
                     <p className="text-muted-foreground">
                       Grant release review: {report.grantModelingEvidence ? report.grantModelingReadiness?.label ?? "No visible support" : "Saved comparisons attached"}.

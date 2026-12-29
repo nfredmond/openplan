@@ -8,6 +8,7 @@ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
+  planReviewNow,
   RTP_CYCLE_STATUS_OPTIONS,
 } from "@/lib/rtp/catalog";
 import { checkCyclePairs } from "@/lib/rtp/cycle-pairs";
@@ -95,7 +96,7 @@ export async function GET(request: NextRequest) {
       return {
         ...cycle,
         readiness,
-        workflow: buildRtpCycleWorkflowSummary({ status: cycle.status, readiness }),
+        workflow: buildRtpCycleWorkflowSummary({ status: cycle.status, readiness, reviewNow: planReviewNow(cycle, { calendar: null, campaigns: null }) }),
       };
     });
 
@@ -189,7 +190,7 @@ export async function POST(request: NextRequest) {
       cycle: {
         ...data,
         readiness,
-        workflow: buildRtpCycleWorkflowSummary({ status: data.status, readiness }),
+        workflow: buildRtpCycleWorkflowSummary({ status: data.status, readiness, reviewNow: planReviewNow(data, { calendar: null, campaigns: null }) }),
       },
     });
   } catch (error) {

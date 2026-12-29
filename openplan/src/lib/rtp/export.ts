@@ -119,6 +119,8 @@ export type RtpExportCampaign = {
   id: string;
   title: string;
   status: string;
+  share_token?: string | null;
+  allow_public_submissions?: boolean | null;
   submissions_closed_at?: string | null;
   participation_starts_at?: string | null;
   participation_ends_at?: string | null;

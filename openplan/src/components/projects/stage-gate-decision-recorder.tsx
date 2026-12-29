@@ -7,7 +7,6 @@ import { Loader2 } from "lucide-react";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { describeRequestFailure } from "@/lib/http/request-failure";
 
@@ -20,13 +19,7 @@ import { describeRequestFailure } from "@/lib/http/request-failure";
  * displayed a workflow that could not be driven, and the only rows in the
  * decision log came from report exports writing an off-vocabulary gate id.
  *
- * DESIGN NOTE: the run citation is a picker over runs the page already loaded,
- * with pasting a raw id kept as an explicit fallback. The picker only appears
- * for a citation kind the page actually handed a list for (`runOptions`); a
- * kind with no list — county validation runs today — keeps the plain id field,
- * because an empty picker would read as "no runs exist" when the truth is
- * "this page did not load them". A decision recorded without a citation is
- * complete — most gates do not turn on a run.
+ * Only a run on these lists can be cited. The server checks again that the project may cite it.
  */
 
 export type StageGateDecisionTarget = {
@@ -53,10 +46,7 @@ export type StageGateRunOption = {
 };
 
 /**
- * Runs the surrounding page already loaded, keyed by which citation kind they
- * satisfy. A kind that is absent (or empty) here falls back to the manual id
- * field — the page has no list of that kind to offer, and this component must
- * not invent one.
+ * An omitted list was not read. An empty list was read and has no matches.
  */
 export type StageGateRunOptions = Partial<Record<Exclude<RunCitationKind, "none">, StageGateRunOption[]>>;
 
@@ -96,8 +86,6 @@ export function StageGateDecisionRecorder({
   evidenceIdExample?: string | null;
   /**
    * Runs the page already loaded, offered as a picker per citation kind.
-   * Optional and additive: with no lists (or an empty list for the chosen
-   * kind) the manual id field renders exactly as it always has.
    */
   runOptions?: StageGateRunOptions;
 }) {
@@ -108,12 +96,6 @@ export function StageGateDecisionRecorder({
   const [missingArtifacts, setMissingArtifacts] = useState("");
   const [runCitationKind, setRunCitationKind] = useState<RunCitationKind>("none");
   const [runCitationId, setRunCitationId] = useState("");
-  /**
-   * True when the planner explicitly asked to paste an id instead of picking
-   * from the offered list. Only meaningful for a kind that HAS a list; a kind
-   * without one is always manual.
-   */
-  const [manualRunEntry, setManualRunEntry] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /**
@@ -141,15 +123,20 @@ export function StageGateDecisionRecorder({
     setMissingArtifacts("");
     setRunCitationKind("none");
     setRunCitationId("");
-    setManualRunEntry(false);
     setError(null);
     setOpen(false);
   }
 
   const optionsForKind: StageGateRunOption[] =
     runCitationKind !== "none" ? runOptions?.[runCitationKind] ?? [] : [];
-  const pickerAvailable = optionsForKind.length > 0;
-  const usePicker = pickerAvailable && !manualRunEntry;
+  const kinds = (Object.keys(RUN_CITATION_LABELS) as Array<keyof typeof RUN_CITATION_LABELS>)
+    .filter((kind) => runOptions?.[kind]?.length);
+  const unread = (Object.keys(RUN_CITATION_LABELS) as typeof kinds).some((kind) => !runOptions?.[kind]);
+  const noRuns = !kinds.length
+    ? unread ? "Run lists are unavailable." : "This project has no runs to cite."
+    : unread ? "Some run lists are unavailable."
+    : runOptions?.modelRunId?.length === 0 ? "This project has no model runs to cite."
+    : runOptions?.runId?.length === 0 ? "This project has no analysis runs to cite." : null;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -160,12 +147,10 @@ export function StageGateDecisionRecorder({
     // entirely: the decision saved, the citation vanished, and nothing said so.
     // Silently discarding evidence someone deliberately reached for is worse
     // than refusing, so the omission is named and the form stays open.
-    if (runCitationKind !== "none" && !runCitationId.trim()) {
+    if (runCitationKind !== "none" && !optionsForKind.some((option) => option.id === runCitationId)) {
       const kindLabel = RUN_CITATION_LABELS[runCitationKind].toLowerCase();
       setError(
-        (usePicker
-          ? `Choose a ${kindLabel} from the list (or paste its id), or choose "No run cited". `
-          : `Enter the ${kindLabel} id, or choose "No run cited". `) +
+        `Choose a ${kindLabel} from the list, or choose "No run cited". ` +
           "A citation left blank would be recorded as no citation at all."
       );
       return;
@@ -295,6 +280,8 @@ export function StageGateDecisionRecorder({
         />
       </label>
 
+      {noRuns ? <p className="text-sm text-muted-foreground">{noRuns}</p> : null}
+      {kinds.length || runCitationKind !== "none" ? (
       <div className="grid gap-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
         <label className="block space-y-1.5">
           <span className="text-sm font-medium text-foreground">
@@ -308,11 +295,10 @@ export function StageGateDecisionRecorder({
               // An id chosen for one kind is meaningless for another (the three
               // kinds cite three different tables), so it never carries over.
               setRunCitationId("");
-              setManualRunEntry(false);
             }}
           >
             <option value="none">No run cited</option>
-            {(Object.keys(RUN_CITATION_LABELS) as Array<keyof typeof RUN_CITATION_LABELS>).map((kind) => (
+            {kinds.map((kind) => (
               <option key={kind} value={kind}>
                 {RUN_CITATION_LABELS[kind]}
               </option>
@@ -320,7 +306,7 @@ export function StageGateDecisionRecorder({
           </select>
         </label>
 
-        {runCitationKind !== "none" && usePicker ? (
+        {runCitationKind !== "none" && optionsForKind.length > 0 ? (
           <div className="space-y-1.5">
             <label className="block space-y-1.5">
               <span className="text-sm font-medium text-foreground">{RUN_CITATION_LABELS[runCitationKind]}</span>
@@ -337,42 +323,10 @@ export function StageGateDecisionRecorder({
                 ))}
               </select>
             </label>
-            <button
-              type="button"
-              className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-              onClick={() => {
-                setManualRunEntry(true);
-                setRunCitationId("");
-              }}
-            >
-              Paste an id instead
-            </button>
-          </div>
-        ) : runCitationKind !== "none" ? (
-          <div className="space-y-1.5">
-            <label className="block space-y-1.5">
-              <span className="text-sm font-medium text-foreground">{RUN_CITATION_LABELS[runCitationKind]} id</span>
-              <Input
-                value={runCitationId}
-                onChange={(event) => setRunCitationId(event.target.value)}
-                placeholder="00000000-0000-0000-0000-000000000000"
-              />
-            </label>
-            {pickerAvailable ? (
-              <button
-                type="button"
-                className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                onClick={() => {
-                  setManualRunEntry(false);
-                  setRunCitationId("");
-                }}
-              >
-                Choose from the list instead
-              </button>
-            ) : null}
           </div>
         ) : null}
       </div>
+      ) : null}
 
       {error ? (
         <p

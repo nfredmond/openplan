@@ -444,14 +444,17 @@ describe("actual reimbursement register row",()=>{
     expect(item.getByText("Paid", { exact: true })).toBeInTheDocument();
   });
   it("renders original EUR cents and retained applicability inside the individual row",async()=>{
-    const item=await row();
+    const item=await row({original_terms:{sequence:1}, applicable_terms:{sequence:2}});
+    expect(caller.linker).toHaveBeenCalledWith(expect.objectContaining({hasRecordedTerms:true}));
     expect(item.getByText(/Net EUR\s*100\.01/)).toBeInTheDocument();
     expect(item.getByText(/Gross EUR\s*100\.01.*Retention EUR\s*0\.00/)).toBeInTheDocument();
-    expect(item.getByText(/Original terms r1. Currency EUR/)).toBeInTheDocument();
-    expect(item.getByText(/Applicable to current terms r2 by explicit retained reconciliation/)).toBeInTheDocument();
+    expect(item.getByText(/Original terms revision 1. Currency EUR/)).toBeInTheDocument();
+    expect(item.getByText(/Applies to revision 2 by amendment/)).toBeInTheDocument();
     expect(item.queryByText(/\$100\.01/)).toBeNull();
     const projection=sources.selects.find((read)=>read.table==="billing_invoice_records")!.columns;
     for(const field of ["amount","retention_amount","net_amount","currency_code","award_handoff_revision_id","handoff_applicable_revision_id"])expect(projection.split(",").map((part)=>part.trim())).toContain(field);
+    expect(projection).toContain("original_terms:funding_award_handoff_revisions!award_handoff_revision_id(sequence)");
+    expect(projection).toContain("applicable_terms:funding_award_handoff_revisions!handoff_applicable_revision_id(sequence)");
     expect(item.getByText("Synthetic invoice")).toBeInTheDocument();
   });
   it("retains explicit USD zero without treating it as missing",async()=>{

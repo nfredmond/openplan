@@ -202,9 +202,9 @@ function InvoiceRecordComposerSession({
         <summary>Current award terms for reimbursement</summary>
         {projectNotice}
         <p className="text-sm break-words">
-          Current version: {current.award.current_handoff_revision_id}. Currency: {current.award.currency_code}.
+          Current version: {current.names.get(current.award.current_handoff_revision_id ?? "")}. Currency: {current.award.currency_code}.
         </p>
-        {current.effectiveTerms ? <InvoiceAwardTermsReview terms={current.effectiveTerms} /> : null}
+        {current.effectiveTerms ? <InvoiceAwardTermsReview terms={current.effectiveTerms} names={current.names} /> : null}
         <label>
           <input
             type="checkbox"

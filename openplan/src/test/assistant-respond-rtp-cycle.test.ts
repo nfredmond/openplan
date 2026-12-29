@@ -37,6 +37,7 @@ function buildRtpCycleContext(): RtpAssistantContext {
     },
     workflow: {
       label: "Setup still needed",
+      stageLabel: "Setup still needed",
       detail: "Add a public review open/close window before treating the cycle as review-ready.",
       tone: "warning",
       actionItems: ["Add a public review open/close window before treating the cycle as review-ready."],

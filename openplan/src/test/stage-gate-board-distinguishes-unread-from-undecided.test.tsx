@@ -21,6 +21,7 @@ function renderBoard(
       stageGateSummary={buildProjectStageGateSummary(decisions, { templateId: "ca_stage_gates_v0_1", projectId: PROJECT_ID, ...summaryOptions })}
       workspaceId={WORKSPACE_ID}
       projectId={PROJECT_ID}
+      runOptions={{ modelRunId: [{ id: "run", title: "Test run" }] }}
       canRecordDecision={canRecordDecision}
     />
   );

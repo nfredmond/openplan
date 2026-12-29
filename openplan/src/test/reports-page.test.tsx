@@ -426,7 +426,7 @@ describe("ReportsPage", () => {
         latest_artifact_kind: "html", generated_at: at, updated_at: at, created_at: at, projects: project, rtp_cycles: null }], error: null });
       reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "report-1", generated_at: at, metadata_json: {
         ...(state === "writeback" ? { generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: "2026-10-17T00:00:00Z" } } : {}),
-        sourceContext: { evidenceChainSummary: { linkedRunCount: 1 }, ...(state === "untracked" ? {} : {
+        sourceContext: { evidenceChainSummary: { linkedRunCount: 1 }, ...(state === "changed" ? { projectFundingSnapshot: { fundingNeedAmount: 100 } } : {}), ...(state === "untracked" ? {} : {
           jurisdictionReadiness: state === "unavailable" ? { ...snapshot, payloadSha256: "f".repeat(64) }
             : state === "legacy" ? { ...snapshot, schema: "historical.v3" } : snapshot }) } } }], error: null });
       await renderPage();
@@ -449,6 +449,9 @@ describe("ReportsPage", () => {
         expect(screen.queryByText("Evidence chain current")).not.toBeInTheDocument();
         if (state === "changed") {
           expect(screen.getByText("Changed sources: Jurisdiction inputs.")).toBeInTheDocument();
+          expect(screen.getByText("Open the report for the full comparison.")).toBeInTheDocument();
+          expect(screen.getByText("Funding is compared in the report.")).toBeInTheDocument();
+          expect(screen.queryByText(/1 source area needs review/i)).toBeNull();
           expect(screen.getAllByText("Refresh recommended").length).toBeGreaterThan(0);
           expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
           expect(screen.getByText(/Next action: open this report and regenerate the packet/)).toBeInTheDocument();
@@ -507,6 +510,25 @@ describe("ReportsPage", () => {
         expect(screen.queryByText("Refresh recommended")).not.toBeInTheDocument();
       }
     });
+
+  it("does not call a report ready when only its funding is unchecked", async () => {
+    const at = "2026-10-18T00:00:00Z";
+    const project = { id: "project-1", name: "Synthetic funding review", jurisdiction_context: null };
+    const row = (id: string) => ({ id, workspace_id: "workspace-1", project_id: "project-1", title: `Packet ${id}`, report_type: "project_status",
+      status: "generated", summary: null, rtp_cycle_id: null, latest_artifact_kind: "html", generated_at: at, updated_at: at, created_at: at, projects: project });
+    projectsOrderMock.mockResolvedValueOnce({ data: [project], error: null });
+    reportsOrderMock.mockResolvedValueOnce({ data: [row("with-funding")], error: null });
+    reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "with-funding", generated_at: at, metadata_json: { sourceContext: {
+      evidenceChainSummary: { linkedRunCount: 1 }, jurisdictionReadiness: buildProjectJurisdictionReadinessExportPayload(project, jurisdictionReadinessRegistrySha256()),
+      projectFundingSnapshot: { fundingNeedAmount: 100, awardCount: 0 } } } }], error: null });
+    await renderPage();
+    expect(screen.getByText("Funding not checked here. Open the report to compare it.")).toBeInTheDocument();
+    expect(screen.getByText("Checked sources match")).toHaveAttribute("data-tone", "neutral");
+    expect(document.body).not.toHaveTextContent(/Release review ready|Current \/ ready|Evidence chain current|run release review/);
+    expect(document.body).toHaveTextContent("0 current");
+    expect(reportCreatorMock).toHaveBeenCalledWith(expect.objectContaining({ reportGuidanceByProject: expect.objectContaining({
+      "project-1": expect.objectContaining({ currentPacketCount: 0, unassessedPacketCount: 1 }) }) }));
+  });
 
   it("flags a retained jurisdiction snapshot after the live context changes", async () => {
     const oldProject = { id: "project-1", jurisdiction_context: null, place_country_code: "US" };
@@ -727,7 +749,7 @@ describe("ReportsPage", () => {
 
     expect(screen.getAllByText(/Artifact-backed report/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Refresh recommended/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/1 source area needs review/i)).toBeInTheDocument();
+    expect(screen.getByText("Open the report for the full comparison.")).toBeInTheDocument();
     expect(screen.getByText(/Changed sources: Report metadata\./i)).toBeInTheDocument();
     expect(
       screen.getAllByText(/Action Next action: open this report and regenerate the packet\./i).length
@@ -996,7 +1018,7 @@ describe("ReportsPage", () => {
     }));
     expect(screen.getAllByText(/Draft packet without artifact/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/No generated packet yet/i)).toBeInTheDocument();
-    expect(screen.getByText(/Generate the first packet before treating this report as release-review evidence/i)).toBeInTheDocument();
+    expect(screen.getByText(/Generate the first packet to save its sources for review/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Current evidence packet/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Current \/ ready/i)).toBeInTheDocument();
     expect(screen.getByText(/Evidence chain current/i)).toBeInTheDocument();

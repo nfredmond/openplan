@@ -1493,6 +1493,7 @@ describe("ProjectDetailPage", () => {
     expect(citableRunsMock.mock.calls.map(([, project, kind]) => [project.id, kind])).toEqual([
       ["70000000-0000-4000-8000-000000000001", "modelRunId"],
       ["70000000-0000-4000-8000-000000000001", "runId"],
+      ["70000000-0000-4000-8000-000000000001", "countyRunId"],
     ]);
 
     fireEvent.click(screen.getAllByRole("button", { name: "Record decision" })[0]);

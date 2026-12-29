@@ -132,7 +132,7 @@ export function ReportPacketReview({
           </p>
           <p className="mt-2 text-[0.95rem] leading-[1.6] text-muted-foreground">
             {comparisonDigest?.detail ??
-              "Saved comparison snapshots have not been captured here yet, so this packet should not drive pursue language on its own."}
+              "Use other evidence before recommending a grant application."}
           </p>
         </div>
       </div>
