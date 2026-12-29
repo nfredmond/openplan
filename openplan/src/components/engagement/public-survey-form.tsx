@@ -1765,6 +1765,14 @@ export function PublicSurveyForm({
   }, [shareToken]);
 
   function setAnswer(questionId: string, answer: unknown) {
+    // A refusal is about the answers as they were sent. It goes once they change.
+    if (answer !== undefined) setError(null);
+    setFieldErrors((previous) => {
+      if (!(questionId in previous)) return previous;
+      const next = { ...previous };
+      delete next[questionId];
+      return next;
+    });
     setAnswers((previous) => {
       const next = { ...previous };
       if (answer === undefined) delete next[questionId];
@@ -2235,7 +2243,7 @@ export function PublicSurveyForm({
       </div>
 
       {error ? (
-        <p className="mb-4 mt-4 rounded-xl border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+        <p role="alert" className="mb-4 mt-4 rounded-xl border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
           <Copy of={error} />
         </p>
       ) : null}

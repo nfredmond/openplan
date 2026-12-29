@@ -69,6 +69,8 @@ export type ReportEngagementItemRecord = {
 export const REPORT_APPROVED_COMMENT_LIMIT = 100;
 
 type ReportApprovedComments = {
+  /** Counts only. Never carry the text of an internal note. */
+  staffNoteCount?: number;
   /** Every approved comment from a resident that has words. Private items and staff notes are not counted. */
   total: number;
   /** How many of them are in `groups`: the newest, up to the limit. */
@@ -424,7 +426,8 @@ function buildReportApprovedComments(
     }))
     .filter((group) => group.total > 0);
 
-  return { total: withWords.length, printed: newest.length, groups };
+  const staffNoteCount = approved.filter(item => item.source_type?.trim() === "internal").length;
+  return { total: withWords.length, printed: newest.length, groups, staffNoteCount };
 }
 
 export function buildReportEngagementSummary({

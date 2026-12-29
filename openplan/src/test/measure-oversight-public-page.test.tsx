@@ -304,8 +304,8 @@ function seed() {
   };
 }
 
-async function renderPage() {
-  const ui = await PublicMeasureOversightPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) });
+async function renderPage(fiscalYearLabel?: string | string[]) {
+  const ui = await PublicMeasureOversightPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }), searchParams: Promise.resolve({ fiscalYearLabel }) });
   render(ui);
   return ui;
 }
@@ -576,13 +576,97 @@ describe("the public measure oversight page", () => {
     const allocation = (tableData.measure_allocations as Array<Record<string, unknown>>)[1];
     tableData.measure_allocations = [{ ...allocation, amount: "4812340.17" }];
     await renderPage();
-    expect(figureAmount("Deductions")).toBe(0);
+    expect(screen.getByText("Deductions").closest("div")?.textContent).toContain("Not recorded");
     expect(screen.getByText(/The ordinance may call for no deduction/)).toBeTruthy();
     expect(screen.getByText(/If a deduction or reserve is missing from these figures, the amount left could be lower/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Because not everything taken out|the amount the purposes below were given/);
     expect(screen.getByText(/Check the ordinance and period records to confirm which applies/)).toBeTruthy();
     expect(screen.getByText(/A matching total does not show whether the agency recorded all receipts, deductions and reserves/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Either those amounts were worked out by hand|nothing these periods received is left unexplained/);
+  });
+
+  it("links a printable year to its own rules, claims, deductions, reserves and commitments", async () => {
+    seedTwoDividedQuarters();
+    const rules = tableData.measure_allocation_rules as Array<{ id: string; effective_from: string; rule: { categories: Array<{ label: string }> } }>;
+    const amendment = structuredClone(rules[0]);
+    amendment.id = "new-rule";
+    amendment.effective_from = "2025-07-01";
+    amendment.rule.categories[0].label = "Bridge repairs";
+    rules.push(amendment);
+    for (const table of ["measure_allocations", "measure_period_reserve", "measure_period_off_the_top"]) {
+      for (const row of tableData[table] as Record<string, unknown>[]) {
+        if (row.period_id === "p1") row.allocation_rule_id = amendment.id;
+      }
+    }
+    const claims = tableData.measure_claims as Record<string, unknown>[];
+    claims.push(...Array.from({ length: 1001 }, (_, i) => ({
+      ...claims[0], id: "extra-" + i, amount: "1.00", category_id: "private-manual-code",
+    })), { ...claims[0], id: "other", measure_fund_id: "other-workspace-fund", amount: "999999999" });
+    claims[0].denial_reason = "private-note";
+    const ui = await renderPage("FY 2025");
+    const current = screen.getByRole("link", { name: "FY 2025" });
+    expect(current.getAttribute("href")).toBe("?fiscalYearLabel=FY%202025");
+    expect(current.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "FY 2026" }).getAttribute("href")).toContain("FY%202026");
+    expect(screen.getByRole("link", { name: "All years" }).getAttribute("href")).toBe("?");
+    expect(screen.getByText("Fiscal year · FY 2025").closest(".print\\:hidden")).toBeNull();
+    expect(figureAmount("Recorded receipts")).toBe(2000000);
+    expect(figureAmount("Recipient claims")).toBe(401001);
+    expect(figureAmount("Deductions")).toBe(20000);
+    expect(figureAmount("Reserves")).toBe(49700);
+    expect(figureAmount("Funds allocated after deductions and reserves")).toBe(1930300);
+    expect(plain(purposeRow("Local streets and roads", "FY25 Q4").textContent)).toContain("USD 776,000.00");
+    expect(document.body.textContent).toContain("in FY 2025");
+    expect(document.body.innerHTML + elementKeys(ui).join()).not.toMatch(/FY26 Q|Bridge repairs|private-note|private-manual-code|465,000|999,999,999/);
+  });
+
+  it.each([[""], ["Unknown year"], [["FY 2025", "FY 2026"]]])("does not broaden an invalid year %j", async (year) => {
+    await renderPage(year);
+    expect(screen.getByRole("link", { name: "All years" })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/USD|Recorded receipts/);
+  });
+
+  it("distinguishes a failed year list from an unknown year", async () => {
+    tableErrors.measure_fund_periods = { message: "PRIVATE" };
+    await renderPage("FY 2025");
+    expect(document.body.textContent).toMatch(/could not be loaded/i);
+    expect(document.body.textContent).not.toMatch(/USD|PRIVATE/);
+  });
+
+  it("does not treat an absent annual deduction as zero", async () => {
+    seedTwoDividedQuarters();
+    tableData.measure_period_off_the_top = [];
+    await renderPage("FY 2025");
+    const card = screen.getByText("Deductions").closest("div")!;
+    expect(card.textContent).toContain("Not recorded");
+    expect(card.textContent).not.toContain("USD");
+  });
+
+  it("does not let an empty year deny what other years recorded", async () => {
+    seedTwoDividedQuarters();
+    const periods = tableData.measure_fund_periods as Record<string, unknown>[];
+    periods.push({ ...periods[3], id: "p4", period_label: "FY27 Q1", fiscal_year_label: "FY 2027",
+      period_start: "2026-07-01", period_end: "2026-09-30" });
+    await renderPage("FY 2027");
+    expect(screen.getByText("No claims are recorded for FY 2027.")).toBeTruthy();
+    expect(screen.getByText("No local-spending commitments are recorded for FY 2027.")).toBeTruthy();
+    expect(screen.getByText(
+      "No reporting period in FY 2027 has been divided up under the ordinance, so no deductions, reserves or amounts set aside are recorded for that year."
+    )).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(
+      /filed a claim against this measure|recorded for this measure|taken out of this measure|divided up under the ordinance yet/
+    );
+    expect(document.body.textContent).not.toMatch(/FY26|FY25|Administration|Rainy-day|465,000/);
+  });
+
+  it("keeps the whole-measure wording when All years has nothing recorded", async () => {
+    tableData.measure_claims = [];
+    tableData.measure_moe_records = [];
+    tableData.measure_allocations = [];
+    await renderPage();
+    expect(screen.getByText("No city, district or other body has filed a claim against this measure yet.")).toBeTruthy();
+    expect(screen.getByText("No local-spending commitments have been recorded for this measure.")).toBeTruthy();
+    expect(screen.getByText(/No reporting period has been divided up under the ordinance yet, so nothing has been taken out of this measure/)).toBeTruthy();
   });
 
   it("opens only on a token whose fund also has sharing switched on", async () => {
@@ -603,10 +687,10 @@ describe("the public measure oversight page", () => {
     expect(fundRead?.columns).not.toMatch(/\bpublic_share_token\b/);
   });
 
-  it("stops at the fund lookup when sharing is revoked", async () => {
+  it.each([undefined, "FY 2025"])("stops at the fund lookup when sharing is revoked (%s)", async (year) => {
     (tableData.measure_funds as Record<string, unknown>).public_share_enabled = false;
 
-    await expect(renderPage()).rejects.toThrow("notFound");
+    await expect(renderPage(year)).rejects.toThrow("notFound");
     expect(readLog.map((read) => read.table)).toEqual(["measure_funds"]);
   });
 

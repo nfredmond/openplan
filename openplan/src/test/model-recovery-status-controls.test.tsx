@@ -1,3 +1,4 @@
+import { inWords } from "@/lib/text/words";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ModelRunManager } from "@/components/models/model-run-manager";
@@ -41,7 +42,7 @@ describe("model recovery controls", () => {
     show(status, historical);
     expect(screen.getAllByText("Needs a decision")).toHaveLength(2);
     expect(screen.getByTestId("run-recovery-notice")).toHaveTextContent("Recorded before recovery tracking. Keep as a record, or close it to run again.");
-    expect(screen.getByTestId("run-recovery-operator-detail")).toHaveTextContent(`Saved run status: ${status}`);
+    expect(screen.getByTestId("run-recovery-operator-detail")).toHaveTextContent(`Saved run status: ${inWords(status)}`);
     expect(screen.getByText(`Saved: ${status}`)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Relaunch worker run|Reset queue/ })).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();

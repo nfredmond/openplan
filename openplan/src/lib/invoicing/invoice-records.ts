@@ -269,7 +269,8 @@ export function computeNetInvoiceAmount(
   return roundCurrency(Math.max(0, amount - computeRetentionAmount(amount, retentionPercent)));
 }
 
-function isOutstandingStatus(status: string): boolean {
+/** In review, submitted or approved for payment: sent on its way and not yet settled. */
+export function isOutstandingStatus(status: string): boolean {
   return ["internal_review", "submitted", "approved_for_payment"].includes(status);
 }
 

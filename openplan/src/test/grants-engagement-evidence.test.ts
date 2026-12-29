@@ -173,12 +173,12 @@ describe("buildEngagementFactClaims", () => {
     const claims = buildEngagementFactClaims(fullEvidence(), "Main St Bridge");
 
     expect(claims).toHaveLength(4);
-    expect(claims[0]).toContain('1 public engagement campaign(s) are on record for the Main St Bridge project');
+    expect(claims[0]).toContain('1 public engagement campaign is on record for the Main St Bridge project');
     expect(claims[1]).toContain("An AI-assisted synthesis of 42 approved public comments");
     expect(claims[1]).toContain("Jul 18, 2026");
     expect(claims[1]).toContain("mixed community sentiment");
     expect(claims[1]).toContain(ENGAGEMENT_NARRATIVE_CAVEAT);
-    expect(claims[2]).toContain('"Bike lanes" (18 comment(s), positive)');
+    expect(claims[2]).toContain('"Bike lanes" (18 comments, positive)');
     expect(claims[2]).toContain(ENGAGEMENT_NARRATIVE_CAVEAT);
     expect(claims[3]).toContain("38 geolocated respondents across 9 study-area tracts");
     expect(claims[3]).toContain("Zero-vehicle households");
@@ -231,7 +231,7 @@ describe("summarizeEngagementForCue", () => {
       campaignRow({ ai_synthesis_json: validSynthesis, ai_synthesized_at: "2026-07-18T12:00:00.000Z" }),
     ]).get("project-1")!;
     const summary = summarizeEngagementForCue(synthesized);
-    expect(summary).toContain("AI synthesis of 42 approved comment(s)");
+    expect(summary).toContain("AI synthesis of 42 approved comments");
     expect(summary).toContain("no representativeness screening saved");
   });
 });

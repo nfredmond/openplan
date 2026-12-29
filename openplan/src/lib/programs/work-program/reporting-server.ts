@@ -14,6 +14,7 @@ export async function reportingRows(client: Client, table: string, columns: stri
   let query = client.from(table).select(columns).eq(...filter).order("id").range(from, to);
   if (cutoff) query = query.lte(cutoffColumn, cutoff);
   const result = await query;
+  if (!Array.isArray(result.data)) throw new Error(`Could not read ${table}`);
   return { data: result.data as unknown as Record<string, unknown>[] | null, error: result.error };
  }, { pageSize: 200 });
  if (!read.complete) throw new Error(`Could not read ${table}`);

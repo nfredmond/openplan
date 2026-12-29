@@ -22,9 +22,11 @@ describe("buildAnalysisCostThresholdWarning", () => {
 
 describe("estimateAnthropicCostUsd", () => {
   it("prices a listed model id at its exact list price", () => {
-    // Opus 5.5: $4/M input + $20/M output; Opus 4.8: $5/$25.
-    expect(estimateAnthropicCostUsd("claude-opus-5-5", 1_000_000, 0)).toBe(4);
-    expect(estimateAnthropicCostUsd("claude-opus-5-5", 0, 1_000_000)).toBe(20);
+    // Opus 5.6: $4/M input + $20/M output; Opus 4.8: $5/$25.
+    expect(estimateAnthropicCostUsd("claude-opus-5-6", 1_000_000, 0)).toBe(4);
+    expect(estimateAnthropicCostUsd("claude-opus-5-6", 0, 1_000_000)).toBe(20);
+    // A deployment still pinned to Opus 5.5 keeps an exact estimate.
+    expect(estimateAnthropicCostUsd("claude-opus-5-5", 1_000_000, 1_000_000)).toBe(24);
     expect(estimateAnthropicCostUsd("claude-opus-4-8", 1_000_000, 1_000_000)).toBe(30);
     // Haiku 5.5: $0.10/$0.50 up to 100K prompt tokens, $0.50/$2.50 for the whole call beyond.
     expect(estimateAnthropicCostUsd("claude-haiku-5-5", 100_000, 10_000)).toBe(0.015);
@@ -47,8 +49,8 @@ describe("estimateAnthropicCostUsd", () => {
   });
 
   it("composes with the threshold warning for a realistic heavy chat call", () => {
-    // 100k input + 10k output on Opus 5.5 = $0.60, above the $0.50 threshold.
-    const estimate = estimateAnthropicCostUsd("claude-opus-5-5", 100_000, 10_000);
+    // 100k input + 10k output on Opus 5.6 = $0.60, above the $0.50 threshold.
+    const estimate = estimateAnthropicCostUsd("claude-opus-5-6", 100_000, 10_000);
     expect(estimate).toBe(0.6);
     expect(buildAnalysisCostThresholdWarning(estimate)).toEqual({
       thresholdKind: "single_call",

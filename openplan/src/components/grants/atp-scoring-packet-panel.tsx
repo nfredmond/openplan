@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import type { AtpGrantResult, AtpProjectApplication } from "@/lib/planner-pack/types";
 import { projectLinkAnchorId } from "@/lib/grants/opportunity-project-link";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * The ATP scoring packet, read-only, on an application seeded from the ATP
@@ -22,13 +23,6 @@ const NOT_RECORDED = "Not recorded";
 
 function formatScore(value: number | null): string {
   return value === null ? NOT_RECORDED : value.toFixed(1);
-}
-
-function formatDate(value: string | null): string | null {
-  if (!value) return null;
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 function parsePayload(value: unknown): PacketPayload | null {
@@ -135,7 +129,11 @@ function PortfolioSummary({ packet }: { packet: AtpGrantResult }) {
   );
 }
 
-export function AtpScoringPacketPanel({ opportunityId }: { opportunityId: string }) {
+export function AtpScoringPacketPanel({ opportunityId, calendar = null }: {
+  opportunityId: string;
+  /** The workspace's calendar. The run's time is shown on its clock with the zone named. */
+  calendar?: WorkspaceCalendar | null;
+}) {
   const [payload, setPayload] = useState<PacketPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -186,7 +184,7 @@ export function AtpScoringPacketPanel({ opportunityId }: { opportunityId: string
         <div className="space-y-3 rounded-xl border border-border/70 bg-background/70 px-3 py-3">
           <p className="text-muted-foreground">
             {run
-              ? `Screening scores from ${run.title ?? "a corridor analysis"}${run.createdAt ? `, ${formatDate(run.createdAt)}` : ""}. They are not CTC scores.`
+              ? `Screening scores from ${run.title ?? "a corridor analysis"}${run.createdAt ? `, ${formatWorkspaceRecordTime(run.createdAt, calendar)}` : ""}. They are not CTC scores.`
               : "No corridor analysis is linked to this project."}
           </p>
           {packet.applications.map((app) => (

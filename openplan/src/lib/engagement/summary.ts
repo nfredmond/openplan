@@ -370,10 +370,10 @@ export function summarizeEngagementItems(
     shareOfItems: totalItems > 0 ? summary.count / totalItems : 0,
   }));
   const triagedCount = statusCounts.approved + statusCounts.rejected;
-  const readyForHandoffCount = categoryCounts
-    .filter((category) => category.categoryId !== null)
-    .reduce((sum, category) => sum + category.approvedCount, 0);
+  // Counted from the items, not the category list. Regional plan callers pass
+  // no categories, and every approved, sorted comment then counted as zero.
   const handoffReadyItems = items.filter((item) => item.status === "approved" && Boolean(item.category_id));
+  const readyForHandoffCount = handoffReadyItems.length;
   const duplicateGroups = new Map<string, ItemLike[]>();
   for (const item of items) {
     const key = getDuplicateKey(item);

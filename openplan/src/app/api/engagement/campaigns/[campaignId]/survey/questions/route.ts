@@ -14,6 +14,9 @@ import { loadCampaignAccess, validateCampaignCategoryAccess } from "@/lib/engage
 import { loadSurveyConditionRefs, loadSurveyDefinition } from "@/lib/engagement/survey-responses";
 import {
   isSurveyQuestionType,
+  surveyHelpTextSchema,
+  surveyPromptSchema,
+  typedFieldProblem,
   validateSurveyConditionGraph,
   validateSurveyConfig,
   type SurveyConditionQuestionRef,
@@ -25,8 +28,8 @@ const paramsSchema = z.object({ campaignId: z.string().uuid() });
 
 const createQuestionSchema = z.object({
   questionType: z.string().refine((v): v is SurveyQuestionType => isSurveyQuestionType(v), "Unknown question type"),
-  prompt: z.string().trim().min(1).max(2000),
-  helpText: z.string().trim().max(2000).optional(),
+  prompt: surveyPromptSchema,
+  helpText: surveyHelpTextSchema.optional(),
   required: z.boolean().optional(),
   sortOrder: z.number().int().min(0).max(10000).optional(),
   categoryId: z.string().uuid().optional(),
@@ -91,7 +94,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const parsed = createQuestionSchema.safeParse(payloadBody.data);
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid survey question payload", issues: parsed.error.issues }, { status: 400 });
+      return NextResponse.json({ error: typedFieldProblem(parsed.error, ["prompt", "helpText"], "Invalid survey question payload"), issues: parsed.error.issues }, { status: 400 });
     }
 
     /**

@@ -93,6 +93,9 @@ const safetyIngestSelectMock = vi.fn((projection: string) =>
 );
 
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspaces") return { select: () => ({ eq: () => ({ maybeSingle: async () => ({
+    data: { time_zone: "America/Chicago" }, error: null,
+  }) }) }) };
   if (table === "reports") {
     return { select: reportsSelectMock };
   }
@@ -507,6 +510,12 @@ describe("ReportsPage", () => {
     expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
   });
 
+  it("prints registry and file times on the same workspace calendar", async () => {
+    render(await ReportsPage({ searchParams: Promise.resolve({}) }));
+    expect(document.body.textContent).toContain("Updated March 28, 2026 at 16:10 (America/Chicago)");
+    expect(document.body.textContent).toContain("Generated March 28, 2026 at 15:00 (America/Chicago)");
+  });
+
   it("keeps the workspace report registry readable without offering viewer writes", async () => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
       membership: { workspace_id: "workspace-1", role: "viewer" },
@@ -766,7 +775,7 @@ describe("ReportsPage", () => {
     await renderPage();
 
     expect(countyRunsSelectMock).toHaveBeenCalledWith(
-      "id, workspace_id, run_name, geography_label, stage, updated_at, basis_rules_version:validation_summary_json->validation_rules_version, basis_outcome:validation_summary_json->model_validation_assessment->>scientific_outcome, basis_evidence_write:validation_summary_json->model_validation_assessment->>validation_evidence_write, basis_reasons:validation_summary_json->model_validation_assessment->reasons"
+      "id, workspace_id, run_name, project_id, geography_label, stage, updated_at, basis_rules_version:validation_summary_json->validation_rules_version, basis_outcome:validation_summary_json->model_validation_assessment->>scientific_outcome, basis_evidence_write:validation_summary_json->model_validation_assessment->>validation_evidence_write, basis_reasons:validation_summary_json->model_validation_assessment->reasons"
     );
     expect(reportCreatorMock).toHaveBeenCalledWith(
       expect.objectContaining({

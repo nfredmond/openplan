@@ -20,10 +20,13 @@ export function ProjectSpendEntryControls({
   projectId,
   entry,
   deliverableOptions,
+  listHeadingId,
 }: {
   projectId: string;
   entry: ProjectSpendEntryRow;
   deliverableOptions: Array<{ id: string; title: string }>;
+  /** The heading of the list this entry is in, which takes focus when the entry is deleted. */
+  listHeadingId: string;
 }) {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
@@ -48,6 +51,8 @@ export function ProjectSpendEntryControls({
       const response = await fetch(`/api/projects/${projectId}/spend-entries?entryId=${entry.id}`, { method: "DELETE" });
       const payload = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(payload.error || "The entry was not deleted. Try again.");
+      // The row and its buttons are about to go, so the keyboard stays in the list.
+      document.getElementById(listHeadingId)?.focus();
       router.refresh();
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : "The entry was not deleted. Try again.");

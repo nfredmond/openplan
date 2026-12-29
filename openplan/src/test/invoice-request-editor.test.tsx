@@ -109,7 +109,11 @@ describe("correcting a saved reimbursement request", () => {
   });
 
   it.each([
-    ["Gross amount", "0", "Enter a gross amount above zero."],
+    ["Gross amount", "0", "Give a gross amount above zero."],
+    // Walk defect 253: one sentence used to blame the gross amount for a retention mistake.
+    ["Retention %", "150", "Give the retention as a percentage from 0 to 100, with no more than two decimal places."],
+    ["Retention %", "5.125", "Give the retention as a percentage from 0 to 100, with no more than two decimal places."],
+    ["Retention %", "-1", "The retention percentage cannot be less than zero."],
     ["Gross amount", "1,05", "Give the gross amount in dollars and cents, such as $1,250.50."],
     ["Request number", " ", "Enter the request number."],
     ["Period end", "2026-09-01", "The billing period cannot end before it starts."],

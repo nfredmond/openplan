@@ -196,7 +196,7 @@ export function ProjectBudgetPanel({
       </div>
 
       <section aria-labelledby="project-spend-entries-heading" className="mt-6">
-        <h3 id="project-spend-entries-heading" className="text-sm font-semibold text-foreground">Spending entries</h3>
+        <h3 id="project-spend-entries-heading" tabIndex={-1} className="text-sm font-semibold text-foreground outline-none">Spending entries</h3>
         {orderedEntries.length === 0 ? (
           <div className="module-empty-state mt-3 text-sm">No spending yet.</div>
         ) : (
@@ -218,7 +218,7 @@ export function ProjectBudgetPanel({
                       .join(" · ")}
                   </p>
                   {canWriteSpend ? (
-                    <ProjectSpendEntryControls projectId={projectId} entry={entry} deliverableOptions={deliverableOptions} />
+                    <ProjectSpendEntryControls projectId={projectId} entry={entry} deliverableOptions={deliverableOptions} listHeadingId="project-spend-entries-heading" />
                   ) : null}
                 </div>
               </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { AlertTriangle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -121,11 +121,15 @@ export function useConfirmDialog(): {
     []
   );
 
+  // Close first, then answer. The dialog hands focus back to its trigger as it
+  // closes, and a caller that hears "yes" usually disables that trigger at
+  // once. A disabled button cannot take focus, so answering first left the
+  // keyboard on the page with nothing to return it.
   const settle = React.useCallback((answer: boolean) => {
-    setPending((current) => {
-      current?.resolve(answer);
-      return null;
-    });
+    const current = pendingRef.current;
+    pendingRef.current = null;
+    flushSync(() => setPending(null));
+    current?.resolve(answer);
   }, []);
 
   const confirmDialog = pending ? (

@@ -15,11 +15,13 @@ const artifact = { generated_at: report.generated_at, metadata_json: metadata };
 
 it.each(["America/Los_Angeles", "Pacific/Honolulu", "Pacific/Kiritimati"])("preserves a date-only Thursday without a clock in %s", (zone) => {
   vi.stubEnv("TZ", zone);
-  expect(formatDateTime("2026-10-22")).toBe("10/22/2026");
+  expect(formatDateTime("2026-10-22")).toBe("Oct 22, 2026");
 });
 it("keeps instants distinct from calendar dates and preserves unreadable values", () => {
   const instant = "2026-10-22T00:00:00Z";
-  expect(formatDateTime(instant)).toBe(new Date(instant).toLocaleString("en-US"));
+  expect(formatDateTime(instant)).toBe("Oct 22, 2026, 00:00 UTC");
+  expect(formatDateTime(instant, { timeZone: "America/Chicago", source: "workspace_setting" })).toBe("October 21, 2026 at 19:00 (America/Chicago)");
+  expect(formatDateTime(instant, null)).toBe("October 22, 2026 at 00:00 (UTC, workspace calendar unavailable)");
   expect(formatDateTime(null)).toBe("Unknown");
   expect(formatDateTime("invalid")).toBe("invalid");
   expect(formatDateTime("2026-02-30")).toBe("2026-02-30");

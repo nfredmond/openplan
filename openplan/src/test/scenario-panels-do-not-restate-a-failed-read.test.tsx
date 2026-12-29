@@ -209,6 +209,15 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     cleanup();
   });
 
+  it("names a few assumptions on the entry card and counts the rest without printing them", async () => {
+    setTable("scenario_entries", { data: [{ ...ALTERNATIVE_ENTRY_ROW,
+      assumptions_json: { solver: "private", baseYear: 2020, costYear: 2025, horizonYear: 2045, transitService: "Hourly" },
+    }], error: null });
+    await renderDetailPage("alternatives");
+    expect(screen.getByText("Base year: 2020 · Cost year: 2025 · Horizon year: 2045 · 2 more")).toBeInTheDocument();
+    expect(screen.queryByText(/solver: private/)).not.toBeInTheDocument();
+  });
+
   it("does not tell the planner to register a baseline when the entries could not be read", async () => {
     setTable("scenario_entries", {
       data: null,
@@ -242,7 +251,7 @@ describe("the scenario entry registry, rendered for real, never restates a faile
 
     await renderDetailPage("alternatives");
     expect(screen.getByText("Manage entry")).toBeInTheDocument();
-    expect(screen.queryByText(/lanes: 2 · speed: 25 mph · growth: 0\.01$/)).toBeInTheDocument();
+    expect(screen.getByText("Lanes: 2 · 3 more")).toBeInTheDocument();
     expect(screen.getByText("Managed execution")).toBeInTheDocument();
     cleanup();
 

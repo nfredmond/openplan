@@ -311,6 +311,11 @@ export function toFundingOpportunityDraft(opportunity: GrantsGovOpportunity): Fu
     "Verify eligibility, match, and deadlines in the full NOFO before planning an application.",
   ].filter((part): part is string => Boolean(part));
 
+  // A listing that closes before it opens is refused on save, and Track has no
+  // field to correct it in. Keep the deadline and leave the opening to be set.
+  const { openDate, closeDate } = opportunity;
+  const opens = openDate && closeDate && closeDate < openDate ? null : openDate;
+
   return {
     title: truncateForField(opportunity.title, 160),
     agencyName: opportunity.agencyName ? truncateForField(opportunity.agencyName, 160) : undefined,
@@ -323,7 +328,7 @@ export function toFundingOpportunityDraft(opportunity: GrantsGovOpportunity): Fu
         : `grants.gov ${opportunity.status}: verify current timing in the NOFO.`,
       160
     ),
-    opensAt: opportunity.openDate ? `${opportunity.openDate}T00:00:00.000Z` : undefined,
+    opensAt: opens ? `${opens}T00:00:00.000Z` : undefined,
     closesAt: opportunity.closeDate ? `${opportunity.closeDate}T23:59:59.000Z` : undefined,
     summary: truncateForField(summaryParts.join(" "), 4000),
   };

@@ -203,7 +203,7 @@ export function LayerPlacementPreview({
                   should learn that here rather than after uploading.
                 */
                 (imported.attributesUnavailableReason ??
-                  "This file carries no attribute table, so its shapes cannot be labelled or clicked through to.")}
+                  "This file carries no attribute table, so its shapes cannot be labeled or clicked through to.")}
             {imported.attributeEncoding?.basis === "fallback" ? (
               <span className="op-gis-preview__aside">
                 {" "}

@@ -4,7 +4,8 @@ import { isDeepStrictEqual } from "node:util";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { buildOdmProcessingBoundary } from "@/lib/aerial/odm-processing";
-import { AERIAL_IMAGERY_BUCKET } from "@/lib/aerial/imagery";
+import { AERIAL_IMAGERY_BUCKET, AERIAL_PHOTO_FILES, isProcessablePhotoName } from "@/lib/aerial/imagery";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { recordOriginalDispatch, readOriginalDispatch, resolveDispatchCustodyScope } from "@/lib/aerial/original-dispatch";
@@ -113,6 +114,8 @@ const processBodySchemaV1 = z.object({
 // pasted URL is only the fallback and may be absent.
 const processBodySchemaV11 = processBodySchemaV1.extend({
   imageryZipUrl: imageryZipUrlSchema.optional(),
+  // The planner saw which stored photos cannot be processed and chose to go on.
+  leaveOutUnreadable: z.boolean().optional(),
 });
 
 type RouteContext = { params: Promise<{ missionId: string }> };
@@ -132,10 +135,26 @@ type StoredImageryRow = {
   checksum_sha256: string | null;
 };
 
+/** Every page: a large flight holds more photos than one read returns. */
+function readStoredPhotos(supabase: Awaited<ReturnType<typeof createClient>>, missionId: string) {
+  return readEveryPageAsResult<StoredImageryRow>(
+    (from, to) =>
+      supabase
+        .from("aerial_imagery")
+        .select("id, storage_bucket, storage_path, original_filename, byte_size, checksum_sha256")
+        .eq("mission_id", missionId)
+        .order("original_filename", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    "The stored photos did not finish loading."
+  );
+}
+
 /**
  * GET — what a dispatch from this deployment would do, so the request form can
  * say it truthfully instead of guessing. Answers which contract the configured
- * worker speaks and how many photos are stored on this mission.
+ * worker speaks, how many photos are stored on this mission (`total`) and how
+ * many of them a dispatch would send (`count`).
  *
  * The stored-photo count degrades HONESTLY: a count that could not be read
  * (e.g. the aerial_imagery migration has not run here yet) is reported as
@@ -201,13 +220,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const workerContract = typeof contract === "string" ? contract : null;
 
     let storedImagery:
-      | { status: "counted"; count: number }
+      | { status: "counted"; count: number; total: number }
       | { status: "unavailable"; reason: string };
 
-    const { count, error: imageryCountError } = await supabase
-      .from("aerial_imagery")
-      .select("id", { count: "exact", head: true })
-      .eq("mission_id", mission.id);
+    const { data: photos, error: imageryCountError } = await readStoredPhotos(supabase, mission.id);
 
     if (imageryCountError) {
       audit.warn("stored_imagery_count_unavailable", {
@@ -220,7 +236,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
           "The stored-photo count could not be read on this deployment, so the form cannot say whether this mission has stored imagery.",
       };
     } else {
-      storedImagery = { status: "counted", count: count ?? 0 };
+      const names = (photos ?? []).map((photo) => photo.original_filename);
+      storedImagery = { status: "counted", count: names.filter(isProcessablePhotoName).length, total: names.length };
     }
 
     audit.info("aerial_processing_capability_read", {
@@ -370,6 +387,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     // job row behind (and after the active-job check, so no signed links are
     // minted for a request that will be refused as a duplicate).
     let imageryInput: BuildProcessingRequestImageryInput;
+    let photosLeftOut = 0;
     let jobImageryColumns: {
       imagery_url: string | null;
       imagery_image_count: number | null;
@@ -378,11 +396,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     };
 
     if (contract === "v1.1") {
-      const { data: storedRows, error: storedError } = await supabase
-        .from("aerial_imagery")
-        .select("id, storage_bucket, storage_path, original_filename, byte_size, checksum_sha256")
-        .eq("mission_id", mission.id)
-        .order("original_filename", { ascending: true });
+      const { data: storedRows, error: storedError } = await readStoredPhotos(supabase, mission.id);
 
       if (storedError) {
         // A failed read is not an empty mission. Refuse rather than silently
@@ -401,7 +415,27 @@ export async function POST(request: NextRequest, context: RouteContext) {
         );
       }
 
-      const rows = (storedRows ?? []) as StoredImageryRow[];
+      // Photos stored before uploads were limited to files the worker reads. It
+      // would skip them, so the planner says whether to go on without them.
+      const stored = storedRows ?? [];
+      const rows = stored.filter((row) => isProcessablePhotoName(row.original_filename));
+      const leftOut = stored.filter((row) => !isProcessablePhotoName(row.original_filename));
+      const goOn = "leaveOutUnreadable" in body && body.leaveOutUnreadable === true;
+      if (leftOut.length > 0 && !(goOn && rows.length > 0)) {
+        const named = leftOut.slice(0, 5).map((row) => row.original_filename).join(", ");
+        const more = leftOut.length > 5 ? ` and ${leftOut.length - 5} more` : "";
+        return NextResponse.json(
+          {
+            error: "stored_imagery_unsupported",
+            detail:
+              `Nothing was sent. Processing reads ${AERIAL_PHOTO_FILES} files only and cannot use ${named}${more}. ` +
+              `Upload JPEG or TIFF copies first${rows.length > 0 ? ", or choose to leave them out" : ""}.`,
+            canLeaveOut: rows.length > 0,
+          },
+          { status: 422 }
+        );
+      }
+      photosLeftOut = leftOut.length;
 
       if (rows.length > 0) {
         const ttlSeconds = resolveImageryUrlTtlSeconds();
@@ -719,6 +753,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       jobReference: accepted.jobReference,
       presetId: body.presetId,
       imageryType: imageryInput.type,
+      photosLeftOut,
       contract,
       durationMs: Date.now() - startedAt,
     });
@@ -729,6 +764,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
         jobReference: accepted.jobReference,
         status: "accepted",
         imageryType: imageryInput.type,
+        ...(imageryInput.type === "photo_manifest"
+          ? { photosSent: imageryInput.photos.length, photosLeftOut }
+          : {}),
       },
       { status: 202 }
     );

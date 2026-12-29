@@ -79,7 +79,7 @@ describe("KnowledgeBaseWorkspace", () => {
   it("renders existing documents with status and counts", () => {
     render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc()]} />);
     expect(screen.getByText("2045 RTP")).toBeInTheDocument();
-    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.getByText("Ready")).toBeInTheDocument();
     expect(screen.getByText(/8 chunks/)).toBeInTheDocument();
   });
 
@@ -101,7 +101,7 @@ describe("KnowledgeBaseWorkspace", () => {
         ]}
       />
     );
-    expect(screen.getByText("failed")).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toBeInTheDocument();
     // A parser failure that is NOT the no-text-layer one passes through
     // verbatim: paraphrasing it would lose the only detail identifying the
     // problem. (The no-text-layer message is handled separately below, because
@@ -198,7 +198,7 @@ describe("KnowledgeBaseWorkspace", () => {
     await waitFor(() =>
       expect(screen.getByText(/The OCR service is reading this document/)).toBeInTheDocument()
     );
-    expect(screen.getByText("failed")).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toBeInTheDocument();
   });
 
   it("discloses OCR provenance on a document that was read that way", () => {
@@ -432,7 +432,7 @@ describe("KnowledgeBaseWorkspace", () => {
           ]}
         />
       );
-      expect(screen.getByText("stored")).toBeInTheDocument();
+      expect(screen.getByText("Stored")).toBeInTheDocument();
       expect(
         screen.getByText(/OpenPlan did not index text from this file, so it cannot be cited yet/)
       ).toBeInTheDocument();

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { hashFlightPlanParams } from "@/lib/aerial/camera-registry";
+import { altitudeAglForGsdCmPerPx, getCamera, hashFlightPlanParams } from "@/lib/aerial/camera-registry";
+import { FLIGHT_SNAPSHOT_SCHEMA_VERSION } from "@/lib/aerial/flight-exports";
 
 const createClientMock = vi.fn();
 const createApiAuditLoggerMock = vi.fn();
@@ -138,6 +139,25 @@ function currentFingerprint() {
   });
 }
 
+/** Lines the editor would send for VALID_PUT_BODY under AOI. */
+function flightLines(overrides: Record<string, unknown> = {}) {
+  return {
+    schemaVersion: FLIGHT_SNAPSHOT_SCHEMA_VERSION,
+    paramsHash: currentFingerprint(),
+    altitudeM: altitudeAglForGsdCmPerPx(getCamera("generic-1-inch-20mp")!, 2),
+    gsdCm: 2,
+    lines: [{ index: 0, grid: "primary", start: [0, 0], end: [0, 1], headingDeg: 0, lengthM: 100, photoPoints: [[0, 0], [0, 1]] }],
+    lineCount: 1,
+    photoCount: 2,
+    totalFlightDistanceM: 100,
+    estimatedDurationSeconds: 20,
+    estimatedBatteryLegs: 1,
+    assumptions: [],
+    input: { speedMps: 5, flightMinutesPerBattery: 20, turnAllowanceSeconds: 8 },
+    ...overrides,
+  };
+}
+
 const VALID_PUT_BODY = {
   cameraKey: "generic-1-inch-20mp",
   targetGsdCmPerPx: 2,
@@ -253,7 +273,7 @@ describe("GET /api/aerial/missions/[missionId]/flight-plan", () => {
 describe("PUT /api/aerial/missions/[missionId]/flight-plan", () => {
   it("saves a plan, deriving the snapshot fingerprint server-side from params + mission AOI", async () => {
     const response = await putFlightPlan(
-      putRequest({ ...VALID_PUT_BODY, generatedPlan: { schemaVersion: "grid-1", lines: [] } }),
+      putRequest({ ...VALID_PUT_BODY, generatedPlan: flightLines() }),
       context()
     );
 
@@ -271,7 +291,7 @@ describe("PUT /api/aerial/missions/[missionId]/flight-plan", () => {
       side_overlap_pct: 70,
       cross_grid: false,
       updated_by: USER_ID,
-      generated_plan: { schemaVersion: "grid-1", lines: [] },
+      generated_plan: flightLines(),
       // The fingerprint of exactly what is being saved — never client-supplied.
       generated_with: currentFingerprint(),
     });
@@ -280,6 +300,31 @@ describe("PUT /api/aerial/missions/[missionId]/flight-plan", () => {
       "aerial_flight_plan_saved",
       expect.objectContaining({ missionId: MISSION_ID, snapshotIncluded: true })
     );
+  });
+
+  it.each([
+    ["lines made before a boundary change", { paramsHash: "old area" }],
+    ["lines that do not name their settings", { paramsHash: undefined }],
+    ["lines at another height", { altitudeM: 120 }],
+    ["lines at another speed", { input: { speedMps: 12, flightMinutesPerBattery: 20, turnAllowanceSeconds: 8 } }],
+  ])("refuses %s", async (_name, change) => {
+    const response = await putFlightPlan(putRequest({ ...VALID_PUT_BODY, generatedPlan: flightLines(change) }), context());
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toContain("generate the lines again");
+    expect(capturedUpserts).toHaveLength(0);
+  });
+
+  it("checks lines against a stated height, not only a derived one", async () => {
+    const { targetGsdCmPerPx: _gsd, ...rest } = VALID_PUT_BODY;
+    const paramsHash = hashFlightPlanParams({
+      aoiGeojson: AOI, cameraKey: rest.cameraKey, targetGsdCmPerPx: null, altitudeAglM: 80, frontOverlapPct: 80,
+      sideOverlapPct: 70, speedMS: 5, gimbalPitchDeg: -90, crossGrid: false, boundaryMarginM: 10, corridorWidthM: null,
+    });
+    const save = (altitudeM: number) => putFlightPlan(
+      putRequest({ ...rest, altitudeAglM: 80, generatedPlan: flightLines({ paramsHash, altitudeM }) }), context());
+    expect((await save(81)).status).toBe(409);
+    expect(capturedUpserts).toHaveLength(0);
+    expect((await save(80)).status).toBe(200);
   });
 
   it("leaves the stored snapshot untouched when the payload carries none", async () => {

@@ -72,12 +72,19 @@ import { seedId } from "./fixtures/grants/safety-seed";
 // and markup that carry the layout. No section title, no attachment title, no Required or Optional
 // word and no DRAFT count changed. HTML from `229b94c6...`, PDF from `bd6e3ee3...` (lane 83's values
 // before lane 82's note, `3eba1e6a...` and `43af2277...`, are gone with the merge).
-// December 28, 2026. Five unfinished sections now stamp the cover. Provenance describes text entry and draft links.
-// Re-rendered the same fixture (previous HTML e39cdf3c, PDF c1945f4d).
-// December 28, 2026. Appendix A now names the adopted Guidelines and the day the program facts were read.
-// Re-rendered the same fixture (previous HTML 44063dd1, PDF 5222f5fe).
-const PINNED_HTML_SHA256 = "fd7bf30d0ab5e651229f97f06a8ccd621ef91be32d2ea9243a71007dd30d7bc2";
-const PINNED_PDF_SHA256 = "df4368cd14ceb1da1cb6d889d5b8e28cb32c80fb1c0aca9ed6c42098921e7b09";
+//
+// Re-taken on December 29, 2026: two Appendix sentences count in plain words, "1 public engagement
+// campaign is on record" and "7 comments", where they said "campaign(s) are" and "comment(s)". Putting
+// the old words back into the new HTML gives the previous pin (`e39cdf3c...`; PDF `c1945f4d...`).
+// That alone gave HTML `6f41cf5e...` and PDF `34c225ec...`.
+//
+// Re-taken on December 28, 2026 Pacific time, on the tree that carries the plain counts above. Five
+// unfinished sections now stamp the cover, the provenance table describes text entry and draft links
+// without naming an author, and Appendix A names the adopted Guidelines and the day the program facts
+// were read. Before the merge those three changes alone gave HTML `fd7bf30d...` and PDF `df4368cd...`.
+// Both sets of changes together give the values below.
+const PINNED_HTML_SHA256 = "6887d2daf5d6d78468b3616f9be90f35ed501b9903a379cf10d8de52a19b5d25";
+const PINNED_PDF_SHA256 = "83bc33b00f54c71cba30aefc3fe3ca8a801f8ba9b7f8825d85f9bb159611171e";
 
 const createClientMock = vi.fn();
 const createServiceRoleClientMock = vi.fn();

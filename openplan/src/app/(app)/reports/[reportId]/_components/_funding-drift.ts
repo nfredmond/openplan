@@ -1,3 +1,4 @@
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatCompactDateTime, formatCurrency } from "./_helpers";
 import type { DriftItem } from "./_types";
 
@@ -35,7 +36,8 @@ type FundingSnapshotLike = {
  */
 export function buildFundingPostureDriftItem(
   storedFundingSnapshot: FundingSnapshotLike | null,
-  liveFundingSnapshot: FundingSnapshotLike | null
+  liveFundingSnapshot: FundingSnapshotLike | null,
+  calendar: WorkspaceCalendar | null
 ): DriftItem | null {
   if (!storedFundingSnapshot || !liveFundingSnapshot) {
     return null;
@@ -129,7 +131,7 @@ export function buildFundingPostureDriftItem(
         ...fundingValueChanges,
         ...fundingLabelChanges,
         fundingTimingChanged
-          ? `Funding source timing: ${formatCompactDateTime(storedFundingSnapshot.latestSourceUpdatedAt)} -> ${formatCompactDateTime(liveFundingSnapshot.latestSourceUpdatedAt)}.`
+          ? `Funding source timing: ${formatCompactDateTime(storedFundingSnapshot.latestSourceUpdatedAt, calendar)} -> ${formatCompactDateTime(liveFundingSnapshot.latestSourceUpdatedAt, calendar)}.`
           : null,
       ].filter((value): value is string => Boolean(value)).join(" ") ||
       "Funding counts, posture labels, and reimbursement state still match the latest artifact snapshot.",

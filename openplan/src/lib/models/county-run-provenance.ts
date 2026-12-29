@@ -357,10 +357,10 @@ function networkCoverage(validation: Record<string, unknown>): string[] {
       `your study area, and none on the other ${percent(empty)}.${worstSentence}`,
     "",
     "**A road that received no traffic has no estimate, which is not the same as a low one.** The " +
-      "model routes travel between zone centres, so most minor streets never sit on any route and " +
+      "model routes travel between zone centers, so most minor streets never sit on any route and " +
       "no volume should be read off this run for them. That is the resolution of a screening model, " +
       "not a fault in this particular run, and it is why a corridor figure here is defensible where " +
-      "a neighbourhood-street figure is not.",
+      "a neighborhood-street figure is not.",
   ];
 }
 
@@ -440,7 +440,7 @@ function validationSection(input: CountyRunProvenanceInput): string[] {
           } |`
       ),
       "",
-      "A road type with only a handful of stations is shown faded and labelled. Its figure is not",
+      "A road type with only a handful of stations is shown faded and labeled. Its figure is not",
       "evidence about that road type, however good it looks: a 1% error over one station is one",
       "station, and quoting it would be the mistake this table exists to prevent."
     );
@@ -646,7 +646,7 @@ export function buildCountyRunProvenanceDocument(input: CountyRunProvenanceInput
   const intrazonal = asNumber(run?.intrazonal_trip_share);
 
   return [
-    `# Traffic modelling record: ${input.runName}`,
+    `# Traffic modeling record: ${input.runName}`,
     "",
     `**Study area:** ${stated(input.geographyLabel)}${
       input.geographyId ? ` (${input.geographyId})` : ""
@@ -669,7 +669,7 @@ export function buildCountyRunProvenanceDocument(input: CountyRunProvenanceInput
       intrazonal === null ? "_not recorded_" : `${(intrazonal * 100).toFixed(1)}%`
     }`,
     `- **Roads carrying traffic:** ${stated(asNumber(run?.loaded_links))}`,
-    `- **Daily trips modelled:** ${stated(asNumber(run?.total_trips))}`,
+    `- **Daily trips modeled:** ${stated(asNumber(run?.total_trips))}`,
     ...(asText((run as Record<string, unknown> | null)?.per_capita_understatement_caveat)
       ? ["", `> ${asText((run as Record<string, unknown> | null)?.per_capita_understatement_caveat)}`]
       : []),

@@ -1,3 +1,4 @@
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { titleize } from "@/lib/reports/catalog";
 import { asEngagementCampaignSnapshot, asNullableNumber, formatCompactDateTime } from "./_helpers";
 import type {
@@ -8,6 +9,7 @@ import type {
 } from "./_types";
 
 export function buildEngagementDriftItem(input: {
+  calendar: WorkspaceCalendar | null;
   campaign: EngagementCampaignLinkRow | null;
   snapshot: EngagementCampaignSnapshot | null;
   snapshotCapturedAt: string | null;
@@ -57,7 +59,7 @@ export function buildEngagementDriftItem(input: {
     label: "Engagement handoff",
     status,
     detail:
-      `Snapshot ${snapshotStatus ? `${titleize(snapshotStatus)} · ` : ""}${snapshotReadyForHandoff ?? 0} ready / ${snapshotTotalItems ?? 0} items · ${formatCompactDateTime(snapshotUpdatedAt)}. ` +
-      `Live ${titleize(campaign.status)} · ${liveReadyForHandoff} ready / ${liveCounts.totalItems} items · ${formatCompactDateTime(campaign.updated_at)}.`,
+      `Snapshot ${snapshotStatus ? `${titleize(snapshotStatus)} · ` : ""}${snapshotReadyForHandoff ?? 0} ready / ${snapshotTotalItems ?? 0} items · ${formatCompactDateTime(snapshotUpdatedAt, input.calendar)}. ` +
+      `Live ${titleize(campaign.status)} · ${liveReadyForHandoff} ready / ${liveCounts.totalItems} items · ${formatCompactDateTime(campaign.updated_at, input.calendar)}.`,
   };
 }
