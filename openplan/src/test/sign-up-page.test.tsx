@@ -95,7 +95,10 @@ describe("SignUpPage", () => {
     fireEvent.submit(field.closest("form")!);
     expect(signUpMock).not.toHaveBeenCalled();
     expect(screen.getByText(/1 to 120 characters/)).toBeVisible();
-    expect(field).toHaveAttribute("maxlength", "120");
+    expect(field).not.toHaveAttribute("maxlength");
+    expect(field).toHaveValue("A".repeat(121));
+    expect(field).toHaveFocus();
+    expect(field).toHaveAccessibleDescription(/1 to 120 characters/);
     fireEvent.change(field, { target: { value: "A".repeat(120) } });
     fireEvent.submit(field.closest("form")!);
     await waitFor(() => expect(signUpMock).toHaveBeenCalledOnce());
