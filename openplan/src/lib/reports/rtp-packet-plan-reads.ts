@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
-import { buildRtpPacketPlanRecord, readPacketRecord, reportFacts, savedSections, type PacketKey, type RtpLivePlan } from "./rtp-packet-plan";
+import { buildRtpPacketPlanRecord, commentRevision, readPacketRecord, reportFacts, savedSections, type PacketKey, type RtpLivePlan } from "./rtp-packet-plan";
 import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary } from "@/lib/rtp/catalog";
 import {
   modelingEvidenceMarkup, normalizeRtpLinkedProjects, resolveEnabledSectionKeys,
@@ -19,7 +19,7 @@ import {
   buildRtpCommentResponseRecord, toPublicComment, toPublicResponse, type CommentRow, type ResponseRow,
 } from "@/lib/rtp/comment-response";
 import { loadedTranscriptions, TRANSCRIPTION_CANDIDATE_COLUMNS, TRANSCRIPTION_RUN_COLUMNS, type JoinedCandidate } from "@/lib/rtp/extraction/provenance-queries";
-import { groupByProject, readPlanFunding, readPlanProjectLinks, type PlanFundingProfileRow, type PlanFundingReads, type PlanReadError } from "@/lib/rtp/plan-reads";
+import { groupByProject, readPlanFunding, readPlanProjectLinks, type PlanFundingAwardRow, type PlanFundingProfileRow, type PlanFundingReads, type PlanReadError } from "@/lib/rtp/plan-reads";
 import { resolveRtpPriorityFrameworkForWorkspace } from "@/lib/rtp/priority-framework-binding";
 import { parseWorkspaceHomeGeography } from "@/lib/workspaces/home-geography";
 import { resolveWorkspaceTimeZone } from "@/lib/time/workspace-calendar";
@@ -31,6 +31,7 @@ type CountedComment = Pick<CommentRow, "id" | "campaign_id" | "category_id" | "s
 };
 const PUBLIC_COMMENT_FIELDS = "id, campaign_id, category_id, status, source_type, created_at, updated_at, " +
   "visibility:metadata_json->>visibility, private_note:metadata_json->>private_note, internal_note:metadata_json->>internal_note";
+type CommentBody = Pick<CommentRow, "id" | "campaign_id" | "updated_at" | "body">;
 type SectionRow = { report_id: string; section_key: string; enabled: boolean; sort_order: number };
 export type RegionalFunding = { funding: PlanFundingReads; projectIds: ReadonlySet<string> };
 type Cycle = RtpExportInputCycleRow & { workspaces?: Record<string, unknown> | null };
@@ -58,10 +59,15 @@ export async function loadRtpLivePlans(
   const wanted = new Map(all.map((id) => [id, new Set<RtpExportSectionKey>()]));
   const cached: ReturnType<typeof buildRtpPacketPlanRecord>["chapters"] = Object.create(null);
   const records = new Set<string>();
+  // Each plan's comment text, by the revisions it was digested at. A plan with those revisions needs no text read.
+  const commentTexts = new Map<string, string>();
   for (const target of targets) {
     const keys = savedSections(target.source);
     const saved = readPacketRecord(target.source);
     if (saved) records.add(target.cycle.id);
+    if (saved?.commentRevision && saved.commentText && target.source?.rtpCycleId === target.cycle.id) {
+      commentTexts.set(target.cycle.id + saved.commentRevision, saved.commentText);
+    }
     if (keys) for (const key of resolveEnabledSectionKeys(keys)) wanted.get(target.cycle.id)!.add(key);
     if (detail) for (const key of ["portfolio_posture", "engagement_posture"] as const) wanted.get(target.cycle.id)!.add(key);
     // Only accept a witness from the same cycle. Match the full database timestamp, including microseconds.
@@ -139,6 +145,30 @@ export async function loadRtpLivePlans(
     })),
   ]);
 
+  // A vote or a translation moves a comment's revision and leaves its text alone, so the text decides.
+  const responseOf = (id: string, bodies?: ReadonlyMap<string, CommentBody>) => {
+    const linked = (campaigns.data ?? []).filter((c) => c.rtp_cycle_id === id);
+    const own = new Set(linked.map((c) => c.id));
+    return buildRtpCommentResponseRecord({
+      campaigns: linked.map((c) => ({ id: c.id, title: c.title, summary: c.summary, status: c.status,
+        engagementType: c.engagement_type, chapterId: c.rtp_cycle_chapter_id, updatedAt: c.updated_at })),
+      comments: (comments.data ?? []).filter((c) => own.has(c.campaign_id) && c.status === "approved").map((c) => toPublicComment({
+        ...c, body: bodies?.get(c.id)?.body ?? null, submitted_by: null, title: null, parent_item_id: null,
+        metadata_json: { visibility: c.visibility, private_note: c.private_note, internal_note: c.internal_note },
+      })),
+      responses: (responses.data ?? []).filter((r) => own.has(r.campaign_id)).map(toPublicResponse),
+      unreadable: { campaigns: !!campaigns.error, comments: !!comments.error, responses: !!responses.error },
+    });
+  };
+  const moved = printed("comment_response").flatMap((id) => {
+    const { entries } = responseOf(id);
+    return entries.length && !commentTexts.has(id + commentRevision(entries)) ? [{ id, entries }] : [];
+  });
+  const bodies = await readEveryPageByIds<CommentBody>(moved.flatMap(({ entries }) => entries.map(({ comment }) => comment.id)), (ids, from, to) =>
+    client.from("engagement_items").select("id, campaign_id, updated_at, body", count).in("id", ids)
+      .order("id", { ascending: true }).range(from, to), incomplete, counted);
+  const bodyById = new Map(bodies.data?.map((c) => [c.id, c]));
+
   for (const [label, error] of [
     ["the chapters of this RTP cycle", chapters.error ?? texts.error],
     ["the projects linked to this RTP cycle", links.error],
@@ -146,7 +176,7 @@ export async function loadRtpLivePlans(
     ["the plan periods of this RTP cycle", bands.error],
     ["the financial lines of this RTP cycle", lines.error],
     ["this report's sections", sections.error],
-    ["the public comments on this RTP cycle", comments.error],
+    ["the public comments on this RTP cycle", comments.error ?? bodies.error],
     ["the published responses", responses.error],
     ["the sources of project costs", citations.error],
     ["the funding records of the linked projects", funding.profiles.error],
@@ -161,6 +191,16 @@ export async function loadRtpLivePlans(
   const opportunities = groupByProject(funding.opportunities.data);
   const invoices = groupByProject(funding.invoices.data);
   const fundingUnread = links.error || funding.profiles.error || funding.awards.error || funding.opportunities.error || funding.invoices.error;
+  /** Null when the text could not be read, or was saved again while it was being read. */
+  const readText = (id: string, entries: ReturnType<typeof responseOf>["entries"]) => {
+    if (!entries.length) return undefined;
+    const known = commentTexts.get(id + commentRevision(entries));
+    if (known) return known;
+    return entries.every(({ comment }) => {
+      const read = bodyById.get(comment.id);
+      return read && read.updated_at === comment.updatedAt && read.campaign_id === comment.campaignId;
+    }) ? undefined : null;
+  };
   const workspace = targets[0].cycle.workspaces;
   const calendar = workspace ? resolveWorkspaceTimeZone(workspace) : null;
   const priorityCriteria = resolveRtpPriorityFrameworkForWorkspace(parseWorkspaceHomeGeography(workspace)).criteria;
@@ -202,12 +242,15 @@ export async function loadRtpLivePlans(
       packets: { examined: true, recordCount: 1, generatedCount: targets.some((t) => t.cycle.id === id && t.generated) ? 1 : 0 },
       pendingCommentCount: counts.pending, approvedCommentCount: counts.approved, readyCommentCount: counts.ready,
     });
-    const snapshot = fundingUnread || !keys.has("portfolio_posture") ? null : buildPortfolioFundingSnapshot({
+    const fund = (awardsOf: (id: string) => PlanFundingAwardRow[]) => fundingUnread || !keys.has("portfolio_posture") ? null : buildPortfolioFundingSnapshot({
       projects: projects.flatMap(({ project }) => project ? [{
-        profile: profileById.get(project.id), awards: awards.get(project.id) ?? [],
+        profile: profileById.get(project.id), awards: awardsOf(project.id),
         opportunities: opportunities.get(project.id) ?? [], invoices: invoices.get(project.id) ?? [],
       }] : []), capturedAt: null,
     });
+    const snapshot = fund((project) => awards.get(project) ?? []);
+    const firstCounted = targets.some((t) => t.cycle.id === id && t.source && t.source.planRecord === undefined)
+      ? fund((project) => (awards.get(project) ?? []).map((award) => ({ ...award, funding_opportunity_id: null }))) : null;
     const unavailable: PacketKey[] = [];
     if (!workspace) unavailable.push("cycle_overview", "adoption_readiness", "appendix_references", "portfolio_posture", "traffic_modeling");
     if (chapters.error || links.error || campaigns.error) unavailable.push("counts");
@@ -220,6 +263,7 @@ export async function loadRtpLivePlans(
     if (campaigns.error) unavailable.push("chapter_digest");
     if (!counts) unavailable.push(...engagement);
     if (responses.error) unavailable.push("comment_response");
+    const commentResponse = records.has(id) && keys.has("comment_response") ? responseOf(id, bodyById) : null;
     const facts = records.has(id) ? buildRtpPacketPlanRecord({
       cycle, chapters: contents, linkedProjects: projects, campaigns: linked, priorityCriteria,
       options: {
@@ -227,18 +271,9 @@ export async function loadRtpLivePlans(
         publicReviewSummary: publicReview && counts && { ...publicReview, pendingCommentCount: counts.pending, readyCommentCount: counts.ready },
         fiscalConstraint: keys.has("financial_element") ? packetFiscalConstraint(cycle, projects, periods, ledger) : null,
         transcriptions: packetCitations(loadedTranscriptions(copied, copied.flatMap((c) => c.rtp_extraction_runs ?? [])), cycle, projects, periods, ledger),
-        commentResponse: keys.has("comment_response") ? buildRtpCommentResponseRecord({
-          campaigns: linked.map((c) => ({ id: c.id, title: c.title, summary: c.summary, status: c.status,
-            engagementType: c.engagement_type, chapterId: c.rtp_cycle_chapter_id, updatedAt: c.updated_at })),
-          comments: items.filter((c) => c.status === "approved").map((c) => toPublicComment({
-            ...c, body: null, submitted_by: null, title: null, parent_item_id: null,
-            metadata_json: { visibility: c.visibility, private_note: c.private_note, internal_note: c.internal_note },
-          })),
-          responses: (responses.data ?? []).filter((r) => ids.has(r.campaign_id)).map(toPublicResponse),
-          unreadable: { campaigns: !!campaigns.error, comments: !!comments.error, responses: !!responses.error },
-        }) : null,
+        commentResponse,
       },
-    }, cached, unavailable) : undefined;
+    }, unavailable, { chapters: cached, commentText: commentResponse ? readText(id, commentResponse.entries) : null }) : undefined;
     const rows: RtpLivePlan["rows"] = {
       plan: [{ name: cycle.title, changedAt: cycle.updated_at }],
       chapters: chapters.error ? null : contents.map((c) => ({ name: c.title, changedAt: c.updated_at, status: c.status })),
@@ -257,14 +292,14 @@ export async function loadRtpLivePlans(
       const sectionKeys = reportSections?.filter((s) => s.enabled).map((s) => s.section_key) ?? null;
       const model = target.modelId ? models.get(target.modelId) : null;
       plans.set(target.reportId, {
-        rows, cycleUpdatedAt: cycle.updated_at, sectionKeys,
-        facts: facts && reportFacts(facts, cycle, target.title, sectionKeys ?? [],
+        rows, sectionKeys,
+        facts: facts && reportFacts(facts, cycle, target.title,
           model && !model.error ? modelingEvidenceMarkup(model.items, calendar) : null,
           model?.error ? [...unavailable, "traffic_modeling"] : unavailable),
         preset: reportSections ? getRtpPacketPresetAlignment({ cycleStatus: cycle.status,
           sections: reportSections.map((s) => ({ sectionKey: s.section_key, enabled: s.enabled, sortOrder: s.sort_order })) }) : null,
         readiness, workflow: buildRtpCycleWorkflowSummary({ status: cycle.status, readiness }),
-        publicReview, campaignCounts: campaigns.error ? null : { wholePlan, oneChapter }, comments: counts, funding: snapshot,
+        publicReview, campaignCounts: campaigns.error ? null : { wholePlan, oneChapter }, comments: counts, funding: snapshot, fundingAsFirstCounted: firstCounted,
       });
     }
   }

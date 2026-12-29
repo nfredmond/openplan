@@ -31,7 +31,7 @@ const OUT_OF_DATE = { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: 
 function livePlan(overrides: Partial<RtpLivePlan>): RtpLivePlan {
   return {
     rows: { plan: [], chapters: [], periods: [], financialLines: [], projects: [], campaigns: [] },
-    cycleUpdatedAt: null, sectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"], preset: null, readiness: null, workflow: null,
+    sectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"], preset: null, readiness: null, workflow: null,
     publicReview: null, campaignCounts: null, comments: null, funding: null, ...overrides,
   };
 }

@@ -11,13 +11,23 @@ import {
   buildRtpExportParts, packetCountMarkup, packetHeader, resolveEnabledSectionKeys, resolvePrintedSections,
   type RtpExportHtmlInput,
 } from "@/lib/rtp/export";
+import type { RtpCommentResponseSummary } from "@/lib/rtp/comment-response";
+
+/**
+ * Identifies how a packet words and formats its facts. A file made with other
+ * words cannot be compared digest by digest: the words changed, not the plan.
+ * `rtp-packet-words.test.ts` fails, and gives the new value, when a packet reads differently.
+ */
+export const PACKET_WORDS = "67da127189fa8062f462ce92ee3a2458d2cebbad046c10ea46f4e29fee9c01df";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const fact = z.object({ label: z.string(), digest: hash });
 const schema = z.object({
   schema: z.literal("openplan.rtp-packet-plan.v2"),
-  groups: z.record(z.string(), fact.extend({ rows: z.array(fact) })),
+  words: z.literal(PACKET_WORDS),
+  groups: z.record(z.string(), z.object({ digest: hash, rows: z.array(fact) })),
   chapters: z.record(z.string(), z.object({ revision: z.string().nullable(), digest: hash })),
+  /** Which comments were printed, and when each was last saved. A vote moves this and leaves the text alone. */
   commentRevision: hash.nullable(),
   commentText: hash.nullable(),
   unavailable: z.array(z.string()),
@@ -25,16 +35,16 @@ const schema = z.object({
 type PacketRecord = z.infer<typeof schema>;
 type Fact = z.infer<typeof fact>;
 type Groups = PacketRecord["groups"];
-type ChapterText = PacketRecord["chapters"];
 export type PacketKey = keyof typeof labels;
 const labels = {
-  header: "Plan details", counts: "Plan counts", sections: "Sections",
+  header: "Plan details", counts: "Plan counts",
   cycle_overview: "Plan summary and dates", chapter_digest: "Chapters", project_lists: "Project lists",
   portfolio_posture: "Project priorities and funding", engagement_posture: "Engagement campaigns",
   financial_element: "Financial lines and totals", comment_response: "Public comments and responses",
   adoption_readiness: "Adoption checklist", appendix_references: "Plan update date", traffic_modeling: "Traffic modeling",
 };
 
+/** Null for a file with no full record, and for one made with other words. */
 export function readPacketRecord(source: Record<string, unknown> | null) {
   return schema.safeParse(source?.planRecord).data ?? null;
 }
@@ -44,63 +54,66 @@ export function savedSections(source: Record<string, unknown> | null) {
   return Array.isArray(keys) && keys.every((k) => typeof k === "string" && k.trim()) ? keys as string[] : null;
 }
 
-function group(key: PacketKey, value: unknown, rows: Fact[] = []) {
-  return { label: labels[key], digest: digest(value), rows };
+/** What a reader sees. Tags and spacing are left out, so a restyle is not a change to the plan. */
+function printedText(html: string) {
+  return html.split(/<[^>]*>/).map((part) => part.replace(/\s+/g, " ").trim()).filter(Boolean);
 }
 
-function layout(keys: string[]) {
-  return group("sections", resolvePrintedSections(resolveEnabledSectionKeys(keys)));
+function group(html: string, rows: Fact[] = []) {
+  return { digest: digest(printedText(html)), rows };
+}
+
+export function commentRevision(entries: RtpCommentResponseSummary["entries"]) {
+  const revisions = entries.map(({ comment }) => [comment.id, comment.updatedAt ?? null]);
+  return revisions.every(([, stamp]) => Number.isFinite(Date.parse(stamp ?? ""))) ? digest(revisions) : null;
 }
 
 /** Once per cycle, even when several reports print different subsets of this plan. */
-export function buildRtpPacketPlanRecord(
-  input: RtpExportHtmlInput, cached?: ChapterText, unavailable: string[] = []
-): PacketRecord {
+export function buildRtpPacketPlanRecord(input: RtpExportHtmlInput, unavailable: string[] = [], known: {
+  chapters?: PacketRecord["chapters"];
+  /** The digest of the comments' text, or null when it could not be read. Left out, the bodies given are digested. */
+  commentText?: string | null;
+} = {}): PacketRecord {
   const { cycle, chapters, linkedProjects, campaigns } = input;
   const rows = new Map<string, Fact[]>();
-  const text: ChapterText = Object.create(null);
-  const revisions: Array<[string, string | null]> = [];
+  const text: PacketRecord["chapters"] = Object.create(null);
   const bodies: string[] = [];
   const parts = buildRtpExportParts(input, {
+    // A link's address is part of a chapter, so its markup is kept.
     chapterText(chapter, html) {
       const revision = chapter.updated_at ?? null;
-      const prior = cached?.[chapter.id];
-      const value = revision && prior?.revision === revision ? prior : { revision, digest: digest(html) };
-      text[chapter.id] = value;
-      return value.digest;
+      const prior = known.chapters?.[chapter.id];
+      text[chapter.id] = revision && prior?.revision === revision ? prior : { revision, digest: digest(html) };
+      return text[chapter.id].digest;
     },
-    commentText(id, revision, html) {
-      revisions.push([id, revision]);
-      bodies.push(html);
-      // The public text and the response are checked independently. A moderation
-      // edit can invalidate the text witness without hiding a newly published reply.
+    // Compared apart from the responses, so an unread comment cannot hide a new reply.
+    commentText(html) {
+      bodies.push(printedText(html).join());
       return "";
     },
     row(key, label, html) {
       if (!rows.has(key)) rows.set(key, []);
-      rows.get(key)!.push({ label: label.slice(0, 140), digest: digest(html) });
+      rows.get(key)!.push({ label: label.slice(0, 140), digest: digest(printedText(html)) });
     },
   });
   const groups: Groups = {
-    header: group("header", packetHeader(cycle, parts.documentTitle)),
-    counts: group("counts", packetCountMarkup(parts.stats, chapters, linkedProjects, campaigns)),
-    sections: layout(parts.enabledSectionKeys),
+    header: group(packetHeader(cycle, parts.documentTitle)),
+    counts: group(packetCountMarkup(parts.stats, chapters, linkedProjects, campaigns)),
   };
-  for (const { key } of parts.printedSections) groups[key] = group(key, parts.bodies[key], rows.get(key));
+  for (const { key } of parts.printedSections) groups[key] = group(parts.bodies[key]!, rows.get(key));
   return {
-    schema: "openplan.rtp-packet-plan.v2", groups, chapters: text, unavailable,
-    commentRevision: revisions.every(([, stamp]) => stamp && Number.isFinite(Date.parse(stamp))) ? digest(revisions) : null,
-    commentText: cached ? null : digest(bodies),
+    schema: "openplan.rtp-packet-plan.v2", words: PACKET_WORDS, groups, chapters: text, unavailable,
+    commentRevision: commentRevision(input.options?.commentResponse?.entries ?? []),
+    commentText: known.commentText === undefined ? digest(bodies) : known.commentText,
   };
 }
 
 export function reportFacts(
-  base: PacketRecord, cycle: RtpExportHtmlInput["cycle"], title: string | null,
-  keys: string[], modeling: string | null, unavailable: string[]
+  base: PacketRecord, cycle: RtpExportHtmlInput["cycle"], title: string | null, modeling: string | null, unavailable: string[]
 ): PacketRecord {
   return { ...base, unavailable, groups: {
-    ...base.groups, header: group("header", packetHeader(cycle, title?.trim() || cycle.title)),
-    sections: layout(keys), ...(modeling === null ? {} : { traffic_modeling: group("traffic_modeling", modeling) }),
+    ...base.groups, header: group(packetHeader(cycle, title?.trim() || cycle.title)),
+    ...(modeling === null ? {} : { traffic_modeling: group(modeling) }),
   } };
 }
 
@@ -111,7 +124,6 @@ type RtpPlanRows = Record<"plan" | "chapters" | "projects" | "campaigns" | "peri
 export type RtpLivePlan = {
   rows: RtpPlanRows;
   facts?: PacketRecord;
-  cycleUpdatedAt: string | null;
   sectionKeys: string[] | null;
   preset: ReturnType<typeof getRtpPacketPresetAlignment> | null;
   readiness: RtpCycleReadinessSummary | null;
@@ -120,6 +132,8 @@ export type RtpLivePlan = {
   campaignCounts: { wholePlan: number; oneChapter: number } | null;
   comments: { pending: number; approved: number; ready: number } | null;
   funding: PortfolioFundingSnapshot | null;
+  /** The same records, with a pursued call still counted after its award, as files without a plan record counted it. */
+  fundingAsFirstCounted?: PortfolioFundingSnapshot | null;
 };
 
 export type RtpPacketChange = { label: string; status: "unchanged" | "updated" | "count_changed"; detail: string };
@@ -128,11 +142,14 @@ export type RtpPacketComparison = {
   items: RtpPacketChange[];
   /** What changed, in the words a planner uses for it. */
   changedLabels: string[];
-  /** Part of the plan could not be read, so "no changes" cannot be said. */
+  /** Something was not checked in full, so "no changes" cannot be said. */
   unread: boolean;
+  /** What could not be read, now or when the file was made. */
   unchecked: string[];
-  /** The packet kept no plan record, so rows were compared by when they last changed. */
-  byDate: boolean;
+  /** The file has no record this copy of OpenPlan can compare in full, so only its saved counts were compared. */
+  countsOnly: boolean;
+  /** Records saved after such a file was made. They may not have changed anything it printed. */
+  savedSince: string[];
 };
 
 function changedRows(before: Fact[], after: Fact[]) {
@@ -165,94 +182,90 @@ export function compareRtpPacketWithPlan(input: {
   const source = record(input.metadata?.sourceContext) ?? {};
   const saved = readPacketRecord(source);
   const keys = savedSections(source);
+  const printed = keys ? resolvePrintedSections(resolveEnabledSectionKeys(keys)).map(({ key }) => key) : [];
   const items: RtpPacketChange[] = [];
-  const missing = new Set<string>();
-  const changed = (label: string, detail: string) => items.push({ label, status: "updated", detail });
-  if (!keys || !live.sectionKeys) missing.add("Sections");
-  if (keys && live.sectionKeys && layout(keys).digest !== layout(live.sectionKeys).digest) {
-    changed("Sections", "The sections or their order changed.");
-  } else if (!saved && keys && live.sectionKeys) {
-    items.push({ label: "Sections", status: "unchanged", detail: "Same sections as the saved file." });
+  const unchecked = new Set<string>();
+  const savedSince: string[] = [];
+  const compared = (label: string, detail: string | null, same = "No change found.") =>
+    items.push(detail === null ? { label, status: "unchanged", detail: same } : { label, status: "updated", detail });
+
+  if (!keys || !live.sectionKeys) unchecked.add("Sections");
+  else {
+    const now = resolvePrintedSections(resolveEnabledSectionKeys(live.sectionKeys)).map(({ key }) => key);
+    compared("Sections", now.join() === printed.join() ? null : "The sections or their order changed.", "Same sections as the saved file.");
   }
-  if (saved && keys && live.facts) {
-    const now = live.facts;
-    const printed = resolvePrintedSections(resolveEnabledSectionKeys(keys));
-    const required: PacketKey[] = ["header", "counts", "sections", ...printed.map(({ key }) => key)];
+
+  if (saved) {
+    const required: PacketKey[] = keys ? ["header", "counts", ...printed] : [];
     for (const key of required) {
-      const a = saved.groups[key], b = now.groups[key];
-      if (!a || !b || saved.unavailable.includes(key) || now.unavailable.includes(key)) {
-        missing.add(labels[key]);
+      const before = saved.groups[key], now = live.facts?.groups[key];
+      if (!before || !now || saved.unavailable.includes(key) || live.facts?.unavailable.includes(key)) {
+        unchecked.add(labels[key]);
         continue;
       }
-      if (key === "sections") {
-        if (a.digest !== layout(keys).digest) missing.add(labels[key]);
-        continue;
-      }
-      if (key === "comment_response" && (!saved.commentText || !saved.commentRevision ||
-        saved.commentRevision !== now.commentRevision)) missing.add("Public comment text");
-      if (a.digest !== b.digest) {
-        const detail = changedRows(a.rows, b.rows);
-        changed(labels[key], detail || "The printed content or order changed.");
-      } else if (key !== "comment_response" || !missing.has("Public comment text")) {
-        items.push({ label: labels[key], status: "unchanged", detail: "No change found." });
-      }
+      const text = key === "comment_response" ? [saved.commentText, live.facts?.commentText] : [];
+      const textUnread = text.includes(null);
+      if (textUnread) unchecked.add("Public comment text");
+      if (before.digest !== now.digest) compared(labels[key], changedRows(before.rows, now.rows) || "The printed content or order changed.");
+      else if (!textUnread) compared(labels[key], text[0] === text[1] ? null : "The text of a public comment changed.");
     }
-  } else if (source.planRecord !== undefined) {
-    missing.add("Saved packet details");
   } else {
-    missing.add("The older file has no complete record of the plan");
-    const printed = new Set(keys ? resolveEnabledSectionKeys(keys) : []);
+    const has = (...sections: typeof printed) => sections.some((key) => printed.includes(key));
     const { chapters, projects, campaigns } = live.rows;
-    const count = (label: string, field: string, value?: number) => {
-      const check = compareCount(label, savedNumber(source[field]), value);
-      if (check) items.push(check);
-    };
+    const add = (check: RtpPacketChange | null) => { if (check) items.push(check); };
+    const count = (label: string, field: string, value?: number) => add(compareCount(label, savedNumber(source[field]), value));
     count("Chapters in scope", "chapterCount", chapters?.length);
     count("Linked projects", "linkedProjectCount", projects?.length);
     count("Engagement targets", "engagementCampaignCount", campaigns?.length);
-    if (printed.has("chapter_digest")) {
-      count("Review-ready chapters", "chapterReadyForReviewCount", chapters?.filter((c) => c.status === "ready_for_review").length);
-      count("Complete chapters", "chapterCompleteCount", chapters?.filter((c) => c.status === "complete").length);
+    const complete = chapters?.filter((c) => c.status === "complete").length;
+    const ready = chapters?.filter((c) => c.status === "ready_for_review").length;
+    if (has("chapter_digest")) {
+      count("Review-ready chapters", "chapterReadyForReviewCount", ready);
+      count("Complete chapters", "chapterCompleteCount", complete);
     } else {
-      const complete = savedNumber(source.chapterCompleteCount);
-      const ready = savedNumber(source.chapterReadyForReviewCount);
-      const combined = compareCount("Chapters complete or ready",
-        complete === null || ready === null ? null : complete + ready,
-        chapters?.filter((c) => c.status === "complete" || c.status === "ready_for_review").length);
-      if (combined) items.push(combined);
+      const before = [savedNumber(source.chapterCompleteCount), savedNumber(source.chapterReadyForReviewCount)];
+      add(compareCount("Chapters complete or ready", before.includes(null) ? null : before[0]! + before[1]!,
+        complete === undefined || ready === undefined ? null : complete + ready));
     }
-    if (printed.has("engagement_posture")) {
-      const verdict = compareLabel("Public review", source.publicReviewSummary, live.publicReview?.label);
-      if (verdict) items.push(verdict);
+    if (has("engagement_posture")) {
+      // The rule behind the saved label has since changed, so a different label is not a change to the plan. Its counts follow.
+      const review = compareLabel("Public review", source.publicReviewSummary, live.publicReview?.label);
+      if (review?.status === "unchanged") items.push(review);
       count("Pending comments", "engagementPendingCommentCount", live.comments?.pending);
       count("Ready comments", "engagementReadyCommentCount", live.comments?.ready);
       count("Cycle review targets", "cycleLevelCampaignCount", live.campaignCounts?.wholePlan);
       count("Chapter review targets", "chapterLevelCampaignCount", live.campaignCounts?.oneChapter);
     }
     // The old approved count included private and staff items, so it cannot prove a public response changed.
-    if (printed.has("cycle_overview") || printed.has("adoption_readiness")) {
-      for (const check of [compareLabel("Readiness", source.readiness, live.readiness?.label),
-        compareLabel("Workflow", source.workflow, live.workflow?.label)]) if (check) items.push(check);
+    if (has("cycle_overview", "adoption_readiness")) {
+      add(compareLabel("Readiness", source.readiness, live.readiness?.label));
+      add(compareLabel("Workflow", source.workflow, live.workflow?.label));
     }
-    if (printed.has("portfolio_posture")) {
-      const check = compareFunding(record(source.rtpFundingSnapshot), live.funding);
-      if (check) items.push(check);
-    }
-    const later = (label: string, rows: HistoricalRow[] | null) => {
-      const names = rows?.filter((entry) => Date.parse(entry.changedAt ?? "") > Date.parse(input.generatedAt ?? ""))
-        .map((entry) => entry.name);
-      if (names?.length) missing.add(label + " saved later (" + names.slice(0, 4).join(", ") + ")");
+    if (has("portfolio_posture")) add(compareFunding(record(source.rtpFundingSnapshot), live, source.planRecord !== undefined));
+
+    if (has("portfolio_posture") && !live.funding) unchecked.add("Project funding");
+    if (has("engagement_posture") && !live.comments) unchecked.add("Comment counts");
+
+    const savedAfter = (rows: HistoricalRow[] | null, since: string | null | undefined) =>
+      rows?.filter((entry) => Date.parse(entry.changedAt ?? "") > Date.parse(since ?? "")).map((entry) => entry.name) ?? [];
+    const later = (label: string, rows: HistoricalRow[] | null, since = input.generatedAt) => {
+      if (!rows) unchecked.add(label);
+      const names = savedAfter(rows, since);
+      if (names.length) savedSince.push(label + " (" + names.slice(0, 4).join(", ") + (names.length > 4 ? " and " + (names.length - 4) + " more" : "") + ")");
     };
-    later("Plan", live.rows.plan);
-    if (printed.has("chapter_digest") || printed.has("adoption_readiness")) later("Chapters", chapters);
-    if (printed.has("project_lists") || printed.has("portfolio_posture") || printed.has("financial_element")) later("Projects", projects);
-    if (printed.has("engagement_posture") || printed.has("chapter_digest")) later("Campaigns", campaigns);
-    if (printed.has("financial_element") || printed.has("project_lists")) later("Periods", live.rows.periods);
-    if (printed.has("financial_element")) later("Financial lines", live.rows.financialLines);
+    const planDate = text(source.rtpCycleUpdatedAt) ?? input.generatedAt;
+    // The appendix prints the date the plan was last saved, so a later save did change it.
+    if (has("appendix_references") && savedAfter(live.rows.plan, planDate).length) compared(labels.appendix_references, "The plan was saved after this file was made.");
+    else later("Plan", live.rows.plan, planDate);
+    if (has("chapter_digest", "adoption_readiness")) later("Chapters", chapters);
+    if (has("project_lists", "portfolio_posture", "financial_element")) later("Projects", projects);
+    if (has("engagement_posture", "chapter_digest")) later("Campaigns", campaigns);
+    if (has("financial_element", "project_lists")) later("Periods", live.rows.periods);
+    if (has("financial_element")) later("Financial lines", live.rows.financialLines);
   }
   return {
     items, changedLabels: items.filter((item) => item.status !== "unchanged").map((item) => item.label),
-    unread: missing.size > 0, unchecked: [...missing], byDate: source.planRecord === undefined,
+    unread: !saved || unchecked.size > 0, unchecked: [...unchecked], countsOnly: !saved, savedSince,
   };
 }
 
@@ -286,18 +299,27 @@ function compareLabel(label: string, savedVerdict: unknown, live: string | null 
     : { label, status: "updated", detail: `Generated as ${saved}. Current source is ${live}.` };
 }
 
-/** Old packets only support a comparison of amounts actually recorded on both sides. */
-function compareFunding(stored: Record<string, unknown> | null, live: PortfolioFundingSnapshot | null): RtpPacketChange | null {
+/**
+ * Old packets only support a comparison of amounts actually recorded on both sides.
+ * A file with no plan record can predate two rules: it did not mark a gap as "at
+ * most", and it counted a pursued call again after its award was recorded.
+ */
+function compareFunding(stored: Record<string, unknown> | null, plan: RtpLivePlan, sameRules: boolean): RtpPacketChange | null {
   const saved = readSavedPortfolioFunding(stored);
+  const live = plan.funding;
   if (!saved || !stored || !live) return null;
+  const knewLimit = sameRules || "gapAtMost" in stored;
+  const first = sameRules ? null : plan.fundingAsFirstCounted;
+  const sameGap = first && saved.gapProjectCount === first.gapProjectCount && saved.unfundedAfterLikelyAmount === savedNumber(first.unfundedAfterLikelyAmount);
+  const limit = (v: PortfolioFundingSnapshot) => knewLimit && v.gapAtMost ? "at most " : "";
   const changes: string[] = [];
   const amount = (label: string, key: "unfundedAfterLikelyAmount" | "committedFundingAmount") => {
     if (saved[key] == null || live[key] == null) return;
     const show = (v: PortfolioFundingSnapshot) =>
-      (key === "unfundedAfterLikelyAmount" && v.gapAtMost ? "at most " : "") + formatMoney(v[key]!, { precision: "auto" });
+      (key === "unfundedAfterLikelyAmount" ? limit(v) : "") + formatMoney(v[key]!, { precision: "auto" });
     if (show(saved) !== show(live)) changes.push(label + ": " + show(saved) + " to " + show(live) + ".");
   };
-  amount("Uncovered", "unfundedAfterLikelyAmount");
+  if (!sameGap) amount("Uncovered", "unfundedAfterLikelyAmount");
   amount("Awarded", "committedFundingAmount");
   if (saved.comparableFunding && live.comparableFunding) {
     for (const field of ["ceiling", "match"] as const) {
@@ -306,9 +328,9 @@ function compareFunding(stored: Record<string, unknown> | null, live: PortfolioF
       if (before !== after) changes.push((field === "ceiling" ? "Recorded award ceilings: " : "Recorded match: ") + before + " to " + after + ".");
     }
   }
-  if (savedNumber(stored.gapProjectCount) !== null && (saved.gapProjectCount !== live.gapProjectCount || !!saved.gapAtMost !== !!live.gapAtMost)) {
+  if (!sameGap && savedNumber(stored.gapProjectCount) !== null && (saved.gapProjectCount !== live.gapProjectCount || limit(saved) !== limit(live))) {
     const describe = (v: PortfolioFundingSnapshot) =>
-      v.label + " with " + (v.gapAtMost ? "at most " : "") + v.gapProjectCount + " gap project" + (v.gapProjectCount === 1 ? "" : "s");
+      v.label + " with " + limit(v) + v.gapProjectCount + " gap project" + (v.gapProjectCount === 1 ? "" : "s");
     changes.push("Generated as " + describe(saved) + ". The current source is " + describe(live) + ".");
   }
   return changes.length ? { label: "Project funding", status: "updated", detail: changes.join(" ") } : null;

@@ -490,7 +490,7 @@ export type SealedRtpExportDocument = RtpExportEnvelope;
 export function packetPlanRecord(envelope: SealedRtpExportDocument, priorityUnreadable: boolean) {
   const input = RtpExportEnvelope.open(envelope);
   const { commentResponse, transcriptions, calendar } = input.options;
-  return buildRtpPacketPlanRecord(input, undefined, [
+  return buildRtpPacketPlanRecord(input, [
     ...(!calendar ? ["cycle_overview", "adoption_readiness", "appendix_references", "traffic_modeling"] : []),
     ...(priorityUnreadable ? ["portfolio_posture"] : []),
     ...(transcriptions === null ? ["financial_element", "project_lists"] : []),

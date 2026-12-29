@@ -3407,8 +3407,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(sourceContext.planRecord).toMatchObject({
       schema: "openplan.rtp-packet-plan.v2",
       groups: expect.objectContaining({
-        header: { label: "Plan details", digest: expect.stringMatching(/^[a-f0-9]{64}$/), rows: [] },
-        sections: expect.objectContaining({ label: "Sections" }),
+        header: { digest: expect.stringMatching(/^[a-f0-9]{64}$/), rows: [] },
+        project_lists: expect.objectContaining({ rows: [expect.objectContaining({ label: "Nevada County Safety Action Program" })] }),
       }),
     });
 

@@ -4,6 +4,7 @@ vi.mock("server-only", () => ({}));
 
 import { sumAssessedFunding } from "@/lib/grants/award-handoff";
 import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { createPacketReader } from "@/lib/assistant/packet-reader";
 import { loadReportPacketFreshness } from "@/lib/reports/packet-freshness-loader";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { buildRtpCycleExportInput, packetPlanRecord, renderRtpExportDocumentHtml } from "@/lib/rtp/export-input";
@@ -70,9 +71,9 @@ async function makePacket(sectionKeys: string[] = [...DEFAULT_RTP_EXPORT_SECTION
   Object.assign(source, { enabledSectionKeys: sectionKeys, planRecord: rendered.record });
 }
 
-async function judge(failures: Record<string, string> = {}) {
+async function judge(failures: Record<string, string> = {}, read = loadReportPacketFreshness, client?: unknown) {
   const fake = createFakeSupabase(db, failures);
-  const load = await loadReportPacketFreshness(fake.client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
+  const load = await read(client ?? fake.client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
   const entry = load.entries[0];
   return {
     label: entry.freshness.label, detail: entry.freshness.detail, drift: entry.evaluation.sourceReviewDriftSummary,
@@ -191,7 +192,7 @@ describe("the packet and the rendered facts agree", () => {
     await compareHtml(true);
   });
 
-  it("compares published responses and withholds a verdict on unread public text", async () => {
+  it("compares published responses and the public text", async () => {
     db.engagement_items = [
       { id: "a", campaign_id: "campaign-1", status: "approved", source_type: "public", updated_at: EARLIER, body: "Crossing" },
       { id: "b", campaign_id: "campaign-1", status: "approved", source_type: "internal", updated_at: EARLIER, body: "Private" },
@@ -212,9 +213,63 @@ describe("the packet and the rendered facts agree", () => {
     await compareHtml(true);
     await makePacket(["comment_response"]);
     Object.assign(db.engagement_items[0], { body: "Lighting", updated_at: LATER });
-    expect((await renderPacket(["comment_response"])).html).not.toBe(html);
-    expect((await judge()).detail).toContain("Public comment text");
-    expect((await judge()).label).toBe("Source evidence unassessed");
+    expect((await compareHtml(true)).changes).toEqual(["Public comments and responses"]);
+  });
+
+  it("stays current after votes and translations, and says so when the changed comments cannot be read", async () => {
+    db.engagement_items = ["a", "b", "note"].map((id) => ({
+      id, campaign_id: "campaign-1", status: "approved", source_type: id === "note" ? "internal" : "public", updated_at: EARLIER, created_at: EARLIER, body: "Text " + id,
+    }));
+    await makePacket();
+    const bodyReads = (packet: { queries: ReturnType<typeof createFakeSupabase>["queries"] }) =>
+      packet.queries.filter((q) => q.table === "engagement_items" && q.ops.some((op) => op.verb === "in" && op.args[0] === "id"));
+    expect(bodyReads(await compareHtml(false))).toEqual([]);
+
+    Object.assign(db.engagement_items[0], { votes_count: 1, updated_at: LATER });
+    const voted = await compareHtml(false);
+    expect(bodyReads(voted).map((q) => q.ops.find((op) => op.verb === "in")?.args)).toEqual([["id", ["a", "b"]]]);
+    expect(voted.label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+
+    // The first read of the comments works. The read of their text fails, or finds a comment saved again since.
+    const withBodiesFrom = (other: ReturnType<typeof createFakeSupabase>) => {
+      const fake = createFakeSupabase(db).client as { from(table: string): { select(columns: string, options?: unknown): unknown } };
+      return { from: (table: string) => ({ select: (columns: string, options?: unknown) =>
+        (columns.endsWith("body") ? other.client as typeof fake : fake).from(table).select(columns, options) }) };
+    };
+    const savedAgain = { ...db, engagement_items: db.engagement_items.map((row) => ({ ...row, body: "Newer", updated_at: "2027-01-01T00:00:00Z" })) };
+    for (const other of [createFakeSupabase(db, { engagement_items: "offline" }), createFakeSupabase(savedAgain)]) {
+      const packet = await judge({}, undefined, withBodiesFrom(other));
+      expect(packet).toMatchObject({ label: "Source evidence unassessed", detail: "Could not check: Public comment text.", changes: [] });
+    }
+
+    // One comment replaced by another: the counts and responses still match.
+    db.engagement_items[1] = { ...db.engagement_items[1], id: "c", body: "Text c" };
+    expect((await compareHtml(true)).changes).toEqual(["Public comments and responses"]);
+  });
+
+  it("does not blame the plan when a release rewords the packet, and still names a change it can prove", async () => {
+    // A file from a release that worded a chapter status differently: every digest with that word is different.
+    const made = source.planRecord as { words: string; groups: Record<string, { digest: string }>; chapters: Record<string, { digest: string }> };
+    made.words = "a".repeat(64);
+    made.groups.chapter_digest.digest = made.chapters["ch-1"].digest = "b".repeat(64);
+    Object.assign(source, { chapterCount: 2 });
+    const packet = await judge();
+    expect(packet).toMatchObject({ label: "Source evidence unassessed", changes: [], failures: [] });
+    expect(packet.detail).toBe("This file was made by a different version of OpenPlan, so only its saved counts were compared. Make a new file to check everything.");
+
+    // The other version's chapter digests are not reused for a file made with today's words.
+    const other = { ...db.reports[0], id: "r-second" };
+    db.report_sections.push(...db.report_sections.map((row) => ({ ...row, id: row.id + "-second", report_id: "r-second" })));
+    const { record } = await renderPacket([...DEFAULT_RTP_EXPORT_SECTION_KEYS]);
+    const artifact = db.report_artifacts.find((row) => row.report_id === REPORT)!;
+    db.reports.push(other);
+    db.report_artifacts.push({ ...artifact, id: "second", report_id: "r-second", metadata_json: { ...(artifact.metadata_json as object), sourceContext: { ...source, planRecord: record } } });
+    const both = await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT, "r-second"] });
+    expect(Object.fromEntries(both.entries.map((entry) => [entry.reportId, entry.freshness.label])))
+      .toEqual({ [REPORT]: "Source evidence unassessed", "r-second": PACKET_FRESHNESS_LABELS.CURRENT });
+
+    db.rtp_cycle_chapters.pop();
+    expect((await judge()).changes).toEqual(["Chapters in scope"]);
   });
 
   it("does not ask for the public comment text when the document excludes that section", async () => {
@@ -309,7 +364,7 @@ describe("a packet made before plan records were kept", () => {
   it("does not take a renamed label for a change, and says how it was compared", async () => {
     const packet = await judge();
     expect(packet).toMatchObject({ label: "Source evidence unassessed", changes: [] });
-    expect(packet.detail).toContain("saved counts and by date");
+    expect(packet.detail).toBe("This file was made by a different version of OpenPlan, so only its saved counts were compared. Make a new file to check everything.");
   });
 
   it("still reports a readiness verdict that did change", async () => {
@@ -322,8 +377,8 @@ describe("a packet made before plan records were kept", () => {
     db.rtp_financial_assumptions[0].updated_at = LATER;
     const packet = await judge();
     expect(packet.label).toBe("Source evidence unassessed");
-    expect(packet.detail).toContain("Adoption package");
-    expect(packet.detail).toContain("Local sales tax");
+    expect(packet.detail).toContain("Saved since: Chapters (Adoption package) and Financial lines (Local sales tax).");
+    expect(packet.detail).not.toContain("Could not check");
   });
 
   it("checks project as well as link times and respects old section choices", async () => {
@@ -332,12 +387,12 @@ describe("a packet made before plan records were kept", () => {
     db.projects[0].updated_at = LATER;
     db.rtp_financial_assumptions[0].updated_at = LATER;
     const result = await judge();
-    expect(result.detail).toContain("Projects saved later");
+    expect(result.detail).toContain("Saved since: Projects (");
     expect(result.detail).not.toContain("Financial lines");
     expect(result.changes).toEqual([]);
     db.projects[0].updated_at = EARLIER;
     db.project_rtp_cycle_links[0].updated_at = LATER;
-    expect((await judge()).detail).toContain("Projects saved later");
+    expect((await judge()).detail).toContain("Saved since: Projects (");
     source.engagementPendingCommentCount = 31;
     expect((await judge()).changes).toEqual([]);
   });
@@ -370,6 +425,54 @@ describe("a packet made before plan records were kept", () => {
     expect(entries[0].evaluation.planComparison?.items.filter((item) => item.status !== "unchanged")).toEqual([
       { label: "Project funding", status: "updated", detail: "Awarded: $105,848.99 to $105,849." },
     ]);
+  });
+
+  it("names a later save of the plan only as far as the file printed it", async () => {
+    db.rtp_cycles[0].updated_at = LATER;
+    expect((await judge()).changes).toEqual(["Plan update date"]);
+    source.enabledSectionKeys = ["cycle_overview"];
+    db.report_sections = db.report_sections.filter((s) => s.section_key === "cycle_overview");
+    const packet = await judge();
+    expect(packet).toMatchObject({ label: "Source evidence unassessed", changes: [] });
+    expect(packet.detail).toContain("Saved since: Plan (Regional plan).");
+  });
+
+  it("says which records could not be read, and keeps that apart from records saved since", async () => {
+    db.rtp_financial_assumptions[0].updated_at = LATER;
+    const packet = await judge({ rtp_cycle_chapters: "offline" });
+    expect(packet.detail).toContain("Could not check: Chapters.");
+    expect(packet.detail).toContain("Saved since: Financial lines (Local sales tax).");
+    expect(packet.changes).toEqual([]);
+  });
+
+  /** The funding summary the release before plan records saved: no "at most", and a pursued call counted beside its award. */
+  const savedBefore = (gap: number, projects = 1, awarded = 0) => ({
+    linkedProjectCount: 1, trackedProjectCount: 1, fundedProjectCount: 0, likelyCoveredProjectCount: projects ? 0 : 1, gapProjectCount: projects,
+    committedFundingAmount: awarded, likelyFundingAmount: 0, totalPotentialFundingAmount: awarded, unfundedAfterLikelyAmount: gap, label: "Funding gaps across linked projects",
+  });
+
+  it("does not call a file changed because a pursued call has no amount", async () => {
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
+    db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: null, decision_state: "pursue", opportunity_status: "open" }];
+    source.rtpFundingSnapshot = savedBefore(200000);
+    expect((await judge()).changes).toEqual([]);
+    source.rtpFundingSnapshot = { ...savedBefore(200000), gapProjectCount: undefined };
+    expect((await judge()).changes).toEqual([]);
+    source.rtpFundingSnapshot = savedBefore(150000);
+    expect((await judge()).changes).toEqual(["Project funding"]);
+    // A file that kept a plan record knew the rule, so a gap it did not mark has changed.
+    Object.assign(source, { rtpFundingSnapshot: savedBefore(200000), planRecord: { words: "another version" } });
+    expect((await judge()).changes).toEqual(["Project funding"]);
+  });
+
+  it("does not call a file changed because a pursued call is no longer counted beside its award", async () => {
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
+    db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: 100000, decision_state: "pursue", opportunity_status: "open" }];
+    db.funding_awards = [{ id: "award", project_id: FRESH_P1, funding_opportunity_id: "call", awarded_amount: 100000, match_amount: 0 }];
+    source.rtpFundingSnapshot = savedBefore(0, 0, 100000);
+    expect((await judge()).changes).toEqual([]);
+    db.project_funding_profiles[0].funding_need_amount = 250000;
+    expect((await judge()).changes).toEqual(["Project funding"]);
   });
 
   it("does not manufacture drift from partial history or malformed saved rows", async () => {
@@ -429,4 +532,25 @@ it("adds no reads when the workspace has no regional reports", async () => {
   const packet = await loadReportPacketFreshness(fake.client, { workspaceId: FRESH_WS });
   expect(packet.failures).toEqual([]);
   expect(fake.queries.map((q) => q.table)).toEqual(["reports"]);
+});
+
+it("keeps two workspaces apart when one request reads both", async () => {
+  planDb();
+  await makePacket();
+  const other = "workspace-other";
+  const copy = (row: Record<string, unknown>) => ({ ...row, id: row.id + "-other", workspace_id: other });
+  db.workspaces.push({ id: other, time_zone: "America/New_York" });
+  db.rtp_cycles.push(copy(db.rtp_cycles[0]));
+  db.reports.push({ ...copy(db.reports[0]), rtp_cycle_id: CYCLE + "-other", title: "Other packet" });
+  const artifact = db.report_artifacts.find((row) => row.report_id === REPORT)!;
+  db.report_artifacts.push({ ...artifact, id: "other", report_id: REPORT + "-other" });
+  const read = createPacketReader(createFakeSupabase(db).client);
+  const [first, second, again] = await Promise.all([read(FRESH_WS), read(other), read(FRESH_WS)]);
+  expect(again).toBe(first);
+  expect(first.entries.map((entry) => entry.reportId)).not.toContain(REPORT + "-other");
+  expect(second.entries.map((entry) => entry.reportId)).toEqual([REPORT + "-other"]);
+  expect(first.entries.find((entry) => entry.reportId === REPORT)?.freshness.label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+  // The copied file names the first workspace's plan, so it says nothing about this one.
+  expect(second.entries[0].evaluation.planComparison).toBeNull();
+  expect(JSON.stringify(second.entries[0].livePlan)).not.toContain("Local sales tax");
 });

@@ -579,7 +579,7 @@ export type RtpExportHtmlInput = RtpExportSubject & { options?: Partial<RtpExpor
 
 export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
   chapterText: (chapter: RtpExportChapter, html: string) => string;
-  commentText: (id: string, revision: string | null, html: string) => string;
+  commentText: (html: string) => string;
   row: (section: RtpExportSectionKey, label: string, html: string) => void;
 }) {
   function printed(section: RtpExportSectionKey, label: string, html: string) {
@@ -781,7 +781,7 @@ export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
         : `<ul>${record.entries
             .map(
               (entry) =>
-                `<li><p>${capture ? capture.commentText(entry.comment.id, entry.comment.updatedAt ?? null, esc(entry.comment.body)) : esc(entry.comment.body)}</p><p class="muted">${esc(
+                `<li><p>${capture ? capture.commentText(esc(entry.comment.body)) : esc(entry.comment.body)}</p><p class="muted">${esc(
                   entry.response
                     ? `Our response: ${entry.response.weDid || entry.response.youSaid}`
                     : "No published response yet."

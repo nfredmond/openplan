@@ -63,8 +63,6 @@ function nameChanges(labels: string[]) {
   return formatDriftLabelList(labels.length > 6 ? [...labels.slice(0, 5), `${labels.length - 5} more`] : labels);
 }
 
-const COMPARED_BY_DATE = "This older packet is compared by its saved counts and by date.";
-
 /** Compare the registry's tracked sources, receipt, jurisdiction and saved comparison for every surface. */
 export function evaluateRegistryPacketFreshness(input: {
   report: RegistryFreshnessReport;
@@ -90,15 +88,14 @@ export function evaluateRegistryPacketFreshness(input: {
     (source?.rtpCycleId === report.rtp_cycle_id || (source?.rtpCycleId == null && source?.planRecord === undefined))
     ? compareRtpPacketWithPlan({ metadata: latestArtifact.metadata_json, generatedAt: latestArtifact.generated_at, live: input.livePlan })
     : null;
-  // A packet that recorded the plan it printed is judged by that record. The
-  // plan row's own timestamp moves for edits the packet never showed.
-  const comparedByRecord = planComparison !== null && !planComparison.byDate;
-  const rtpCycleUpdatedAt = comparedByRecord ? null : input.rtpCycleUpdatedAt;
+  // A compared packet names what changed. The plan row's own timestamp moves for edits the packet never showed.
+  const rtpCycleUpdatedAt = planComparison ? null : input.rtpCycleUpdatedAt;
   const cycleUnverified = cycleOnly && (
     input.artifactsReadFailed || !planComparison || generationWritebackCurrent !== true ||
     source?.reportOrigin !== "rtp_cycle_packet" || source.rtpCycleId !== report.rtp_cycle_id ||
     !input.rtpCycleUpdatedAt || !Number.isFinite(Date.parse(input.rtpCycleUpdatedAt)) ||
-    (!comparedByRecord && source.rtpCycleUpdatedAt !== input.rtpCycleUpdatedAt) || planComparison?.unread ||
+    // Without a full record, the plan's saved date must be one the current plan could follow.
+    (planComparison.countsOnly && !(Date.parse(String(source.rtpCycleUpdatedAt)) <= Date.parse(input.rtpCycleUpdatedAt))) ||
     !latestArtifact || !Number.isFinite(Date.parse(latestArtifact.generated_at))
   );
   const jurisdictionState: ReportJurisdictionState = input.artifactsReadFailed
@@ -150,14 +147,19 @@ export function evaluateRegistryPacketFreshness(input: {
       : { label: "Comparison evidence unassessed", tone: "warning" as const,
           detail: "The saved comparison binding is checked. Live files and their source history remain unassessed; save and generation check them again." }
     : trackedPacketFreshness;
-  const unchecked = planComparison?.unchecked.length ? " Could not check: " + nameChanges(planComparison.unchecked) + "." : "";
-  const history = planComparison?.byDate ? " " + COMPARED_BY_DATE : "";
+  const limits = [
+    planComparison?.unchecked.length ? "Could not check: " + nameChanges(planComparison.unchecked) + "." : "",
+    planComparison?.countsOnly ? "This file was made by a different version of OpenPlan, so only its saved counts were compared." : "",
+    planComparison?.savedSince.length ? "Saved since: " + nameChanges(planComparison.savedSince) + "." : "",
+    planComparison?.countsOnly ? "Make a new file to check everything." : "",
+  ];
+  const explain = (first: string) => [first, ...limits].filter(Boolean).join(" ");
   if (planComparison?.changedLabels.length && packetFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET) {
     packetFreshness = { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning",
-      detail: "Changed since this packet was made: " + nameChanges(planComparison.changedLabels) + "." + history + unchecked };
-  } else if (cycleUnverified && packetFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT) {
+      detail: explain("Changed since this packet was made: " + nameChanges(planComparison.changedLabels) + ".") };
+  } else if ((cycleUnverified || planComparison?.unread) && packetFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT) {
     packetFreshness = { label: "Source evidence unassessed", tone: "warning",
-      detail: "The RTP cycle and report revision could not be fully checked." + history + unchecked };
+      detail: explain(cycleUnverified ? "The RTP cycle and report revision could not be fully checked." : "") };
   } else if (planComparison && packetFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT) {
     packetFreshness = { ...packetFreshness, detail: "The printed plan details and sections match the current plan." };
   }
@@ -170,8 +172,7 @@ export function evaluateRegistryPacketFreshness(input: {
     packetFreshnessLabel: packetFreshness.label,
     generatedAt: packetGeneratedAt,
     reportUpdatedAt: report.updated_at,
-    // A compared plan names its own changes below.
-    rtpCycleUpdatedAt: comparedByRecord ? null : rtpCycleUpdatedAt,
+    rtpCycleUpdatedAt,
     safetyUpdatedAt,
     safetyEvidenceReadFailed: packetSafetyEvidenceReadFailed,
     jurisdictionState,
@@ -180,6 +181,8 @@ export function evaluateRegistryPacketFreshness(input: {
       ...(input.safetyReadFailed && report.project_id ? ["Live crash evidence unavailable"] : []),
       ...(cycleUnverified ? [input.rtpCycleUpdatedAt ? "Linked RTP cycle cannot be verified" : "Linked RTP cycle unavailable"] : []),
       ...(planComparison?.unchecked ?? []),
+      ...(planComparison?.countsOnly ? ["Only the saved counts were compared"] : []),
+      ...(planComparison?.savedSince.map((label) => label + " saved since") ?? []),
       ...input.safetyStanding.unassessed,
     ],
   });
