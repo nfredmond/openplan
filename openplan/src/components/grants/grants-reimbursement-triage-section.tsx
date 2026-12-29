@@ -137,7 +137,7 @@ export function GrantsReimbursementTriageSection({
           {reimbursementPriorityQueue.map((entry) => {
             const invoice = entry.record;
             const award = invoice.funding_award_id ? fundingAwardById.get(invoice.funding_award_id) ?? null : null;
-            const net = requestAmount(invoice, award, invoice.net_amount ?? invoice.amount);
+            const net = requestAmount(invoice, award);
             const projectName = invoice.project_id ? projectNameById.get(invoice.project_id) ?? null : null;
             const overdue = isInvoiceOverdue(invoice.status, invoice.due_date, new Date(), workspaceCalendar);
             const exactMatchFundingAward = resolveExactBillingInvoiceAwardMatch(invoice, fundingInvoices, fundingAwardProjectRows);
