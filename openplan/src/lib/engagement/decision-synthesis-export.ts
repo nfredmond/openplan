@@ -38,7 +38,12 @@ function memberWords(member: Member): string {
 export function decisionSynthesisReport(rows: VerifiedDecisionLink[], { escape, narrative, contribution, answer, staff, identifiers }: ReportWords) {
   const sources = new Map<string, { anchor: string; number: number; member: Member; sourceId: string; sourceSha256: string; capturedAt: string }>();
   const sections = new Map<string, string>();
-  const memberName = (member: Member) => member.kind === "item" ? contribution(member.id) : answer(member.id);
+  // A contribution with no title prints as its number alone, as in the contribution register.
+  const memberName = (member: Member) => {
+    if (member.kind !== "item") return `${answer(member.id)}, ${member.title}`;
+    const title = (member.record as { title?: string | null }).title;
+    return title?.trim() ? `${contribution(member.id)}, ${title}` : contribution(member.id);
+  };
   rows.forEach((row, rowIndex) => {
     const action = `Decision action ${rowIndex + 1}`;
     const histories = decisionSynthesisDetails(row.context);
@@ -62,7 +67,7 @@ export function decisionSynthesisReport(rows: VerifiedDecisionLink[], { escape, 
           const number = known?.number ?? sources.size + 1;
           const anchor = known?.anchor ?? `synthesis-source-${number}`;
           sources.set(key, { anchor, number, member, sourceId: event.retained.sourceId, sourceSha256: event.retained.sourceSha256, capturedAt: event.source.capturedAt });
-          return `<li><a href="#${anchor}">Synthesis source ${number}: ${escape(memberName(member))}, ${escape(member.title)}</a></li>`;
+          return `<li><a href="#${anchor}">Synthesis source ${number}: ${escape(memberName(member))}</a></li>`;
         }).join("");
         html += `<section><h4>Response-link action ${event.eventNo}: ${escape(reviewWord("operation", event.intent.operation, "operation"))}</h4>
           <p class="meta">Recorded ${escape(reviewTime(event.createdAt))} by ${escape(staff(event.intent.actorId))}</p>
@@ -89,7 +94,7 @@ export function decisionSynthesisReport(rows: VerifiedDecisionLink[], { escape, 
   }
   const appendix = sources.size ? `<h2 id="synthesis-sources">Retained synthesis source appendix</h2><p>${sources.size} distinct source references across the captured decision evidence. Repeated references to the same retained source version share one entry. These are historical words, not current source or publication status. Exact source records, survey sessions and configuration definitions remain in the workbook and portable snapshot.</p>${[...sources.values()].map(value => {
     const { member } = value;
-    return `<section id="${value.anchor}"><h3>Synthesis source ${value.number}: ${escape(memberName(member))}, ${escape(member.title)}</h3>
+    return `<section id="${value.anchor}"><h3>Synthesis source ${value.number}: ${escape(memberName(member))}</h3>
       <p class="meta">Captured ${escape(reviewTime(value.capturedAt))}</p>
       ${narrative(memberWords(member) || "No answer text or structured value recorded.", `Synthesis source ${value.number}`)}
       <p>Original campaign settings: ${escape(reviewWord("availability", member.configurationAvailability, "availability"))}.</p></section>`;
