@@ -15,7 +15,7 @@ import {
   type TeamWorkBucket,
   type TeamWorkLine,
 } from "@/lib/my-work/types";
-import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { DRAFT_DATE_PASSED, formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { WORKSPACE_ROSTER_LIMIT } from "@/lib/workspaces/roster";
 
 /**
@@ -56,6 +56,7 @@ export type MyWorkByPersonProps = {
 
 const BUCKET_LABELS: Record<TeamWorkBucket, string> = {
   overdue: "Overdue",
+  date_passed: DRAFT_DATE_PASSED,
   due: "Due",
   undated: "No date",
 };
@@ -122,7 +123,8 @@ export function MyWorkByPerson({
 
   const columns: DataTableColumn<TeamWorkLine>[] = [
     { id: "who", header: "Assigned to", cell: (line) => <span className="[overflow-wrap:anywhere]">{lineLabel(line, viewerId)}</span> },
-    ...TEAM_WORK_BUCKETS.map(countColumn),
+    // Only drafts can be past their date and not overdue, so that column shows when there are some.
+    ...TEAM_WORK_BUCKETS.filter((bucket) => bucket !== "date_passed" || lines.some((line) => line.items[bucket].length > 0)).map(countColumn),
   ];
 
   const openLine = selected ? lines.find((line) => line.key === selected.who) : undefined;
