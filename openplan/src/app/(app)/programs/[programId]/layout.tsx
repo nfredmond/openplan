@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 import { recordMetadata } from "@/lib/ui/page-title";
 import { requireRecordRow } from "@/lib/routing/record-not-found";
 import { loadProgramRowForRequest } from "./_components/program-row-for-request";
@@ -40,6 +41,6 @@ export default async function ProgramRecordLayout({
   params: Promise<{ programId: string }>;
 }) {
   const { programId } = await params;
-  await requireRecordRow(programId, loadProgramRowForRequest);
-  return children;
+  const read = await requireRecordRow(programId, loadProgramRowForRequest);
+  return <RecordWorkspaceGate workspaceId={read?.data?.workspace_id}>{children}</RecordWorkspaceGate>;
 }

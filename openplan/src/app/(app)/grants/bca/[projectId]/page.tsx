@@ -1,3 +1,4 @@
+import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 import { notFound, redirect } from "next/navigation";
 import { isUuid } from "@/lib/uuid";
 import { createClient } from "@/lib/supabase/server";
@@ -91,17 +92,19 @@ export default async function BcaPage({
     projectId,
   });
   return (
-    <BcaWorkbench
-      models={models}
-      modelReadFailed={reads.any}
-      safety={safety}
-      projectId={projectId}
-      projectName={project.name}
-      projectPlace={readBcaProjectPlace(projectId, project)}
-      latestSaved={latestSaved}
-      userId={user.id}
-      canSave={canAccessWorkspaceAction("programs.write", membership.data.role)}
-      calendar={verifiedCalendar(await loadWorkspaceCalendar(supabase, project.workspace_id))}
-    />
+    <RecordWorkspaceGate workspaceId={project.workspace_id}>
+      <BcaWorkbench
+        models={models}
+        modelReadFailed={reads.any}
+        safety={safety}
+        projectId={projectId}
+        projectName={project.name}
+        projectPlace={readBcaProjectPlace(projectId, project)}
+        latestSaved={latestSaved}
+        userId={user.id}
+        canSave={canAccessWorkspaceAction("programs.write", membership.data.role)}
+        calendar={verifiedCalendar(await loadWorkspaceCalendar(supabase, project.workspace_id))}
+      />
+    </RecordWorkspaceGate>
   );
 }

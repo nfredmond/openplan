@@ -7,12 +7,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * place every signed-in page shows the role, so it uses the shared label.
  *
  * The shell's children are replaced with empty parts. Only the account corner
- * and the real `resolveWorkspaceShellState` are under test.
+ * and the real `resolveWorkspaceShellState` are under test, and that a record
+ * page inside the shell is held to the workspace the shell shows.
  */
 const authGetUser = vi.fn();
 const loadContext = vi.fn();
 
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({ redirect: vi.fn(), useRouter: () => ({ refresh: vi.fn() }) }));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -59,13 +60,14 @@ vi.mock("@/components/cartographic/cartographic-overview-surface", () => ({
 vi.mock("@/components/cartographic/cartographic-rail", () => ({ CartographicRail: nothing }));
 
 import { CartographicShell } from "@/components/cartographic/cartographic-shell";
+import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 
-async function accountCorner() {
+async function accountCorner(children: React.ReactNode = <p>page</p>) {
   // The layout hands the shell its client and the user it already checked.
   const { createClient } = await import("@/lib/supabase/server");
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  render(await CartographicShell({ children: <p>page</p>, supabase, user }));
+  render(await CartographicShell({ children, supabase, user }));
   return screen.getByRole("region", { name: "Account" });
 }
 
@@ -115,5 +117,24 @@ describe("the account corner names the role", () => {
     expect(corner).toHaveTextContent("Guest session");
     expect(corner.querySelector(".op-cart-account__role")).toHaveTextContent(/^Preview mode$/);
     expect(loadContext).not.toHaveBeenCalled();
+  });
+});
+
+describe("a record page inside the shell", () => {
+  it.each([
+    ["workspace-1", "record", "Open County"],
+    ["workspace-2", "Open County", "record"],
+  ])("in %s shows %s", async (workspaceId, shown, hidden) => {
+    signedInAs("viewer");
+    const context = await loadContext();
+    loadContext.mockResolvedValue({
+      ...context,
+      options: [{ id: "workspace-1", name: "Transit District" }, { id: "workspace-2", name: "County" }],
+    });
+
+    await accountCorner(<RecordWorkspaceGate workspaceId={workspaceId}><p>record</p></RecordWorkspaceGate>);
+
+    expect(screen.getByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText(hidden)).toBeNull();
   });
 });

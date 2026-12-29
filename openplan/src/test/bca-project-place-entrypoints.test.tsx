@@ -40,12 +40,14 @@ it("reads the complete scope projection through route-local actor, workspace and
   mocks.getUser.mockResolvedValueOnce({ data: { user: null } });
   expect((await authorizeBcaProject(bcaProjectId, false)).error?.status).toBe(401);
 });
+/** The page's workbench, inside the gate that holds a project from the reader's other workspace. */
+const workbenchIn = <Props,>(page: ReactElement) => (page.props as { children: ReactElement<Props> }).children;
 it("passes the actual project snapshot from the server page with the same full projection", async () => {
   const project = query({ data: bcaProjectRow(), error: null });
   const membership = query({ data: { role: "member" }, error: null });
   const sets = query({ data: [], error: null });
   mocks.from.mockImplementation(table => table === "projects" ? project : table === "workspace_members" ? membership : sets);
-  const page = await BcaPage({ params: Promise.resolve({ projectId: bcaProjectId }) }) as ReactElement<{ projectId: string; projectPlace: BcaProjectPlaceRead }>;
+  const page = workbenchIn<{ projectId: string; projectPlace: BcaProjectPlaceRead }>(await BcaPage({ params: Promise.resolve({ projectId: bcaProjectId }) }));
   expect(project.select).toHaveBeenCalledWith(BCA_PROJECT_PROJECTION);
   expect(project.eq).toHaveBeenCalledWith("id", bcaProjectId);
   expect(membership.eq).toHaveBeenCalledWith("workspace_id", bcaProjectRow().workspace_id);
@@ -90,7 +92,7 @@ it("hands the workbench the project's own latest saved version, and a failed rea
     const sets = query({ data: [], error: null });
     mocks.from.mockImplementation(table => table === "projects" ? project : table === "workspace_members" ? membership
       : table === "project_bca_versions" ? versions : sets);
-    const page = await BcaPage({ params: Promise.resolve({ projectId: bcaProjectId }) }) as ReactElement<{ latestSaved: unknown }>;
+    const page = workbenchIn<{ latestSaved: unknown }>(await BcaPage({ params: Promise.resolve({ projectId: bcaProjectId }) }));
     return { page, versions };
   };
   for (const id of ["cccccccc-cccc-4ccc-8ccc-cccccccccccc", "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"]) {
@@ -109,7 +111,7 @@ it("hands the workbench the workspace calendar, and none when it cannot be read"
     const workspaces = query(workspace);
     mocks.from.mockImplementation(table => table === "projects" ? project : table === "workspace_members" ? membership
       : table === "workspaces" ? workspaces : query({ data: [], error: null }));
-    const page = await BcaPage({ params: Promise.resolve({ projectId: bcaProjectId }) }) as ReactElement<{ calendar: unknown }>;
+    const page = workbenchIn<{ calendar: unknown }>(await BcaPage({ params: Promise.resolve({ projectId: bcaProjectId }) }));
     expect(workspaces.eq).toHaveBeenCalledWith("id", bcaProjectRow().workspace_id);
     return page.props.calendar;
   };
