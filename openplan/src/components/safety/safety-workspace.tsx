@@ -1816,11 +1816,14 @@ export function SafetyWorkspace({
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{ingest.sourceLabel ?? "No source"}</span>
+              {/* Where no source covers the area nobody counted, so no zeros. */}
+              {ingest.status === "ready" && <>
               <span className="text-muted-foreground">·</span>
               <span className="text-muted-foreground">
                 {ingest.crashCount.toLocaleString("en-US")} reported ·{" "}
                 {ingest.geocodedCount.toLocaleString("en-US")} mappable
               </span>
+              </>}
             </div>
             {ingest.status === "ready" && (
               <p className="text-muted-foreground" data-testid="safety-crash-area-basis">
@@ -2193,9 +2196,10 @@ export function SafetyWorkspace({
               <li key={entry.id} className="flex flex-wrap items-center gap-2">
                 <span className="text-muted-foreground">{entry.createdAt.slice(0, 10)}</span>
                 <span>{entry.sourceLabel ?? "No source"}</span>
-                {/* A failed or unfinished attempt imported nothing; its zeros
-                    are not counts. */}
-                {!crashAcquisitionHasResult(entry.status) ? null : (
+                {/* Only a finished retrieval has counts. A failed or unfinished
+                    attempt imported nothing, and where no source covers the
+                    area nobody counted: those zeros are not counts. */}
+                {entry.status !== "ready" ? null : (
                 <span className="text-muted-foreground">
                   {/* Reported vs geocoded, always both — an ungeocoded crash is
                       a real crash that cannot be plotted. */}

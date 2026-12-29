@@ -342,6 +342,22 @@ describe("SafetyWorkspace coverage disclosure", () => {
     expect(screen.queryByText(/published data runs through 2026-09-05/)).not.toBeInTheDocument();
   });
 
+  // Nobody counted where no source covers the area. "0 reported" beside that
+  // result would read as a finding that no crashes were reported there.
+  it("shows no counts for an import no source covered", () => {
+    const uncovered = ingest({ id: "ingest-uncovered", status: "no_coverage", coverageState: "out_of_coverage", crashCount: 0, geocodedCount: 0 });
+    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={uncovered} ingestHistory={[
+      { ...uncovered, projectId: null, scope: null },
+      { ...ingest(), projectId: null, scope: null },
+    ]} />);
+    const [uncoveredRow, retrievedRow] = within(screen.getByLabelText("Import history")).getAllByRole("listitem", { hidden: true });
+    expect(uncoveredRow).toHaveTextContent("No source covers it");
+    expect(uncoveredRow).not.toHaveTextContent(/reported|mappable/);
+    expect(retrievedRow).toHaveTextContent(/[\d,]+ reported, [\d,]+ mappable/);
+    // The coverage card above shows the same import, and no zeros either.
+    expect(screen.queryByText(/\b0 reported/)).not.toBeInTheDocument();
+  });
+
   it("computes the geocoded share from THIS extract, not from a constant", async () => {
     // The geocoded share is wildly local — 77.7% statewide and 99.6% in one
     // rural county of the same state, probed the same day — so a constant in
