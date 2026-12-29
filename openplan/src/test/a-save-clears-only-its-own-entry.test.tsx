@@ -222,7 +222,8 @@ describe("a correction", () => {
   it("corrects a settlement entry against the version a retry saved", async () => {
     const { state, sent, open } = page(lost, () => { state.closeout!.settlements.push({ ...first, id: id(72), version: 2, content: { ...first.content, amount: "30.00" } }); return Response.json({}); });
     const first = { id: id(71), version: 1, content: { eventId: id(70), sourceKey: "P-1", direction: "outgoing" as const, invoiceId: id(2), invoiceVersion: "v", date: "2026-09-08", kind: "payment" as const, amount: "20.00", currency: "USD", state: "recorded" as const, documentId: id(6), sourceReference: "Ledger", correctionEvidence: "", legacyActualId: null }, source_receipt: { id: id(6), checksum: "a", storageRef: "", bytes: null }, created_at: "2026-09-08T00:00:00Z" };
-    state.documents = [{ id: id(6), title: "Receipt", checksum: null }];
+    state.originalDocumentIds = [id(6)];
+    state.documents = [{ id: id(6), title: "Receipt", checksum: "a".repeat(64) }];
     state.invoices = [{ id: id(2), invoice_number: "INV-1", status: "sent", subtotal_amount: "100.00", retention_amount: "0.00", currency_code: "USD", invoice_date: "2026-09-01", sent_date: "2026-09-01", updated_at: "v" }];
     state.closeout = { settlements: [first], deliverableEvents: [], versions: [], inputHash: "c".repeat(64) };
     open();

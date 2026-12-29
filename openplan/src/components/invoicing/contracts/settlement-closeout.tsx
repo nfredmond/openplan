@@ -14,7 +14,15 @@ import type { CloseoutCommand,SettlementEvent,SettlementVersion } from "@/lib/in
 const directions={outgoing:"Sent",received:"Received"};
 const kinds:Record<SettlementEvent["kind"],string>={payment:"Payment",credit:"Credit",refund:"Refund",retention_hold:"Retention held",retention_release:"Retention released",dispute_open:"Dispute opened",dispute_resolve:"Dispute resolved",adjustment_debit:"Adjustment that adds to the balance",adjustment_credit:"Adjustment that lowers the balance"};
 const val=(d:FormData,k:string)=>String(d.get(k)??"");
-function Sources({state,name="documentId"}:{state:ContractState;name?:string}){return <>{state.documents.length===0&&<UploadDocumentFirst workspaceId={state.engagement.workspace_id}/>}<Field label="Supporting document"><select name={name} className={inputClass} required><option value="">Select a document</option>{state.documents.map(d=><option key={d.id} value={d.id}>{d.title}</option>)}</select></Field></>;}
+function Sources({state,name="documentId"}:{state:ContractState;name?:string}){
+ const originals=new Set(state.originalDocumentIds);
+ const documents=state.documents.filter(d=>d.checksum&&originals.has(d.id));
+ if(state.originalDocumentIds===null)return <p role="alert">Could not check original files. Reload the page before saving.</p>;
+ return <>
+  {!documents.length&&<><p>Supporting documents need an original file.</p><UploadDocumentFirst workspaceId={state.engagement.workspace_id}/></>}
+  <Field label="Supporting document"><select name={name} className={inputClass} required><option value="">Select a document</option>{documents.map(d=><option key={d.id} value={d.id}>{d.title}</option>)}</select></Field>
+ </>;
+}
 const balanceColumns=[["Direction",false],["Billed",true],["Payments",true],["Credits",true],["Refunds",true],["Adjustments",true],["Retention",true],["Disputed",true],["Open balance",true],["Due now",true]] as const;
 const balanceCell="grid min-w-0 grid-cols-[6rem_minmax(0,1fr)] gap-x-3 text-left @min-[60rem]:table-cell @min-[60rem]:p-2";
 /** Eleven columns of ordinary amounts need about 960 px, so rows stay stacked below that. */

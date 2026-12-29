@@ -1,3 +1,4 @@
+import { withOriginals } from "@/lib/invoicing/contracts/original-documents";
 import { ContractManagement } from "@/components/invoicing/contracts/contract-management";
 import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 import { contractAccess } from "@/lib/invoicing/contracts/server";
@@ -17,7 +18,7 @@ export default async function ContractPage({params}:{params:Promise<{engagementI
  // from any other 42501, such as a missing EXECUTE grant, which is a deployment fault, not absence.
  if(access.response&&access.refusedReader)notFound();
  if(access.response)return <div className="p-8"><h1 className="text-2xl">Contract management unavailable</h1><p className="mt-3">Sign in with access to this contract, and confirm the contract is linked to a project.</p></div>;
- const state=access.state as ContractState;
+ const state=await withOriginals(access.state as ContractState,access.service);
  // Form dates default to today on the workspace calendar. The read uses the service client because a
  // consultant with contract access may not be a workspace member; it is scoped to the workspace the
  // authorized contract read returned and reads only the zone columns. A failed read answers UTC.

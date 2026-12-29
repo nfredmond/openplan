@@ -30,7 +30,8 @@ function contract() {
   state.engagement.id = id(1);
   state.closeout = { settlements: [], deliverableEvents: [], versions: [], inputHash: "c".repeat(64) };
   state.invoices = [{ id: id(2), invoice_number: "INV-7", status: "sent", subtotal_amount: "100.00", retention_amount: "0.00", currency_code: "USD", invoice_date: "2026-09-01", sent_date: "2026-09-01", updated_at: "2026-09-01T00:00:00Z" }];
-  state.documents = [{ id: id(3), title: "Bank notice", checksum: "a".repeat(64) }];
+  state.originalDocumentIds = [id(3)];
+    state.documents = [{ id: id(3), title: "Bank notice", checksum: "a".repeat(64) }];
   return state;
 }
 const tab = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
@@ -38,6 +39,16 @@ const box = (scope: HTMLElement, name: string) => scope.querySelector<HTMLInputE
 const type = (scope: HTMLElement, values: Record<string, string>) => { for (const [name, value] of Object.entries(values)) fireEvent.change(box(scope, name), { target: { value } }); };
 
 describe("a refused contract entry", () => {
+  it("offers only original documents for settlement", () => {
+    const state=contract();
+    state.documents.push({id:id(7),title:"Without a file",checksum:"b".repeat(64)});
+    server(state);
+    render(<ContractManagement userId="planner" initial={state}/>);
+    tab("Settlement");
+    expect(screen.getByRole("option",{name:"Bank notice"})).toBeTruthy();
+    expect(screen.queryByRole("option",{name:"Without a file"})).toBeNull();
+  });
+
   function settlement() {
     tab("Settlement");
     const form = document.querySelector<HTMLFormElement>("form")!;
