@@ -6,6 +6,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: refreshMock, push: vi.fn() }),
 }));
 
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { WorkspaceSwitchButton, WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher";
 
 const TWO = [
@@ -32,6 +33,34 @@ function mockFetch(response: { ok?: boolean; status?: number; body?: unknown }) 
 describe("WorkspaceSwitcher", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("waits for consent on either switch until the last unsaved form clears", async () => {
+    const calls = mockFetch({});
+    function Page({ edits }: { edits: number }) {
+      useLeaveWarning(edits > 0);
+      useLeaveWarning(edits > 1);
+      return <>
+        <WorkspaceSwitcher workspaces={TWO} currentWorkspaceId="ws-1" currentWorkspaceName="Nevada County" />
+        <WorkspaceSwitchButton workspaceId="ws-2" workspaceName="Foothills MPO" />
+      </>;
+    }
+    const { rerender } = render(<Page edits={2} />);
+    fireEvent.click(screen.getByRole("button", { name: "Nevada County" }));
+    fireEvent.click(screen.getByRole("button", { name: "Foothills MPO" }));
+    const stay = screen.getByRole("button", { name: "Keep editing" });
+    expect(stay).toHaveFocus();
+    fireEvent.click(stay);
+    expect(calls).toHaveLength(0);
+    rerender(<Page edits={1} />);
+    const open = screen.getByRole("button", { name: "Open Foothills MPO" });
+    fireEvent.click(open);
+    expect(calls).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());
+    rerender(<Page edits={0} />);
+    fireEvent.click(open);
+    await waitFor(() => expect(calls).toHaveLength(2));
   });
 
   it("renders plain text when there is only one workspace", () => {

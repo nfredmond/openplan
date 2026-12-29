@@ -1,5 +1,6 @@
 "use client";
 
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
@@ -52,6 +53,11 @@ export function ProjectFundingProfileEditor({
   // need was erased and the page said it had saved. Refuse it instead.
   const need = readTypedAmount(fundingNeedAmount, "funding need");
   const match = readTypedAmount(localMatchNeedAmount, "local match need");
+
+  useLeaveWarning(
+    !need.ok || !match.ok || need.value !== saved.fundingNeedAmount ||
+    match.value !== saved.localMatchNeedAmount || !sameAnswer(notes, saved.notes)
+  );
 
   // The page reloaded its data. A field shows what it brought, unless something typed there is not saved yet.
   const arrived = changedFields(seen, onPage);

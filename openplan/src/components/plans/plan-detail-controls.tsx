@@ -6,6 +6,7 @@ import { Loader2, Save, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { changedFields } from "@/lib/api/changed-fields";
 import { changedLinks, LINK_OWNERS } from "@/lib/api/link-changes";
 import {
@@ -189,6 +190,9 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
     return { byType, gone };
   }, [linkEditor]);
 
+  const changed = Object.keys(changedFields(savedDetails, details, { horizonYear: "number" })) as Array<keyof Details>;
+  useLeaveWarning(changed.length > 0);
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -216,7 +220,6 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
 
       // Only the details changed here are sent, each with what it showed before,
       // so an older window cannot put back what a colleague has since changed.
-      const changed = Object.keys(changedFields(savedDetails, details, { horizonYear: "number" })) as Array<keyof Details>;
       const valuesOf = (from: Details) => Object.fromEntries(changed.map((field) => [field, storedValue(field, from[field])]));
       if (changed.length === 0 && Object.keys(linkChanges).length === 0) {
         setMessage("No changes to save.");

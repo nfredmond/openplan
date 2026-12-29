@@ -1,5 +1,6 @@
 "use client";
 
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -222,6 +223,8 @@ export function FundingOpportunityApplicationBody({
   const [newAttachmentTitle, setNewAttachmentTitle] = useState("");
   const [newAttachmentRequired, setNewAttachmentRequired] = useState(false);
   const [isAddingAttachment, setIsAddingAttachment] = useState(false);
+
+  useLeaveWarning(Boolean(newSectionTitle || newSectionGuidance || newAttachmentTitle));
 
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -1138,6 +1141,7 @@ function SectionDetailView({
   const sectionEdit = { title: editTitle.trim(), guidance: editGuidance.trim() || null };
   const sectionChanges = changedFields(editedFrom, sectionEdit);
   const sectionIsEdited = Object.keys(sectionChanges).length > 0;
+  useLeaveWarning(sectionIsEdited || Boolean(instructions));
 
   const safetySeed = useMemo(() => readSafetySeedOrigin(latestDraft), [latestDraft]);
   const displayDraftHtml = useMemo(
@@ -1614,6 +1618,7 @@ function AttachmentRowView({
   const [selectedKbId, setSelectedKbId] = useState("");
   const [selectedArtifactId, setSelectedArtifactId] = useState("");
   const [noteText, setNoteText] = useState(attachment.note ?? "");
+  useLeaveWarning(noteText !== (attachment.note ?? ""));
 
   return (
     <div

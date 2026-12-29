@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { useWorkspaceSwitchWarning } from "@/components/workspaces/workspace-switcher";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { WorkNotificationInbox } from "@/lib/notifications/work";
@@ -47,11 +48,13 @@ export type NotificationInboxProps = {
 };
 
 export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays = 7 }: NotificationInboxProps) {
+  const { canSwitch, confirmDialog } = useWorkspaceSwitchWarning();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   async function openOpportunity(opportunity: { id: string; workspaceId: string }, key: string) {
+    if (!(await canSwitch())) return;
     setBusy(key);
     setFailure(null);
     try {
@@ -177,6 +180,7 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
 
   return (
     <article className="module-section-surface">
+      {confirmDialog}
       <div className="module-section-header">
         <h2 className="module-section-title">
           Reminders ({inbox.rows.length}

@@ -282,6 +282,20 @@ describe("a save from an older page names only what was changed", () => {
     ["a funding decision", decision, () => { type("Likely award amount", "250,000.00"); type("Fit notes", "Strong fit"); }, "Save decision", { fitNotes: "Strong fit" }],
     ["a scenario", scenarioEntry, () => { type("Sort order", "00"); type("Label", "Existing"); }, "Save entry", { label: "Existing" }],
   ];
+  it.each([
+    ["plan", plan, "Summary"], ["campaign", campaign, "Summary"], ["funding", fundingNeed, "Notes"],
+  ] as const)("warns about unsaved %s text until it is undone", async (_, form, label) => {
+    render(form);
+    const field = screen.getByLabelText(label) as HTMLTextAreaElement;
+    const original = field.value;
+    const canLeave = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    expect(canLeave()).toBe(true);
+    fireEvent.change(field, { target: { value: "Unfinished" } });
+    expect(canLeave()).toBe(false);
+    fireEvent.change(field, { target: { value: original } });
+    await waitFor(() => expect(canLeave()).toBe(true));
+  });
+
   it.each(sameValue)("does not send an unchanged value retyped on %s", async (_name, form, edit, save, sent) => {
     render(form);
     edit();

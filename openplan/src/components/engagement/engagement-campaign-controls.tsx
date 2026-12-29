@@ -10,6 +10,7 @@ import { StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ENGAGEMENT_CAMPAIGN_STATUSES, ENGAGEMENT_TYPES, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { changedFields } from "@/lib/api/changed-fields";
 import { campaignPlaceFromPicker } from "@/lib/engagement/campaign-place-request";
 import type { PlaceBoundaryResponse } from "@/lib/api/place-geographies";
@@ -155,6 +156,14 @@ export function EngagementCampaignControls({
   const [savingGeofence, setSavingGeofence] = useState(false);
   const [geofenceError, setGeofenceError] = useState<string | null>(null);
 
+  const detailChanges = changedFields(savedDetails, details);
+  const projectIds = linkedProjects.state === "ready" ? linkedProjects.ids : savedProjectIds;
+  const projectChanges = changedFields({ projectIds: [...savedProjectIds].sort() }, { projectIds: [...projectIds].sort() });
+  useLeaveWarning(
+    Object.keys(detailChanges).length > 0 || Object.keys(projectChanges).length > 0 ||
+    Boolean(areaText || pickedPlace)
+  );
+
   const loadFraming = useCallback(async () => {
     setFramingError(null);
     try {
@@ -278,15 +287,14 @@ export function EngagementCampaignControls({
     }
 
     // Only what was changed here, so an older page does not undo a colleague's edit.
-    const { participationStartsAt: opens, participationEndsAt: closes, rtpTarget, ...changed } = changedFields(savedDetails, details);
-    const projectIds = linkedProjects.state === "ready" ? linkedProjects.ids : savedProjectIds;
+    const { participationStartsAt: opens, participationEndsAt: closes, rtpTarget, ...changed } = detailChanges;
     const changes = {
       ...changed,
       ...(opens !== undefined ? { participationStartsAt: startsAt } : {}),
       ...(closes !== undefined ? { participationEndsAt: endsAt } : {}),
       ...rtpTarget,
       // The full set, not a list of changes. The server always adds the lead project.
-      ...changedFields({ projectIds: [...savedProjectIds].sort() }, { projectIds: [...projectIds].sort() }),
+      ...projectChanges,
     };
     if (Object.keys(changes).length === 0) {
       setMessage("No changes to save.");
