@@ -286,6 +286,14 @@ describe("grants-links", () => {
     });
   });
 
+  it("keeps the funding editor and report review links in the workspace queue", () => {
+    expect(resolveWorkspaceCommandHref(buildCommand({})))
+      .toBe("/grants?focusProjectId=project-anchor#grants-funding-need-editor");
+    expect(resolveWorkspaceCommandHref(buildCommand({
+      key: "review-current-report-packets", href: "/grants#grants-gap-resolution-lane",
+    }))).toBe("/grants#grants-gap-resolution-lane");
+  });
+
   it("routes sourcing commands into the grants opportunity creator lane", () => {
     expect(
       resolveWorkspaceCommandHref(

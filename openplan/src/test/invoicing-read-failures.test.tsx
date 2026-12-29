@@ -31,7 +31,6 @@ const redirectMock = vi.fn((..._args: unknown[]) => {
 });
 
 const authGetUserMock = vi.fn();
-const loadWorkspaceOperationsSummaryForWorkspaceMock = vi.fn();
 
 // workspace_members: .select(...).eq("user_id", ...)
 const membersEqMock = vi.fn();
@@ -94,18 +93,6 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: (...args: unknown[]) => createClientMock(...args),
 }));
 
-vi.mock("@/lib/operations/workspace-summary", async () => {
-  const actual = await vi.importActual<typeof import("@/lib/operations/workspace-summary")>(
-    "@/lib/operations/workspace-summary"
-  );
-
-  return {
-    ...actual,
-    loadWorkspaceOperationsSummaryForWorkspace: (...args: unknown[]) =>
-      loadWorkspaceOperationsSummaryForWorkspaceMock(...args),
-  };
-});
-
 import InvoicingPage from "@/app/(app)/invoicing/page";
 import { ReimbursementLane } from "@/app/(app)/invoicing/_components/reimbursement-lane";
 
@@ -154,17 +141,6 @@ describe("the reimbursement lane does not render a failed read as an answer", ()
       from: fromMock,
     });
     authGetUserMock.mockResolvedValue({ data: { user: { id: "user-1" } } });
-
-    loadWorkspaceOperationsSummaryForWorkspaceMock.mockResolvedValue({
-      posture: "under control",
-      headline: "Workspace clear",
-      detail: "No workspace command pressure in this fixture.",
-      nextCommand: null,
-      nextActions: [],
-      commandQueue: [],
-      fullCommandQueue: [],
-      counts: {},
-    });
 
     workspaceMaybeSingleMock.mockResolvedValue({
       data: {

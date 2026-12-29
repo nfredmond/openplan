@@ -331,10 +331,6 @@ vi.mock("@/lib/operations/workspace-summary", async () => {
   };
 });
 
-vi.mock("@/components/operations/workspace-runtime-cue", () => ({
-  WorkspaceRuntimeCue: () => <div data-testid="workspace-runtime-cue" />,
-}));
-
 // NOT mocked, deliberately: `@/components/plans/plan-detail-controls` is the
 // surface under test, and the page test that mocks it cannot prove a planner
 // reaches anything inside it.
