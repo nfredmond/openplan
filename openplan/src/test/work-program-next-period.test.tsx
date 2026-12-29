@@ -204,14 +204,14 @@ describe("the cutoff of a period not saved yet", () => {
     start();
     vi.setSystemTime(new Date("2026-10-05T18:40:00Z"));
     click("Preview current budget position");
-    expect(through()).toContain("at 12:00 (");
+    expect(through()).toContain("12:00 PM MDT");
     // A time someone set after the read is no better known.
     type(CUTOFF_BOX, "2026-10-05T12:30");
     click("Preview current budget position");
-    expect(through()).toContain("at 12:00 (");
+    expect(through()).toContain("12:00 PM MDT");
     type(CUTOFF_BOX, "2026-10-05T11:30");
     click("Preview current budget position");
-    expect(through()).toContain("at 11:30 (");
+    expect(through()).toContain("11:30 AM MDT");
     click("Include entries saved until now");
     click("Preview current budget position");
 
@@ -219,7 +219,7 @@ describe("the cutoff of a period not saved yet", () => {
     save.reload({ cutoff: "2026-10-05T18:40:00.000Z", actuals: [...actuals, cost(2, 1, "2026-10-05T18:20:00Z")] });
     expect(screen.getByText("1 entry was saved or changed after this time. That is left out.")).toBeInTheDocument();
     click("Preview current budget position");
-    expect(through()).toContain("at 12:40 (");
+    expect(through()).toContain("12:40 PM MDT");
     expect(document.querySelector("#budget-position")).toHaveTextContent("Cost$200.00");
   });
 

@@ -58,8 +58,8 @@ describe("the traffic run on the volume map", () => {
     ]);
     const picker = screen.getByRole("combobox", { name: "Run on the map" });
     expect(within(picker).getAllByRole("option").map((option) => option.textContent)).toEqual([
-      expect.stringMatching(/^Build · 12\/20\/2026/),
-      expect.stringMatching(/^Baseline · 12\/1\/2026/),
+      "Build · Dec 20, 2026, 6:00 PM UTC",
+      "Baseline · Dec 1, 2026, 6:00 PM UTC",
     ]);
     expect(screen.getByTestId("volume-map")).toHaveAttribute("data-url", "/api/models/model-1/runs/build/volumes");
 
