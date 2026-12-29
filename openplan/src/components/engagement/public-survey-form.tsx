@@ -1137,7 +1137,9 @@ function BudgetWidget({
     for (const allocation of saved) {
       const record = asAnswerRecord(allocation);
       if (typeof record?.option_id === "string" && typeof record.amount === "number") {
-        restored[record.option_id] = String(record.amount);
+        restored[record.option_id] = cfg.unit === "usd" && !Number.isInteger(record.amount)
+          ? record.amount.toFixed(2)
+          : String(record.amount);
       }
     }
     return restored;

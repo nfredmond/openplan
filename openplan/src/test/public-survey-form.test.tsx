@@ -674,6 +674,19 @@ describe("PublicSurveyForm", () => {
     expect(screen.getByText("Allocated $80 of $100.")).toBeInTheDocument();
   });
 
+  it("restores dollar allocations with cents and keeps whole dollars whole", async () => {
+    const budget = SOURCE_QUESTIONS.filter((question) => question.questionType === "budget_allocation");
+    const form = <PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />;
+    const view = render(form);
+    fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "33.50" } });
+    fireEvent.change(screen.getByLabelText("Lighting"), { target: { value: "20" } });
+    await waitFor(() => expect(localStorage.getItem("openplan.survey.answers.token12345678")).toContain("33.5"));
+    view.unmount();
+    render(form);
+    await waitFor(() => expect(screen.getByLabelText("Paving")).toHaveValue("33.50"));
+    expect(screen.getByLabelText("Lighting")).toHaveValue("20");
+  });
+
   it("writes cents with both digits in a budget question", async () => {
     const budget = SOURCE_QUESTIONS.filter((question) => question.questionType === "budget_allocation")
       .map((question) => ({ ...question, config: { total: 1000.5, unit: "usd" } }));
