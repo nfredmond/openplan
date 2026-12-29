@@ -373,7 +373,7 @@ export function ProgramDetailControls({
               rows={4}
               value={details.summary}
               onChange={(event) => setDetail("summary", event.target.value)}
-              placeholder="Capture the package intent, cycle posture, and missing evidence plainly."
+              placeholder="What this program is for and what it still needs"
             />
           </div>
 

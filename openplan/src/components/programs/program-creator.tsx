@@ -265,7 +265,7 @@ export function ProgramCreator({
             <GuidedFlowRow flow={flow} name="summary" label="Program summary">
               <Textarea
                 {...flow.text("summary")}
-                placeholder="What this package is for, how ready it is, and what should back it up."
+                placeholder="What this program is for and what it still needs"
               />
             </GuidedFlowRow>
           </>

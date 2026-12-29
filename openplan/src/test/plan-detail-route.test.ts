@@ -344,8 +344,8 @@ describe("/api/plans/[planId]", () => {
         label: "Inputs linked, output pending",
       }),
       workflow: expect.objectContaining({
-        label: "Assemble planning basis",
-        planningOutputLabel: "No planning outputs linked",
+        label: "Not ready for review",
+        planningOutputLabel: "No reports linked",
       }),
     });
   });

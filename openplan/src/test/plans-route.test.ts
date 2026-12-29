@@ -286,8 +286,8 @@ describe("/api/plans", () => {
             readyCheckCount: 6,
           }),
           workflow: expect.objectContaining({
-            label: "Ready for output check",
-            planningOutputLabel: "Report records linked",
+            label: "Ready to generate a report",
+            planningOutputLabel: "Reports linked",
           }),
         }),
       ],

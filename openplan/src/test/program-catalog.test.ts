@@ -22,7 +22,7 @@ describe("program readiness helpers", () => {
     ).toMatchObject({
       ready: true,
       status: "ready",
-      label: "Package basis ready",
+      label: "Ready",
       readyCheckCount: 8,
       missingCheckCount: 0,
     });

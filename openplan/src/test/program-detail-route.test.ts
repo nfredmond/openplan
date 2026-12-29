@@ -318,7 +318,7 @@ describe("/api/programs/[programId]", () => {
         ready: true,
       }),
       workflow: expect.objectContaining({
-        label: "Ready for package assembly",
+        label: "Ready to assemble",
       }),
     });
   });
