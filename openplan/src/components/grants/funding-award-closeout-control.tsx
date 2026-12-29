@@ -802,7 +802,7 @@ export function FundingAwardCloseoutGuidance({ canClose }: { canClose: boolean }
         sentence and the server agree.
       */}
       {canClose
-        ? "Keep the award open while the funder holds retention or a request is pending. If the project finished under budget, document the unused balance before releasing it. Closing files a milestone and updates funding in the long-range plan. A closed award can be reopened with a written reason."
+        ? "Check paid invoices against the award. Keep the award open while the funder holds retention or a request is pending. If the project finished under budget, document the unused balance before releasing it. Closing files a milestone and updates funding in the long-range plan. A closed award can be reopened with a written reason."
         : "Only an owner or admin can close out, reconcile or reopen an award."}
     </p>
   );
