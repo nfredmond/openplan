@@ -208,11 +208,9 @@ export function ProjectEstimatedCostEditor({
     <article className="module-section-surface min-w-0 max-w-full" aria-labelledby="estimated-project-cost-heading">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <p className="module-section-label">Project identity</p>
           <h2 id="estimated-project-cost-heading" className="module-section-title">Planning-level cost estimate</h2>
           <p className="module-section-description">
-            The candidate&apos;s estimated capital or planning cost. This is separate from the
-            project-management budget, funding need, and awards below.
+            Separate from the funding need, awards and project budget below.
           </p>
         </div>
       </div>

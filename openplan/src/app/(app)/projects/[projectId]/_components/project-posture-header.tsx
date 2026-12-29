@@ -126,23 +126,143 @@ export function ProjectPostureHeader({
   stageGateBinding,
   projectControlsSummary,
   linkedRtpCycleCount,
-  constrainedRtpLinkCount,
-  illustrativeRtpLinkCount,
-  candidateRtpLinkCount,
   rtpReadState,
-  workspaceRtpCycles,
-  existingRtpLinks,
-  availableModelRuns,
-  rtpSafetyEvidence,
-  rtpSafetyNotice,
-  rtpPriorityCriteria,
-  canWriteProjects,
   deliverableCount,
   deliverableReadState = "readable",
   openRiskCount,
   openIssueCount,
   countsTruncated,
   kbDocumentCount,
+  timeZone,
+}: ProjectPostureHeaderProps) {
+  // Rendered unconditionally when a binding exists, so the disclosure cannot be
+  // lost by forgetting a branch; `isJurisdictionAssumed` decides how loudly.
+  const review = stageGateBinding ? { ...stageGateBinding, ...projectReviewLabels(stageGateBinding) } : null;
+  const stageGateDisclosure = review ? describeStageGateBinding(review) : null;
+  const rtpReadable = rtpReadState === "readable";
+
+  return (
+    <header className="module-header-grid">
+      <article className="module-intro-card">
+        <div className="module-intro-kicker">
+          <StatusBadge tone={toneForStatus(project.status)}>{recordCodeLabel(project.status)}</StatusBadge>
+          <span className="module-record-chip"><span>Type</span><strong>{projectPlanTypeLabel(project.plan_type)}</strong></span>
+        </div>
+        <p className="text-label text-muted-foreground">
+          {recordCodeLabel(project.delivery_phase)} · Delivery {recordCodeLabel(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at, timeZone)}
+        </p>
+        {/*
+          No heading here. The project's name is the PAGE's `h1`, rendered
+          above the tab strip by `projects/[projectId]/page.tsx` — this card
+          only appears on the Overview tab, so a name that lived here left
+          Delivery, Funding, Evidence and Record with no accessible name and
+          a document that started at `h2`.
+        */}
+        <div className="module-intro-body">
+          <p className="module-intro-description">
+            {project.summary ||
+              "No summary yet."}
+          </p>
+          <Link
+            href={`/grants?focusProjectId=${project.id}`}
+            className="inline-flex min-h-11 items-center rounded-full border border-border/70 bg-background px-4 text-sm font-medium text-foreground transition hover:border-primary/35 hover:text-primary"
+          >
+            Open Grants for this project
+          </Link>
+        </div>
+
+        <div className="module-summary-grid cols-6">
+          <div className="module-summary-card">
+            <p className="module-summary-label">Deliverables</p>
+            <p className="module-summary-value">{deliverableCount ?? "Unavailable"}</p>
+            {deliverableReadState !== "readable" ? (
+              <p className="module-summary-detail">{deliverableReadState === "pending"
+                ? "Deliverable count unavailable while project input setup is pending."
+                : "Deliverable count unavailable because the source could not be read."}</p>
+            ) : null}
+          </div>
+          <div className="module-summary-card">
+            <p className="module-summary-label">Open risks</p>
+            <p className="module-summary-value">{openRiskCount === null ? "—" : atLeast(openRiskCount, countsTruncated?.risks)}</p>
+            {openRiskCount === null ? (
+              <p className="module-summary-detail">Risk count unavailable: the risk register could not be read, so this is not zero.</p>
+            ) : null}
+          </div>
+          <div className="module-summary-card">
+            <p className="module-summary-label">Open issues</p>
+            <p className="module-summary-value">{openIssueCount === null ? "—" : atLeast(openIssueCount, countsTruncated?.issues)}</p>
+            {openIssueCount === null ? (
+              <p className="module-summary-detail">Issue count unavailable: the issue log could not be read, so this is not zero.</p>
+            ) : null}
+          </div>
+          <div className="module-summary-card">
+            <p className="module-summary-label">Milestones</p>
+            <p className="module-summary-value">{atLeast(projectControlsSummary.milestoneCount, countsTruncated?.milestones)}</p>
+          </div>
+          <div className="module-summary-card">
+            <p className="module-summary-label">Pending submittals</p>
+            <p className="module-summary-value">{atLeast(projectControlsSummary.pendingSubmittalCount, countsTruncated?.submittals)}</p>
+            <p className="module-summary-detail">In draft, in review or awaiting a reply.</p>
+          </div>
+          <div className="module-summary-card">
+            <p className="module-summary-label">RTP cycles</p>
+            <p className="module-summary-value">{rtpReadable ? linkedRtpCycleCount : "Unavailable"}</p>
+          </div>
+          <div className="module-summary-card">
+            <p className="module-summary-label">Knowledge Base</p>
+            <p className="module-summary-value">{kbDocumentCount ?? "—"}</p>
+            <p className="module-summary-detail">
+              {kbDocumentCount === null ? (
+                "Document count could not be read. Reload the page to try again."
+              ) : (
+                <Link
+                  href={`/knowledge-base?projectId=${project.id}`}
+                  className="underline decoration-dotted underline-offset-2 transition hover:text-foreground"
+                >
+                  {kbDocumentCount === 0
+                    ? "Attach plans, letters, and studies to this project"
+                    : "Open this project's documents in the Knowledge Base"}
+                </Link>
+              )}
+            </p>
+          </div>
+        </div>
+      </article>
+
+      <article className="module-operator-card">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] border border-white/10 bg-white/[0.05]">
+            <FolderKanban className="h-5 w-5 text-emerald-200" />
+          </span>
+          <div>
+            <p className="module-operator-eyebrow">Review process</p>
+            <h2 className="module-operator-title">{review?.templateName ?? "Template unavailable"}</h2>
+          </div>
+        </div>
+        {stageGateDisclosure && stageGateBinding ? (
+          <>
+            <p className="module-operator-copy">
+              <strong>{stageGateDisclosure.headline}.</strong> {stageGateDisclosure.detail}
+              {stageGateDisclosure.action ? ` ${stageGateDisclosure.action}` : ""}
+            </p>
+            <p className="module-operator-copy">Version {stageGateBinding.templateVersion}</p>
+            {stageGateBinding.lapmFormIdsStatus ? (
+              <p className="module-operator-copy">
+                Check the funding agreement for the required forms. The review steps below use local references.
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <p className="module-operator-copy">Review requirements and decisions are unavailable.</p>
+        )}
+      </article>
+    </header>
+  );
+}
+
+/** Which of this project's recent reports need work before they are shared. */
+export function ProjectReportStatus({
+  project,
   reportRecordCount,
   reportListReadState = "readable",
   reportEvidenceReadUnavailable = false,
@@ -157,13 +277,7 @@ export function ProjectPostureHeader({
   projectGrantModelingEvidence,
   projectGrantModelingReadiness,
   projectGrantModelingSupport,
-  timeZone,
 }: ProjectPostureHeaderProps) {
-  // Rendered unconditionally when a binding exists, so the disclosure cannot be
-  // lost by forgetting a branch; `isJurisdictionAssumed` decides how loudly.
-  const review = stageGateBinding ? { ...stageGateBinding, ...projectReviewLabels(stageGateBinding) } : null;
-  const stageGateDisclosure = review ? describeStageGateBinding(review) : null;
-  const rtpReadable = rtpReadState === "readable";
   const reportListReadable = reportListReadState === "readable";
   const singleReport = reportListReadable && reportRecordCount === 1 && projectReports.length === 1;
   const recommendedReportUnassessed = recommendedReport && ![
@@ -187,445 +301,341 @@ export function ProjectPostureHeader({
     "No reports are linked to this project yet.";
 
   return (
-    <>
-      <header className="module-header-grid">
-        <article className="module-intro-card">
-          <div className="module-intro-kicker">
-            <StatusBadge tone={toneForStatus(project.status)}>{recordCodeLabel(project.status)}</StatusBadge>
-            <span className="module-record-chip"><span>Type</span><strong>{projectPlanTypeLabel(project.plan_type)}</strong></span>
-          </div>
-          <p className="text-label text-muted-foreground">
-            {recordCodeLabel(project.delivery_phase)} · Delivery {recordCodeLabel(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at, timeZone)}
-          </p>
-          {/*
-            No heading here. The project's name is the PAGE's `h1`, rendered
-            above the tab strip by `projects/[projectId]/page.tsx` — this card
-            only appears on the Overview tab, so a name that lived here left
-            Delivery, Funding, Evidence and Record with no accessible name and
-            a document that started at `h2`.
-          */}
-          <div className="module-intro-body">
-            <p className="module-intro-description">
-              {project.summary ||
-                "Everything for this project in one place: analysis runs, milestones, submittals, invoices, deliverables, risks, issues, decisions, meetings, and the datasets it draws on."}
+    <article id="project-reporting" tabIndex={-1} className="module-section-surface scroll-mt-24">
+      <div className="module-section-header">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-[color:var(--pine)]/10 text-[color:var(--pine)]">
+            <FileStack className="h-5 w-5" />
+          </span>
+          <div className="module-section-heading">
+            <h2 className="module-section-title">Report status</h2>
+            <p className="module-section-description">
+              {singleReport
+                ? "This check covers the only report linked to this project."
+                : "Checks cover up to four recent reports. Review the full list before sharing older reports."}
             </p>
-            <Link
-              href={`/grants?focusProjectId=${project.id}`}
-              className="inline-flex min-h-11 items-center rounded-full border border-border/70 bg-background px-4 text-sm font-medium text-foreground transition hover:border-primary/35 hover:text-primary"
-            >
-              Open Grants for this project
-            </Link>
           </div>
+        </div>
+      </div>
 
-          <div className="module-summary-grid cols-6">
-            <div className="module-summary-card">
-              <p className="module-summary-label">Deliverables</p>
-              <p className="module-summary-value">{deliverableCount ?? "Unavailable"}</p>
-              <p className="module-summary-detail">{deliverableReadState === "pending"
-                ? "Deliverable count unavailable while project input setup is pending."
-                : deliverableReadState === "unreadable"
-                  ? "Deliverable count unavailable because the source could not be read."
-                  : "Things this project owes someone, tracked here."}</p>
-            </div>
-            <div className="module-summary-card">
-              <p className="module-summary-label">Open risks</p>
-              <p className="module-summary-value">{openRiskCount === null ? "—" : atLeast(openRiskCount, countsTruncated?.risks)}</p>
-              <p className="module-summary-detail">
-                {openRiskCount === null
-                  ? "Risk count unavailable: the risk register could not be read, so this is not zero."
-                  : "Risks still requiring active attention or mitigation."}
-              </p>
-            </div>
-            <div className="module-summary-card">
-              <p className="module-summary-label">Open issues</p>
-              <p className="module-summary-value">{openIssueCount === null ? "—" : atLeast(openIssueCount, countsTruncated?.issues)}</p>
-              <p className="module-summary-detail">
-                {openIssueCount === null
-                  ? "Issue count unavailable: the issue log could not be read, so this is not zero."
-                  : "Things stopping work right now, on delivery or analysis."}
-              </p>
-            </div>
-            <div className="module-summary-card">
-              <p className="module-summary-label">Milestones</p>
-              <p className="module-summary-value">{atLeast(projectControlsSummary.milestoneCount, countsTruncated?.milestones)}</p>
-              <p className="module-summary-detail">Phase checkpoints and deadlines on the record.</p>
-            </div>
-            <div className="module-summary-card">
-              <p className="module-summary-label">Pending submittals</p>
-              <p className="module-summary-value">{atLeast(projectControlsSummary.pendingSubmittalCount, countsTruncated?.submittals)}</p>
-              <p className="module-summary-detail">Packets still in draft, in review, or sent and awaiting a reply.</p>
-            </div>
-            <div className="module-summary-card">
-              <p className="module-summary-label">RTP cycles</p>
-              <p className="module-summary-value">{rtpReadable ? linkedRtpCycleCount : "Unavailable"}</p>
-              <p className="module-summary-detail">Regional plan cycles this project is now attached to.</p>
-            </div>
-            <div className="module-summary-card">
-              <p className="module-summary-label">Knowledge Base</p>
-              <p className="module-summary-value">{kbDocumentCount ?? "—"}</p>
-              <p className="module-summary-detail">
-                {kbDocumentCount === null ? (
-                  "Document count could not be read. Reload the page to try again."
-                ) : (
-                  <Link
-                    href={`/knowledge-base?projectId=${project.id}`}
-                    className="underline decoration-dotted underline-offset-2 transition hover:text-foreground"
-                  >
-                    {kbDocumentCount === 0
-                      ? "Attach plans, letters, and studies to this project"
-                      : "Open this project's documents in the Knowledge Base"}
-                  </Link>
-                )}
-              </p>
-            </div>
-          </div>
-        </article>
+      <div className="module-summary-grid cols-6 mt-5">
+        <div className="module-summary-card">
+          <p className="module-summary-label">Report records</p>
+          <p className="module-summary-value">{reportListReadable ? reportRecordCount : "Unavailable"}</p>
+          <p className="module-summary-detail">Including drafts.</p>
+        </div>
+        <div className="module-summary-card">
+          <p className="module-summary-label">Needs attention</p>
+          <p className="module-summary-value">{reportListReadable ? reportAttentionCount : "Unavailable"}</p>
+          <p className="module-summary-detail">{singleReport ? "Checks whether this report needs an update or review." : "Recent reports needing refresh, evidence review or a release check."}</p>
+        </div>
+        <div className="module-summary-card">
+          <p className="module-summary-label">Evidence-backed</p>
+          <p className="module-summary-value">{reportListReadable && !reportEvidenceReadUnavailable ? evidenceBackedReportCount : "Unavailable"}</p>
+          <p className="module-summary-detail">{singleReport ? "Checks for evidence in the saved source summary." : "Recent reports with linked evidence in the saved source summary."}</p>
+        </div>
+        <div className="module-summary-card">
+          <p className="module-summary-label">Refresh recommended</p>
+          <p className="module-summary-value">{reportListReadable ? refreshRecommendedReportCount : "Unavailable"}</p>
+          <p className="module-summary-detail">Checks for source changes since the last review.</p>
+        </div>
+        <div className="module-summary-card">
+          <p className="module-summary-label">Governance holds</p>
+          <p className="module-summary-value">{reportListReadable && !reportEvidenceReadUnavailable ? governanceHoldReportCount : "Unavailable"}</p>
+          <p className="module-summary-detail">{singleReport ? "Checks for a hold on this report." : "Recent reports held back by a review check that did not pass."}</p>
+        </div>
+      </div>
 
-        <article className="module-operator-card">
-          <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] border border-white/10 bg-white/[0.05]">
-              <FolderKanban className="h-5 w-5 text-emerald-200" />
-            </span>
-            <div>
-              <p className="module-operator-eyebrow">Review process</p>
-              <h2 className="module-operator-title">{review?.templateName ?? "Template unavailable"}</h2>
-            </div>
-          </div>
-          {stageGateDisclosure && stageGateBinding ? (
-            <>
-              <p className="module-operator-copy">
-                <strong>{stageGateDisclosure.headline}.</strong> {stageGateDisclosure.detail}
-                {stageGateDisclosure.action ? ` ${stageGateDisclosure.action}` : ""}
-              </p>
-              <p className="module-operator-copy">Version {stageGateBinding.templateVersion}</p>
-              {stageGateBinding.lapmFormIdsStatus ? (
-                <p className="module-operator-copy">
-                  Check the funding agreement for the required forms. The review steps below use local references.
+      {!reportListReadable ? (
+        <div className="module-empty-state mt-5 space-y-3 text-sm">
+          <p>{reportListReadState === "pending"
+            ? "The report list is unavailable while setup is pending. Report counts and reuse remain unassessed."
+            : "The report list could not be read. Report counts and reuse remain unassessed. Reload the page to try again."}</p>
+          <Link href={`/reports?projectId=${encodeURIComponent(project.id)}`} className="underline">Open reports</Link>
+        </div>
+      ) : projectReports.length === 0 ? (
+        <div className="module-empty-state mt-5 text-sm">
+          No reports are linked to this project yet. Create the first report packet to start a review trail.
+        </div>
+      ) : (
+        <div className="mt-5 space-y-4">
+          <ReportPacketCommandQueue
+            title="Report review tasks"
+            description={singleReport ? "Check the recommendation before sharing this report." : "Review actions for the reports listed below."}
+            total={reportRecordCount}
+            items={projectReportQueueItems}
+            emptyLabel={singleReport ? "No action is pending for this report." : "Nothing is waiting on this project’s reports right now."}
+          />
+
+          <div className="grid gap-4 md:grid-cols-[0.92fr_1.08fr]">
+          <div
+            className={`rounded-[0.75rem] border p-5 ${
+              reportAttentionCount > 0
+                ? "border-amber-400/40 bg-amber-50/80 dark:border-amber-900 dark:bg-amber-950/20"
+                : "border-emerald-400/35 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/20"
+            }`}
+          >
+            <h3 className="text-sm font-semibold text-foreground">Report review status</h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {reportAttentionCount > 0 && recommendedReport
+                ? `${recommendedReport.title} needs attention`
+                : projectReports.length === 1
+                  ? "The most recent packet is current"
+                  : "The recent packets are current"}
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {recommendedReportActionLabel}
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {recommendedReportDetail}
+            </p>
+            {recommendedReport?.comparisonDigest ? (
+              <div className="mt-3 rounded-[0.5rem] border border-border/60 bg-background/70 px-3 py-2.5">
+                <p className="text-label font-semibold text-muted-foreground">
+                  Comparison
                 </p>
-              ) : null}
-            </>
-          ) : (
-            <p className="module-operator-copy">Review requirements and decisions are unavailable.</p>
-          )}
-        </article>
-      </header>
-
-      <article className="module-section-surface">
-        <div className="module-section-header">
-          <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
-              <Target className="h-5 w-5" />
-            </span>
-            <div className="module-section-heading">
-              <h2 className="module-section-title">Regional plan links</h2>
-              <p className="module-section-description">
-                Each count covers regional transportation plan cycles for this project.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="module-summary-grid cols-4 mt-5">
-          <div className="module-summary-card">
-            <p className="module-summary-label">Linked cycles</p>
-            <p className="module-summary-value">{rtpReadable ? linkedRtpCycleCount : "Unavailable"}</p>
-            <p className="module-summary-detail">All cycles that include this project.</p>
-          </div>
-          <div className="module-summary-card">
-            <p className="module-summary-label">Constrained</p>
-            <p className="module-summary-value">{rtpReadable ? constrainedRtpLinkCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Cycles that include this project in the fiscally constrained plan.</p>
-          </div>
-          <div className="module-summary-card">
-            <p className="module-summary-label">Illustrative</p>
-            <p className="module-summary-value">{rtpReadable ? illustrativeRtpLinkCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Cycles that list this project for possible future funding.</p>
-          </div>
-          <div className="module-summary-card">
-            <p className="module-summary-label">Candidate</p>
-            <p className="module-summary-value">{rtpReadable ? candidateRtpLinkCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Cycles that list this project for consideration.</p>
-          </div>
-        </div>
-
-        <div className="mt-5">
-          {rtpReadState === "pending" ? (
-            <SetupPendingNotice consequence="Regional plan links and counts are unavailable until setup is complete.">
-              Check the regional plan cycle and project link tables.
-            </SetupPendingNotice>
-          ) : !rtpReadable ? (
-            <p className="module-alert text-sm" role="status">
-              Regional plan links could not be read. Reload this project before changing links.
-            </p>
-          ) : (
-            <ProjectRtpLinker
-              projectId={project.id}
-              availableCycles={workspaceRtpCycles.map((cycle) => ({
-                id: cycle.id,
-                title: cycle.title,
-                status: cycle.status,
-                geographyLabel: cycle.geography_label,
-                horizonStartYear: cycle.horizon_start_year,
-                horizonEndYear: cycle.horizon_end_year,
-              }))}
-              existingLinks={existingRtpLinks}
-              availableRuns={availableModelRuns}
-              safetyEvidence={rtpSafetyEvidence}
-              safetyNotice={rtpSafetyNotice}
-              criteria={rtpPriorityCriteria}
-              canWrite={canWriteProjects}
-            />
-          )}
-        </div>
-      </article>
-
-      <article id="project-reporting" tabIndex={-1} className="module-section-surface scroll-mt-24">
-        <div className="module-section-header">
-          <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-[color:var(--pine)]/10 text-[color:var(--pine)]">
-              <FileStack className="h-5 w-5" />
-            </span>
-            <div className="module-section-heading">
-              <h2 className="module-section-title">Report status</h2>
-              <p className="module-section-description">
-                {singleReport
-                  ? "This check covers the only report linked to this project."
-                  : "Checks cover up to four recent reports. Review the full list before sharing older reports."}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="module-summary-grid cols-6 mt-5">
-          <div className="module-summary-card">
-            <p className="module-summary-label">Report records</p>
-            <p className="module-summary-value">{reportListReadable ? reportRecordCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Includes drafts linked to this project.</p>
-          </div>
-          <div className="module-summary-card">
-            <p className="module-summary-label">Needs attention</p>
-            <p className="module-summary-value">{reportListReadable ? reportAttentionCount : "Unavailable"}</p>
-            <p className="module-summary-detail">{singleReport ? "Checks whether this report needs an update or review." : "Recent reports needing refresh, evidence review or a release check."}</p>
-          </div>
-          <div className="module-summary-card">
-            <p className="module-summary-label">Evidence-backed</p>
-            <p className="module-summary-value">{reportListReadable && !reportEvidenceReadUnavailable ? evidenceBackedReportCount : "Unavailable"}</p>
-            <p className="module-summary-detail">{singleReport ? "Checks for evidence in the saved source summary." : "Recent reports with linked evidence in the saved source summary."}</p>
-          </div>
-          <div className="module-summary-card">
-            <p className="module-summary-label">Refresh recommended</p>
-            <p className="module-summary-value">{reportListReadable ? refreshRecommendedReportCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Checks for source changes since the last review.</p>
-          </div>
-          <div className="module-summary-card">
-            <p className="module-summary-label">Governance holds</p>
-            <p className="module-summary-value">{reportListReadable && !reportEvidenceReadUnavailable ? governanceHoldReportCount : "Unavailable"}</p>
-            <p className="module-summary-detail">{singleReport ? "Checks for a hold on this report." : "Recent reports held back by a review check that did not pass."}</p>
-          </div>
-        </div>
-
-        {!reportListReadable ? (
-          <div className="module-empty-state mt-5 space-y-3 text-sm">
-            <p>{reportListReadState === "pending"
-              ? "The report list is unavailable while setup is pending. Report counts and reuse remain unassessed."
-              : "The report list could not be read. Report counts and reuse remain unassessed. Reload the page to try again."}</p>
-            <Link href={`/reports?projectId=${encodeURIComponent(project.id)}`} className="underline">Open reports</Link>
-          </div>
-        ) : projectReports.length === 0 ? (
-          <div className="module-empty-state mt-5 text-sm">
-            No reports are linked to this project yet. Create the first report packet to start a review trail.
-          </div>
-        ) : (
-          <div className="mt-5 space-y-4">
-            <ReportPacketCommandQueue
-              title="Report review tasks"
-              description={singleReport ? "Check the recommendation before sharing this report." : "Review actions for the reports listed below."}
-              total={reportRecordCount}
-              items={projectReportQueueItems}
-              emptyLabel={singleReport ? "No action is pending for this report." : "Nothing is waiting on this project’s reports right now."}
-            />
-
-            <div className="grid gap-4 md:grid-cols-[0.92fr_1.08fr]">
-            <div
-              className={`rounded-[0.75rem] border p-5 ${
-                reportAttentionCount > 0
-                  ? "border-amber-400/40 bg-amber-50/80 dark:border-amber-900 dark:bg-amber-950/20"
-                  : "border-emerald-400/35 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/20"
-              }`}
-            >
-              <h3 className="text-sm font-semibold text-foreground">Report review status</h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {reportAttentionCount > 0 && recommendedReport
-                  ? `${recommendedReport.title} needs attention`
-                  : projectReports.length === 1
-                    ? "The most recent packet is current"
-                    : "The recent packets are current"}
-              </p>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {recommendedReportActionLabel}
-              </p>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {recommendedReportDetail}
-              </p>
-              {recommendedReport?.comparisonDigest ? (
-                <div className="mt-3 rounded-[0.5rem] border border-border/60 bg-background/70 px-3 py-2.5">
-                  <p className="text-label font-semibold text-muted-foreground">
-                    Comparison
-                  </p>
-                  <p className="mt-1 text-xs font-medium leading-relaxed text-foreground/90">
-                    {recommendedReport.comparisonDigest.headline}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    {recommendedReport.comparisonDigest.detail}
-                  </p>
+                <p className="mt-1 text-xs font-medium leading-relaxed text-foreground/90">
+                  {recommendedReport.comparisonDigest.headline}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  {recommendedReport.comparisonDigest.detail}
+                </p>
+              </div>
+            ) : null}
+            {projectGrantModelingEvidence ? (
+              <div
+                id="project-packet-release-review"
+                className="mt-3 rounded-2xl border border-border/60 bg-background/70 px-3 py-2.5"
+              >
+                <p className="text-label font-semibold text-muted-foreground">
+                  Packet release review
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <StatusBadge tone={projectGrantModelingReadiness?.tone ?? "neutral"}>
+                    {projectGrantModelingReadiness?.label ?? "No visible support"}
+                  </StatusBadge>
+                  <StatusBadge tone={projectGrantModelingEvidence.leadComparisonReport.packetFreshness.tone}>
+                    {projectGrantModelingEvidence.leadComparisonReport.packetFreshness.label}
+                  </StatusBadge>
+                  <StatusBadge tone="info">
+                    Suggested {recordCodeLabel(projectGrantModelingSupport.recommendedDecisionState)}
+                  </StatusBadge>
                 </div>
-              ) : null}
-              {projectGrantModelingEvidence ? (
-                <div
-                  id="project-packet-release-review"
-                  className="mt-3 rounded-2xl border border-border/60 bg-background/70 px-3 py-2.5"
-                >
-                  <p className="text-label font-semibold text-muted-foreground">
-                    Packet release review
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    <StatusBadge tone={projectGrantModelingReadiness?.tone ?? "neutral"}>
-                      {projectGrantModelingReadiness?.label ?? "No visible support"}
-                    </StatusBadge>
-                    <StatusBadge tone={projectGrantModelingEvidence.leadComparisonReport.packetFreshness.tone}>
-                      {projectGrantModelingEvidence.leadComparisonReport.packetFreshness.label}
-                    </StatusBadge>
-                    <StatusBadge tone="info">
-                      Suggested {recordCodeLabel(projectGrantModelingSupport.recommendedDecisionState)}
-                    </StatusBadge>
-                  </div>
-                  <p className="mt-2 text-xs font-medium leading-relaxed text-foreground/90">
-                    {projectGrantModelingSupport.recommendedNextActionTitle}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    {projectGrantModelingSupport.recommendedNextActionSummary}
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Link
-                      href={projectGrantModelingEvidence.leadComparisonReport.href}
-                      className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-3 py-1 text-xs font-medium text-foreground transition hover:border-primary/35 hover:text-primary"
-                    >
-                      Open packet review
-                    </Link>
-                  </div>
-                </div>
-              ) : null}
-              <div className="mt-4 flex flex-wrap gap-2">
-                {recommendedReport ? (
+                <p className="mt-2 text-xs font-medium leading-relaxed text-foreground/90">
+                  {projectGrantModelingSupport.recommendedNextActionTitle}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  {projectGrantModelingSupport.recommendedNextActionSummary}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
                   <Link
-                    href={getReportNavigationHref(
-                      recommendedReport.id,
-                      recommendedReport.packetFreshness.label
-                    )}
+                    href={projectGrantModelingEvidence.leadComparisonReport.href}
                     className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-3 py-1 text-xs font-medium text-foreground transition hover:border-primary/35 hover:text-primary"
                   >
-                    Open report
+                    Open packet review
                   </Link>
-                ) : null}
+                </div>
+              </div>
+            ) : null}
+            <div className="mt-4 flex flex-wrap gap-2">
+              {recommendedReport ? (
                 <Link
-                  href={`/reports?projectId=${encodeURIComponent(project.id)}`}
+                  href={getReportNavigationHref(
+                    recommendedReport.id,
+                    recommendedReport.packetFreshness.label
+                  )}
                   className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-3 py-1 text-xs font-medium text-foreground transition hover:border-primary/35 hover:text-primary"
                 >
-                  Open reports
+                  Open report
                 </Link>
-              </div>
-            </div>
-
-            <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-foreground">{singleReport ? "Linked report" : "Recent reports"}</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {reportRecordCount > projectReports.length
-                      ? `Showing ${projectReports.length} most recent of ${reportRecordCount}`
-                      : projectReports.length === 1
-                        ? "Showing the most recent report"
-                        : `Showing ${projectReports.length} most recent reports`}
-                  </p>
-                </div>
-                {reportAttentionCount > 0 ? (
-                  <StatusBadge tone="warning">{reportAttentionCount} {reportAttentionCount === 1 ? "needs" : "need"} attention</StatusBadge>
-                ) : (
-                  <StatusBadge tone="success">{projectReports.length === 1 ? "Most recent packet current" : "Recent packets current"}</StatusBadge>
-                )}
-                {comparisonBackedReportCount > 0 ? (
-                  <StatusBadge tone="info">{comparisonBackedReportCount} comparison-backed</StatusBadge>
-                ) : null}
-              </div>
-
-              <div className="mt-4 space-y-3">
-                {projectReports.map((report) => (
-                  <Link
-                    key={report.id}
-                    id={`project-report-${report.id}`}
-                    href={getReportNavigationHref(report.id, report.packetFreshness.label)}
-                    className="block rounded-[0.5rem] border border-border/70 bg-card/70 p-4 transition-colors hover:border-primary/35 hover:bg-card"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 space-y-1.5">
-                        <h4 className="text-sm font-semibold text-foreground">{report.title}</h4>
-                        <p className="text-sm text-muted-foreground">
-                          {report.summary || "No summary provided yet."}
-                        </p>
-                      </div>
-                      <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      <StatusBadge tone={reportStatusTone(report.status)}>
-                        {formatReportStatusLabel(report.status)}
-                      </StatusBadge>
-                      <StatusBadge tone="info">
-                        {formatReportTypeLabel(report.report_type)}
-                      </StatusBadge>
-                    </div>
-                    <p className="mt-1.5 text-label text-muted-foreground">{report.packetFreshness.label}</p>
-                    <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-                      {report.packetFreshness.detail}
-                    </p>
-                    {report.evidenceChainDigest ? (
-                      <div className="mt-3 rounded-[0.5rem] border border-border/60 bg-background/70 px-3 py-2.5">
-                        <p className="text-label font-semibold text-muted-foreground">
-                          Evidence
-                        </p>
-                        <p className="mt-1 text-xs font-medium leading-relaxed text-foreground/90">
-                          {report.evidenceChainDigest.headline}
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                          {report.evidenceChainDigest.detail}
-                        </p>
-                        {report.evidenceChainDigest.blockedGateDetail ? (
-                          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                            {report.evidenceChainDigest.blockedGateDetail}
-                          </p>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    {report.comparisonDigest ? (
-                      <div className="mt-3 rounded-[0.5rem] border border-border/60 bg-background/70 px-3 py-2.5">
-                        <p className="text-label font-semibold text-muted-foreground">
-                          Comparison
-                        </p>
-                        <p className="mt-1 text-xs font-medium leading-relaxed text-foreground/90">
-                          {report.comparisonDigest.headline}
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                          {report.comparisonDigest.detail}
-                        </p>
-                      </div>
-                    ) : null}
-                  </Link>
-                ))}
-              </div>
-            </div>
+              ) : null}
+              <Link
+                href={`/reports?projectId=${encodeURIComponent(project.id)}`}
+                className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-3 py-1 text-xs font-medium text-foreground transition hover:border-primary/35 hover:text-primary"
+              >
+                Open reports
+              </Link>
             </div>
           </div>
+
+          <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">{singleReport ? "Linked report" : "Recent reports"}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {reportRecordCount > projectReports.length
+                    ? `Showing ${projectReports.length} most recent of ${reportRecordCount}`
+                    : projectReports.length === 1
+                      ? "Showing the most recent report"
+                      : `Showing ${projectReports.length} most recent reports`}
+                </p>
+              </div>
+              {reportAttentionCount > 0 ? (
+                <StatusBadge tone="warning">{reportAttentionCount} {reportAttentionCount === 1 ? "needs" : "need"} attention</StatusBadge>
+              ) : (
+                <StatusBadge tone="success">{projectReports.length === 1 ? "Most recent packet current" : "Recent packets current"}</StatusBadge>
+              )}
+              {comparisonBackedReportCount > 0 ? (
+                <StatusBadge tone="info">{comparisonBackedReportCount} comparison-backed</StatusBadge>
+              ) : null}
+            </div>
+
+            <div className="mt-4 space-y-3">
+              {projectReports.map((report) => (
+                <Link
+                  key={report.id}
+                  id={`project-report-${report.id}`}
+                  href={getReportNavigationHref(report.id, report.packetFreshness.label)}
+                  className="block rounded-[0.5rem] border border-border/70 bg-card/70 p-4 transition-colors hover:border-primary/35 hover:bg-card"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1.5">
+                      <h4 className="text-sm font-semibold text-foreground">{report.title}</h4>
+                      <p className="text-sm text-muted-foreground">
+                        {report.summary || "No summary provided yet."}
+                      </p>
+                    </div>
+                    <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    <StatusBadge tone={reportStatusTone(report.status)}>
+                      {formatReportStatusLabel(report.status)}
+                    </StatusBadge>
+                    <StatusBadge tone="info">
+                      {formatReportTypeLabel(report.report_type)}
+                    </StatusBadge>
+                  </div>
+                  <p className="mt-1.5 text-label text-muted-foreground">{report.packetFreshness.label}</p>
+                  <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                    {report.packetFreshness.detail}
+                  </p>
+                  {report.evidenceChainDigest ? (
+                    <div className="mt-3 rounded-[0.5rem] border border-border/60 bg-background/70 px-3 py-2.5">
+                      <p className="text-label font-semibold text-muted-foreground">
+                        Evidence
+                      </p>
+                      <p className="mt-1 text-xs font-medium leading-relaxed text-foreground/90">
+                        {report.evidenceChainDigest.headline}
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                        {report.evidenceChainDigest.detail}
+                      </p>
+                      {report.evidenceChainDigest.blockedGateDetail ? (
+                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                          {report.evidenceChainDigest.blockedGateDetail}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {report.comparisonDigest ? (
+                    <div className="mt-3 rounded-[0.5rem] border border-border/60 bg-background/70 px-3 py-2.5">
+                      <p className="text-label font-semibold text-muted-foreground">
+                        Comparison
+                      </p>
+                      <p className="mt-1 text-xs font-medium leading-relaxed text-foreground/90">
+                        {report.comparisonDigest.headline}
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                        {report.comparisonDigest.detail}
+                      </p>
+                    </div>
+                  ) : null}
+                </Link>
+              ))}
+            </div>
+          </div>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
+/** The regional plans that list this project, and the role each gives it. */
+export function ProjectPlanLinks({
+  project,
+  linkedRtpCycleCount,
+  constrainedRtpLinkCount,
+  illustrativeRtpLinkCount,
+  candidateRtpLinkCount,
+  rtpReadState,
+  workspaceRtpCycles,
+  existingRtpLinks,
+  availableModelRuns,
+  rtpSafetyEvidence,
+  rtpSafetyNotice,
+  rtpPriorityCriteria,
+  canWriteProjects,
+}: ProjectPostureHeaderProps) {
+  const rtpReadable = rtpReadState === "readable";
+
+  return (
+    <article className="module-section-surface">
+      <div className="module-section-header">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
+            <Target className="h-5 w-5" />
+          </span>
+          <div className="module-section-heading">
+            <h2 className="module-section-title">Regional plan links</h2>
+            <p className="module-section-description">
+              Each count covers regional transportation plan cycles for this project.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="module-summary-grid cols-4 mt-5">
+        <div className="module-summary-card">
+          <p className="module-summary-label">Linked cycles</p>
+          <p className="module-summary-value">{rtpReadable ? linkedRtpCycleCount : "Unavailable"}</p>
+        </div>
+        <div className="module-summary-card">
+          <p className="module-summary-label">Constrained</p>
+          <p className="module-summary-value">{rtpReadable ? constrainedRtpLinkCount : "Unavailable"}</p>
+          <p className="module-summary-detail">Cycles that include this project in the fiscally constrained plan.</p>
+        </div>
+        <div className="module-summary-card">
+          <p className="module-summary-label">Illustrative</p>
+          <p className="module-summary-value">{rtpReadable ? illustrativeRtpLinkCount : "Unavailable"}</p>
+          <p className="module-summary-detail">Cycles that list this project for possible future funding.</p>
+        </div>
+        <div className="module-summary-card">
+          <p className="module-summary-label">Candidate</p>
+          <p className="module-summary-value">{rtpReadable ? candidateRtpLinkCount : "Unavailable"}</p>
+          <p className="module-summary-detail">Cycles that list this project for consideration.</p>
+        </div>
+      </div>
+
+      <div className="mt-5">
+        {rtpReadState === "pending" ? (
+          <SetupPendingNotice consequence="Regional plan links and counts are unavailable until setup is complete.">
+            Check the regional plan cycle and project link tables.
+          </SetupPendingNotice>
+        ) : !rtpReadable ? (
+          <p className="module-alert text-sm" role="status">
+            Regional plan links could not be read. Reload this project before changing links.
+          </p>
+        ) : (
+          <ProjectRtpLinker
+            projectId={project.id}
+            availableCycles={workspaceRtpCycles.map((cycle) => ({
+              id: cycle.id,
+              title: cycle.title,
+              status: cycle.status,
+              geographyLabel: cycle.geography_label,
+              horizonStartYear: cycle.horizon_start_year,
+              horizonEndYear: cycle.horizon_end_year,
+            }))}
+            existingLinks={existingRtpLinks}
+            availableRuns={availableModelRuns}
+            safetyEvidence={rtpSafetyEvidence}
+            safetyNotice={rtpSafetyNotice}
+            criteria={rtpPriorityCriteria}
+            canWrite={canWriteProjects}
+          />
         )}
-      </article>
-    </>
+      </div>
+    </article>
   );
 }

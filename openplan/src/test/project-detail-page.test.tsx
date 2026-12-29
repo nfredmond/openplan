@@ -106,7 +106,7 @@ const workspaceSelectMock = vi.fn(() => ({ eq: workspaceEqMock }));
 const runsLimitMock = vi.fn();
 const runsOrderMock = vi.fn(() => ({ limit: runsLimitMock }));
 const runsEqMock = vi.fn(() => ({ order: runsOrderMock }));
-const runsSelectMock = vi.fn(() => ({ eq: runsEqMock }));
+const runsSelectMock = vi.fn(() => ({ eq: runsEqMock, in: async () => ({ data: [], error: null }) }));
 
 // Typed loosely (see ProjectReadResult below) so a test can seed real picker rows.
 const modelRunsLimitMock = vi.fn<() => Promise<ProjectReadResult>>(() => Promise.resolve({ data: [], error: null }));
@@ -877,6 +877,7 @@ describe("ProjectDetailPage", () => {
     });
 
     runsLimitMock.mockResolvedValue({ data: [], error: null });
+    modelRunsProjectLimitMock.mockResolvedValue({ data: [], error: null });
     reportArtifactsOrderMock.mockResolvedValue({
       data: [
         {
@@ -1411,6 +1412,24 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByRole("option", { name: /Harbor sketch 2050 · succeeded/ })).toBeInTheDocument();
   });
 
+  it("runs each tab from what is opened most to what is set once", async () => {
+    const inOrder = (names: Array<string | RegExp>) => {
+      const all = screen.getAllByRole("heading", { level: 2 });
+      return names.map((name) => all.indexOf(screen.getByRole("heading", { level: 2, name })));
+    };
+    await renderPage("overview");
+    const overview = inOrder([
+      "Project review", "Report status", "Linked project records", "Planning contracts", "Regional plan links",
+      "Jurisdiction support", "Project name, status and phase",
+    ]);
+    expect(overview).toEqual([...overview].sort((left, right) => left - right));
+
+    await rerenderOnTab("evidence");
+    const evidence = inOrder(["Project files", "Recent analysis runs", "Project location"]);
+    expect(evidence).toEqual([...evidence].sort((left, right) => left - right));
+    expect(screen.queryByRole("heading", { name: "Jurisdiction support" })).toBeNull();
+  });
+
   it("links to every overview section and keeps technical identifiers out of view", async () => {
     await renderPage("overview");
     const nav = within(screen.getByRole("navigation", { name: "On this overview" }));
@@ -1486,7 +1505,7 @@ describe("ProjectDetailPage", () => {
   it("uses the narrower successful workspace read with an explicit interim warning", async () => {
     workspaceSingleMock.mockResolvedValueOnce({ data: null, error: { message: "PRIVATE_READ_DIAGNOSTIC" } });
     await renderPage();
-    expect(workspaceSelectMock).toHaveBeenNthCalledWith(2, "id, name, slug, stage_gate_template_id, stage_gate_template_version, created_at");
+    expect(workspaceSelectMock).toHaveBeenCalledWith("id, name, slug, stage_gate_template_id, stage_gate_template_version, created_at");
     expect(workspaceEqMock).toHaveBeenNthCalledWith(2, "id", "workspace-1");
     expect(screen.getByText(/Interim default gates/)).toBeInTheDocument();
     expect(stageGateSelectMock).toHaveBeenCalledOnce();
@@ -2120,9 +2139,6 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/4\/9 retained report items ready for handoff/i)).toBeInTheDocument();
     expect(screen.getByText(/Screening and source context only\. No validated behavioral forecast or autonomous model decision is implied\./i)).toBeInTheDocument();
     const related = within(screen.getByRole("navigation", { name: "Related work" }));
-    expect(related.getByRole("link", { name: "Project overview" })).toHaveAttribute(
-      "href", "/projects/70000000-0000-4000-8000-000000000001"
-    );
     expect(related.getByRole("link", { name: "Public engagement" })).toHaveAttribute(
       "href", "/engagement?projectId=70000000-0000-4000-8000-000000000001"
     );
@@ -4168,5 +4184,148 @@ describe("ProjectDetailPage", () => {
       browserZone.mockRestore();
       vi.useRealTimers();
     }
+  });
+
+  it("says when the listed runs belong to the workspace and not to this project", async () => {
+    const run = { id: "run-1", title: "Main Street screen", created_at: "2026-03-28T18:00:00.000Z", summary_text: null };
+    const note = /None are linked to this project/;
+    runsLimitMock.mockResolvedValueOnce({ data: [], error: null }).mockResolvedValueOnce({ data: [run], error: null });
+    await renderPage("evidence");
+    expect(screen.getByRole("link", { name: "Main Street screen" })).toHaveAttribute("href", "/explore?runId=run-1");
+    expect(screen.getByText(note)).toBeInTheDocument();
+
+    cleanup();
+    runsLimitMock.mockResolvedValue({ data: [run], error: null });
+    await renderPage("evidence");
+    expect(screen.queryByText(note)).toBeNull();
+    expect(screen.queryByText(/newest from any project/)).toBeNull();
+  });
+
+  it.each(["permission denied for table runs", "column runs.project_id does not exist"])(
+    "says the listed runs are the workspace's, and not that none are linked, when this project's own could not be read: %s",
+    async (message) => {
+      const run = { id: "run-1", title: "Main Street screen", created_at: "2026-03-28T18:00:00.000Z", summary_text: null };
+      runsLimitMock.mockResolvedValueOnce({ data: null, error: { message } }).mockResolvedValueOnce({ data: [run], error: null });
+      await renderPage("evidence");
+      expect(screen.getByRole("link", { name: "Main Street screen" })).toBeInTheDocument();
+      expect(screen.getByText("These are the newest from any project.")).toBeInTheDocument();
+      expect(screen.queryByText(/None are linked to this project/)).toBeNull();
+    }
+  );
+
+  describe("reads that need only the project row", () => {
+    type Started = { table: string; turn: number };
+
+    /**
+     * Holds every answer from the page's client until the page has asked for all
+     * it can, then releases them together and counts one turn. A read's turn is
+     * how many database round trips had to finish before it could begin.
+     */
+    function slowClient(started: Started[]) {
+      let turn = 0;
+      let waiting: Array<() => void> = [];
+      const later = (settle: () => void) => {
+        if (waiting.length === 0) {
+          setTimeout(() => {
+            const ready = waiting;
+            waiting = [];
+            turn += 1;
+            ready.forEach((release) => release());
+          }, 0);
+        }
+        waiting.push(settle);
+      };
+      const slow = (value: unknown): unknown => {
+        if (value instanceof Promise) {
+          return new Promise((resolve, reject) => {
+            value.then((answer) => later(() => resolve(answer)), (error) => later(() => reject(error)));
+          });
+        }
+        if (typeof value === "function") return (...args: unknown[]) => slow((value as (...a: unknown[]) => unknown)(...args));
+        if (value && typeof value === "object") {
+          return new Proxy(value, { get: (target, key, receiver) => slow(Reflect.get(target, key, receiver)) });
+        }
+        return value;
+      };
+      return {
+        auth: { getUser: authGetUserMock },
+        from: (table: string) => {
+          started.push({ table, turn });
+          return slow(fromMock(table));
+        },
+        rpc: (...args: unknown[]) => {
+          started.push({ table: "rpc", turn });
+          return slow((budgetRpcMock as unknown as (...a: unknown[]) => unknown)(...args));
+        },
+      };
+    }
+
+    const missingFrom = (started: Started[], turn: number, tables: string[]) =>
+      tables.filter((table) => !started.some((read) => read.table === table && read.turn === turn));
+
+    // One read of each of these needs nothing but the project row.
+    const NEED_ONLY_THE_PROJECT = [
+      "workspace_members", "workspaces", "project_corridors", "project_rtp_cycle_links", "model_runs", "kb_documents", "runs",
+      "reports", "scenario_sets", "project_milestones", "project_submittals", "rpc", "project_risks", "project_issues",
+      "project_decisions", "project_meetings", "engagement_campaign_projects", "billing_invoice_records", "project_funding_profiles",
+      "funding_awards", "funding_opportunities", "data_dataset_project_links", "safety_crash_ingests", "aerial_missions",
+      "aerial_project_posture", "invoicing_engagements",
+    ];
+
+    // These need rows from the reads above, and nothing from each other.
+    const NEED_THOSE_ROWS = [
+      "model_run_kpis", "rtp_horizon_bands", "scenario_entries", "stage_gate_decisions", "engagement_items", "data_datasets",
+      "billing_invoice_records", "report_runs",
+    ];
+
+    it("starts them together, then starts what needs their rows together", async () => {
+      const started: Started[] = [];
+      createClientMock.mockResolvedValue(slowClient(started));
+      const now = "2026-03-28T18:00:00.000Z";
+      rtpCyclesOrderMock.mockResolvedValue({ data: [{ id: "cycle-1", workspace_id: "workspace-1", title: "2050 plan", status: "draft" }], count: 1, error: null });
+      projectRtpLinksOrderMock.mockResolvedValue({
+        data: [{
+          id: "link-1", workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001", rtp_cycle_id: "cycle-1",
+          portfolio_role: "candidate", evidence_model_run_id: "run-9", created_at: now,
+        }],
+        count: 1,
+        error: null,
+      });
+      engagementCampaignsLimitMock.mockResolvedValue({
+        data: [{ id: "campaign-1", title: "Survey", status: "active", updated_at: now, created_at: now }],
+        error: null,
+      });
+      datasetLinksOrderMock.mockResolvedValue({ data: [{ dataset_id: "dataset-1", relationship_type: "source", linked_at: now }], error: null });
+      datasetsInMock.mockResolvedValue({ data: [{ id: "dataset-1", connector_id: "connector-1", name: "Counts", status: "ready" }], error: null });
+      connectorsInMock.mockResolvedValue({ data: [{ id: "connector-1", display_name: "County counts" }], error: null });
+      fundingAwardsLimitMock.mockResolvedValue({ data: [{ id: "award-1", title: "Award", updated_at: now, created_at: now }], error: null });
+      reportRunsInMock.mockResolvedValue({ data: [{ report_id: "report-1", run_id: "run-1", created_at: now }], error: null });
+
+      await renderPage("overview");
+
+      const first = started.find((read) => read.table === "project_corridors")!.turn;
+      expect(missingFrom(started, first, NEED_ONLY_THE_PROJECT)).toEqual([]);
+      const second = started.find((read) => read.table === "scenario_entries")!.turn;
+      expect(missingFrom(started, second, NEED_THOSE_ROWS)).toEqual([]);
+      // The longest chain, from the project row on. It was over forty while every
+      // read waited for the one before it. Raise this only for a read that truly
+      // needs another's rows. The report packet loader is faked, so not counted.
+      expect(Math.max(...started.map((read) => read.turn)) + 1).toBeLessThanOrEqual(5);
+    });
+
+    it("lists failed reads in the same order as before", async () => {
+      modelRunsProjectLimitMock.mockResolvedValue({ data: null, error: { message: "permission denied for table model_runs" } });
+      milestonesLimitMock.mockResolvedValue({ data: null, error: { message: "permission denied for table project_milestones" } });
+      meetingsLimitMock.mockResolvedValue({ data: null, error: { message: "permission denied for table project_meetings" } });
+      fundingOpportunitiesLimitMock.mockResolvedValue({ data: null, error: { message: "permission denied for table funding_opportunities" } });
+
+      await renderPage("overview");
+
+      expect(
+        screen.getByText(
+          /This page could not read model runs attributed to this project, this project's milestones, project meetings and funding opportunities linked to this project\. .* permission denied for table model_runs · .*project_milestones · .*project_meetings · .*funding_opportunities$/
+        )
+      ).toBeInTheDocument();
+    });
   });
 });

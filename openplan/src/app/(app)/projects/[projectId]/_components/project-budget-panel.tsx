@@ -75,8 +75,7 @@ export function ProjectBudgetPanel({
           <div className="module-section-heading">
             <h2 className="module-section-title">Budget and actual spending</h2>
             <p className="module-section-description">
-              Direct spending compared with entered budgets and progress. Billing is shown separately.
-              Contract management includes reviewed labor costs and remaining-work estimates.
+              Direct spending against budgets and progress. Reviewed labor costs are in contract management.
             </p>
           </div>
         </div>
@@ -130,17 +129,12 @@ export function ProjectBudgetPanel({
         <div className="module-summary-card">
           <p className="module-summary-label">Billed to date</p>
           <p className="module-summary-value text-base leading-tight">{fmtCurrency(snapshot.billedToDate)}</p>
-          <p className="module-summary-detail">Sent or paid client-invoice lines attributed to this project.</p>
-        </div>
-        <div className="module-summary-card">
-          <p className="module-summary-label">Direct spend</p>
-          <p className="module-summary-value text-base leading-tight">{fmtCurrency(snapshot.spendToDate)}</p>
-          <p className="module-summary-detail">Ledger entries recorded on this project.</p>
+          <p className="module-summary-detail">Sent or paid client invoices.</p>
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Direct spending</p>
           <p className="module-summary-value text-base leading-tight">{fmtCurrency(snapshot.actualToDate)}</p>
-          <p className="module-summary-detail">Spending ledger amounts only. Labor valuation and source coverage are reviewed in contract management.</p>
+          <p className="module-summary-detail">Spending entries only. Labor is not included.</p>
         </div>
       </div>
 
@@ -228,7 +222,7 @@ export function ProjectBudgetPanel({
       </section>
 
       <p className="mt-4 text-label text-muted-foreground">
-        Draft client invoices are disclosed separately and never counted as billed.
+        Draft client invoices are not counted as billed.
       </p>
       </>}
     </article>

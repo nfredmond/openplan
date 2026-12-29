@@ -50,6 +50,7 @@ import type { AwardDrawdownLedger, LedgerInvoiceLine } from "@/lib/invoicing/dra
 import type { ReimbursementProfileBinding } from "@/lib/invoicing/reimbursement-profile-binding";
 import { formatMoney, isSupportedCurrency } from "@/lib/money/format";
 import { measureText } from "@/lib/reports/pdf-writer";
+import { backToWholeWord } from "@/lib/whole-words";
 
 /**
  * The sentence that keeps this document from being mistaken for the funder's
@@ -140,9 +141,7 @@ export function buildWorksheetFooterLabel(
   }
   if (!shortTitle) throw new Error("Worksheet filing reference does not fit the page");
   if (shortTitle.length < title.length || (award.title?.trim().length ?? 0) > 256) {
-    const wordEnd = shortTitle.lastIndexOf(" ");
-    if (wordEnd >= shortTitle.length / 2) shortTitle = shortTitle.slice(0, wordEnd);
-    shortTitle = shortTitle.trimEnd() + "...";
+    shortTitle = `${backToWholeWord(shortTitle)}...`;
   }
   return label(shortTitle);
 }

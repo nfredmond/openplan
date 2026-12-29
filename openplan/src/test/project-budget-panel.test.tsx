@@ -48,7 +48,7 @@ describe("ProjectBudgetPanel", () => {
 
     // Billing stays visible separately; only spending contributes to incurred cost.
     expect(screen.getByText("$750.00")).toBeInTheDocument();
-    expect(screen.getAllByText("$2,000.00")).toHaveLength(2);
+    expect(screen.getAllByText("$2,000.00")).toHaveLength(1);
     expect(screen.queryByText("$2,750.00")).not.toBeInTheDocument();
 
     expect(screen.getByTestId("project-spend-entry-form")).toBeInTheDocument();
@@ -138,5 +138,5 @@ it("keeps financial totals available when only the assignee column is pending", 
   const pending = { ...NO_PENDING, deliverableAssigneeColumn: true };
   render(<ProjectBudgetPanel spendEntries={[]} canWriteSpend projectId={PROJECT_ID} snapshot={snapshot} pendingSchema={pending} deliverableOptions={[]} />);
   expect(screen.queryByText(/Budget totals and pace are unavailable/)).not.toBeInTheDocument();
-  expect(screen.getAllByText("$0.00")).toHaveLength(3);
+  expect(screen.getAllByText("$0.00")).toHaveLength(2);
 });
