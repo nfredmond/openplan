@@ -23,7 +23,7 @@ export function InvoiceRegisterAmounts({ invoice, award }: { invoice: RegisterIn
   const bound = requestCurrency(invoice, award) !== null;
   const amount = (value: number | string | null | undefined) => {
     if (!bound || value == null) return "not known";
-    try { return formatMoney(storageMoney(value, "invoice"), { precision: "cents", currency, currencyDisplay: "code" }); }
+    try { return formatMoney(storageMoney(value, "invoice"), { precision: "cents", currency }); }
     catch { return "not known"; }
   };
   const current = award?.current_handoff_revision_id;

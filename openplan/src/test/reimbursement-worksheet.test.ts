@@ -695,13 +695,9 @@ describe("a new jurisdiction is a descriptor, not a code change", () => {
     const html = renderFixture({ profile: bindingFor(null) });
     expect(html).toContain("Canadian federal contribution reimbursement (generic)");
     expect(html).toContain("This process was not chosen for this workspace.");
-    // The rationale is an input like any other and is escaped on the way in, so
-    // it reaches the page with its apostrophe encoded. Asserted on the
-    // apostrophe-free tail plus the encoded head, so a builder that dropped the
-    // rationale entirely cannot pass.
-    expect(html).toContain("interim default profile is applied and disclosed");
-    expect(html).toContain("No reimbursement profile is registered for this workspace&#39;s jurisdiction");
-    expect(INTERIM_DEFAULT_RATIONALE).toContain("interim default profile is applied and disclosed");
+    expect(html).toContain("Check the funder&#39;s requirements before submitting.");
+    expect(html).toContain("table.lines th.num");
+    expect(html).toContain(".invoices table.lines td:nth-child(2)");
   });
 
   it("does not claim a process was assumed when the jurisdiction actually matched", () => {

@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 110 open and 186 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 111 open and 186 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -187,7 +187,8 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-035 | Low | Open | Two tabs open on the same contract share one place for an unfinished entry, so only the entry typed in last is kept after a reload. | Keep one unfinished entry for each tab. |
 | KI-2026-12-29-036 | Medium | Open | A project's budget adds client invoices without checking their currency and shows the sum in dollars. Projects billed only in U.S. dollars are not affected. | Read each invoice's currency and leave out what cannot be added. |
 | KI-2026-12-29-046 | Low | Open | The drawdown worksheet notice prints dates as stored, such as 2026-12-01. | Use the shared date words. The worksheet's fixed example then needs new hashes. |
-| KI-2026-12-29-050 | Low | Open | After a lost contract settlement correction is saved by Retry, the form stays open and calls the planner's own entry a newer version. Figures typed into a returned consultant invoice are cleared when an earlier try is saved by Retry. | Close the form when the saved version matches it, and keep the newer figures. |
+| KI-2026-12-29-058 | Low | Open | A draft invoice billed from a contract with no due date cannot be given one later. It has to be voided and prepared again. The Billing tab now asks for the date first. | Let the database accept a first due date while the invoice is a draft. Needs a migration. |
+| KI-2026-12-29-059 | Low | Open | When a client invoice PDF is refused because its payments could not be read, the browser shows a failed download without the reason. | Ask for the file from the page, and show the reason beside the button. |
 
 ## Travel modeling, scenarios and model validation
 

@@ -57,6 +57,8 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - The workbench says when a saved safety stream no longer matches its plan or the new count, and changes it only when you replace it.
 - Two people who add the last projects a program can hold no longer both lose their work: one save goes in and the other sees the limit.
 - A Title VI policy with a number that cannot be stored is refused beside the box before anything is saved. If a colleague has already changed the current policy, or the new one cannot be recorded, OpenPlan says which policy is current and keeps your entries.
+- A reporting period or progress report clears an old preview when its dates change and flags reversed dates beside the button.
+- Discarding a draft local measure claim asks first.
 
 **Public engagement**
 
@@ -123,6 +125,12 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - The Reports list no longer calls a packet current when its funding was not compared. A Funding not checked filter finds those.
 - You now get an Application closing reminder for each grant call you recorded and are pursuing. These reminders were built in October but were never switched on. The first daily run also reminds you of pursued calls that have already closed, so their decisions can be updated.
 - An award whose obligation and spend-by dates fall on the same day gets both reminders.
+- Contract billing lists only entries not yet on an invoice, with each fee and the total before retention, and asks for a due date or No due date.
+- A client's invoice PDF lists payments, credits, refunds, adjustments, retention still held and the amount due now. If payments cannot be read, no PDF is made.
+- A contract's position shows its limit and how far billing is over it, and a baseline shows how far its task fees are from the approved fee.
+- New costs and imports start with no staff member chosen, and a time entry needs one.
+- Money boxes take dollar signs and commas and refuse more than two decimals instead of rounding.
+- Settlement and delivery lists show only documents with an original file, a dispute larger than the balance is questioned, and a correction is kept when a newer version was saved first.
 
 **Plans**
 

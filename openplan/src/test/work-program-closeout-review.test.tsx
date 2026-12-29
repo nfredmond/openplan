@@ -134,11 +134,11 @@ describe("OWP closeout review boundaries", () => {
       const { source } = closeoutFixture();
       render(<ReimbursementPanel programId={randomUUID()} userId={randomUUID()} reports={[source]}/>);
       fireEvent.change(await screen.findByLabelText("Issued source report"), { target: { value: source.id } });
-      for (const [label, value] of [["Packet title", "First quarter"], ["Funding agreement and approved amount", "Agreement 7"], ["Forms the funder requires", "Form A"], ["Eligible cost 1", "1,000"]]) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      for (const [label, value] of [["Packet title", "First quarter"], ["Funding agreement and approved amount", "Agreement 7"], ["Forms the funder requires", "Form A"], ["Eligible cost 1", "about 1,000"]]) fireEvent.change(screen.getByLabelText(label), { target: { value } });
       fireEvent.click(screen.getByRole("button", { name: "Save packet draft" }));
       expect(await screen.findByText(/^Eligible cost 1: Enter a number such as/)).toHaveAttribute("role", "alert");
       expect(screen.getByLabelText("Eligible cost 1")).toHaveFocus();
-      expect(screen.getByLabelText("Eligible cost 1")).toHaveValue("1,000");
+      expect(screen.getByLabelText("Eligible cost 1")).toHaveValue("about 1,000");
       fireEvent.click(screen.getByRole("button", { name: "New reimbursement packet" }));
       expect(screen.queryByText(/^Eligible cost 1:/)).toBeNull();
     } finally { vi.unstubAllGlobals(); }

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EngagementBilledSummary } from "@/lib/invoicing/receivables";
+import type { InvoicePosition } from "@/lib/invoicing/contracts/closeout-schema";
 import { engagementSummaryFor, loadEngagementBilledSummaries } from "@/lib/invoicing/engagement-summary-queries";
 import {
   buildClientInvoiceHtml,
@@ -184,6 +185,14 @@ function invoiceFilename(invoiceNumber: string): string {
   return `invoice-${slug || "document"}.pdf`;
 }
 
+export const PAYMENTS_UNREAD = "The payments on this invoice could not be read. Try again.";
+/** A sent invoice is not printed without its payments when they could not be read. */
+export class InvoicePaymentsUnreadError extends ProjectEvidenceBundleError {
+  constructor() {
+    super("missing_evidence", PAYMENTS_UNREAD);
+  }
+}
+
 /** The invoice download route and evidence freezer both call this renderer. */
 export async function resolveInvoicePdfBytes(
   caller: SupabaseClient,
@@ -256,7 +265,18 @@ export async function resolveInvoicePdfBytes(
       not_to_exceed_amount: engagement?.not_to_exceed_amount });
   }
 
+  let position: InvoicePosition | undefined;
+  if (invoice.engagement_id && (invoice.status === "sent" || invoice.status === "paid")) {
+    const { readAssignmentInvoicePosition, assignmentInvoicePositionRestricted } = await import("@/lib/invoicing/contracts/invoice-position-server");
+    position = (await readAssignmentInvoicePosition(invoice.engagement_id))
+      ?.find((row) => row.id === invoice.id && row.direction === "outgoing");
+    // A reader who may not see balances gets the invoice as issued. Anyone else would take a copy without payments for the whole record.
+    if (!position && !(await assignmentInvoicePositionRestricted(invoice.engagement_id))) {
+      throw new InvoicePaymentsUnreadError();
+    }
+  }
   const html = buildClientInvoiceHtml({
+    position,
     workspace: workspaceResult.data as { name: string | null },
     client: clientResult.data as ClientInvoicePdfClient,
     invoice,

@@ -131,11 +131,11 @@ describe("saved closeout evidence and recovery", () => {
     await act(async () => {});
     fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: data.source.report.id } });
     const due = await screen.findByLabelText("Claim 1 refund due (blank means unknown)");
-    fireEvent.change(due, { target: { value: "$6" } });
+    fireEvent.change(due, { target: { value: "6 dollars" } });
     fireEvent.click(screen.getByRole("button", { name: "Save reconciliation draft" }));
     expect(await screen.findByText(/^Claim 1 refund due \(blank means unknown\): Enter a number such as/)).toHaveAttribute("role", "alert");
     expect(due).toHaveFocus();
-    expect(due).toHaveValue("$6");
+    expect(due).toHaveValue("6 dollars");
   });
   it("rejects malformed money and unapproved command fields", () => {
     const data = example(); const command = { kind: "save", requestId: randomUUID(), reportId: data.source.report.id, expectedVersion: 0, sourceHash: data.sourceHash, assessment: initialCloseoutAssessment(data.source) };

@@ -65,7 +65,13 @@ export type ClientInvoicePdfEngagement = {
   not_to_exceed_amount?: number | string | null;
 } | null;
 
+import { cashIncomplete, printableBalance } from "./contracts/closeout";
+import type { InvoicePosition } from "./contracts/closeout-schema";
+import { compareMoney, moneyCents } from "@/lib/money/optional-amount";
+import { decimalText } from "@/lib/programs/work-program/reporting";
+
 export type ClientInvoicePdfData = {
+  position?: InvoicePosition;
   workspace: ClientInvoicePdfWorkspace;
   client: ClientInvoicePdfClient;
   invoice: ClientInvoicePdfInvoice;
@@ -77,6 +83,39 @@ export type ClientInvoicePdfData = {
 
 function formatAmount(value: number | string | null | undefined, currencyCode: string | null | undefined): string {
   return esc(formatInvoiceMoney(value, currencyCode));
+}
+
+/**
+ * What has been recorded since the invoice went out, as rows that add up from the invoice total to the
+ * amount due now. The total already has the first retention taken off, so only a change to it is a row.
+ * Retention still held is not due yet, so it stands below the sum. When the amount due is not known,
+ * the recorded rows are printed without one. A payment missing from the totals leaves all of them out,
+ * and the register warns staff about it.
+ */
+function recordedRows(position: InvoicePosition, retentionWithheld: bigint, currency: string | null): string {
+  const zero = BigInt(0);
+  const line = (label: string, amount: bigint, total = false) =>
+    `<tr${total ? ' class="grand"' : ""}><td>${label}</td><td class="num">${amount < zero ? "−" : ""}${formatAmount(decimalText(amount < zero ? -amount : amount), currency)}</td></tr>`;
+  const retained = moneyCents(position.retention);
+  const released = retentionWithheld - retained;
+  const recorded = ([
+    [released < zero ? "More retention withheld" : "Retention released", released],
+    ["Adjustments", moneyCents(position.adjustments)],
+    ["Credits", -moneyCents(position.credits)],
+    ["Payments received", -moneyCents(position.payments)],
+    ["Refunds paid", moneyCents(position.refunds)],
+    ["In dispute", -moneyCents(position.disputed)],
+  ] as const).filter(([, amount]) => amount !== zero);
+  if (recorded.length === 0 || cashIncomplete(position)) return "";
+  const rows = recorded.map(([label, amount]) => line(label, amount));
+  const balance = printableBalance(position);
+  if (balance?.due != null) {
+    rows.push(line("Amount due now", moneyCents(balance.due), true));
+    if (balance.overpaid) rows.push(line("Overpaid", moneyCents(balance.overpaid)));
+    if (balance.creditBalance) rows.push(line("Credit balance", moneyCents(balance.creditBalance)));
+    if (retained > zero) rows.push(line("Retention still held", retained));
+  }
+  return rows.join("\n");
 }
 
 function formatQuantity(value: number | string | null | undefined): string {
@@ -185,7 +224,8 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
     if (billed && billed.billedToDate !== null && code && code === currency?.trim().toUpperCase()) {
       figures.push(`${unsent ? "Billed on other invoices" : "Billed to date"} ${formatInvoiceMoney(billed.billedToDate, code)} before retention`);
       if (billed.notToExceed !== null && billed.remaining !== null) {
-        figures.push(`Contract limit ${formatInvoiceMoney(billed.notToExceed, code)}`, `${unsent ? "Remaining before this invoice" : "Remaining"} ${formatInvoiceMoney(billed.remaining, code)}`);
+        figures.push(`Contract limit ${formatInvoiceMoney(billed.notToExceed, code)}`);
+        if (compareMoney(billed.remaining, 0) >= 0) figures.push(`${unsent ? "Remaining before this invoice" : "Remaining"} ${formatInvoiceMoney(billed.remaining, code)}`);
       }
     }
 
@@ -252,7 +292,8 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
       <tbody>
         <tr><td>Subtotal</td><td class="num">${formatAmount(data.invoice.subtotal_amount, currency)}</td></tr>
         ${retentionRow}
-        <tr class="grand"><td>Total due</td><td class="num">${formatAmount(data.invoice.total_amount, currency)}</td></tr>
+        <tr class="grand"><td>Invoice total</td><td class="num">${formatAmount(data.invoice.total_amount, currency)}</td></tr>
+        ${data.position ? recordedRows(data.position, moneyCents(data.invoice.retention_amount ?? 0), currency) : ""}
       </tbody>
     </table>
     ${

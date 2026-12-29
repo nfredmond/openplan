@@ -12,6 +12,12 @@ The rules for the register are in that file.
 
 ## Closed by the December 29, 2026 database work
 
+- KI-2026-12-29-050: A settlement correction saved by Retry closes its form when it matches, and figures typed into a returned consultant invoice are kept. Proof: contract-review-layout.test.tsx. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-050 | Low | Open | After a lost contract settlement correction is saved by Retry, the form stays open and calls the planner's own entry a newer version. Figures typed into a returned consultant invoice are cleared when an earlier try is saved by Retry. | Close the form when the saved version matches it, and keep the newer figures. |
+
 - KI-2026-12-29-001: Only owners and admins can read a workspace's invitations (migration 20261229000700). Proof: permission-integrity-rls.test.ts. The row as it stood:
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |

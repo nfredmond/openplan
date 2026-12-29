@@ -1,4 +1,5 @@
 "use client";
+import { clearSuccessOnEdit } from "@/components/ui/entry-refusal";
 
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
@@ -486,7 +487,7 @@ export function ClientInvoiceComposer({
             </div>
           </div>
 
-          <form className="mt-5" onSubmit={handleSubmit}>
+          <form className="mt-5" onSubmit={handleSubmit} {...clearSuccessOnEdit(() => { setMessage(null); setNteNotice(null); })}>
           <fieldset disabled={isPulling || isSaving} className="min-w-0 space-y-5">
             <div className="grid gap-4 md:grid-cols-3">
               <div className="space-y-2">
@@ -644,7 +645,7 @@ export function ClientInvoiceComposer({
                 </label>
               ) : null}
               {engagementId && !readyToPull ? (
-                <p className="text-xs text-muted-foreground">Enter both period dates to pull time, including the first and last day.</p>
+                <p className="text-xs text-muted-foreground">{periodStart && periodEnd && periodEnd < periodStart ? "The end date is before the start date." : "Enter both period dates to pull time, including the first and last day."}</p>
               ) : null}
               <div role="status" className="space-y-1 text-xs text-muted-foreground">
                 {pullNotice && <p>{pullNotice}</p>}
