@@ -173,4 +173,42 @@ describe("marking a reminder read", () => {
       ["id", notificationIds],
     ]);
   });
+
+  it("clears the hidden older copy of each listed application reminder, and nothing else", async () => {
+    const row = (id: string, change: Record<string, unknown> = {}) => ({
+      id, recipient_user_id: USER, is_read: false, kind: "grant_application_due", subject_id: "grant-1",
+      created_at: "2027-01-02T13:00:00Z", ...change,
+    });
+    const other = "11111111-2222-4333-8444-555555555556";
+    const stored: Array<Record<string, unknown>> = [
+      row(NOTIFICATION),
+      row(other, { kind: "invoice_due", subject_id: "invoice-1" }),
+      row("older copy", { created_at: "2027-01-01T13:00:00Z" }),
+      row("stored later", { created_at: "2027-01-03T13:00:00Z" }),
+      row("another call", { subject_id: "grant-2", created_at: "2027-01-01T13:00:00Z" }),
+      row("another person's", { recipient_user_id: "someone-else", created_at: "2027-01-01T13:00:00Z" }),
+      row("another kind", { kind: "grant_decision_due", created_at: "2027-01-01T13:00:00Z" }),
+      row("older invoice reminder", { kind: "invoice_due", subject_id: "invoice-1", created_at: "2027-01-01T13:00:00Z" }),
+    ];
+    supabase.from.mockReturnValue({
+      update(patch: Record<string, unknown>) {
+        let matched = stored;
+        const query = {
+          eq(column: string, value: unknown) { matched = matched.filter((entry) => entry[column] === value); return query; },
+          in(column: string, values: unknown[]) { matched = matched.filter((entry) => values.includes(entry[column])); return query; },
+          lte(column: string, value: string) { matched = matched.filter((entry) => String(entry[column]) <= value); return query; },
+          select: async (columns: string) => {
+            matched.forEach((entry) => Object.assign(entry, patch));
+            return { data: matched.map((entry) => Object.fromEntries(columns.split(", ").map((column) => [column, entry[column]]))), error: null };
+          },
+        };
+        return query;
+      },
+    });
+
+    const response = await POST(request({ notificationIds: [NOTIFICATION, other] }));
+
+    expect(await response.json()).toEqual({ ok: true, marked: 2 });
+    expect(stored.filter((entry) => entry.is_read).map((entry) => entry.id)).toEqual([NOTIFICATION, other, "older copy"]);
+  });
 });
