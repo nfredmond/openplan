@@ -266,6 +266,7 @@ export const UR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftCheckFailed": "ہم ابھی محفوظ جوابات چیک نہیں کر سکے۔ اگر آپ نے کچھ محفوظ کیے تھے تو وہ ضائع نہیں ہوئے۔ دوبارہ کوشش کے لیے یہ صفحہ دوبارہ لوڈ کریں۔",
   "survey.draftSaveFailed": "آپ کے جوابات ابھی محفوظ نہیں ہو سکے۔ آپ کا لکھا ہوا کچھ ضائع نہیں ہوا۔ آپ دوبارہ کوشش کر سکتے ہیں۔",
   "survey.draftFilesNotSaved": "آپ کی منسلک کردہ فائلیں جوابات کے ساتھ محفوظ نہیں ہوتیں۔ آپ کو انہیں دوبارہ منسلک کرنا ہوگا۔",
+  "survey.draftOpen": "محفوظ جوابات کھولیں",
   "survey.draftDiscard": "محفوظ جوابات حذف کریں",
   "survey.draftDiscarded": "آپ کے محفوظ جوابات حذف کر دیے گئے ہیں۔",
   "survey.draftDiscardFailed": "آپ کے محفوظ جوابات حذف نہیں ہو سکے۔ آپ دوبارہ کوشش کر سکتے ہیں۔",

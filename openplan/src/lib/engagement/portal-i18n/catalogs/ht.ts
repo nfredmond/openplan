@@ -266,6 +266,7 @@ export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftCheckFailed": "Nou pa t kapab verifye kounye a si gen repons ki sove. Si ou te sove kèk, yo pa pèdi. Rechaje paj sa a pou eseye ankò.",
   "survey.draftSaveFailed": "Nou pa t kapab sove repons ou yo kounye a. Anyen ou tape pa pèdi. Ou ka eseye ankò.",
   "survey.draftFilesNotSaved": "Fichye ou te tache yo pa sove ak repons ou yo. W ap bezwen tache yo ankò.",
+  "survey.draftOpen": "Louvri repons ki sove yo",
   "survey.draftDiscard": "Efase repons ki sove yo",
   "survey.draftDiscarded": "Repons ou te sove yo efase.",
   "survey.draftDiscardFailed": "Nou pa t kapab efase repons ou te sove yo. Ou ka eseye ankò.",
