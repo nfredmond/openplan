@@ -11,6 +11,40 @@
 
 import type { GrantProgramBundle, GrantProgramCatalogEntry } from "./types";
 
+// These are OpenPlan starting points, not agency forms. The program prefix
+// lets the application workspace identify each template after seeding.
+function tribalProgram(entry: Omit<GrantProgramCatalogEntry, "level">, prompt: string): GrantProgramCatalogEntry {
+  return {
+    ...entry,
+    level: "federal",
+    factsReadOn: "2026-12-28",
+    factsSource: { title: entry.name, url: entry.url },
+    applicationSections: [
+      {
+        key: `${entry.key}-project`,
+        title: "Project need and scope",
+        guidance: `${prompt} Verify the current application questions and add sections as needed.`,
+        suggestedEvidence: ["project", "kb"],
+      },
+      {
+        key: `${entry.key}-budget`,
+        title: "Project budget",
+        guidance: "Use the project estimate to list costs and funding sources. Verify eligible costs and any match with the agency.",
+        suggestedEvidence: ["funding"],
+        aiDraftingEnabled: false,
+      },
+    ],
+    requiredAttachments: [
+      {
+        key: `${entry.key}-support`,
+        title: "Supporting documents",
+        guidance: "Verify the agency's current checklist. Add each required document as a separate item.",
+        required: false,
+      },
+    ],
+  };
+}
+
 const programs: readonly GrantProgramCatalogEntry[] = [
   {
     key: "hsip",
@@ -704,6 +738,39 @@ const programs: readonly GrantProgramCatalogEntry[] = [
       },
     ],
   },
+  tribalProgram({
+    key: "ttpsf",
+    name: "Tribal Transportation Program Safety Fund (TTPSF)",
+    administeringAgency: "Federal Highway Administration (FHWA)",
+    typicalApplicants: "Federally recognized Indian tribes",
+    eligibleProjectTypes: ["Safety planning", "Infrastructure safety improvements", "Safety data analysis", "Roadway departure prevention"],
+    cycleNote: "Verify funding availability and the current notice with FHWA.",
+    matchRequirement: "Verify any match requirement with FHWA.",
+    url: "https://highways.dot.gov/federal-lands/tribal/safety/funds",
+    summary: "FHWA selects projects competitively to reduce transportation deaths and serious injuries. The projects address safety needs that federally recognized tribes identify.",
+  }, "Describe the safety problem the tribe identified and how the project would address it."),
+  tribalProgram({
+    key: "tribal-hpp",
+    name: "Tribal High Priority Projects (Tribal HPP) Program",
+    administeringAgency: "Federal Highway Administration (FHWA)",
+    typicalApplicants: "Indian tribes, and tribal governmental subdivisions for priority projects",
+    eligibleProjectTypes: ["Highest priority transportation project", "Emergency or disaster project on an inventoried facility"],
+    cycleNote: "Verify the current application process and review schedule with FHWA.",
+    matchRequirement: "FHWA scores the share covered by other funds. Verify any match requirement with FHWA.",
+    url: "https://highways.dot.gov/federal-lands/tribal/tribal-hpp-program",
+    summary: "A tribe or its governmental subdivision may apply when its annual Tribal Transportation Program allocation cannot cover its highest priority project. A tribe may also apply for an emergency or disaster affecting a facility on the national inventory of Tribal transportation facilities.",
+  }, "Explain the funding gap for the highest priority project or identify the facility and the emergency or disaster."),
+  tribalProgram({
+    key: "fta-tribal-transit",
+    name: "Tribal Transit Competitive Program (Section 5311(c)(2)(A))",
+    administeringAgency: "Federal Transit Administration (FTA)",
+    typicalApplicants: "Federally recognized American Indian or Alaska Native tribes",
+    eligibleProjectTypes: ["Transit planning", "Capital projects", "Transit operations", "Administration"],
+    cycleNote: "Verify funding availability and the current competitive notice with FTA.",
+    matchRequirement: "No local match required for competitive grants. Tribes may contribute eligible matching funds voluntarily.",
+    url: "https://www.transit.dot.gov/tribal-transit",
+    summary: "FTA funds public transportation in rural tribal communities. The competitive grants can cover planning, capital, operating and administrative expenses.",
+  }, "Describe the rural tribal community, its transit needs and the service or investment proposed."),
 ];
 
 export const usFederalPrograms: GrantProgramBundle = {

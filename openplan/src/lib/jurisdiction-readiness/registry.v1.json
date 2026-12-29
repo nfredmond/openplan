@@ -490,7 +490,7 @@
     {
       "id": "federal-grant-adapter",
       "path": "openplan/src/lib/grants/programs/us-federal.ts",
-      "sha256": "58a5d66fe829da3df3e5443ad261f55fad3d77c26a0c50b41b2c295247c38ade"
+      "sha256": "240d98c283b720c2dbe6fc71c00a410aca3123c19de1e4ab12ae39f24aa78dd6"
     },
     {
       "id": "california-grant-adapter",

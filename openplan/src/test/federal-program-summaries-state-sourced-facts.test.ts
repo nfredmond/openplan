@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { identifySeededCatalogKey } from "@/lib/grants/atp-packet";
 import { usFederalPrograms } from "@/lib/grants/programs/us-federal";
 
 /**
@@ -52,5 +53,34 @@ describe("federal program summaries", () => {
     );
     expect(ss4a.summary).toContain("The federal share may not exceed 80 percent, so the local match is at least 20 percent");
     expect(ss4a.summary).toContain("Tribal Transportation Program funds as match");
+  });
+});
+
+// Agency pages read December 28, 2026. FHWA describes the safety fund and
+// recent awards, and separates the two HPP cases. FTA lists recipients,
+// activities and match for the competitive program. No open call is inferred.
+describe("federal programs for tribes", () => {
+  it.each([
+    ["ttpsf", "https://highways.dot.gov/federal-lands/tribal/safety/funds"],
+    ["tribal-hpp", "https://highways.dot.gov/federal-lands/tribal/tribal-hpp-program"],
+    ["fta-tribal-transit", "https://www.transit.dot.gov/tribal-transit"],
+  ])("cites the agency and identifies the starter sections for %s", (key, url) => {
+    const program = usFederalPrograms.programs.find((entry) => entry.key === key)!;
+    expect(program).toMatchObject({ level: "federal", url, factsReadOn: "2026-12-28", factsSource: { url } });
+    expect(program.name).toContain("Tribal");
+    expect([program.summary, program.matchRequirement, program.cycleNote].join(" ")).not.toMatch(/\$|\b20\d{2}\b/);
+    const sections = program.applicationSections!.map((section) => ({ source: "catalog", section_key: section.key }));
+    expect(identifySeededCatalogKey(sections)).toBe(key);
+  });
+
+  it("keeps each program's applicants, purpose and match distinct", () => {
+    const find = (key: string) => usFederalPrograms.programs.find((program) => program.key === key)!;
+    expect(find("ttpsf").typicalApplicants).toContain("Federally recognized");
+    expect(find("ttpsf").summary).toContain("deaths and serious injuries");
+    expect(find("tribal-hpp").summary).toContain("annual Tribal Transportation Program allocation");
+    expect(find("tribal-hpp").summary).toContain("national inventory of Tribal transportation facilities");
+    expect(find("fta-tribal-transit").typicalApplicants).toContain("Alaska Native");
+    expect(find("fta-tribal-transit").summary).toContain("rural");
+    expect(find("fta-tribal-transit").matchRequirement).toContain("No local match required");
   });
 });
