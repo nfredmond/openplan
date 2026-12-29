@@ -6,6 +6,7 @@ import { LandUsePlanPublicContext } from "@/components/land-use-plans/land-use-p
 import { loadAdoptedReportSnapshot } from "@/lib/land-use-plans/report-snapshot";
 import { loadImplementationReportSnapshot } from "@/lib/land-use-plans/implementation-report-snapshot";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type Report = {
   id: string;
@@ -30,7 +31,9 @@ export async function LandUsePlanReportPage({ report, compareActions }: { report
     latestArtifact(supabase, report.id),
   ]);
   if (planResult.error || artifactsResult.error || !planResult.data || !artifactsResult.data) {
-    if (compareActions !== undefined) return <ComparisonUnavailable planId={report.land_use_plan_id} />;
+    if (compareActions !== undefined) return planResult.error || artifactsResult.error
+      ? <ComparisonUnavailable planId={report.land_use_plan_id} reason="read" />
+      : <ComparisonUnavailable planId={report.land_use_plan_id} reason="unverified" reportId={report.id} />;
     return <div className="mx-auto max-w-3xl p-8"><h1 className="text-3xl font-semibold">Plan report unavailable</h1><p className="mt-4">The linked plan or frozen report file is missing or unreadable. OpenPlan did not substitute an empty report.</p></div>;
   }
   const artifact = artifactsResult.data;
@@ -38,24 +41,32 @@ export async function LandUsePlanReportPage({ report, compareActions }: { report
     ? artifact.metadata_json as Record<string, unknown> : {};
   if (report.report_type === "land_use_plan_implementation_report") {
     const retained = await loadImplementationReportSnapshot(supabase, report, metadata);
-    if (!retained && compareActions !== undefined) return <ComparisonUnavailable planId={report.land_use_plan_id} />;
-    if (!retained) return <div className="mx-auto max-w-3xl p-8"><h1 className="text-3xl font-semibold">Implementation report unverified</h1><p role="alert" className="mt-4">The saved report does not match its implementation history and adopted plan version. OpenPlan withheld the report content. This does not establish whether the agency completed any action.</p></div>;
     if (compareActions !== undefined) {
-      const unavailable = <ComparisonUnavailable planId={report.land_use_plan_id} />;
-      if (!isUuid(compareActions) || compareActions.toLowerCase() === report.id) return unavailable;
-      const earlier = await supabase.from("reports").select("id, workspace_id, land_use_plan_id, report_type")
+      const planId = report.land_use_plan_id;
+      const unavailable = (reason: "same" | "missing" | "read" | "unverified", reportId?: string) =>
+        <ComparisonUnavailable planId={planId} reason={reason} reportId={reportId} />;
+      if (!retained) return unavailable("unverified", report.id);
+      if (!isUuid(compareActions)) return unavailable("missing");
+      if (compareActions.toLowerCase() === report.id) return unavailable("same");
+      const other = await supabase.from("reports").select("id, workspace_id, land_use_plan_id, report_type")
         .eq("id", compareActions).eq("workspace_id", report.workspace_id)
         .eq("land_use_plan_id", report.land_use_plan_id).eq("report_type", report.report_type).maybeSingle();
-      const row = earlier.data;
-      if (earlier.error || !row || row.id !== compareActions.toLowerCase() || row.workspace_id !== report.workspace_id
-        || row.land_use_plan_id !== report.land_use_plan_id || row.report_type !== report.report_type) return unavailable;
-      const previous = await latestArtifact(supabase, row.id);
-      if (previous.error || !previous.data?.metadata_json) return unavailable;
-      const first = await loadImplementationReportSnapshot(supabase, row, previous.data.metadata_json);
-      if (!first) return unavailable;
-      return <ImplementationComparison first={first.snapshot} second={retained.snapshot} plan={retained.identity}
-        firstId={row.id} secondId={report.id} />;
+      const row = other.data;
+      if (other.error) return unavailable("read");
+      if (!row || row.id !== compareActions.toLowerCase() || row.workspace_id !== report.workspace_id
+        || row.land_use_plan_id !== report.land_use_plan_id || row.report_type !== report.report_type) return unavailable("missing");
+      const otherArtifact = await latestArtifact(supabase, row.id);
+      if (otherArtifact.error) return unavailable("read");
+      if (!otherArtifact.data?.metadata_json) return unavailable("unverified", row.id);
+      const saved = await loadImplementationReportSnapshot(supabase, row, otherArtifact.data.metadata_json);
+      if (!saved) return unavailable("unverified", row.id);
+      const calendar = await loadWorkspaceCalendar(supabase, report.workspace_id);
+      return <ImplementationComparison plan={retained.identity} calendar={calendar.readError ? null : calendar} reports={[
+        { id: row.id, snapshot: saved.snapshot, generatedAt: otherArtifact.data.generated_at },
+        { id: report.id, snapshot: retained.snapshot, generatedAt: artifact.generated_at },
+      ]} />;
     }
+    if (!retained) return <div className="mx-auto max-w-3xl p-8"><h1 className="text-3xl font-semibold">Implementation report unverified</h1><p role="alert" className="mt-4">The saved report does not match its implementation history and adopted plan version. OpenPlan withheld the report content. This does not establish whether the agency completed any action.</p></div>;
     return <LandUsePlanReportDetail report={{ ...report, summary: retained.summary }}
       plan={{ id: retained.identity.id, title: retained.identity.title, authority_label: retained.identity.authorityLabel, geography_label: retained.identity.geographyLabel }}
       artifact={artifact} retainedContext={<LandUsePlanPublicContext snapshot={retained.frozen} />} />;
