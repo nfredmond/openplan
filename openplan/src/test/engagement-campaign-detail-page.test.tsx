@@ -1029,6 +1029,14 @@ describe("EngagementCampaignDetailPage", () => {
         expect.objectContaining({ version, row: version.questions[2], column: version.questions[0] }));
       expect(screen.getByRole("cell", { name: "15 · 75%" })).toBeInTheDocument();
       expect(screen.getByText(/3 responses waiting for review/)).toBeInTheDocument();
+      // The heading and the note wrap on a phone, because only the table is in the
+      // part that scrolls sideways. They still name and describe the table.
+      const table = screen.getByRole("table", { name: "want? × travel?" });
+      expect(table).toHaveAccessibleDescription(/^40 approved responses .*Small groups are hidden\.$/);
+      const scroller = screen.getByRole("region", { name: "Answer comparison" });
+      expect(scroller).toContainElement(table);
+      expect(scroller).not.toHaveTextContent("want? × travel?");
+      expect(scroller).not.toHaveTextContent("40 approved responses");
     });
 
     it("compares nothing for someone whose role could not be confirmed, or an address from another survey", async () => {
