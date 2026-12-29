@@ -56,9 +56,10 @@ export interface EquityScreening {
   /**
    * Did ANY study-area tract trip the ACS income + burden proxy? This is the
    * honestly-named successor to the old `justice40Eligible` boolean: a proxy
-   * signal, NOT a federal Justice40 designation.
+   * signal, NOT a federal Justice40 designation. Null when none did and a
+   * tract's flag is unknown.
    */
-  proxyDisadvantagedFlag: boolean;
+  proxyDisadvantagedFlag: boolean | null;
   /**
    * The real, looked-up federal Justice40 / CEJST determination (or an honest
    * `not_determined`). Never derived from the proxy above.
@@ -66,17 +67,6 @@ export interface EquityScreening {
   federalJustice40: Justice40Determination;
   equityScore: number;
   source: "proxy-census";
-}
-
-interface CensusTractForEquity {
-  geoid: string;
-  pctMinority: number;
-  pctBelowPoverty: number;
-  medianIncome: number | null;
-  zeroVehicleHouseholds: number;
-  totalHouseholds: number;
-  transitCommuters?: number;
-  totalCommuters?: number;
 }
 
 /**
@@ -191,18 +181,30 @@ export interface ProxyDisadvantageInput {
   totalHouseholds: number;
   transitCommuters?: number;
   totalCommuters?: number;
+  /** Which shares the ACS gave a count for. Absent on inputs read before this was kept. */
+  overlayAvailability?: Partial<Record<keyof ProxyBurdenShares, boolean>>;
 }
 
-export interface ProxyDisadvantageResult {
+/** The four burden shares, null where the ACS gave no count to compute one from. */
+export interface ProxyBurdenShares {
+  pctMinority: number | null;
+  pctBelowPoverty: number | null;
+  zeroVehiclePct: number | null;
+  transitCommutePct: number | null;
+}
+
+/** Null on a burden line or on the flag is unknown: the count it rests on is missing. */
+export interface ProxyDisadvantageResult extends ProxyBurdenShares {
   lowIncome: boolean;
-  highPoverty: boolean;
-  highMinority: boolean;
-  lowVehicleAccess: boolean;
-  transitDependency: boolean;
-  /** Low income AND at least one burden. Both call sites must agree on this. */
-  disadvantaged: boolean;
-  zeroVehiclePct: number;
-  transitCommutePct: number;
+  highPoverty: boolean | null;
+  highMinority: boolean | null;
+  lowVehicleAccess: boolean | null;
+  transitDependency: boolean | null;
+  /**
+   * Low income AND at least one burden. Both call sites must agree on this.
+   * False only when the figures that could flag the tract were all read.
+   */
+  disadvantaged: boolean | null;
 }
 
 /**
@@ -212,19 +214,26 @@ export interface ProxyDisadvantageResult {
  * California SB 535 — those are looked up, never derived (see `federalJustice40`).
  */
 export function evaluateProxyDisadvantage(tract: ProxyDisadvantageInput): ProxyDisadvantageResult {
-  const zeroVehiclePct = pct(tract.zeroVehicleHouseholds, tract.totalHouseholds);
-  const transitCommutePct = pct(tract.transitCommuters ?? 0, tract.totalCommuters ?? 0);
+  // A share whose count the ACS withheld is unknown, never the 0 or the 100 the
+  // arithmetic gives, so no burden line is drawn through it either way.
+  const read = (share: keyof ProxyBurdenShares, value: number) =>
+    tract.overlayAvailability?.[share] === false ? null : value;
+  const shares: ProxyBurdenShares = {
+    pctMinority: read("pctMinority", tract.pctMinority),
+    pctBelowPoverty: read("pctBelowPoverty", tract.pctBelowPoverty),
+    zeroVehiclePct: read("zeroVehiclePct", pct(tract.zeroVehicleHouseholds, tract.totalHouseholds)),
+    transitCommutePct: read("transitCommutePct", pct(tract.transitCommuters ?? 0, tract.totalCommuters ?? 0)),
+  };
+  const atOrAbove = (value: number | null, line: number) => (value === null ? null : value >= line);
 
   const lowIncome =
     tract.medianIncome !== null && tract.medianIncome < THRESHOLDS.lowIncomeMedian;
-  const highPoverty = tract.pctBelowPoverty >= THRESHOLDS.highPovertyPct;
-  const highMinority = tract.pctMinority >= THRESHOLDS.highMinorityPct;
-  const lowVehicleAccess = zeroVehiclePct >= THRESHOLDS.lowVehicleAccessPct;
-  const transitDependency = transitCommutePct >= THRESHOLDS.transitDependencyPct;
-
-  const burdenCount = [highPoverty, highMinority, lowVehicleAccess, transitDependency].filter(
-    Boolean
-  ).length;
+  const highPoverty = atOrAbove(shares.pctBelowPoverty, THRESHOLDS.highPovertyPct);
+  const highMinority = atOrAbove(shares.pctMinority, THRESHOLDS.highMinorityPct);
+  const lowVehicleAccess = atOrAbove(shares.zeroVehiclePct, THRESHOLDS.lowVehicleAccessPct);
+  const transitDependency = atOrAbove(shares.transitCommutePct, THRESHOLDS.transitDependencyPct);
+  // One burden that was read is enough to flag. Not flagged needs all of them.
+  const burdened = [highPoverty, highMinority, lowVehicleAccess, transitDependency].includes(true);
 
   return {
     lowIncome,
@@ -232,9 +241,9 @@ export function evaluateProxyDisadvantage(tract: ProxyDisadvantageInput): ProxyD
     highMinority,
     lowVehicleAccess,
     transitDependency,
-    disadvantaged: lowIncome && burdenCount >= 1,
-    zeroVehiclePct,
-    transitCommutePct,
+    disadvantaged:
+      lowIncome && burdened ? true : proxyFlagIsKnown(tract.medianIncome, Object.values(shares)) ? false : null,
+    ...shares,
   };
 }
 
@@ -254,7 +263,7 @@ export function screenEquity(
     pctZeroVehicle: number;
     pctTransit: number;
     medianIncomeWeighted: number | null;
-    tracts: CensusTractForEquity[];
+    tracts: Array<ProxyDisadvantageInput & { geoid: string }>;
   },
   // The real federal determination is INJECTED — resolved from the
   // equity-designation registry by the caller. Defaults to not_determined so a
@@ -311,7 +320,9 @@ export function screenEquity(
 
   // Honest name: "did any tract trip the income+burden proxy", NOT a Justice40
   // designation. The real determination lives in `federalJustice40`.
-  const proxyDisadvantagedFlag = disadvantagedTracts > 0;
+  // "No tract tripped it" is a finding only when every tract's flag is known.
+  const proxyDisadvantagedFlag =
+    disadvantagedTracts > 0 ? true : tractFlags.some((t) => t.disadvantaged === null) ? null : false;
 
   const equityScore = Math.min(
     100,

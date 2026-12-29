@@ -4,7 +4,9 @@ import type { ExpressionSpecification } from "mapbox-gl";
 
 const fetchJson = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/data-sources/http", () => ({ fetchJsonWithRetry: fetchJson }));
-import { fetchAcsForCounties } from "@/lib/data-sources/census";
+import { fetchAcsForCounties, summarizeCensusTracts } from "@/lib/data-sources/census";
+import { screenEquity } from "@/lib/data-sources/equity";
+import { buildRepresentativeness } from "@/lib/engagement/representativeness";
 import { fetchTractOverlayFeatures } from "@/lib/data-sources/census-geometry";
 import { buildThematicOverlayPaintExpression, NO_DATA_FILL_COLOR } from "@/app/(app)/explore/_components/_helpers";
 import { buildTractMetricPaintExpression } from "@/app/(app)/explore/_components/explore-tract-layer-state";
@@ -82,5 +84,50 @@ describe("ACS source availability survives into map paint", () => {
     fetchJson.mockResolvedValueOnce({ features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] }, properties: { GEOID: tract.geoid } }] });
     const [feature] = await fetchTractOverlayFeatures(bbox, [legacy]);
     expect(feature.properties?.pctBelowPoverty).toBe(0);
+  });
+
+  // The fixture's median income is 0, so every tract here is below the income line.
+  it.each([
+    ["B03002_003E", "pctMinority", "raceUniverse"],
+    ["B17001_002E", "pctBelowPoverty", "povertyUniverse"],
+  ] as const)("reads a withheld %s as unknown, never as a share or a flag", async (column, share, universe) => {
+    const { tract, properties } = await readOverlay({ [column]: "-666666666" });
+    // No count, so no rate: the tract adds to neither side of the corridor share.
+    expect(tract[universe]).toBe(0);
+    expect(tract[share]).toBe(0);
+    expect(properties[share]).toBeNull();
+    // Nothing that was read flags the tract, and the one share that could is missing.
+    expect(properties.isDisadvantaged).toBeNull();
+
+    const whole = (await readOverlay({ B03002_003E: "40", B17001_002E: "10" })).tract;
+    const summary = summarizeCensusTracts([tract, whole]);
+    // The other share still counts both tracts: (0 + 60) of 200 people, (0 + 10) of 200.
+    expect(summary).toMatchObject(share === "pctMinority" ? { pctMinority: 60, pctBelowPoverty: 5 } : { pctMinority: 30, pctBelowPoverty: 10 });
+    const alone = summarizeCensusTracts([tract]);
+    expect(alone.measured).toMatchObject({ race: share !== "pctMinority", poverty: share !== "pctBelowPoverty" });
+
+    const screening = screenEquity(alone);
+    expect(screening).toMatchObject({ highMinorityTracts: 0, highPovertyTracts: 0, disadvantagedTracts: 0, proxyDisadvantagedFlag: null });
+    const metric = buildRepresentativeness([tract], new Map([[tract.geoid, 3]])).metrics.find(({ key }) => key === (share === "pctMinority" ? "minority" : "belowPoverty"));
+    expect(metric).toMatchObject({ baselinePct: null, respondentPct: null });
+  });
+
+  it("keeps a reported zero, and a burden that was read still flags the tract", async () => {
+    const zero = await readOverlay();
+    expect(zero.properties).toMatchObject({ pctMinority: 0, pctBelowPoverty: 0, isDisadvantaged: 0 });
+    expect(screenEquity(summarizeCensusTracts([zero.tract])).proxyDisadvantagedFlag).toBe(false);
+
+    const poor = await readOverlay({ B03002_003E: "-666666666", B17001_002E: "30" });
+    expect(poor.properties).toMatchObject({ pctMinority: null, pctBelowPoverty: 30, isDisadvantaged: 1 });
+    expect(screenEquity(summarizeCensusTracts([poor.tract]))).toMatchObject({ highPovertyTracts: 1, highMinorityTracts: 0, proxyDisadvantagedFlag: true });
+  });
+
+  it.each([
+    ["B25044_003E", "pctZeroVehicle"],
+    ["B08301_010E", "pctTransit"],
+  ] as const)("keeps a tract with a withheld %s out of both sides of the corridor share", async (column, share) => {
+    const withheld = (await readOverlay({ [column]: "-666666666" })).tract;
+    const read = (await readOverlay({ B25044_003E: "20", B08301_010E: "20" })).tract;
+    expect(summarizeCensusTracts([withheld, read])[share]).toBe(20);
   });
 });

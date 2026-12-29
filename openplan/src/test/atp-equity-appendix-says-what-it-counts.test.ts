@@ -202,7 +202,8 @@ describe("Appendix E prints each proxy count with its total and its rule", () =>
   });
 
   it("does not count a tract with no reported median as low-income, as the line says", () => {
-    expect(evaluateProxyDisadvantage(tract("06000000300", null, 60))).toMatchObject({ lowIncome: false, disadvantaged: false });
+    // Not counted, and not said to be clear of the proxy either: the flag is unknown.
+    expect(evaluateProxyDisadvantage(tract("06000000300", null, 60))).toMatchObject({ lowIncome: false, disadvantaged: null });
   });
 
   it("separates missing medians from reported incomes above and below the line", () => {

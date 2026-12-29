@@ -78,6 +78,9 @@ export interface CensusTractData {
    * the denominator `pctMinority` was computed against. Kept for the same reason
    * as `povertyUniverse`: the corridor-level minority share is a sum of counts
    * over a sum of universes, never a mean of tract percentages.
+   *
+   * Both universes are 0 for a tract whose count the ACS withheld, so the tract
+   * has no rate and adds to neither side of a corridor rate.
    */
   raceUniverse: number;
 }
@@ -527,10 +530,17 @@ async function fetchAcsForCounty({
     };
 
     const totalPop = num("B01003_001E");
-    const totalPopRace = num("B03002_001E");
-    const whiteNonHisp = num("B03002_003E");
-    const povertyTotal = num("B17001_001E");
-    const belowPoverty = num("B17001_002E");
+    // A SUPPRESSED COUNT IS NOT A ZERO. Reading a withheld white non-Hispanic
+    // count as 0 made the tract 100% minority, and a withheld poverty count
+    // made it 0% poor. A tract the ACS gave no count for has no reading for
+    // that share: its universe here is 0, so it adds to neither side of the
+    // rate in the corridor totals or in the stored tract table.
+    const whiteCount = numOrNull("B03002_003E");
+    const whiteNonHisp = whiteCount ?? 0;
+    const totalPopRace = whiteCount === null ? 0 : num("B03002_001E");
+    const povertyCount = numOrNull("B17001_002E");
+    const belowPoverty = povertyCount ?? 0;
+    const povertyTotal = povertyCount === null ? 0 : num("B17001_001E");
     const zeroVehOwner = num("B25044_003E");
     const zeroVehRenter = num("B25044_010E");
     const totalHH = num("B25044_001E");
@@ -560,8 +570,8 @@ async function fetchAcsForCounty({
       povertyUniverse: povertyTotal,
       raceUniverse: totalPopRace,
       overlayAvailability: {
-        pctMinority: totalPopRace > 0 && numOrNull("B03002_003E") !== null,
-        pctBelowPoverty: povertyTotal > 0 && numOrNull("B17001_002E") !== null,
+        pctMinority: totalPopRace > 0,
+        pctBelowPoverty: povertyTotal > 0,
         zeroVehiclePct: totalHH > 0 && numOrNull("B25044_003E") !== null && numOrNull("B25044_010E") !== null,
         transitCommutePct: num("B08301_001E") > 0 && numOrNull("B08301_010E") !== null,
       },
@@ -611,12 +621,19 @@ export function summarizeCensusTracts(
 
   const totalPop = tracts.reduce((s, t) => s + t.population, 0);
   const totalCommuters = tracts.reduce((s, t) => s + t.totalCommuters, 0);
-  const totalTransit = tracts.reduce((s, t) => s + t.transitCommuters, 0);
   const totalWalk = tracts.reduce((s, t) => s + t.walkCommuters, 0);
   const totalBike = tracts.reduce((s, t) => s + t.bikeCommuters, 0);
   const totalWfh = tracts.reduce((s, t) => s + t.wfhCommuters, 0);
-  const totalZeroVeh = tracts.reduce((s, t) => s + t.zeroVehicleHouseholds, 0);
-  const totalHH = tracts.reduce((s, t) => s + t.totalHouseholds, 0);
+  // A tract whose transit or zero-vehicle count the ACS withheld adds to
+  // neither side of that share. Its commuters and households still count above.
+  const counted = (share: keyof CensusTractOverlayAvailability) =>
+    tracts.filter((t) => t.overlayAvailability?.[share] !== false);
+  const transitTracts = counted("transitCommutePct");
+  const totalTransit = transitTracts.reduce((s, t) => s + t.transitCommuters, 0);
+  const transitCommuters = transitTracts.reduce((s, t) => s + t.totalCommuters, 0);
+  const vehicleTracts = counted("zeroVehiclePct");
+  const totalZeroVeh = vehicleTracts.reduce((s, t) => s + t.zeroVehicleHouseholds, 0);
+  const totalHH = vehicleTracts.reduce((s, t) => s + t.totalHouseholds, 0);
 
   // Population-weighted median income
   const incomeTracts = tracts.filter((t) => t.medianIncome !== null && t.population > 0);
@@ -663,7 +680,7 @@ export function summarizeCensusTracts(
     totalPopulation: totalPop,
     totalCommuters,
     medianIncomeWeighted: weightedIncome,
-    pctTransit: pct(totalTransit, totalCommuters),
+    pctTransit: pct(totalTransit, transitCommuters),
     pctWalk: pct(totalWalk, totalCommuters),
     pctBike: pct(totalBike, totalCommuters),
     pctWfh: pct(totalWfh, totalCommuters),
