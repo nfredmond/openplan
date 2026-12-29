@@ -358,6 +358,8 @@ describe("an invitation can be refused", () => {
       expect(page.container.textContent).not.toMatch(/new link|no longer open/i);
       expect(fetch).not.toHaveBeenCalled();
 
+      // The page's only action is a full-size one.
+      expect(screen.getByRole("button", { name: "Open City of Example" })).toHaveClass("min-h-11");
       await act(async () => fireEvent.click(screen.getByRole("button", { name: "Open City of Example" })));
       expect(fetch).toHaveBeenCalledWith(
         "/api/workspaces/active",

@@ -165,6 +165,7 @@ export default async function InvitationPage({ params }: PageProps) {
                 workspaceId={workspaceId}
                 workspaceName={joinedName ?? "the workspace"}
                 href="/dashboard"
+                className="min-h-11 px-4"
               />
             </div>
           </Refusal>
