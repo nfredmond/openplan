@@ -70,7 +70,7 @@ describe("implementation report retains verified history", () => {
   });
   it.each(["adopted", "superseded", "repealed"])("reads the %s edition and exact saved statuses", async state => {
     version().state = state; rows.workspaces = { time_zone: "America/Chicago", home_country_code: "US" }; await show();
-    for (const text of ["SYNTHETIC adopted title", "SYNTHETIC adopted authority · SYNTHETIC adopted geography", "SYNTHETIC saved action", "Retained implementation detail", "SYNTHETIC retained summary", "SYNTHETIC responsible team", "September 29, 2026 at 07:34 (America/Chicago)", "Jan 1, 2026 through Sep 30, 2026", syntheticPlanContext().place.label]) expect(screen.getByText(text)).toBeVisible();
+    for (const text of ["SYNTHETIC adopted title", "SYNTHETIC adopted authority · SYNTHETIC adopted geography", "SYNTHETIC saved action", "Retained implementation detail", "SYNTHETIC retained summary", "SYNTHETIC responsible team", "Sep 29, 2026, 7:34 AM CDT", "Jan 1, 2026 through Sep 30, 2026", syntheticPlanContext().place.label]) expect(screen.getByText(text)).toBeVisible();
     expect(screen.getByText(/Status: Completed/)).toHaveTextContent("due Dec 1, 2026");
     expect(screen.getByText(/^Area source:/)).toHaveTextContent(`Area source: ${syntheticPlanContext().place.source.replaceAll("_", " ")}.`);
     expect(document.body).not.toHaveTextContent(String(snapshot.adoptedVersionContentHash));
