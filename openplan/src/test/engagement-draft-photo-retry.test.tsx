@@ -136,7 +136,7 @@ describe('photograph choices after an interrupted submission',()=>{
      hadPhoto: true, photoName: "missing.jpg",
    }));
    setup();
-   await screen.findByText(/Reattach any photograph/i);
+   await screen.findByText(/attach your photo again/i);
    next();next();next();next();
    expect(screen.getByTestId("portal-step-send")).not.toHaveTextContent("missing.jpg");
  });
@@ -153,7 +153,7 @@ describe('photograph choices after an interrupted submission',()=>{
    cleanup();setup();await waitFor(()=>expect((document.querySelector('#portal-body') as HTMLTextAreaElement|null)?.value??screen.queryByRole('button',{name:'Next'})).toBeTruthy());
    next();await waitFor(()=>expect((document.querySelector('#portal-body') as HTMLTextAreaElement).value).toBe('A demonstration photo report'));next();
    expect(screen.getByText('Your earlier photo is still attached.')).toBeInTheDocument();
-   expect(screen.queryByText(/Reattach any photograph/)).toBeNull();
+   expect(screen.queryByText(/attach your photo again/)).toBeNull();
   }
   if(action==='remove'){fireEvent.click(screen.getByRole('button',{name:/Remove photo/i}));expect(screen.queryByText('Your earlier photo is still attached.')).toBeNull();}
   next();next();fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));await waitFor(()=>expect(bodies).toHaveLength(2));

@@ -5,7 +5,7 @@ export const TL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "Nagbago ang mga tanong o kategorya mula nang i-save ang draft na ito. Pakisuri ang kasalukuyang form at ang inyong mga sagot bago ipadala.",
   "recovery.restored": "Ibinalik namin ang isang komentong naka-save sa browser na ito. Kung hindi ito sa inyo, magsimula ng bagong draft.",
   "recovery.sharedComputer": "Naka-save pa rin ang inyong komento sa browser na ito. Sa computer na ginagamit ng iba, gamitin ang button sa ibaba upang burahin ito.",
-  "recovery.photoRestored": "Naibalik ang inyong isinulat at iginuhit. Ilakip muli ang anumang larawan bago ipadala, maliban kung na-upload na ito.",
+  "recovery.photoRestored": "Ibinalik namin ang inyong komento. Pakilakip muli ang inyong larawan.",
   "recovery.unreadable": "Hindi mabasa ang draft na naka-save sa computer na ito. Itinabi pa rin ito. I-download ito bago magsimula ng bagong draft.",
   "recovery.download": "I-download ang naka-save na draft",
   "recovery.new": "Magsimula ng bagong draft",

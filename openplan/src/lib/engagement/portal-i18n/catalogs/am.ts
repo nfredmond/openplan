@@ -5,7 +5,7 @@ export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "ይህ ረቂቅ ከተዘጋጀ በኋላ ጥያቄዎቹ ወይም ምድቦቹ ተቀይረዋል። ከመላክዎ በፊት የአሁኑን ቅጽ እና መልሶችዎን ይገምግሙ።",
   "recovery.restored": "በዚህ አሳሽ ውስጥ የተቀመጠ አስተያየት መልሰናል። የእርስዎ ካልሆነ አዲስ ረቂቅ ይጀምሩ።",
   "recovery.sharedComputer": "አስተያየትዎ አሁንም በዚህ አሳሽ ውስጥ ተቀምጧል። በጋራ ኮምፒውተር ላይ ከሆኑ እሱን ለማጥፋት ከታች ያለውን ቁልፍ ይጠቀሙ።",
-  "recovery.photoRestored": "ጽሑፍዎ እና የሳሉት ተመልሰዋል። ፎቶው አስቀድሞ ካልተሰቀለ በስተቀር ከመላክዎ በፊት እንደገና ያያይዙት።",
+  "recovery.photoRestored": "አስተያየትዎን መልሰናል። እባክዎ ፎቶዎን እንደገና ያያይዙ።",
   "recovery.unreadable": "በዚህ ኮምፒውተር ላይ የተቀመጠው ረቂቅ ሊነበብ አልቻለም። ተጠብቆ ቆይቷል። አዲስ ረቂቅ ከመጀመርዎ በፊት ያውርዱት።",
   "recovery.download": "የተቀመጠውን ረቂቅ ያውርዱ",
   "recovery.new": "አዲስ ረቂቅ ይጀምሩ",

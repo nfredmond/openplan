@@ -5,7 +5,7 @@ export const PL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "Od zapisania tej wersji roboczej zmieniły się pytania lub kategorie. Przed wysłaniem proszę sprawdzić aktualny formularz i swoje odpowiedzi.",
   "recovery.restored": "Przywróciliśmy komentarz zapisany w tej przeglądarce. Jeśli nie jest Państwa, proszę zacząć nową wersję roboczą.",
   "recovery.sharedComputer": "Komentarz jest nadal zapisany w tej przeglądarce. Na wspólnym komputerze proszę użyć przycisku poniżej, aby go usunąć.",
-  "recovery.photoRestored": "Tekst i rysunek zostały przywrócone. Przed wysłaniem proszę ponownie dołączyć zdjęcie, chyba że zostało już przesłane.",
+  "recovery.photoRestored": "Przywróciliśmy komentarz. Proszę ponownie dołączyć zdjęcie.",
   "recovery.unreadable": "Nie udało się odczytać wersji roboczej zapisanej na tym komputerze. Nie została usunięta. Proszę ją pobrać przed rozpoczęciem nowej wersji roboczej.",
   "recovery.download": "Pobierz zapisaną wersję roboczą",
   "recovery.new": "Zacznij nową wersję roboczą",

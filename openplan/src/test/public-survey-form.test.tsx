@@ -738,7 +738,7 @@ describe("PublicSurveyForm", () => {
     expect(screen.getByText("Su nombre, o el nombre que quiera usar")).toBeTruthy();
     expect(
       screen.getAllByText(
-        "El equipo del proyecto lee cada comentario antes de que aparezca aquí."
+        "El equipo del proyecto revisa cada respuesta. Sus respuestas no se publican en esta página."
       )
         .length
     ).toBeGreaterThan(0);
