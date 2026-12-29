@@ -115,7 +115,7 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {tab==="Closeout"&&admin&&<CloseoutManagement state={state} send={send} busy={busy} timeZone={timeZone}/>}
  {tab==="Position"&&<section className="space-y-6"><h2 className="text-xl font-semibold">Contract position</h2>{error&&<p role="alert">Totals are not shown. {error}</p>}{position&&!error&&<>
  <p>{position.baseline?`Approved baseline: version ${position.baseline.version}, ${position.baseline.content.title}, in ${position.baseline.content.currency}.`:"No baseline is approved yet."} Totals cover approved entries only.</p>
- <ContractLimit state={state}/>
+ <ContractLimit state={state} baselineCurrency={currency}/>
  <p>{position.baseline?.content.billingDirection?billingDirections[position.billingDirection]:`${position.baseline?"The baseline does not say":"No approved baseline says"} who bills whom. These totals count invoices sent to the client. If a supplier bills you, set this in a new baseline.`} The Settlement tab lists each invoice.</p>
  {position.pendingReceived&&<p role="alert">A received invoice still needs approval, so the billed and remaining fee are not known yet.</p>}
  {billedUnknown&&<p role="alert">{billedUnknown}</p>}
@@ -144,12 +144,13 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  </div></LastSavedDraft.Provider></EntryOwner.Provider>;
 }
 
-function ContractLimit({state}:{state:ContractState}) {
+function ContractLimit({state,baselineCurrency}:{state:ContractState;baselineCurrency?:string|null}) {
  if(state.engagement.not_to_exceed_amount==null)return null;
  const invoices=state.invoices.filter(i=>i.status!=="void");
  const {currency,addable}=currencyMix(invoices.map(i=>i.currency_code));
  const summary=buildEngagementBilledSummary(state.engagement,invoices.map(i=>({...i,engagement_id:state.engagement.id})));
  if(summary.notToExceed===null)return <p>Check the contract limit.</p>;
+ if(!invoices.length)return <p>Not-to-exceed: {contractMoney(String(summary.notToExceed),baselineCurrency)}.</p>;
  const limit=contractMoney(String(summary.notToExceed),currency);
  if(!addable||!currency||summary.remaining===null)return <p>Not-to-exceed: {limit}. Check invoice currencies and amounts before comparing billing.</p>;
  return <p role={summary.isOverNte?"alert":undefined}>Not-to-exceed: {limit}. {summary.isOverNte&&`Billing is ${contractMoney(String(summary.remaining).replace(/^-/,""),currency)} over the limit.`}</p>;

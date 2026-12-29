@@ -13,6 +13,22 @@ it("compares sent gross billing with the contract limit separately from the base
  render(<ContractManagement initial={state} userId="planner"/>);
  expect(screen.getByText(/Not-to-exceed.*\$200.01.*\$25.02 over/)).toBeTruthy();
 });
+it("shows the limit alone, in the baseline's currency, until an invoice counts",()=>{
+ const {state}=deliveryFixture();
+ Object.assign(state.engagement,{not_to_exceed_amount:"200000"});
+ state.baselines[0].content.currency="CAD";
+ const invoice=(status:string,currency_code:string|null)=>({id:"i",invoice_number:"INV",status,subtotal_amount:"1.00",retention_amount:"0.00",currency_code,invoice_date:"2026-01-01",sent_date:"2026-01-01",updated_at:"v"});
+ for(const invoices of [[],[invoice("void","EUR")]]){
+  state.invoices=invoices;
+  render(<ContractManagement initial={state} userId="planner"/>);
+  expect(screen.getByText(/^Not-to-exceed/)).toHaveTextContent(/^Not-to-exceed: CA\$200,000.00\.$/);
+  cleanup();
+ }
+ // An invoice that states no currency still cannot be compared.
+ state.invoices=[invoice("sent",null)];
+ render(<ContractManagement initial={state} userId="planner"/>);
+ expect(screen.getByText(/^Not-to-exceed/)).toHaveTextContent("Check invoice currencies and amounts before comparing billing.");
+});
 it("shows the unassigned fee without blocking edits or treating blank as zero",()=>{
  const {state}=deliveryFixture();
  state.baselines[0].content.fee="1050.22";
