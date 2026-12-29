@@ -1,5 +1,9 @@
-/** How a field's value reads. Anything not said to be a number or an instant is text. */
-export type FieldKind = "text" | "number" | "instant";
+/**
+ * How a field's value reads. Anything not said to be another kind is text. A
+ * minute is an instant whose form shows no seconds, so the two that differ only
+ * in seconds looked the same to the person.
+ */
+export type FieldKind = "text" | "number" | "instant" | "minute";
 
 /**
  * Whether two values of one field are the same answer. An empty text and a
@@ -12,6 +16,10 @@ export function sameAnswer(left: unknown, right: unknown, kind: FieldKind = "tex
   if (a === null || b === null) return false;
   if (kind === "number") return Number(a) === Number(b);
   if (kind === "instant") return Date.parse(String(a)) === Date.parse(String(b));
+  if (kind === "minute") {
+    const [first, second] = [a, b].map((value) => Math.floor(Date.parse(String(value)) / 60_000));
+    return first === second;
+  }
   return JSON.stringify(a) === JSON.stringify(b);
 }
 

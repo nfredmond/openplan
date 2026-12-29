@@ -170,24 +170,28 @@ export function ProgramDetailControls({
     setIsSaving(true);
 
     try {
-      const changes: Record<string, unknown> = { ...linkChanges };
-      for (const [field, value] of Object.entries(changedDetails)) {
-        changes[field] = storedValue(field as keyof Details, value, timeZone);
-      }
-      if (Object.keys(changes).length === 0) {
+      const changed = Object.keys(changedDetails) as Array<keyof Details>;
+      if (changed.length === 0 && Object.keys(linkChanges).length === 0) {
         setMessage("No changes to save.");
         return;
       }
 
+      const valuesOf = (from: Details) =>
+        Object.fromEntries(changed.map((field) => [field, storedValue(field, from[field], timeZone)]));
       const response = await fetch(`/api/programs/${program.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(changes),
+        // Each detail goes with what it showed before, so an older page cannot undo a colleague's edit.
+        body: JSON.stringify({
+          ...valuesOf(details),
+          ...(changed.length ? { replaces: valuesOf(savedDetails) } : {}),
+          ...linkChanges,
+        }),
       });
 
-      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      const payload = (await response.json().catch(() => ({}))) as { error?: string; details?: string };
       if (!response.ok) {
-        throw new Error(payload.error || "The program was not saved. Try again.");
+        throw new Error(payload.details || payload.error || "The program was not saved. Try again.");
       }
 
       setSavedDetails((current) => ({ ...current, ...changedDetails }));

@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 110 open and 186 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 113 open and 186 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -71,6 +71,8 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-14-015 | Low | Accepted | One em dash remains in fixed report text, and SS4A source lines print stored times as stored. | Stays: saved grant sections are checked against that exact text. |
 | KI-2026-11-14-114 | Low | Accepted | The report PDF still says "Legacy study-place context", and rank markers can overlap on the map. | Stays: the wording feeds a stored hash, and the overlap is cosmetic. |
 | KL-2026-12-29-015 | Limit | Accepted | A project report saved before December 29, 2026 can still ask for an obligation date when an award is already obligated or closed. | Stays: a saved report keeps what it held. Generate it again to update it. |
+| KI-2026-12-29-055 | Low | Open | Home and Projects count a report packet as current when its funding was not compared, so they can show more than the Reports list. | Use the Reports list's rule there. |
+| KI-2026-12-29-056 | Low | Open | Two people choosing a report's evidence, such as model runs or crash data, are not warned about each other. The later save replaces the earlier choice. | Compare the choices the planner started from before saving. |
 
 ## Regional plan (RTP)
 
@@ -293,6 +295,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-017 | Low | Open | A map layer added from GeoJSON or KML before December 29, 2026 lists no attributes. | Add the file again to list them. |
 | KL-2026-12-29-005 | Limit | Accepted | Loading a county's Census tracts stores nothing when the Census service leaves any tract out or stops part way. The planner has to load it again. | Stays: a county stored short would understate its population. |
 | KL-2026-12-29-006 | Limit | Accepted | A transit schedule comparison counts each schedule's busiest date for a day, which can be a holiday, and a change on any other date does not show. A comparison over 4 MB is not shown. | Stays: the page says so. Ruling out holidays needs the import to store them. |
+| KI-2026-12-29-054 | Low | Open | Recording a Title VI adoption takes two saves. If the connection drops between them, the agency can be left with no current policy until it records one again. | Record both in one database function. Needs a migration. |
 
 ## Maps
 

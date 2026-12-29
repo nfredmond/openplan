@@ -450,15 +450,14 @@ export default async function ReportsPage({
   const draftCount = reports.filter(
     (report) => report.status === "draft"
   ).length;
-  const refreshRecommendedCount = reports.filter(
-    (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED
-  ).length;
-  const noPacketCount = reports.filter(
-    (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET
-  ).length;
-  const currentPacketCount = reports.filter(
-    (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT
-  ).length;
+  // The figures, filters, rows, queue and project guidance all ask this one question.
+  const matchesFreshness = (report: (typeof reports)[number], filter: ReportFreshnessFilter) =>
+    matchesReportFreshnessFilter(filter, report.packetFreshness.label, report.fundingUnchecked);
+  const countFreshness = (filter: ReportFreshnessFilter) =>
+    reports.filter((report) => matchesFreshness(report, filter)).length;
+  const refreshRecommendedCount = countFreshness("refresh");
+  const noPacketCount = countFreshness("missing");
+  const currentPacketCount = countFreshness("current");
   const evidenceBackedCount = reports.filter(
     (report) => report.evidenceChainDigest?.hasEvidence === true
   ).length;
@@ -472,10 +471,7 @@ export default async function ReportsPage({
   const evidenceTotalsUnavailable = reportsReadFailed || unreadablePacketCount > 0;
   const filteredReports = reports.filter(
     (report) =>
-      matchesReportFreshnessFilter(
-        selectedFreshnessFilter,
-        report.packetFreshness.label
-      ) &&
+      matchesFreshness(report, selectedFreshnessFilter) &&
       (selectedPostureFilter === "all" || !report.packetMetadataUnavailable) &&
       matchesReportPostureFilter(selectedPostureFilter, {
         hasEvidenceChain: report.evidenceChainDigest?.hasEvidence === true,
@@ -484,16 +480,19 @@ export default async function ReportsPage({
         hasBlockedGovernance: Boolean(report.evidenceChainDigest?.blockedGateDetail),
       })
   );
-  const queuedReports = reports.filter(
-    (report) =>
-      report.packetFreshness.label !== PACKET_FRESHNESS_LABELS.CURRENT ||
-      Boolean(report.grantsFollowThrough) ||
-      Boolean(report.storedRtpFundingReview?.needsAttention) ||
-      report.rtpReleaseReviewSummary?.state === "review-loop-open" ||
-      report.rtpReleaseReviewSummary?.state === "comment-basis-forming" ||
-      Boolean(report.evidenceChainDigest?.blockedGateDetail) ||
-      (report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0
-  );
+  const hasOtherWork = (report: (typeof reports)[number]) =>
+    (!report.fundingUnchecked && !matchesFreshness(report, "current")) ||
+    Boolean(report.grantsFollowThrough) ||
+    Boolean(report.storedRtpFundingReview?.needsAttention) ||
+    report.rtpReleaseReviewSummary?.state === "review-loop-open" ||
+    report.rtpReleaseReviewSummary?.state === "comment-basis-forming" ||
+    Boolean(report.evidenceChainDigest?.blockedGateDetail) ||
+    (report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0;
+  // Every current packet with funding stays unchecked here, so those follow the packets with other work.
+  const queuedReports = [
+    ...reports.filter(hasOtherWork),
+    ...reports.filter((report) => report.fundingUnchecked && !hasOtherWork(report)),
+  ];
   const reportQueueItems = queuedReports
     .slice(0, 5)
     .map((report) => {
@@ -538,6 +537,8 @@ export default async function ReportsPage({
                 ? `First action: ${releaseReviewSummary.nextActionLabel.toLowerCase()} for ${report.title}`
               : report.evidenceChainDigest?.blockedGateDetail
                 ? `First action: check sign-off for ${report.title}`
+              : report.fundingUnchecked
+                ? `First action: compare funding for ${report.title}`
                 : packetWorkStatus.key === "generate-first"
                   ? `First action: generate the first packet for ${report.title}`
                   : packetWorkStatus.key === "refresh"
@@ -549,6 +550,7 @@ export default async function ReportsPage({
           report.storedRtpFundingReview?.detail ??
           (releaseReviewSummary ? releaseReviewSummary.detail : null) ??
           report.evidenceChainDigest?.blockedGateDetail ??
+          (report.fundingUnchecked ? FUNDING_NOT_CHECKED : null) ??
           ((report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0 &&
           report.grantModelingEvidence
             ? report.grantModelingSupport.recommendedNextActionSummary
@@ -603,6 +605,16 @@ export default async function ReportsPage({
       count: currentPacketCount,
       href: buildReportsFilterHref({
         freshness: "current",
+        posture: selectedPostureFilter,
+        projectId: projectFilterId,
+      }),
+    },
+    {
+      value: "funding",
+      label: "Funding not checked",
+      count: countFreshness("funding"),
+      href: buildReportsFilterHref({
+        freshness: "funding",
         posture: selectedPostureFilter,
         projectId: projectFilterId,
       }),
@@ -693,7 +705,7 @@ export default async function ReportsPage({
     // A missing read cannot establish that a packet is current or absent.
     if (report.packetMetadataUnavailable) {
       current.unavailablePacketCount += 1;
-    } else if (finding === PACKET_FRESHNESS_LABELS.CURRENT && !report.fundingUnchecked) {
+    } else if (matchesFreshness(report, "current")) {
       current.currentPacketCount += 1;
     } else if (finding === PACKET_FRESHNESS_LABELS.NO_PACKET) {
       current.noPacketCount += 1;
@@ -760,7 +772,7 @@ export default async function ReportsPage({
           label="Report figures"
           figures={[
             { label: "Reports", value: reportsReadFailed ? null : reports.length, note: reportsReadFailed ? undefined : `${distinctProjects} project${distinctProjects === 1 ? "" : "s"} covered` },
-            { label: "Generated", value: reportsReadFailed ? null : generatedCount, note: reportsReadFailed ? undefined : `${reports.filter((report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT && !report.fundingUnchecked).length} current` },
+            { label: "Generated", value: reportsReadFailed ? null : generatedCount, note: reportsReadFailed ? undefined : `${currentPacketCount} current` },
             { label: "Needs refresh", value: reportsReadFailed ? null : refreshRecommendedCount },
             { label: "Awaiting sign-off", value: evidenceTotalsUnavailable ? null : blockedGovernanceCount },
           ]}

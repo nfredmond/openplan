@@ -274,7 +274,7 @@ type Case = [name: string, form: ReactElement, edit: () => void, save: string | 
 
 const oneField: Case[] = [
   ["a plan", plan, () => type("Title", "ATP"), /save/i, { title: "ATP", replaces: { title: "Active transportation plan" } }],
-  ["a program", program, () => type("Title", "2029 RTIP"), "Save program record", { title: "2029 RTIP" }],
+  ["a program", program, () => type("Title", "2029 RTIP"), "Save program record", { title: "2029 RTIP", replaces: { title: "2027 RTIP" } }],
   ["a scenario set", scenarioSet, () => type("Planning question", "How fast?"), /save/i, { planningQuestion: "How fast?" }],
   ["a scenario", scenarioEntry, () => type("Label", "Existing"), "Save entry", { label: "Existing" }],
   ["a campaign", campaign, () => type("Title", "Open house"), "Save campaign", { title: "Open house" }],
@@ -284,7 +284,7 @@ const oneField: Case[] = [
   ["a funding need", fundingNeed, () => type("Funding need", "3,000,000"), "Save funding profile", { fundingNeedAmount: 3000000 }],
   ["a cost in a plan", planCost, () => { press("Edit cost"); type("Cost is in dollars of year", "2027"); }, "Save cost", { linkId: CYCLE, costBasisYear: 2027 }],
   ["a funding decision", decision, () => type("Fit notes", "Strong fit"), "Save decision", { fitNotes: "Strong fit" }],
-  ["a report", report, () => type("Title", "Safety report"), "Save details", { title: "Safety report" }],
+  ["a report", report, () => type("Title", "Safety report"), "Save details", { title: "Safety report", replaces: { title: "Safety packet" } }],
   ["a time entry", timeEntry, () => { press("Correct"); type("Corrected hours", "3"); }, "Save correction", { workspaceId: ID, hours: 3 }],
   ["a staff record", invoicing, () => { press("Edit"); type("Title for Sam", "Lead"); }, "Save staff record", { workspaceId: ID, title: "Lead" }],
   ["a billing client", billingClient, () => { press("Edit client"); type("Contact name", "Ben"); }, "Save client", { workspaceId: ID, contactName: "Ben" }],
@@ -327,7 +327,7 @@ describe("a save from an older page names only what was changed", () => {
   const sameValue: Case[] = [
     ["a plan", plan, () => { type("Title", "Active transportation plan "); type("Horizon year", "2045.0"); type("Summary", "New"); }, /save/i, { summary: "New", replaces: { summary: "Saved summary" } }],
     ["a regional plan's details", planDetails, () => { press("Edit plan details"); type("Geography label", " Countywide"); type("Map pin latitude", "39.20"); type("Summary", "New"); }, "Save details", { summary: "New", replaces: { summary: "Saved summary" } }],
-    ["a program", program, () => { type(/^Fiscal year start/i, "2027.0"); type("Title", "2029 RTIP"); }, "Save program record", { title: "2029 RTIP" }],
+    ["a program", program, () => { type(/^Fiscal year start/i, "2027.0"); type("Title", "2029 RTIP"); }, "Save program record", { title: "2029 RTIP", replaces: { title: "2027 RTIP" } }],
     ["a project", project, () => { press("Edit project"); type("Summary", "Saved summary "); type(/name/i, "Main St"); }, /^save/i, { name: "Main St" }],
     ["a cost in a plan", planCost, () => { press("Edit cost"); type("Programmed cost in this plan", "40,000,000"); type("Cost is in dollars of year", "2027"); }, "Save cost", { linkId: CYCLE, costBasisYear: 2027 }],
     ["a funding decision", decision, () => { type("Likely award amount", "250,000.00"); type("Fit notes", "Strong fit"); }, "Save decision", { fitNotes: "Strong fit" }],
@@ -469,12 +469,12 @@ describe("a save from an older page names only what was changed", () => {
   // refresh after a save used to leave it showing what a colleague had replaced.
   const renamed = (form: ReactElement<Record<string, object>>, record: string) =>
     cloneElement(form, { [record]: { ...form.props[record], title: "Renamed by a colleague" } });
-  const settings: Array<[string, ReactElement<Record<string, object>>, string, string | RegExp, Record<string, unknown>]> = [
-    ["a plan", plan, "plan", /save/i, { replaces: { title: "Renamed by a colleague" } }],
-    ["a program", program, "program", "Save program record", {}],
-    ["a report", report, "report", "Save details", {}],
+  const settings: Array<[string, ReactElement<Record<string, object>>, string, string | RegExp, string]> = [
+    ["a plan", plan, "plan", /save/i, "Active transportation plan"],
+    ["a program", program, "program", "Save program record", "2027 RTIP"],
+    ["a report", report, "report", "Save details", "Safety packet"],
   ];
-  it.each(settings)("shows a colleague's new title on %s and keeps the words typed here", async (_name, form, record, save, replaces) => {
+  it.each(settings)("shows a colleague's new title on %s and keeps the words typed here", async (_name, form, record, save) => {
     const { rerender } = render(form);
     type("Summary", "My words");
     rerender(renamed(form, record));
@@ -490,10 +490,10 @@ describe("a save from an older page names only what was changed", () => {
     type("Title", "Agreed title");
     press(save);
     await waitFor(() => expect(writes).toHaveLength(2));
-    expect(writes[1]).toEqual({ title: "Agreed title", ...replaces });
+    expect(writes[1]).toEqual({ title: "Agreed title", replaces: { title: "Renamed by a colleague" } });
   });
 
-  it.each(settings)("never replaces a title typed on %s", async (_name, form, record, save) => {
+  it.each(settings)("never replaces a title typed on %s", async (_name, form, record, save, opened) => {
     const { rerender } = render(form);
     type("Title", "My title");
     rerender(renamed(form, record));
@@ -501,8 +501,8 @@ describe("a save from an older page names only what was changed", () => {
     press(save);
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]).toMatchObject({ title: "My title" });
-    // A plan's save still names the title this form opened on, so the route can refuse it.
-    if (record === "plan") expect(writes[0].replaces).toEqual({ title: "Active transportation plan" });
+    // The save still names the title this form opened on, so the route can refuse it.
+    expect(writes[0].replaces).toEqual({ title: opened });
   });
 
   it.each([
@@ -520,6 +520,20 @@ describe("a save from an older page names only what was changed", () => {
     press(save);
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/not saved\. Try again\.$/));
     expect(typedIn).toHaveValue("My title");
+  });
+
+  it.each(settings)("keeps the draft on %s and gives the reason when the save changed nothing", async (_name, form, _record, save) => {
+    const load = fetch;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => init?.method === "PATCH"
+      ? Promise.resolve(new Response(JSON.stringify({ error: "The record was not saved", details: "Nothing was saved. The record may have been removed." }), { status: 500 }))
+      : load(url, init)));
+    render(form);
+    type("Title", "My title");
+    press(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The record may have been removed.");
+    expect(screen.getByLabelText("Title")).toHaveValue("My title");
+    expect(screen.queryByText("Saved.")).toBeNull();
+    expect(mayHaveUnsavedWork()).toBe(true);
   });
 
   it("opens a billing client as the page now shows it", async () => {

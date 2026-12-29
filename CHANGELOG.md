@@ -55,6 +55,7 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - The benefit-cost Evidence tab lists safety plans and counts a plan's crashes only when you ask. Each count shows when it was made and its road edition.
 - The workbench says when a saved safety stream no longer matches its plan or the new count, and changes it only when you replace it.
 - Two people who add the last projects a program can hold no longer both lose their work: one save goes in and the other sees the limit.
+- A Title VI policy with a number that cannot be stored is refused beside the box before anything is saved. If a colleague has already changed the current policy, or the new one cannot be recorded, OpenPlan says which policy is current and keeps your entries.
 
 **Public engagement**
 
@@ -117,6 +118,8 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - Funding deadlines count days on the workspace calendar, including when clocks change.
 - A recorded funding need stays visible when the remaining gap cannot be worked out.
 - My Work shows the latest change to each grant date you have not read, and drops notices for grants you stop pursuing.
+- Program and report details no longer replace a colleague's change to the same field, and saving report details says so when nothing was saved.
+- The Reports list no longer calls a packet current when its funding was not compared. A Funding not checked filter finds those.
 
 **Plans**
 
