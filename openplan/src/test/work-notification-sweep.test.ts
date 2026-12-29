@@ -883,6 +883,26 @@ describe("the daily deadline sweep", () => {
     expect(lapse?.body).toBe(whole.notifications.find((row) => row.subject_id === "fa-lapse")?.body);
   });
 
+  it("still reminds the last to join a team larger than a screen lists", async () => {
+    const tables = fixtures();
+    tables.workspace_members.unshift(...Array.from({ length: 205 }, (_, index) => ({
+      workspace_id: WORKSPACE_ONE, user_id: `colleague-${index}`, role: "member",
+    })) as typeof tables.workspace_members);
+    const result = await run(new FakeWorkDb({ tables }));
+    const usual = await run(makeDb());
+    expect(result.departedRecipients).toBe(usual.departedRecipients);
+    expect(result.notificationsCreated).toBe(usual.notificationsCreated);
+  });
+
+  it("counts two invoices for the same amount as two, one row at a time", async () => {
+    const tables = fixtures();
+    const claim = tables.billing_invoice_records.find((row) => row.id === "bi-lapse-approved")!;
+    tables.billing_invoice_records.push({ ...claim, id: "bi-lapse-approved-2" });
+    const db = new FakeWorkDb({ tables, maxRows: 1 });
+    await run(db);
+    expect(db.notifications.find((row) => row.subject_id === "fa-lapse")?.body).toMatch(/USD\s103,333\.34/);
+  });
+
   it("writes the lapse reminder once when the sweep runs twice", async () => {
     const db = makeDb();
     await run(db);
@@ -945,14 +965,24 @@ describe("the daily deadline sweep", () => {
     expect(result.perSource.deliverable_due.failed).toBe(false);
   });
 
-  it("says when the page ceiling stopped a read, and only then", async () => {
-    const result = await run(makeDb(), { paging: { pageSize: 2, maxPages: 2 } });
-    expect(result.perSource.deliverable_due.truncated).toBe(true);
-    // One row: its page is followed by an empty one, inside the ceiling.
-    expect(result.perSource.milestone_due.truncated).toBe(false);
-    // Pages that come back full are not a stopped read when nothing follows them.
-    const whole = await run(makeDb(), { paging: { pageSize: 1 } });
-    expect(Object.values(whole.perSource).some((outcome) => outcome.truncated)).toBe(false);
+  it("calls a read that could not finish failed, and sends nothing from its part of the list", async () => {
+    const db = makeDb();
+    const from = db.from.bind(db);
+    // A server that ignores the range answers every page with the first one.
+    db.from = ((table: string) => {
+      const opened = from(table);
+      if (table !== "project_deliverables") return opened;
+      return { ...opened, select: (columns: string) => {
+        const query = opened.select(columns);
+        const range = query.range.bind(query);
+        query.range = (start: number, end: number) => range(0, end - start);
+        return query;
+      } };
+    }) as typeof db.from;
+    const result = await run(db);
+    expect(result.perSource.deliverable_due).toMatchObject({ failed: true, candidates: 0, message: "the database kept returning the same page" });
+    expect(result.perSource.milestone_due.failed).toBe(false);
+    expect(db.notifications.some((row) => row.subject_table === "project_deliverables")).toBe(false);
   });
 
   it("never writes when a workspace's roster cannot be read", async () => {
@@ -1109,7 +1139,7 @@ describe("the reminder window on each workspace's calendar", () => {
     expect(reminded(db)).toEqual(["honolulu-nov-8", "pacific-nov-8"]);
   });
 
-  it("reads every calendar in one projection-checked query", async () => {
+  it("reads every calendar in one projection-checked read, to its last page", async () => {
     const { db } = calendarDb({ one: "Asia/Tokyo", two: null }, [
       { id: "a", workspace: "one", due: "2026-10-16" },
       { id: "b", workspace: "two", due: "2026-10-16" },
@@ -1118,7 +1148,8 @@ describe("the reminder window on each workspace's calendar", () => {
     const calendarReads = db.reads.filter(
       (read) => read.table === "workspaces" && read.select === "id, time_zone, home_country_code"
     );
-    expect(calendarReads).toHaveLength(1);
+    // The second page is the empty one that ends the read.
+    expect(calendarReads).toHaveLength(2);
     const inFilter = calendarReads[0].filters.find((filter) => filter.kind === "in");
     expect(inFilter && "values" in inFilter ? [...inFilter.values].sort() : null).toEqual(
       [WORKSPACE_ONE, WORKSPACE_TWO].sort()
@@ -1350,7 +1381,7 @@ describe("the reminder window on each workspace's calendar", () => {
     ]);
     const result = await run(db, { now: new Date("2026-10-14T20:00:00Z") });
 
-    expect(result.perSource.deliverable_due).toMatchObject({ scanned: 2101, truncated: false, failed: false });
+    expect(result.perSource.deliverable_due).toMatchObject({ scanned: 2101, failed: false });
     expect(result.writeError).toBeNull();
     expect(result.notificationsCreated).toBe(2101);
     expect(new Set(reminded(db))).toContain("due-soon");
@@ -1358,15 +1389,19 @@ describe("the reminder window on each workspace's calendar", () => {
     expect(db.reminderWriteCalls.map((call) => call.rows.length)).toEqual([500, 500, 500, 500, 101]);
   });
 
-  it("leaves out the oldest rows, not the coming ones, if the page ceiling is ever reached", async () => {
-    const { db } = calendarDb({ one: null, two: null }, [
-      { id: "old-1", workspace: "one", due: "2025-01-15" },
-      { id: "old-2", workspace: "one", due: "2025-01-16" },
-      { id: "due-soon", workspace: "one", due: "2026-10-16" },
-    ]);
-    const result = await run(db, { now: new Date("2026-10-14T20:00:00Z"), paging: { pageSize: 1, maxPages: 2 } });
-    expect(reminded(db)).toEqual(["due-soon", "old-2"]);
-    expect(result.perSource.deliverable_due).toMatchObject({ truncated: true, failed: false });
+  it("reaches every record when the server returns two rows at a time, and mails each once", async () => {
+    const items = Array.from({ length: 401 }, (_, index) => ({ id: `d-${index}`, workspace: "one" as const, due: "2026-10-01" }));
+    const { all } = calendarDb({ one: "America/Los_Angeles", two: null }, items);
+    const db = new FakeWorkDb({ tables: all, maxRows: 2 });
+    db.emails.set(ALICE, "alice@agency.example.gov");
+    const now = new Date("2026-10-14T20:00:00Z");
+    const result = await run(db, { now });
+    expect(result.perSource.deliverable_due).toMatchObject({ scanned: 401, failed: false });
+    expect(new Set(reminded(db)).size).toBe(401);
+    expect(result.workspaceCalendarsUnavailable).toBe(false);
+    expect(db.outbox).toHaveLength(1);
+    expect(await run(db, { now })).toMatchObject({ notificationsCreated: 0, notificationsAlreadyPresent: 401 });
+    expect(db.outbox).toHaveLength(1);
   });
 
   it("still mails the reminders already stored when a later write fails", async () => {

@@ -61,6 +61,17 @@ describe("readEveryPage", () => {
     expect(asked[1][0]).toBe(250);
   });
 
+  it("has no ceiling for a job that must reach the end, and stops at a server that ignores the range", async () => {
+    const small = server(1201, 2);
+    expect((await readEveryPage(small.fetchPage)).complete).toBe(false);
+    const all = await readEveryPage(small.fetchPage, { untilEnd: true });
+    expect([all.complete, all.rows.length]).toEqual([true, 1201]);
+    let asked = 0;
+    const stuck = await readEveryPage(async () => { asked += 1; return { data: [{ id: "a" }, { id: "b" }], error: null }; }, { untilEnd: true });
+    expect(stuck).toEqual({ rows: [], complete: false, error: null });
+    expect(asked).toBe(2);
+  });
+
   it("asks one more time after a full page, so a total that lands on the boundary is not truncated", async () => {
     const exactlyOnePage = DEFAULT_PAGED_READ_SIZE;
     const { fetchPage, asked } = server(exactlyOnePage, 1000);
