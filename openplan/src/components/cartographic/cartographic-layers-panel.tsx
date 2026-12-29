@@ -13,6 +13,7 @@ import {
 import { useTheme } from "@/components/theme-provider";
 import { resolvePublicMapboxToken } from "@/lib/mapbox/public-token";
 import type { MapFeatureCounts } from "@/app/api/map-features/counts/route";
+import { useNarrowMapPanel } from "./use-narrow-map-panel";
 import { MapViewFiles } from "./map-view-files";
 import { AerialOrthoLayersPanel } from "./aerial-ortho-layers-panel";
 
@@ -57,6 +58,7 @@ function formatChip(count: number | null | undefined): string | undefined {
 }
 
 export function CartographicLayersPanel({ workspaceId = null }: { workspaceId?: string | null }) {
+  const panel = useNarrowMapPanel();
   const { mapControls } = useCartographicMapControls();
   const { layers, toggleLayer } = useCartographicLayers();
   const { layerStatus } = useCartographicLayerStatus();
@@ -144,105 +146,118 @@ export function CartographicLayersPanel({ workspaceId = null }: { workspaceId?: 
   ];
 
   return (
-    <aside data-nothing-to-save className="op-cart-layers" aria-label="Map layers">
-      <h2 className="op-cart-layers__hd">Map layers</h2>
-      {workspaceId && mapControls?.view && (
-        <MapViewFiles key={workspaceId} workspaceId={workspaceId} module="aerial" camera={mapControls.view} />
-      )}
-      <ul className="op-cart-layers__list" role="list">
-        {LAYER_KEYS.map((key) => {
-          const chipValue = chipForLayer(key, counts);
-          return (
-            <li key={key}>
-              <label className="op-cart-layer-item">
-                <input
-                  type="checkbox"
-                  checked={layers[key]}
-                  onChange={() => toggleLayer(key)}
-                />
-                <span className="op-cart-layer-item__label">{LAYER_LABELS[key]}</span>
-                {chipValue !== undefined ? (
-                  <span className="op-cart-layer-item__chip">{chipValue}</span>
-                ) : null}
-              </label>
-            </li>
-          );
-        })}
-      </ul>
-      <AerialOrthoLayersPanel />
-      {workspaceLayers.length > 0 || workspaceCatalogError ? (
-        /*
-          THE AGENCY'S OWN LAYERS, in their own group under their own heading.
-
-          Separated from the nine above because they are a different KIND of
-          thing and the distinction is load-bearing: everything above is a record
-          OpenPlan keeps, and everything here is a file the agency uploaded. A
-          planner who cannot tell those apart cannot tell whether a wrong shape
-          is OpenPlan's fault or their own shapefile's.
-
-          The swatch carries the layer's actual drawn colour rather than a
-          generic bullet, so the list is readable against a map with four layers
-          on it — which is the whole reason a colour control exists.
-        */
-        <>
-          <h3 className="op-cart-layers__hd op-cart-layers__hd--sub">Agency map layers</h3>
-          {/*
-            A FAILED READ SAYS SO, rather than rendering as an empty list.
-
-            These two states produce the same empty array and mean opposite
-            things: "this agency has uploaded nothing" and "OpenPlan could not
-            find out". Shown ABOVE the list and as an alert, because whatever
-            follows it — nothing, or a partial list from an earlier read — has
-            to be read in its light.
-          */}
-          {workspaceCatalogError ? (
-            <p className="op-cart-layer-item__note" role="alert">
-              {workspaceCatalogError}
-            </p>
-          ) : null}
-          <ul className="op-cart-layers__list" role="list">
-            {workspaceLayers.map((listing) => {
-              const layer = listing.layer;
-              const version = layer.currentVersion;
-              return (
-                <li key={layer.id}>
-                  <label className="op-cart-layer-item">
-                    <input
-                      type="checkbox"
-                      checked={workspaceLayerVisibility[layer.id] === true}
-                      onChange={() => toggleWorkspaceLayer(layer.id)}
-                    />
-                    <span
-                      className="op-cart-layer-item__swatch"
-                      style={{ backgroundColor: layer.style.color }}
-                      aria-hidden
-                    />
-                    <span className="op-cart-layer-item__label">{layer.name}</span>
-                    {/*
-                      The chip is the layer's STORED shape count, not the number
-                      drawn in this window — those differ constantly as the map
-                      moves, and a chip that changed on every pan would read as
-                      the layer gaining and losing shapes. A layer with no
-                      finished upload gets no chip at all, and says so in words
-                      instead, because a "0" here would read as an empty file.
-                    */}
-                    {version ? (
-                      <span className="op-cart-layer-item__chip">
-                        {formatChip(version.featureCount)}
-                      </span>
-                    ) : null}
-                  </label>
-                  {!version ? (
-                    <p className="op-cart-layer-item__note" role="note">
-                      No finished upload yet. Nothing is drawn for this layer.
-                    </p>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        </>
+    <aside
+      data-nothing-to-save
+      className="op-cart-layers"
+      aria-label="Map layers"
+      hidden={panel.narrow && !panel.available && !coverageNotes.length}
+    >
+      {panel.available ? (
+        <button type="button" className="op-cart-legend__hd" aria-expanded={panel.open} onClick={panel.toggle}>
+          Map layers
+          <span aria-hidden>{panel.open ? "▾" : "▸"}</span>
+        </button>
       ) : null}
+      <div hidden={panel.narrow && !panel.open}>
+        {!panel.narrow && <h2 className="op-cart-layers__hd">Map layers</h2>}
+        {workspaceId && mapControls?.view && (
+          <MapViewFiles key={workspaceId} workspaceId={workspaceId} module="aerial" camera={mapControls.view} />
+        )}
+        <ul className="op-cart-layers__list" role="list">
+          {LAYER_KEYS.map((key) => {
+            const chipValue = chipForLayer(key, counts);
+            return (
+              <li key={key}>
+                <label className="op-cart-layer-item">
+                  <input
+                    type="checkbox"
+                    checked={layers[key]}
+                    onChange={() => toggleLayer(key)}
+                  />
+                  <span className="op-cart-layer-item__label">{LAYER_LABELS[key]}</span>
+                  {chipValue !== undefined ? (
+                    <span className="op-cart-layer-item__chip">{chipValue}</span>
+                  ) : null}
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        <AerialOrthoLayersPanel />
+        {workspaceLayers.length > 0 || workspaceCatalogError ? (
+          /*
+            THE AGENCY'S OWN LAYERS, in their own group under their own heading.
+
+            Separated from the nine above because they are a different KIND of
+            thing and the distinction is load-bearing: everything above is a record
+            OpenPlan keeps, and everything here is a file the agency uploaded. A
+            planner who cannot tell those apart cannot tell whether a wrong shape
+            is OpenPlan's fault or their own shapefile's.
+
+            The swatch carries the layer's actual drawn colour rather than a
+            generic bullet, so the list is readable against a map with four layers
+            on it — which is the whole reason a colour control exists.
+          */
+          <>
+            <h3 className="op-cart-layers__hd op-cart-layers__hd--sub">Agency map layers</h3>
+            {/*
+              A FAILED READ SAYS SO, rather than rendering as an empty list.
+
+              These two states produce the same empty array and mean opposite
+              things: "this agency has uploaded nothing" and "OpenPlan could not
+              find out". Shown ABOVE the list and as an alert, because whatever
+              follows it — nothing, or a partial list from an earlier read — has
+              to be read in its light.
+            */}
+            {workspaceCatalogError ? (
+              <p className="op-cart-layer-item__note" role="alert">
+                {workspaceCatalogError}
+              </p>
+            ) : null}
+            <ul className="op-cart-layers__list" role="list">
+              {workspaceLayers.map((listing) => {
+                const layer = listing.layer;
+                const version = layer.currentVersion;
+                return (
+                  <li key={layer.id}>
+                    <label className="op-cart-layer-item">
+                      <input
+                        type="checkbox"
+                        checked={workspaceLayerVisibility[layer.id] === true}
+                        onChange={() => toggleWorkspaceLayer(layer.id)}
+                      />
+                      <span
+                        className="op-cart-layer-item__swatch"
+                        style={{ backgroundColor: layer.style.color }}
+                        aria-hidden
+                      />
+                      <span className="op-cart-layer-item__label">{layer.name}</span>
+                      {/*
+                        The chip is the layer's STORED shape count, not the number
+                        drawn in this window — those differ constantly as the map
+                        moves, and a chip that changed on every pan would read as
+                        the layer gaining and losing shapes. A layer with no
+                        finished upload gets no chip at all, and says so in words
+                        instead, because a "0" here would read as an empty file.
+                      */}
+                      {version ? (
+                        <span className="op-cart-layer-item__chip">
+                          {formatChip(version.featureCount)}
+                        </span>
+                      ) : null}
+                    </label>
+                    {!version ? (
+                      <p className="op-cart-layer-item__note" role="note">
+                        No finished upload yet. Nothing is drawn for this layer.
+                      </p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        ) : null}
+      </div>
       {coverageNotes.length > 0 ? (
         /*
           COLLAPSED BY DEFAULT, BUT PRESENT AND COUNTED.
@@ -271,7 +286,7 @@ export function CartographicLayersPanel({ workspaceId = null }: { workspaceId?: 
           </div>
         </details>
       ) : null}
-      <div className="op-cart-layers__ft">
+      <div className="op-cart-layers__ft" hidden={panel.narrow && !panel.open}>
         Basemap: <strong>{basemapLabel}</strong>
       </div>
     </aside>

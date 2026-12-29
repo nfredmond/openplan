@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useNarrowMapPanel } from "./use-narrow-map-panel";
 
 import { useCartographicLayers, type LayerKey } from "./cartographic-context";
 import {
@@ -121,7 +122,10 @@ const LEGEND_ENTRIES: Record<LegendLayerKey, LegendEntry> = {
 
 export function CartographicMapLegend() {
   const { layers } = useCartographicLayers();
-  const [collapsed, setCollapsed] = useState(false);
+  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
+  const panel = useNarrowMapPanel();
+  if (panel.narrow && !panel.available) return null;
+  const collapsed = panel.narrow ? !panel.open : desktopCollapsed;
 
   const visibleKeys = LEGEND_ORDER.filter((key) => layers[key]);
   if (visibleKeys.length === 0) return null;
@@ -131,7 +135,7 @@ export function CartographicMapLegend() {
       <button
         type="button"
         className="op-cart-legend__hd"
-        onClick={() => setCollapsed((prev) => !prev)}
+        onClick={panel.narrow ? panel.toggle : () => setDesktopCollapsed((prev) => !prev)}
         aria-expanded={!collapsed}
       >
         <span>Legend</span>
