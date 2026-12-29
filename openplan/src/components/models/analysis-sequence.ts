@@ -59,7 +59,8 @@ export type AnalysisStepId = (typeof ANALYSIS_STEP_IDS)[number];
 /**
  * `done`    — the fact this step needs is on file.
  * `next`    — the first step that is not done. Exactly one, when any is missing.
- * `waiting` — not done, and something earlier is not done either.
+ *             A road network the first run builds is never it: the run is.
+ * `waiting` — not done, and something else has to happen first.
  * `unknown` — the fact could not be read. Never presented as done or as missing,
  *             because a failed read and an empty agency arrive here identically.
  */
@@ -197,7 +198,7 @@ export type ResolvedAnalysisStep = AnalysisStep & {
   readonly state: AnalysisStepState;
   /** What is true right now, in one sentence. Never a bare number. */
   readonly standing: string;
-  /** When waiting: the title of the earliest step it is waiting on. */
+  /** When waiting: the title of the earliest step it is waiting on. Null for a network the first run builds. */
   readonly waitingOn: string | null;
 };
 
@@ -308,32 +309,35 @@ function standingFor(
  * does not become `next` — there is nothing to do about a query that failed —
  * and it does not let the steps after it march forward either, because it may
  * well be the thing they are waiting for.
+ *
+ * A registered network that OpenPlan builds during the first run is not a task
+ * for the planner, so it waits without holding up the run that builds it.
  */
 export function resolveAnalysisSequence(
   facts: AnalysisSequenceFacts
 ): readonly ResolvedAnalysisStep[] {
   let firstOutstanding: AnalysisStep | null = null;
+  const firstRunBuildsNetwork = facts.guidedProjectComparison === true &&
+    (facts.managedNetworkBasisCount ?? 0) > 0 && factFor("network", facts) === false;
 
   return ANALYSIS_STEPS.map((step) => {
     const done = factFor(step.id, facts);
+    const builtByRun = step.id === "network" && firstRunBuildsNetwork;
     let state: AnalysisStepState;
 
     if (done === null) {
       state = "unknown";
     } else if (done) {
       state = "done";
-    } else if (firstOutstanding === null) {
+    } else if (firstOutstanding === null && !builtByRun) {
       state = "next";
     } else {
       state = "waiting";
     }
 
-    const waitingOn = state === "waiting" ? (firstOutstanding as AnalysisStep).title : null;
-    if (done !== true && firstOutstanding === null) firstOutstanding = step;
+    const waitingOn = state === "waiting" ? (firstOutstanding as AnalysisStep | null)?.title ?? null : null;
+    if (done !== true && firstOutstanding === null && !builtByRun) firstOutstanding = step;
 
-    const nextAction = step.id === "network" && (facts.managedNetworkBasisCount ?? 0) > 0
-      ? { href: "/models", hrefLabel: "Open travel modeling" }
-      : null;
-    return { ...step, ...nextAction, state, standing: standingFor(step.id, facts, done), waitingOn };
+    return { ...step, state, standing: standingFor(step.id, facts, done), waitingOn };
   });
 }

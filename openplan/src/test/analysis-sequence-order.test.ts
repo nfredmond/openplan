@@ -139,6 +139,25 @@ describe("the analysis sequence states one order", () => {
     }
   });
 
+  it("sends the planner to the run that builds a registered network", () => {
+    const registered: AnalysisSequenceFacts = {
+      ...factsSatisfying(4), networkCount: 0, guidedProjectComparison: true, managedNetworkBasisCount: 1, managedNetworkBuilt: false,
+    };
+    const steps = resolveAnalysisSequence(registered);
+    const byId = (id: AnalysisStepId) => steps.find((step) => step.id === id);
+    expect(byId("network")).toMatchObject({ state: "waiting", waitingOn: null,
+      standing: "Not built yet. OpenPlan builds the road network when the first run starts." });
+    expect(byId("run")).toMatchObject({ state: "next", waitingOn: null, href: "/models" });
+    expect(byId("activitysim_run")).toMatchObject({ state: "waiting", waitingOn: "AequilibraE runs" });
+    expect(steps.filter((step) => step.state === "next")).toHaveLength(1);
+
+    // An earlier gap still comes first, and a network read that failed still holds the run.
+    const noArea = resolveAnalysisSequence({ ...registered, areaLabel: null });
+    expect(noArea.find((step) => step.state === "next")?.id).toBe("area");
+    expect(noArea[1].waitingOn).toBe(ANALYSIS_STEPS[0].title);
+    expect(resolveAnalysisSequence({ ...registered, unreadable: ["network"] }).find((step) => step.id === "run")?.state).toBe("waiting");
+  });
+
   it("does not advance a guided comparison after only one ActivitySim scenario", () => {
     const steps = resolveAnalysisSequence({
       ...COMPLETE,

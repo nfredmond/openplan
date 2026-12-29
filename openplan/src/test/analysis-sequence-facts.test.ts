@@ -733,10 +733,30 @@ describe("counting the work that has actually been done", () => {
     tables.model_runs.rows[0].status = "running";
     expect((await step()).state).not.toBe("done");
     tables.model_runs.rows[0].status = "succeeded";
+    tables.model_runs.rows[0].engine_key = "deterministic_corridor_v1";
+    expect((await step()).state).not.toBe("done");
+    tables.model_runs.rows[0].engine_key = "aequilibrae";
     tables.model_run_artifacts = { rows: [] };
     expect((await step()).state).not.toBe("done");
     tables.model_run_artifacts.error = { message: "read failed" };
     expect((await step()).state).toBe("unknown");
+  });
+
+  it.each(["queued", "running", "failed"])("keeps a built network done when a newer run of the job is %s", async (status) => {
+    const tables = guidedTables();
+    const built = tables.model_runs.rows![0];
+    tables.model_runs.rows = [{ ...built, id: "run-newer", status }, built];
+    const { facts } = await load(tables);
+    expect(facts.aequilibraeRunCount).toBe(0);
+    expect(resolveAnalysisSequence(facts)[1]).toMatchObject({ state: "done", standing: "OpenPlan built the road network from OpenStreetMap." });
+  });
+
+  it("keeps a built network done after the scenario assumptions are edited", async () => {
+    const tables = guidedTables();
+    for (const entry of tables.scenario_entries.rows!) entry.assumptions_json = { horizonYear: 2050 };
+    const { facts } = await load(tables);
+    expect(facts.aequilibraeRunCount).toBe(0);
+    expect(resolveAnalysisSequence(facts)[1].state).toBe("done");
   });
 
   it("keeps a registered network pending until a run builds it", async () => {
@@ -782,8 +802,7 @@ describe("counting the work that has actually been done", () => {
     expect(recorded.selects.models).toContain("config_json");
     expect(facts.networkCount).toBe(0);
     expect(facts.managedNetworkBasisCount).toBe(1);
-    expect(network?.state).toBe("next");
-    expect(network?.href).toBe("/models");
+    expect(network).toMatchObject({ state: "waiting", waitingOn: null });
     expect(network?.standing).toBe("Not built yet. OpenPlan builds the road network when the first run starts.");
   });
 

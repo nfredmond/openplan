@@ -20,9 +20,11 @@ import {
   GUIDED_FIXED_POPULATION_POLICY,
   collectGuidedRunEvidence,
   readGuidedStageCustody,
+  guidedEngineKey,
   guidedEvidenceSharesExactNetwork,
   guidedPopulationComparison,
   snapshotHasExactGuidedEvidence,
+  verifiedGuidedArtifact,
   type GuidedRunJob,
   type GuidedRunRow,
   type ModelRunArtifactRow,
@@ -216,15 +218,22 @@ export async function loadAnalysisSequenceFacts(
     (stagesResult.data ?? []) as ModelRunStageRow[],
     eligibleStageArtifacts,
   );
-  // Guided evidence already requires a successful job with a verified network
-  // state. A package or a job in another scenario set cannot establish it.
-  if (failed(modelsResult) || (guidedIntent && [scenarioSetsResult, entriesResult, runsResult, artifactsResult, stagesResult].some(failed))) {
+  if (failed(modelsResult) || (guidedIntent && [scenarioSetsResult, runsResult, artifactsResult, stagesResult].some(failed))) {
     unreadable.push("network");
   }
-  const managedNetworkBuilt = guidedEvidence.some((item) =>
-    modelRows.some((model) => model.id === item.modelId && usesGuidedWorkerNetwork(model.config_json) &&
-      managedNetworkSets.some((set) => set.id === model.scenario_set_id)),
-  );
+  // A network stays built once any job in the managed set finished with a
+  // verified network state. A newer run or an edited assumption makes results
+  // out of date, but it does not remove the network.
+  const managedNetworkBuilt = runRows.some((run) => {
+    if (run.status !== "succeeded") return false;
+    const model = modelRows.find((row) => row.id === run.model_id &&
+      managedNetworkSets.some((set) => set.id === row.scenario_set_id) && usesGuidedWorkerNetwork(row.config_json));
+    const method = GUIDED_PROJECT_COMPARISON_MODELS.find((definition) =>
+      isGuidedProjectComparisonModel(model?.config_json, definition.method))?.method;
+    return method !== undefined && run.engine_key === guidedEngineKey(method) && verifiedGuidedArtifact(
+      (artifactsResult.data ?? []) as ModelRunArtifactRow[], (stagesResult.data ?? []) as ModelRunStageRow[], run.id, method,
+    ) !== null;
+  });
   const aequilibraeRunCount = guidedProjectComparison
     ? guidedEvidence.filter((item) => item.method === "aequilibrae").length
     : runRows.filter((row) => modelFamilyById.get(row.model_id) === "travel_demand").length;
