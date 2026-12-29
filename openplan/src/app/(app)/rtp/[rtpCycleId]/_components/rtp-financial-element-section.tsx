@@ -47,6 +47,7 @@ export function RtpFinancialElementSection({
   measures,
   measuresReadFailed,
   canWrite,
+  basisEditor,
   lineTranscriptions,
   measureTranscriptions,
 }: {
@@ -59,6 +60,7 @@ export function RtpFinancialElementSection({
   measures: MeasureProp;
   measuresReadFailed: boolean;
   canWrite: boolean;
+  basisEditor?: React.ReactNode;
   lineTranscriptions: TranscriptionProp;
   measureTranscriptions: TranscriptionProp;
 }) {
@@ -126,11 +128,7 @@ export function RtpFinancialElementSection({
                 ? `Year-of-expenditure dollars at ${Number(((constraint.inflationRate ?? 0) * 100).toFixed(3))}% a year`
                 : "Constant dollars: no inflation rate recorded"}
             </span>
-            {canWrite ? (
-              <Link href={`/rtp/${rtpCycleId}`} className="module-inline-action w-fit">
-                {constraint.inflationRate === null ? "Set the inflation rate" : "Change the inflation rate"}
-              </Link>
-            ) : null}
+            <span className="text-xs text-muted-foreground">Plan base year: {constraint.basisYear ?? "Not set"}</span>
           </div>
           <p className="mt-2 text-sm text-muted-foreground">
             {describeRtpFiscalConstraint(constraint)}
@@ -147,6 +145,7 @@ export function RtpFinancialElementSection({
           ) : null}
         </div>
 
+        {canWrite ? basisEditor : null}
         <RtpFinancialTable bands={constraint.bands} audience="staff" />
 
         <RtpHorizonBandEditor
@@ -155,6 +154,7 @@ export function RtpFinancialElementSection({
           canWrite={canWrite}
         />
         <RtpFinancialLedgerEditor
+          planBasisYear={constraint.basisYear}
           rtpCycleId={rtpCycleId}
           bands={bands}
           lines={lines}

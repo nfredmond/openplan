@@ -180,7 +180,7 @@ describe("money that cannot be compared is never totaled", () => {
       />
     );
     rerender(row(Number.NaN));
-    expect(screen.getByText("Cannot be totaled. Check award currency and terms.")).toBeInTheDocument();
+    expect(screen.getByText("Not assessed")).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/\$0/);
 
     rerender(row(0));

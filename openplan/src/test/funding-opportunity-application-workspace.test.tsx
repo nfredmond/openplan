@@ -320,6 +320,10 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     await waitFor(() => expect(screen.getByLabelText("New section title")).toHaveFocus());
     expect(screen.queryByTestId("application-init")).toBeNull();
     expect(recordedCalls().find((call) => call.method === "POST")?.body).toEqual({});
+    fetchMock.mockImplementation(async () => jsonResponse(201, { section: sectionRow({ title: "Street safety", source: "custom" }) }));
+    fireEvent.change(screen.getByLabelText("New section title"), { target: { value: "Street safety" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add section" }));
+    expect(await screen.findByRole("button", { name: "Street safety" })).toHaveFocus();
   });
 
   it("offers one ATP program in the template picker, under the program's key (KI-2026-11-16-033)", async () => {

@@ -615,7 +615,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(screen.getAllByText(/Generated with 31, current source is 1234/i).length).toBeGreaterThan(0);
     expect(engagementItemsPaging.calls[0]).toEqual([
       "select",
-      "campaign_id, category_id, status", { count: "exact" },
+      expect.stringMatching(/campaign_id, category_id, status, source_type, .*visibility.*private_note.*internal_note/), { count: "exact" },
     ]);
     expect(engagementItemsPaging.calls).toContainEqual(["in", "campaign_id", ["campaign-1", "campaign-2", "campaign-3"]]);
     expect(

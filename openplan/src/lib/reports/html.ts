@@ -2361,7 +2361,7 @@ ${PACKET_GEOGRAPHY_SVG_STYLES}
 function reportDocument(
   report: ReportGenerationData["report"],
   generatedAt: string,
-  target: { project: ProjectRecord; runs: number } | { campaign: string; runs: number },
+  target: { project: ProjectRecord; runs: number } | { campaign: { id: string; title: string }; runs: number },
   body: string,
 ): string {
   const isProject = "project" in target;
@@ -2381,8 +2381,8 @@ function reportDocument(
         <h1>${esc(report.title)}</h1>
         ${report.summary ? `<p>${esc(report.summary)}</p>` : ""}
         <dl class="facts" style="margin: 18px 0 0;">
-          <div><dt>${isProject ? "Project" : "Engagement Campaign"}</dt><dd>${esc(isProject ? target.project.name : target.campaign)}</dd></div>
-          <div><dt>Report Type</dt><dd>${esc(formatReportTypeLabel(report.report_type))}</dd></div>
+          <div><dt>${isProject ? "Project" : "Engagement Campaign"}</dt><dd>${esc(isProject ? target.project.name : target.campaign.title)}</dd></div>
+          <div><dt>Report Type</dt><dd>${esc(formatReportTypeLabel(report.report_type, isProject ? null : target.campaign.id))}</dd></div>
           <div><dt>Created</dt><dd>${esc(formatDateTime(report.created_at))}</dd></div>
           <div><dt>Generated</dt><dd>${esc(formatDateTime(generatedAt))}</dd></div>
           ${target.runs > 0 ? `<div><dt>${isProject ? "Linked Runs" : "Cited Runs"}</dt><dd>${target.runs}</dd></div>` : ""}
@@ -2496,7 +2496,7 @@ function campaignSectionMarkup(sectionKey: string, data: CampaignReportGeneratio
         <p>${esc(campaign.summary || "No campaign summary recorded yet.")}</p>
       </div>
       <dl class="facts">
-        <div><dt>Report type</dt><dd>${esc(formatReportTypeLabel(data.report.report_type))}</dd></div>
+        <div><dt>Report type</dt><dd>${esc(formatReportTypeLabel(data.report.report_type, campaign.id))}</dd></div>
         <div><dt>Workspace</dt><dd>${esc(data.workspace?.name ?? "Unknown")}</dd></div>
         <div><dt>Campaign status</dt><dd>${esc(titleize(campaign.status))}</dd></div>
         <div><dt>Engagement type</dt><dd>${esc(titleize(campaign.engagement_type))}</dd></div>
@@ -2618,5 +2618,5 @@ function campaignReportHtml(input: CampaignReportGenerationData): string {
       </section>`;
     })
     .join("");
-  return reportDocument(data.report, generatedAt, { campaign: data.engagement.campaign.title, runs: citedRunCount }, body);
+  return reportDocument(data.report, generatedAt, { campaign: data.engagement.campaign, runs: citedRunCount }, body);
 }

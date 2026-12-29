@@ -661,12 +661,11 @@ export type FundingAwardObligationStanding =
  * route, the PATCH route and an imported closure), which is never earlier than
  * the real closure, so `closed_at < obligation_due_at` is a safe test.
  *
- * Any other closed award stays visible for review: one recorded closed on or
+ * Any other closed award needs review: one recorded closed on or
  * after the date (the date passed while the award was open, as far as OpenPlan
  * knows), and one with no recorded closure date (the 20260729000001 legacy
- * backfill). Once its date has passed it is a past-due record. Comparing the
- * date with today instead of with `closed_at` would hide a legacy closure until
- * the date passed and then show it, so a missing `closed_at` never hides one.
+ * backfill). Keep the review finding in the record. Deadline lists show it
+ * only after its date has passed, never as upcoming work.
  */
 export function fundingAwardObligationStanding(
   award: {

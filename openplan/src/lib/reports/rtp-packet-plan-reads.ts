@@ -16,7 +16,7 @@ import {
   type RtpFinancialAssumptionRow, type RtpHorizonBandRow,
 } from "@/lib/rtp/financial-element-queries";
 import {
-  buildRtpCommentResponseRecord, toPublicComment, toPublicResponse, type CommentRow, type ResponseRow,
+  buildRtpCommentResponseRecord, countPlanComments, PUBLIC_COMMENT_FIELDS, type CountedComment, toPublicComment, toPublicResponse, type CommentRow, type ResponseRow,
 } from "@/lib/rtp/comment-response";
 import { loadedTranscriptions, TRANSCRIPTION_CANDIDATE_COLUMNS, TRANSCRIPTION_RUN_COLUMNS, type JoinedCandidate } from "@/lib/rtp/extraction/provenance-queries";
 import { groupByProject, readPlanFunding, readPlanProjectLinks, type PlanFundingAwardRow, type PlanFundingProfileRow, type PlanFundingReads, type PlanReadError } from "@/lib/rtp/plan-reads";
@@ -26,11 +26,6 @@ import { resolveWorkspaceTimeZone } from "@/lib/time/workspace-calendar";
 import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 
 type OfPlan = { rtp_cycle_id: string; updated_at: string | null };
-type CountedComment = Pick<CommentRow, "id" | "campaign_id" | "category_id" | "status" | "source_type" | "created_at" | "updated_at"> & {
-  visibility: string | null; private_note: string | null; internal_note: string | null;
-};
-const PUBLIC_COMMENT_FIELDS = "id, campaign_id, category_id, status, source_type, created_at, updated_at, " +
-  "visibility:metadata_json->>visibility, private_note:metadata_json->>private_note, internal_note:metadata_json->>internal_note";
 type CommentBody = Pick<CommentRow, "id" | "campaign_id" | "updated_at" | "body">;
 type SectionRow = { report_id: string; section_key: string; enabled: boolean; sort_order: number };
 export type RegionalFunding = { funding: Promise<PlanFundingReads>; projectIds: ReadonlySet<string> };
@@ -81,7 +76,6 @@ export async function loadRtpLivePlans(
   const printed = (...keys: RtpExportSectionKey[]) => needs(...keys).filter((id) => records.has(id));
   const costed = needs(...financial);
   const hasPortfolio = needs("portfolio_posture").length > 0;
-  const hasResponse = printed("comment_response").length > 0;
   const projects = hasPortfolio
     ? regionalFunding ? RTP_EXPORT_LINKED_PROJECT_COLUMNS : RTP_EXPORT_PORTFOLIO_COLUMNS
     : costed.length ? "id, project_id, portfolio_role, horizon_band_id, estimated_cost, cost_basis_year, projects(id, name, updated_at)"
@@ -125,7 +119,7 @@ export async function loadRtpLivePlans(
   const modelIds = [...new Set(targets.flatMap((t) => t.modelId && records.has(t.cycle.id) ? [t.modelId] : []))];
   const [comments, responses, funding, texts] = await Promise.all([
     readEveryPageByIds<CountedComment>(campaignIds(needs(...engagement)), (ids, from, to) => client.from("engagement_items")
-      .select(hasResponse ? PUBLIC_COMMENT_FIELDS : "campaign_id, category_id, status", count)
+      .select(PUBLIC_COMMENT_FIELDS, count)
       .in("campaign_id", ids).order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, to), incomplete, counted),
     readEveryPageByIds<ResponseRow>(campaignIds(printed("comment_response")), (ids, from, to) => client.from("engagement_closeloop_entries")
       .select("id, campaign_id, you_said, we_did, status, source_item_ids, sort_order, published_at, created_at", count)
@@ -227,12 +221,7 @@ export async function loadRtpLivePlans(
     const items = comments.data?.filter((c) => ids.has(c.campaign_id)) ?? [];
     const oneChapter = linked.filter((c) => c.rtp_cycle_chapter_id).length;
     const wholePlan = linked.length - oneChapter;
-    const counts = !campaigns.error && !comments.error && (keys.has("engagement_posture") || keys.has("comment_response")) ? {
-      pending: items.filter((c) => c.status === "pending").length,
-      flagged: items.filter((c) => c.status === "flagged").length,
-      approved: items.filter((c) => c.status === "approved").length,
-      ready: items.filter((c) => c.status === "approved" && c.category_id).length,
-    } : null;
+    const counts = !campaigns.error && !comments.error && (keys.has("engagement_posture") || keys.has("comment_response")) ? countPlanComments(items) : null;
     const readiness = buildRtpCycleReadiness({
       geographyLabel: cycle.geography_label, horizonStartYear: cycle.horizon_start_year, horizonEndYear: cycle.horizon_end_year,
       adoptionTargetDate: cycle.adoption_target_date, publicReviewOpenAt: cycle.public_review_open_at, publicReviewCloseAt: cycle.public_review_close_at,
@@ -272,7 +261,7 @@ export async function loadRtpLivePlans(
       cycle, chapters: contents, linkedProjects: projects, campaigns: linked, priorityCriteria,
       options: {
         sectionKeys: [...keys], calendar, fundingSnapshot: snapshot, financialLines: ledger, horizonBands: periods,
-        publicReviewSummary: publicReview && counts && { ...publicReview, waitingCommentCount: counts.pending + counts.flagged, readyCommentCount: counts.ready },
+        publicReviewSummary: publicReview && counts && { ...publicReview, waitingCommentCount: counts.pending + counts.flagged, readyCommentCount: counts.ready, heldCommentCount: counts.held },
         fiscalConstraint: keys.has("financial_element") ? packetFiscalConstraint(cycle, projects, periods, ledger) : null,
         transcriptions: packetCitations(loadedTranscriptions(copied, copied.flatMap((c) => c.rtp_extraction_runs ?? [])), cycle, projects, periods, ledger),
         commentResponse,

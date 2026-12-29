@@ -81,6 +81,15 @@ describe("POST /api/engage/[shareToken]/survey/submit", () => {
     expect(res.status).toBe(403);
   });
 
+  // The form keeps the typed answers on a 403 and loads the page again on a 409, which a closed campaign answers without a form.
+  it.each([{ participation_ends_at: "2026-01-01T00:00:00Z" }, { submissions_closed_at: "2026-01-01T00:00:00Z" }, { allow_public_submissions: false }])(
+    "says closed, not changed, when closing also changed the survey's version: %j", async (closing) => {
+      createServiceRoleClientMock.mockReturnValue(stubCampaign({ ...OK_CAMPAIGN, ...closing, configuration_version_id: "55555555-5555-4555-8555-555555555555" }));
+      const res = await POST(req({ configurationVersionId: "66666666-6666-4666-8666-666666666666", answers: [{ questionId: Q_ID, answer: { option_id: OPT_ID } }] }), params);
+      expect(res.status).toBe(403);
+      expect(insertSurveyResponseMock).not.toHaveBeenCalled();
+    });
+
   it("429 when the fingerprint is rate-limited", async () => {
     const now = new Date().toISOString();
     loadRecentFingerprintSessionsMock.mockResolvedValue(

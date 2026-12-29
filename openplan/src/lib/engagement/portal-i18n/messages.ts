@@ -97,7 +97,7 @@ export const EN_PORTAL_MESSAGES = {
   "language.current": "Currently showing {language}",
   "language.switchTo": "Show this page in {language}",
   "language.partialNotice":
-    "This page is only partly available in {language}. Anything not yet translated is shown in English.",
+    "This page is only partly available in {language}. Anything not yet translated is shown in its original language.",
   "language.unsupportedNotice":
     "This page was opened with a language ({requested}) that is not available here, so it is showing {language}.",
   "language.shareHint": "The language is part of this page's web address, so a link you share opens in it too.",
@@ -514,9 +514,10 @@ export const EN_PORTAL_MESSAGES = {
   "survey.received": "Thank you. Your survey response has been received.",
   "survey.selectOne": "Choose one",
   "survey.selectMany": "Choose all that apply",
-  "survey.rankHint": "Drag or number the options from most to least important.",
+  "survey.rankHint": "Number the options from most to least important.",
   "survey.budgetRemaining": "{amount} left to allocate",
   "survey.mapHint": "Tap the map to place your answer.",
+  "survey.receiptPlace": "Latitude {latitude}, longitude {longitude}",
   "survey.requiredMissing": "Please answer the required questions before submitting.",
   // Field labels a screen reader announces. A placeholder is not a label: it
   // disappears on the first keystroke and many screen readers never read it.
@@ -535,6 +536,7 @@ export const EN_PORTAL_MESSAGES = {
   "survey.savingDraft": "Saving…",
   "survey.draftDeviceOnly":
     "Your answers stay in this browser on this device. “{save}” also keeps a draft on this site for {days} days.",
+  "survey.changed": "The survey changed and we brought back your answers, so check them before sending.",
   "survey.answersRestored": "We brought back your saved answers.",
   "survey.notYours": "If they are not yours, start a new draft.",
   "survey.sharedComputer":
@@ -613,7 +615,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "language.current": "Mostrando actualmente en {language}",
   "language.switchTo": "Ver esta página en {language}",
   "language.partialNotice":
-    "Esta página solo está disponible parcialmente en {language}. Lo que aún no está traducido se muestra en inglés.",
+    "Esta página solo está disponible parcialmente en {language}. Lo que aún no está traducido se muestra en su idioma original.",
   "language.unsupportedNotice":
     "Esta página se abrió con un idioma ({requested}) que no está disponible aquí, por lo que se muestra en {language}.",
   "language.shareHint":
@@ -900,6 +902,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.rankHint": "Ordene las opciones de más a menos importante.",
   "survey.budgetRemaining": "Queda {amount} por asignar",
   "survey.mapHint": "Toque el mapa para situar su respuesta.",
+  "survey.receiptPlace": "Latitud {latitude}, longitud {longitude}",
   "survey.requiredMissing": "Responda las preguntas obligatorias antes de enviar.",
   "survey.otherAnswerLabel": "Su otra respuesta",
   "survey.mapNoteLabel": "Nota sobre este lugar (opcional)",
@@ -908,6 +911,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "Guardando…",
   "survey.draftDeviceOnly":
     "Sus respuestas se quedan en este navegador y en este dispositivo. «{save}» también guarda un borrador en este sitio durante {days} días.",
+  "survey.changed": "La encuesta cambió y recuperamos sus respuestas, así que revíselas antes de enviarlas.",
   "survey.answersRestored": "Hemos recuperado sus respuestas guardadas.",
   "survey.notYours": "Si no son suyas, empiece un nuevo borrador.",
   "survey.sharedComputer":
