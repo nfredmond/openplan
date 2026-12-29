@@ -23,7 +23,7 @@ export function ProjectFundingProfileEditor({
   initialNotes?: string | null;
   /**
    * Grants shows this form only while a project has no funding need, so a save
-   * takes the form away. There, the page names the project.
+   * with a need takes the form away. There, the page names the project as well.
    */
   confirmInGrants?: boolean;
 }) {
@@ -81,12 +81,10 @@ export function ProjectFundingProfileEditor({
         throw new Error(payload.error || "Failed to save funding profile");
       }
 
-      if (confirmInGrants) {
-        router.replace(buildGrantsFundingNeedSavedHref(projectId));
-        return;
-      }
+      // Said at once: Grants takes a while to load, and the button is live again.
       setMessage("Funding profile saved.");
-      router.refresh();
+      if (confirmInGrants) router.replace(buildGrantsFundingNeedSavedHref(projectId));
+      else router.refresh();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Failed to save funding profile");
     } finally {

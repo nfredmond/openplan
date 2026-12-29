@@ -65,6 +65,8 @@ describe("a Grants save names what it saved", () => {
     for (let step = 0; step < 2; step += 1) fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save the award" }));
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/grants?tab=awards&savedAwardId=award-9#grants-award-saved"));
+    // Grants is slow to load and the button is live again: say it now, or a second award gets recorded.
+    expect(screen.getByTestId("funding-award-saved")).toHaveTextContent("Safe Routes 2026 award saved.");
   });
 
   it("goes to the notice for the funding need it just saved", async () => {
@@ -73,6 +75,7 @@ describe("a Grants save names what it saved", () => {
     fireEvent.change(screen.getByLabelText("Funding need"), { target: { value: "2500000" } });
     fireEvent.click(screen.getByRole("button", { name: /Save funding profile/ }));
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/grants?tab=gaps&savedNeedProjectId=project-1#grants-need-saved"));
+    expect(screen.getByRole("status")).toHaveTextContent("Funding profile saved.");
   });
 
   it("does not carry one project's typed need into the next project's form", () => {
