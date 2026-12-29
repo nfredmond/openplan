@@ -41,10 +41,12 @@ export function ScenarioSetControls({
   const [status, setStatus] = useState(initialStatus as ScenarioSetStatus);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setSaved(false);
     setIsSaving(true);
 
     try {
@@ -64,6 +66,7 @@ export function ScenarioSetControls({
         throw new Error(payload.error || "Failed to update scenario set");
       }
 
+      setSaved(true);
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to update scenario set");
@@ -75,13 +78,10 @@ export function ScenarioSetControls({
   return (
     <article className="module-section-surface">
       <div className="module-section-heading">
-        <h2 className="module-section-title">Metadata and framing</h2>
-        <p className="module-section-description">
-          Keep the planning question explicit. The scenario set stays useful later only if its framing remains legible.
-        </p>
+        <h2 className="module-section-title">Edit scenario set</h2>
       </div>
 
-      <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+      <form className="mt-5 space-y-4" onSubmit={handleSubmit} onChange={() => setSaved(false)}>
         <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="space-y-1.5">
             <label htmlFor="scenario-set-title" className="text-sm font-medium">
@@ -140,10 +140,13 @@ export function ScenarioSetControls({
 
         <FormError error={error} />
 
-        <Button type="submit" size="lg" disabled={isSaving}>
-          {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-          Save scenario set
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" size="lg" disabled={isSaving}>
+            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Save scenario set
+          </Button>
+          {saved ? <p role="status" className="text-sm text-muted-foreground">Saved.</p> : null}
+        </div>
       </form>
     </article>
   );
