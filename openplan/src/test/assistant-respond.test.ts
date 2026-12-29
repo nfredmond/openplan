@@ -355,6 +355,19 @@ describe("assistant response builders", () => {
     expect(response.findings.join(" ")).toContain("CEQA memo");
   });
 
+  it("answers about this project's own analysis runs, not the workspace's", () => {
+    const context = buildProjectContextWithOverdue(0);
+    const none = buildAssistantResponse({ ...context, recentRuns: [] }, "project-data");
+    const one = buildAssistantResponse(
+      { ...context, recentRuns: [{ id: "run-1", title: "Corridor screening", createdAt: "2026-03-20T12:00:00.000Z", summaryText: null }] },
+      "project-data"
+    );
+
+    expect(none.findings).toContain("No analysis has been run for this project.");
+    expect(one.findings).toContain("Latest analysis for this project: Corridor screening.");
+    expect([...none.findings, ...one.findings].join(" ")).not.toContain("in this workspace");
+  });
+
   it("builds run comparison responses from active and baseline run metrics", () => {
     const context: RunAssistantContext = {
       kind: "run",

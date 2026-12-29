@@ -56,6 +56,7 @@ import type {
   CrashRecord,
   CrashSeverityCompleteness,
   CrashSourceAdapter,
+  KeptSourceFileStore,
 } from "@/lib/safety/sources/types";
 import {
   seriousInjuryAvailability,
@@ -457,7 +458,7 @@ export type CorridorCrashStudyArea = {
  */
 export async function fetchCrashesForStudyArea(
   area: CorridorCrashStudyArea,
-  options: { now?: Date; signal?: AbortSignal } = {}
+  options: { now?: Date; signal?: AbortSignal; keptFiles?: KeptSourceFileStore } = {}
 ): Promise<CrashSummary> {
   const { bbox } = area;
   const studyAreaStates = knownStudyAreaStates(area.stateFips);
@@ -488,6 +489,7 @@ export async function fetchCrashesForStudyArea(
         years,
         maxRecords: ANALYSIS_MAX_RECORDS,
         signal: options.signal,
+        keptFiles: options.keptFiles,
       });
       // The same serious-injury join a Safety acquisition runs, over the
       // crashes inside the corridor. Without it CCRS crashes read "serious
@@ -509,7 +511,7 @@ export async function fetchCrashesForStudyArea(
           ? {
               ...summary,
               studyArea: withCrashTribalArea(summary.studyArea, {
-                censusStateFips: area.tribalArea.censusStateFips,
+                ...area.tribalArea,
                 stateFileUsed: adapter.coversStateFips !== undefined,
               }),
             }

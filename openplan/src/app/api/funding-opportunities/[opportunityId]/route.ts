@@ -22,6 +22,7 @@ import {
   checkOpportunityProjectLinkChange,
   describeOpportunityProjectLinkRefusal,
 } from "@/lib/grants/opportunity-project-link";
+import { PURSUIT_SCHEMA_PENDING_MESSAGE, looksLikePendingPursuitSchema } from "@/lib/grants/pursuit";
 
 const FUNDING_OPPORTUNITY_STATUSES = FUNDING_OPPORTUNITY_STATUS_OPTIONS.map((option) => option.value) as [
   string,
@@ -56,6 +57,10 @@ const patchFundingOpportunitySchema = z
     decisionRationale: z.union([z.string().trim().max(4000), z.null()]).optional(),
     decidedAt: z.union([z.string().datetime(), z.null()]).optional(),
     summary: z.union([z.string().trim().max(4000), z.null()]).optional(),
+    // What a solicitation sets. Same limits as the create route.
+    solicitationNumber: z.union([z.string().trim().max(160), z.null()]).optional(),
+    submissionFormatNote: z.union([z.string().trim().max(4000), z.null()]).optional(),
+    questionsDueAt: z.union([z.string().datetime(), z.null()]).optional(),
     // Null unlinks. See opportunity-project-link.ts for when a change is refused.
     projectId: z.union([z.string().uuid(), z.null()]).optional(),
   })
@@ -243,6 +248,15 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (parsed.data.summary !== undefined) updates.summary = parsed.data.summary?.trim() || null;
 
+    const { solicitationNumber, submissionFormatNote, questionsDueAt } = parsed.data;
+    // Kept out of the shared column list, so a database without these columns
+    // still takes every other edit. The saved values go back with the row.
+    const solicitation: Record<string, string | null> = {};
+    if (solicitationNumber !== undefined) solicitation.solicitation_number = solicitationNumber?.trim() || null;
+    if (submissionFormatNote !== undefined) solicitation.submission_format_note = submissionFormatNote?.trim() || null;
+    if (questionsDueAt !== undefined) solicitation.questions_due_at = questionsDueAt;
+    Object.assign(updates, solicitation);
+
     const shouldAuditAsDecision = parsed.data.decisionState !== undefined;
     const serviceSupabase = shouldAuditAsDecision ? createServiceRoleClient() : null;
     let approval: AssistantApprovalVerification | null = null;
@@ -341,10 +355,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         });
         return noRowsMatchedResponse({ subject: "funding opportunity", targetWasVerified: true });
       }
+      const message = updateErr instanceof Error ? updateErr.message : String(updateErr);
+      if (Object.keys(solicitation).length > 0 && looksLikePendingPursuitSchema(message)) {
+        return NextResponse.json({ error: PURSUIT_SCHEMA_PENDING_MESSAGE }, { status: 503 });
+      }
       audit.error("funding_opportunity_update_failed", {
         opportunityId: access.opportunity.id,
         userId: user.id,
-        message: updateErr instanceof Error ? updateErr.message : String(updateErr),
+        message,
       });
       return NextResponse.json({ error: "Failed to update funding opportunity" }, { status: 500 });
     }
@@ -357,7 +375,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       durationMs: Date.now() - startedAt,
     });
 
-    return NextResponse.json({ opportunity: updatedOpportunity });
+    return NextResponse.json({ opportunity: { ...updatedOpportunity, ...solicitation } });
   } catch (error) {
     audit.error("funding_opportunity_patch_unhandled_error", { error, durationMs: Date.now() - startedAt });
     return NextResponse.json({ error: "Unexpected error while updating funding opportunity" }, { status: 500 });

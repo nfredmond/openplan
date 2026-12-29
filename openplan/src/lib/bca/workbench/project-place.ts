@@ -122,8 +122,10 @@ export type BcaPlaceReview = {
 /** Status is an observation alongside the immutable document, never a rewrite. */
 export function bcaPlaceReview(doc: PlaceDocument, current: BcaProjectPlaceRead): BcaPlaceReview {
   const retained = doc.schemaVersion === 2 ? doc.projectPlace ?? null : null;
+  // Funding and other evidence writes also advance the aggregate revision.
+  // Keep it in both records, but compare every other field, including placeSetAt.
   return { retained, current, status: !retained ? "unbound" : current.status !== "available" ? "current-unavailable"
-    : retained.projectId === doc.projectId && canonicalBcaJson(retained) === canonicalBcaJson(current.snapshot)
+    : retained.projectId === doc.projectId && canonicalBcaJson({ ...retained, projectUpdatedAt: current.snapshot.projectUpdatedAt }) === canonicalBcaJson(current.snapshot)
       ? "matched-at-read" : "changed-since-review" };
 }
 

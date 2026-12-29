@@ -227,7 +227,8 @@ const BASELINE: Readonly<Record<string, number>> = {
   migration: 0,
   mode: 9,
   "moderation queue": 1,
-  operator: 16,
+  // 15 on 2026-12-28: the application screen says a Safety seed "requires staff review".
+  operator: 15,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
   packet: 49,
   payload: 2,

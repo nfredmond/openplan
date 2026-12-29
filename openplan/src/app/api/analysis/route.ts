@@ -26,6 +26,7 @@ import {
 } from "@/lib/data-sources/equity-designation/disclosure";
 import { fetchTractOverlayFeatures } from "@/lib/data-sources/census-geometry";
 import { fetchLODESForCorridor } from "@/lib/data-sources/lodes";
+import { keptSourceFileStore } from "@/lib/safety/sources/kept-source-files";
 import { fetchCrashesForStudyArea } from "@/lib/data-sources/crashes";
 import { fetchTransitAccessForBbox } from "@/lib/data-sources/transit";
 import { screenEquity } from "@/lib/data-sources/equity";
@@ -47,7 +48,7 @@ import { placeGeoidStringSchema, placeKindSchema, refinePlaceReference } from "@
 import {
   confirmCrashStudyPlace,
   crashStatesFromMatchingPlaceOfRecord,
-  crashStatesFromTribalAreaStates,
+  crashStatesForTribalBoundary,
   crashStatesOfSavedTribalArea,
   type CrashTribalAreaStates,
 } from "@/lib/safety/study-area-states";
@@ -304,18 +305,19 @@ async function corridorCrashStates(
   bbox: StudyAreaBbox,
   projectPlace: ProjectPlaceForCrashState | null,
   pickedPlace: z.infer<typeof analysisRequestSchema>["place"],
+  geometry: CorridorGeoJSON,
 ): Promise<{ stateFips: string[] | null; tribalArea: CrashTribalAreaStates | null }> {
   if (projectPlace) {
     const place = placeOfRecordFromProject(projectPlace);
     const fromProject = crashStatesFromMatchingPlaceOfRecord(place, bbox);
     if (fromProject) return { stateFips: fromProject, tribalArea: null };
     if (studyAreaBboxesMatch(bbox, place.bbox)) {
-      const tribalArea = await crashStatesOfSavedTribalArea(place);
-      if (tribalArea) return { stateFips: crashStatesFromTribalAreaStates(tribalArea.censusStateFips), tribalArea };
+      const tribalArea = await crashStatesOfSavedTribalArea(place, geometry);
+      if (tribalArea) return { stateFips: crashStatesForTribalBoundary(tribalArea), tribalArea };
     }
   }
   if (!pickedPlace) return { stateFips: null, tribalArea: null };
-  const confirmed = await confirmCrashStudyPlace(pickedPlace, bbox);
+  const confirmed = await confirmCrashStudyPlace(pickedPlace, bbox, geometry);
   return { stateFips: confirmed.stateFips, tribalArea: confirmed.tribalArea };
 }
 
@@ -509,7 +511,7 @@ export async function POST(request: NextRequest) {
       // bbox is this corridor's bbox. A drawn or uploaded corridor, or a place
       // that does not match, stays null: only a national source may answer and
       // the crash summary says the state was not confirmed.
-      const crashStudyPlace = await corridorCrashStates(bbox, projectPlace, parsed.data.place);
+      const crashStudyPlace = await corridorCrashStates(bbox, projectPlace, parsed.data.place, corridorGeojson);
 
       // The service-role client is created BEFORE the fetches because the
       // transit registry needs one: a workspace's own ingested GTFS feeds are
@@ -541,7 +543,7 @@ export async function POST(request: NextRequest) {
           stateFips: crashStudyPlace.stateFips,
           tribalArea: crashStudyPlace.tribalArea,
           boundary: { geometry: corridorGeojson, source: parsed.data.place ? "picked_place" : "drawn_area" },
-        }),
+        }, { keptFiles: keptSourceFileStore(supabase) }),
       ]);
 
       // LODES depends on census population
@@ -697,6 +699,7 @@ export async function POST(request: NextRequest) {
         disadvantagedTracts: equity.disadvantagedTracts,
         pctDisadvantaged: equity.pctDisadvantaged,
         lowIncomeTracts: equity.lowIncomeTracts,
+        tractsWithoutReportedMedian: census.measured.tracts ? equity.tractsWithoutReportedMedian : null,
         highPovertyTracts: equity.highPovertyTracts,
         highMinorityTracts: equity.highMinorityTracts,
         lowVehicleAccessTracts: equity.lowVehicleAccessTracts,

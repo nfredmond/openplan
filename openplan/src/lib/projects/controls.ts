@@ -135,7 +135,8 @@ const isPast = isDeadlinePast;
 export function buildProjectControlsSummary(
   milestones: ProjectMilestoneRecordLike[] | null | undefined,
   submittals: ProjectSubmittalRecordLike[] | null | undefined,
-  invoices: ProjectInvoiceControlRecordLike[] | null | undefined,
+  /** Every request on the project. Null when they could not all be read: none is counted, and delivery is not called healthy. */
+  invoices: ProjectInvoiceControlRecordLike[] | null,
   reportSummary?: ProjectReportControlSummaryLike | null,
   nowInput: Date | string = new Date()
 ): ProjectControlsSummary {
@@ -257,7 +258,7 @@ export function buildProjectControlsSummary(
     blockedMilestoneCount > 0 ||
     overdueMilestoneCount > 0 ||
     overdueSubmittalCount > 0 ||
-    invoiceSummary.overdueCount > 0 ||
+    invoiceSummary.overdueCount > 0 || invoices === null ||
     reportAttentionCount > 0 || reportReadUnavailable
       ? "attention"
       : openMilestones.length > 0 ||

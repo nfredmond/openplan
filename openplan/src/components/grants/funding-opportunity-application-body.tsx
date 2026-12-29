@@ -25,6 +25,7 @@ import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { useFocusReturn } from "@/lib/ui/use-focus-return";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
 import {
+  APPLICATION_SECTION_STATUS_LABELS,
   attachmentRequirementLabel,
   parseApplicationAttachmentRow,
   parseApplicationSectionRow,
@@ -89,13 +90,6 @@ type FlaggedSentencePayload = {
   reason: string;
   unknown_fact_ids?: string[];
   unfaithful_claims?: string[];
-};
-
-const SECTION_STATUS_LABELS: Record<ApplicationSectionStatus, string> = {
-  not_started: "Not started",
-  drafting: "Drafting",
-  operator_review: "Operator review",
-  final: "Final",
 };
 
 const SECTION_STATUS_TONES: Record<
@@ -1006,7 +1000,7 @@ function SectionRowView({
         </h5>
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusBadge tone={SECTION_STATUS_TONES[section.status]}>
-            {SECTION_STATUS_LABELS[section.status]}
+            {APPLICATION_SECTION_STATUS_LABELS[section.status]}
           </StatusBadge>
           {unverified && unverified.verify + unverified.placeholders > 0 ? (
             <StatusBadge tone="warning">{unverifiedItemsLabel(unverified)}</StatusBadge>
@@ -1381,7 +1375,7 @@ function SectionDetailView({
               size="sm"
               onClick={() => void handleStatusMove("operator_review")}
             >
-              Send to operator review
+              Send to staff review
             </Button>
           ) : null}
           {section.status === "operator_review" ? (
@@ -1430,7 +1424,7 @@ function SectionDetailView({
 
         {section.status !== "final" && latestDraft && (section.ai_drafting_enabled || safetySeed) ? (
           <p className="text-xs text-muted-foreground">
-            {safetySeed ? "A Safety seed requires operator review; its source caveats remain in the export. " : "An unedited AI draft can only be finalized"}
+            {safetySeed ? "A Safety seed requires staff review; its source caveats remain in the export. " : "An unedited AI draft can only be finalized"}
             {!safetySeed ? <> when every sentence is grounded in workspace
             facts and passed the numeric-faithfulness check; otherwise the flagged sentences come
             back here for your review.</> : null}

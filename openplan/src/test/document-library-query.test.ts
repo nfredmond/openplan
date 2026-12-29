@@ -864,7 +864,7 @@ describe("loadDocumentLibrary", () => {
     expect(label.toLowerCase()).not.toContain("newest overall");
   });
 
-  it("shows the stored PDF hash on an application export, and nothing for an export made before it was recorded", async () => {
+  it("shows the stored PDF hash on an application export, and says so when an older export has none recorded", async () => {
     const { client, selects } = createFakeSupabase(buildDb());
     const result = await loadDocumentLibrary(client, { workspaceId: WS_A, sources: ["grant_application_exports"] });
     // The fake projects only selected columns, so this fails if sha256 leaves the select.
@@ -874,7 +874,10 @@ describe("loadDocumentLibrary", () => {
     const source = DOCUMENT_LIBRARY_SOURCES.find((candidate) => candidate.id === "grant_application_exports")!;
     const legacy = source.toEntry({ id: "exp-old", opportunity_id: "opp-a", page_count: 1, generated_at: "2026-08-01T00:00:00Z", sha256: null,
       funding_opportunities: { project_id: PROJ_1, title: "ATP Cycle 7" } });
-    expect(legacy.detail).toBe("1 page");
+    // The download route cannot check a file with no recorded hash, so the row never looks like a checked one.
+    expect(legacy.detail).toBe("1 page, SHA-256 not recorded");
+    expect(source.toEntry({ id: "exp-bare", opportunity_id: "opp-a", page_count: null, generated_at: null, sha256: "",
+      funding_opportunities: { project_id: PROJ_1, title: "ATP Cycle 7" } }).detail).toBe("SHA-256 not recorded");
   });
 
   it("never selects the untrusted or member-writable path columns from the two risky sources", () => {

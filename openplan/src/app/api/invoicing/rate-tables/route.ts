@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { requestDate } from "@/lib/invoicing/request-date-schema";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
@@ -24,7 +25,7 @@ const createRateTableSchema = z.object({
   workspaceId: z.string().uuid(),
   name: z.string().trim().min(1).max(160),
   engagementId: z.string().uuid().optional(),
-  effectiveDate: z.string().trim().max(30).optional(),
+  effectiveDate: requestDate.optional(),
   notes: z.string().trim().max(4000).optional(),
   entries: z.array(rateEntryInputSchema).max(200).optional(),
 });
@@ -177,7 +178,7 @@ export async function POST(request: NextRequest) {
         workspace_id: parsed.data.workspaceId,
         name: parsed.data.name,
         engagement_id: parsed.data.engagementId ?? null,
-        effective_date: parsed.data.effectiveDate?.trim() || null,
+        effective_date: parsed.data.effectiveDate ?? null,
         notes: parsed.data.notes?.trim() || null,
         created_by: user.id,
       })

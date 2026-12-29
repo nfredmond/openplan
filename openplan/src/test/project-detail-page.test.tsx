@@ -3344,6 +3344,48 @@ describe("ProjectDetailPage", () => {
 
       expect(screen.getByText("Invoice totals withheld: 12 of 1200 invoice records loaded.")).toBeInTheDocument();
       expect(screen.queryByText("Outstanding $85,000.00")).toBeNull();
+      expect(screen.getByText("Show the first 12")).toBeInTheDocument();
+      expect(screen.queryByText(/Counts cover those/)).toBeNull();
+    });
+
+    describe("overdue counts and deadlines", () => {
+      // The three oldest requests are the late ones; the nine newest are paid.
+      const lateOldest = twelve.map((row, index) =>
+        index >= 9 ? { ...row, status: "submitted", due_date: `2026-02-${String(index + 1).padStart(2, "0")}` } : { ...row, status: "paid", due_date: "2026-02-01" }
+      );
+
+      beforeEach(async () => {
+        const actual = await vi.importActual<typeof import("@/lib/projects/controls")>("@/lib/projects/controls");
+        buildProjectControlsSummaryMock.mockImplementation(actual.buildProjectControlsSummary);
+        milestonesLimitMock.mockResolvedValue({ data: [], error: null });
+        submittalsLimitMock.mockResolvedValue({ data: [], error: null });
+      });
+
+      it("counts the late requests older than the six newest, and gives each a row to land on", async () => {
+        invoicesLimitMock.mockResolvedValue({ data: lateOldest, error: null });
+        await renderPage("delivery");
+
+        const card = screen.getByText("Overdue invoices").closest("a") as HTMLElement;
+        expect(within(card).getByText("3")).toBeInTheDocument();
+        expect(within(card).getByText("First: INV-03")).toBeInTheDocument();
+        expect(card).toHaveAttribute("href", "#project-invoice-invoice-3");
+        expect(screen.getByText("3 overdue · 0 upcoming.")).toBeInTheDocument();
+        expect(screen.queryByText(/Invoices not counted/)).toBeNull();
+
+        await renderPage("funding");
+        for (const row of lateOldest) expect(document.getElementById(`project-invoice-${row.id}`)).not.toBeNull();
+        expect(screen.getByText("Show all 12")).toBeInTheDocument();
+      });
+
+      it("says invoices are not counted when they could not all be read", async () => {
+        invoicesLimitMock.mockResolvedValue({ data: lateOldest, error: null, count: 1200 });
+        await renderPage("delivery");
+
+        expect(screen.queryByText("Overdue invoices")).toBeNull();
+        expect(screen.getByText("0 overdue · 0 upcoming. Invoices not counted.")).toBeInTheDocument();
+        expect(screen.getByText("Invoice deadlines unavailable")).toBeInTheDocument();
+        expect(screen.queryByText("No deadlines recorded")).toBeNull();
+      });
     });
   });
 
