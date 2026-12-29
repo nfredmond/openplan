@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { describeRequestFailure } from "@/lib/http/request-failure";
@@ -117,6 +118,7 @@ export function EngagementComposer({
     clientId, projectId, title, referenceCode, engagementKind, billingBasis, notToExceedAmount, startDate, endDate, status, notes,
   } = details;
   const [error, setError] = useState<string | null>(null);
+  const refusal = useEntryRefusal();
   const [isSaving, setIsSaving] = useState(false);
 
   useLeaveWarning(open && Object.keys(changedFields(opened, details, { notToExceedAmount: "number" })).length > 0);
@@ -141,6 +143,7 @@ export function EngagementComposer({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    refusal.clear();
     // Dates saved in the wrong order do not hold back the other fields.
     if (dateProblem && (startDate !== opened.startDate || endDate !== opened.endDate)) {
       document.getElementById(`engagement-end-${idSuffix}`)?.focus();
@@ -167,8 +170,9 @@ export function EngagementComposer({
           body: JSON.stringify(body),
         }
       );
-      const payload = (await response.json()) as { error?: string; details?: string };
+      const payload = (await response.json()) as { error?: string; details?: string; problem?: string; field?: string };
       if (!response.ok) {
+        if (payload.field && refusal.refuse(payload)) return;
         throw new Error(payload.details || payload.error || "Failed to save contract");
       }
 
@@ -198,7 +202,7 @@ export function EngagementComposer({
   const idSuffix = engagement?.id ?? "new";
 
   return (
-    <form ref={focus.formRef} className="mt-2 border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit}><fieldset disabled={isSaving} className="min-w-0 space-y-3">
+    <form ref={focus.formRef} className="mt-2 border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit} {...refusal.pressed}><fieldset disabled={isSaving} className="min-w-0 space-y-3">
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor={`engagement-title-${idSuffix}`} className="text-sm font-medium">
@@ -206,6 +210,7 @@ export function EngagementComposer({
           </label>
           <Input
             id={`engagement-title-${idSuffix}`}
+            name="title"
             value={title}
             onChange={(event) => edit({ title: event.target.value })}
             placeholder="Corridor study on-call, task order 3, …"
@@ -218,6 +223,7 @@ export function EngagementComposer({
           </label>
           <select
             id={`engagement-client-${idSuffix}`}
+            name="clientId"
             className="module-select"
             value={clientId}
             onChange={(event) => edit({ clientId: event.target.value })}
@@ -240,6 +246,7 @@ export function EngagementComposer({
           </label>
           <select
             id={`engagement-kind-${idSuffix}`}
+            name="engagementKind"
             className="module-select"
             value={engagementKind}
             onChange={(event) => edit({ engagementKind: event.target.value })}
@@ -257,6 +264,7 @@ export function EngagementComposer({
           </label>
           <select
             id={`engagement-basis-${idSuffix}`}
+            name="billingBasis"
             className="module-select"
             value={billingBasis}
             onChange={(event) => edit({ billingBasis: event.target.value })}
@@ -274,6 +282,7 @@ export function EngagementComposer({
           </label>
           <Input
             id={`engagement-nte-${idSuffix}`}
+            name="notToExceedAmount"
             type="text"
             inputMode="decimal"
             value={notToExceedAmount}
@@ -290,6 +299,7 @@ export function EngagementComposer({
           </label>
           <select
             id={`engagement-project-${idSuffix}`}
+            name="projectId"
             className="module-select"
             value={projectId}
             onChange={(event) => edit({ projectId: event.target.value })}
@@ -308,6 +318,7 @@ export function EngagementComposer({
           </label>
           <Input
             id={`engagement-reference-${idSuffix}`}
+            name="referenceCode"
             value={referenceCode}
             onChange={(event) => edit({ referenceCode: event.target.value })}
             placeholder="Contract or PO number"
@@ -317,13 +328,13 @@ export function EngagementComposer({
           <label htmlFor={`engagement-start-${idSuffix}`} className="text-sm font-medium">
             Start date
           </label>
-          <Input id={`engagement-start-${idSuffix}`} type="date" value={startDate} onChange={(event) => edit({ startDate: event.target.value })} />
+          <Input id={`engagement-start-${idSuffix}`} name="startDate" type="date" value={startDate} onChange={(event) => edit({ startDate: event.target.value })} />
         </div>
         <div className="space-y-1.5">
           <label htmlFor={`engagement-end-${idSuffix}`} className="text-sm font-medium">
             End date
           </label>
-          <Input id={`engagement-end-${idSuffix}`} type="date" value={endDate}
+          <Input id={`engagement-end-${idSuffix}`} name="endDate" type="date" value={endDate}
             aria-invalid={Boolean(dateProblem)} aria-describedby={dateProblem ? `end-problem-${idSuffix}` : undefined} onChange={(event) => edit({ endDate: event.target.value })} />
           {dateProblem && <p role="alert" id={`end-problem-${idSuffix}`} className="text-sm text-destructive">{dateProblem}</p>}
         </div>
@@ -336,6 +347,7 @@ export function EngagementComposer({
           </label>
           <select
             id={`engagement-status-${idSuffix}`}
+            name="status"
             className="module-select"
             value={status}
             onChange={(event) => edit({ status: event.target.value })}
@@ -353,6 +365,7 @@ export function EngagementComposer({
           </label>
           <Textarea
             id={`engagement-notes-${idSuffix}`}
+            name="notes"
             rows={2}
             value={notes}
             onChange={(event) => edit({ notes: event.target.value })}

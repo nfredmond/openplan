@@ -6,16 +6,17 @@ export type RefusedEntry = {
  /** The problem alone. A form that finds the box puts the box's own label in front of it. */
  problem?: string;
 };
-type Issue = { code?: string; origin?: string; format?: string; maximum?: number | bigint; message: string; path: PropertyKey[] };
+type Issue = { code?: string; origin?: string; format?: string; minimum?: number | bigint; maximum?: number | bigint; inclusive?: boolean; message: string; path: PropertyKey[] };
 
 function problemWith(issue: Issue): string {
  const key = String(issue.path.findLast(part => typeof part === "string") ?? "");
- if (issue.code === "too_big") return issue.origin === "string" ? `Shorten this to ${issue.maximum?.toLocaleString("en-US")} characters.` : issue.origin === "array" ? `List at most ${issue.maximum}.` : `Enter ${issue.maximum} or less.`;
+ if (issue.code === "too_big") return issue.origin === "string" ? `Shorten this to ${issue.maximum?.toLocaleString("en-US")} characters.` : issue.origin === "array" ? `List at most ${issue.maximum}.` : `Enter ${issue.maximum?.toLocaleString("en-US")} or less.`;
  if (issue.origin === "array") return /(Ids|Documents)$/.test(key) ? "Choose at least one." : "Add at least one.";
  if (/currency$/i.test(key)) return "Use a three-letter code in capitals, such as USD.";
  if (/email$/i.test(key)) return "Enter a full email address.";
- if (issue.code === "too_small") return issue.origin === "string" ? "Fill this in." : "Enter a number above 0.";
+ if (issue.code === "too_small") return issue.origin === "string" ? "Fill this in." : issue.inclusive ? `Enter ${issue.minimum} or more.` : "Enter a number above 0.";
  if (issue.format === "uuid" || issue.code === "invalid_value") return "Choose one from the list.";
+ if (issue.format === "date") return "Use a valid calendar date.";
  if (issue.code === "invalid_type") return "Enter a number.";
  // The amount and date checks carry their own sentence.
  return issue.message;

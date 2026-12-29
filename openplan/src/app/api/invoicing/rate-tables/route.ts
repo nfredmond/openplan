@@ -6,6 +6,7 @@ import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 
 const RATE_TABLE_SELECT =
   "id, workspace_id, name, engagement_id, effective_date, notes, created_by, created_at, updated_at";
@@ -117,7 +118,7 @@ export async function POST(request: NextRequest) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid rate table payload" }, { status: 400 });
+      return NextResponse.json(refusedForm(parsed.error.issues), { status: 400 });
     }
 
     if (parsed.data.entries && hasDuplicateCategories(parsed.data.entries)) {

@@ -6,6 +6,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { saveFailedResponse } from "@/lib/http/write-outcome";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 
 const ENGAGEMENT_SELECT =
   "id, workspace_id, client_id, project_id, parent_engagement_id, title, reference_code, engagement_kind, billing_basis, not_to_exceed_amount, start_date, end_date, status, notes, created_by, created_at, updated_at";
@@ -38,7 +39,7 @@ export async function POST(request: NextRequest) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid contract details" }, { status: 400 });
+      return NextResponse.json(refusedForm(parsed.error.issues), { status: 400 });
     }
 
     const dateProblem = contractDateProblem(parsed.data.startDate, parsed.data.endDate);

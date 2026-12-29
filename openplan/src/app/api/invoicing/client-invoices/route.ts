@@ -17,6 +17,7 @@ import { compareMoney, subtractMoney, sumMoney, type ExactMoneyAmount } from "@/
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 
 const CLIENT_INVOICE_SELECT =
   "id, workspace_id, client_id, engagement_id, project_id, invoice_number, status, sent_date, paid_date, period_start, period_end, invoice_date, due_date, subtotal_amount, retention_percent, retention_amount, total_amount, payment_terms, currency_code, notes, created_by, created_at, updated_at";
@@ -136,7 +137,7 @@ export async function POST(request: NextRequest) {
         ["periodStart", "periodEnd", "invoiceDate", "dueDate"].includes(String(path[0]))
       );
       return NextResponse.json(
-        { error: dateIssue ? "Use a valid calendar date for each invoice and billing period date." : "Invalid client invoice payload" },
+        dateIssue ? { error: "Use a valid calendar date for each invoice and billing period date." } : refusedForm(parsed.error.issues),
         { status: 400 }
       );
     }

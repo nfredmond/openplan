@@ -19,6 +19,7 @@ import { refuseFutureDate } from "@/lib/time/refuse-future-date";
 import { optionalRequestDate, requestDate } from "@/lib/invoicing/request-date-schema";
 import { type RequestDateWarning, invoiceDateOrderProblem, requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
 import { formatMoney } from "@/lib/money/format";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 
 const paramsSchema = z.object({
   invoiceId: z.string().uuid(),
@@ -245,7 +246,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (parsed.error.issues.some(({ path }) => path[0] === "edit" && EDIT_DATE_FIELDS.includes(String(path[1])))) {
         return NextResponse.json({ error: "Use a valid calendar date for each invoice and billing period date." }, { status: 400 });
       }
-      return NextResponse.json({ error: "Invalid invoice patch payload" }, { status: 400 });
+      return NextResponse.json(refusedForm(parsed.error.issues.map((issue) => issue.path[0] === "edit" ? { ...issue, path: issue.path.slice(1) } : issue)), { status: 400 });
     }
     if (parsed.data.status === "rejected" && !parsed.data.rejectionReason) {
       return NextResponse.json({ error: "Marking a request rejected needs the reason the funder gave." }, { status: 400 });

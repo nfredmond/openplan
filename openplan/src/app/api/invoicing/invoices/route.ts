@@ -11,6 +11,7 @@ import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspac
 import { invoiceDateOrderProblem, requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
 import { optionalRequestDate } from "@/lib/invoicing/request-date-schema";
 import { saveFailedResponse, saveFailureDetails } from "@/lib/http/write-outcome";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 
 const createBillingInvoiceSchema = z.object({
   workspaceId: z.string().uuid(),
@@ -27,7 +28,7 @@ const createBillingInvoiceSchema = z.object({
   periodEnd: optionalRequestDate,
   invoiceDate: optionalRequestDate,
   dueDate: optionalRequestDate,
-  amount: z.union([z.number(),z.string()]).refine((v) => { try { storageMoney(v,"invoice"); return true; } catch { return false; } }, "Exact invoice NUMERIC(12,2) amount required"),
+  amount: z.union([z.number(),z.string()]).refine((v) => { try { storageMoney(v,"invoice"); return true; } catch { return false; } }, "Enter an amount such as 1250.50."),
   awardHandoffRevisionId: z.string().uuid().optional(),
   currencyCode: z.string().regex(/^[A-Z]{3}$/).optional(),
   retentionPercent: z.union([z.number(),z.string()]).optional(),
@@ -85,7 +86,7 @@ export async function POST(request: NextRequest) {
         ["periodStart", "periodEnd", "invoiceDate", "dueDate"].includes(String(path[0]))
       );
       return NextResponse.json(
-        { error: dateIssue ? "Use a valid calendar date for each invoice and billing period date." : "Invalid invoice payload" },
+        dateIssue ? { error: "Use a valid calendar date for each invoice and billing period date." } : refusedForm(parsed.error.issues),
         { status: 400 }
       );
     }

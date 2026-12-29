@@ -9,6 +9,7 @@ import { requestDate } from "@/lib/invoicing/request-date-schema";
 import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import { loadWorkspaceCalendar, todayIn, todayInWorkspace, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 import {
   custodyRefusal,
   isWriteFailure,
@@ -67,7 +68,6 @@ const patchClientInvoiceSchema = z
   })
   .refine((value) => value.status !== undefined || value.lineItems !== undefined, {
     message: "At least one invoice patch field is required",
-    path: ["status"],
   })
   // Each date belongs to its own step. The database fixes both once written,
   // so a date sent with the wrong step is refused, never dropped.
@@ -141,7 +141,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           : `Use a valid ${dateIssue.path[0] === "sentDate" ? "sent" : dateIssue.path[0] === "paidDate" ? "paid" : dateIssue.path[0] === "dueDate" ? "due" : "invoice"} date.`;
         return NextResponse.json({ error }, { status: 400 });
       }
-      return NextResponse.json({ error: "Invalid invoice patch payload" }, { status: 400 });
+      return NextResponse.json(refusedForm(parsed.error.issues), { status: 400 });
     }
 
     const supabase = await createClient();
