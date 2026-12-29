@@ -257,6 +257,11 @@ describe("the map with no Mapbox key", () => {
     await waitFor(() => expect(screen.getByTestId("portal-map-stage-unavailable")).toBeInTheDocument());
     expect(screen.getByTestId("portal-map-stage-unavailable").textContent).not.toContain("WebGL2");
     expect(fakeMaps()).toHaveLength(0);
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(retry).not.toHaveFocus();
+    failNextFakeMapConstruction("Failed to initialize WebGL");
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toHaveFocus());
     quiet.mockRestore();
   });
 
@@ -357,6 +362,8 @@ describe("a Mapbox key still wins", () => {
       expect(screen.getByRole("application")).toHaveFocus();
       act(() => vi.advanceTimersByTime(1));
       expect(screen.getByTestId("portal-map-stage-unavailable")).toBeInTheDocument();
+
+      expect(screen.getByRole("button", { name: "Try again" })).toHaveFocus();
 
       pending.resolve();
       await mapLibraryLoaded();
