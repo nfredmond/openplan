@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadProgramAccess } from "@/lib/programs/api";
-import { PROGRAM_LINKS_MAX, PROGRAM_PROJECTS_PER_REQUEST, readLinkedRecords } from "@/lib/programs/links";
+import {
+  addProgramLinks,
+  PROGRAM_PROJECTS_PER_REQUEST,
+  readLinkedRecords,
+  removeProgramLinks,
+} from "@/lib/programs/links";
 import { createClient } from "@/lib/supabase/server";
-import { inBatches } from "@/lib/supabase/paged-read";
 
 /**
- * Add projects to a program, or take them out, without sending the program's
- * other links. `PATCH /api/programs/[programId]` replaces the whole link set.
+ * Add projects to a program, or take them out. Every other link stays as stored.
  */
 
 const paramsSchema = z.object({ programId: z.string().uuid() });
@@ -25,13 +29,18 @@ function isTooMany(body: unknown): boolean {
   return Array.isArray(ids) && ids.length > PROGRAM_PROJECTS_PER_REQUEST;
 }
 
-/** Everything both writes check first: a valid request, a signed-in user, and write access to this program. */
+/** Everything both writes check first: a person asking, a valid request, a signed-in user, and write access. */
 async function prepareWrite(request: NextRequest, context: RouteContext, audit: Audit) {
   const refuse = (error: string, status: number) => ({ refusal: NextResponse.json({ error }, { status }) });
 
   const params = paramsSchema.safeParse(await context.params);
   if (!params.success) return refuse("Invalid program id", 400);
   const { programId } = params.data;
+
+  if (readAssistantExecutionSource(request) !== "manual") {
+    audit.warn("planner_agent_execution_refused", { programId });
+    return refuse("Changing a program's projects is not a registered Planner Agent action. Open the program to change them.", 403);
+  }
 
   const body = await readJsonOrNullWithLimit(request, BODY_LIMITS.smallJson);
   if (!body.ok) return { refusal: body.response };
@@ -96,54 +105,23 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const links = await supabase.from("program_links").select("link_type, linked_id").eq("program_id", program.id);
-    if (links.error || !links.data) {
-      audit.error("program_projects_links_read_failed", {
+    const { added, failure } = await addProgramLinks(supabase, {
+      programId: program.id,
+      userId: user.id,
+      links: projectIds.map((id) => ({
+        link_type: "project_record",
+        linked_id: id,
+        label: nameById.get(id) ?? null,
+      })),
+    });
+    if (failure) {
+      audit.error("program_projects_insert_failed", {
         programId: program.id,
-        message: links.error?.message ?? null,
-        code: links.error?.code ?? null,
+        status: failure.status,
+        message: failure.cause?.message ?? failure.message,
+        code: failure.cause?.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to read this program's links. Nothing was added." }, { status: 500 });
-    }
-    const linked = new Set(
-      links.data.filter((link) => link.link_type === "project_record").map((link) => link.linked_id)
-    );
-    const newIds = projectIds.filter((id) => !linked.has(id));
-
-    if (newIds.length > 0 && links.data.length + newIds.length > PROGRAM_LINKS_MAX) {
-      return NextResponse.json(
-        {
-          error: `A program can hold ${PROGRAM_LINKS_MAX} linked records. This one has ${links.data.length}. Nothing was added.`,
-        },
-        { status: 409 }
-      );
-    }
-
-    let added = 0;
-    if (newIds.length > 0) {
-      // A row someone else added since the read above is skipped, not an error.
-      const insert = await supabase
-        .from("program_links")
-        .upsert(
-          newIds.map((id) => ({
-            program_id: program.id,
-            link_type: "project_record",
-            linked_id: id,
-            label: nameById.get(id) ?? null,
-            created_by: user.id,
-          })),
-          { onConflict: "program_id,link_type,linked_id", ignoreDuplicates: true }
-        )
-        .select("linked_id");
-      if (insert.error || !insert.data) {
-        audit.error("program_projects_insert_failed", {
-          programId: program.id,
-          message: insert.error?.message ?? null,
-          code: insert.error?.code ?? null,
-        });
-        return NextResponse.json({ error: "Failed to add the projects. Nothing was added." }, { status: 500 });
-      }
-      added = insert.data.length;
+      return NextResponse.json({ error: failure.message }, { status: failure.status });
     }
 
     audit.info("program_projects_added", {
@@ -169,28 +147,21 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     if (prepared.refusal) return prepared.refusal;
     const { supabase, user, program, projectIds } = prepared;
 
-    let removed = 0;
-    for (const ids of inBatches(projectIds)) {
-      const result = await supabase
-        .from("program_links")
-        .delete()
-        .eq("program_id", program.id)
-        .eq("link_type", "project_record")
-        .in("linked_id", ids)
-        .select("linked_id");
-      if (result.error || !result.data) {
-        audit.error("program_projects_delete_failed", {
-          programId: program.id,
-          removed,
-          message: result.error?.message ?? null,
-          code: result.error?.code ?? null,
-        });
-        return NextResponse.json(
-          { error: `Failed to remove the projects. ${removed} of ${projectIds.length} were removed.`, removed },
-          { status: 500 }
-        );
-      }
-      removed += result.data.length;
+    const { removed, error } = await removeProgramLinks(supabase, {
+      programId: program.id,
+      links: projectIds.map((id) => ({ link_type: "project_record", linked_id: id })),
+    });
+    if (error) {
+      audit.error("program_projects_delete_failed", {
+        programId: program.id,
+        removed,
+        message: error.message,
+        code: error.code ?? null,
+      });
+      return NextResponse.json(
+        { error: `Failed to remove the projects. ${removed} of ${projectIds.length} were removed.`, removed },
+        { status: 500 }
+      );
     }
 
     audit.info("program_projects_removed", {

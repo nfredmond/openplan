@@ -159,3 +159,26 @@ export function inBatches<Value>(
   }
   return batches;
 }
+
+/**
+ * Every page of every id batch, or a failure. `read` must filter on the batch
+ * it is given and order by a unique key. One unfinished batch fails the whole
+ * read, so a caller never gets part of it.
+ */
+export async function readEveryPageByIds<Row, Err extends { message: string } = { message: string; code?: string | null }>(
+  ids: readonly string[],
+  read: (batch: string[], from: number, toInclusive: number) => PromiseLike<unknown>,
+  incompleteMessage: string
+): Promise<{ data: Row[] | null; error: Err | IncompletePagedRead | null }> {
+  const results = await Promise.all(
+    inBatches(ids).map((batch) =>
+      readEveryPageAsResult<Row, Err>(
+        (from, to) => read(batch, from, to) as PromiseLike<PagedReadPage<Row, Err>>,
+        incompleteMessage
+      )
+    )
+  );
+  const failed = results.find((result) => result.error);
+  if (failed) return { data: null, error: failed.error };
+  return { data: results.flatMap((result) => result.data ?? []), error: null };
+}

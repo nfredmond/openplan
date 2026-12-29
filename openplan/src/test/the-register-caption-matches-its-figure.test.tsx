@@ -1,4 +1,5 @@
 import { exactCountResult } from "./helpers/exact-count-result";
+import { pagingFake } from "./helpers/paging-fake";
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -46,24 +47,15 @@ const invoicesOrderMock = vi.fn(async () => exactCountResult(await invoicesLimit
 const invoicesEqMock = vi.fn(() => ({ order: invoicesOrderMock }));
 const invoicesSelectMock = vi.fn((_columns: string) => ({ eq: invoicesEqMock }));
 
-const milestonesInMock = vi.fn(async () => ({ data: [], error: null }));
-const milestonesSelectMock = vi.fn(() => ({ in: milestonesInMock }));
-
-const submittalsInMock = vi.fn(async () => ({ data: [], error: null }));
-const submittalsSelectMock = vi.fn(() => ({ in: submittalsInMock }));
-
-const fulfillmentInMock = vi.fn(async () => ({ data: [], count: 0, error: null }));
-const fulfillmentSelectMock = vi.fn(() => ({ in: fulfillmentInMock }));
+const noEvidence = pagingFake(async () => ({ data: [], error: null }));
 
 const fromMock = vi.fn((table: string) => {
-  if (table === "funding_award_handoff_fulfillment") return { select: fulfillmentSelectMock };
+  if (["funding_award_handoff_fulfillment", "project_milestones", "project_submittals"].includes(table)) return noEvidence.chain;
   if (table === "workspace_members") return { select: membersSelectMock };
   if (table === "workspaces") return { select: workspaceSelectMock };
   if (table === "projects") return { select: projectsSelectMock };
   if (table === "funding_awards") return { select: fundingAwardsSelectMock };
   if (table === "billing_invoice_records") return { select: invoicesSelectMock };
-  if (table === "project_milestones") return { select: milestonesSelectMock };
-  if (table === "project_submittals") return { select: submittalsSelectMock };
   throw new Error(`Unexpected table: ${table}`);
 });
 
