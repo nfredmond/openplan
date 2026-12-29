@@ -13,6 +13,7 @@ import { readRequestAmounts } from "@/lib/invoicing/typed-request-amounts";
 import { formatMoney } from "@/lib/money/format";
 import { moneyCents } from "@/lib/money/optional-amount";
 import { describeRequestFailure } from "@/lib/http/request-failure";
+import { useRegisterNotice } from "./request-register";
 
 /** The saved request, as the register read it. */
 export type EditableInvoiceRequest = {
@@ -126,6 +127,7 @@ export function InvoiceRequestEditor({
   canWrite: boolean;
 }) {
   const router = useRouter();
+  const announceInRegister = useRegisterNotice();
   const [isRefreshing, startRefresh] = useTransition();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -193,9 +195,7 @@ export function InvoiceRequestEditor({
       const payload = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(payload.error || "The draft was not deleted. Try again.");
       setIsDeleted(true);
-      setMessage("Draft deleted.");
-      // The row leaves with the refresh, so focus moves to the list that holds it.
-      actions.current?.closest<HTMLElement>("[data-request-register]")?.focus();
+      announceInRegister(`Draft ${request.invoice_number} deleted.`);
       startRefresh(() => router.refresh());
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : "The draft was not deleted. Try again.");

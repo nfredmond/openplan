@@ -145,7 +145,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (parsed.data.deliverableId) {
       const { data: engagement, error: engagementError } = await supabase.from("invoicing_engagements").select("id, workspace_id, project_id").eq("id", timeEntry.engagement_id).single();
-      if (engagementError || !engagement || engagement.workspace_id !== parsed.data.workspaceId) return NextResponse.json({ error: "Engagement project is unavailable" }, { status: 400 });
+      if (engagementError || !engagement || engagement.workspace_id !== parsed.data.workspaceId) return NextResponse.json({ error: "The contract's project is unavailable" }, { status: 400 });
       const { data: deliverable, error: deliverableError } = await supabase
         .from("project_deliverables")
         .select("id, project_id, projects(workspace_id)")
@@ -161,7 +161,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           deliverableId: parsed.data.deliverableId,
           message: deliverableError?.message ?? null,
         });
-        return NextResponse.json({ error: "Deliverable must belong to the engagement project" }, { status: 400 });
+        return NextResponse.json({ error: "Deliverable must belong to the contract's project" }, { status: 400 });
       }
     }
 

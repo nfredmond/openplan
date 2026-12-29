@@ -627,8 +627,8 @@ export function RtpFinancialLedgerEditor({
         <li key={line.id}>
           <form
             onSubmit={(event) => handleUpdate(event, line)}
-            className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"
-          >
+            className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"
+          ><fieldset disabled={isSaving} className="min-w-0 space-y-3">
             <p className="text-xs font-semibold text-muted-foreground">Ledger line details</p>
             {renderScopedError(saveKey)}
             {renderDraftFields(`rtp-ledger-edit-${line.id}`, { allowBandChange: bands.length > 1 })}
@@ -641,7 +641,7 @@ export function RtpFinancialLedgerEditor({
                 Cancel
               </Button>
             </div>
-          </form>
+          </fieldset></form>
         </li>
       );
     }
@@ -808,7 +808,7 @@ export function RtpFinancialLedgerEditor({
                     {band.startYear}–{band.endYear}
                   </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-3 [overflow-wrap:anywhere]">
                   <div className="text-right">
                     <p className="text-label text-muted-foreground">Revenue as entered</p>
                     <p className="text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
@@ -872,8 +872,8 @@ export function RtpFinancialLedgerEditor({
               {isAdding ? (
                 <form
                   onSubmit={(event) => handleCreate(event, band.id)}
-                  className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"
-                >
+                  className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"
+                ><fieldset disabled={isSavingNew} className="min-w-0 space-y-3">
                   <p className="text-xs font-semibold text-muted-foreground">
                     New ledger line for {band.label}
                   </p>
@@ -888,7 +888,7 @@ export function RtpFinancialLedgerEditor({
                       Cancel
                     </Button>
                   </div>
-                </form>
+                </fieldset></form>
               ) : null}
             </article>
           );

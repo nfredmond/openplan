@@ -1,6 +1,7 @@
 /** The renderer supplies the ordered fragments. Only their fingerprints and short labels leave the server. */
 import { z } from "zod";
 import { comparableFundingText, readComparableFunding } from "@/lib/grants/award-handoff";
+import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { hashFrozenRecord as digest } from "@/lib/land-use-plans/versioning";
 import { formatMoney } from "@/lib/money/format";
 import { amountsLeftOut, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
@@ -263,8 +264,9 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
+/** Older packets saved totals with floating-point remainders. To the cent they equal today's totals. */
 function savedNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+  return typeof value === "number" && Number.isFinite(value) ? roundCurrencyAmount(value) : null;
 }
 
 /** A missing historical count or a failed live read cannot establish a change. */

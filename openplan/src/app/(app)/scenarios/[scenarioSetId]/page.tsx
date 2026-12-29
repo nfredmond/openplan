@@ -1,3 +1,4 @@
+import { loadScenarioSetRowForRequest } from "./_components/scenario-set-row-for-request";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
@@ -49,7 +50,6 @@ import { PlanningContextStripForProject } from "@/components/projects/planning-c
 import { ScenarioLinkedReportsSection } from "./_components/scenario-linked-reports-section";
 import { isUuid } from "@/lib/uuid";
 import { titleize } from "@/lib/ui/value-label";
-import { counted } from "@/lib/text/words";
 
 type ScenarioSetRow = {
   id: string;
@@ -157,11 +157,7 @@ export default async function ScenarioSetDetailPage({
   // still looking complete.
   const reads = new ReadFailureLog();
 
-  const scenarioSetResult = await supabase
-    .from("scenario_sets")
-    .select("id, workspace_id, project_id, title, summary, planning_question, status, baseline_entry_id, created_at, updated_at")
-    .eq("id", scenarioSetId)
-    .maybeSingle();
+  const scenarioSetResult = await loadScenarioSetRowForRequest(scenarioSetId); // one read, shared with layout.tsx
 
   // The one load-bearing read on this page, and the one place "could not read
   // it" and "it is not there" must not merge: `notFound()` tells the planner
@@ -976,14 +972,7 @@ export default async function ScenarioSetDetailPage({
                     <div className="module-record-head">
                       <div className="module-record-main">
                         <div className="module-record-kicker">
-                          {card.notComparedReason ? (
-                            <StatusBadge tone="warning">Nothing could be compared</StatusBadge>
-                          ) : (
-                            <>
-                              <StatusBadge tone="success">Compared</StatusBadge>
-                              <StatusBadge tone="info">{counted(card.changedMetricCount, "metric")} moved</StatusBadge>
-                            </>
-                          )}
+                          <StatusBadge tone={card.notComparedReason ? "warning" : card.changedMetricCount > 0 ? "info" : "neutral"}>{card.movementLabel}</StatusBadge>
                           {card.evidenceSource === "model_run" || card.baselineEvidenceSource === "model_run" ? (
                             <StatusBadge tone="warning">Worker model run evidence (screening)</StatusBadge>
                           ) : null}

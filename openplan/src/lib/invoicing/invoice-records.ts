@@ -705,17 +705,17 @@ function priorityTierForRecord(record: BillingInvoiceLinkageRecordLike, now: Dat
 function priorityReasonForTier(tier: number): string {
   switch (tier) {
     case 1:
-      return "Unlinked and overdue, reimbursement risk is already late.";
+      return "Overdue, with no award linked.";
     case 2:
-      return "Unlinked and still in active payment flow, reimbursement chain is incomplete.";
+      return "In review or awaiting payment, with no award linked.";
     case 3:
-      return "Unlinked invoice still needs award attachment.";
+      return "No award linked yet.";
     case 4:
-      return "Award-linked but already overdue, operator follow-up is needed.";
+      return "Past its due date. Check where it stands.";
     case 5:
-      return "Award-linked and still outstanding in the payment flow.";
+      return "In review or awaiting payment.";
     default:
-      return "Award-linked invoice awaiting further review.";
+      return "Not sent yet.";
   }
 }
 

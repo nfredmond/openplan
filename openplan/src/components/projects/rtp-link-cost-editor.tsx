@@ -36,7 +36,7 @@ export type RtpLinkCostBandOption = {
 function numberToInput(value: number | string | null): string {
   if (value === null || value === undefined) return "";
   const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(parsed) ? String(parsed) : "";
+  return Number.isFinite(parsed) ? String(value).trim() : "";
 }
 
 export function RtpLinkCostEditor({
@@ -62,11 +62,15 @@ export function RtpLinkCostEditor({
   const [estimatedCost, setEstimatedCost] = useState(numberToInput(initialEstimatedCost));
   const [costBasisYear, setCostBasisYear] = useState(numberToInput(initialCostBasisYear));
   const [horizonBandId, setHorizonBandId] = useState(initialHorizonBandId ?? "");
-  const [saved, setSaved] = useState({ estimatedCost, costBasisYear, horizonBandId });
+  const storedCost = numberToInput(initialEstimatedCost);
+  const [saved, setSaved] = useState({
+    estimatedCost: storedCost ? Number(storedCost) : null,
+    costBasisYear: initialCostBasisYear,
+    horizonBandId: initialHorizonBandId,
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const storedCost = numberToInput(initialEstimatedCost);
   const band = bands.find((option) => option.id === initialHorizonBandId) ?? null;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -79,7 +83,11 @@ export function RtpLinkCostEditor({
       return;
     }
 
-    const typed = { estimatedCost, costBasisYear, horizonBandId };
+    const typed = {
+      estimatedCost: cost.value,
+      costBasisYear: costBasisYear.trim() ? Number(costBasisYear) : null,
+      horizonBandId: horizonBandId || null,
+    };
     const changed = changedFields(saved, typed);
     if (Object.keys(changed).length === 0) {
       setIsOpen(false);
@@ -95,12 +103,7 @@ export function RtpLinkCostEditor({
       const response = await fetch(`/api/projects/${projectId}/rtp-links`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          linkId,
-          ...("estimatedCost" in changed ? { estimatedCost: cost.value } : {}),
-          ...("costBasisYear" in changed ? { costBasisYear: costBasisYear.trim() ? Number(costBasisYear) : null } : {}),
-          ...("horizonBandId" in changed ? { horizonBandId: horizonBandId || null } : {}),
-        }),
+        body: JSON.stringify({ linkId, ...changed }),
       });
 
       const payload = (await response.json()) as { error?: string };
@@ -122,11 +125,11 @@ export function RtpLinkCostEditor({
 
   if (!isOpen) {
     return (
-      <div className="flex flex-wrap items-center gap-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2 text-xs [overflow-wrap:anywhere]">
         <span className="text-muted-foreground">
           {storedCost ? (
             <>
-              <span className="font-medium text-foreground">{formatMoney(Number(storedCost), { precision: "whole" })}</span>
+              <span className="font-medium text-foreground">{formatMoney(storedCost, { precision: "auto" })}</span>
               {initialCostBasisYear ? ` in ${initialCostBasisYear} dollars` : null}
               {band ? ` · ${band.label}` : " · no period assigned"}
             </>
@@ -146,7 +149,7 @@ export function RtpLinkCostEditor({
   }
 
   return (
-    <form ref={focus.formRef} onKeyDown={focus.onKeyDown} onSubmit={handleSubmit} className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-3">
+    <form ref={focus.formRef} onKeyDown={focus.onKeyDown} onSubmit={handleSubmit} className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-3"><fieldset disabled={isSaving} className="min-w-0 space-y-3">
       {error ? (
         <p role="alert" className="rounded-[0.4rem] border border-red-300/80 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
           {error}
@@ -215,6 +218,6 @@ export function RtpLinkCostEditor({
           Cancel
         </Button>
       </div>
-    </form>
+    </fieldset></form>
   );
 }

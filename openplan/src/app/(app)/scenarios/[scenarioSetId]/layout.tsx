@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
+import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 import { recordMetadata } from "@/lib/ui/page-title";
+import { requireRecordRow } from "@/lib/routing/record-not-found";
+import { loadScenarioSetRowForRequest } from "./_components/scenario-set-row-for-request";
 
 /**
  * The browser-tab title for this record.
@@ -24,7 +27,15 @@ export async function generateMetadata({
   });
 }
 
-// Pass-through: this layout exists to name the tab, not to add chrome.
-export default function ScenarioSetRecordLayout({ children }: { children: ReactNode }) {
-  return children;
+/** Answers a real HTTP 404 for a scenario set the reader cannot see (see `requireRecordRow`). */
+export default async function ScenarioSetRecordLayout({
+  children,
+  params,
+}: {
+  children: ReactNode;
+  params: Promise<{ scenarioSetId: string }>;
+}) {
+  const { scenarioSetId } = await params;
+  const read = await requireRecordRow(scenarioSetId, loadScenarioSetRowForRequest);
+  return <RecordWorkspaceGate workspaceId={read?.data?.workspace_id}>{children}</RecordWorkspaceGate>;
 }

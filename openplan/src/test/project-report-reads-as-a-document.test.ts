@@ -67,6 +67,17 @@ describe("an analysis summary report", () => {
     expect(text(report({ runs: [] }).querySelector("#artifacts_context"))).toBe(line);
   });
 
+  it("says why a run has no overall score, and names a missing item in plain words", () => {
+    const doc = report({ runs: [run({ overallScore: null, rawScores: { overallScore: 41 },
+      scorePresentation: { overall: { eligible: false, value: null, withheldReason: "No transit source answered." } } })] });
+    const card = text(doc.querySelector("#run_summaries"));
+    expect(card).toContain("Overall score withheld. No transit source answered.");
+    expect(card).not.toContain("the overall score, or the reason it was withheld");
+    expect(card).toContain("the date transit data was read");
+    expect(card).not.toMatch(/metrics\.|41\/100/);
+    expect(text(report().querySelector("#run_summaries"))).not.toContain("withheld");
+  });
+
   it("prints the question outside any disclosure", () => {
     const doc = report();
     expect(doc.querySelector("details")).toBeNull();

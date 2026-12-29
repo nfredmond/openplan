@@ -107,6 +107,22 @@ describe("ClientInvoiceStatusControl", () => {
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
   });
 
+  it("moves the keyboard to the date, and back to the invoice when the form closes", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({}) })));
+    renderControl("sent");
+    const invoice = screen.getByRole("group", { name: "Actions for invoice INV-2026-001" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+    expect(screen.getByLabelText("Paid date")).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(invoice).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+    await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+    await waitFor(() => expect(invoice).toHaveFocus());
+  });
+
   it("sends the sent date the planner entered", async () => {
     const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
     vi.stubGlobal("fetch", fetchMock);

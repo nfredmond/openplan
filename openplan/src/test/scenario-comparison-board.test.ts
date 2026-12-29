@@ -88,6 +88,7 @@ describe("buildScenarioComparisonBoard", () => {
     expect(cards[0]?.baselineEvidenceSource).toBe("analysis_run");
     expect(cards[0]?.candidateModelRun).toBeNull();
     expect(cards[0]?.changedMetricCount).toBeGreaterThan(0);
+    expect(cards[0]?.movementLabel).toMatch(new RegExp(`^${cards[0]?.changedMetricCount} of ${cards[0]?.comparedMetricCount} `));
     expect(cards[0]?.headlineMetrics[0]?.deltaLabel).toBe("+11");
     // A higher screening score is not "better": no validated bands exist, so a
     // score change carries no success or warning tone.
@@ -374,9 +375,20 @@ describe("buildScenarioComparisonBoard", () => {
     const modelRunSummary = buildModelRunResultSummary({ runId: "candidate", metrics });
     const same = boardFor(metrics, { modelRunSummary });
     expect(same.headlineMetrics[2].delta).toBe(0);
+    expect(same.sourceContext.exportReadiness).toContain("no headline scorecard movement is detected");
     const legacy = boardFor({ safetyScore: 53 }, { modelRunSummary });
     expect(legacy.headlineMetrics[2].deltaLabel).toBe("Not comparable");
-    expect(legacy.sourceContext.caveatSummary).toMatch(/crash coverage/i);
+    // Nothing compared is not the same finding as nothing changed.
+    expect(legacy.comparedMetricCount).toBe(0);
+    expect(legacy.sourceContext.exportReadiness).toBe(
+      "Export readiness: nothing could be compared between these runs, so there is no difference to report.");
+    expect(legacy.sourceContext.caveatSummary).toMatch(/no crash source recorded/i);
+  });
+
+  it("carries which crashes could be fatal through a model summary", () => {
+    const metrics = { totalFatalCrashes: 4, safetyScore: 57, sourceSnapshots: { crashes: { ...crashes, unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 0 } } };
+    const card = boardFor(metrics, { modelRunSummary: buildModelRunResultSummary({ runId: "candidate", metrics }) });
+    expect(card.sourceContext.caveatSummary).toContain("Safety score not compared. Both runs: 6 crashes have no severity.");
   });
 
   const accessibility = (card: { headlineMetrics: Array<{ key: string }> }) =>

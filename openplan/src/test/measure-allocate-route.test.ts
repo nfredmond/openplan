@@ -864,6 +864,21 @@ describe("allocate route — a blank apportionment vintage", () => {
     expect(rows.some((row) => row.category_id === "corridor_works" && Number(row.amount) === 3750000)).toBe(true);
   });
 
+  it("answers with what could not be distributed, from which purpose and for want of whose figure", async () => {
+    scenario.recipients = [
+      { id: RECIPIENT_ID, measure_fund_id: MEASURE_ID, name: "Alder", is_active: true },
+      { id: "bbbbbbbb-0002-4bbb-8bbb-bbbbbbbbbbbb", measure_fund_id: MEASURE_ID, name: "Birch", is_active: true },
+    ];
+    const response = await allocate(post({ mode: "descriptor", basisVintageLabel: "2029 certified estimate" }), context(QUARTER_IDS[0]));
+    const body = await response.json();
+    // 55% and 30% of 25,000,000.
+    expect(body.undistributed).toEqual([
+      expect.objectContaining({ categoryLabel: "Neighbourhood street repair", amount: 13750000,
+        reason: "Missing Population figure (2029 certified estimate): Birch." }),
+      expect.objectContaining({ categoryLabel: "Bus operations", amount: 7500000 }),
+    ]);
+  });
+
   /**
    * The other direction, with a completely different ordinance: `CAPPED_RULE`
    * has no return-to-source category, so no basis figure is ever read and a

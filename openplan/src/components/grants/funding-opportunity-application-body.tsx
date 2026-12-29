@@ -1129,6 +1129,7 @@ function SectionDetailView({
     latestDraft !== null &&
     latestDraft.id !== section.finalized_from_draft_id;
 
+  const [isSavingSection, setIsSavingSection] = useState(false);
   const [isEditingSection, setIsEditingSection] = useState(false);
   // What the title and guidance were when their form opened.
   const [editedFrom, setEditedFrom] = useState({ title: section.title, guidance: section.guidance });
@@ -1256,7 +1257,8 @@ function SectionDetailView({
   async function handleSaveSectionEdit() {
     if (!sectionEdit.title) return;
     if (sectionIsEdited) {
-      const result = await onPatch(sectionChanges);
+      setIsSavingSection(true);
+      const result = await onPatch(sectionChanges).finally(() => setIsSavingSection(false));
       if (!result.ok) return;
       setEditedFrom(sectionEdit);
     }
@@ -1566,22 +1568,24 @@ function SectionDetailView({
           <Input
             aria-label={`Title for ${section.title}`}
             value={editTitle}
+            disabled={isSavingSection}
             onChange={(event) => setEditTitle(event.target.value)}
           />
           <Textarea
             aria-label={`Guidance for ${section.title}`}
             rows={2}
             value={editGuidance}
+            disabled={isSavingSection}
             onChange={(event) => setEditGuidance(event.target.value)}
           />
           <Button
             type="button"
             variant="outline"
             size="sm"
-            disabled={!editTitle.trim()}
+            disabled={isSavingSection || !editTitle.trim()}
             onClick={() => void handleSaveSectionEdit()}
           >
-            Save section
+            {isSavingSection ? "Saving…" : "Save section"}
           </Button>
         </div>
       ) : null}

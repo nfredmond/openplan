@@ -65,13 +65,13 @@ it("shows an equal-total transfer and revised output on screen and in a separate
    "August 31, 2026 at 18:00", "September 1, 2026 at 18:00", "Version 1 · issued August 31, 2026 at 19:00"]) expect(output).toContain(item);
   expect(output).not.toMatch(/40\.00|Private rate evidence|160\.00|2026-09-0\dT|labor ·/);
  }
- expect(view.container.textContent).toContain("Issue totals are the same.");
+ expect(view.container.textContent).toContain("The totals are the same.");
  expect(view.container.textContent).toContain("$80.00 · 2.00 hours");
  // Money and hours are numbers a spreadsheet can add, with the difference beside them.
  expect(rows[13].slice(5)).toEqual([80, "Not recorded", -80, 2, "Not recorded", -2, ""]);
  expect(rows[15].slice(5)).toEqual(["Not recorded", 80, 80, "Not recorded", 2, 2, ""]);
  expect(rows.find(r => r[2] === "Cumulative incurred cost")!.slice(5)).toEqual([80, 80, 0, "", "", "", 0]);
- fireEvent.click(view.getAllByRole("button", { name: "Inspect issued budget" })[1]);
+ fireEvent.click(view.getAllByRole("button", { name: "See issued budget" })[1]);
  expect(view.getByText("Budget position")).toBeTruthy();
  expect(JSON.stringify(reports)).toBe(saved);
  view.unmount();
@@ -188,10 +188,12 @@ describe("OWP report source reconciliation", () => {
  });
  it("maps CSV with quoted fields, preserves source hashes, and detects duplicate and invalid records", () => {
   const { command } = fixture();
-  const preview = previewActualCsv('key,date,description,amount\nretained,2026-08-01,"quoted, description",12.35\nnew,2026-08-01,New,12.35\nnew,2026-08-01,Duplicate,12.35\nbad,2026-02-30,Bad date,1.00', "synthetic.csv", { sourceKey: "key", entryDate: "date", description: "description", amount: "amount" }, command, ["retained"]);
-  expect(preview.rows.map(r => r.duplicate)).toEqual([true, false, true, false]);
+  const preview = previewActualCsv('key,date,description,amount\nretained,2026-08-01,"quoted, description",12.35\nnew,2026-08-01,New,12.35\nnew,2026-08-01,Duplicate,12.35\nbad,2026-02-30,Bad date,1.00\n,2026-08-01,No key,1.00', "synthetic.csv", { sourceKey: "key", entryDate: "date", description: "description", amount: "amount" }, command, ["retained"]);
+  expect(preview.rows.map(r => r.duplicate)).toEqual([true, false, true, false, false]);
   expect(preview.rows[1].command?.sourceReference).toContain(`sha256:${preview.hash}; CSV data row 2`);
   expect(preview.rows[3].errors.join(" ")).toContain("actual calendar date");
+  expect(preview.rows[3].errors.join(" ")).toMatch(/^Entry date: /);
+  expect(preview.rows[4].errors).toEqual(["This row has no ID. Name the column that holds it."]);
   expect(preview.rows.filter(r => r.command)).toHaveLength(1);
  });
  it("exports the same totals, baseline, source references and correction history into HTML and XLSX", () => {

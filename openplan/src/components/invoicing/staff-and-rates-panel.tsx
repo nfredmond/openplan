@@ -265,7 +265,7 @@ export function StaffAndRatesPanel({
                 required
               />
               <select
-                aria-label="Rate table engagement scope"
+                aria-label="Rate table contract"
                 className="module-select"
                 value={tableEngagementId}
                 onChange={(event) => setTableEngagementId(event.target.value)}
@@ -478,7 +478,7 @@ function StaffRowEditor({
       </div>
 
       {canWrite && open ? (
-        <div className="mt-2 space-y-2 border-t border-border/50 pt-2">
+        <fieldset disabled={busy !== null} className="mt-2 min-w-0 space-y-2 border-t border-border/50 pt-2">
           <div className="grid gap-2 md:grid-cols-3">
             <Input aria-label={`Name for ${member.name}`} value={name} onChange={(event) => setName(event.target.value)} />
             <Input
@@ -528,7 +528,7 @@ function StaffRowEditor({
               Cancel
             </button>
           </div>
-        </div>
+        </fieldset>
       ) : null}
 
       {error ? <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-200">{error}</p> : null}
@@ -639,7 +639,7 @@ function RateTableRowEditor({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone={table.engagementId ? "info" : "neutral"}>
-            {table.engagementId ? `Engagement: ${table.engagementTitle ?? "Unknown"}` : "Workspace default"}
+            {table.engagementId ? `Contract: ${table.engagementTitle ?? "Unknown"}` : "Workspace default"}
           </StatusBadge>
           {canWrite && !open ? (
             <button type="button" className="openplan-inline-label" onClick={openForm}>
@@ -660,7 +660,7 @@ function RateTableRowEditor({
       )}
 
       {canWrite && open ? (
-        <div className="mt-2 space-y-2 border-t border-border/50 pt-2">
+        <fieldset disabled={busy} className="mt-2 min-w-0 space-y-2 border-t border-border/50 pt-2">
           <div className="grid gap-2 md:grid-cols-2">
             <Input
               aria-label={`Name for ${table.name}`}
@@ -668,7 +668,7 @@ function RateTableRowEditor({
               onChange={(event) => setName(event.target.value)}
             />
             <select
-              aria-label={`Engagement scope for ${table.name}`}
+              aria-label={`Contract for ${table.name}`}
               className="module-select"
               value={engagementId}
               onChange={(event) => setEngagementId(event.target.value)}
@@ -754,7 +754,7 @@ function RateTableRowEditor({
               Cancel
             </button>
           </div>
-        </div>
+        </fieldset>
       ) : null}
 
       {error ? <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-200">{error}</p> : null}

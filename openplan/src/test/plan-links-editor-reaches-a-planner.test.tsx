@@ -452,6 +452,7 @@ describe("plan links reach a planner", () => {
 
     // 2. The options are this workspace's real records, by the title a planner
     //    would recognise — not ids, and not a placeholder.
+    expect(screen.getByText(/Hold Ctrl or Command/)).toHaveTextContent(/save/i);
     const reportSelect = selectFor("Linked reports");
     expect(within(reportSelect).getByRole("option", { name: "Existing conditions memo" })).toBeInTheDocument();
     expect(within(reportSelect).getByRole("option", { name: "Public review draft" })).toBeInTheDocument();
@@ -505,6 +506,7 @@ describe("plan links reach a planner", () => {
 
     await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());
 
+    expect(screen.getByText("Saved.")).toHaveAttribute("role", "status");
     // The request the planner's click produced.
     expect(patchBodies).toHaveLength(1);
     // Only what changed is named. The report that stayed selected is not sent.

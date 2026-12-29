@@ -1,12 +1,13 @@
 "use client";
 import { createContext, useCallback, useContext, type ReactNode } from "react";
 import { inWords } from "@/lib/text/words";
+import type { ActualVersion } from "@/lib/programs/work-program/reporting";
 import { formatWorkspaceRecordTime, UTC_TIME_ZONE, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const WORDS: Record<string, string> = {
   not_prepared: "Not made yet", queued: "Waiting to start", running: "In progress", succeeded: "Finished",
   review: "In review", returned: "Returned for changes", pending: "Waiting for review", superseded: "Replaced by a newer version",
-  correcting: "Being corrected", opening: "Opening balance",
+  correcting: "Being corrected", opening: "Opening balance", unresolved: "Not decided yet", fte: "FTE",
 };
 /** A stored status, entry kind or source role in words. An unlisted value keeps its own words. */
 export function workProgramWord(value: string | null | undefined): string {
@@ -35,6 +36,11 @@ export function useSavedTime(): (value: string) => string {
 export function useEntryZone(): { timeZone: string; zoneLabel: string } {
   const calendar = useContext(CalendarContext);
   return { timeZone: calendar?.timeZone ?? UTC_TIME_ZONE, zoneLabel: workspaceZoneLabel(calendar) };
+}
+
+/** An entry by who, when and what, in place of its record ID. */
+export function entryName(entry: ActualVersion, staff: readonly { id: string; name: string }[] = []): string {
+  return [entry.staffName ?? staff.find((person) => person.id === entry.staff_id)?.name, entry.entry_date, entry.detail.description || workProgramWord(entry.kind)].filter(Boolean).join(" · ");
 }
 
 /** File checksums and record IDs: kept for anyone verifying a file, folded away for everyone else. */

@@ -37,11 +37,11 @@ const itemRecentGteMock = vi.fn(() => ({ order: itemRecentOrderMock }));
 // Each safety check filters on the fingerprint it compares (see the route).
 // Any number of fingerprint filters may follow (the duplicate check adds the
 // sender's device or connection to the text), so the chain accepts more `eq`s.
-type RecentChain = { gte: typeof itemRecentGteMock; eq: (column: string, value: string) => RecentChain };
+type RecentChain = { in: (column: string, values: string[]) => RecentChain; gte: typeof itemRecentGteMock; eq: (column: string, value: string) => RecentChain };
 const itemRecentEqFingerprintMock = vi.fn(
-  (_column: string, _value: string): RecentChain => ({ gte: itemRecentGteMock, eq: itemRecentEqFingerprintMock })
+  (_column: string, _value: string | string[]): RecentChain => ({ gte: itemRecentGteMock, eq: itemRecentEqFingerprintMock, in: itemRecentEqFingerprintMock })
 );
-const itemRecentEqSourceMock = vi.fn(() => ({ eq: itemRecentEqFingerprintMock }));
+const itemRecentEqSourceMock = vi.fn(() => ({ eq: itemRecentEqFingerprintMock, in: itemRecentEqFingerprintMock }));
 const itemRecentEqCampaignMock = vi.fn(() => ({ eq: itemRecentEqSourceMock }));
 
 // E6 — the reply parent-validation query selects "id, parent_item_id" and chains
@@ -115,6 +115,7 @@ function jsonRequest(shareToken: string, payload: unknown, headers?: Record<stri
 
 describe("POST /api/engage/[shareToken]/submit", () => {
   beforeEach(() => {
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-comment-key");
     vi.clearAllMocks();receiptMock.mockResolvedValue({data:null,error:null});
 
     createServiceRoleClientMock.mockReturnValue({
@@ -346,12 +347,17 @@ describe("POST /api/engage/[shareToken]/submit", () => {
 
     const filters = itemRecentEqFingerprintMock.mock.calls.map(([column, value]) => [column, value]);
     const connection = buildPublicSubmissionClientFingerprint(request);
+    const current = (await import("node:crypto")).createHmac("sha256", "synthetic-comment-key")
+      .update(`openplan:public-comment:v1:11111111-1111-4111-8111-111111111111:${connection}`).digest("hex");
+    expect(itemInsertMock).toHaveBeenCalledWith(expect.objectContaining({
+      metadata_json: expect.objectContaining({ source_fingerprint: current }),
+    }));
     // Rate: this connection. Duplicate: the same text from the same sender,
     // which is the connection when the browser sent no device token.
     expect(filters).toEqual([
-      ["metadata_json->>source_fingerprint", connection],
+      ["metadata_json->>source_fingerprint", [current, connection]],
       ["metadata_json->>body_fingerprint", buildPublicSubmissionBodyFingerprint({ title: "Main", body: "The crossing is long." })],
-      ["metadata_json->>source_fingerprint", connection],
+      ["metadata_json->>source_fingerprint", [current, connection]],
     ]);
     // Enough rows to decide, not a fixed sample of everyone's.
     expect(itemRecentLimitMock.mock.calls.map(([limit]) => limit).sort((x, y) => x - y)).toEqual([

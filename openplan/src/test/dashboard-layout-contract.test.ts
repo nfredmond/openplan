@@ -54,30 +54,34 @@ describe("dashboard layout contracts", () => {
     }
   );
 
-  it("keeps the wide header in workspace, spacer, search, appearance order", () => {
+  it("keeps the header in workspace, search, appearance order, and gives the workspace name its room first", () => {
+    // The name's track is not flexible and search's is, so the browser grows
+    // the name to its full length before search takes the rest.
     expect(ruleBody(cartographic, ".op-cart-hdr")).toMatch(
-      /grid-template-columns:\s*minmax\(0,\s*22rem\)\s+minmax\(0,\s*1fr\)\s+minmax\(200px,\s*520px\)\s+auto/
+      /grid-template-columns:\s*fit-content\(22rem\)\s+minmax\(44px,\s*1fr\)\s+auto/
     );
+    // Two columns are the phone's one row. No width in between may divide the
+    // header another way: that cut the name shorter at 1024 and 1199 than at 768.
+    const columns = [...cartographic.matchAll(/\.op-cart-hdr \{([^}]*)\}/g)].flatMap(([, body]) => /grid-template-columns:\s*([^;]+)/.exec(body)?.[1] ?? []);
+    expect(columns).toEqual(["fit-content(22rem) minmax(44px, 1fr) auto", "minmax(0, 1fr) auto"]);
     expect(ruleBody(cartographic, ".op-cart-hdr > .op-cart-pill:first-child")).toMatch(
       /max-width:\s*22rem/
     );
 
     const workspace = header.indexOf('<div className="op-cart-pill">');
-    const spacer = header.indexOf('<div className="op-cart-hdr__spacer"');
     const search = header.indexOf('className="op-cart-pill op-cart-search"');
     const appearance = header.indexOf('className="op-cart-hdr__actions"');
-    expect([workspace, spacer, search, appearance].every((index) => index >= 0)).toBe(true);
-    expect(workspace).toBeLessThan(spacer);
-    expect(spacer).toBeLessThan(search);
+    expect([workspace, search, appearance].every((index) => index >= 0)).toBe(true);
+    expect(workspace).toBeLessThan(search);
     expect(search).toBeLessThan(appearance);
   });
 
-  it("preserves the condensed three-column header below 1120px", () => {
-    const condensed = balancedBlock(cartographic, "@media (max-width: 1120px)");
-    expect(ruleBody(condensed, ".op-cart-hdr")).toMatch(
-      /grid-template-columns:\s*minmax\(0,\s*0\.7fr\)\s+minmax\(160px,\s*1fr\)\s+auto/
-    );
-    expect(ruleBody(condensed, ".op-cart-hdr__spacer")).toMatch(/display:\s*none/);
+  it("drops search's shortcut, then its words, by the room search has", () => {
+    expect(ruleBody(cartographic, ".op-cart-search")).toMatch(/container:\s*header-search\s*\/\s*inline-size/);
+    const [shortcut, words] = balancedBlocks(cartographic, "@container header-search");
+    expect(ruleBody(shortcut, ".op-cart-kbd")).toMatch(/display:\s*none/);
+    expect(ruleBody(words, ".op-cart-search__placeholder")).toMatch(/display:\s*none/);
+    expect(header).toContain('aria-label="Find a project, plan or page"');
   });
 
   it("keeps the narrow-window account actions full-size and side by side", () => {

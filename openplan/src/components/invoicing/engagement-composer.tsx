@@ -156,7 +156,7 @@ export function EngagementComposer({
       );
       const payload = (await response.json()) as { error?: string; details?: string };
       if (!response.ok) {
-        throw new Error(payload.details || payload.error || "Failed to save engagement");
+        throw new Error(payload.details || payload.error || "Failed to save contract");
       }
 
       if (!isEdit) {
@@ -165,7 +165,7 @@ export function EngagementComposer({
       setOpen(false);
       router.refresh();
     } catch (submitError) {
-      setError(describeRequestFailure(submitError, "save the engagement"));
+      setError(describeRequestFailure(submitError, "save the contract"));
     } finally {
       setIsSaving(false);
     }
@@ -174,7 +174,7 @@ export function EngagementComposer({
   if (!open) {
     return (
       <button type="button" className="openplan-inline-label" onClick={openForm}>
-        {isEdit ? "Edit engagement" : "Add engagement"}
+        {isEdit ? "Edit contract" : "Add contract"}
       </button>
     );
   }
@@ -182,11 +182,11 @@ export function EngagementComposer({
   const idSuffix = engagement?.id ?? "new";
 
   return (
-    <form className="mt-2 space-y-3 border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit}>
+    <form className="mt-2 border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit}><fieldset disabled={isSaving} className="min-w-0 space-y-3">
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor={`engagement-title-${idSuffix}`} className="text-sm font-medium">
-            Engagement title
+            Contract title
           </label>
           <Input
             id={`engagement-title-${idSuffix}`}
@@ -356,15 +356,15 @@ export function EngagementComposer({
               Saving…
             </span>
           ) : isEdit ? (
-            "Save engagement"
+            "Save contract"
           ) : (
-            "Create engagement"
+            "Create contract"
           )}
         </Button>
         <button type="button" className="openplan-inline-label openplan-inline-label-muted" onClick={() => setOpen(false)}>
           Cancel
         </button>
       </div>
-    </form>
+    </fieldset></form>
   );
 }

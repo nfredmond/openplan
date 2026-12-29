@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 import { recordMetadata } from "@/lib/ui/page-title";
 import { requireRecordRow } from "@/lib/routing/record-not-found";
 import { loadCampaignRowForRequest } from "./_components/campaign-row-for-request";
@@ -39,6 +40,6 @@ export default async function EngagementCampaignRecordLayout({
   params: Promise<{ campaignId: string }>;
 }) {
   const { campaignId } = await params;
-  await requireRecordRow(campaignId, loadCampaignRowForRequest);
-  return children;
+  const read = await requireRecordRow(campaignId, loadCampaignRowForRequest);
+  return <RecordWorkspaceGate workspaceId={read?.data?.workspace_id}>{children}</RecordWorkspaceGate>;
 }

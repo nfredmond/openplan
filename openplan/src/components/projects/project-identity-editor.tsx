@@ -178,12 +178,12 @@ export function ProjectIdentityEditor({
     const changes = changedFields(
       {
         name: opened.name,
-        summary: opened.summary?.trim() ? opened.summary : null,
+        summary: opened.summary,
         status: opened.status,
         planType: opened.planType,
         deliveryPhase: opened.deliveryPhase,
       },
-      { name, summary: summary.trim() ? summary : null, status, planType, deliveryPhase }
+      { name, summary: summary.trim() || null, status, planType, deliveryPhase }
     );
     if (Object.keys(changes).length === 0) {
       setEditing(false);
@@ -413,7 +413,7 @@ export function ProjectIdentityEditor({
           ) : null}
         </dl>
       ) : (
-        <form ref={focus.formRef} onKeyDown={focus.onKeyDown} className="mt-4 grid gap-4 md:grid-cols-2" onSubmit={handleSave}>
+        <form ref={focus.formRef} onKeyDown={focus.onKeyDown} className="mt-4" onSubmit={handleSave}><fieldset disabled={saving} className="grid min-w-0 gap-4 md:grid-cols-2">
           <div className="space-y-2 md:col-span-2">
             <label className="text-sm font-medium text-foreground" htmlFor="project-name">
               Name
@@ -506,7 +506,7 @@ export function ProjectIdentityEditor({
               Cancel
             </Button>
           </div>
-        </form>
+        </fieldset></form>
       )}
 
       {error ? (

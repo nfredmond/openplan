@@ -178,6 +178,16 @@ describe("POST /api/report", () => {
     expect(html).not.toMatch(/89\/100|>74<\/div>/);
   });
 
+  it("says which missing scores withhold the overall score when an older run recorded no reason", async () => {
+    const { data } = await runsSingleMock();
+    runsSingleMock.mockResolvedValue({ data: { ...data, metrics: { ...data.metrics,
+      dataQuality: { censusAvailable: true, transitDataAvailable: true, crashDataAvailable: false },
+    } }, error: null });
+    const html = await (await postReport(jsonRequest({ runId, format: "html" }))).text();
+    expect(html).toContain("Overall composite withheld");
+    expect(html).toContain("It is built from three scores, and this run has no safety score to show.");
+  });
+
   it("returns 400 for invalid format", async () => {
     const response = await postReport(jsonRequest({ runId, format: "docx" }));
 
@@ -252,7 +262,7 @@ describe("POST /api/report", () => {
 
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({
-      error: "Required report artifacts missing",
+      error: "No report was made. This run is missing: the written summary; the date crash data was read. Run the analysis again, then make the report from the new run.",
       decision: "HOLD",
       missingArtifacts: expect.arrayContaining([
         "summary_text",
@@ -794,6 +804,25 @@ describe("POST /api/report", () => {
       for (const heading of headings) {
         expect(drawn).toContain(heading);
       }
+    });
+
+    it("prints a withheld overall score with its reason and keeps the limits", async () => {
+      const { data } = await runsSingleMock();
+      runsSingleMock.mockResolvedValue({ data: { ...data, metrics: { ...data.metrics, overallScore: null, accessibilityScore: null,
+        rawScores: { overallScore: 89 },
+        scorePresentation: {
+          accessibility: { eligible: false, value: null, withheldReason: "Transit inputs are unavailable." },
+          safety: { eligible: true, value: 72, withheldReason: null },
+          equity: { eligible: true, value: 74, withheldReason: null },
+          overall: { eligible: false, value: null, withheldReason: "No transit source answered." },
+        },
+      } }, error: null });
+      const { drawn } = await pdfText();
+      const text = drawn.replace(/\s+/g, " ");
+      expect(text).toContain("Overall composite withheld");
+      expect(text).toContain("No transit source answered.");
+      expect(text).toContain("What the equity score counts:");
+      expect(text).not.toContain("89/100");
     });
 
     it("discloses the typesetting tier inside the document", async () => {

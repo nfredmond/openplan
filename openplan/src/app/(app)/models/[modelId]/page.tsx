@@ -1,3 +1,4 @@
+import { loadModelRowForRequest } from "./_components/model-row-for-request";
 import { readModelAttemptOutputs, currentCompletedModelOutputs, filterCompletedAttemptRows } from "@/lib/models/attempt-output-read";
 import { inWords } from "@/lib/text/words";
 import { setupPendingSentence } from "@/lib/ui/setup-pending";
@@ -164,13 +165,7 @@ export default async function ModelDetailPage({
   // empty table — stated the failure as a fact about the planner's workspace.
   const reads = new ReadFailureLog();
 
-  const modelResult = await supabase
-    .from("models")
-    .select(
-      "id, workspace_id, project_id, scenario_set_id, title, model_family, status, config_version, owner_label, horizon_label, assumptions_summary, input_summary, output_summary, summary, config_json, last_validated_at, last_run_recorded_at, created_at, updated_at"
-    )
-    .eq("id", modelId)
-    .maybeSingle();
+  const modelResult = await loadModelRowForRequest(modelId); // one read, shared with layout.tsx
 
   // The one read on this page that IS load-bearing, and the one place where
   // "could not read it" and "it is not there" must not be merged: `notFound()`

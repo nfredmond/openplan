@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -36,6 +36,55 @@ describe("the review times in the plan details form", () => {
       publicReviewCloseAt: "2026-06-16T05:00:00.000Z",
       replaces: { publicReviewOpenAt: "2026-05-01T15:00:00+00:00", publicReviewCloseAt: null },
     });
+  });
+});
+
+describe("the plan details form while the page changes under it", () => {
+  const editor = (timeZone: string, title = "Plan") => (
+    <RtpCycleDetailsEditor
+      rtpCycleId="rtp-1" initialTitle={title} initialGeographyLabel={null} initialHorizonStartYear={null}
+      initialHorizonEndYear={null} initialAdoptionTargetDate={null}
+      initialPublicReviewOpenAt="2026-05-01T15:00:37+00:00" initialPublicReviewCloseAt="2026-06-01T15:00:00+00:00"
+      initialSummary={null} initialAnchorLatitude={null} initialAnchorLongitude={null} calendar={{ timeZone, source: "workspace_setting" }}
+    />
+  );
+
+  it("reads a typed time on the clock it was shown on", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { rerender } = render(editor("America/Denver"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit plan details" }));
+    // Someone changes the workspace time zone, and the page reloads its data.
+    rerender(editor("America/New_York"));
+    fireEvent.change(screen.getByLabelText("Public review closes (America/Denver)"), { target: { value: "2026-06-15T23:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
+      // The opening time was not touched, so it goes back to the second as stored.
+      publicReviewOpenAt: "2026-05-01T15:00:37+00:00",
+      publicReviewCloseAt: "2026-06-16T05:00:00.000Z",
+      replaces: { publicReviewOpenAt: "2026-05-01T15:00:37+00:00", publicReviewCloseAt: "2026-06-01T15:00:00+00:00" },
+    });
+  });
+
+  it("returns the keyboard to the button that opened it after a save", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({}) })));
+    render(editor("America/Denver"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit plan details" }));
+    expect(screen.getByLabelText("Plan title")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Plan title"), { target: { value: "Corrected" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save details" })); });
+    expect(await screen.findByRole("button", { name: "Edit plan details" })).toHaveFocus();
+  });
+
+  it("says the save failed when the answer cannot be read", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>Bad gateway</html>", { status: 502 })));
+    render(editor("America/Denver"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit plan details" }));
+    fireEvent.change(screen.getByLabelText("Plan title"), { target: { value: "Corrected" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The plan details were not saved. Try again.");
+    expect(screen.getByLabelText("Plan title")).toHaveValue("Corrected");
   });
 });
 

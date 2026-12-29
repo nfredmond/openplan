@@ -259,9 +259,9 @@ export function facetValueLabel(facet: CrashFacetDefinition, value: string): str
 }
 
 /**
- * What the planner has chosen. Absent or empty means "no constraint on this
- * facet", which is a different thing from every value being selected — see
- * `narrowedChoice`.
+ * What the planner has chosen. Absent means "no constraint on this facet". So
+ * does empty, except for a facet that opens with values switched on: there it
+ * means everything was switched off, and nothing matches. See `narrowedChoice`.
  */
 export type CrashFilterSelection = Partial<Record<CrashFacetId, readonly string[]>> & {
   yearFrom?: number;
@@ -290,7 +290,7 @@ export const EMPTY_CRASH_FILTER_SELECTION: CrashFilterSelection = {};
  * ordering was load-bearing and it is recorded here because the reason is not
  * visible from the code.
  *
- * Selecting every band is equivalent to selecting none (see `narrowedChoice`),
+ * Selecting every band is equivalent to no severity filter (see `narrowedChoice`),
  * so this default is genuinely narrower than the previous behaviour — which is
  * why the panel states the PDO caveat whenever it is in force.
  */
@@ -299,9 +299,10 @@ export const CRASH_FILTER_DEFAULTS: CrashFilterSelection = {
 };
 
 /**
- * The values this facet actually narrows by, or `[]` for "does not narrow".
+ * The values this facet actually narrows by, null for "does not narrow", or
+ * `[]` for "nothing matches".
  *
- * TWO DECISIONS LIVE HERE, and they live here rather than in either interpreter
+ * THREE DECISIONS LIVE HERE, and they live here rather than in either interpreter
  * so the two cannot disagree about them.
  *
  * 1. Unknown values are dropped. A value outside the vocabulary cannot select
@@ -314,16 +315,19 @@ export const CRASH_FILTER_DEFAULTS: CrashFilterSelection = {
  *    "select all lighting conditions" would otherwise erase every crash from a
  *    source that has no lighting field. Ticking every box must never hide more
  *    than ticking none.
+ * 3. A facet in `CRASH_FILTER_DEFAULTS` opens with its values on, so a planner
+ *    who switches the last one off has asked for none of them. Reading that as
+ *    no filter put back the property-damage records the default leaves out.
  */
 export function narrowedChoice(
   facet: CrashFacetDefinition,
   chosen: readonly string[] | undefined
-): readonly string[] {
-  if (!chosen || chosen.length === 0) return [];
+): readonly string[] | null {
+  if (!chosen) return null;
+  if (chosen.length === 0) return facet.id in CRASH_FILTER_DEFAULTS ? [] : null;
   const declared = facetValues(facet);
   const kept = declared.filter((value) => chosen.includes(value));
-  if (kept.length === 0) return [];
-  return kept.length === declared.length ? [] : kept;
+  return kept.length === 0 || kept.length === declared.length ? null : kept;
 }
 
 /**
@@ -350,7 +354,7 @@ export function applyCrashFiltersToQuery<T>(builder: T, selection: CrashFilterSe
 
   for (const facet of CRASH_FILTER_FACETS) {
     const chosen = narrowedChoice(facet, selection[facet.id]);
-    if (chosen.length === 0) continue;
+    if (chosen === null) continue;
 
     if (facet.kind === "in") {
       query = query.in(facet.column, chosen);
@@ -450,7 +454,7 @@ export function crashFeatureMatchesFilters(
 ): boolean {
   for (const facet of CRASH_FILTER_FACETS) {
     const chosen = narrowedChoice(facet, selection[facet.id]);
-    if (chosen.length === 0) continue;
+    if (chosen === null) continue;
 
     if (facet.kind === "in") {
       const value = readString(properties[facet.property]);
@@ -535,11 +539,7 @@ export function crashFilterProperties(): string[] {
  * query to everything. Quietly ignoring an unrecognised filter is how a planner
  * ends up reading a total for the wrong population.
  */
-export function parseFacetParam(
-  facet: CrashFacetDefinition,
-  raw: string | undefined | null
-): readonly string[] | null {
-  if (raw === undefined || raw === null) return [];
+function parseFacetParam(facet: CrashFacetDefinition, raw: string): readonly string[] | null {
   const parts = raw
     .split(",")
     .map((part) => part.trim())
@@ -560,9 +560,11 @@ export function parseCrashFilterSelection(
 ): CrashFilterSelection | null {
   const selection: CrashFilterSelection = {};
   for (const facet of CRASH_FILTER_FACETS) {
-    const parsed = parseFacetParam(facet, read(facet.id));
+    const raw = read(facet.id);
+    if (raw === null) continue;
+    const parsed = parseFacetParam(facet, raw);
     if (parsed === null) return null;
-    if (parsed.length > 0) selection[facet.id] = parsed;
+    selection[facet.id] = parsed;
   }
   return selection;
 }
@@ -572,7 +574,8 @@ export function crashFilterSearchParams(selection: CrashFilterSelection): Array<
   const pairs: Array<[string, string]> = [];
   for (const facet of CRASH_FILTER_FACETS) {
     const chosen = selection[facet.id];
-    if (chosen && chosen.length > 0) pairs.push([facet.id, [...chosen].join(",")]);
+    // An empty value travels too when it means "none of them".
+    if (chosen?.length || narrowedChoice(facet, chosen)) pairs.push([facet.id, (chosen ?? []).join(",")]);
   }
   if (selection.yearFrom !== undefined) pairs.push(["yearFrom", String(selection.yearFrom)]);
   if (selection.yearTo !== undefined) pairs.push(["yearTo", String(selection.yearTo)]);

@@ -201,8 +201,8 @@ describe("ESComplete snapshot reader", () => {
   it.each(["pending", "unavailable"] as const)("renders %s without an artificial zero or currency assertion", (state) => {
     const summary = engagementSummaryFor({ state, summaries: new Map(), error: { code: "test", message: "source failed" } }, { id: scope.engagementId });
     const html = renderToStaticMarkup(<EngagementNteBar summary={summary} />);
-    expect(html).toContain(state === "pending" ? "pending schema upgrade" : "source unavailable");
-    expect(html).toContain("positions are unknown"); expect(html).not.toContain("0.00 gross billed");
+    expect(html).toContain("billing totals could not be read");
+    expect(html).toContain("amounts are unknown"); expect(html).not.toContain("0.00 gross billed");
   });
 });
 

@@ -87,6 +87,7 @@ describe("the request status control", () => {
     fireEvent.click(screen.getByRole("button", { name: "Move to internal review" }));
     const message = await screen.findByLabelText(/Why claim above the award .*appears on the worksheet/);
     expect(refreshMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(message).toHaveFocus());
     fireEvent.change(message, { target: { value: "  See agreement 3  " } });
     fireEvent.click(screen.getByRole("button", { name: "Save with note" }));
     await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
@@ -165,9 +166,13 @@ describe("the request status control", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
     expect(fetchMock).not.toHaveBeenCalled();
     const date = screen.getByLabelText("Payment date");
+    expect(date).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("group", { name: "Request status" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
     // Prefilled on the explicitly supplied workspace calendar.
-    expect((date as HTMLInputElement).value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    fireEvent.change(date, { target: { value: "2026-11-02" } });
+    expect((screen.getByLabelText("Payment date") as HTMLInputElement).value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    fireEvent.change(screen.getByLabelText("Payment date"), { target: { value: "2026-11-02" } });
     fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(sentBody()).toEqual({ workspaceId: WORKSPACE, status: "paid", paidDate: "2026-11-02" });
@@ -176,6 +181,7 @@ describe("the request status control", () => {
   it("asks for the funder's reason before marking a submitted request rejected", async () => {
     render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="submitted" canWrite />);
     fireEvent.click(screen.getByRole("button", { name: "Mark rejected" }));
+    expect(screen.getByLabelText("Reason the funder gave (required)")).toHaveFocus();
     fireEvent.change(screen.getByLabelText("Reason the funder gave (required)"), { target: { value: "  Revise the invoice date  " } });
     fireEvent.click(screen.getByRole("button", { name: "Mark rejected" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));

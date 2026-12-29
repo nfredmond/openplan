@@ -15,6 +15,7 @@ import { resolvePageTab } from "@/lib/ui/page-tabs";
 import { buildMissionTabs } from "./_tabs";
 import { Inspector, InspectorField, InspectorGroup, InspectorEmpty } from "@/components/ui/inspector";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
+import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { AerialImageryPanel } from "@/components/aerial/aerial-imagery-panel";
 import { AerialEvidencePackageCreator } from "@/components/aerial/aerial-evidence-package-creator";
@@ -146,9 +147,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
     );
   }
 
-  if (!mission) {
-    notFound();
-  }
+  if (!mission) return offerRecordWorkspaceSwitch("aerial_missions", missionId, user.id, workspaceId);
 
   const project = Array.isArray(mission.projects) ? mission.projects[0] : mission.projects;
   const planningContext = resolvePlanningContext(query.projectId, project);

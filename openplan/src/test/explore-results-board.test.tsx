@@ -289,8 +289,8 @@ describe("ExploreResultsBoard", () => {
     expect(screen.getByText("Run comparison")).toBeInTheDocument();
     expect(screen.getAllByText("Baseline package").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Pinned baseline").length).toBeGreaterThan(0);
-    expect(screen.getByText("Metric movement is present, but the evidence frame changed.")).toBeInTheDocument();
-    expect(screen.getAllByText("Different").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^\d of \d .*figures changed\.?$/).length).toBeGreaterThan(0);
+    expect(screen.getByText("Different")).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole("button", { name: "Clear baseline" })[0]);
     expect(onClearComparison).toHaveBeenCalledTimes(1);
@@ -302,7 +302,7 @@ describe("ExploreResultsBoard", () => {
       baseline.metrics = { ...baseline.metrics, sourceSnapshots: { transit: { source: "osm-overpass", observed: true }, crashes: snapshot } };
       render(<ExploreResultsBoard analysisResult={buildAnalysisResult()} comparisonRun={baseline}
         queryText="Check the corridor" currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
-      expect(screen.getAllByText(/Crash coverage is incomplete|different crash years/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Baseline: no crash source recorded|different crash years/).length).toBeGreaterThan(0);
       expect(screen.getAllByText(/2021, 2022 · all severities · complete read/).length).toBeGreaterThan(0);
       fireEvent.click(screen.getByRole("button", { name: "Export Comparison CSV" }));
       fireEvent.click(screen.getByRole("button", { name: "Export Comparison JSON" }));
@@ -317,15 +317,16 @@ describe("ExploreResultsBoard", () => {
     }
   );
 
-  it("does not call two runs the same when none of their figures could be compared", () => {
-    const board = (metrics: Run["metrics"]) => render(<ExploreResultsBoard analysisResult={buildAnalysisResult()} comparisonRun={{ ...buildComparisonRun(), metrics }}
+  it("says nothing could be compared when no figure or map setting was in both runs", () => {
+    const baseline = buildComparisonRun();
+    baseline.metrics = {};
+    render(<ExploreResultsBoard analysisResult={buildAnalysisResult()} comparisonRun={baseline}
       queryText="Check the corridor" currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
-    board({});
-    expect(screen.getAllByText("Nothing could be compared").length).toBeGreaterThan(1);
-    expect(screen.queryByText("No measured differences")).not.toBeInTheDocument();
-    cleanup();
-    board(buildAnalysisResult().metrics as Run["metrics"]);
-    expect(screen.getAllByText("No measured differences").length).toBeGreaterThan(1);
+    expect(screen.getAllByText("Nothing could be compared").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Map settings not recorded").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/No measured differences|No change|settings match|settings differ|aligned/i)).toBeNull();
+    expect(screen.queryByText("N/A")).toBeNull();
+    expect(screen.getByText("Compare with care")).toBeInTheDocument();
   });
 
   it("exports comparison artifacts with metric deltas and map-context rows", () => {

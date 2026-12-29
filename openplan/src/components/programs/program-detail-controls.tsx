@@ -109,9 +109,11 @@ export function ProgramDetailControls({
   engagementCampaigns,
   selectedLinks,
   linksUnreadable,
-  calendar,
+  calendar: pageCalendar,
 }: ProgramDetailControlsProps) {
   const router = useRouter();
+  // The clock the dates were first shown on, which is the one a typed date is read on.
+  const [calendar] = useState(pageCalendar);
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
   const zoneLabel = workspaceZoneLabel(calendar);
   const [details, setDetails] = useState(() => detailsOf(program, timeZone));
@@ -151,7 +153,7 @@ export function ProgramDetailControls({
       // Only what was changed here is sent. Anything another person saved since
       // this page loaded stays, and so does a date's stored time to the second.
       const changes: Record<string, unknown> = changedLinks(savedLinks, links);
-      for (const [field, value] of Object.entries(changedFields(savedDetails, details))) {
+      for (const [field, value] of Object.entries(changedFields(savedDetails, details, { fiscalYearStart: "number", fiscalYearEnd: "number" }))) {
         changes[field] = storedValue(field as keyof Details, value, timeZone);
       }
       if (Object.keys(changes).length === 0) {
@@ -206,7 +208,7 @@ export function ProgramDetailControls({
           </span>
         </div>
 
-        <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+        <form className="mt-5" onSubmit={handleSubmit}><fieldset disabled={isSaving} className="min-w-0 space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="program-control-title" className="text-compact font-semibold">
               Title
@@ -448,7 +450,7 @@ export function ProgramDetailControls({
             {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             Save program record
           </Button>
-        </form>
+        </fieldset></form>
       </article>
     </div>
   );

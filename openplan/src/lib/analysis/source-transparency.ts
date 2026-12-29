@@ -208,11 +208,11 @@ export function buildSourceTransparency(
     {
       key: "ai",
       label: "AI Narrative Layer",
-      status: aiSource === "ai" ? "AI-assisted" : "Deterministic fallback",
+      status: aiSource === "ai" ? "AI-assisted" : "Written without AI",
       detail:
         aiSource === "ai"
           ? "Narrative drafting used the AI interpretation layer; human review is required before release."
-          : "Narrative fell back to deterministic summary logic because AI output was unavailable.",
+          : "OpenPlan wrote the narrative from fixed rules because no AI text was available.",
       tone: aiSource === "ai" ? "info" : "warning",
     },
   ];

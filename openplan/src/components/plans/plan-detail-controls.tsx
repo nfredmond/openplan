@@ -6,6 +6,7 @@ import { Loader2, Save, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { changedFields } from "@/lib/api/changed-fields";
 import { changedLinks, LINK_OWNERS } from "@/lib/api/link-changes";
 import {
   formatPlanLinkTypeLabel,
@@ -87,7 +88,6 @@ function detailsOf(plan: PlanDetailControlsProps["plan"]) {
   };
 }
 type Details = ReturnType<typeof detailsOf>;
-const DETAIL_FIELDS = ["title", "summary", "status", "planType", "projectId", "geographyLabel", "horizonYear"] as const;
 
 /** What the plan stores for one input. An empty input clears the field. */
 function storedValue(field: keyof Details, value: string): string | number | null {
@@ -216,7 +216,7 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
 
       // Only the details changed here are sent, each with what it showed before,
       // so an older window cannot put back what a colleague has since changed.
-      const changed = DETAIL_FIELDS.filter((field) => details[field] !== savedDetails[field]);
+      const changed = Object.keys(changedFields(savedDetails, details, { horizonYear: "number" })) as Array<keyof Details>;
       const valuesOf = (from: Details) => Object.fromEntries(changed.map((field) => [field, storedValue(field, from[field])]));
       if (changed.length === 0 && Object.keys(linkChanges).length === 0) {
         setMessage("No changes to save.");
@@ -233,7 +233,7 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
         }),
       });
 
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
         throw new Error(payload.error || "Failed to update plan");
       }
@@ -276,7 +276,7 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
         </span>
       </div>
 
-      <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+      <form className="mt-5" onSubmit={handleSubmit}><fieldset disabled={isSaving} className="min-w-0 space-y-4">
         <div className="space-y-1.5">
           <label htmlFor="plan-control-title" className="text-compact font-semibold">
             Title
@@ -460,9 +460,8 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
               </div>
 
               <p className="text-xs text-muted-foreground">
-                Multi-select uses platform-native controls. Hold Command/Ctrl to keep multiple linked records selected,
-                and deselect one to detach it when you save. Up to {PLAN_LINKS_MAX} linked records can be saved on
-                one plan.
+                Hold Ctrl or Command to select several records. Deselect a record to unlink it when you save.
+                Each plan can have up to {PLAN_LINKS_MAX} links.
               </p>
 
               {savedLinks.gone > 0 ? (
@@ -490,7 +489,7 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
           {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           Save plan record
         </Button>
-      </form>
+      </fieldset></form>
     </article>
   );
 }

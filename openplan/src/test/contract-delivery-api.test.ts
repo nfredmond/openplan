@@ -21,7 +21,7 @@ describe("contract delivery API computation and author control",()=>{
  });
  it("refuses inputs that change while they are being read",async()=>{
   const f=context();let count=0;mocks.rpc.mockImplementation(async(name:string)=>({data:name==="read_contract_management"?f.state:name==="read_contract_delivery_version"?{inputHash:++count===1?f.delivery.inputHash:"changed"}:{},error:null}));
-  const response=await saveContractCommand(request(),f.state.engagement.id,f.command);expect(count).toBe(2);expect(response.status).toBe(400);expect((await response.json()).error).toContain("changed during reading");expect(mocks.rpc.mock.calls.some(([name])=>name==="record_contract_command")).toBe(false);
+  const response=await saveContractCommand(request(),f.state.engagement.id,f.command);expect(count).toBe(2);expect(response.status).toBe(503);expect((await response.json()).error).toContain("may not have been saved");expect(mocks.rpc.mock.calls.some(([name])=>name==="record_contract_command")).toBe(false);
  });
  it("refuses caller-supplied calculations and governed-agent writes without saving",async()=>{
   for(const kind of ["forged","agent"]){const f=context();const response=await saveContractCommand(request(kind==="agent"),f.state.engagement.id,kind==="forged"?{...f.command,_result:{finish:"2026-09-08"}}:f.command);expect(response.status).toBe(kind==="agent"?403:400);expect(mocks.rpc.mock.calls.some(([name])=>name==="record_contract_command")).toBe(false);vi.clearAllMocks();mocks.getUser.mockResolvedValue({data:{user:{id:randomUUID()}}});}

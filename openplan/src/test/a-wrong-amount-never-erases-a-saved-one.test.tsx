@@ -92,7 +92,7 @@ describe("a contract ceiling", () => {
   };
   function mount(record: typeof engagement | null) {
     render(<EngagementComposer workspaceId="ws-1" canWrite clients={[{ id: "client-1", name: "City" }]} projects={[{ id: "project-1", name: "Main St" }]} defaultClientId="client-1" engagement={record} />);
-    fireEvent.click(screen.getByRole("button", { name: record ? "Edit engagement" : "Add engagement" }));
+    fireEvent.click(screen.getByRole("button", { name: record ? "Edit contract" : "Add contract" }));
     return screen.getByLabelText("Not-to-exceed") as HTMLInputElement;
   }
 
@@ -106,7 +106,7 @@ describe("a contract ceiling", () => {
 
   it("is left out of a new engagement when blank", async () => {
     const box = mount(null);
-    fireEvent.change(screen.getByLabelText("Engagement title"), { target: { value: "Task order 1" } });
+    fireEvent.change(screen.getByLabelText("Contract title"), { target: { value: "Task order 1" } });
     fireEvent.submit(box.form!);
     await waitFor(() => expect(transport).toHaveBeenCalledOnce());
     expect(sent()).not.toHaveProperty("notToExceedAmount");
@@ -117,7 +117,7 @@ describe("a figure read from an adopted plan", () => {
   function save(targetKind: string, proposedJson: Record<string, unknown>, typed: Record<string, string>) {
     render(
       <ExtractionCandidateCard
-        rtpCycleId="cycle-1" bands={[{ id: "band-1", label: "Near term", startYear: 2026, endYear: 2035 }]} projects={[]} documentHref={null} canWrite blastRadius={null}
+        rtpCycleId="cycle-1" bands={[{ id: "band-1", label: "Near term", startYear: 2026, endYear: 2035 }]} projects={[{ id: "project-1", name: "Main Street" }]} documentHref={null} canWrite blastRadius={null}
         candidate={{ id: "c-1", targetKind, proposedJson, page: 4, quote: "Quote", status: "proposed", reconciliation: { verdict: "new", matches: [], identityNote: "" } as never }}
       />
     );
@@ -130,6 +130,12 @@ describe("a figure read from an adopted plan", () => {
     save("financial_line", { entryKind: "revenue", sourceName: "Measure R", amount: 100, horizonBandId: "band-1" }, { Amount: "1,00" });
     expect(transport).not.toHaveBeenCalled();
     expect(screen.getByText("Give the amount in dollars and cents, such as $1,250.50.")).toBeInTheDocument();
+  });
+
+  it("labels the boxes with the same words as the proposal above them", () => {
+    save("programmed_project", { projectName: "Main Street", projectId: "project-1", estimatedCost: 100 }, { "Project cost": "1,00" });
+    expect(transport).not.toHaveBeenCalled();
+    expect(screen.getByText("Give the project cost in dollars and cents, such as $1,250.50.")).toBeInTheDocument();
   });
 
   it("refuses unclear grouping in a measure too", () => {

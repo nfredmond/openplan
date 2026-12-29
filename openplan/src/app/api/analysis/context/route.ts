@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { placeOfRecordFromProject } from "@/lib/projects/project-place";
 import {
   loadWorkspaceOperationsSummaryForWorkspace,
   type WorkspaceOperationsSupabaseLike,
@@ -37,7 +38,7 @@ async function loadWorkspaceOperationsSummarySafe(
   }
 }
 
-type ProjectRow = {
+type ProjectRow = Parameters<typeof placeOfRecordFromProject>[0] & {
   id: string;
   name: string;
   summary: string | null;
@@ -154,7 +155,9 @@ export async function GET(request: NextRequest) {
       projectId
         ? supabase
             .from("projects")
-            .select("id, name, summary, status, plan_type, delivery_phase, updated_at")
+            .select(
+              "id, name, summary, status, plan_type, delivery_phase, updated_at, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_geometry_geojson, place_set_at"
+            )
             .eq("workspace_id", parsed.data)
             .eq("id", projectId)
             .maybeSingle()
@@ -409,6 +412,8 @@ export async function GET(request: NextRequest) {
           planType: project.plan_type,
           deliveryPhase: project.delivery_phase,
           updatedAt: project.updated_at,
+          // The project's own area, so choosing the project can open the study on it.
+          studyArea: project.place_geometry_geojson ? placeOfRecordFromProject(project) : null,
         },
         linkedDatasets,
         migrationPending: finalMigrationPending,

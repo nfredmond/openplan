@@ -15,6 +15,7 @@ import {
 } from "@/lib/reports/aerial-source-context";
 import { buildEvidenceChainSummary } from "@/lib/reports/evidence-chain";
 import type { ReportScenarioSetLink } from "@/lib/reports/scenario-provenance";
+import { describeMissingArtifacts } from "@/lib/stage-gates/report-artifacts";
 import type { ProjectStageGateSnapshot } from "@/lib/stage-gates/summary";
 import { projectReviewLabels, stageGateEvidenceTitle } from "@/lib/stage-gates/template-registry";
 import { driftTone, retainedRunCount } from "./_helpers";
@@ -156,7 +157,7 @@ export function ReportProvenanceAudit({
                       key={missingArtifact}
                       className="rounded-xl border border-border/70 bg-card px-3 py-2 text-sm text-muted-foreground"
                     >
-                      {missingArtifact}
+                      Missing: {describeMissingArtifacts([missingArtifact])}
                     </li>
                   ))}
                 </ul>

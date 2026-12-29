@@ -34,11 +34,13 @@ import {
   MEASURE_FUND_PERIOD_COLUMNS,
   MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS,
   type MeasureFundPeriodRecord,
+  type MeasureRecipientBasisValueRecord,
 } from "@/lib/measures/fund";
 import { categoriesForPeriod, manualCategoriesByPeriod, readPeriodRule } from "@/lib/measures/claim-period";
 import { readFundAllocations, readFundRecipients, readFundRules, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { buildMeasureReceiptLedger, toMeasureFundPeriodRead } from "@/lib/measures/receipts";
 import { measurePurposeResolver } from "@/lib/measures/statement-purposes";
+import { undistributedMoney } from "@/lib/measures/undistributed";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -245,7 +247,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
   const claimIds = [...claimsById.keys()];
   const periodsById = new Map(periods.map((period) => [period.id, period]));
   const [basisValuesResult, claimDocumentsResult, attachableDocumentsResult] = await Promise.all([
-    readMeasureLinks(supabase, "measure_recipient_basis_values", MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS,
+    readMeasureLinks<MeasureRecipientBasisValueRecord>(supabase, "measure_recipient_basis_values", MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS,
       recipients.map((recipient) => recipient.id)),
     readMeasureLinks(supabase, "measure_claim_documents", MEASURE_CLAIM_DOCUMENT_COLUMNS, claimIds),
     supabase
@@ -270,6 +272,8 @@ export default async function MeasureFundPage({ params }: PageProps) {
 
   const ruleRows = rulesResult.data ?? [];
   const purposes = measurePurposeResolver({ periods, allocations: allocationRows, rules: ruleRows });
+  const undistributed = undistributedMoney(allocationRows, ruleRows,
+    basisValuesResult.data ? { recipients, basisValues: basisValuesResult.data } : undefined);
   const manual = manualCategoriesByPeriod(allocationRows);
   const periodRules = new Map(periods.map((period) => [period.id, readPeriodRule(ruleRows, period.period_start)]));
   const claimPeriods = periods.map((period) => ({
@@ -431,6 +435,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
               forecastBasisNote: row?.forecast_basis_note?.trim() || null,
               varianceAmount: line.varianceAmount,
               allocationRowCount: allocationRowCountByPeriod.get(line.periodId ?? "") ?? 0,
+              undistributed: undistributed.filter((held) => held.periodId === line.periodId),
               allocation: allocationForPeriod(line.periodId ?? ""),
             };
           })}

@@ -154,13 +154,11 @@ export default async function ProjectDetailPage({
   // The project row is read through the caller's RLS client (see
   // `loadProjectRecordForRequest`): the projects_read policy already
   // restricts this SELECT to workspaces the caller is a member of, so a
-  // non-member gets no row and falls through to notFound() below. There is no
-  // separate "must equal my CURRENT workspace" check — that older gate stranded
-  // every project outside the current workspace (all of a
-  // multi-workspace member's other projects, and every project created before
-  // the workspace-per-project fork was removed). Access = membership of the
-  // project's own workspace, which RLS enforces; the page scopes every
-  // subsequent query to project.workspace_id, not the current one.
+  // non-member gets no row and falls through to notFound() below. Access =
+  // membership of the project's own workspace, which RLS enforces; the page
+  // scopes every subsequent query to project.workspace_id, not the current one.
+  // The page never refuses a project for being outside the current workspace:
+  // `layout.tsx` offers the switch instead (`RecordWorkspaceGate`).
   const projectData = projectResult.data ?? null;
 
   // A 404 IS A CLAIM, AND A FAILED READ MAY NOT MAKE IT. `.single()` reports

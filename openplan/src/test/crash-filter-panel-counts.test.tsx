@@ -9,7 +9,7 @@
  * Blind category: the counts themselves come from the caller; this file does
  * not prove the caller counted the right features.
  */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CrashFilterPanel } from "@/components/safety/crash-filter-panel";
@@ -52,6 +52,21 @@ describe("crash filter counts", () => {
     // Values that are on still carry their count, including a real zero.
     expect(screen.getByRole("button", { name: "Injury (1)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Fatal (0)" })).toBeInTheDocument();
+  });
+
+  it("prints no severity counts once every severity is switched off", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <CrashFilterPanel selection={{ severity: ["fatal"] }} onChange={onChange} counts={COUNTS} severityCompleteness="kabco_full" sourceConfigured />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Fatal (0)" }));
+    expect(onChange).toHaveBeenLastCalledWith({ severity: [] });
+    rerender(
+      <CrashFilterPanel selection={{ severity: [] }} onChange={onChange} counts={COUNTS} severityCompleteness="kabco_full" sourceConfigured />,
+    );
+    for (const name of ["Fatal", "Injury", "Property damage only"]) {
+      expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
+    }
   });
 
   it("counts every value when the facet has no selection", () => {

@@ -277,9 +277,8 @@ export function formatCompactDateTime(value: string | null | undefined, calendar
   return value ? formatWorkspaceRecordTime(value, calendar) : "Unavailable";
 }
 
-/** Report packets disclose rounding. Unavailable totals remain unassessed. */
 export function formatCurrency(value: number | null | undefined): string {
-  return formatMoney(value, { precision: "whole", absent:"Unassessed" });
+  return formatMoney(value, { precision: "auto", absent: "Unassessed" });
 }
 
 export function asEngagementCampaignSnapshot(

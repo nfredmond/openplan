@@ -6,6 +6,7 @@ import { AppCopilot } from "@/components/assistant/app-copilot";
 import { buildRailGroups } from "@/components/nav/nav-registry";
 import { NavigationProgress } from "@/components/nav/navigation-progress";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
+import { ReaderWorkspacesProvider } from "@/components/workspaces/record-workspace-gate";
 import { workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -158,7 +159,9 @@ export async function CartographicShell({
         />
 
         <CartographicOverviewSurface>
-          {showOnboarding ? <OnboardingWizard defaultWorkspaceName={orgNameHint} /> : children}
+          <ReaderWorkspacesProvider currentWorkspaceId={membership?.workspace_id ?? null} workspaces={workspaceOptions}>
+            {showOnboarding ? <OnboardingWizard defaultWorkspaceName={orgNameHint} /> : children}
+          </ReaderWorkspacesProvider>
         </CartographicOverviewSurface>
 
         {/*

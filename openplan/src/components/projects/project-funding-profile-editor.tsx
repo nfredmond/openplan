@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { changedFields } from "@/lib/api/changed-fields";
+import { changedFields, sameAnswer } from "@/lib/api/changed-fields";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ActionFeedback } from "@/components/ui/action-feedback";
@@ -36,39 +36,41 @@ export function ProjectFundingProfileEditor({
   const [fundingNeedAmount, setFundingNeedAmount] = useState(initialFundingNeedAmount?.toString() ?? "");
   const [localMatchNeedAmount, setLocalMatchNeedAmount] = useState(initialLocalMatchNeedAmount?.toString() ?? "");
   const [notes, setNotes] = useState(initialNotes ?? "");
-  const [saved, setSaved] = useState({
+  const onPage = {
     fundingNeedAmount: storedAmount(initialFundingNeedAmount),
     localMatchNeedAmount: storedAmount(initialLocalMatchNeedAmount),
-    notes: initialNotes || null,
-  });
+    notes: initialNotes ?? null,
+  };
+  const [seen, setSeen] = useState(onPage);
+  const [saved, setSaved] = useState(onPage);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refused, setRefused] = useState({ need: false, match: false });
 
-  useEffect(() => {
-    setFundingNeedAmount(initialFundingNeedAmount?.toString() ?? "");
-    setSaved((current) => ({ ...current, fundingNeedAmount: storedAmount(initialFundingNeedAmount) }));
-  }, [initialFundingNeedAmount]);
+  // "2,500,000" is not a number to JSON, which sends it as null: a saved
+  // need was erased and the page said it had saved. Refuse it instead.
+  const need = readTypedAmount(fundingNeedAmount, "funding need");
+  const match = readTypedAmount(localMatchNeedAmount, "local match need");
 
-  useEffect(() => {
-    setLocalMatchNeedAmount(initialLocalMatchNeedAmount?.toString() ?? "");
-    setSaved((current) => ({ ...current, localMatchNeedAmount: storedAmount(initialLocalMatchNeedAmount) }));
-  }, [initialLocalMatchNeedAmount]);
-
-  useEffect(() => {
-    setNotes(initialNotes ?? "");
-    setSaved((current) => ({ ...current, notes: initialNotes || null }));
-  }, [initialNotes]);
+  // The page reloaded its data. A field shows what it brought, unless something typed there is not saved yet.
+  const arrived = changedFields(seen, onPage);
+  if (Object.keys(arrived).length > 0) {
+    setSeen(onPage);
+    setSaved({ ...saved, ...arrived });
+    if ("fundingNeedAmount" in arrived && need.ok && need.value === saved.fundingNeedAmount) {
+      setFundingNeedAmount(initialFundingNeedAmount?.toString() ?? "");
+    }
+    if ("localMatchNeedAmount" in arrived && match.ok && match.value === saved.localMatchNeedAmount) {
+      setLocalMatchNeedAmount(initialLocalMatchNeedAmount?.toString() ?? "");
+    }
+    if ("notes" in arrived && sameAnswer(notes, saved.notes)) setNotes(initialNotes ?? "");
+  }
 
   async function handleSave() {
     setMessage(null);
     setError(null);
 
-    // "2,500,000" is not a number to JSON, which sends it as null: a saved
-    // need was erased and the page said it had saved. Refuse it instead.
-    const need = readTypedAmount(fundingNeedAmount, "funding need");
-    const match = readTypedAmount(localMatchNeedAmount, "local match need");
     setRefused({ need: !need.ok, match: !match.ok });
     if (!need.ok || !match.ok) {
       // Both reasons when both are wrong, and the keyboard goes to the first.
@@ -110,7 +112,7 @@ export function ProjectFundingProfileEditor({
   }
 
   return (
-    <div className="rounded-[0.5rem] border border-border/70 bg-background/80 p-4">
+    <fieldset disabled={isSaving} className="min-w-0 rounded-[0.5rem] border border-border/70 bg-background/80 p-4">
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor="project-funding-need-amount" className="text-label font-semibold text-muted-foreground">Funding need</label>
@@ -136,6 +138,6 @@ export function ProjectFundingProfileEditor({
             it carries are why a screen reader now hears this one at all. */}
         <ActionFeedback state={{ busy: isSaving, error, details: null, message }} />
       </div>
-    </div>
+    </fieldset>
   );
 }

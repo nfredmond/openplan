@@ -793,6 +793,8 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
       {open ? (
         // A fieldset, so a role that can only view reads every setting and can change none.
         <fieldset ref={settings} disabled={!canWrite} className="mt-4 min-w-0 space-y-4 border-t border-border/60 pt-4">
+          {/* Closed to typing while these save. Answer options save on their own, so they stay open. */}
+          <fieldset disabled={busy} className="min-w-0 space-y-4">
           <label className="flex flex-col gap-1">
             <span className={LABEL_CLASS}>Prompt</span>
             <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} />
@@ -806,6 +808,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
           </label>
           <ConfigEditor type={question.question_type} config={config} onChange={setConfig} />
           <ConditionEditor earlier={earlier} config={config} onChange={setConfig} />
+          </fieldset>
           {def.usesOptions ? (
             <OptionManager
               campaignId={campaignId}

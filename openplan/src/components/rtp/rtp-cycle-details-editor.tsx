@@ -20,6 +20,8 @@ import { Loader2, PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
+import { changedFields, type FieldKind } from "@/lib/api/changed-fields";
 import { reviewWindowProblem } from "@/lib/rtp/review-window";
 import { UTC_TIME_ZONE, dateTimeInputOf, workspaceZoneLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
@@ -106,7 +108,9 @@ const INPUT_IDS: Record<Field, string> = {
   anchorLongitude: "rtp-edit-lon",
 };
 
-const NUMBER_FIELDS = new Set<Field>(["horizonStartYear", "horizonEndYear", "anchorLatitude", "anchorLongitude"]);
+const FIELD_KINDS: Partial<Record<Field, FieldKind>> = {
+  horizonStartYear: "number", horizonEndYear: "number", anchorLatitude: "number", anchorLongitude: "number",
+};
 
 /** An answer that cannot be saved as typed, and the input it belongs to. */
 type Problem = { field: Field; message: string };
@@ -140,10 +144,15 @@ export function RtpCycleDetailsEditor(props: RtpCycleDetailsEditorProps) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [isRefreshing, startRefresh] = useTransition();
+  const { formRef, triggerRef } = useInlineFormFocus<HTMLButtonElement>(isOpen);
 
   if (!isOpen) {
     return (
-      <Button type="button" variant="outline" size="sm" onClick={() => setIsOpen(true)} disabled={isRefreshing}>
+      // Not `disabled` while the saved plan loads: that would drop the keyboard focus the closing form returns here.
+      <Button
+        ref={triggerRef} type="button" variant="outline" size="sm" className="aria-disabled:opacity-50"
+        aria-disabled={isRefreshing} onClick={() => { if (!isRefreshing) setIsOpen(true); }}
+      >
         <PencilLine className="mr-1.5 h-4 w-4" />
         Edit plan details
       </Button>
@@ -153,6 +162,7 @@ export function RtpCycleDetailsEditor(props: RtpCycleDetailsEditorProps) {
   return (
     <RtpCycleDetailsForm
       {...props}
+      ref={formRef}
       onClose={() => setIsOpen(false)}
       onSaved={() => {
         setIsOpen(false);
@@ -162,8 +172,12 @@ export function RtpCycleDetailsEditor(props: RtpCycleDetailsEditorProps) {
   );
 }
 
-function RtpCycleDetailsForm({ onClose, onSaved, ...props }: RtpCycleDetailsEditorProps & { onClose: () => void; onSaved: () => void }) {
-  const { rtpCycleId, calendar } = props;
+function RtpCycleDetailsForm({
+  ref, onClose, onSaved, ...props
+}: RtpCycleDetailsEditorProps & { ref: React.Ref<HTMLFormElement>; onClose: () => void; onSaved: () => void }) {
+  const { rtpCycleId } = props;
+  // The clock the times were shown on when the form opened, which is the one a typed time is read on.
+  const [calendar] = useState(props.calendar);
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
   const zoneLabel = workspaceZoneLabel(calendar);
   const [details, setDetails] = useState(() => detailsOf(props, timeZone));
@@ -200,7 +214,8 @@ function RtpCycleDetailsForm({ onClose, onSaved, ...props }: RtpCycleDetailsEdit
 
     // Only what was changed here is checked and sent, so anything a colleague
     // saved since stays.
-    const changed = SAVED_TOGETHER.filter((fields) => fields.some((field) => details[field] !== opened.shown[field])).flat();
+    const edited = changedFields(opened.shown, details, FIELD_KINDS);
+    const changed = SAVED_TOGETHER.filter((fields) => fields.some((field) => field in edited)).flat();
     if (changed.length === 0) {
       onClose();
       return;
@@ -212,7 +227,7 @@ function RtpCycleDetailsForm({ onClose, onSaved, ...props }: RtpCycleDetailsEdit
       const text = details[field].trim();
       const found = problemWith(field, text, details);
       if (found) return refuse(found);
-      if (details[field] === opened.shown[field]) {
+      if (!(field in edited)) {
         // The untouched half of a pair goes back exactly as stored.
         changes[field] = opened.stored[field];
       } else if (field === "publicReviewOpenAt" || field === "publicReviewCloseAt") {
@@ -222,7 +237,7 @@ function RtpCycleDetailsForm({ onClose, onSaved, ...props }: RtpCycleDetailsEdit
           return refuse({ field, message: caught instanceof Error ? caught.message : "Enter a date and time." });
         }
       } else {
-        changes[field] = !text ? null : NUMBER_FIELDS.has(field) ? Number(text) : text;
+        changes[field] = !text ? null : FIELD_KINDS[field] === "number" ? Number(text) : text;
       }
     }
     const window = changed.includes("publicReviewOpenAt") ? reviewWindowProblem(details.publicReviewOpenAt, details.publicReviewCloseAt) : null;
@@ -237,7 +252,7 @@ function RtpCycleDetailsForm({ onClose, onSaved, ...props }: RtpCycleDetailsEdit
         body: JSON.stringify({ ...changes, replaces: Object.fromEntries(changed.map((field) => [field, opened.stored[field]])) }),
       });
 
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
         throw new Error(payload.error || "The plan details were not saved. Try again.");
       }
@@ -251,7 +266,7 @@ function RtpCycleDetailsForm({ onClose, onSaved, ...props }: RtpCycleDetailsEdit
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-4">
+    <form ref={ref} onSubmit={handleSubmit} className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"><fieldset disabled={isSaving} className="min-w-0 space-y-3">
       <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-xs font-semibold text-muted-foreground">Plan details</h2>
 
       <div className="space-y-1">
@@ -347,14 +362,14 @@ function RtpCycleDetailsForm({ onClose, onSaved, ...props }: RtpCycleDetailsEdit
       ) : null}
 
       <div className="flex items-center gap-2">
-        <Button type="submit" size="sm" disabled={isSaving}>
+        <Button type="submit" size="sm">
           {isSaving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
           Save details
         </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={isSaving}>
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
           Cancel
         </Button>
       </div>
-    </form>
+    </fieldset></form>
   );
 }

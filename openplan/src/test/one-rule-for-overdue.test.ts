@@ -17,7 +17,7 @@ import { buildProjectPortfolioSummary } from "@/lib/projects/portfolio";
 import type { ProjectPortfolioInputs } from "@/lib/projects/portfolio-queries";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { addDays, todayIn, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { isDeadlinePast, milestonePriority } from "@/lib/work/deadlines";
+import { isDeadlinePast, isInvoiceOverdue, milestonePriority } from "@/lib/work/deadlines";
 
 import { createFakeSupabase, ME, P1, ROSTER, WS_A, type Db } from "./helpers/fake-my-work-tables";
 import { FakeWorkDb } from "./helpers/fake-work-notification-tables";
@@ -183,6 +183,31 @@ describe.each(ZONES)("a due day in a workspace %s", (_name, calendar, dayEnds) =
       expect(isDeadlinePast(moment, now, calendar)).toBe(overdue);
       expect(isOverdueFundingDecision({ decisionState: "monitor", opportunityStatus: "open", closesAt: null, decisionDueAt: moment } as never, now)).toBe(overdue);
     }
+  });
+});
+
+describe("a reimbursement request past its due date", () => {
+  const now = new Date("2026-12-30T12:00:00.000Z");
+  const answers = async (status: string) => {
+    const invoice = { id: "i-1", workspace_id: WS_A, project_id: P1, invoice_number: "R-1", status, amount: 10, due_date: DAY, submitted_to: null };
+    const controls = buildProjectControlsSummary([], [], [invoice] as never, null, now, PACIFIC_CALENDAR);
+    return {
+      "the rule": isInvoiceOverdue(status, DAY, now, PACIFIC_CALENDAR),
+      "My Work": one((await myWork(db({ billing_invoice_records: [invoice] }), now, PACIFIC_CALENDAR)).items, "i-1").isOverdue,
+      "reimbursement totals": summarizeBillingInvoiceRecords([invoice], now, PACIFIC_CALENDAR).overdueCount === 1,
+      "reimbursement filter": filterBillingInvoiceRecordsByOverdueStatus([invoice], "overdue", PACIFIC_CALENDAR, now).length === 1,
+      "project deadlines": controls.deadlineSummary.overdueCount === 1,
+      "project attention": controls.attentionSummary.overdueInvoices.count === 1,
+    };
+  };
+
+  it("is overdue on every screen once it is in review, and on none while it is a draft", async () => {
+    for (const status of ["internal_review", "submitted", "approved_for_payment"]) {
+      const sent = await answers(status);
+      expect(sent).toEqual(allOf(sent, true));
+    }
+    const draft = await answers("draft");
+    expect(draft).toEqual(allOf(draft, false));
   });
 });
 

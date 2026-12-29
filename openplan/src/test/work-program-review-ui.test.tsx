@@ -9,7 +9,7 @@ const two={...one,id:'22222222-2222-4222-8222-222222222222',revision:2,content_s
 vi.mock('@/components/programs/work-program/exports',()=>({WorkProgramExports:({packet}:{packet:{publicReviewed:boolean}})=><div data-testid="disclosure">{String(packet.publicReviewed)}</div>}));
 let sequence=0;
 const response=()=>({state:{...emptyWorkflow,sequence},events:[],assignments:[],members:[]});
-const props=(latest=one)=>({programId:'program',userId:'user',preparation:{latest,revisions:[two,one],sources:[]} as WorkProgramPreparation,dirty:false,canWrite:true,documents:[],onAmendment:vi.fn()});
+const props=(latest=one)=>({programId:'program',workspaceId:'team 1',userId:'user',preparation:{latest,revisions:[two,one],sources:[]} as WorkProgramPreparation,dirty:false,canWrite:true,documents:[],onAmendment:vi.fn()});
 beforeEach(()=>{sequence=0;sessionStorage.clear();vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>response()})));});
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 describe('exact version review form',()=>{
@@ -19,7 +19,7 @@ describe('exact version review form',()=>{
   fireEvent.change(screen.getByRole('combobox',{name:'Review file audience'}),{target:{value:'public'}});
   const consent=screen.getByRole('checkbox');fireEvent.click(consent);
   expect(screen.getByTestId('disclosure')).toHaveTextContent('true');
-  fireEvent.change(screen.getByRole('combobox',{name:'Selected review revision'}),{target:{value:two.id}});
+  fireEvent.change(screen.getByRole('combobox',{name:'Version to review'}),{target:{value:two.id}});
   expect(screen.getByTestId('disclosure')).toHaveTextContent('false');
   fireEvent.click(consent);expect(screen.getByTestId('disclosure')).toHaveTextContent('true');
   sequence=1;fireEvent.click(screen.getByRole('button',{name:'Reload review history'}));
@@ -32,7 +32,16 @@ describe('exact version review form',()=>{
   await waitFor(()=>expect(sessionStorage.getItem('owp-review:user:program:draft')).toContain(one.id));
   view.unmount();render(<WorkProgramWorkflow {...props(two)} />);
   await waitFor(()=>expect(screen.getByLabelText('Review note or requested changes')).toHaveValue('Comment about revision one'));
-  expect(screen.getByRole('combobox',{name:'Selected review revision'})).toHaveValue(one.id);
+  expect(screen.getByRole('combobox',{name:'Version to review'})).toHaveValue(one.id);
+ });
+ it('says where to upload a supporting document when none can be chosen',async()=>{
+  const view=render(<WorkProgramWorkflow {...props()} />);await screen.findByText(/Review status: Draft/);
+  fireEvent.change(screen.getByRole('combobox',{name:'Review action'}),{target:{value:'adoption'}});
+  expect(screen.getByRole('group',{name:'Supporting documents'})).toHaveTextContent('No document here has its original file. Upload it in Documents, then reload this page.');
+  expect(screen.getByRole('link',{name:'Upload it in Documents'})).toHaveAttribute('href','/knowledge-base?workspaceId=team%201');
+  view.unmount();render(<WorkProgramWorkflow {...props()} documents={[{id:two.id,title:'Board resolution'}]} />);
+  await screen.findByRole('checkbox',{name:'Board resolution'});
+  expect(screen.queryByRole('link',{name:'Upload it in Documents'})).toBeNull();
  });
  it('retains an unconfirmed exact request and retries it without creating a different request id',async()=>{
   const postBodies:string[]=[];
@@ -44,8 +53,8 @@ describe('exact version review form',()=>{
   fireEvent.change(screen.getByRole('combobox',{name:'Review action'}),{target:{value:'comment'}});
   fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value:'Exact retry'}});
   fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
-  await screen.findByText('Synthetic lost response');
-  fireEvent.click(screen.getByRole('button',{name:'Retry unconfirmed review request'}));
+  await screen.findByText('This may not have been saved. Retry it.');
+  fireEvent.click(screen.getByRole('button',{name:'Retry'}));
   await waitFor(()=>expect(postBodies).toHaveLength(2));expect(postBodies[1]).toBe(postBodies[0]);
  });
  it('sends only visible authority fields after switching to a comment',async()=>{
@@ -56,8 +65,8 @@ describe('exact version review form',()=>{
   }));
   render(<WorkProgramWorkflow {...props()} />);await screen.findByText(/Review status: Draft/);
   fireEvent.change(screen.getByRole('combobox',{name:'Review action'}),{target:{value:'adoption'}});
-  fireEvent.change(screen.getByLabelText('Actual deciding authority'),{target:{value:'Prior authority'}});
-  fireEvent.change(screen.getByLabelText('Applicable scope, conditions and unresolved requirements'),{target:{value:'Prior scope'}});
+  fireEvent.change(screen.getByLabelText('Who decided'),{target:{value:'Prior authority'}});
+  fireEvent.change(screen.getByLabelText('What it covers, and any conditions'),{target:{value:'Prior scope'}});
   fireEvent.change(screen.getByLabelText('Decision or authorization date'),{target:{value:'2026-09-07'}});
   fireEvent.change(screen.getByRole('combobox',{name:'Review action'}),{target:{value:'comment'}});
   fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value:'Independent comment'}});
@@ -70,7 +79,7 @@ describe('exact version review form',()=>{
   sessionStorage.setItem('owp-review:user:program:draft',raw);
   render(<WorkProgramWorkflow {...props(two)} />);
   await waitFor(()=>expect(sessionStorage.getItem('owp-review:user:program:unreadable')).toBe(raw));
-  expect(screen.getByRole('combobox',{name:'Selected review revision'})).toHaveValue(two.id);
+  expect(screen.getByRole('combobox',{name:'Version to review'})).toHaveValue(two.id);
   expect(screen.getByLabelText('Review note or requested changes')).toHaveValue('');
   expect(screen.getByDisplayValue(raw)).toBeInTheDocument();
  });

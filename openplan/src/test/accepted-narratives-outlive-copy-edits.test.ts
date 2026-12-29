@@ -48,7 +48,7 @@ const FIXED = "2026-07-20T00:00:00.000Z";
  * also the zone the hosted site runs in.
  */
 
-function fixture(): ReportSectionFactsInput {
+function fixture(needAmount = 500000, awardedAmount = 200000): ReportSectionFactsInput {
   return {
     report: { title: "Corridor Board Packet", summary: "Quarterly packet.", report_type: "board_packet" },
     project: {
@@ -87,10 +87,10 @@ function fixture(): ReportSectionFactsInput {
       { id: "county-2", run_name: null, stage: "bootstrap-incomplete", validation_summary_json: null },
     ],
     projectFundingSnapshot: buildProjectFundingSnapshot({
-      profile: { funding_need_amount: 500000, local_match_need_amount: 50000, updated_at: FIXED },
+      profile: { funding_need_amount: needAmount, local_match_need_amount: 50000, updated_at: FIXED },
       awards: [
         {
-          awarded_amount: 200000,
+          awarded_amount: awardedAmount,
           match_amount: 0,
           risk_flag: null,
           obligation_due_at: null,
@@ -110,6 +110,13 @@ const SECTIONS = ["status_snapshot", "executive_summary", "run_summaries"] as co
 const HASH_AT_AED8DD948: Record<(typeof SECTIONS)[number], string> = {
   status_snapshot: "79136e7e13758afc92072fe071092b79cbd403b37f2d2aec3bb48a832ac86d95",
   executive_summary: "79136e7e13758afc92072fe071092b79cbd403b37f2d2aec3bb48a832ac86d95",
+  run_summaries: "41643c4ca4a8b7617eb35dc066b43f22f3ca46f72e32f9f8be4015475970c4da",
+};
+
+/** The same sections with a $500,000.75 need and a $250,000.50 award, captured at bdf375eea, whose claims print whole dollars. */
+const CENTS_HASH_AT_BDF375EEA: typeof HASH_AT_AED8DD948 = {
+  status_snapshot: "8e25507421f02dc79b494ff7e3f8754c6b2e67716aedb57b7f038103df1f9b72",
+  executive_summary: "8e25507421f02dc79b494ff7e3f8754c6b2e67716aedb57b7f038103df1f9b72",
   run_summaries: "41643c4ca4a8b7617eb35dc066b43f22f3ca46f72e32f9f8be4015475970c4da",
 };
 
@@ -182,7 +189,10 @@ describe("accepted report narratives outlive copy edits", () => {
     expect(current).toEqual(HASH_AT_AED8DD948);
   });
 
-  it("reads a narrative accepted on main as current, not as changed data", () => {
+  it.each([
+    ["whole dollars", fixture(), HASH_AT_AED8DD948],
+    ["cents", fixture(500000.75, 250000.5), CENTS_HASH_AT_BDF375EEA],
+  ])("reads a narrative accepted on main as current, not as changed data, with %s", (_, input, savedHashes) => {
     const rows = SECTIONS.map((section, index) => ({
       id: `draft-${index}`,
       workspace_id: "workspace-1",
@@ -194,7 +204,7 @@ describe("accepted report narratives outlive copy edits", () => {
       grounding_json: {},
       grounded_sentence_count: 1,
       total_sentence_count: 1,
-      facts_hash: HASH_AT_AED8DD948[section],
+      facts_hash: savedHashes[section],
       status: "accepted",
       accepted_markdown: null,
       accepted_by: "user-1",
@@ -203,7 +213,7 @@ describe("accepted report narratives outlive copy edits", () => {
       created_at: FIXED,
     }));
     const accepted = buildAcceptedSectionNarratives(rows, (section) =>
-      factsHash(buildReportSectionFacts(fixture(), section))
+      factsHash(buildReportSectionFacts(input, section))
     );
     expect(accepted.map((narrative) => [narrative.sectionKey, narrative.stale])).toEqual(
       SECTIONS.map((section) => [section, false])

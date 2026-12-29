@@ -490,7 +490,7 @@ export function buildRtpAdoptionRecordProofSummary({
       ready: Boolean(adoptionTargetDate),
       detail: adoptionTargetDate
         ? `Target board date recorded as ${formatRtpDate(adoptionTargetDate)}.`
-        : "Record the target board adoption date before treating the closeout packet as assembled.",
+        : "Enter the target adoption date.",
     },
     {
       key: "public_review_window",
@@ -498,27 +498,23 @@ export function buildRtpAdoptionRecordProofSummary({
       ready: hasReviewWindow,
       detail: hasReviewWindow
         ? `Review window recorded: ${formatRtpReviewWindow(publicReviewOpenAt, publicReviewCloseAt, calendar)}.`
-        : "Record both the public review open and close dates so the operator can verify the review record.",
+        : "Enter both public review dates.",
     },
     {
       key: "required_chapters",
       label: "Required chapters",
       ready: requiredChaptersReady,
-      detail: requiredChaptersReady
-        ? `${requiredChapterCount}/${requiredChapterCount} required chapters are complete or ready for review.`
-        : requiredChapterCount > 0
-          ? `${readyChapterCount}/${requiredChapterCount} required chapters are complete or ready for review; finish the remaining chapter posture before closeout review.`
-          : "Seed the required RTP chapter shell before treating the adoption record as proof-ready.",
+      detail: requiredChapterCount > 0
+        ? `${readyChapterCount} of ${requiredChapterCount} required chapters are complete or ready for review.`
+        : "Add the required chapters.",
     },
     {
       key: "board_packet_artifact",
-      label: "Board-packet artifact",
+      label: "Board packet",
       ready: hasGeneratedPacket,
       detail: hasGeneratedPacket
-        ? `${generatedPacketCount}/${packetRecordCount} packet record${packetRecordCount === 1 ? " has" : "s have"} a generated artifact for operator review.`
-        : packetRecordCount > 0
-          ? "A board-packet record exists, but it still needs a generated artifact before closeout review."
-          : "Create and generate a board-packet artifact before board closeout review.",
+        ? `${generatedPacketCount} of ${packetRecordCount} generated.`
+        : packetRecordCount > 0 ? "Generate the board packet." : "Create a board packet.",
     },
   ];
 
@@ -526,41 +522,28 @@ export function buildRtpAdoptionRecordProofSummary({
   const missingChecks = checks.filter((check) => !check.ready);
 
   if (missingChecks.length === 0) {
+    const review = "Staff must verify notices, resolutions, responses to comments and the final packet before sharing.";
     return {
-      label: status === "adopted" ? "Adopted record assembled" : "Record assembly ready",
-      detail:
-        "Adoption date, public review window, required chapter posture, and a generated board-packet artifact are present. Operator review is still required before using this outside OpenPlan.",
+      label: "Ready for staff review",
+      detail: review,
       tone: "success",
       ready: true,
       readyCheckCount,
       totalCheckCount: checks.length,
       checks,
-      actionItems: ["Have the responsible operator verify notices, resolutions, comment-response material, and the final board packet."],
-    };
-  }
-
-  if (status === "adopted") {
-    return {
-      label: "Adopted record needs backfill",
-      detail: `${missingChecks[0]?.detail ?? "Backfill the adoption record proof fields."} This is an operations cue, not a legal certification.`,
-      tone: "warning",
-      ready: false,
-      readyCheckCount,
-      totalCheckCount: checks.length,
-      checks,
-      actionItems: missingChecks.map((check) => check.detail).slice(0, 4),
+      actionItems: [review],
     };
   }
 
   return {
-    label: readyCheckCount >= 2 ? "Record proofing in progress" : "Record proofing needs setup",
-    detail: `${missingChecks[0]?.detail ?? "Add the missing adoption record proof fields."} OpenPlan keeps this as supervised workbench evidence, not an automated compliance finding.`,
-    tone: readyCheckCount === 0 ? "neutral" : "warning",
+    label: status === "adopted" ? "Adoption record incomplete" : "Incomplete",
+    detail: "Agency staff must verify compliance.",
+    tone: readyCheckCount === 0 && status !== "adopted" ? "neutral" : "warning",
     ready: false,
     readyCheckCount,
     totalCheckCount: checks.length,
     checks,
-    actionItems: missingChecks.map((check) => check.detail).slice(0, 4),
+    actionItems: missingChecks.map((check) => check.detail),
   };
 }
 
@@ -748,13 +731,13 @@ export function buildRtpPublicReviewSummary({
   const actionItems: string[] = [];
 
   if (!hasReviewWindow) {
-    actionItems.push("Set a public review open and close window before calling the cycle review-ready.");
+    actionItems.push("Set the opening and closing dates for public review.");
   }
   if (cycleLevelCampaignCount === 0) {
-    actionItems.push("Create one whole-cycle engagement campaign so planwide comments land on a single RTP review target.");
+    actionItems.push("Create a campaign for comments on the whole plan.");
   }
   if (totalCampaignCount === 0) {
-    actionItems.push("Add at least one RTP-linked engagement campaign so review comments can feed back into the cycle.");
+    actionItems.push("Link a campaign to this plan.");
   }
   if (!packets.examined) {
     // NOT "create a packet" — this caller looked at no packet record and cannot
@@ -766,17 +749,17 @@ export function buildRtpPublicReviewSummary({
     actionItems.push("Create and generate a current RTP packet before board or public review begins.");
   }
   if (pendingCommentCount > 0) {
-    actionItems.push(`Resolve ${pendingCommentCount} pending public comment${pendingCommentCount === 1 ? "" : "s"} before final packet closeout.`);
+    actionItems.push(`Resolve ${pendingCommentCount} pending public comment${pendingCommentCount === 1 ? "" : "s"} before finalizing the packet.`);
   }
-  if (approvedCommentCount === 0) {
-    actionItems.push("Approve at least one categorized comment so the cycle has a real comment-response basis, not just setup state.");
+  if (approvedCommentCount === 0 && pendingCommentCount === 0) {
+    actionItems.push("No comments are approved yet.");
   }
 
   if (status === "public_review" && hasReviewWindow && totalCampaignCount > 0 && hasPacketArtifact) {
     if (pendingCommentCount > 0) {
       return {
         label: "Public review active",
-        detail: `${pendingCommentCount} comment${pendingCommentCount === 1 ? " is" : "s are"} still waiting for operator review while ${readyCommentCount} approved item${readyCommentCount === 1 ? " is" : "s are"} already ready for packet handoff.`,
+        detail: `${pendingCommentCount} comment${pendingCommentCount === 1 ? " awaits" : "s await"} staff review. ${readyCommentCount} approved comment${readyCommentCount === 1 ? " is" : "s are"} ready for the packet.`,
         tone: "warning",
         actionItems: actionItems.slice(0, 3),
       };
@@ -786,8 +769,8 @@ export function buildRtpPublicReviewSummary({
       label: readyCommentCount > 0 ? "Approved comments ready" : "Public review active",
       detail:
         readyCommentCount > 0
-          ? `${readyCommentCount} approved comment${readyCommentCount === 1 ? " is" : "s are"} ready for packet handoff and the current RTP packet is in place for review closure.`
-          : "The cycle is in public review posture with a live window, engagement linkage, and a generated packet, but approved comment-response material is still missing.",
+          ? `${readyCommentCount} approved comment${readyCommentCount === 1 ? " is" : "s are"} ready for the packet.`
+          : "The packet is available. No approved comments are ready to include.",
       tone: readyCommentCount > 0 ? "success" : "info",
       actionItems:
         readyCommentCount > 0
@@ -802,7 +785,7 @@ export function buildRtpPublicReviewSummary({
   // caller COULD see, and an explicit gap where the packet posture would be.
   if (!packets.examined && hasReviewWindow && totalCampaignCount > 0) {
     return {
-      label: "Public review posture stated without packet records",
+      label: "Packet status unknown",
       detail: `This document did not examine packet records for this cycle, so it states nothing about whether a current RTP packet exists. The cycle has a public review window and ${totalCampaignCount} linked engagement campaign${totalCampaignCount === 1 ? "" : "s"}.`,
       tone: "info",
       actionItems: actionItems.slice(0, 3),
@@ -816,7 +799,7 @@ export function buildRtpPublicReviewSummary({
       tone: approvedCommentCount > 0 ? "success" : "info",
       actionItems:
         approvedCommentCount > 0
-          ? ["Move the cycle into public review when intake should open.", "Keep packet refreshes tied to approved comment-response changes."]
+          ? ["Start public review when you are ready to take comments.", "Update the packet when approved responses change."]
           : actionItems.slice(0, 3),
     };
   }

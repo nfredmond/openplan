@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 
 // Preview and apply share this deliberate UTF-8 JSON transport limit. Never truncate review data.
@@ -162,7 +163,7 @@ export function assessedFundingNumber(value: number): number | null {
   return Number.isFinite(value) ? value : null;
 }
 export function sumAssessedFunding(values: Array<number | null | undefined>): number | null {
-  return values.some((v)=>v===null || v===undefined || !Number.isFinite(v)) ? null : values.reduce<number>((sum,v)=>sum+v!,0);
+  return values.some((v)=>v===null || v===undefined || !Number.isFinite(v)) ? null : values.reduce<number>((sum,v)=>roundCurrencyAmount(sum+v!),0);
 }
 export function comparableFundingText(facts: ComparableFunding, field: "ceiling" | "match" = "ceiling"): string {
   const amount=facts[field];

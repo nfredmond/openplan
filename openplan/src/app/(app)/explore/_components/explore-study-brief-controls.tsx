@@ -326,7 +326,7 @@ export function ExploreStudyBriefControls({
           ) : null}
         </div>
 
-        {error ? <ErrorState compact title="Input review required" description={error} /> : null}
+        {error ? <ErrorState compact title="Could not continue" description={error} /> : null}
       </div>
 
       <GuidedFlow flow={flow} />

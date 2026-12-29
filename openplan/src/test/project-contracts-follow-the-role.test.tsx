@@ -20,23 +20,23 @@ describe("a project's contracts", () => {
   it("lets a viewer read the titles without a link to a page that refuses them", () => {
     show({ rows, role: "viewer" });
     expect(screen.getByText("Corridor contract")).toBeInTheDocument();
-    expect(links()).toEqual(["Open the engagement register"]);
+    expect(links()).toEqual(["Open the client contracts"]);
     cleanup();
     // A role that could not be read is treated the same way.
     show({ rows, role: null });
-    expect(links()).toEqual(["Open the engagement register"]);
+    expect(links()).toEqual(["Open the client contracts"]);
   });
 
   it("offers to add a contract only to someone who can", () => {
     show({ rows: [], role: "member" });
     expect(screen.getByText("No contracts linked to this project yet.")).toBeInTheDocument();
-    expect(links()).toEqual(["Weekly assignment management", "Open the engagement register"]);
+    expect(links()).toEqual(["Weekly assignment management", "Open the client contracts"]);
     cleanup();
     show({ rows: [], role: "owner" });
     expect(links()).toEqual(["Weekly assignment management", "Create a project-linked contract in Invoicing"]);
     cleanup();
     show({ rows, role: "owner" });
-    expect(links()).toEqual(["Weekly assignment management", "Corridor contract", "Open the engagement register"]);
+    expect(links()).toEqual(["Weekly assignment management", "Corridor contract", "Open the client contracts"]);
   });
 
   it("reports a list cut off by a failed read as unread, not as shorter", async () => {

@@ -142,7 +142,7 @@ function DetailsForm({
   fromCatalog,
   catalogProgramName = null,
   isProposal,
-  calendar,
+  calendar: pageCalendar,
   onBusy,
   onCancel,
   onSaved,
@@ -152,6 +152,8 @@ function DetailsForm({
   onSaved: (details: OpportunityDetails) => void;
 }) {
   const router = useRouter();
+  // The clock the form opened on, which is the one a typed date is read on.
+  const [calendar] = useState(pageCalendar);
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
   const [initial] = useState(() => toDraft(details, timeZone));
   const [draft, setDraft] = useState(initial);

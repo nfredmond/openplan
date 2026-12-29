@@ -13,7 +13,7 @@ import {
   CRASH_FILTER_FACETS,
   CRASH_QUERY_PROJECTION,
   narrowedChoice,
-  parseFacetParam,
+  parseCrashFilterSelection,
   type CrashFilterSelection,
 } from "@/lib/safety/crash-filters";
 import { toStoredCrashProperties } from "@/lib/safety/crash-properties";
@@ -174,13 +174,9 @@ export async function GET(request: NextRequest) {
     // the vocabulary is a 400, never a quietly unfiltered export — a file whose
     // header claims a filter the query never applied is the worst artefact this
     // route could produce.
-    const facetSelection: CrashFilterSelection = {};
-    for (const facet of CRASH_FILTER_FACETS) {
-      const values = parseFacetParam(facet, request.nextUrl.searchParams.get(facet.id));
-      if (values === null) {
-        return NextResponse.json({ error: "Invalid crash export parameters" }, { status: 400 });
-      }
-      if (values.length > 0) facetSelection[facet.id] = values;
+    const facetSelection = parseCrashFilterSelection((key) => request.nextUrl.searchParams.get(key));
+    if (facetSelection === null) {
+      return NextResponse.json({ error: "Invalid crash export parameters" }, { status: 400 });
     }
     const selection: CrashFilterSelection = {
       ...facetSelection,
@@ -365,8 +361,8 @@ export async function GET(request: NextRequest) {
     const severityFacet = CRASH_FILTER_FACETS.find((facet) => facet.id === "severity");
     const severityChoice = severityFacet
       ? narrowedChoice(severityFacet, selection.severity)
-      : [];
-    if (severityChoice.length > 0 && !severityChoice.includes("pdo")) {
+      : null;
+    if (severityChoice && !severityChoice.includes("pdo")) {
       caveats.push(SAFETY_PDO_COMPARABILITY_CAVEAT);
     }
     if (undrawableCount > 0) {

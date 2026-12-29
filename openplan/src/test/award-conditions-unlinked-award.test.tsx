@@ -1,3 +1,4 @@
+import { cloneElement } from "react";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -29,13 +30,13 @@ vi.mock("@/components/grants/award-condition-handoff", () => ({ AwardConditionHa
 
 import AwardConditionsPage from "@/app/(app)/grants/award-conditions/page";
 
-/** The page returns a server component for this state, so resolve it before rendering. */
+/** The page returns a server component inside the workspace gate for this state, so resolve it before rendering. */
 async function renderUnlinkedAward() {
-  const element = (await AwardConditionsPage({ searchParams: Promise.resolve({ awardId: "award-1" }) })) as unknown as {
-    type: (props: unknown) => Promise<React.ReactElement>;
-    props: unknown;
-  };
-  render(await element.type(element.props));
+  const gate = (await AwardConditionsPage({ searchParams: Promise.resolve({ awardId: "award-1" }) })) as React.ReactElement<{
+    children: React.ReactElement;
+  }>;
+  const inner = gate.props.children as unknown as { type: (props: unknown) => Promise<React.ReactElement>; props: unknown };
+  render(cloneElement(gate, {}, await inner.type(inner.props)));
 }
 
 describe("award conditions for an award with no linked opportunity", () => {

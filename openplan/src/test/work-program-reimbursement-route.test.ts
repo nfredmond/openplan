@@ -52,7 +52,7 @@ describe("private reimbursement HTTP boundary", () => {
   access(); const command = { kind: "save", requestId: randomUUID(), claimId: randomUUID(), expectedVersion: 0, draft: packetFixture().draft };
   mocks.service.mockReturnValue({ rpc: vi.fn().mockResolvedValue({ data: { version: 1 }, error: null }) });
   mocks.source.mockReturnValue("planner_agent"); expect((await POST(request(command), context)).status).toBe(403);
-  mocks.source.mockReturnValue("manual"); expect((await POST(request({ ...command, draft: { ...command.draft, formEvidence: "" } }), context)).status).toBe(400);
+  mocks.source.mockReturnValue("manual"); const incomplete = await POST(request({ ...command, draft: { ...command.draft, formEvidence: "" } }), context); expect(incomplete.status).toBe(400); expect(await incomplete.json()).toEqual({ error: "Form evidence: Fill this in.", problem: "Fill this in.", field: "draft.formEvidence" });
   expect(mocks.service).not.toHaveBeenCalled();
   const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "PT409", message: "Packet changed" } }); mocks.service.mockReturnValue({ rpc });
   expect((await POST(request(command), context)).status).toBe(409);

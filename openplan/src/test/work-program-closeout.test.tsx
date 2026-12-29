@@ -3,12 +3,13 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { randomUUID } from "node:crypto";
 import { packetFixture } from "./helpers/owp-reimbursement-fixture";
 import { carryoverAllocations, closeoutRefundBalance, closeoutClaimBalance, closeoutCommandSchema, initialCloseoutAssessment, type CloseoutData, type CloseoutSource } from "@/lib/programs/work-program/closeout";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 import { CloseoutPanel } from "@/components/programs/work-program/closeout-panel";
 
 function example(): CloseoutData {
   const { report, actual, draft } = packetFixture();
   const sourceReport = structuredClone(report); delete sourceReport.snapshot.reimbursement;
-  const source: CloseoutSource = { report: sourceReport, actuals: [{ ...actual, currency: "USD" }, ...["USD", "EUR"].map(currency => ({ ...actual, id: randomUUID(), entry_id: randomUUID(), currency, source_key: `synthetic-${currency}-receipt`, kind: "payment" as const, amount: "7.00", hours: null, detail: { ...actual.detail, kind: "payment" as const, amount: "7.00", hours: null } }))], successors: [], reimbursement: { claims: [{ id: report.snapshot.reimbursement!.claimId, version: 2, state: "reviewed", current_report_id: report.id, draft }], reports: [report], events: [] } };
+  const source: CloseoutSource = { report: sourceReport, actuals: [{ ...actual, currency: "USD" }, ...["USD", "EUR"].map(currency => ({ ...actual, id: randomUUID(), entry_id: randomUUID(), currency, source_key: `synthetic-${currency}-receipt`, kind: "payment" as const, amount: "7.00", hours: null, detail: { ...actual.detail, description: `Synthetic ${currency} receipt`, kind: "payment" as const, amount: "7.00", hours: null } }))], successors: [], reimbursement: { claims: [{ id: report.snapshot.reimbursement!.claimId, version: 2, state: "reviewed", current_report_id: report.id, draft }], reports: [report], events: [] } };
   return { source, sourceHash: "a".repeat(64), records: [] };
 }
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
@@ -58,18 +59,18 @@ describe("saved closeout evidence and recovery", () => {
     fireEvent.change(screen.getByLabelText("Work 1 disposition"), { target: { value: "carryover" } });
     const set = (n: number, label: string, value: string) => fireEvent.change(screen.getByLabelText(`Work 1 allocation ${n} ${label}`), { target: { value } });
     const target = data.source.successors[0], fund = target.content_json.preparation!.funds[0], element = target.content_json.elements[0];
-    set(1, "successor baseline", target.id); set(1, "successor element", element.id); set(1, "source fund", fund.id); set(1, "successor fund", fund.id); set(1, "carryover amount", "12.30");
+    set(1, "next cycle version", target.id); set(1, "next cycle element", element.id); set(1, "source fund", fund.id); set(1, "next cycle fund", fund.id); set(1, "carryover amount", "12.30");
     fireEvent.click(screen.getByRole("button", { name: "Add carryover allocation to work 1" }));
-    set(2, "successor baseline", target.id); set(2, "successor element", element.id); set(2, "source fund", fund.id); set(2, "successor fund", fund.id); set(2, "carryover amount", "7.70");
-    set(2, "successor baseline", data.source.successors[1].id);
-    expect(screen.getByLabelText("Work 1 allocation 2 successor element")).toHaveValue("");
-    expect(screen.getByLabelText("Work 1 allocation 2 successor fund")).toHaveValue("");
-    set(2, "successor element", element.id); set(2, "successor fund", fund.id);
+    set(2, "next cycle version", target.id); set(2, "next cycle element", element.id); set(2, "source fund", fund.id); set(2, "next cycle fund", fund.id); set(2, "carryover amount", "7.70");
+    set(2, "next cycle version", data.source.successors[1].id);
+    expect(screen.getByLabelText("Work 1 allocation 2 next cycle element")).toHaveValue("");
+    expect(screen.getByLabelText("Work 1 allocation 2 next cycle fund")).toHaveValue("");
+    set(2, "next cycle element", element.id); set(2, "next cycle fund", fund.id);
     expect(screen.getAllByText(`Source funding: ${fund.name} · ${fund.vintage}.`)).toHaveLength(2);
     expect(screen.getAllByText((_content, node) => node?.tagName === "P" && node.textContent?.includes(`Fund: ${fund.name} · ${fund.vintage}.`) === true)).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Add carryover allocation to work 1" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove allocation 3 from work 1" }));
-    expect(screen.queryByLabelText("Work 1 allocation 3 successor baseline")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Work 1 allocation 3 next cycle version")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save reconciliation draft" }));
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).toMatchObject({ assessment: { work: [{ successorRevisionId: null, successorElementId: null, sourceFundId: null, successorFundId: null, amount: null, allocations: [{ successorRevisionId: target.id, successorElementId: element.id, sourceFundId: fund.id, successorFundId: fund.id, amount: "12.30" }, { successorRevisionId: data.source.successors[1].id, successorElementId: element.id, sourceFundId: fund.id, successorFundId: fund.id, amount: "7.70" }] }] } });
@@ -106,13 +107,13 @@ describe("saved closeout evidence and recovery", () => {
     fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: data.source.report.id } });
     await screen.findByRole("button", { name: "Match refund payment to claim 1" });
     fireEvent.click(screen.getByRole("button", { name: "Match refund payment to claim 1" }));
-    expect(screen.queryByRole("option", { name: /synthetic-EUR-receipt/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Synthetic EUR receipt/ })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Claim 1 refund payment 1"), { target: { value: data.source.actuals[1].id } });
     expect(screen.getByText(`Payment reference: ${data.source.actuals[1].detail.sourceReference}`)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Claim 1 refund payment 1 amount"), { target: { value: "4.00" } });
     fireEvent.change(screen.getByLabelText("Claim 1 refund due (blank means unknown)"), { target: { value: "6.00" } });
     fireEvent.change(screen.getByLabelText("Claim 1 reconciliation evidence"), { target: { value: "Synthetic outgoing reference" } });
-    expect(screen.getByText(/Assessed refund less matched outbound payments: 2.00/)).toBeInTheDocument();
+    expect(screen.getByText(/Refund due less payments made: \$2\.00/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save reconciliation draft" }));
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).toMatchObject({ kind: "save", assessment: { claims: [{ refundPayments: [{ actualVersionId: data.source.actuals[1].id, amount: "4.00" }], refundDue: "6.00", evidence: "Synthetic outgoing reference" }] } });
@@ -120,6 +121,21 @@ describe("saved closeout evidence and recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Match refund payment to claim 1" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove refund payment 1 from claim 1" }));
     expect(screen.queryByLabelText("Claim 1 refund payment 1")).not.toBeInTheDocument();
+  });
+  it("names the box of a refused reconciliation and moves there", async () => {
+    const data = example();
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, options?: RequestInit) => options?.method === "POST"
+      ? Response.json(refusedForm(closeoutCommandSchema.safeParse(JSON.parse(String(options.body))).error!.issues), { status: 400 })
+      : Response.json(data)));
+    render(<CloseoutPanel programId={randomUUID()} userId={randomUUID()} reports={[data.source.report]}/>);
+    await act(async () => {});
+    fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: data.source.report.id } });
+    const due = await screen.findByLabelText("Claim 1 refund due (blank means unknown)");
+    fireEvent.change(due, { target: { value: "$6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save reconciliation draft" }));
+    expect(await screen.findByText(/^Claim 1 refund due \(blank means unknown\): Enter a number such as/)).toHaveAttribute("role", "alert");
+    expect(due).toHaveFocus();
+    expect(due).toHaveValue("$6");
   });
   it("rejects malformed money and unapproved command fields", () => {
     const data = example(); const command = { kind: "save", requestId: randomUUID(), reportId: data.source.report.id, expectedVersion: 0, sourceHash: data.sourceHash, assessment: initialCloseoutAssessment(data.source) };
@@ -139,13 +155,13 @@ describe("saved closeout evidence and recovery", () => {
     fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: data.source.report.id } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Save reconciliation draft" })).not.toBeDisabled());
     fireEvent.click(screen.getByRole("button", { name: "Save reconciliation draft" }));
-    await screen.findByText("Synthetic interrupted response");
+    await screen.findByText(/Your last save may have gone through/);
     expect(screen.getByRole("button", { name: "Save reconciliation draft" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Save reconciliation approval" })).toBeDisabled();
     view.unmount();
     render(<CloseoutPanel programId={programId} userId={userId} reports={[data.source.report]}/>);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Retry reconciliation save" })).not.toBeDisabled());
-    fireEvent.click(screen.getByRole("button", { name: "Retry reconciliation save" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(bodies).toHaveLength(2)); expect(bodies[1]).toBe(bodies[0]);
     expect(JSON.parse(localStorage.getItem(`owp-closeout-pending:${userId}:${programId}`)!)).toEqual(JSON.parse(bodies[0]));
   });
@@ -160,8 +176,8 @@ describe("saved closeout evidence and recovery", () => {
     fireEvent.change(screen.getByLabelText("Reconciliation approval or reopening evidence"), { target: { value: "Synthetic authority" } });
     expect(screen.getByRole("button", { name: "Save reconciliation approval" })).not.toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Match receipt to claim 1" }));
-    expect(screen.getByRole("option", { name: /synthetic-USD-receipt/ })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /synthetic-EUR-receipt/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Synthetic USD receipt · \$7\.00/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Synthetic EUR receipt/ })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Register completeness and reconciliation evidence"), { target: { value: "Unsaved edits" } });
     expect(screen.getByRole("button", { name: "Save reconciliation approval" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Reload reconciliation" }));
@@ -193,13 +209,13 @@ describe("saved closeout evidence and recovery", () => {
     expect(screen.getByRole("button", { name: "Close accounting period" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Reconciliation approval or reopening evidence"), { target: { value: "Synthetic closure authority" } });
     fireEvent.click(screen.getByRole("button", { name: "Close accounting period" }));
-    await screen.findByText("Synthetic lost closure response");
+    await screen.findByText(/Your last save may have gone through/);
     expect(screen.getByRole("button", { name: "Close accounting period" })).toBeDisabled();
     expect(bodies[0]).toMatchObject({ kind: "close_period", expectedClosureVersion: 0, expectedVersion: 2, sourceHash: data.sourceHash, reportId: record.report_id });
     view.unmount();
     render(<CloseoutPanel programId={programId} userId={userId} reports={[data.source.report]}/>);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Retry reconciliation save" })).not.toBeDisabled());
-    fireEvent.click(screen.getByRole("button", { name: "Retry reconciliation save" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await screen.findByRole("button", { name: "Reopen accounting period" });
     expect(bodies[1]).toEqual(bodies[0]);
     expect(screen.getByRole("button", { name: "Reopen approved reconciliation" })).toBeDisabled();

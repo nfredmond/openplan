@@ -22,6 +22,8 @@ export function RtpPublicShareControls({
   const router = useRouter();
   const [enabled, setEnabled] = useState(initialEnabled);
   const [token, setToken] = useState(initialToken);
+  // A new key clears "Link replaced", which was about the page before the switch.
+  const [switches, setSwitches] = useState(0);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +49,7 @@ export function RtpPublicShareControls({
       if (!response.ok) throw new Error(payload.error || "Failed to update public sharing");
       setEnabled(Boolean(payload.enabled));
       if (payload.token) setToken(payload.token);
+      setSwitches((count) => count + 1);
       router.refresh();
     } catch (toggleError) {
       setError(toggleError instanceof Error ? toggleError.message : "Failed to update public sharing");
@@ -107,7 +110,7 @@ export function RtpPublicShareControls({
                 href={publicPath ?? "#"}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-w-0 flex-1 truncate text-xs text-foreground underline-offset-2 hover:underline"
+                className="min-w-0 flex-[1_1_14rem] [overflow-wrap:anywhere] text-xs text-foreground underline-offset-2 hover:underline"
               >
                 {publicUrl}
               </a>
@@ -125,6 +128,7 @@ export function RtpPublicShareControls({
           )}
           {canWrite && token ? (
             <ReplacePublicLinkButton
+              key={switches}
               endpoint={`/api/rtp-cycles/${rtpCycleId}/share-token`}
               currentToken={token}
               onReplaced={(next) => {

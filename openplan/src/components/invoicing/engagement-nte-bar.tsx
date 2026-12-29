@@ -32,7 +32,7 @@ export function EngagementNteBar({ summary }: { summary: EngagementBilledSummary
   }
   const billed = summary.billedToDate === null
     ? sourceUnavailable
-      ? `Engagement invoice summary ${summary.source?.state === "pending" ? "pending schema upgrade" : "source unavailable"}. Gross billed and draft positions are unknown.`
+      ? "This contract's billing totals could not be read. Gross billed and draft amounts are unknown."
       : `Gross billed calculation unavailable (${summary.unavailable?.billedToDate ?? "unavailable"} amount).`
     : `${money(summary.billedToDate)} gross billed before retention.`;
   const hasDraft = !sourceUnavailable && summary.draftedUnbilled !== null && compareMoney(summary.draftedUnbilled, 0) > 0;

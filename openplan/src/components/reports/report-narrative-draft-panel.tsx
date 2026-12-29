@@ -211,12 +211,7 @@ function SectionDraftCard({
       data-testid={`narrative-draft-section-${section.sectionKey}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-foreground">{section.title}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Section key <code>{section.sectionKey}</code>
-          </p>
-        </div>
+        <p className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{section.title}</p>
         <StatusBadge tone={statusTone}>{statusLabel}</StatusBadge>
       </div>
 

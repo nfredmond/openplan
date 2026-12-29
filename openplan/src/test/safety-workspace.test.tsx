@@ -502,8 +502,9 @@ describe("SafetyWorkspace coverage disclosure", () => {
 
     render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest({ severityCompleteness: "kabco_full" })} studyArea={seededStudyArea()} />);
 
-    expect(await screen.findByRole("heading", { name: /Highest observed KSI concentrations/i })).toBeInTheDocument();
-    expect(screen.getAllByText(/7 KSI crashes/i)).toHaveLength(2);
+    expect(await screen.findByRole("heading", { name: /Highest concentrations of killed or seriously injured/i })).toBeInTheDocument();
+    expect(screen.getByText(/7 KSI crashes/i)).toBeInTheDocument();
+    expect(screen.getByText(/7 fatal or serious-injury crashes/)).toBeInTheDocument();
     expect(screen.getByText("39.15000, -123.21000")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Show concentration 1 on map/i })).toBeInTheDocument();
     expect(screen.getByText("Community burden screen")).toBeInTheDocument();
@@ -538,7 +539,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       }),
     })));
     render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest({ severityCompleteness })} studyArea={seededStudyArea()} />);
-    expect(await screen.findByText(/KSI rankings and community burden are withheld/i)).toBeInTheDocument();
+    expect(await screen.findByText(/killed or seriously injured \(KSI\) crashes and community burden are withheld/i)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Highest observed KSI/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/7 KSI crashes/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/0 serious injury/i)).not.toBeInTheDocument();
@@ -1109,6 +1110,17 @@ describe("SafetyWorkspace coverage disclosure", () => {
       expect(screen.getByText(/1,180 reported ·/)).toBeInTheDocument();
     });
 
+    it("links to the project when the project has no study area to match", async () => {
+      vi.stubGlobal("fetch", routedFetch(mockCrashResponse(), {
+        ok: false, status: 409, json: async () => ({ areaMatch: "no_project_area", error: "raw" }),
+      } as Response) as unknown as typeof fetch);
+      render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()}
+        projects={[{ id: "project-9", name: "Main Street", status: "active" }]} openedForProject={{ id: "project-9", name: "Main Street" }} />);
+      fireEvent.click(screen.getByRole("button", { name: "Retrieve crash data" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("This project has no study area yet.");
+      expect(screen.getByRole("link", { name: "Set the project’s study area" })).toHaveAttribute("href", "/projects/project-9#project-identity");
+    });
+
     it("says a retrieval ran out of time and what to change", async () => {
       // The host's timeout page is not JSON.
       const timedOut = { ok: false, status: 504, json: async () => { throw new SyntaxError("Unexpected token"); } } as unknown as Response;
@@ -1394,6 +1406,41 @@ describe("SafetyWorkspace coverage disclosure", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Pedestrian/ }));
 
     await waitFor(() => expect(screen.getByText(/Showing 1 of 2 mappable/i)).toBeInTheDocument());
+  });
+
+  it("matches nothing, and turns the downloads off, once every severity is switched off", async () => {
+    // Answers the way the route does: an empty `severity=` matches no crash.
+    const asked: (string | null)[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+      const severity = new URL(String(input), "http://localhost").searchParams.get("severity");
+      asked.push(severity);
+      return mockCrashResponse([], severity === "" ? 0 : 521);
+    }));
+
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest({ severityCompleteness: "kabco_full" })} studyArea={seededStudyArea()} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Download CSV" })).toBeEnabled());
+
+    const severity = screen.getByRole("group", { name: /Severity/i });
+    for (const chip of within(severity).getAllByRole("button", { pressed: true })) fireEvent.click(chip);
+
+    expect(within(severity).queryAllByRole("button", { pressed: true })).toHaveLength(0);
+    expect(await screen.findByText("Nothing matches these filters in this area, so there is nothing to export.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download CSV" })).toBeDisabled();
+    expect(asked.at(-1)).toBe("");
+  });
+
+  it("turns the downloads off when no crash of a live read matches the filters", async () => {
+    const response = await realReadOnlyResponse([liveRecord({ externalId: "a", severity: "fatal" })]);
+    vi.stubGlobal("fetch", routedFetch(mockCrashResponse(), response) as unknown as typeof fetch);
+
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
+    selectStudyArea("tx-county");
+    fireEvent.click(await screen.findByRole("button", { name: /Retrieve crash data/i }));
+    await screen.findByText(/Showing 1 of 1 mappable/i);
+    fireEvent.click(screen.getByRole("button", { name: /^Fatal/ }));
+
+    expect(await screen.findByText(/Showing 0 of 1 mappable/i)).toBeInTheDocument();
+    expect(screen.getByText("Nothing matches these filters in this area, so there is nothing to export.")).toBeInTheDocument();
   });
 
   it("disables a facet the covering source has no field for, and says why", async () => {

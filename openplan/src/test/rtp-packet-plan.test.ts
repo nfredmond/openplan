@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+import { sumAssessedFunding } from "@/lib/grants/award-handoff";
+import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { loadReportPacketFreshness } from "@/lib/reports/packet-freshness-loader";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { buildRtpCycleExportInput, packetPlanRecord, renderRtpExportDocumentHtml } from "@/lib/rtp/export-input";
@@ -349,6 +351,25 @@ describe("a packet made before plan records were kept", () => {
     expect((await judge()).changes).toEqual(["Chapters complete or ready"]);
     delete source.chapterCompleteCount;
     expect((await judge()).changes).toEqual([]);
+  });
+
+  it("stays current when an older packet saved a total with a floating-point remainder", async () => {
+    const parts = [87436.59, 16882.96, 1528.75, 0.7];
+    const remainder = parts.reduce((sum, part) => sum + part, 0);
+    expect(remainder).not.toBe(105849);
+    expect(sumAssessedFunding(parts)).toBe(105849);
+
+    const award = { id: "award-1", project_id: FRESH_P1, awarded_amount: 105849, match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: EARLIER, created_at: EARLIER };
+    db.funding_awards = [award];
+    const saved = buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [award], opportunities: [], invoices: [] }], capturedAt: EARLIER });
+    source.rtpFundingSnapshot = { ...saved, committedFundingAmount: remainder };
+    expect(await judge()).toMatchObject({ label: "Source evidence unassessed", changes: [] });
+
+    source.rtpFundingSnapshot = { ...saved, committedFundingAmount: 105848.99 };
+    const { entries } = await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
+    expect(entries[0].evaluation.planComparison?.items.filter((item) => item.status !== "unchanged")).toEqual([
+      { label: "Project funding", status: "updated", detail: "Awarded: $105,848.99 to $105,849." },
+    ]);
   });
 
   it("does not manufacture drift from partial history or malformed saved rows", async () => {
