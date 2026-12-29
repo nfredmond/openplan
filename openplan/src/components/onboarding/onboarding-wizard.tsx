@@ -76,13 +76,15 @@ export function OnboardingWizard({ defaultWorkspaceName = "" }: { defaultWorkspa
               <Input
                 id="onboarding-workspace-name"
                 value={workspaceName}
-                onChange={(event) => setWorkspaceName(event.target.value)}
+                onChange={(event) => {
+                  setWorkspaceName(event.target.value);
+                  setError(null);
+                }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !creating) void createWorkspace();
                 }}
                 placeholder="Regional Planning Commission"
                 autoFocus
-                maxLength={120}
               />
             </div>
 

@@ -6,6 +6,7 @@ const refreshMock = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshMock }) }));
 
 import { ProjectSpendEntryControls } from "@/components/projects/project-spend-entry-controls";
+import { WorkspaceTimeZonePanel } from "@/components/workspaces/workspace-time-zone-panel";
 import { FocusKeeper } from "@/components/ui/focus-keeper";
 import type { ProjectSpendEntryRow } from "@/lib/projects/budget-queries";
 
@@ -89,6 +90,70 @@ describe("keyboard focus through a save", () => {
       expect(document.activeElement).toBe(document.body);
       document.body.innerHTML = "";
     }
+  });
+
+  it("goes to the field when a finished save leaves nothing to save", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ timeZone: "America/Denver" }), { status: 200 })));
+    const calendar = { timeZone: "UTC", source: "utc_fallback" as const };
+    render(
+      <>
+        <FocusKeeper />
+        <input aria-label="Find a page" />
+        <WorkspaceTimeZonePanel workspaceId="w-1" canManage savedTimeZone={null} effective={calendar} fallback={calendar} unreadable={false} />
+      </>
+    );
+    const zone = screen.getByRole("combobox");
+    fireEvent.change(zone, { target: { value: "America/Denver" } });
+    zone.focus();
+    const save = screen.getByRole("button", { name: "Save" });
+    save.focus();
+    fireEvent.click(save);
+    expect(await screen.findByText("Dates use America/Denver.")).toBeInTheDocument();
+    expect(save).toBeDisabled();
+    await waitFor(() => expect(document.activeElement).toBe(zone));
+  });
+
+  function renderNamedForm() {
+    render(
+      <>
+        <FocusKeeper />
+        <form><input aria-label="Name" /><button type="button">Save</button></form>
+      </>
+    );
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+    const name = screen.getByLabelText("Name");
+    name.focus();
+    save.focus();
+    return { save, name };
+  }
+
+  it("waits for the button's own label before moving to the field", async () => {
+    const { save, name } = renderNamedForm();
+    save.textContent = "Saving…";
+    await disableAsABrowserWould(save);
+    expect(document.activeElement).toBe(document.body);
+    save.textContent = "Save";
+    await waitFor(() => expect(document.activeElement).toBe(name));
+  });
+
+  it("moves on when the refreshed record disables the button it returned to", async () => {
+    const { save, name } = renderNamedForm();
+    await disableAsABrowserWould(save);
+    save.disabled = false;
+    await waitFor(() => expect(document.activeElement).toBe(save));
+    save.disabled = true;
+    await waitFor(() => expect(document.activeElement).toBe(name));
+  });
+
+  it("does not jump to a field outside the button's own form", async () => {
+    const { save, amount } = renderForm();
+    amount.focus();
+    save.focus();
+    save.textContent = "Saving…";
+    await disableAsABrowserWould(save);
+    save.textContent = "Save";
+    await Promise.resolve();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("leaves alone a button that never had focus", async () => {
