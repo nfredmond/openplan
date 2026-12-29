@@ -185,7 +185,7 @@ export default async function DashboardPage({
       limitPerSource: BACKLOG_CAP_PER_SOURCE,
       dueBefore: boundary,
       now,
-      timeZone,
+      calendar,
       readOnly: isViewer,
     }),
     // Dated work from the boundary forward, soonest first. Read separately so
@@ -200,7 +200,7 @@ export default async function DashboardPage({
       dueOnOrBefore: chartEnd,
       datedOnly: true,
       now,
-      timeZone,
+      calendar,
     }),
     loadWorkspaceDates(
       supabase as unknown as WorkspaceDatesSupabaseLike,
@@ -208,7 +208,7 @@ export default async function DashboardPage({
       boundary,
       chartEnd,
       now,
-      timeZone
+      calendar
     ),
   ]);
 
@@ -254,8 +254,8 @@ export default async function DashboardPage({
     ...workspaceDates.missed,
     ...workspaceDates.items,
   ]);
-  const overdue = datedItems.filter((item) => isCalendarDayPast(item.dueOn, workspaceToday));
-  const allUpcoming = datedItems.filter((item) => !isCalendarDayPast(item.dueOn, workspaceToday));
+  const overdue = datedItems.filter((item) => item.overdue);
+  const allUpcoming = datedItems.filter((item) => !item.overdue);
   const nextDays = withinWindow(allUpcoming, windowEnd);
   const comingUpCapped = cappedSourcesSentence(
     [

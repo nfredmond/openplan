@@ -12,6 +12,7 @@ import {
   PORTFOLIO_LANE_SELECTS,
   PORTFOLIO_MAX_PROJECTS,
 } from "@/lib/projects/portfolio-queries";
+import { NO_ZONE } from "./helpers/workspace-calendar";
 
 /**
  * THE PORTFOLIO TABLE, THROUGH ITS REAL LOADER.
@@ -319,7 +320,7 @@ async function summarize(
   return {
     fake,
     inputs,
-    summary: buildProjectPortfolioSummary({ projects, inputs, now: NOW, timeZone: "UTC" }),
+    summary: buildProjectPortfolioSummary({ projects, inputs, now: NOW, calendar: NO_ZONE }),
   };
 }
 
@@ -618,7 +619,7 @@ describe("the burn column", () => {
     expect(inputs.deliverableBudgetColumnsPending).toBe(true);
     // The lane itself still answered, so the deadline column keeps working.
     expect(inputs.deliverables.outcome.failed).toBe(false);
-    const summary = buildProjectPortfolioSummary({ projects: [facts(P1, "Corridor Rehabilitation")], inputs, now: NOW, timeZone: "UTC" });
+    const summary = buildProjectPortfolioSummary({ projects: [facts(P1, "Corridor Rehabilitation")], inputs, now: NOW, calendar: NO_ZONE });
     expect(summary.rows[0].deadlines.available).toBe(true);
     expect(summary.rows[0].burn.available).toBe(false);
     expect(summary.rows[0].burn.unavailableReason).toContain("migration");

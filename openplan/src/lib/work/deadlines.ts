@@ -35,6 +35,8 @@
  * `latestKnownDate` vs the spine rollup's `latestDate`.
  */
 
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+
 /**
  * A sortable timestamp, with a missing or unparseable date sorting LAST.
  *
@@ -67,35 +69,36 @@ export function latestKnownDate(...values: Array<string | null | undefined>): st
   return valid[0].value;
 }
 
+/** The zone where each calendar day ends last (UTC-12). POSIX `Etc/` names invert the sign. */
+const LAST_TIME_ZONE = "Etc/GMT+12";
+
 /**
- * Whether a due date has already passed.
+ * Whether a due date has already passed. Every screen, file and reminder asks
+ * this one question, so a record is never overdue on one and due on another:
+ *
+ *   - A stored day is past once that day has ended on the workspace's
+ *     calendar. It is not midnight UTC, which called a deadline of the 14th
+ *     overdue at 5 pm Pacific on the 13th.
+ *   - With no workspace time zone (a null calendar, or the UTC fallback), a
+ *     stored day is past only once it has ended everywhere. That can be up to
+ *     a day late and is never early.
+ *   - A stored moment is past once that moment has come, in every zone.
  *
  * A missing date is NOT overdue, and neither is an unparseable one: "overdue" is
  * a claim about a deadline, and a record with no deadline has not missed one.
  */
-export function isDeadlinePast(dateInput: string | null | undefined, now: Date): boolean {
-  if (!dateInput) {
-    return false;
-  }
+export function isDeadlinePast(
+  dateInput: string | null | undefined,
+  now: Date,
+  calendar: WorkspaceCalendar | null
+): boolean {
+  if (!dateInput) return false;
+  const parsed = new Date(dateInput).getTime();
+  if (Number.isNaN(parsed)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateInput)) return parsed <= now.getTime();
 
-  // A date with no time is a calendar day, not midnight UTC. Read as midnight
-  // UTC, a deadline of the 14th turned overdue at 5 pm Pacific on the 13th.
-  // With no workspace time zone recorded, the day counts as past only once it
-  // has ended everywhere (the end of that date at UTC-12), which is never
-  // early. The browser can be more precise; see `lib/dashboard/coming-up.ts`.
-  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateInput);
-  if (dateOnly) {
-    const [, year, month, day] = dateOnly;
-    const endEverywhere = Date.UTC(Number(year), Number(month) - 1, Number(day) + 1, 12);
-    return Number.isNaN(endEverywhere) ? false : now.getTime() >= endEverywhere;
-  }
-
-  const parsed = new Date(dateInput);
-  if (Number.isNaN(parsed.getTime())) {
-    return false;
-  }
-
-  return parsed.getTime() < now.getTime();
+  const known = calendar && calendar.source !== "utc_fallback";
+  return dateInput < calendarDateInTimeZone(now, known ? calendar.timeZone : LAST_TIME_ZONE);
 }
 
 /**
@@ -188,10 +191,11 @@ export function sortDeadlineItemsBy<T>(
  */
 export function milestonePriority(
   milestone: { status?: string | null; target_date?: string | null },
-  now: Date
+  now: Date,
+  calendar: WorkspaceCalendar | null
 ): number {
   if (milestone.status === "blocked") return 0;
-  if (milestone.status !== "complete" && isDeadlinePast(milestone.target_date, now)) return 1;
+  if (milestone.status !== "complete" && isDeadlinePast(milestone.target_date, now, calendar)) return 1;
   if (milestone.status !== "complete") return 2;
   return 3;
 }
@@ -254,11 +258,21 @@ export function submittalDeadline(
 export function submittalPriority(
   submittal: { status?: string | null; due_date?: string | null; submitted_at?: string | null },
   now: Date,
-  timeZone?: string
+  calendar: WorkspaceCalendar | null
 ): number {
-  if (isDeadlinePast(submittalDeadline(submittal, timeZone), now)) return 0;
+  if (isDeadlinePast(submittalDeadline(submittal, calendar?.timeZone), now, calendar)) return 0;
   if (submittalHolder(submittal.status) !== "closed") return 1;
   return 2;
+}
+
+/** Unsettled and past its due date, by the shared {@link isDeadlinePast} rule. */
+export function isInvoiceOverdue(
+  status: string | null | undefined,
+  dueDate: string | null | undefined,
+  now: Date,
+  calendar: WorkspaceCalendar | null
+): boolean {
+  return !SETTLED_INVOICE_STATUSES.includes(status ?? "") && isDeadlinePast(dueDate, now, calendar);
 }
 
 /**
@@ -267,10 +281,11 @@ export function submittalPriority(
  */
 export function invoicePriority(
   invoice: { status?: string | null; due_date?: string | null },
-  now: Date
+  now: Date,
+  calendar: WorkspaceCalendar | null
 ): number {
   const status = invoice.status ?? "";
-  if (!["paid", "rejected"].includes(status) && isDeadlinePast(invoice.due_date, now)) return 0;
+  if (isInvoiceOverdue(status, invoice.due_date, now, calendar)) return 0;
   if (["internal_review", "submitted", "approved_for_payment"].includes(status)) return 1;
   if (status === "draft") return 2;
   return 3;

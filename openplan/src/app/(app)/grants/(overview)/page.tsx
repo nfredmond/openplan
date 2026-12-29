@@ -89,7 +89,6 @@ import {
   compareGrantModelingTriageProjects,
   getReimbursementPriority,
   isOpportunityClosingSoon,
-  isInvoiceOverdue,
   normalizeDecisionFilter,
   normalizeFocusedInvoiceId,
   normalizeFocusedOpportunityId,
@@ -109,6 +108,7 @@ import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { resolvePageTab } from "@/lib/ui/page-tabs";
 import { GRANTS_TABS, defaultGrantsTab } from "../_tabs";
 import { isAwardedFundingOpportunity } from "@/lib/operations/funding-decision-status";
+import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
 
@@ -688,13 +688,15 @@ export default async function GrantsPage({
   const fundingAwardProjectRows = fundingAwards;
   const projectNameById = new Map(projectOptions.map((project) => [project.id, project.name]));
   const reimbursementPriorityQueue = buildBillingInvoicePriorityQueue(fundingInvoices, {
+    calendar,
     limit: 5,
-    classifyRecord: (record, records, now) => classifyBillingInvoiceAwardSuggestion(record, records, fundingAwardProjectRows, now),
+    classifyRecord: (record, records, now) =>
+      classifyBillingInvoiceAwardSuggestion(record, records, fundingAwardProjectRows, now, calendar),
   });
   const exactRelinkReadyCount = fundingInvoices.filter((invoice) =>
     Boolean(resolveExactBillingInvoiceAwardMatch(invoice, fundingInvoices, fundingAwardProjectRows))
   ).length;
-  const overdueLinkedInvoiceCount = awardLinkedInvoices.filter((invoice) => isInvoiceOverdue(invoice.status, invoice.due_date)).length;
+  const overdueLinkedInvoiceCount = awardLinkedInvoices.filter((invoice) => isInvoiceOverdue(invoice.status, invoice.due_date, new Date(), calendar)).length;
   const draftLinkedInvoiceCount = awardLinkedInvoices.filter((invoice) => invoice.status === "draft").length;
   const inFlightLinkedInvoiceCount = awardLinkedInvoices.filter((invoice) =>
     ["internal_review", "submitted", "approved_for_payment"].includes(invoice.status)
@@ -760,7 +762,7 @@ export default async function GrantsPage({
     .filter((item) => isGrantsCommand(item))
     .map((item) => ({
       ...item,
-      href: resolveGrantsQueueHref(item, membership.workspace_id, exactBillingTriageInvoiceByProjectId, invoiceById),
+      href: resolveGrantsQueueHref(item, membership.workspace_id, exactBillingTriageInvoiceByProjectId, invoiceById, calendar),
     }));
   const leadGrantsCommand = grantsQueue[0] ?? null;
   // A tab repeats the header's "Where to start" only when it names a

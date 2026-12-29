@@ -34,6 +34,7 @@ import { loadMyWork } from "@/lib/my-work/query";
 import type { MyWorkItem, MyWorkResult, MyWorkScope } from "@/lib/my-work/types";
 import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { splitTopLevel } from "./split-top-level";
+import { calendarIn } from "./workspace-calendar";
 
 // ── The fake ────────────────────────────────────────────────────────────────
 
@@ -1129,6 +1130,7 @@ export async function loadSeededMyWork(
     limitPerSource?: number;
     db?: Db;
     timeZone?: string;
+    now?: Date;
     readOnly?: boolean;
   } = {}
 ): Promise<{
@@ -1144,8 +1146,8 @@ export async function loadSeededMyWork(
     scope: options.scope,
     roster: options.roster ?? ROSTER,
     limitPerSource: options.limitPerSource,
-    now: NOW,
-    timeZone: options.timeZone ?? "UTC",
+    now: options.now ?? NOW,
+    calendar: calendarIn(options.timeZone ?? "UTC"),
     readOnly: options.readOnly,
   });
   return { result, selects, limits, reads: { queries, querySelects } };

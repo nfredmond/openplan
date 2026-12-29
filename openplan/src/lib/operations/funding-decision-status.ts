@@ -19,7 +19,8 @@
  * null decision_state.
  */
 
-import { formatWorkDeadlineDate, isDeadlinePast } from "@/lib/work/deadlines";
+import { isTimestampPast } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 export const FUNDING_CLOSING_SOON_WINDOW_DAYS = 14;
 const FUNDING_CLOSING_SOON_WINDOW_MS = FUNDING_CLOSING_SOON_WINDOW_DAYS * 86400000;
@@ -60,7 +61,7 @@ export function isCurrentFundingCall(
   return !fundingAwardEndsWork(facts) && facts.has_source_backed_issuance === false
     && PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? "")
     && (facts.decisionState === "monitor" || facts.decisionState === "pursue")
-    && !isDeadlinePast(facts.closesAt, now);
+    && !isTimestampPast(facts.closesAt, now);
 }
 
 /**
@@ -90,13 +91,6 @@ export function describeFundingDeadlines(counts: {
     internal ? `${internal} ${internal === 1 ? "decision is" : "decisions are"} due within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days.` : null,
     counts.overdueDecision ? `${counts.overdueDecision} ${counts.overdueDecision === 1 ? "decision is" : "decisions are"} overdue.` : null,
   ].filter(Boolean).join(" ");
-}
-
-export function fundingDaysUntil(value: string | null | undefined, now: Date): number | null {
-  if (!value) return null;
-  const parsed = new Date(value).getTime();
-  if (!Number.isFinite(parsed)) return null;
-  return Math.round((parsed - now.getTime()) / 86400000);
 }
 
 /** An open or upcoming opportunity still marked 'monitor' — the pursue-or-skip call has not been made. */
@@ -145,7 +139,7 @@ export function fundingClosingText(
   timeZone: string
 ): string | null {
   if (!facts.closesAt || !isPendingFundingDecision(facts)) return null;
-  return `Call ${isDeadlinePast(facts.closesAt, now) ? "closed" : "closes"} ${formatWorkDeadlineDate(facts.closesAt, timeZone)}`;
+  return `Call ${isTimestampPast(facts.closesAt, now) ? "closed" : "closes"} ${formatWorkDeadlineDate(facts.closesAt, timeZone)}`;
 }
 
 /** A pending decision whose recorded decision_due_at has already passed. */
@@ -153,9 +147,7 @@ export function isOverdueFundingDecision(
   facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState" | "decisionDueAt">,
   now: Date
 ): boolean {
-  if (!isPendingFundingDecision(facts)) return false;
-  const days = fundingDaysUntil(facts.decisionDueAt, now);
-  return days !== null && days < 0;
+  return isPendingFundingDecision(facts) && isTimestampPast(facts.decisionDueAt, now);
 }
 
 /**
@@ -174,7 +166,7 @@ export function isFundingWindowClosingSoon(
   if (!isCurrentFundingCall({ ...facts, has_source_backed_issuance: facts.has_source_backed_issuance === true }, now)) {
     return false;
   }
-  // A current call's close has not passed, by the shared calendar-day rule.
+  // A current call's close has not passed, by the shared rule.
   const ahead = facts.closesAt ? new Date(facts.closesAt).getTime() - now.getTime() : Number.NaN;
   return ahead <= FUNDING_CLOSING_SOON_WINDOW_MS;
 }
@@ -190,7 +182,7 @@ export function isFundingDecisionDueSoon(
   facts: FundingOpportunityDeadlineFacts,
   now: Date
 ): boolean {
-  if (!isFundingDecisionOutstanding(facts) || isDeadlinePast(facts.decisionDueAt, now)) return false;
+  if (!isFundingDecisionOutstanding(facts) || isTimestampPast(facts.decisionDueAt, now)) return false;
   const ahead = facts.decisionDueAt ? new Date(facts.decisionDueAt).getTime() - now.getTime() : Number.NaN;
   return ahead <= FUNDING_CLOSING_SOON_WINDOW_MS;
 }

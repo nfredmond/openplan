@@ -49,7 +49,7 @@ export default async function MyWorkByPersonPage({ searchParams }: { searchParam
     loadWorkspaceCalendar(supabase, workspaceId),
   ]);
   const throughDay = addDays(todayIn(calendar.timeZone), days);
-  const work = await loadTeamWork(supabase, { workspaceId, timeZone: calendar.timeZone, dueOnOrBefore: throughDay });
+  const work = await loadTeamWork(supabase, { workspaceId, calendar, dueOnOrBefore: throughDay });
 
   return (
     <MyWorkByPerson

@@ -8,6 +8,7 @@ import { loadWorkspaceDates, type WorkspaceDatesSupabaseLike } from "@/lib/dashb
 import type { MyWorkItem } from "@/lib/my-work/types";
 
 import { createFakeSupabase, WS_A, type Db } from "./helpers/fake-my-work-tables";
+import { calendarIn } from "./helpers/workspace-calendar";
 
 /**
  * THE DASHBOARD'S DAYS ARE THE WORKSPACE'S DAYS.
@@ -119,7 +120,7 @@ describe("workspace dates on the workspace's calendar", () => {
       BOUNDARY,
       UNTIL,
       NOW,
-      zone
+      calendarIn(zone)
     );
     const due = (list: typeof result.items) => Object.fromEntries(list.map((item) => [item.key, item.dueOn]));
     return { fake, result, ahead: due(result.items), missed: due(result.missed) };

@@ -119,7 +119,7 @@ async function loadAndRender(tables: Record<string, Row[]> = {}) {
   // The page's own ordering: blocked, overdue, open, then complete.
   const prioritizedMilestones = [...schedule.milestones].sort(
     (left, right) =>
-      milestonePriority(left, NOW) - milestonePriority(right, NOW) ||
+      milestonePriority(left, NOW, null) - milestonePriority(right, NOW, null) ||
       compareDateValues(left.target_date, right.target_date)
   );
 

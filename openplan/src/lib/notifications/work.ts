@@ -13,7 +13,7 @@ import { awardRowObligationMet, milestoneObligationMetOn, unsettledObligationFil
  * It does NOT decide what "overdue" means. That lives in `@/lib/work/deadlines`
  * — the module extracted precisely because the same shaping had grown twice and
  * a third copy is how a milestone reads as overdue on one screen and upcoming on
- * another. `isDeadlinePast` and `invoicePriority` are imported and asked; the
+ * another. `isDeadlinePast` is imported and asked, with the workspace's calendar; the
  * only thing this file adds is the WINDOW (seven days ahead), which is a
  * question about reminders, not about lateness.
  *
@@ -116,8 +116,8 @@ import {
   CLOSED_DELIVERABLE_STATUS,
   CLOSED_MILESTONE_STATUS,
   formatWorkDeadlineDate,
-  invoicePriority,
   isDeadlinePast,
+  isInvoiceOverdue,
   SETTLED_INVOICE_STATUSES,
   SUBMITTAL_STATUSES_NOT_OURS,
   submittalDeadline,
@@ -135,10 +135,12 @@ import { addDays } from "@/lib/dashboard/coming-up";
 import {
   calendarDayOf,
   formatRecordedMoment,
+  isTimestampPast,
   latestTodayAnywhere,
   resolveWorkspaceTimeZone,
   type WorkspaceCalendar,
   todayIn,
+  UTC_TIME_ZONE,
 } from "@/lib/time/workspace-calendar";
 
 import { enqueueEmail } from "./engagement";
@@ -456,12 +458,17 @@ type SweepSource = {
     now: Date,
     context: SweepSourceContext,
     todayFor: WorkspaceToday,
-    timeZoneFor?: (workspaceId: string) => string
+    calendarFor?: WorkspaceCalendarFor
   ) => Candidate[];
 };
 
 /** Today's calendar date, `YYYY-MM-DD`, on one workspace's calendar. */
 type WorkspaceToday = (workspaceId: string) => string;
+
+/** One workspace's calendar, or null when it could not be read. */
+type WorkspaceCalendarFor = (workspaceId: string) => WorkspaceCalendar | null;
+
+const zoneOf = (calendar: WorkspaceCalendar | null) => calendar?.timeZone ?? UTC_TIME_ZONE;
 
 function asString(value: unknown): string | null {
   return typeof value === "string" && value ? value : null;
@@ -533,13 +540,13 @@ const deliverablesSource: SweepSource = {
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
   staticFilters: [{ kind: "neq", column: "status", value: CLOSED_DELIVERABLE_STATUS }],
-  toCandidates: (rows, now) =>
+  toCandidates: (rows, now, _context, _todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       const { workspaceId, projectName } = projectContext(row);
       const dueOn = workDeadlineDueOn(asString(row.due_date));
       const recipient = asString(row.assignee_user_id);
       if (!workspaceId || !dueOn || !recipient) return [];
-      const isOverdue = isDeadlinePast(asString(row.due_date), now);
+      const isOverdue = isDeadlinePast(asString(row.due_date), now, calendarFor(workspaceId));
       const title = asString(row.title) ?? "(untitled deliverable)";
       return [
         {
@@ -566,13 +573,13 @@ const milestonesSource: SweepSource = {
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
   staticFilters: [{ kind: "neq", column: "status", value: CLOSED_MILESTONE_STATUS }],
-  toCandidates: (rows, now, _context, todayFor) =>
+  toCandidates: (rows, now, _context, todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       const { workspaceId, projectName } = projectContext(row);
       const dueOn = workDeadlineDueOn(asString(row.target_date));
       const recipient = asString(row.assignee_user_id);
       if (!workspaceId || !dueOn || !recipient || milestoneObligationMetOn(row, todayFor(workspaceId))) return [];
-      const isOverdue = isDeadlinePast(asString(row.target_date), now);
+      const isOverdue = isDeadlinePast(asString(row.target_date), now, calendarFor(workspaceId));
       return [
         {
           workspace_id: workspaceId,
@@ -599,17 +606,17 @@ const submittalsSource: SweepSource = {
   recipientColumn: "assignee_user_id",
   // A sent packet is with its reviewer: no first reminder and no overdue one.
   staticFilters: [{ kind: "notIn", column: "status", values: SUBMITTAL_STATUSES_NOT_OURS }],
-  toCandidates: (rows, now, _context, _todayFor, timeZoneFor = () => "UTC") =>
+  toCandidates: (rows, now, _context, _todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       const { workspaceId, projectName } = projectContext(row);
       // A returned packet is reminded only of a date to resubmit by.
       const dueOn = workDeadlineDueOn(submittalDeadline(
         { status: asString(row.status), due_date: asString(row.due_date), submitted_at: asString(row.submitted_at) },
-        timeZoneFor(workspaceId ?? "")
+        zoneOf(calendarFor(workspaceId ?? ""))
       ));
       const recipient = asString(row.assignee_user_id);
       if (!workspaceId || !dueOn || !recipient) return [];
-      const isOverdue = isDeadlinePast(asString(row.due_date), now);
+      const isOverdue = isDeadlinePast(asString(row.due_date), now, calendarFor(workspaceId));
       const agency = asString(row.agency_label);
       return [
         {
@@ -643,7 +650,7 @@ function grantDecisionReminder(row: Record<string, unknown>, now: Date, timeZone
   const facts = fundingDeadlineFacts(row);
   const dueDay = calendarDayOf(facts.decisionDueAt, timeZone);
   if (!dueDay) return null;
-  const isOverdue = isDeadlinePast(facts.decisionDueAt, now);
+  const isOverdue = isTimestampPast(facts.decisionDueAt, now);
   const agency = asString(row.agency_name);
   const otherDate = fundingClosingText(facts, now, timeZone);
   const sentence = deadlineSentence(
@@ -686,7 +693,7 @@ const grantDecisionsSource: SweepSource = {
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
   staticFilters: [],
-  toCandidates: (rows, now, _context, _todayFor, timeZoneFor = () => "UTC") =>
+  toCandidates: (rows, now, _context, _todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       // The shared predicate, used verbatim. `decision_state` is TEXT NOT NULL
       // DEFAULT 'monitor', so "undecided" is `=== 'monitor'` and never a null
@@ -697,7 +704,7 @@ const grantDecisionsSource: SweepSource = {
       const recipient = asString(row.created_by);
       if (!workspaceId || !dueOn || !recipient) return [];
       if (wasPastWhenEntered(asString(row.decision_due_at), asString(row.created_at))) return [];
-      const reminder = grantDecisionReminder(row, now, timeZoneFor(workspaceId));
+      const reminder = grantDecisionReminder(row, now, zoneOf(calendarFor(workspaceId)));
       if (!reminder) return [];
       return [
         {
@@ -727,7 +734,7 @@ const grantApplicationsSource: SweepSource = {
     { kind: "eq", column: "decision_state", value: "pursue" },
     { kind: "notIn", column: "opportunity_status", values: ["archived", "awarded"] },
   ],
-  toCandidates: (rows, now, _context, _todayFor, timeZoneFor = () => "UTC") => rows.flatMap((row) => {
+  toCandidates: (rows, now, _context, _todayFor, calendarFor = () => null) => rows.flatMap((row) => {
     if (fundingAwardEndsWork(fundingDeadlineFacts(row))) return [];
     if (row.decision_state !== "pursue" || ["archived", "awarded"].includes(String(row.opportunity_status))) return [];
     const workspaceId = asString(row.workspace_id);
@@ -735,9 +742,9 @@ const grantApplicationsSource: SweepSource = {
     const recipient = asString(row.created_by);
     if (!workspaceId || !closesAt || !recipient || !Number.isFinite(Date.parse(closesAt))) return [];
     if (wasPastWhenEntered(closesAt, asString(row.created_at))) return [];
-    const timeZone = timeZoneFor(workspaceId);
+    const timeZone = zoneOf(calendarFor(workspaceId));
     const dueOn = todayIn(timeZone, new Date(closesAt));
-    const isOverdue = isDeadlinePast(closesAt, now);
+    const isOverdue = isTimestampPast(closesAt, now);
     const closes = formatRecordedMoment(closesAt, timeZone) ?? dueOn;
     return [{
       workspace_id: workspaceId,
@@ -1023,6 +1030,16 @@ export function expenditureAtRiskSentence(
   )}.`;
 }
 
+const spendBySentence = (title: string, day: string, isOverdue: boolean) =>
+  deadlineSentence(`Funds on ${title} must be expended`, null, day, isOverdue);
+
+/** The day an award's money lapses and whether it has passed, as My Work reads the same column. */
+function awardSpendBy(row: Record<string, unknown>, now: Date, calendar: WorkspaceCalendar | null) {
+  const dueAt = awardSpendByDue(asString(row.expenditure_deadline_at));
+  const dueDay = calendarDayOf(dueAt, zoneOf(calendar));
+  return dueDay ? { dueDay, isOverdue: isDeadlinePast(dueAt, now, calendar) } : null;
+}
+
 const awardExpendituresSource: SweepSource = {
   kind: "award_expenditure_due",
   table: "legacy_calendar_funding_awards",
@@ -1035,13 +1052,14 @@ const awardExpendituresSource: SweepSource = {
   // remains separate and does not infer timing from the spending status.
   staticFilters: [{ kind: "neq", column: "spending_status", value: "fully_spent" }],
   loadContext: loadAwardDrawdownLedgers,
-  toCandidates: (rows, now, context) =>
+  toCandidates: (rows, now, context, _todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       const workspaceId = asString(row.workspace_id);
       const dueOn = workDeadlineDueOn(asString(row.expenditure_deadline_at));
       const recipient = asString(row.created_by);
       if (!workspaceId || !dueOn || !recipient) return [];
-      const isOverdue = isDeadlinePast(asString(row.expenditure_deadline_at), now);
+      const due = awardSpendBy(row, now, calendarFor(workspaceId));
+      if (!due) return [];
       const title = asString(row.title) ?? "(untitled award)";
       const awardId = asString(row.id);
       const atRisk = expenditureAtRiskSentence(
@@ -1059,13 +1077,8 @@ const awardExpendituresSource: SweepSource = {
           project_id: asString(row.project_id),
           due_on: dueOn,
           title,
-          body: `${deadlineSentence(
-            `Funds on ${title} must be expended`,
-            null,
-            dueOn,
-            isOverdue
-          )} ${atRisk} You recorded this award; expenditure deadlines carry no assignee.`,
-          isOverdue,
+          body: `${spendBySentence(title, due.dueDay, due.isOverdue)} ${atRisk} You recorded this award; expenditure deadlines carry no assignee.`,
+          ...due,
         },
       ];
     }),
@@ -1079,16 +1092,13 @@ const invoiceWindowsSource: SweepSource = {
   dateColumnKind: "date",
   recipientColumn: "created_by",
   staticFilters: [{ kind: "notIn", column: "status", values: SETTLED_INVOICE_STATUSES }],
-  toCandidates: (rows, now) =>
+  toCandidates: (rows, now, _context, _todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       const workspaceId = asString(row.workspace_id);
       const dueOn = workDeadlineDueOn(asString(row.due_date));
       const recipient = asString(row.created_by);
       if (!workspaceId || !dueOn || !recipient) return [];
-      // The control room's definition, asked rather than re-derived: priority 0
-      // is exactly "unsettled and past its due date".
-      const isOverdue =
-        invoicePriority({ status: asString(row.status), due_date: asString(row.due_date) }, now) === 0;
+      const isOverdue = isInvoiceOverdue(asString(row.status), asString(row.due_date), now, calendarFor(workspaceId));
       const submittedTo = asString(row.submitted_to);
       return [
         {
@@ -1627,7 +1637,7 @@ export async function sweepWorkDeadlines(
 
   const candidates: Candidate[] = [];
   for (const { source, rows, outcome, context } of reads) {
-    const produced = source.toCandidates(rows, now, context, calendars.todayFor, calendars.timeZoneFor);
+    const produced = source.toCandidates(rows, now, context, calendars.todayFor, calendars.calendarFor);
     const filtered = produced.filter((candidate) => {
       if (candidate.isOverdue) return true;
       const preference = preferences.get(candidate.workspace_id);

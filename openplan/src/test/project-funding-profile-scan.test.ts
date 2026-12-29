@@ -180,6 +180,20 @@ describe("shared report advice funding evidence", () => {
 });
 
 
+describe("an obligation date on the day it passes", () => {
+  const laneAt = (now: string) => {
+    const award = { awarded_amount: 900_000, match_amount: 0, risk_flag: "none", obligation_due_at: "2026-05-20T17:00:00.000Z" };
+    const summary = buildProjectFundingStackSummary({ funding_need_amount: 900_000, local_match_need_amount: 0 }, [award], [], []);
+    return buildProjectFundingProfileScan({ summary, now }).lanes.find((lane) => lane.id === "obligation");
+  };
+
+  it("is due until the moment comes and overdue from then on", () => {
+    expect(laneAt("2026-05-20T16:59:59.999Z")).toMatchObject({ statusLabel: "Due soon" });
+    expect(laneAt("2026-05-20T17:00:00.000Z")).toMatchObject({ statusLabel: "Overdue", detail: "The next obligation date has passed." });
+    expect(laneAt("2026-05-23T17:00:00.000Z")?.detail).toBe("Next obligation date is 3 days overdue.");
+  });
+});
+
 describe("report review scope wording", () => {
   it.each([
     { reviewedReportCount: undefined, detail: "No comparison-backed report is visible for this project funding profile." },

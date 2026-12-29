@@ -1,4 +1,5 @@
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -16,7 +17,6 @@ import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpe
 import { formatCurrency } from "@/lib/grants/award-currency";
 import {
   formatInvoiceQueueReason,
-  isInvoiceOverdue,
   titleize,
   toneForInvoiceStatus,
 } from "@/lib/grants/page-helpers";
@@ -137,7 +137,7 @@ export function GrantsReimbursementTriageSection({
             const invoice = entry.record;
             const award = invoice.funding_award_id ? fundingAwardById.get(invoice.funding_award_id) ?? null : null;
             const projectName = invoice.project_id ? projectNameById.get(invoice.project_id) ?? null : null;
-            const overdue = isInvoiceOverdue(invoice.status, invoice.due_date);
+            const overdue = isInvoiceOverdue(invoice.status, invoice.due_date, new Date(), workspaceCalendar);
             const exactMatchFundingAward = resolveExactBillingInvoiceAwardMatch(invoice, fundingInvoices, fundingAwardProjectRows);
             const isFocusedRow = activeFocusedInvoiceId === invoice.id;
             const isJustRelinkedRow = activeRelinkedInvoiceId === invoice.id;

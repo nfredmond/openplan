@@ -964,14 +964,14 @@ describe("DashboardPage", () => {
         loadWorkspaceDatesMock.mockClear();
         commentsChartCalls.length = 0;
         await renderInZone(zone);
-        expect(loadWorkspaceDatesMock.mock.calls[0][5]).toBe(zone);
+        expect(loadWorkspaceDatesMock.mock.calls[0][5]).toMatchObject({ timeZone: zone, source: "workspace_setting" });
         expect(commentsChartCalls[0][2]).toBe(zone);
       }
       await renderInZone("UTC");
       expect(screen.queryByText(/no workspace time zone is set/)).toBeNull();
       await renderInZone(null);
       expect(screen.getByText(/Dates use UTC because no workspace time zone is set/)).toBeVisible();
-      expect(loadWorkspaceDatesMock.mock.calls.at(-1)?.[5]).toBe("UTC");
+      expect(loadWorkspaceDatesMock.mock.calls.at(-1)?.[5]).toMatchObject({ timeZone: "UTC", source: "utc_fallback" });
     });
 
     it("shows a grant decision due at 8 p.m. Pacific on the Pacific day in the project list", async () => {
@@ -1027,8 +1027,8 @@ describe("DashboardPage", () => {
       vi.setSystemTime(new Date("2027-01-01T06:00:00Z"));
       await renderInZone(zone);
       const [backlog, upcoming] = loadMyWorkMock.mock.calls.map((call) => call[1]);
-      expect(backlog).toMatchObject({ dueBefore: day, timeZone: zone });
-      expect(upcoming).toMatchObject({ dueOnOrAfter: day, timeZone: zone });
+      expect(backlog).toMatchObject({ dueBefore: day, calendar: { timeZone: zone } });
+      expect(upcoming).toMatchObject({ dueOnOrAfter: day, calendar: { timeZone: zone } });
       expect(loadWorkspaceDatesMock.mock.calls[0][2]).toBe(day);
     });
 
@@ -1043,7 +1043,7 @@ describe("DashboardPage", () => {
         loadMyWorkMock.mockImplementation(async (_client: unknown, options: { datedOnly?: boolean }) =>
           myWorkResult([myWorkItem(options.datedOnly
             ? { id: "today", dueOn: "2026-12-31", title: "Year end packet" }
-            : { id: "yesterday", dueOn: "2026-12-30", title: "Prior packet", isOverdue: false })])
+            : { id: "yesterday", dueOn: "2026-12-30", title: "Prior packet", isOverdue: true })])
         );
         await renderInZone("America/Los_Angeles");
         const coming = screen.getByRole("region", { name: "Dates and deadlines" });

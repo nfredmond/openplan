@@ -10,9 +10,10 @@ export { addDays } from "@/lib/time/workspace-calendar";
  * person, undated tasks). Coming up holds dated work. An item lands in one list
  * only, so the same obligation never appears twice on one screen.
  *
- * Dates are compared as calendar days. A due date of the 14th is not overdue
- * until the 14th has ended on the workspace's calendar. The page uses one
- * workspace day for the read boundaries, the rail and the deadline chart.
+ * Each item carries the overdue answer of the shared rule (`isDeadlinePast`),
+ * and every list here splits on that answer rather than comparing days again.
+ * The page uses one workspace day for the read boundaries, the rail and the
+ * deadline chart.
  */
 
 export type ComingUpKind =
@@ -44,7 +45,7 @@ export type ComingUpItem = {
   otherDate?: string | null;
   href: string;
   projectName: string | null;
-  /** The source's deadline status. The rail groups items by the workspace day. */
+  /** Whether the deadline has passed (`isDeadlinePast`). It decides which list the item is in. */
   overdue: boolean;
 };
 
@@ -198,7 +199,7 @@ export function cappedSourcesSentence(capped: readonly CappedSource[]): string |
   return `More ${named} may be due than are shown here. Check My Work for additional items.`;
 }
 
-/** Count from the workspace's current day through the last month shown. */
+/** Count the dates still ahead, from this month through the last month shown. */
 export function deadlinesByMonth(
   items: readonly ComingUpItem[],
   from: string,
@@ -215,7 +216,7 @@ export function deadlinesByMonth(
   });
   const byMonth = new Map(buckets.map((bucket) => [bucket.month, bucket]));
   for (const item of items) {
-    if (item.dueOn < from) continue;
+    if (item.overdue) continue;
     const bucket = byMonth.get(item.dueOn.slice(0, 7));
     if (bucket) bucket.count += 1;
   }

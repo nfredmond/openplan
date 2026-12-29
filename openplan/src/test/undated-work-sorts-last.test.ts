@@ -80,9 +80,9 @@ describe("an undated record sorts last and is never called overdue", () => {
   });
 
   it("does not put an undated milestone in the overdue lane", () => {
-    const overdue = milestonePriority({ status: "in_progress", target_date: PAST }, NOW);
-    const scheduled = milestonePriority({ status: "in_progress", target_date: FUTURE }, NOW);
-    const undated = milestonePriority({ status: "in_progress", target_date: null }, NOW);
+    const overdue = milestonePriority({ status: "in_progress", target_date: PAST }, NOW, null);
+    const scheduled = milestonePriority({ status: "in_progress", target_date: FUTURE }, NOW, null);
+    const undated = milestonePriority({ status: "in_progress", target_date: null }, NOW, null);
 
     // An unscheduled milestone is ordinary open work — the same lane as one
     // whose target is still ahead, and strictly below a real miss.
@@ -91,9 +91,9 @@ describe("an undated record sorts last and is never called overdue", () => {
   });
 
   it("does not put an undated submittal in the overdue lane", () => {
-    const overdue = submittalPriority({ status: "draft", due_date: PAST }, NOW);
-    const pending = submittalPriority({ status: "draft", due_date: FUTURE }, NOW);
-    const undated = submittalPriority({ status: "draft", due_date: null }, NOW);
+    const overdue = submittalPriority({ status: "draft", due_date: PAST }, NOW, null);
+    const pending = submittalPriority({ status: "draft", due_date: FUTURE }, NOW, null);
+    const undated = submittalPriority({ status: "draft", due_date: null }, NOW, null);
 
     expect(undated).toBe(pending);
     expect(undated).toBeGreaterThan(overdue);
@@ -102,9 +102,9 @@ describe("an undated record sorts last and is never called overdue", () => {
   it("does not put an invoice with no due date in the overdue lane", () => {
     // Money, so the direction of the error matters twice: an invoice reported
     // late that is not late sends somebody chasing a funder for nothing.
-    const overdue = invoicePriority({ status: "submitted", due_date: PAST }, NOW);
-    const inReview = invoicePriority({ status: "submitted", due_date: FUTURE }, NOW);
-    const undated = invoicePriority({ status: "submitted", due_date: null }, NOW);
+    const overdue = invoicePriority({ status: "submitted", due_date: PAST }, NOW, null);
+    const inReview = invoicePriority({ status: "submitted", due_date: FUTURE }, NOW, null);
+    const undated = invoicePriority({ status: "submitted", due_date: null }, NOW, null);
 
     expect(undated).toBe(inReview);
     expect(undated).toBeGreaterThan(overdue);
@@ -124,7 +124,7 @@ describe("an undated record sorts last and is never called overdue", () => {
 
     const ordered = [...milestones]
       .sort((left, right) => {
-        const priorityDiff = milestonePriority(left, NOW) - milestonePriority(right, NOW);
+        const priorityDiff = milestonePriority(left, NOW, null) - milestonePriority(right, NOW, null);
         if (priorityDiff !== 0) return priorityDiff;
         return compareDateValues(left.target_date, right.target_date);
       })
@@ -138,7 +138,7 @@ describe("an undated record sorts last and is never called overdue", () => {
   it.each(UNDATED)("agrees with isDeadlinePast that %s has missed nothing", (_label, value) => {
     // The two functions answer different questions and must not be merged, but
     // they cannot disagree about this: no deadline means no missed deadline.
-    expect(isDeadlinePast(value, NOW)).toBe(false);
+    expect(isDeadlinePast(value, NOW, null)).toBe(false);
     expect(parseSortableDate(value) < NOW.getTime()).toBe(false);
   });
 });

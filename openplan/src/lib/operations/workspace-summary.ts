@@ -1982,7 +1982,8 @@ export function buildWorkspaceOperationsSummary({
         project,
         award,
         invoice,
-        overdue: isDeadlinePast(invoice.dueDate, now),
+        // Only orders these projects. No screen reads it as overdue, so it needs no calendar.
+        overdue: isDeadlinePast(invoice.dueDate, now, null),
         netAmount: computeNetInvoiceAmount(
           invoice.amount,
           invoice.retentionAmount,

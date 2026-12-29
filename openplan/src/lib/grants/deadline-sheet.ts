@@ -152,7 +152,8 @@ type PlacedAward = {
 };
 
 /** Which lists an award belongs in, or null when it is finished with. */
-function placeAward(award: DeadlineSheetAward, now: Date, timeZone: string): PlacedAward | null {
+function placeAward(award: DeadlineSheetAward, now: Date, calendar: WorkspaceCalendar): PlacedAward | null {
+  const { timeZone } = calendar;
   const closed = award.spendingStatus === FUNDING_AWARD_CLOSED_SPENDING_STATUS;
   if (award.conditions === "current") return closed ? null : { award, obligate: null, spend: null, list: "conditions" };
 
@@ -168,24 +169,24 @@ function placeAward(award: DeadlineSheetAward, now: Date, timeZone: string): Pla
   const spendDue = awardSpendByDue(award.expenditureDeadlineAt);
   const spendBy = calendarDayOf(spendDue, timeZone);
   const spend = !closed && spendBy
-    ? { award, day: spendBy, overdue: isDeadlinePast(spendDue, now), needsReview: false }
+    ? { award, day: spendBy, overdue: isDeadlinePast(spendDue, now, calendar), needsReview: false }
     : null;
 
   if (obligate || spend) return { award, obligate, spend, list: "dated" };
   return closed ? null : { award, obligate, spend, list: "undated" };
 }
 
-function placeAwards(awards: readonly DeadlineSheetAward[], now: Date, timeZone: string): PlacedAward[] {
-  return awards.flatMap((award) => placeAward(award, now, timeZone) ?? []);
+function placeAwards(awards: readonly DeadlineSheetAward[], now: Date, calendar: WorkspaceCalendar): PlacedAward[] {
+  return awards.flatMap((award) => placeAward(award, now, calendar) ?? []);
 }
 
 export function buildDeadlineSheet(
   awards: readonly DeadlineSheetAward[],
-  { now, timeZone, months }: { now: Date; timeZone: string; months: DeadlineSheetMonths }
+  { now, calendar, months }: { now: Date; calendar: WorkspaceCalendar; months: DeadlineSheetMonths }
 ): DeadlineSheet {
-  const today = todayIn(timeZone, now);
+  const today = todayIn(calendar.timeZone, now);
   const through = monthsAfter(today, months);
-  const placed = placeAwards(awards, now, timeZone);
+  const placed = placeAwards(awards, now, calendar);
   const undatedRows = (list: PlacedAward["list"]) =>
     placed
       .filter((item) => item.list === list)
@@ -253,12 +254,13 @@ function csvCells({ award, obligate, spend, list }: PlacedAward, timeZone: strin
  */
 export function deadlineSheetCsv(
   awards: readonly DeadlineSheetAward[],
-  { now, timeZone, source }: { now: Date } & WorkspaceCalendar
+  { now, calendar }: { now: Date; calendar: WorkspaceCalendar }
 ): string {
+  const { timeZone, source } = calendar;
   const columns = CSV_COLUMNS.map((column) =>
     column === "Obligation due" && source === "utc_fallback" ? `${column} (UTC)` : column
   );
-  const lines = placeAwards(awards, now, timeZone)
+  const lines = placeAwards(awards, now, calendar)
     .sort((left, right) => compareAwards(left.award, right.award))
     .map((item) => csvCells(item, timeZone).map(csvCellForValue).join(","));
   return [columns.map(escapeCsvField).join(","), ...lines].join("\n") + "\n";
