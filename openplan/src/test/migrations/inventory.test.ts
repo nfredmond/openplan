@@ -517,12 +517,13 @@ const EXPECTED = {
   // 20261229000500 adds a member read and a role-aware insert on project_budget_clears.
   // 20261229010000 adds safety_road_cells, a cache with one member SELECT policy
   // and no client write policy: +1 policy, permissive policy and table.
-  policies: 803,
-  permissive: 546,
+  // 20261230000200 adds one read-only history table with one parent-scoped SELECT policy.
+  policies: 804,
+  permissive: 547,
   restrictive: 257,
   permissiveWrites: 291,
   expanded: 302,
-  tablesWithPolicies: 252,
+  tablesWithPolicies: 253,
   // 20261014000013 adds three generation custody tables with RLS and no client policies.
   // Installed isolated catalog confirms all three; no application view or policy is added.
   // Migration 20 adds the private public-translation mapping table, RLS and no policies.
@@ -607,10 +608,10 @@ const EXPECTED = {
   // 20261229000500 adds project_budget_clears with RLS and no view.
   // 20261229010000 adds one RLS table, safety_road_cells.
   // 20261229000800 adds two views for comment and history review.
-  relations: 357,
-  tables: 335,
+  relations: 358,
+  tables: 336,
   views: 22,
-  rlsEnabledTables: 335,
+  rlsEnabledTables: 336,
 } as const;
 
 /** The three tables whose policies exist ONLY as runtime-built SQL. */

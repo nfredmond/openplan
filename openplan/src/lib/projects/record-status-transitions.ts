@@ -153,3 +153,18 @@ export function projectRecordAdvanceLabel(
 ): string | null {
   return PROJECT_RECORD_STATUS_LANES[recordType].advance[currentStatus]?.label ?? null;
 }
+
+export type ReviewKind = "sent" | "returned" | "accepted";
+
+/**
+ * The review step a status move records, "undo" when it takes back an acceptance,
+ * or null for an ordinary status edit, which every other move stays.
+ */
+export function submittalReviewStep(current: string, next: string): ReviewKind | "undo" | null {
+  if (current === next) return null;
+  // Undoing a mistaken accepted status is not evidence of another send.
+  if (next === "submitted") return current === "accepted" ? "undo" : "sent";
+  if (next === "accepted" && current === "submitted") return "accepted";
+  if (next === "revise_and_resubmit" && (current === "submitted" || current === "accepted")) return "returned";
+  return null;
+}
