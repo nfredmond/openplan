@@ -720,7 +720,6 @@ import { ProjectMapPresencePanel } from "@/app/(app)/projects/[projectId]/_compo
 import { ProjectDocumentsPanel } from "@/app/(app)/projects/[projectId]/_components/project-documents-panel";
 import { ProjectRiskAndDecisionLog } from "@/app/(app)/projects/[projectId]/_components/project-risk-decision-log";
 import { StateBlock } from "@/components/ui/state-block";
-import { ProjectBudgetPanel } from "@/app/(app)/projects/[projectId]/_components/project-budget-panel";
 import { ProjectEvidenceAndActivity } from "@/app/(app)/projects/[projectId]/_components/project-evidence-activity";
 import { ProjectRecordComposer } from "@/components/projects/project-record-composer";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
