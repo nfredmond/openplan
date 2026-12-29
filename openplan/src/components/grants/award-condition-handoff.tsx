@@ -73,13 +73,13 @@ function ExactRecordButton({ record, filename }: { record: unknown; filename: st
   return <Button type="button" variant="outline" onClick={() => downloadText(JSON.stringify(record, null, 2), filename, "application/json")}>Download the exact copy</Button>;
 }
 
-type HandoffProps = { awardId:string; opportunityId:string; title:string; initiallyOpen?:boolean;
+type HandoffProps = { /** The signed-in person, whose reviewed terms are kept in this tab. */ userId:string; awardId:string; opportunityId:string; title:string; initiallyOpen?:boolean;
   /** May write grants (programs.write). A read-only member reads the current terms and history. */
   canWrite:boolean;
   /** The workspace's calendar. Revision times are shown on its clock with the zone named. */
   calendar?:WorkspaceCalendar|null };
 export function AwardConditionHandoff(props:HandoffProps) {
-  return <AwardConditionHandoffSession key={JSON.stringify([props.awardId,props.opportunityId])} {...props} />;
+  return <AwardConditionHandoffSession key={JSON.stringify([props.userId,props.awardId,props.opportunityId])} {...props} />;
 }
 
 /** Fresh editing starts with current occurrences, never a pending version's old IDs. */
@@ -92,14 +92,14 @@ function editingTerms(data:History):AwardTerms {
 }
 
 /** One pending exact request survives response loss and reload in this tab. */
-function AwardConditionHandoffSession({ awardId, opportunityId, title, initiallyOpen = false, canWrite, calendar = null }: HandoffProps) {
+function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, initiallyOpen = false, canWrite, calendar = null }: HandoffProps) {
   const router = useRouter(); const [manualOpen, setOpen] = useState<boolean|null>(null); const open=manualOpen??initiallyOpen; const [history, setHistory] = useState<History | null>(null);
   const [terms, setTerms] = useState<AwardTerms>(emptyTerms); const [review, setReview] = useState<Review | null>(null);
   const [key, setKey] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<"checking"|"saving"|null>(null);
   // Counts the refused reviews. Above zero, each box says what it still needs.
   const [refused, setRefused] = useState(0); const form = useRef<HTMLFieldSetElement>(null);
-  const [confirmed, setConfirmed] = useState(false); const storageKey = `award-handoff-pending:${awardId}`;
+  const [confirmed, setConfirmed] = useState(false); const storageKey = `award-handoff-pending:${userId}:${awardId}`;
   const [recoveryBlocked,setRecoveryBlocked] = useState(false);
   const reviewRef=useRef<Review|null>(null); const active=useRef(false); const initialized=useRef(false); const request=useRef<AbortController|null>(null);
   const retainReview=useCallback((next:Review|null)=>{reviewRef.current=next;setReview(next);},[]);

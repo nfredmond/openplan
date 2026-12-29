@@ -47,6 +47,8 @@ import { ProviderChatPanel } from "./provider-chat-panel";
 import type { ChatApprovalBinding, ChatIntentReview } from "@/lib/assistant/provider-chat-intents";
 
 export type AppCopilotPanelProps = {
+  /** The signed-in person. Their pins, snoozes and notes are kept in this browser under their id. */
+  userId: string | null;
   workspaceId: string | null;
   workspaceName: string;
   /** The launcher owns this. The panel stays mounted while closed so the conversation survives. */
@@ -152,6 +154,7 @@ const OPERATION_SNOOZED_STORAGE_KEY = "openplan:planner-agent:operation-snoozed-
 const OPERATION_SESSION_SNOOZED_STORAGE_KEY = "openplan:planner-agent:operation-session-snoozed";
 const OPERATION_SHOW_SNOOZED_STORAGE_KEY = "openplan:planner-agent:operation-show-snoozed";
 const OPERATION_NOTE_STORAGE_KEY = "openplan:planner-agent:operation-notes";
+const personalKey = (key: string, userId: string | null) => `${key}:${userId ?? "guest"}`;
 const RETURNING_SOON_WINDOW_MS = 1000 * 60 * 60 * 6;
 const OPERATION_HISTORY_LIMIT = 6;
 
@@ -386,6 +389,7 @@ function buildBoardStateNarrative(args: {
 
 function buildLocalConsoleStateSnapshot(
   links: AssistantQuickLink[] | undefined,
+  userId: string | null,
   options?: {
     nowMs?: number;
     filter?: OperationFilter;
@@ -400,11 +404,11 @@ function buildLocalConsoleStateSnapshot(
   const nowMs = options?.nowMs ?? Date.now();
   const filterSaved = window.localStorage.getItem(OPERATION_FILTER_STORAGE_KEY);
   const filter = options?.filter ?? (isOperationFilter(filterSaved) ? filterSaved : "all");
-  const pinnedState = options?.pinnedState ?? parseOperationPreferenceState(window.localStorage.getItem(OPERATION_PINNED_STORAGE_KEY));
+  const pinnedState = options?.pinnedState ?? parseOperationPreferenceState(window.localStorage.getItem(personalKey(OPERATION_PINNED_STORAGE_KEY, userId)));
   const sessionSnoozeState =
-    options?.sessionSnoozeState ?? parseOperationSessionSnoozeState(window.sessionStorage.getItem(OPERATION_SESSION_SNOOZED_STORAGE_KEY));
+    options?.sessionSnoozeState ?? parseOperationSessionSnoozeState(window.sessionStorage.getItem(personalKey(OPERATION_SESSION_SNOOZED_STORAGE_KEY, userId)));
   const persistentSnoozeState =
-    options?.persistentSnoozeState ?? parseOperationPersistentSnoozeState(window.localStorage.getItem(OPERATION_SNOOZED_STORAGE_KEY));
+    options?.persistentSnoozeState ?? parseOperationPersistentSnoozeState(window.localStorage.getItem(personalKey(OPERATION_SNOOZED_STORAGE_KEY, userId)));
   const showSnoozed = options?.showSnoozed ?? (window.localStorage.getItem(OPERATION_SHOW_SNOOZED_STORAGE_KEY) === "true");
 
   const snoozedCount = links.filter((link) => resolveSnoozeLabel(getOperationStorageKey(link), sessionSnoozeState, persistentSnoozeState)).length;
@@ -777,12 +781,14 @@ function ReplyActions({ links, ...actions }: OperationActionProps & { links: Ass
 }
 
 function QuickLinkGrid({
+  userId,
   links,
   onConsoleStateChange,
   onRunOperation,
   onNavigate,
   runningOperationId,
 }: OperationActionProps & {
+  userId: string | null;
   links: AssistantQuickLink[];
   onConsoleStateChange: (state: AssistantLocalConsoleState | null) => void;
 }) {
@@ -797,19 +803,19 @@ function QuickLinkGrid({
   });
   const [pinnedState, setPinnedState] = useState<OperationPreferenceState>(() => {
     if (typeof window === "undefined") return {};
-    return parseOperationPreferenceState(window.localStorage.getItem(OPERATION_PINNED_STORAGE_KEY));
+    return parseOperationPreferenceState(window.localStorage.getItem(personalKey(OPERATION_PINNED_STORAGE_KEY, userId)));
   });
   const [sessionSnoozeState, setSessionSnoozeState] = useState<OperationSessionSnoozeState>(() => {
     if (typeof window === "undefined") return {};
-    return parseOperationSessionSnoozeState(window.sessionStorage.getItem(OPERATION_SESSION_SNOOZED_STORAGE_KEY));
+    return parseOperationSessionSnoozeState(window.sessionStorage.getItem(personalKey(OPERATION_SESSION_SNOOZED_STORAGE_KEY, userId)));
   });
   const [persistentSnoozeState, setPersistentSnoozeState] = useState<OperationPersistentSnoozeState>(() => {
     if (typeof window === "undefined") return {};
-    return parseOperationPersistentSnoozeState(window.localStorage.getItem(OPERATION_SNOOZED_STORAGE_KEY));
+    return parseOperationPersistentSnoozeState(window.localStorage.getItem(personalKey(OPERATION_SNOOZED_STORAGE_KEY, userId)));
   });
   const [operationNotes, setOperationNotes] = useState<OperationNotesState>(() => {
     if (typeof window === "undefined") return {};
-    return parseOperationNotesState(window.localStorage.getItem(OPERATION_NOTE_STORAGE_KEY));
+    return parseOperationNotesState(window.localStorage.getItem(personalKey(OPERATION_NOTE_STORAGE_KEY, userId)));
   });
   const [showSnoozed, setShowSnoozed] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
@@ -856,7 +862,7 @@ function QuickLinkGrid({
     });
   const liveConsoleState = useMemo(
     () =>
-      buildLocalConsoleStateSnapshot(links, {
+      buildLocalConsoleStateSnapshot(links, userId, {
         nowMs,
         filter,
         pinnedState,
@@ -864,7 +870,7 @@ function QuickLinkGrid({
         persistentSnoozeState,
         showSnoozed,
       }),
-    [links, nowMs, filter, pinnedState, sessionSnoozeState, persistentSnoozeState, showSnoozed]
+    [links, userId, nowMs, filter, pinnedState, sessionSnoozeState, persistentSnoozeState, showSnoozed]
   );
   const visibleGroups = (filter === "all" ? groups : groups.filter((group) => group.key === filter)).filter(
     (group) => group.items.length > 0
@@ -930,23 +936,23 @@ function QuickLinkGrid({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    window.localStorage.setItem(OPERATION_PINNED_STORAGE_KEY, JSON.stringify(pinnedState));
-  }, [pinnedState]);
+    window.localStorage.setItem(personalKey(OPERATION_PINNED_STORAGE_KEY, userId), JSON.stringify(pinnedState));
+  }, [pinnedState, userId]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    window.localStorage.setItem(OPERATION_SNOOZED_STORAGE_KEY, JSON.stringify(persistentSnoozeState));
-  }, [persistentSnoozeState]);
+    window.localStorage.setItem(personalKey(OPERATION_SNOOZED_STORAGE_KEY, userId), JSON.stringify(persistentSnoozeState));
+  }, [persistentSnoozeState, userId]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    window.sessionStorage.setItem(OPERATION_SESSION_SNOOZED_STORAGE_KEY, JSON.stringify(sessionSnoozeState));
-  }, [sessionSnoozeState]);
+    window.sessionStorage.setItem(personalKey(OPERATION_SESSION_SNOOZED_STORAGE_KEY, userId), JSON.stringify(sessionSnoozeState));
+  }, [sessionSnoozeState, userId]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    window.localStorage.setItem(OPERATION_NOTE_STORAGE_KEY, JSON.stringify(operationNotes));
-  }, [operationNotes]);
+    window.localStorage.setItem(personalKey(OPERATION_NOTE_STORAGE_KEY, userId), JSON.stringify(operationNotes));
+  }, [operationNotes, userId]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1281,7 +1287,7 @@ function describeConversationForScreenReaders(last: ConversationEntry | undefine
   return responding ? "Preparing a reply." : "";
 }
 
-export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: AppCopilotPanelProps) {
+export function AppCopilotPanel({ userId, workspaceId, workspaceName, open, onClose }: AppCopilotPanelProps) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -1577,7 +1583,7 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
       .reverse()
       .find((entry): entry is Extract<ConversationEntry, { type: "response" }> => entry.type === "response" && Boolean(entry.response.quickLinks?.length))
       ?.response.quickLinks;
-    const localConsoleState = liveConsoleState ?? buildLocalConsoleStateSnapshot(preview?.quickLinks ?? latestAssistantQuickLinks);
+    const localConsoleState = liveConsoleState ?? buildLocalConsoleStateSnapshot(preview?.quickLinks ?? latestAssistantQuickLinks, userId);
     const history = buildChatHistory(messages);
 
     setResponding(true);
@@ -1805,7 +1811,7 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
     const localConsoleState =
       options?.localConsoleStateOverride !== undefined
         ? options.localConsoleStateOverride
-        : liveConsoleState ?? buildLocalConsoleStateSnapshot(preview?.quickLinks ?? latestAssistantQuickLinks);
+        : liveConsoleState ?? buildLocalConsoleStateSnapshot(preview?.quickLinks ?? latestAssistantQuickLinks, userId);
 
     const promptLabel = options?.promptLabel ?? question;
     const conversation = conversationRef.current;
@@ -1972,7 +1978,8 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
               localConsoleStateOverride:
                 refreshedPreviewQuickLinks !== null
                   ? buildLocalConsoleStateSnapshot(
-                      refreshedPreviewQuickLinks as Parameters<typeof buildLocalConsoleStateSnapshot>[0]
+                      refreshedPreviewQuickLinks as Parameters<typeof buildLocalConsoleStateSnapshot>[0],
+                      userId
                     )
                   : undefined,
             });
@@ -2463,6 +2470,7 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
                                 </div>
                               ) : null}
                               <QuickLinkGrid
+                                userId={userId}
                                 links={introPreview.quickLinks}
                                 onConsoleStateChange={setLiveConsoleState}
                                 onRunOperation={runOperation}

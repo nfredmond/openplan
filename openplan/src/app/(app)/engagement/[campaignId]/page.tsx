@@ -1337,6 +1337,7 @@ export default async function EngagementCampaignDetailPage({
 
       <PageTabPanel tabKey="record" active={activeTab === "record"}>
         <EngagementReviewFiles
+          userId={user.id}
           campaignId={campaign.id}
           categories={categories ?? []}
           calendar={workspaceCalendar}

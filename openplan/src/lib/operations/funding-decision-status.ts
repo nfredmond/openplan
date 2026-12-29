@@ -136,6 +136,11 @@ export function isPendingFundingDecision(
   return (facts.decisionState ?? "") === "monitor";
 }
 
+/** A call we decided to pursue and have not archived or won: its closing is our deadline, before and after it passes. */
+export function isApplicationOutstanding(facts: FundingOpportunityDeadlineFacts): boolean {
+  return facts.decisionState === "pursue" && facts.opportunityStatus !== "archived" && !fundingAwardEndsWork(facts);
+}
+
 /** The decision states that can still wait on a decision. The others record one. */
 export const UNDECIDED_FUNDING_STATES: readonly string[] = ["monitor", "under_review"];
 
