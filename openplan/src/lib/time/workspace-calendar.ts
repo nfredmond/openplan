@@ -223,6 +223,12 @@ export function timeZoneInputLabel(calendar: WorkspaceCalendar | null | undefine
   return calendar.timeZone;
 }
 
+/** Explain a UTC fallback without mistaking a failed read for an unset zone. */
+export function workspaceCalendarNotice(calendar: (WorkspaceCalendar & { readError?: string | null }) | null): string | null {
+  if (!calendar || calendar.readError) return "Dates use UTC because the workspace calendar is unavailable.";
+  return calendar.source === "utc_fallback" ? "Dates use UTC because no workspace time zone is set." : null;
+}
+
 /** Label the clock used for an event, including when the workspace lookup failed. */
 export function formatWorkspaceRecordTime(
   value: string | null | undefined,

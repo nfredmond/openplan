@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState, useTransition } from "react";
+import { calendarDayOf } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -75,13 +77,6 @@ function invitationOutcome(invitation: Invitation, now: number): InvitationOutco
   }
 }
 
-function shortDate(value: string | null): string | null {
-  const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime())
-    ? date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-    : null;
-}
-
 const RECENT_INVITATION_LIMIT = 5;
 
 /** Latest answer first. An answer with no readable date goes last. */
@@ -119,6 +114,7 @@ type InviteRole = (typeof INVITE_ROLES)[number];
 // invitation page a colleague reads cannot describe the same role differently.
 
 type WorkspaceTeamPanelProps = {
+  timeZone?: string;
   workspaceId: string;
   /** Named in the ready-written email. */
   workspaceName: string | null;
@@ -131,7 +127,7 @@ function isManagerRole(role: string): boolean {
   return role === "owner" || role === "admin";
 }
 
-export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: WorkspaceTeamPanelProps) {
+export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage, timeZone = "UTC" }: WorkspaceTeamPanelProps) {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -354,6 +350,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
 
   if (!canManage) return null;
 
+  const shortDate = (value: string | null) => formatWorkDeadlineDate(calendarDayOf(value, timeZone));
   const pending = invitations.filter(
     (invitation) => invitation.status === "pending" && !invitationOutcome(invitation, loadedAt)
   );
@@ -361,6 +358,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
   // an old "Declined" does not sit beside the new invitation that replaced it.
   // The answers are then ordered by when they happened, not by when the
   // invitation was created, so today's decline of an old invitation is not cut.
+  const memberAddresses = new Set(members.map((member) => member.email?.trim().toLowerCase()));
   const seenAddresses = new Set<string>();
   const recent = invitations
     .filter((invitation) => {
@@ -553,7 +551,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
                       {invitation.expires_at ? (
                         <span className="text-muted-foreground">
                           {" "}
-                          · expires {new Date(invitation.expires_at).toLocaleDateString("en-US")}
+                          · expires {shortDate(invitation.expires_at) ?? "on an unknown date"}
                         </span>
                       ) : null}
                     </span>
@@ -580,7 +578,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
                             {when ? ` ${when}` : ""}
                           </span>
                         </span>
-                        {outcome.word !== "Joined" ? (
+                        {outcome.word !== "Joined" && !memberAddresses.has(invitation.email.trim().toLowerCase()) ? (
                           <Button
                             type="button"
                             variant="outline"

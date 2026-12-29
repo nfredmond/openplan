@@ -9,7 +9,7 @@ import { loadMyWork, loadOtherWorkspaceDecisionPackageWork } from "@/lib/my-work
 import { normalizeMyWorkScope } from "@/lib/my-work/types";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadWorkspaceContext } from "@/lib/workspaces/current";
@@ -74,17 +74,18 @@ export default async function MyWorkPage({
 
   const reads = new ReadFailureLog();
   const loadQueue = async () => {
-    const [roster, { timeZone }] = await Promise.all([
+    const [roster, calendar] = await Promise.all([
       loadProjectAssigneeRoster(createServiceRoleClient(), user.id, workspaceId, reads),
       // Grant, award and plan dates land on the workspace's day, the same calendar
       // the dashboard and the reminder digest use. A failed read answers UTC.
       loadWorkspaceCalendar(supabase, workspaceId),
     ]);
+    const { timeZone } = calendar;
     const work = await loadMyWork(supabase, { workspaceId, userId: user.id, scope, roster, timeZone, readOnly: isViewer });
-    return { roster, timeZone, work };
+    return { roster, timeZone, work, calendarNotice: workspaceCalendarNotice(calendar) };
   };
   // Only the queue needs the roster and the calendar, so nothing else waits for them.
-  const [{ roster, timeZone, work }, participantWork, otherDecisionPackageWork] = await Promise.all([
+  const [{ roster, timeZone, work, calendarNotice }, participantWork, otherDecisionPackageWork] = await Promise.all([
     loadQueue(),
     loadParticipantWork(supabase),
     loadOtherWorkspaceDecisionPackageWork(supabase, {
@@ -115,6 +116,7 @@ export default async function MyWorkPage({
       isViewer={isViewer}
       otherWorkspaceDecisionPackageWork={otherDecisionPackageWork.workspaces}
       timeZone={timeZone}
+      calendarNotice={calendarNotice}
     />
   );
 }

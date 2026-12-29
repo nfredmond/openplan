@@ -94,19 +94,6 @@ function Refusal({
 export default async function InvitationPage({ params }: PageProps) {
   const { token } = await params;
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  // Not signed in: send them to create or use the account the invitation names,
-  // and come straight back here. The token rides in the redirect path, so the
-  // sign-up → sign-in hop cannot drop it.
-  if (!user) {
-    const target = invitationPath(token);
-    redirect(`/sign-up?invite=${encodeURIComponent(token)}&redirect=${encodeURIComponent(target)}`);
-  }
-
   const service = createServiceRoleClient();
 
   let lookup;
@@ -122,6 +109,34 @@ export default async function InvitationPage({ params }: PageProps) {
         detail="The invitation could not be loaded because of a problem on our side. Try the same link again in a moment."
       />
     );
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    // Only an open link needs an account. Keep every closed outcome anonymous.
+    const target = invitationPath(token);
+    if (!lookup.ok) {
+      // The same sign-in link for every closed or unknown link, so it says
+      // nothing about this one. A member who reopens the emailed link gets back in.
+      return (
+        <Refusal requestNewLink heading="Closed invitation" detail="This invitation is no longer open.">
+          <p className="mt-4 text-sm text-muted-foreground">
+            Already joined?{" "}
+            <Link
+              href={`/sign-in?redirect=${encodeURIComponent(target)}`}
+              className="font-semibold text-foreground underline underline-offset-4"
+            >
+              Sign in
+            </Link>
+          </p>
+        </Refusal>
+      );
+    }
+    redirect(`/sign-up?invite=${encodeURIComponent(token)}&redirect=${encodeURIComponent(target)}`);
   }
 
   if (!lookup.ok) {

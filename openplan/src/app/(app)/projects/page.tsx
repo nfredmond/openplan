@@ -54,7 +54,7 @@ import {
 import { loadProjectPortfolioInputs } from "@/lib/projects/portfolio-queries";
 import { workPlanTemplateRegistry } from "@/lib/work-plans/built-in";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
@@ -306,7 +306,7 @@ export default async function ProjectsPage({
     packetLoad,
     { missions: aerialMissions, packages: aerialPackages },
     portfolioInputs,
-    { timeZone },
+    calendar,
   ] = await Promise.all([
       Promise.all(
         inBatches(projectIds).map((ids) =>
@@ -333,6 +333,7 @@ export default async function ProjectsPage({
       }),
       loadWorkspaceCalendar(supabase, workspaceId),
     ]);
+  const calendarNotice = workspaceCalendarNotice(calendar);
   const failedRtpLinkRead = projectRtpLinkResults.find((result) => result.error);
   const rtpLinksReadFailed = reads.check("RTP cycle links", failedRtpLinkRead ?? { error: null });
   const projectRtpLinksData = rtpLinksReadFailed
@@ -671,6 +672,7 @@ export default async function ProjectsPage({
           </div>
         </div>
 
+        {calendarNotice && <p className="module-note">{calendarNotice}</p>}
         {projectsReadFailed ? (
           /* Never "No project records yet" on a failed read: that sentence
              tells an agency it has no portfolio, and invites a planner to
@@ -739,7 +741,7 @@ export default async function ProjectsPage({
                   {portfolioSummary.disclosures.map((sentence) => (
                     <p key={sentence} className="mt-2 text-xs leading-relaxed text-muted-foreground">{sentence}</p>
                   ))}
-                  <ProjectListTable projects={listPage.rows} reportsReadFailed={reportsReadFailed} timeZone={timeZone} />
+                  <ProjectListTable projects={listPage.rows} reportsReadFailed={reportsReadFailed} timeZone={calendar.timeZone} />
                 </>
               )}
             </div>

@@ -74,7 +74,7 @@ describe("the balance under an invoice", () => {
     mocks.contractAccess.mockResolvedValue(allowed("finance"));
     mocks.settlementPosition.mockReturnValue([{ ...position, currency: "", currentlyDue: null }]);
     const html = await render();
-    expect(html).toContain("Documented open balance 4032.45 (currency unassessed); currently due unassessed;");
+    expect(html).toContain("Documented open balance 4,032.45 (currency unknown); currently due unassessed;");
     expect(html).not.toContain("$");
   });
 
