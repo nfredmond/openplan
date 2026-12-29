@@ -26,6 +26,7 @@ Install these database changes in this order, then deploy. They change no saved 
 
 - `20261230000100_record_helpers.sql`
 - `20261230000200_submittal_steps.sql`
+- `20261230000300_report_deliveries.sql`
 - `20261230000400_measure_retention_payments.sql`
 
 ### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
