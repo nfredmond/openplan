@@ -110,7 +110,7 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Record a proposal's solicitation number, format rules and questions-due date, and correct them later. My Work lists the questions-due date until it passes, but sends no reminder for it.
 - After you record an award or a project's funding need on Grants, a notice names what was saved and the amounts. The form no longer carries typed amounts over to the next project.
 - Saving a benefit-cost analysis tries once more by itself when someone else edited the project but its place is unchanged. Benefit-cost history and exports no longer say the place changed after an unrelated edit.
-- A pursued call with no amount is no longer counted as $0. Projects, reports and plans say when a likely total or funding gap leaves one out.
+- A pursued call with no amount is no longer counted as $0. Projects, reports, regional plans and the assistant then say the funding gap is "at most" that figure and call it a possible gap.
 
 **Invoicing and local measures**
 
@@ -157,7 +157,7 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Add and remove a program's projects with search and checkboxes. They show in a table with costs that you can download.
 - People who cannot save do not see the edit form.
 - Saving a program changes only the fields and links you edited. The form lists every plan, report and campaign in the workspace, and asks for another date when it cannot read the one typed.
-- A program and the programs list count every funding call, past 1,000. Likely dollars reads "Not set" when no pursued call has an amount, and says how many have one when only some do.
+- A program and the programs list count every funding call, past 1,000. Likely dollars reads "Not recorded" when no pursued call has an amount, and says how many have none when only some do.
 - Start an Overall Work Program report from the last one. Work elements, outstanding work and issues carry forward, and the new facts are left blank.
 - Changing the baseline on a work program report no longer deletes the progress rows you wrote. Saving names the row that still needs an element or a date.
 - Owners and administrators can compare a corrected period report with the issue it replaces, and download the differences.

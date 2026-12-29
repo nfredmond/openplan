@@ -978,7 +978,7 @@ export default async function ProgramDetailPage({
                 <p className="module-summary-value text-base leading-tight">
                   {fundingOpportunitiesUnreadable || awardLinksUnreadable
                     ? UNKNOWN_COUNT
-                    : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not set" })}
+                    : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not recorded" })}
                 </p>
                 <p className="module-summary-detail">
                   {fundingOpportunitiesUnreadable
