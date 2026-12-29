@@ -184,8 +184,9 @@ export type ReportSectionFactsInput = {
   projectFundingSnapshot: ProjectFundingSnapshot | null;
 };
 
+/** Whole dollars is part of the stored wording (see factsHash). Printing cents here would flag accepted narratives as changed. */
 function formatAmount(value: number | null): string {
-  return formatMoney(value, { precision: "auto", absent: "Unassessed" });
+  return formatMoney(value, { precision: "whole", absent: "Unassessed" });
 }
 
 function fundingSnapshotClaims(snapshot: ProjectFundingSnapshot, projectName: string): string[] {
