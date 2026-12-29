@@ -91,6 +91,7 @@ export function GrantsAwardsReimbursementSection({
   overClaimedAwardCount = 0,
   awardWatchCount,
   linkedInvoices,
+  fundingAwards,
   reimbursementComposerStack,
   reimbursementProfile,
   activeFocusedProjectId,
@@ -112,6 +113,8 @@ export function GrantsAwardsReimbursementSection({
   awardWatchCount: number;
   /** Every request linked to an award, totaled here by the rule the invoicing register uses. */
   linkedInvoices: BillingInvoiceRow[];
+  /** Every award, including one whose project could not be read. */
+  fundingAwards: FundingAwardRow[];
   reimbursementComposerStack: ReimbursementComposerStack | null;
   /**
    * The workspace's resolved reimbursement profile, resolved server-side where
@@ -133,7 +136,7 @@ export function GrantsAwardsReimbursementSection({
   // Every award must be here before any are added up.
   const comparable = managed && awards.length === fundingAwardsCount ? comparableAwardFunding(awards) : null;
   const uninvoiced = comparable ? uninvoicedByCurrency(awards, fundingProjectStacks.flatMap((stack) => stack.linkedInvoices)) : null;
-  const requestsLeftOut = requestsLeftOutText(linkedInvoices);
+  const requestsLeftOut = requestsLeftOutText(linkedInvoices, fundingAwards);
   const rejectedCount = linkedInvoices.filter((invoice) => invoice.status === "rejected").length;
   const stacks = fundingProjectStacks.map((stack) => ({ ...stack, reimbursement: summarizeGrantsReimbursement(stack) }));
   const hasClosedAwards = stacks.some((stack) => stack.reimbursement.hasClosedAwards);
@@ -205,12 +208,12 @@ export function GrantsAwardsReimbursementSection({
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Requested</p>
-          <p className="module-summary-value text-base leading-tight">{requestTotalsText(linkedInvoices, "requested")}</p>
+          <p className="module-summary-value text-base leading-tight">{requestTotalsText(linkedInvoices, "requested", fundingAwards)}</p>
           {requestsLeftOut ? <p className="module-summary-detail">{requestsLeftOut}</p> : null}
           <p className="module-summary-detail">
             Award-linked invoice dollars claimed from funders: in review, submitted, approved, or paid. Drafts are not yet claims.
             {rejectedCount > 0
-              ? ` ${requestTotalsText(linkedInvoices, "rejected")} across ${rejectedCount} rejected record${rejectedCount === 1 ? "" : "s"} is excluded here and from Uninvoiced.`
+              ? ` ${requestTotalsText(linkedInvoices, "rejected", fundingAwards)} across ${rejectedCount} rejected record${rejectedCount === 1 ? "" : "s"} is excluded here and from Uninvoiced.`
               : ""}
           </p>
         </div>
@@ -243,8 +246,8 @@ export function GrantsAwardsReimbursementSection({
         {financiallyClosedCount > 0 ? <span className="module-inline-item"><strong>{financiallyClosedCount}</strong> financially closed</span> : null}
         {closureUnassessedCount > 0 ? <span className="module-inline-item"><strong>{closureUnassessedCount}</strong> closure needs verification</span> : null}
         {notAssessedCount > 0 ? <span className="module-inline-item"><strong>{notAssessedCount}</strong> not assessed</span> : null}
-        <span className="module-inline-item"><strong>{requestTotalsText(linkedInvoices, "paid")}</strong> paid</span>
-        <span className="module-inline-item"><strong>{requestTotalsText(linkedInvoices, "outstanding")}</strong> outstanding</span>
+        <span className="module-inline-item"><strong>{requestTotalsText(linkedInvoices, "paid", fundingAwards)}</strong> paid</span>
+        <span className="module-inline-item"><strong>{requestTotalsText(linkedInvoices, "outstanding", fundingAwards)}</strong> outstanding</span>
       </div>
 
       {fundingProjectStacks.length === 0 ? (
@@ -354,10 +357,10 @@ export function GrantsAwardsReimbursementSection({
                       <span className="module-record-chip">Recorded award ceilings {terms ? formatCurrencyTotals(comparableFundingTotals(terms, "ceiling")) : formatCurrency(item.summary.committedFundingAmount)}</span>
                       <span className="module-record-chip">Match {terms ? formatCurrencyTotals(comparableFundingTotals(terms, "match")) : formatCurrency(statedMatchTotal(item.awards, item.summary.committedMatchAmount))}</span>
                       {!terms && matchLeftOutText(item.awards) ? <span className="module-record-chip">{matchLeftOutText(item.awards)}</span> : null}
-                      <span className="module-record-chip">Requested {terms ? requestTotalsText(item.linkedInvoices, "requested") : formatCurrency(item.summary.requestedReimbursementAmount)}</span>
-                      <span className="module-record-chip">Paid {terms ? requestTotalsText(item.linkedInvoices, "paid") : formatCurrency(item.summary.paidReimbursementAmount)}</span>
-                      <span className="module-record-chip">Outstanding {terms ? requestTotalsText(item.linkedInvoices, "outstanding") : formatCurrency(item.summary.outstandingReimbursementAmount)}</span>
-                      {terms && requestsLeftOutText(item.linkedInvoices) ? <span className="module-record-chip">{requestsLeftOutText(item.linkedInvoices)}</span> : null}
+                      <span className="module-record-chip">Requested {terms ? requestTotalsText(item.linkedInvoices, "requested", item.awards) : formatCurrency(item.summary.requestedReimbursementAmount)}</span>
+                      <span className="module-record-chip">Paid {terms ? requestTotalsText(item.linkedInvoices, "paid", item.awards) : formatCurrency(item.summary.paidReimbursementAmount)}</span>
+                      <span className="module-record-chip">Outstanding {terms ? requestTotalsText(item.linkedInvoices, "outstanding", item.awards) : formatCurrency(item.summary.outstandingReimbursementAmount)}</span>
+                      {terms && requestsLeftOutText(item.linkedInvoices, item.awards) ? <span className="module-record-chip">{requestsLeftOutText(item.linkedInvoices, item.awards)}</span> : null}
                       <span className="module-record-chip">Uninvoiced {terms ? formatCurrencyTotals(uninvoicedByCurrency(item.awards, item.linkedInvoices).totals) : formatCurrency(presentation.uninvoicedAwardAmount)}</span>
                       {presentation.retentionHeld ? <span className="module-record-chip">Held from paid requests {formatCurrency(presentation.retentionHeld)}</span> : null}
                       {presentation.overClaimedAmount ? <span className="module-record-chip">Above individual ceilings {formatCurrency(presentation.overClaimedAmount)}</span> : null}

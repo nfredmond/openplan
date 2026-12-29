@@ -18,10 +18,11 @@ let fetches = 0;
 let arrives = true;
 
 /**
- * Stand in for the panel's code: it arrives, or the fetch fails. One stand-in
- * reads `arrives`, because two registered in a row may take effect in either order.
+ * Stand in for the panel's code: it arrives, or the fetch fails. Each test
+ * registers it once: what it returned is remembered until then, and two
+ * registered in a row may take effect in either order.
  */
-vi.doMock(PANEL, () => {
+const panelCode = () => {
   fetches += 1;
   if (!arrives) throw new Error("SYNTHETIC chunk load failed");
   return {
@@ -32,7 +33,7 @@ vi.doMock(PANEL, () => {
       </div>
     ),
   };
-});
+};
 
 const props = {
   campaignId: "50000000-0000-4000-8000-000000000001",
@@ -49,6 +50,7 @@ describe("CampaignTranslationsPanelLazy", () => {
     vi.resetModules();
     fetches = 0;
     arrives = true;
+    vi.doMock(PANEL, panelCode);
   });
 
   it("fetches the panel only when the closed group that holds it is opened", async () => {

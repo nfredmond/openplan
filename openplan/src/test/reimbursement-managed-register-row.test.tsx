@@ -217,6 +217,13 @@ describe("the totals above requests bound to award terms", () => {
     expect(document.body).not.toHaveTextContent(/Not recorded\b(?! by)|Version-bound/);
   });
 
+  it("leaves out a request recorded before its award's terms, as its row does", async () => {
+    const item = await row({ status: "submitted", award_handoff_revision_id: null, handoff_applicable_revision_id: null, currency_code: null });
+    expect(item.getByText("Net not known")).toBeInTheDocument();
+    for (const label of ["Net requested", "Outstanding"]) expect(tile(label)).toHaveTextContent(new RegExp(`^${label}Unassessed$`));
+    expect(document.body).toHaveTextContent("1 request left out: no award terms or currency to add it under.");
+  });
+
   it("adds paid and outstanding exactly, and names what was refused", async () => {
     await lane([
       invoice(),

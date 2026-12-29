@@ -32,7 +32,7 @@ const fromMock = vi.fn((table: string) => {
     return { select: campaignSelectMock };
   }
   if (table === "projects") {
-    return { select: () => ({ eq: () => ({ order: projectsOrderMock }) }) };
+    return { select: () => ({ eq: () => ({ order: () => ({ order: () => ({ range: projectsOrderMock }) }) }) }) };
   }
   if (table === "engagement_items") {
     // Paged read: `.in()` chains on to `.order().order().range()`.

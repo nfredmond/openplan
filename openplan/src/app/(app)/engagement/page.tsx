@@ -182,7 +182,16 @@ export default async function EngagementPage({
       "The campaign list could not be completed.",
       { exactCount: true }
     ),
-    supabase.from("projects").select("id, name").eq("workspace_id", membership.workspace_id).order("updated_at", { ascending: false }),
+    readEveryPageAsResult<{ id: string; name: string }>(
+      (from, to) => supabase.from("projects")
+        .select("id, name", { count: "exact" })
+        .eq("workspace_id", membership.workspace_id)
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to),
+      "The project list could not be completed.",
+      { exactCount: true }
+    ),
     loadWorkspaceCalendar(supabase, membership.workspace_id),
     projectFilterId
       ? loadCampaignIdsCoveringProject(
@@ -192,7 +201,7 @@ export default async function EngagementPage({
       : null,
   ]);
 
-  const campaignsUnreadable = reads.check("your engagement campaigns", campaignsResult);
+  const campaignsUnreadable = reads.check("your engagement campaigns", campaignsResult) || projectFilterCoverage?.failed;
   const projectsUnreadable = reads.check("this workspace's projects", projectsResult);
   const campaignsData = campaignsResult.data;
   const projectsData = projectsResult.data;
@@ -290,14 +299,14 @@ export default async function EngagementPage({
   // able to supply; the id is the filter, and is disclosed instead when the name
   // is missing, so the reader can still tell WHICH project is in scope.
   const projectFilterName = projectFilterId
-    ? ((projectsData ?? []) as Array<{ id: string; name: string | null }>)
+    ? (projectsData ?? [])
         .find((project) => project.id === projectFilterId)
         ?.name?.trim() || null
     : null;
   const planningContext = resolvePlanningContext(
     projectFilterId,
     projectFilterId
-      ? ((projectsData ?? []) as Array<{ id: string; name: string }>).find(
+      ? (projectsData ?? []).find(
           (project) => project.id === projectFilterId
         ) ?? null
       : null,
@@ -344,7 +353,7 @@ export default async function EngagementPage({
           canCreateCampaign ? (
             <div id="create-campaign" className="scroll-mt-24 text-right">
               <EngagementCampaignCreator
-                projects={(projectsData ?? []) as Array<{ id: string; name: string }>}
+                projects={projectsData ?? []}
                 initialProjectId={planningContext.status === "active" ? planningContext.project.id : null}
               />
             </div>

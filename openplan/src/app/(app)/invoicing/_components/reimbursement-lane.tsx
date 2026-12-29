@@ -397,7 +397,7 @@ export async function ReimbursementLane({
     label: string;
     count: number;
   }>;
-  const rejectedAmount = rejectedFigure(invoiceRecords);
+  const rejectedAmount = rejectedFigure(invoiceRecords, workspaceFundingAwards);
 
   return (
     <section className="space-y-4">
@@ -444,7 +444,7 @@ export async function ReimbursementLane({
             {([["Net requested", "requested"], ["Outstanding", "outstanding"], ["Paid", "paid"]] as const).map(([label, figure]) => (
               <div key={figure}>
                 <p className="text-xs font-semibold text-muted-foreground">{label}</p>
-                {registerFigures(invoiceRecords, figure).map((amount, index) => (
+                {registerFigures(invoiceRecords, figure, workspaceFundingAwards).map((amount, index) => (
                   <p key={index} className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{amount}</p>
                 ))}
               </div>
@@ -455,7 +455,7 @@ export async function ReimbursementLane({
               {invoiceSummary.rejectedCount > 0 && rejectedAmount ? `, holding ${rejectedAmount} the funder refused` : ""}.
             </p>
           </div>
-          {registerFigureNotes(invoiceRecords).map((note) => (
+          {registerFigureNotes(invoiceRecords, workspaceFundingAwards).map((note) => (
             <p key={note} className="mt-2 text-sm text-muted-foreground">{note}</p>
           ))}
           {invoiceLinkageSummary.unlinkedCount > 0 ? (
@@ -466,7 +466,7 @@ export async function ReimbursementLane({
               <dl className="mt-2 grid gap-2 sm:grid-cols-3">
                 <div>
                   <dt>Net requested against awards</dt>
-                  <dd className="font-semibold text-foreground">{registerFigures(filterBillingInvoiceRecordsByLinkage(invoiceRecords, "linked"), "requested").join(" and ")}</dd>
+                  <dd className="font-semibold text-foreground">{registerFigures(filterBillingInvoiceRecordsByLinkage(invoiceRecords, "linked"), "requested", workspaceFundingAwards).join(" and ")}</dd>
                 </div>
                 <div>
                   <dt>Net requested without an award</dt>
@@ -522,7 +522,7 @@ export async function ReimbursementLane({
                       {invoice.project_id ? `Project ${projectNameById.get(invoice.project_id) ?? "name unavailable"}` : "Workspace-level record"}
                       {invoice.due_date ? ` · Due ${invoice.due_date}` : ""}
                     </span>
-                    <span className="font-semibold text-foreground">{registerFigures([invoice], "unsettled")}</span>
+                    <span className="font-semibold text-foreground">{registerFigures([invoice], "unsettled", workspaceFundingAwards)}</span>
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">{entry.reason}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
@@ -637,8 +637,8 @@ export async function ReimbursementLane({
         {!invoiceRegisterUnavailable && filteredInvoiceRecords.length > 0 && (activeProjectFilterId || linkageFilter !== "all" || overdueFilter !== "all") ? (
           <p className="mt-3 text-xs text-muted-foreground">
             {overdueFilter === "overdue"
-              ? `${registerFigures(filteredInvoiceRecords, "outstanding").join(" and ")} net overdue.`
-              : `${registerFigures(filteredInvoiceRecords, "requested").join(" and ")} net requested, ${registerFigures(filteredInvoiceRecords, "outstanding").join(" and ")} outstanding.`}
+              ? `${registerFigures(filteredInvoiceRecords, "outstanding", workspaceFundingAwards).join(" and ")} net overdue.`
+              : `${registerFigures(filteredInvoiceRecords, "requested", workspaceFundingAwards).join(" and ")} net requested, ${registerFigures(filteredInvoiceRecords, "outstanding", workspaceFundingAwards).join(" and ")} outstanding.`}
           </p>
         ) : null}
 

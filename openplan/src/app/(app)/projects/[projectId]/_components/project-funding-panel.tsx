@@ -3,7 +3,7 @@ import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rul
 import type { ReportPacketFreshness } from "@/lib/reports/catalog";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
 import { awardsLeftOutText, comparableFundingTotals, isRescindedAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
-import { formatCurrency, formatCurrencyTotals } from "@/lib/grants/award-currency";
+import { formatCurrency, formatCurrencyTotals, REQUEST_AMOUNT_NOT_KNOWN, requestAmount } from "@/lib/grants/award-currency";
 import { formatMoney } from "@/lib/money/format";
 import { ManagedAwardLedgerFacts } from "@/components/grants/managed-award-ledger-facts";
 import Link from "next/link";
@@ -632,7 +632,7 @@ export function ProjectFundingPanel({
                               {awardInvoiceTotalsWithheldReason
                                 ? awardInvoiceTotalsWithheldReason
                                 : awardInvoices.length > 0
-                                ? `${awardInvoices.length} linked invoice record${awardInvoices.length === 1 ? "" : "s"} totaling ${requestTotalsText(awardInvoices, "requested")} net requested. ${requestsLeftOutText(awardInvoices)}${(awardInvoiceSummary?.rejectedCount ?? 0) > 0 ? ` ${requestTotalsText(awardInvoices, "rejected")} rejected, not counted.` : ""}`
+                                ? `${awardInvoices.length} linked invoice record${awardInvoices.length === 1 ? "" : "s"} totaling ${requestTotalsText(awardInvoices, "requested", [award])} net requested. ${requestsLeftOutText(awardInvoices, [award])}${(awardInvoiceSummary?.rejectedCount ?? 0) > 0 ? ` ${requestTotalsText(awardInvoices, "rejected", [award])} rejected, not counted.` : ""}`
                                 : "No invoice records are linked to this award yet."}
                             </p>
                           </div>
@@ -648,7 +648,7 @@ export function ProjectFundingPanel({
                                 <div className="flex flex-wrap items-center gap-2">
                                   <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{recordCodeLabel(invoice.status)}</StatusBadge>
                                   <StatusBadge tone="info">{recordCodeLabel(invoice.billing_basis)}</StatusBadge>
-                                  <StatusBadge tone="neutral">{formatMoney(invoice.net_amount, { precision: "cents", currency: invoice.currency_code })}</StatusBadge>
+                                  <StatusBadge tone="neutral" className="max-w-full whitespace-normal">{requestAmount(invoice, award) ?? REQUEST_AMOUNT_NOT_KNOWN}</StatusBadge>
                                 </div>
                                 <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
                                   <div>
@@ -659,10 +659,10 @@ export function ProjectFundingPanel({
                                       {invoice.submitted_to ? ` · ${invoice.submitted_to}` : ""}
                                     </p>
                                   </div>
-                                  <p className="text-xs text-muted-foreground">
-                                    Gross {formatMoney(invoice.amount, { precision: "cents", currency: invoice.currency_code })}
-                                    {Number(invoice.retention_amount ?? 0) > 0 ? ` · Retention ${formatMoney(invoice.retention_amount, { precision: "cents", currency: invoice.currency_code })}` : ""}
-                                  </p>
+                                  {requestAmount(invoice, award) ? <p className="text-xs text-muted-foreground">
+                                    Gross {requestAmount(invoice, award, invoice.amount)}
+                                    {Number(invoice.retention_amount ?? 0) > 0 ? ` · Retention ${requestAmount(invoice, award, invoice.retention_amount)}` : ""}
+                                  </p> : null}
                                 </div>
                               </div>
                             ))}

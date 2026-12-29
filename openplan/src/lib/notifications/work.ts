@@ -110,7 +110,7 @@ import {
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
 import { GRANT_DECISION_LABEL, fundingClosing, fundingClosingText, fundingDeadlineFacts, isApplicationOutstanding, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { awardSpendByDue } from "@/lib/my-work/sources";
-import { inBatches, readEveryPage, readEveryPageByIds, type PagedReadOptions, type PagedReadPage } from "@/lib/supabase/paged-read";
+import { ID_FILTER_BATCH_SIZE, inBatches, readEveryPage, readEveryPageByIds, type PagedReadOptions, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   CLOSED_DELIVERABLE_STATUS,
@@ -599,6 +599,8 @@ const milestonesSource: SweepSource = {
     }),
 };
 
+const RESCISSION_NOTICE = " The funder rescinded its award.";
+
 const submittalsSource: SweepSource = {
   kind: "submittal_due",
   table: "active_project_submittals",
@@ -631,7 +633,7 @@ const submittalsSource: SweepSource = {
             projectName,
             dueOn,
             isOverdue
-          ) + (submittalAwardRescinded(row) ? " The funder rescinded its award." : ""),
+          ) + (submittalAwardRescinded(row) ? RESCISSION_NOTICE : ""),
           isOverdue,
         },
       ];
@@ -1886,18 +1888,78 @@ export const WORK_NOTIFICATION_INBOX_COLUMNS =
 
 export const WORK_NOTIFICATION_INBOX_LIMIT = 50;
 
-/** Reminders whose record has moved on are left out after the read, so it reaches past the listed number. */
-const INBOX_READ_FACTOR = 4;
+/** Bound the scan even if a server keeps returning the same unread page. */
+const INBOX_MAX_PAGES = 100;
 
 type InboxReadClient = {
-  from(table: string): { select(columns: string): InboxQuery };
+  from(table: string): { select(columns: string, options: { count: "exact" }): InboxQuery };
 };
 
-type InboxQuery = PromiseLike<SweepReadResult> & {
+type InboxQuery = PromiseLike<PagedReadPage<Record<string, unknown>>> & {
   eq(column: string, value: string | boolean): InboxQuery;
   order(column: string, options: { ascending: boolean }): InboxQuery;
-  limit(count: number): InboxQuery;
+  range(from: number, to: number): InboxQuery;
 };
+
+/**
+ * Check the records a page at a time until one more current notice proves there
+ * is another page. A scan stopped by its page limit keeps what it found and says
+ * there is more.
+ */
+async function currentNotices(supabase: unknown, recipientUserId: string, limit: number, now: Date) {
+  const client = supabase as InboxReadClient;
+  const shownApplications = new Set<string>();
+  const seen = new Set<string>();
+  const current = [];
+  let from = 0;
+  let total = 0;
+  for (let page = 0; page < INBOX_MAX_PAGES; page++) {
+    const { data, error, count } = await client
+      .from("work_notifications")
+      .select(WORK_NOTIFICATION_INBOX_COLUMNS, { count: "exact" })
+      .eq("recipient_user_id", recipientUserId)
+      .eq("is_read", false)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + ID_FILTER_BATCH_SIZE - 1);
+    if (error || !data) throw new Error(error?.message ?? "The reminder read returned no records.");
+    // Fewer unread than a page ago: later rows moved up past `from`, so start again.
+    if (typeof count === "number" && count < total) {
+      shownApplications.clear();
+      seen.clear();
+      current.length = 0;
+      from = total = 0;
+      continue;
+    }
+    total = count ?? total;
+    if (!data.length) return { current, truncated: false };
+    const stored = data.filter(row => !seen.has(String(row.id)));
+    const { todayFor, calendarFor } = await loadSweepCalendars(
+      supabase as WorkSweepClient,
+      [...new Set(stored.map(rowWorkspaceId).filter((id): id is string => !!id))],
+      now
+    );
+    const [awards, grants] = await Promise.all([
+      loadRecordReminderFacts(supabase, stored, now, todayFor, calendarFor),
+      loadGrantReminderFacts(supabase, stored, calendarFor, shownApplications),
+    ]);
+    for (const row of stored) {
+      const id = String(row.id);
+      seen.add(id);
+      if (awards.obsoleteIds.has(id) || grants.obsoleteIds.has(id)) continue;
+      const subject = String(row.subject_id);
+      current.push({
+        row, calendar: calendarFor(rowWorkspaceId(row) ?? ""),
+        grant: grants.byId.get(subject), award: awards.byId.get(subject), report: awards.reports.get(subject),
+      });
+      if (current.length > limit) return { current, truncated: true };
+    }
+    from += data.length;
+    if (from === count) return { current, truncated: false };
+  }
+  if (current.length) return { current, truncated: true };
+  throw new Error("The unread reminders could not all be checked.");
+}
 
 /**
  * This person's UNREAD notices, newest first so cleared dates stay visible.
@@ -1916,47 +1978,16 @@ export async function loadWorkNotifications(
     loadRoster?: (workspaceId: string) => Promise<WorkspaceRosterResult>;
   } = {}
 ): Promise<WorkNotificationInbox> {
-  const client = supabase as InboxReadClient;
   const limit = options.limit ?? WORK_NOTIFICATION_INBOX_LIMIT;
   try {
-    const result = await client
-      .from("work_notifications")
-      .select(WORK_NOTIFICATION_INBOX_COLUMNS)
-      // Redundant with the RLS policy and kept anyway: a query that is correct
-      // on its own terms does not depend on a policy staying written.
-      .eq("recipient_user_id", recipientUserId)
-      .eq("is_read", false)
-      .order("created_at", { ascending: false })
-      .limit(limit * INBOX_READ_FACTOR);
-
-    if (result.error) {
-      const message = result.error.message ?? "the database returned no reason";
-      return { ok: false, pending: looksLikePendingSchema(message), message };
-    }
-
-    const stored = (result.data ?? []) as Array<Record<string, unknown>>;
     const now = new Date();
-    const { todayFor, calendarFor } = await loadSweepCalendars(
-      supabase as WorkSweepClient,
-      [...new Set(stored.map(rowWorkspaceId).filter((id): id is string => !!id))],
-      now
-    );
-    const [awards, grants] = await Promise.all([
-      loadRecordReminderFacts(supabase, stored, now, todayFor, calendarFor),
-      loadGrantReminderFacts(supabase, stored, calendarFor),
-    ]);
-    const current = stored.filter(
-      (row) => !awards.obsoleteIds.has(String(row.id)) && !grants.obsoleteIds.has(String(row.id))
-    );
+    const { current, truncated } = await currentNotices(supabase, recipientUserId, limit, now);
     const listed = current.slice(0, limit);
-    const actorName = await loadActorNames(listed, recipientUserId, options.loadRoster);
+    const actorName = await loadActorNames(listed.map(item => item.row), recipientUserId, options.loadRoster);
 
-    const rows = listed.map((row): WorkNotificationInboxRow => {
+    const rows = listed.map(({ row, calendar, grant, award, report }): WorkNotificationInboxRow => {
       const kind = asString(row.kind);
-      const calendar = calendarFor(rowWorkspaceId(row) ?? "");
       const timeZone = zoneOf(calendar);
-      const grant = grants.byId.get(String(row.subject_id));
-      const award = awards.byId.get(String(row.subject_id));
       const said = grant && kind === "grant_decision_due"
         ? grantDecisionReminder(grant, now, timeZone)
         : grant && kind === "grant_application_due"
@@ -1967,11 +1998,16 @@ export async function loadWorkNotifications(
             ? storedSpendByReminder(row, award, now, calendar)
             : null;
       const dueOn = said?.dueDay ?? asString(row.due_on);
+      let body = said?.body ?? reminderBody(row, timeZone, actorName);
+      if (kind === "submittal_due" && report) {
+        if (body.endsWith(RESCISSION_NOTICE)) body = body.slice(0, -RESCISSION_NOTICE.length);
+        if (submittalAwardRescinded(report)) body += RESCISSION_NOTICE;
+      }
       const common = {
         id: String(row.id),
         title: asString(row.title) ?? "(untitled reminder)",
         calendar,
-        body: said?.body ?? reminderBody(row, timeZone, actorName),
+        body,
         ...(row.subject_table === "funding_opportunities" && asString(row.subject_id) && asString(row.workspace_id)
           ? { opportunity: { id: String(row.subject_id), workspaceId: String(row.workspace_id) } } : {}),
         projectId: asString(row.project_id),
@@ -1987,7 +2023,7 @@ export async function loadWorkNotifications(
       return { ...common, kind: reminderKind, dueOn };
     });
 
-    return { ok: true, rows, truncated: current.length > limit || stored.length >= limit * INBOX_READ_FACTOR };
+    return { ok: true, rows, truncated };
   } catch (error) {
     const message = error instanceof Error ? error.message : "the reminder read threw";
     return { ok: false, pending: looksLikePendingSchema(message), message };
@@ -2088,12 +2124,17 @@ async function loadToldApplications(
   ).catch((thrown: unknown) => ({ data: null, error: { message: thrown instanceof Error ? thrown.message : "the stored reminder read threw" } }));
   if (error || !data) return { candidates: new Set(), error: error?.message ?? "the stored reminder read returned nothing" };
   const closings = new Map(grants.map((grant) => [String(grant.id), asString(grant.closes_at)]));
+  const byRecipient = new Map<string, Record<string, unknown>[]>();
+  for (const row of data) {
+    const key = `${row.subject_id}::${row.recipient_user_id}`;
+    const previous = byRecipient.get(key) ?? [];
+    previous.push(row);
+    byRecipient.set(key, previous);
+  }
   const told = candidates.filter((candidate) => {
     const closesAt = closings.get(candidate.subject_id);
-    return closesAt && data.some((row) =>
-      row.subject_id === candidate.subject_id && row.recipient_user_id === candidate.recipient_user_id &&
-      isApplicationReminderFor(row, closesAt, calendarFor(candidate.workspace_id))
-    );
+    const previous = byRecipient.get(`${candidate.subject_id}::${candidate.recipient_user_id}`);
+    return closesAt && previous?.some(row => isApplicationReminderFor(row, closesAt, calendarFor(candidate.workspace_id)));
   });
   return { candidates: new Set(told), error: null };
 }

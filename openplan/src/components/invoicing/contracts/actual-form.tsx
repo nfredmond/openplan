@@ -2,7 +2,7 @@
 import { ContractSourcePicker } from "./source-picker";
 import { Button } from "@/components/ui/button";
 import type { ContractActual, ContractState, ActualVersion } from "@/lib/invoicing/contracts/schema";
-import { useState } from "react";
+import { useEffect,useEffectEvent,useState } from "react";
 import { inWords } from "@/lib/text/words";
 import { contractMoney } from "@/lib/invoicing/contracts/money";
 import { Field,inputClass,TextField,NoteField,useRetainedDraft,type CommandSender } from "./fields";
@@ -11,12 +11,18 @@ import { todayIn,UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 function ShareField({name,share,onChange}:{name:string;share:number;onChange:(share:number)=>void}){const units=(v:string)=>Math.round(Number(v)*100)||0,[typed,setTyped]=useState(String(share/100));return <TextField label="Share (%)" name={name} value={units(typed)===share?typed:String(share/100)} onChange={v=>{setTyped(v);onChange(units(v));}}/>;}
 /** A blank actual, dated today on the workspace calendar (`timeZone`; UTC when absent). */
 export function emptyActual(staffId:string|null=null,timeZone:string=UTC_TIME_ZONE):ContractActual {return {kind:"actual",requestId:"",entryId:"",expectedVersion:0,sourceKey:"",sourceReference:"",entryDate:todayIn(timeZone),category:"labor",status:"draft",description:"",staffId,hours:null,amount:null,valuationBasis:"unvalued",rateId:null,billable:true,timeEntryId:null,spendEntryId:null,owpVersionId:null,invoiceId:null,allocations:[],correctionNote:"",openingStart:null,openingEnd:null,openingBasis:"",reconciliationNote:""};}
-export function ActualForm({state,send,busy,correcting,onSaved,timeZone=UTC_TIME_ZONE}:{state:ContractState;send:CommandSender;busy:boolean;correcting?:ActualVersion;onSaved:()=>void;timeZone?:string}) {
+/** Whether an unfinished entry is the one a save was made from. The form adds the identifiers when it sends, so they are not compared. */
+export function sameEntry(entry:ContractActual,sent:ContractActual):boolean {const typed=(e:ContractActual)=>JSON.stringify(Object.entries({...e,requestId:null,entryId:null,expectedVersion:null}).filter(([,v])=>v!=null).sort(([a],[b])=>a<b?-1:1));return typed(entry)===typed(sent);}
+/** `saved` is the last entry saved on this page, from this form or by a retry. */
+export function ActualForm({state,send,busy,correcting,saved,onSaved,timeZone=UTC_TIME_ZONE}:{state:ContractState;send:CommandSender;busy:boolean;correcting?:ActualVersion;saved?:ContractActual;onSaved:()=>void;timeZone?:string}) {
  const admin=state.role!=="member", baseline=state.baselines.filter(b=>b.state==="approved").at(-1);
  const initial=correcting?{...correcting.command,expectedVersion:correcting.version,amount:correcting.amount,timeEntryId:correcting.time_entry_id??null,spendEntryId:correcting.spend_entry_id??null,correctionNote:""}:emptyActual(state.staff[0]?.id??null,timeZone);
  const draft=useRetainedDraft<ContractActual>(`contract-actual:${state.engagement.id}:${correcting?.id??"new"}`,initial),value=draft.value;
  function set<K extends keyof ContractActual>(key:K,v:ContractActual[K]){draft.setValue({...value,[key]:v});}
- return <form className="space-y-4" onSubmit={async e=>{e.preventDefault();if(await send({...value,timeEntryId:value.timeEntryId??null,spendEntryId:value.spendEntryId??null,requestId:crypto.randomUUID(),entryId:correcting?.entry_id??crypto.randomUUID(),expectedVersion:correcting?.version??0})){draft.setValue(emptyActual(state.staff[0]?.id??null,timeZone));onSaved();}}}>
+ // Clears the entry that was saved. Anything typed since then stays, here or in another tab.
+ const settle=useEffectEvent((entry:ContractActual)=>{if(entry.expectedVersion!==(correcting?.version??0)||(correcting&&entry.entryId!==correcting.entry_id)||!sameEntry(value,entry))return;draft.restart(emptyActual(state.staff[0]?.id??null,timeZone));onSaved();});
+ useEffect(()=>{if(saved)settle(saved);},[saved]);
+ return <form className="space-y-4" onSubmit={e=>{e.preventDefault();void send({...value,timeEntryId:value.timeEntryId??null,spendEntryId:value.spendEntryId??null,requestId:crypto.randomUUID(),entryId:correcting?.entry_id??crypto.randomUUID(),expectedVersion:correcting?.version??0});}}>
  <p className="text-sm text-muted-foreground">{correcting?"Saving keeps the earlier version. Give a reason.":"Enter each time or cost once."}</p>
  {draft.error&&<p role="alert">{draft.error}</p>}
  <div className="grid gap-3 sm:grid-cols-2"><TextField label="ID in your own books" name="sourceKey" value={value.sourceKey} onChange={v=>set("sourceKey",v)} required/><TextField label="Entry date" type="date" name="entryDate" value={value.entryDate} onChange={v=>set("entryDate",v)} required/></div>

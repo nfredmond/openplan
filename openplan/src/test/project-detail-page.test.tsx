@@ -180,8 +180,10 @@ const engagementCampaignsSelectMock = vi.fn(() => ({
 
 // The coverage join itself: no rows by default, so the lane behaves exactly
 // as it did when campaigns only carried a lead.
-const campaignProjectsEqMock = vi.fn<() => Promise<{ data: Array<{ campaign_id: string }> | null; error: { message: string } | null }>>(async () => ({ data: [], error: null }));
-const campaignProjectsSelectMock = vi.fn(() => ({ eq: campaignProjectsEqMock }));
+const campaignProjectsEqMock = vi.fn<(column: string, id: string) => Promise<{ data: Array<{ campaign_id: string }> | null; error: { message: string } | null }>>(async () => ({ data: [], error: null }));
+const campaignProjectsSelectMock = vi.fn(() => ({
+  eq: (column: string, id: string) => ({ order: () => ({ range: () => campaignProjectsEqMock(column, id) }) }),
+}));
 
 const engagementItemsLimitMock = vi.fn();
 const engagementItemsOrderMock = vi.fn(() => ({ limit: engagementItemsLimitMock }));
@@ -3071,7 +3073,7 @@ describe("ProjectDetailPage", () => {
       const row = crosslinkRow("Engagement evidence");
       expect(within(row).getByText("Could not be read")).toBeInTheDocument();
       expect(within(row).queryByText("No campaign or report evidence")).toBeNull();
-      expect(campaignProjectsSelectMock).toHaveBeenCalledWith("campaign_id");
+      expect(campaignProjectsSelectMock).toHaveBeenCalledWith("campaign_id", { count: "exact" });
       expect(campaignProjectsEqMock).toHaveBeenCalledWith("project_id", "70000000-0000-4000-8000-000000000001");
     });
 

@@ -1030,6 +1030,7 @@ export default async function GrantsPage({
             overClaimedAwardCount={awardBalances?.overClaimedAwardCount ?? 0}
             awardWatchCount={awardWatchCount}
             linkedInvoices={awardLinkedInvoices}
+            fundingAwards={fundingAwards}
             reimbursementComposerStack={reimbursementComposerStack}
             reimbursementProfile={reimbursementProfile}
             activeFocusedProjectId={activeFocusedProjectId}

@@ -37,15 +37,18 @@ export function settlementPosition(state:ContractState,asOf="9999-12-31"):Invoic
  });
 }
 /**
- * What is left to collect or pay on an invoice, and apart from it what was paid over the balance. A position keeps
- * one signed figure, and closeouts and snapshots store it that way, so every screen and total splits it here.
+ * What is left to collect or pay on an invoice, and apart from it money to return and a credit balance. Only cash can
+ * be returned, so money to return is never more than payments less refunds: the rest of a negative balance is credits
+ * and adjustments larger than the invoice. A position keeps one signed figure, and closeouts and snapshots store it
+ * that way, so every screen and total splits it here.
  */
-export function splitBalance(position:Pick<InvoicePosition,"open"|"currentlyDue"|"warnings">){
- const open=cents(position.open);
- return open<BigInt(0)?{open:"0.00",due:"0.00",overpaid:decimalText(-open),warnings:position.warnings.filter(w=>![paidButOpen,holdsUnresolved,holdsOverBalance].includes(w))}:{open:position.open,due:position.currentlyDue,overpaid:null,warnings:position.warnings};
+export function splitBalance(position:Pick<InvoicePosition,"open"|"currentlyDue"|"payments"|"refunds"|"warnings">){
+ const zero=BigInt(0),open=cents(position.open),over=open<zero?-open:zero,kept=cents(position.payments)-cents(position.refunds),back=kept<=zero?zero:kept<over?kept:over;
+ const overpaid=back>zero?decimalText(back):null,creditBalance=over>back?decimalText(over-back):null;
+ return open<zero?{open:"0.00",due:"0.00",overpaid,creditBalance,warnings:position.warnings.filter(w=>![paidButOpen,holdsUnresolved,holdsOverBalance].includes(w))}:{open:position.open,due:position.currentlyDue,overpaid,creditBalance,warnings:position.warnings};
 }
-/** The invoice a payment or credit would leave overpaid, or null. Overpayments happen, so the form asks before it saves one. */
-export function overpaymentFrom(state:ContractState,command:ContractCommand):{number:string;currency:string;open:string;overpaid:string}|null{
+/** The invoice a payment or credit would take below zero, or null. That happens, so the form asks before it saves one. */
+export function overpaymentFrom(state:ContractState,command:ContractCommand):{number:string;currency:string;open:string;overpaid:string|null;creditBalance:string|null}|null{
  let invoiceId:string|null,without:ContractState,withIt:ContractState;
  if(command.kind==="settlement"){
   invoiceId=command.content.invoiceId;const closeout=state.closeout;if(!closeout)return null;
@@ -59,7 +62,7 @@ export function overpaymentFrom(state:ContractState,command:ContractCommand):{nu
  const find=(s:ContractState)=>settlementPosition(s).find(i=>i.id===invoiceId);
  try{
   const before=find(without),after=find(withIt);if(!before||!after||cents(after.open)>=cents(before.open))return null;
-  const {overpaid}=splitBalance(after);return overpaid?{number:after.number,currency:after.currency,open:splitBalance(before).open,overpaid}:null;
+  const {overpaid,creditBalance}=splitBalance(after);return overpaid||creditBalance?{number:after.number,currency:after.currency,open:splitBalance(before).open,overpaid,creditBalance}:null;
  }catch{return null;}// An amount or link the server refuses. It says why.
 }
 export function closeoutPosition(state:ContractState,command:CloseoutCommand):CloseoutPosition{
