@@ -5,8 +5,8 @@ import { UTC_TIME_ZONE, formatRecordedMoment } from "@/lib/time/workspace-calend
 export function RecordedAt({value,timeZone=UTC_TIME_ZONE}:{value:string;timeZone?:string}) { return <time dateTime={value}>{formatRecordedMoment(value,timeZone)??value}</time>; }
 export function Field({label,children}:{label:string;children:ReactNode}) { const id=useId(); return <div className="grid min-w-0 gap-1 text-sm"><label htmlFor={id} className="font-medium">{label}</label>{isValidElement(children)?cloneElement(children as ReactElement<{id:string}>,{id}):children}</div>; }
 export const inputClass="min-w-0 w-full rounded border border-input bg-background px-3 py-2 text-sm";
-export function TextField({label,value,onChange,type="text",required=false}:{label:string;value:string|null;onChange:(value:string)=>void;type?:string;required?:boolean}) { return <Field label={label}><input className={inputClass} type={type} value={value??""} required={required} onChange={e=>onChange(e.target.value)}/></Field>; }
-export function NoteField({label,value,onChange,required=false}:{label:string;value:string;onChange:(value:string)=>void;required?:boolean}) { return <Field label={label}><textarea className={inputClass} rows={3} value={value} required={required} onChange={e=>onChange(e.target.value)}/></Field>; }
+export function TextField({label,name,value,onChange,type="text",required=false}:{label:string;name?:string;value:string|null;onChange:(value:string)=>void;type?:string;required?:boolean}) { return <Field label={label}><input className={inputClass} name={name} type={type} value={value??""} required={required} onChange={e=>onChange(e.target.value)}/></Field>; }
+export function NoteField({label,name,value,onChange,required=false}:{label:string;name?:string;value:string;onChange:(value:string)=>void;required?:boolean}) { return <Field label={label}><textarea className={inputClass} name={name} rows={3} value={value} required={required} onChange={e=>onChange(e.target.value)}/></Field>; }
 export function useRetainedDraft<T>(key:string,initial:T) {
  const [value,setState]=useState(initial),[error,setError]=useState("");
  useEffect(()=>{
@@ -17,4 +17,5 @@ export function useRetainedDraft<T>(key:string,initial:T) {
  function setValue(next:T){setState(next);if(!error)try{localStorage.setItem(key,JSON.stringify(next));}catch{setError("This browser could not retain the draft. Save before leaving this page.");}}
  return {value,setValue,error};
 }
-export type CommandSender=(command:import("@/lib/invoicing/contracts/schema").ContractCommand)=>Promise<boolean>;
+/** `boxName` turns a refused entry's path into the name of its box, for a form that names its boxes another way. */
+export type CommandSender=(command:import("@/lib/invoicing/contracts/schema").ContractCommand,boxName?:(field:string)=>string)=>Promise<boolean>;

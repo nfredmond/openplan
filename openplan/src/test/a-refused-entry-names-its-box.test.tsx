@@ -1,0 +1,169 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ContractManagement } from "@/components/invoicing/contracts/contract-management";
+import { ReportingPanel } from "@/components/programs/work-program/reporting-panel";
+import { contractCommandSchema } from "@/lib/invoicing/contracts/schema";
+import { actualCommandSchema } from "@/lib/programs/work-program/reporting";
+import { PLAIN_REFUSALS, plainRefusal, refusedForm } from "@/lib/programs/work-program/refusals";
+import { deliveryFixture } from "./fixtures/contract-delivery";
+
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock("@/components/programs/work-program/reimbursement-panel", () => ({ ReimbursementPanel: () => null }));
+beforeEach(() => localStorage.clear());
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+/** Answers every save the way the server does: the real form check, then `answer`. */
+function server(state: unknown, answer?: () => Response, schema: { safeParse: typeof contractCommandSchema.safeParse } | typeof actualCommandSchema = contractCommandSchema) {
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method !== "POST") return Response.json(String(_url).endsWith("/jobs") ? [] : state);
+    const checked = schema.safeParse(JSON.parse(String(init.body)));
+    if (!checked.success) return Response.json(refusedForm(checked.error.issues), { status: 400 });
+    return answer?.() ?? Response.json({});
+  }));
+}
+function contract() {
+  const { state } = deliveryFixture();
+  state.role = "owner";
+  state.engagement.id = id(1);
+  state.closeout = { settlements: [], deliverableEvents: [], versions: [], inputHash: "c".repeat(64) };
+  state.invoices = [{ id: id(2), invoice_number: "INV-7", status: "sent", subtotal_amount: "100.00", retention_amount: "0.00", currency_code: "USD", invoice_date: "2026-09-01", sent_date: "2026-09-01", updated_at: "2026-09-01T00:00:00Z" }];
+  state.documents = [{ id: id(3), title: "Bank notice", checksum: "a".repeat(64) }];
+  return state;
+}
+const tab = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const box = (scope: HTMLElement, name: string) => scope.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+const type = (scope: HTMLElement, values: Record<string, string>) => { for (const [name, value] of Object.entries(values)) fireEvent.change(box(scope, name), { target: { value } }); };
+
+describe("a refused contract entry", () => {
+  function settlement() {
+    tab("Settlement");
+    const form = document.querySelector<HTMLFormElement>("form")!;
+    type(form, { invoiceId: `outgoing:${id(2)}`, sourceKey: "WIRE-7", date: "2026-09-02", amount: "1,250", sourceReference: "Bank notice", documentId: id(3) });
+    return form;
+  }
+
+  it("names the box, says what is wrong there, moves focus to it and keeps what was typed", async () => {
+    const state = contract();
+    server(state);
+    render(<ContractManagement initial={state} />);
+    const form = settlement();
+    fireEvent.submit(form);
+    const alert = await within(form).findByRole("alert");
+    const amount = box(form, "amount");
+    expect(alert).toHaveTextContent(`${amount.labels![0].textContent}: Enter a number such as 1250 or 1250.50, with no commas or currency sign.`);
+    expect(amount).toHaveFocus();
+    expect(amount).toHaveAttribute("aria-invalid", "true");
+    expect(amount).toHaveAccessibleDescription(alert.textContent!);
+    expect(amount).toHaveValue("1,250");
+    expect(box(form, "sourceKey")).toHaveValue("WIRE-7");
+
+    // The next save clears it.
+    type(form, { amount: "1250" });
+    fireEvent.submit(form);
+    await waitFor(() => expect(document.querySelector("[aria-invalid]")).toBeNull());
+  });
+
+  it("says a refusal about no box by the button that was pressed, not at the top of the page", async () => {
+    const state = contract();
+    server(state, () => Response.json(plainRefusal("Contract delivery authority required"), { status: 403 }));
+    render(<ContractManagement initial={state} />);
+    const form = settlement();
+    type(form, { amount: "50" });
+    const button = form.querySelector<HTMLButtonElement>("button:not([type=button])")!;
+    fireEvent.click(button);
+    const alert = await screen.findByText("Only a project manager, a finance reviewer or a workspace owner can do this.");
+    expect(button.nextElementSibling).toBe(alert);
+    expect(alert).toHaveFocus();
+  });
+
+  it("finds the box in the row it belongs to", async () => {
+    const state = contract();
+    server(state);
+    render(<ContractManagement initial={state} />);
+    tab("Baselines");
+    const form = document.querySelector<HTMLFormElement>("form")!;
+    type(form, { "tasks.0.staff.0.hours": "ten" });
+    fireEvent.submit(form);
+    await waitFor(() => expect(box(form, "tasks.0.staff.0.hours")).toHaveFocus());
+    expect(box(form, "hours")).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("opens the closed section that holds the box", async () => {
+    const state = contract();
+    server(state, () => Response.json(plainRefusal("Time source mismatch or already mapped"), { status: 400 }));
+    render(<ContractManagement initial={state} />);
+    tab("Actuals");
+    const form = box(document.body, "sourceKey").closest("form")!, time = box(form, "timeEntryId");
+    expect(time.closest("details")).not.toHaveAttribute("open");
+    type(form, { sourceKey: "T-1", sourceReference: "Timesheet", description: "Survey" });
+    fireEvent.submit(form);
+    await waitFor(() => expect(time).toHaveFocus());
+    expect(time.closest("details")).toHaveAttribute("open");
+  });
+
+  it("finds the right cost of a received invoice when an earlier one was left blank", async () => {
+    const state = contract();
+    server(state);
+    render(<ContractManagement initial={state} />);
+    tab("Received invoices");
+    const form = document.querySelector<HTMLFormElement>("form")!;
+    type(form, { number: "S-1", date: "2026-09-02", currency: "USD", indirect: "20", indirectDescription: "Overhead" });
+    const file = new File(["x"], "invoice.pdf", { type: "application/pdf" });
+    file.arrayBuffer = async () => new TextEncoder().encode("x").buffer as ArrayBuffer;
+    fireEvent.change(box(form, "file"), { target: { files: [file] } });
+    // jsdom does not put a chosen file in FormData.
+    const read = FormData.prototype.get;
+    vi.spyOn(FormData.prototype, "get").mockImplementation(function (this: FormData, name) { return name === "file" ? file : read.call(this, name); });
+    fireEvent.submit(form);
+    await waitFor(() => expect(box(form, "indirectBasis")).toHaveFocus());
+    vi.restoreAllMocks();
+  });
+});
+
+describe("a refused work program entry", () => {
+  const data = { canManage: true, periods: [], reports: [], events: [], staff: [], projects: [], contracts: [], timeSources: [], spendSources: [], actuals: [], revisions: [{ id: id(4), revision: 1, content_json: { elements: [] } }] };
+  it("names the box in the entry form", async () => {
+    server(data, undefined, actualCommandSchema);
+    render(<ReportingPanel programId={id(9)} workspaceId={id(20)} userId={id(21)} />);
+    const hours = await screen.findByLabelText("Hours");
+    const form = hours.closest("form")!;
+    type(form, { sourceKey: "T-1", sourceReference: "Timesheet", description: "Survey", hours: "1h" });
+    fireEvent.submit(form);
+    expect(await within(form).findByText("Hours: Enter a number such as 1250 or 1250.50, with no commas or currency sign.")).toHaveAttribute("role", "alert");
+    expect(hours).toHaveFocus();
+    expect(hours).toHaveValue("1h");
+  });
+});
+
+describe("the sentences for refusals", () => {
+  it("say what is wrong with each kind of entry", () => {
+    const rate = { kind: "rate", requestId: id(1), rateId: id(2), staffId: id(3), basis: "cost", startsOn: "2026-01-01", endsOn: "2026-12-31", hourlyRate: "50", sourceReference: "Payroll" };
+    const refused = (change: object) => refusedForm(contractCommandSchema.safeParse({ ...rate, ...change }).error!.issues);
+    expect(refused({ staffId: "" })).toEqual({ error: "Staff id: Choose one from the list.", problem: "Choose one from the list.", field: "staffId" });
+    expect(refused({ startsOn: "" })).toMatchObject({ field: "startsOn", problem: expect.stringMatching(/date/i) });
+    expect(refused({ hourlyRate: "" })).toMatchObject({ field: "hourlyRate", problem: expect.stringMatching(/^Enter a number/) });
+    expect(refused({ sourceReference: " " })).toMatchObject({ field: "sourceReference", problem: "Fill this in." });
+    expect(refused({ sourceReference: "x".repeat(12001) })).toMatchObject({ problem: "Shorten this to 12,000 characters." });
+    expect(refusedForm(contractCommandSchema.safeParse({ kind: "nothing" }).error!.issues).error).toBeTruthy();
+    expect(refusedForm([])).toEqual({ error: "This entry is incomplete. Check each box and try again." });
+  });
+
+  it("keep a check's own words when no plain sentence is written for it", () => {
+    expect(plainRefusal("A new check")).toEqual({ error: "A new check" });
+    expect(plainRefusal("Duplicate financial source; correct its retained event")).toEqual({ error: "This transaction ID is already on another entry. Correct that entry instead.", field: "sourceKey" });
+  });
+
+  it("are each written for a check that still exists", () => {
+    const text = (folder: string, ending: string) => readdirSync(join(process.cwd(), folder)).filter((file) => file.endsWith(ending)).map((file) => readFileSync(join(process.cwd(), folder, file), "utf8")).join("\n");
+    const checks = `${text("supabase/migrations", ".sql").replaceAll("''", "'")}\n${text("src/lib/invoicing/contracts", ".ts")}`;
+    expect(Object.keys(PLAIN_REFUSALS).filter((message) => !checks.includes(message))).toEqual([]);
+  });
+
+  it("use no internal words", () => {
+    const sentences = Object.values(PLAIN_REFUSALS).map((value) => typeof value === "string" ? value : value[0]);
+    expect(sentences.filter((sentence) => /retain|foreign|custody|\bactor\b|identity|\bexact\b|basis points|legacy|unassessed|revision|\bOWP\b|—/i.test(sentence))).toEqual([]);
+  });
+});

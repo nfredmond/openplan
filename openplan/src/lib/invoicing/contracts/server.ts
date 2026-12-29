@@ -7,6 +7,7 @@ import { normalizeContractCommand } from "./calculation";
 import { contractCommandSchema, type ContractCommand, type ContractState } from "./schema";
 import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import { refuseFutureDate } from "@/lib/time/refuse-future-date";
+import { plainRefusal, refusedForm } from "@/lib/programs/work-program/refusals";
 import { reportingError } from "@/lib/programs/work-program/reporting-server";
 import { isUuid } from "@/lib/uuid";
 /**
@@ -51,13 +52,13 @@ export async function saveContractCommand(request: NextRequest, engagementId: st
  if (access.response) return access.response;
  if (readAssistantExecutionSource(request) !== "manual") return NextResponse.json({ error: "Contract management is not a registered Planner Agent action. Use the contract management page." }, { status: 403 });
  const command = contractCommandSchema.safeParse(input);
- if (!command.success) return NextResponse.json({ error: "Check required dates, source evidence, exact amounts and allocations", issues: command.error.issues }, { status: 400 });
+ if (!command.success) return NextResponse.json(refusedForm(command.error.issues), { status: 400 });
  const dateOrderProblem = command.data.kind === "bill" ? invoiceDateOrderProblem(command.data) : null;
  if (dateOrderProblem) return NextResponse.json({ error: dateOrderProblem }, { status: 422 });
  const futurePayment = await refuseFuturePayment(access.service!, access.state as ContractState, [command.data]);
  if (futurePayment) return futurePayment;
  let normalized:unknown;
- try{normalized=await normalizeContractCommand(access.service!,engagementId,access.user!.id,command.data);}catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Contract calculation unavailable"},{status:400});}
+ try{normalized=await normalizeContractCommand(access.service!,engagementId,access.user!.id,command.data);}catch(error){return NextResponse.json(plainRefusal(error instanceof Error?error.message:"This could not be calculated."),{status:400});}
  const result = await access.service!.rpc("record_contract_command", { p_engagement_id: engagementId, p_actor_id: access.user!.id, p_command: normalized });
  if (result.error) audit.warn("contract_command_refused", { engagementId, kind: command.data.kind, code: result.error.code });
  else audit.info("contract_command_saved", { engagementId, kind: command.data.kind, requestId: command.data.requestId });

@@ -6,7 +6,7 @@ import { reconcileStructuredWorkProgram } from "./reconciliation";
 const uuid = z.string().uuid();
 const optionalId = uuid.nullable().default(null);
 const note = z.string().trim().max(12000);
-export const decimal = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, "Use a nonnegative number with at most two decimal places");
+export const decimal = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, "Enter a number such as 1250 or 1250.50, with no commas or currency sign.");
 export const allocationSchema = z.object({ elementId: uuid, taskId: optionalId, deliverableId: optionalId, share: z.number().int().positive().max(10000) }).strict();
 export const actualCommandSchema = z.object({
  requestId: uuid, entryId: uuid, expectedVersion: z.number().int().nonnegative(), revisionId: uuid,
