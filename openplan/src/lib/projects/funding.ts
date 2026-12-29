@@ -2,7 +2,7 @@ import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { isTimestampPast, latestTodayAnywhere } from "@/lib/time/workspace-calendar";
 import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
-import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
+import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, matchLeftOutText, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
 import { summarizeAwardBalances, type AwardClosureFacts } from "@/lib/grants/reimbursement-summary";
 import { roundCurrencyAmount, summarizeBillingInvoiceRecords, uninvoicedCommittedAwardAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
@@ -562,6 +562,8 @@ export function buildProjectFundingStackSummary(
     reimbursementLabel,
     reimbursementReason,
     hasTargetNeed: fundingNeedAmount > 0,
+    // Some award's match is a zero nobody confirmed, so the committed match could be higher.
+    matchLeftOut: matchLeftOutText(awards) !== null,
     coverageRatio: fundingNeedAmount > 0 ? Math.min(committedFundingAmount / fundingNeedAmount, 1) : null,
     pipelineCoverageRatio: fundingNeedAmount > 0 ? Math.min(recordedFundingAmount / fundingNeedAmount, 1) : null,
     reimbursementCoverageRatio:
@@ -681,6 +683,7 @@ export function buildProjectFundingProfileScan(input: {
     });
   }
 
+  const matchLeftOut = "matchLeftOut" in summary && summary.matchLeftOut;
   if (summary.localMatchNeedAmount <= 0) {
     lanes.push({
       id: "local_match",
@@ -702,15 +705,26 @@ export function buildProjectFundingProfileScan(input: {
       amount: summary.committedMatchAmount,
       amountLabel: "match committed",
     });
+  } else if (matchLeftOut && summary.committedMatchAmount === 0) {
+    lanes.push({
+      id: "local_match",
+      label: "Local match",
+      status: "attention",
+      statusLabel: "Match not recorded",
+      detail: `No award records a match toward the ${formatScanCurrency(summary.localMatchNeedAmount)} match need.`,
+      nextAction: "Enter each award's match, or mark it not required.",
+      amount: null,
+    });
   } else {
     lanes.push({
       id: "local_match",
       label: "Local match",
       status: summary.committedMatchAmount > 0 ? "attention" : "blocked",
       statusLabel: summary.committedMatchAmount > 0 ? "Match gap" : "No match committed",
-      detail: `${formatScanCurrency(summary.remainingMatchGap)} still missing against the current match need.`,
+      detail: `${matchLeftOut ? "At most " : ""}${formatScanCurrency(summary.remainingMatchGap)} still missing against the current match need.`,
       nextAction: "Identify eligible match sources or mark the gap plainly before using the profile in a funding package.",
       amount: summary.remainingMatchGap,
+      ...(matchLeftOut ? { amountLimit: "At most" as const } : {}),
       amountLabel: "match still missing",
     });
   }
