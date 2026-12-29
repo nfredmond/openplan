@@ -68,14 +68,6 @@ type MetricsLike =
   | null
   | undefined;
 
-/** Earlier runs counted only tracts with no median, which also lack a proxy flag. */
-export function unjudgedProxyTracts(metrics: Record<string, unknown>): number {
-  const count = metrics.proxyUnjudgedTracts ?? metrics.tractsWithoutReportedMedian;
-  if (typeof count !== "number" || !Number.isInteger(count) || count <= 0) return 0;
-  if (typeof metrics.tractCount === "number" && count > metrics.tractCount) return 0;
-  return count;
-}
-
 function readBoolean(value: unknown): boolean | null {
   return typeof value === "boolean" ? value : null;
 }

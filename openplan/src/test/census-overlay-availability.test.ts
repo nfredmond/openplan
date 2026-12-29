@@ -144,6 +144,33 @@ describe("ACS source availability survives into map paint", () => {
     });
   });
 
+  it("scores a study area with an empty tract or a missing median as it did before", async () => {
+    const read = async (rows: Array<Record<string, string>>) =>
+      screenEquity(summarizeCensusTracts(await Promise.all(rows.map(async (row) => (await readOverlay(row)).tract))));
+    // Five tracts above the income line and one flagged for poverty and vehicles.
+    const ordinary = [
+      ...Array.from({ length: 5 }, () => ({ B19013_001E: "90000" })),
+      { B19013_001E: "30000", B17001_002E: "40", B25044_003E: "20" },
+    ];
+    // Water, a park or an airport: every count is a real zero and there is no median.
+    const empty = { ...Object.fromEntries(Object.keys(counts).map((key) => [key, "0"])), B19013_001E: "-666666666" };
+    const noMedian = { B19013_001E: "-666666666", B25044_001E: "-666666666", B03002_003E: "40" };
+
+    // (1/6 flagged x 0.4) + (1/6 poor x 0.2) + (1/6 without vehicles x 0.2) = 13.
+    expect(await read(ordinary)).toMatchObject({ pctDisadvantaged: 16.7, equityScore: 13, unjudgedTracts: 0, scoreUnjudgedTracts: 0 });
+    // The same share of seven tracts, 14.3 x 0.8 = 11.
+    expect(await read([...ordinary, empty])).toMatchObject({ pctDisadvantaged: 14.3, equityScore: 11, unjudgedTracts: 0, scoreUnjudgedTracts: 0, proxyDisadvantagedFlag: true });
+    expect(await read([...ordinary, noMedian])).toMatchObject({ pctDisadvantaged: 14.3, equityScore: 11, unjudgedTracts: 1, scoreUnjudgedTracts: 0 });
+    // People below the income line with no commuters carry no transit burden.
+    expect(await read([{ B08301_001E: "0" }])).toMatchObject({ pctDisadvantaged: 0, equityScore: 0, unjudgedTracts: 0, scoreUnjudgedTracts: 0 });
+
+    // A count withheld from people who are there still withholds what it could change.
+    expect(await read([...ordinary, { B17001_002E: "-666666666" }])).toMatchObject({ pctDisadvantaged: null, unjudgedTracts: 1, scoreUnjudgedTracts: 1 });
+    expect(await read([...ordinary, { B19013_001E: "90000", B17001_002E: "-666666666" }])).toMatchObject({ pctDisadvantaged: 14.3, unjudgedTracts: 0, scoreUnjudgedTracts: 1 });
+    // The minority share is no line of the score, and cannot flag a tract above the income line.
+    expect(await read([...ordinary, { B19013_001E: "90000", B03002_003E: "-666666666" }])).toMatchObject({ pctDisadvantaged: 14.3, scoreUnjudgedTracts: 0 });
+  });
+
   it("keeps a reported zero, and a burden that was read still flags the tract", async () => {
     const zero = await readOverlay();
     expect(zero.properties).toMatchObject({ pctMinority: 0, pctBelowPoverty: 0, isDisadvantaged: 0 });

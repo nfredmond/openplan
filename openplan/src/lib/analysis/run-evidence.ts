@@ -7,7 +7,7 @@
  * arithmetic used as a placeholder. The rule is applied when a run is saved
  * and again when a saved run is read, because runs saved earlier hold zeros.
  */
-import { resolveCensusScoreInputCoverage, unjudgedProxyTracts } from "./census-score-inputs";
+import { resolveCensusScoreInputCoverage } from "./census-score-inputs";
 import { scoreValueForPresentation } from "./score-presentation";
 import type { CensusMeasuredUniverses } from "@/lib/data-sources/census";
 import { proxyFlagIsKnown } from "@/lib/data-sources/equity";
@@ -116,8 +116,6 @@ export function unmeasuredCensusFigures(metrics: Metrics): string[] {
 export function withMeasuredFigures<T extends Metrics>(metrics: T): T {
   const unmeasured = unmeasuredCensusFigures(metrics);
   const censusMissing = unmeasured.includes("tractCount");
-  const unknown = unjudgedProxyTracts(metrics);
-  if (unknown > 0) unmeasured.push("pctDisadvantaged");
 
   const crashes = crashEvidenceState(metrics);
   if (crashes === "unavailable" || crashes === "withheld") unmeasured.push(...CRASH_FIGURES);
@@ -129,7 +127,6 @@ export function withMeasuredFigures<T extends Metrics>(metrics: T): T {
   if (jobsMissing) unmeasured.push("totalJobs", "jobsPerResident");
 
   const measured: Metrics = { ...metrics, ...nulled(metrics, unmeasured) };
-  if (unknown > 0) measured.proxyUnjudgedTracts = unknown;
   const snapshots = asRecord(metrics.sourceSnapshots);
   if (snapshots) {
     const shown = { ...snapshots };

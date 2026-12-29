@@ -25,12 +25,16 @@ export interface EquityScreening {
   /**
    * Tracts whose proxy flag is unknown: no median income, or a low one beside
    * a burden count the ACS withheld. They are not in `disadvantagedTracts`, and
-   * nothing says they would not be.
+   * nothing says they would not be. A tract with nobody in it is not one.
    */
   unjudgedTracts: number;
-  /** Tracts with the flag or a burden line the score counts unknown. The score counts them as under it. */
+  /**
+   * Tracts where a count the ACS withheld could change the equity score. A
+   * missing median is not one: the printed rule says that tract is not counted.
+   */
   scoreUnjudgedTracts: number;
-  pctDisadvantaged: number;
+  /** Null when a count the ACS withheld could change it. */
+  pctDisadvantaged: number | null;
   lowIncomeTracts: number;
   tractsWithoutReportedMedian: number;
   highPovertyTracts: number;
@@ -191,6 +195,8 @@ export interface ProxyDisadvantageInput {
   totalCommuters?: number;
   /** Which shares the ACS gave a count for. Absent on inputs read before this was kept. */
   overlayAvailability?: Partial<Record<keyof ProxyBurdenShares, boolean>>;
+  /** Shares with people to count and no count. See `CensusTractData.withheldShares`. */
+  withheldShares?: readonly string[];
 }
 
 /** The four burden shares, null where the ACS gave no count to compute one from. */
@@ -264,6 +270,9 @@ export function proxyFlagIsKnown(medianIncome: number | null, burdenShares: Arra
   return medianIncome >= THRESHOLDS.lowIncomeMedian || !burdenShares.includes(null);
 }
 
+/** The shares whose own lines the equity score counts, beside the flag. */
+const SCORED_SHARES = ["pctBelowPoverty", "zeroVehiclePct", "transitCommutePct"];
+
 export function screenEquity(
   censusData: {
     pctMinority: number;
@@ -280,16 +289,29 @@ export function screenEquity(
 ): EquityScreening {
   const tracts = censusData.tracts;
 
-  const tractFlags = tracts.map((tract) => ({
-    geoid: tract.geoid,
-    ...evaluateProxyDisadvantage(tract),
-  }));
+  const tractFlags = tracts.map((tract) => {
+    const flags = evaluateProxyDisadvantage(tract);
+    const withheld = tract.withheldShares ?? [];
+    const { pctMinority, pctBelowPoverty, zeroVehiclePct, transitCommutePct } = flags;
+    const empty =
+      withheld.length === 0 &&
+      [pctMinority, pctBelowPoverty, zeroVehiclePct, transitCommutePct].every((share) => share === null);
+    // Only a low-income tract that no other burden flags turns on a withheld count.
+    const flagWithheld =
+      flags.lowIncome &&
+      !flags.disadvantaged &&
+      withheld.some((share) => ["pctMinority", ...SCORED_SHARES].includes(share));
+    return {
+      ...flags,
+      flagWithheld,
+      unjudged: flagWithheld || (tract.medianIncome === null && !empty),
+      scoreUnjudged: flagWithheld || withheld.some((share) => SCORED_SHARES.includes(share)),
+    };
+  });
 
   const disadvantagedTracts = tractFlags.filter((t) => t.disadvantaged).length;
-  const unjudgedTracts = tractFlags.filter((t) => t.disadvantaged === null).length;
-  const scoreUnjudgedTracts = tractFlags.filter((t) =>
-    [t.disadvantaged, t.highPoverty, t.lowVehicleAccess, t.transitDependency].includes(null)
-  ).length;
+  const unjudgedTracts = tractFlags.filter((t) => t.unjudged).length;
+  const scoreUnjudgedTracts = tractFlags.filter((t) => t.scoreUnjudged).length;
   const lowIncomeTracts = tractFlags.filter((t) => t.lowIncome).length;
   const highPovertyTracts = tractFlags.filter((t) => t.highPoverty).length;
   const highMinorityTracts = tractFlags.filter((t) => t.highMinority).length;
@@ -347,7 +369,7 @@ export function screenEquity(
     disadvantagedTracts,
     unjudgedTracts,
     scoreUnjudgedTracts,
-    pctDisadvantaged,
+    pctDisadvantaged: tractFlags.some((t) => t.flagWithheld) ? null : pctDisadvantaged,
     lowIncomeTracts,
     tractsWithoutReportedMedian: tracts.filter((tract) => tract.medianIncome === null).length,
     highPovertyTracts,

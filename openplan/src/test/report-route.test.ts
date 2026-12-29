@@ -142,7 +142,7 @@ describe("POST /api/report", () => {
     runsSingleMock.mockResolvedValue({ data: { ...data, summary_text: "Commute Mode Share: 0% bike.",
       ai_interpretation: "The corridor recorded 3 fatal crashes.", metrics: {
         ...data.metrics, tractCount: 5, disadvantagedTracts: 0, burdenedLowIncomeTracts: 0, proxyUnjudgedTracts: 1,
-        pctDisadvantaged: 0, pctBike: 0, censusMeasuredUniverses: { tracts: true, bikeCommute: false },
+        pctDisadvantaged: null, pctBike: 0, censusMeasuredUniverses: { tracts: true, bikeCommute: false },
         sourceSnapshots: { ...data.metrics.sourceSnapshots, crashes: { ...data.metrics.sourceSnapshots.crashes, source: "state", truncated: true } },
       } }, error: null });
     const html = await (await postReport(jsonRequest({ runId, format: "html" }))).text();
@@ -152,11 +152,23 @@ describe("POST /api/report", () => {
     expect(html).not.toMatch(/0 of 5 \(0%\)|0% bike|3 fatal crashes/);
   });
 
+  it("keeps the percentage beside the count when only a median is missing", async () => {
+    const { data } = await runsSingleMock();
+    runsSingleMock.mockResolvedValue({ data: { ...data, metrics: {
+      ...data.metrics, tractCount: 5, disadvantagedTracts: 1, pctDisadvantaged: 20, proxyUnjudgedTracts: 1,
+    } }, error: null });
+    const html = await (await postReport(jsonRequest({ runId, format: "html" }))).text();
+    expect(html).toContain("1 of 5 (20%), 1 could not be judged");
+  });
+
   it("exports a run with a documented withheld composite without printing its raw value", async () => {
     const { data } = await runsSingleMock();
     runsSingleMock.mockResolvedValue({ data: { ...data, metrics: {
       ...data.metrics, overallScore: null, rawScores: { overallScore: 89 }, proxyUnjudgedTracts: 1,
-      scorePresentation: { overall: { eligible: false, value: null, withheldReason: "Some tracts could not be judged." } },
+      scorePresentation: {
+        equity: { eligible: false, value: null, withheldReason: "Some tracts could not be judged." },
+        overall: { eligible: false, value: null, withheldReason: "Some tracts could not be judged." },
+      },
     } }, error: null });
     const response = await postReport(jsonRequest({ runId, format: "html" }));
     expect(response.status).toBe(200);

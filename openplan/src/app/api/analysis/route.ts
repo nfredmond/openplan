@@ -577,8 +577,13 @@ export async function POST(request: NextRequest) {
       const reportedCensus = censusReportedFigures(census);
       const scorePresentation = resolveScorePresentation(scores, {
         unjudgedEquityTracts: equity.scoreUnjudgedTracts,
-        accessibilityMeasured: [reportedCensus.pctTransit, reportedCensus.pctWalk, reportedCensus.pctBike, reportedCensus.pctZeroVehicle]
-          .every((value) => value !== null),
+        // A study area with no commuters or households has none to count.
+        accessibilityMeasured: ([
+          [reportedCensus.pctTransit, "transitCommutePct"],
+          [reportedCensus.pctWalk, "walkCommutePct"],
+          [reportedCensus.pctBike, "bikeCommutePct"],
+          [reportedCensus.pctZeroVehicle, "zeroVehiclePct"],
+        ] as const).every(([value, share]) => value !== null || !census.tracts.some((tract) => tract.withheldShares?.includes(share))),
       });
       const presentedScores = presentableScoreMetrics(scorePresentation);
       const walkBikeAccess =
@@ -709,7 +714,6 @@ export async function POST(request: NextRequest) {
         // Equity
         disadvantagedTracts: equity.disadvantagedTracts,
         proxyUnjudgedTracts: equity.unjudgedTracts,
-        equityScoreUnjudgedTracts: equity.scoreUnjudgedTracts,
         pctDisadvantaged: equity.pctDisadvantaged,
         lowIncomeTracts: equity.lowIncomeTracts,
         tractsWithoutReportedMedian: census.measured.tracts ? equity.tractsWithoutReportedMedian : null,

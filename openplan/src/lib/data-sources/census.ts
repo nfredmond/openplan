@@ -42,6 +42,12 @@ export interface CensusTractOverlayAvailability {
 export interface CensusTractData {
   /** Present on current ACS reads; absent on older saved inputs. */
   overlayAvailability?: CensusTractOverlayAvailability;
+  /**
+   * Shares the ACS gave people, households or commuters for, but no count. A
+   * share whose universe is empty has no reading either, and is not listed:
+   * nobody there can carry that burden.
+   */
+  withheldShares?: Array<keyof CensusTractOverlayAvailability>;
   geoid: string;
   state: string;
   county: string;
@@ -566,6 +572,15 @@ async function fetchAcsForCounty({
     const bike = numOrNull("B08301_018E");
     const wfh = numOrNull("B08301_021E");
     const totalHH = num("B25044_001E");
+    const withheld: Partial<Record<keyof CensusTractOverlayAvailability, boolean>> = {
+      pctMinority: num("B03002_001E") > 0 && whiteCount === null,
+      pctBelowPoverty: num("B17001_001E") > 0 && povertyCount === null,
+      zeroVehiclePct: totalHH > 0 && (zeroVehOwner === null || zeroVehRenter === null),
+      transitCommutePct: totalCommuters > 0 && transit === null,
+      walkCommutePct: totalCommuters > 0 && walk === null,
+      bikeCommutePct: totalCommuters > 0 && bike === null,
+      wfhCommutePct: totalCommuters > 0 && wfh === null,
+    };
 
     const stFips = row[colIndex("state")];
     const coFips = row[colIndex("county")];
@@ -600,6 +615,7 @@ async function fetchAcsForCounty({
         bikeCommutePct: totalCommuters > 0 && bike !== null,
         wfhCommutePct: totalCommuters > 0 && wfh !== null,
       },
+      withheldShares: (Object.keys(withheld) as Array<keyof typeof withheld>).filter((share) => withheld[share]),
     } satisfies CensusTractData;
   });
 }

@@ -369,7 +369,7 @@ describe("unmeasured census figures are uncitable (real grounding fact builder)"
   it("keeps a count of flagged tracts with the limits on that count in one fact", () => {
     const sentence = "0 of 5 tracts flagged, 1 could not be judged.";
     expect(buildInterpretationFacts({ disadvantagedTracts: 0, proxyUnjudgedTracts: 1,
-      burdenedLowIncomeTracts: 0, equityScoreUnjudgedTracts: 1 }, sentence)).toEqual([
+      burdenedLowIncomeTracts: 0 }, sentence)).toEqual([
       { fact_id: "s_1", claim_text: sentence },
     ]);
   });

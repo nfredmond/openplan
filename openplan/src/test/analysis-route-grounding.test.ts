@@ -586,7 +586,7 @@ describe("/api/analysis records the transit measurement on the run", () => {
   });
 
   it.each([false, true])("uses a zero bike share for accessibility only when reported (%s)", async (bikeCommute) => {
-    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [{}], pctBike: 0,
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [bikeCommute ? {} : { withheldShares: ["bikeCommutePct"] }], pctBike: 0,
       measured: { ...CENSUS_FIXTURE.measured, bikeCommute },
     });
     computeCorridorScoresMock.mockReturnValue({ ...SCORES_FIXTURE, dataQuality: {
@@ -599,9 +599,22 @@ describe("/api/analysis records the transit measurement on the run", () => {
     });
   });
 
+  it("keeps every score where nobody lives, commutes or keeps house", async () => {
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [{ withheldShares: [] }],
+      measured: { ...CENSUS_FIXTURE.measured, commuteMode: false, transitCommute: false, walkCommute: false, bikeCommute: false, vehicleAccess: false },
+    });
+    computeCorridorScoresMock.mockReturnValue({ ...SCORES_FIXTURE, dataQuality: {
+      censusAvailable: true, transitDataAvailable: true, crashDataAvailable: true, crashDataComplete: true,
+    } });
+    screenEquityMock.mockReturnValue({ ...EQUITY_FIXTURE, unjudgedTracts: 0, scoreUnjudgedTracts: 0 });
+    expect(await persistedMetrics(TRANSIT_FIXTURE)).toMatchObject({
+      accessibilityScore: SCORES_FIXTURE.accessibilityScore, equityScore: SCORES_FIXTURE.equityScore, overallScore: SCORES_FIXTURE.overallScore,
+    });
+  });
+
   it("saves unknown flags with the count and withholds the affected percentage and scores", async () => {
     fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [{}, {}] });
-    screenEquityMock.mockReturnValue({ ...EQUITY_FIXTURE, unjudgedTracts: 1, scoreUnjudgedTracts: 1 });
+    screenEquityMock.mockReturnValue({ ...EQUITY_FIXTURE, pctDisadvantaged: null, unjudgedTracts: 1, scoreUnjudgedTracts: 1 });
     computeCorridorScoresMock.mockReturnValue({ ...SCORES_FIXTURE, dataQuality: {
       censusAvailable: true, transitDataAvailable: true, crashDataAvailable: true, crashDataComplete: true,
     } });

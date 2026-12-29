@@ -1,5 +1,4 @@
 import type { CorridorScores } from "@/lib/data-sources/scoring";
-import { unjudgedProxyTracts } from "./census-score-inputs";
 import { crashEvidenceState } from "./estimated-source";
 
 export type PresentedScore = {
@@ -51,7 +50,7 @@ export function resolveScorePresentation(
   const equity = !censusAvailable
     ? withheld("Equity is withheld because required demographic inputs are unavailable.")
     : inputs && inputs.unjudgedEquityTracts > 0
-      ? withheld("Equity is withheld because some tracts lack figures used in the score.")
+      ? withheld("Equity is withheld because the ACS withheld counts used in the score.")
       : shown(scores.equityScore);
   const missing = [accessibility, safety, equity].filter((score) => !score.eligible);
   const overall = missing.length > 0
@@ -87,10 +86,6 @@ export function scoreValueForPresentation(
   key: HeadlineScoreKey
 ): number | null {
   if (!metrics) return null;
-  if (key === "equityScore" || key === "overallScore") {
-    const unknown = metrics.equityScoreUnjudgedTracts ?? unjudgedProxyTracts(metrics);
-    if (typeof unknown === "number" && unknown > 0) return null;
-  }
   // The safety score and the composite read the crash counts, so they go where
   // the counts go, whatever an older run stored beside a cut-off or missing read.
   const crashRead = crashEvidenceState(metrics);
