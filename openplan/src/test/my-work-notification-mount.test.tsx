@@ -11,7 +11,7 @@ const heartbeatState = vi.hoisted(() => ({
   lastSucceededAt: null as string | null,
   reads: [] as string[],
   // What the database says about application closing reminders.
-  closing: { data: true, error: null } as { data: unknown; error: { message: string } | null },
+  closing: { data: true, error: null } as { data: unknown; error: { code?: string; message: string } | null },
 }));
 
 let inboxPending: Promise<void> | null = null;
@@ -213,7 +213,8 @@ describe("/my-work mounts the reminder panel", () => {
   it.each([
     ["on", { data: true, error: null }, false],
     ["off", { data: false, error: null }, true],
-    ["not in this database yet", { data: null, error: { message: "Could not find the function public.work_notification_kind_activation in the schema cache" } }, true],
+    ["not in this database yet", { data: null, error: { code: "PGRST202", message: "Could not find the function public.work_notification_kind_activation without parameters in the schema cache" } }, true],
+    ["unknown during an outage", { data: null, error: { code: "PGRST002", message: "Could not query the database for the schema cache. Retrying." } }, false],
     ["unreadable", { data: null, error: { message: "timeout" } }, false],
   ])("says closing reminders are off only when they are: %s", async (_name, closing, said) => {
     heartbeatState.closing = closing;

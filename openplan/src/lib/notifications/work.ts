@@ -1568,32 +1568,19 @@ function digestBody(
   return parts.join("\n");
 }
 
-/** Whether this database can store application closing reminders: neither pending nor failed when it can. */
-async function readApplicationActivation(client: Pick<WorkSweepClient, "rpc">): Promise<WorkSweepSourceOutcome> {
-  const outcome = emptyOutcome();
-  try {
-    const activation = await client.rpc("work_notification_kind_activation");
-    if (activation.error) {
-      outcome.message = activation.error.message ?? "The reminder activation read failed.";
-      outcome.pending = looksLikePendingSchema(outcome.message);
-      outcome.failed = !outcome.pending;
-    } else if (activation.data === false) {
-      outcome.pending = true;
-      outcome.message = "Application reminders await the separate reminder-kind activation after older sweep writers retire.";
-    } else if (activation.data !== true) {
-      outcome.failed = true;
-      outcome.message = "The reminder activation read returned an invalid value.";
-    }
-  } catch (error) {
-    outcome.failed = true;
-    outcome.message = error instanceof Error ? error.message : "The reminder activation read threw.";
-  }
-  return outcome;
-}
-
-/** True only when the database says it sends no application closing reminders yet. A failed read claims nothing. */
+/**
+ * True only when the database answers that it sends no application closing reminders,
+ * or has no such function yet. An outage or any other failed read claims nothing.
+ */
 export async function applicationRemindersAreOff(client: unknown): Promise<boolean> {
-  return (await readApplicationActivation(client as WorkSweepClient)).pending;
+  try {
+    const { data, error } = await (client as {
+      rpc(name: string): PromiseLike<{ data: unknown; error: { code?: string } | null }>;
+    }).rpc("work_notification_kind_activation");
+    return error ? error.code === "PGRST202" : data === false;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1649,7 +1636,24 @@ export async function sweepWorkDeadlines(
   }> = [];
   for (const source of WORK_SWEEP_SOURCES) {
     if (source.kind === "grant_application_due") {
-      const outcome = await readApplicationActivation(client);
+      const outcome = emptyOutcome();
+      try {
+        const activation = await client.rpc("work_notification_kind_activation");
+        if (activation.error) {
+          outcome.message = activation.error.message ?? "The reminder activation read failed.";
+          outcome.pending = looksLikePendingSchema(outcome.message);
+          outcome.failed = !outcome.pending;
+        } else if (activation.data === false) {
+          outcome.pending = true;
+          outcome.message = "Application reminders await the separate reminder-kind activation after older sweep writers retire.";
+        } else if (activation.data !== true) {
+          outcome.failed = true;
+          outcome.message = "The reminder activation read returned an invalid value.";
+        }
+      } catch (error) {
+        outcome.failed = true;
+        outcome.message = error instanceof Error ? error.message : "The reminder activation read threw.";
+      }
       if (outcome.pending || outcome.failed) {
         reads.push({ source, rows: [], outcome, context: EMPTY_SWEEP_CONTEXT });
         continue;
