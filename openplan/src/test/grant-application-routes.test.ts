@@ -803,7 +803,7 @@ describe("PATCH /api/funding-opportunities/[opportunityId]/sections/[sectionId]"
         makeQuery({ data: { ...baseSectionRow, status: "drafting" }, error: null }),
     });
 
-    const response = await patchSection(jsonRequest(url, "PATCH", { status: "not_started" }), context);
+    const response = await patchSection(jsonRequest(url, "PATCH", { status: "not_started", expectedUpdatedAt: baseSectionRow.updated_at }), context);
     expect(response.status).toBe(422);
   });
 
@@ -840,7 +840,7 @@ describe("PATCH /api/funding-opportunities/[opportunityId]/sections/[sectionId]"
     });
 
     const response = await patchSection(
-      jsonRequest(url, "PATCH", { title: "Engagement summary", status: "operator_review" }),
+      jsonRequest(url, "PATCH", { title: "Engagement summary", status: "operator_review", expectedUpdatedAt: baseSectionRow.updated_at }),
       context
     );
 
@@ -1123,7 +1123,7 @@ describe("PATCH sections/[sectionId] — finalization gates", () => {
     const draftChain = makeQuery({ data: { id: DRAFT_ID, section_id: SECTION_ID, draft_markdown: "Code-built Safety draft.",
       origin: "safety_plan_seed", safety_seed_id: seedId(70), grounding_json: provenance }, error: null });
     installTables({ funding_opportunity_application_sections: tableSequence(loadChain, updateChain), funding_opportunity_section_drafts: () => draftChain });
-    const response = await patchSection(jsonRequest(url, "PATCH", { status: "final", finalizedFromDraftId: DRAFT_ID }), context);
+    const response = await patchSection(jsonRequest(url, "PATCH", { status: "final", finalizedFromDraftId: DRAFT_ID, expectedUpdatedAt: baseSectionRow.updated_at }), context);
     expect(response.status).toBe(200);
     expect(updateChain.update).toHaveBeenCalledWith(expect.objectContaining({ final_markdown: "Code-built Safety draft.", finalized_from_draft_id: DRAFT_ID }));
     expect(draftChain.select).toHaveBeenCalledWith("id, section_id, draft_markdown, grounding_json, origin, safety_seed_id");
@@ -1135,21 +1135,21 @@ describe("PATCH sections/[sectionId] — finalization gates", () => {
   it("retains the original draft link for later operator edits and rejects a foreign edited-draft link", async () => {
     const load = makeQuery({ data: { ...baseSectionRow, status: "operator_review", finalized_from_draft_id: DRAFT_ID }, error: null });
     const update = makeQuery({ data: { ...baseSectionRow, status: "final" }, error: null });
-    const linked = makeQuery({ data: { id: DRAFT_ID, section_id: SECTION_ID }, error: null });
+    const linked = makeQuery({ data: { id: DRAFT_ID, section_id: SECTION_ID, draft_markdown: "The AI wrote this.", grounding_json: null }, error: null });
     installTables({ funding_opportunity_application_sections: tableSequence(load, update), funding_opportunity_section_drafts: () => linked });
-    expect((await patchSection(jsonRequest(url, "PATCH", { status: "final", finalMarkdown: "Later operator edit" }), context)).status).toBe(200);
+    expect((await patchSection(jsonRequest(url, "PATCH", { status: "final", finalMarkdown: "Later operator edit", expectedUpdatedAt: baseSectionRow.updated_at }), context)).status).toBe(200);
     expect(update.update).toHaveBeenCalledWith(expect.objectContaining({ finalized_from_draft_id: DRAFT_ID, final_markdown: "Later operator edit" }));
     expect(linked.eq).toHaveBeenCalledWith("section_id", SECTION_ID);
     expect(linked.eq).toHaveBeenCalledWith("workspace_id", WORKSPACE_ID);
     installTables({ funding_opportunity_application_sections: () => load, funding_opportunity_section_drafts: () => makeQuery({ data: null, error: null }) });
-    expect((await patchSection(jsonRequest(url, "PATCH", { status: "final", finalMarkdown: "Edited text", finalizedFromDraftId: seedId(80) }), context)).status).toBe(422);
+    expect((await patchSection(jsonRequest(url, "PATCH", { status: "final", finalMarkdown: "Edited text", finalizedFromDraftId: seedId(80), expectedUpdatedAt: baseSectionRow.updated_at }), context)).status).toBe(422);
   });
 
   it("refuses malformed protected Safety provenance rather than trusting an AI verdict", async () => {
     const update = makeQuery({ data: baseSectionRow, error: null });
     installTables({ funding_opportunity_application_sections: tableSequence(makeQuery({ data: baseSectionRow, error: null }), update),
       funding_opportunity_section_drafts: () => makeQuery({ data: { id: DRAFT_ID, section_id: SECTION_ID, draft_markdown: "Broken seed", origin: "safety_plan_seed", safety_seed_id: seedId(70), grounding_json: exportableGrounding }, error: null }) });
-    expect((await patchSection(jsonRequest(url, "PATCH", { status: "final", finalizedFromDraftId: DRAFT_ID }), context)).status).toBe(422);
+    expect((await patchSection(jsonRequest(url, "PATCH", { status: "final", finalizedFromDraftId: DRAFT_ID, expectedUpdatedAt: baseSectionRow.updated_at }), context)).status).toBe(422);
     expect(update.update).not.toHaveBeenCalled();
   });
 
@@ -1174,7 +1174,7 @@ describe("PATCH sections/[sectionId] — finalization gates", () => {
     });
 
     const response = await patchSection(
-      jsonRequest(url, "PATCH", { status: "final", finalizedFromDraftId: DRAFT_ID }),
+      jsonRequest(url, "PATCH", { status: "final", finalizedFromDraftId: DRAFT_ID, expectedUpdatedAt: baseSectionRow.updated_at }),
       context
     );
 
@@ -1209,7 +1209,7 @@ describe("PATCH sections/[sectionId] — finalization gates", () => {
     });
 
     const response = await patchSection(
-      jsonRequest(url, "PATCH", { status: "final", finalizedFromDraftId: DRAFT_ID }),
+      jsonRequest(url, "PATCH", { status: "final", finalizedFromDraftId: DRAFT_ID, expectedUpdatedAt: baseSectionRow.updated_at }),
       context
     );
 
@@ -1242,7 +1242,7 @@ describe("PATCH sections/[sectionId] — finalization gates", () => {
     });
 
     const response = await patchSection(
-      jsonRequest(url, "PATCH", { status: "final", finalizedFromDraftId: DRAFT_ID }),
+      jsonRequest(url, "PATCH", { status: "final", finalizedFromDraftId: DRAFT_ID, expectedUpdatedAt: baseSectionRow.updated_at }),
       context
     );
 
@@ -1260,7 +1260,7 @@ describe("PATCH sections/[sectionId] — finalization gates", () => {
     });
 
     const response = await patchSection(
-      jsonRequest(url, "PATCH", { status: "final", finalMarkdown: "My reviewed and edited text." }),
+      jsonRequest(url, "PATCH", { status: "final", finalMarkdown: "My reviewed and edited text.", expectedUpdatedAt: baseSectionRow.updated_at }),
       context
     );
 
@@ -1274,6 +1274,97 @@ describe("PATCH sections/[sectionId] — finalization gates", () => {
     const payload = updateChain.update.mock.calls[0][0] as Record<string, unknown>;
     expect(typeof payload.finalized_at).toBe("string");
     expect(payload.finalized_at).toBe(payload.updated_at);
+  });
+
+  it("treats a draft sent back word for word as the unedited draft", async () => {
+    const send = async (finalMarkdown: string, grounding_json: unknown) => {
+      const update = makeQuery({ data: { ...baseSectionRow, status: "final" }, error: null });
+      installTables({
+        funding_opportunity_application_sections: tableSequence(
+          makeQuery({ data: { ...baseSectionRow, status: "operator_review" }, error: null }),
+          update
+        ),
+        funding_opportunity_section_drafts: () =>
+          makeQuery({
+            data: { id: DRAFT_ID, section_id: SECTION_ID, draft_markdown: "One claim. [fact:fact_1]\n\nAnother claim.", grounding_json },
+            error: null,
+          }),
+      });
+      const response = await patchSection(
+        jsonRequest(url, "PATCH", {
+          status: "final",
+          finalMarkdown,
+          finalizedFromDraftId: DRAFT_ID,
+          expectedUpdatedAt: baseSectionRow.updated_at,
+        }),
+        context
+      );
+      return { response, update };
+    };
+
+    for (const same of ["One claim. [fact:fact_1]\n\nAnother claim.", " One claim. [fact:fact_1]\n Another  claim. ", "One claim.\n\nAnother claim."]) {
+      const { response, update } = await send(same, flaggedGrounding);
+      expect(response.status).toBe(422);
+      expect((await response.json()).flaggedSentences).toHaveLength(1);
+      expect(update.update).not.toHaveBeenCalled();
+    }
+
+    const checked = await send("One claim.\n\nAnother claim.", exportableGrounding);
+    expect(checked.response.status).toBe(200);
+    expect(checked.update.update.mock.calls[0][0]).toMatchObject({ final_markdown: "One claim. [fact:fact_1]\n\nAnother claim." });
+
+    const edited = await send("One claim, in my words.\n\nAnother claim.", flaggedGrounding);
+    expect(edited.response.status).toBe(200);
+    expect(edited.update.update.mock.calls[0][0]).toMatchObject({ final_markdown: "One claim, in my words.\n\nAnother claim." });
+  });
+
+  it("refuses a status change made on an older version and returns the saved section", async () => {
+    const saved = { ...baseSectionRow, status: "final", final_markdown: "Ana's text.", updated_at: "2026-07-27T01:00:00.000Z" };
+    const chain = makeQuery({ data: saved, error: null });
+    installTables({ funding_opportunity_application_sections: () => chain });
+
+    for (const body of [
+      { status: "final", finalMarkdown: "Ben's text." },
+      { status: "operator_review" },
+    ]) {
+      const response = await patchSection(
+        jsonRequest(url, "PATCH", { ...body, expectedUpdatedAt: baseSectionRow.updated_at }),
+        context
+      );
+      expect(response.status).toBe(409);
+      expect((await response.json()).section).toMatchObject({ final_markdown: "Ana's text.", status: "final" });
+    }
+    expect(chain.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses a status change that does not say which version it was made on", async () => {
+    const chain = makeQuery({ data: { ...baseSectionRow, status: "drafting" }, error: null });
+    installTables({ funding_opportunity_application_sections: () => chain });
+    const response = await patchSection(jsonRequest(url, "PATCH", { status: "final", finalMarkdown: "Mine." }), context);
+    expect(response.status).toBe(409);
+    expect(chain.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses the second of two saves that both read the same version", async () => {
+    const update = makeQuery({
+      data: null,
+      error: { details: "The result contains 0 rows", code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" },
+    });
+    const saved = { ...baseSectionRow, status: "final", final_markdown: "Ana's text.", updated_at: "2026-07-27T01:00:00.000Z" };
+    installTables({
+      funding_opportunity_application_sections: tableSequence(
+        makeQuery({ data: { ...baseSectionRow, status: "operator_review" }, error: null }),
+        update,
+        makeQuery({ data: saved, error: null })
+      ),
+    });
+    const response = await patchSection(
+      jsonRequest(url, "PATCH", { status: "final", finalMarkdown: "Ben's text.", expectedUpdatedAt: baseSectionRow.updated_at }),
+      context
+    );
+    expect(update.eq).toHaveBeenCalledWith("updated_at", baseSectionRow.updated_at);
+    expect(response.status).toBe(409);
+    expect((await response.json()).section).toMatchObject({ final_markdown: "Ana's text." });
   });
 
   it("does not restamp the finalizer on an idempotent status:'final' no-op", async () => {
@@ -1292,7 +1383,7 @@ describe("PATCH sections/[sectionId] — finalization gates", () => {
       funding_opportunity_application_sections: tableSequence(loadChain, updateChain),
     });
 
-    const response = await patchSection(jsonRequest(url, "PATCH", { status: "final" }), context);
+    const response = await patchSection(jsonRequest(url, "PATCH", { status: "final", expectedUpdatedAt: baseSectionRow.updated_at }), context);
 
     expect(response.status).toBe(200);
     const payload = updateChain.update.mock.calls[0][0] as Record<string, unknown>;
@@ -1317,7 +1408,7 @@ describe("PATCH sections/[sectionId] — finalization gates", () => {
     });
 
     const response = await patchSection(
-      jsonRequest(url, "PATCH", { status: "final", finalMarkdown: "My reviewed text." }),
+      jsonRequest(url, "PATCH", { status: "final", finalMarkdown: "My reviewed text.", expectedUpdatedAt: baseSectionRow.updated_at }),
       context
     );
 
@@ -1343,7 +1434,7 @@ describe("PATCH sections/[sectionId] — finalization gates", () => {
         makeQuery({ data: { ...baseSectionRow, final_markdown: null }, error: null }),
     });
 
-    const response = await patchSection(jsonRequest(url, "PATCH", { status: "final" }), context);
+    const response = await patchSection(jsonRequest(url, "PATCH", { status: "final", expectedUpdatedAt: baseSectionRow.updated_at }), context);
     expect(response.status).toBe(422);
   });
 
@@ -1360,7 +1451,7 @@ describe("PATCH sections/[sectionId] — finalization gates", () => {
       funding_opportunity_application_sections: tableSequence(loadChain, updateChain),
     });
 
-    const response = await patchSection(jsonRequest(url, "PATCH", { status: "operator_review" }), context);
+    const response = await patchSection(jsonRequest(url, "PATCH", { status: "operator_review", expectedUpdatedAt: baseSectionRow.updated_at }), context);
 
     expect(response.status).toBe(200);
     const updatePayload = updateChain.update.mock.calls[0][0] as Record<string, unknown>;

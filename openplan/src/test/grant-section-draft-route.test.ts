@@ -432,6 +432,8 @@ describe("/api/funding-opportunities/[opportunityId]/sections/[sectionId]/draft"
 
     // A first draft moves the section into 'drafting'.
     expect(statusBumpChain.update.mock.calls[0][0]).toMatchObject({ status: "drafting" });
+    // Unless somebody finalized the section while the draft was being written.
+    expect(statusBumpChain.eq).toHaveBeenCalledWith("status", "not_started");
 
     expect(meter.insert).toHaveBeenCalledTimes(1);
     expect(reserveAiUsageMock).toHaveBeenCalledWith(

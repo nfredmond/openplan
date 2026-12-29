@@ -455,7 +455,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
           .from("funding_opportunity_application_sections")
           .update({ status: "drafting", updated_by: user.id, updated_at: new Date().toISOString() })
           .eq("id", section.id)
-          .eq("opportunity_id", opportunity.id);
+          .eq("opportunity_id", opportunity.id)
+          // Drafting takes a while, and somebody may have finalized it meanwhile.
+          .eq("status", "not_started");
       }
 
       const inputTokens = nullIfUndefined(usage?.inputTokens);

@@ -419,7 +419,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     expect(patchCall?.url).toBe(
       `/api/funding-opportunities/${OPPORTUNITY_ID}/sections/${SECTION_ID}`
     );
-    expect(patchCall?.body).toEqual({ status: "operator_review" });
+    expect(patchCall?.body).toEqual({ status: "operator_review", expectedUpdatedAt: "2026-07-27T00:00:00.000Z" });
   });
 
   it("shows the never-AI surface for a fee-type section and offers no drafting affordance", async () => {
@@ -480,7 +480,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     expect(refusal).toHaveTextContent(/missing citation/);
 
     const patchCall = recordedCalls().find((call) => call.method === "PATCH");
-    expect(patchCall?.body).toEqual({ status: "final", finalizedFromDraftId: DRAFT_ID });
+    expect(patchCall?.body).toEqual({ status: "final", finalizedFromDraftId: DRAFT_ID, expectedUpdatedAt: "2026-07-27T00:00:00.000Z" });
   });
 
   it("attaches a Knowledge Base document with the round-trip payload and reflects the response", async () => {
@@ -733,7 +733,7 @@ describe("the edited final text of a section", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
     await waitFor(() => expect(patchCalls()).toHaveLength(1));
     // No draft id: the text never came from the stored draft.
-    expect(patchCalls()[0].body).toEqual({ status: "final", finalMarkdown: "APPROVED." });
+    expect(patchCalls()[0].body).toEqual({ status: "final", finalMarkdown: "APPROVED.", expectedUpdatedAt: "2026-07-27T00:00:00.000Z" });
   });
 
   it("uses the stored draft over approved text only when asked, and then names that draft", async () => {
@@ -758,7 +758,7 @@ describe("the edited final text of a section", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
     await waitFor(() => expect(patchCalls()).toHaveLength(1));
-    expect(patchCalls()[0].body).toEqual({ status: "final", finalMarkdown: "AI", finalizedFromDraftId: DRAFT_ID });
+    expect(patchCalls()[0].body).toEqual({ status: "final", finalMarkdown: "AI", finalizedFromDraftId: DRAFT_ID, expectedUpdatedAt: "2026-07-27T00:00:00.000Z" });
   });
 
   it("starts a section with no approved text from the stored draft and names it", async () => {
@@ -773,7 +773,7 @@ describe("the edited final text of a section", () => {
     fireEvent.change(box(), { target: { value: "AI, edited" } });
     fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
     await waitFor(() => expect(patchCalls()).toHaveLength(1));
-    expect(patchCalls()[0].body).toEqual({ status: "final", finalMarkdown: "AI, edited", finalizedFromDraftId: DRAFT_ID });
+    expect(patchCalls()[0].body).toEqual({ status: "final", finalMarkdown: "AI, edited", finalizedFromDraftId: DRAFT_ID, expectedUpdatedAt: "2026-07-27T00:00:00.000Z" });
   });
 
   it("keeps the text when the save fails and clears it when the save succeeds", async () => {
@@ -796,6 +796,56 @@ describe("the edited final text of a section", () => {
     await waitFor(() => expect(screen.getByText("Final")).toBeInTheDocument());
     expect(screen.getByTestId("application-section-project-narrative")).not.toHaveTextContent("Unsaved text");
     await waitFor(() => expect(window.sessionStorage.length).toBe(0));
+  });
+
+  it("keeps the losing editor's words beside the text a teammate saved first", async () => {
+    await openWorkspace(applicationPayload({ latestDraftsBySectionId: { [SECTION_ID]: draft } }), { viewerId: VIEWER_ID });
+    await openSection();
+    toggleBox();
+    // Nothing typed yet, so the words exist only in the box.
+    const teammate = sectionRow({ status: "final", final_markdown: "Ana's text.", updated_at: "2026-07-27T01:00:00.000Z" });
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(409, { error: "Someone else changed this section while you were working.", section: teammate })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+
+    expect(await screen.findByText("Ana's text.")).toBeInTheDocument();
+    expect(patchCalls()).toHaveLength(1);
+    expect((screen.getByLabelText("Unsaved text for Project description and scope") as HTMLTextAreaElement).value).toBe("AI");
+    expect(screen.getByTestId("finalize-refusal")).toHaveTextContent("Someone else changed this section");
+    await waitFor(() => expect(window.sessionStorage.length).toBe(1));
+  });
+
+  it("saves again on the new version when only the section's place or title moved", async () => {
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "My answer." } });
+    const moved = sectionRow({ sort_order: 1, updated_at: "2026-07-27T01:00:00.000Z" });
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+      JSON.parse(String(init?.body)).expectedUpdatedAt === moved.updated_at
+        ? jsonResponse(200, { section: { ...moved, status: "final", final_markdown: "My answer." } })
+        : jsonResponse(409, { error: "Changed.", section: moved })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+    await waitFor(() => expect(screen.getByText("Final")).toBeInTheDocument());
+    expect(patchCalls()).toHaveLength(2);
+    expect(screen.queryByTestId("finalize-refusal")).toBeNull();
+  });
+
+  it("sends only the title or guidance that was changed", async () => {
+    await openWorkspace(applicationPayload());
+    await openSection();
+    fireEvent.click(screen.getByRole("button", { name: "Edit section" }));
+    fireEvent.change(screen.getByLabelText("Title for Project description and scope"), { target: { value: "Scope" } });
+    fetchMock.mockImplementation(async () => jsonResponse(200, { section: sectionRow({ title: "Scope", guidance: "Ana's guidance" }) }));
+    fireEvent.click(screen.getByRole("button", { name: "Save section" }));
+    await waitFor(() => expect(patchCalls()).toHaveLength(1));
+    expect(patchCalls()[0].body).toEqual({ title: "Scope" });
+
+    // Opened again, the form starts from what is saved now.
+    fireEvent.click(await screen.findByRole("button", { name: "Edit section" }));
+    expect((screen.getByLabelText("Guidance for Scope") as HTMLTextAreaElement).value).toBe("Ana's guidance");
   });
 
   it("keeps the text, says so and frees the button when the save gets no readable reply", async () => {

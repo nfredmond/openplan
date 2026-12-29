@@ -23,6 +23,7 @@ import type { KeptSectionText, useKeptSectionText } from "@/components/grants/us
 import { NarrativeGroundingSummaryLine } from "@/components/grants/narrative-grounding-line";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { useFocusReturn } from "@/lib/ui/use-focus-return";
+import { changedFields } from "@/lib/api/changed-fields";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
 import {
   APPLICATION_SECTION_STATUS_LABELS,
@@ -365,22 +366,32 @@ export function FundingOpportunityApplicationBody({
   }
 
   async function patchSection(
-    sectionId: string,
+    section: ApplicationSectionRow,
     body: Record<string, unknown>
   ): Promise<{ ok: boolean; status: number; payload: Record<string, unknown> }> {
     const response = await fetch(
-      `/api/funding-opportunities/${opportunityId}/sections/${sectionId}`,
+      `/api/funding-opportunities/${opportunityId}/sections/${section.id}`,
       {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
+        // A status change says which version of the section it was made on.
+        body: JSON.stringify(body.status === undefined ? body : { ...body, expectedUpdatedAt: section.updated_at }),
       }
     );
     const payload = (await response.json()) as Record<string, unknown>;
-    if (response.ok) {
-      const parsed = parseApplicationSectionRow(payload.section);
-      if (parsed) replaceSection(parsed);
+    // A refusal because the section moved on brings the saved one back too.
+    const current = response.ok || response.status === 409 ? parseApplicationSectionRow(payload.section) : null;
+    if (
+      !response.ok &&
+      current &&
+      current.updated_at !== section.updated_at &&
+      current.status === section.status &&
+      current.final_markdown === section.final_markdown
+    ) {
+      // Only its place in the list or its title moved. The text and status are the ones on screen.
+      return patchSection(current, body);
     }
+    if (current) replaceSection(current);
     return { ok: response.ok, status: response.status, payload };
   }
 
@@ -714,7 +725,7 @@ export function FundingOpportunityApplicationBody({
                   setExpandedSectionId((current) => (current === section.id ? null : section.id))
                 }
                 onMove={(direction) => void handleMoveSection(section.id, direction)}
-                onPatch={(body) => patchSection(section.id, body)}
+                onPatch={(body) => patchSection(section, body)}
                 onDelete={() => void handleDeleteSection(section)}
                 keptText={keptText.drafts[section.id] ?? null}
                 keptOnDevice={keptText.onDevice}
@@ -1117,8 +1128,13 @@ function SectionDetailView({
     latestDraft.id !== section.finalized_from_draft_id;
 
   const [isEditingSection, setIsEditingSection] = useState(false);
+  // What the title and guidance were when their form opened.
+  const [editedFrom, setEditedFrom] = useState({ title: section.title, guidance: section.guidance });
   const [editTitle, setEditTitle] = useState(section.title);
   const [editGuidance, setEditGuidance] = useState(section.guidance ?? "");
+  const sectionEdit = { title: editTitle.trim(), guidance: editGuidance.trim() || null };
+  const sectionChanges = changedFields(editedFrom, sectionEdit);
+  const sectionIsEdited = Object.keys(sectionChanges).length > 0;
 
   const safetySeed = useMemo(() => readSafetySeedOrigin(latestDraft), [latestDraft]);
   const displayDraftHtml = useMemo(
@@ -1195,50 +1211,23 @@ function SectionDetailView({
     }
   }
 
-  async function handleFinalizeUnedited() {
-    if (!latestDraft) return;
+  /** `sentText` is the text in the box, when that is what is being saved. */
+  async function finalize(body: Record<string, unknown>, sentText?: string) {
     setIsFinalizing(true);
     setFinalizeError(null);
     setFinalizeFlagged([]);
     try {
-      const result = await onPatch({ status: "final", finalizedFromDraftId: latestDraft.id });
+      const result = await onPatch({ status: "final", ...body });
       if (!result.ok) {
-        setFinalizeError(
-          typeof result.payload.error === "string"
-            ? result.payload.error
-            : "This draft cannot be finalized unedited"
-        );
+        // The saved text is now on screen. Text that was only in the box stays beside it.
+        if (result.status === 409 && sentText !== undefined) {
+          onKeepText(keptText ?? { text: sentText, basis: savedFinalText, fromDraftId: editedFromDraftId });
+        }
+        setFinalizeError(typeof result.payload.error === "string" ? result.payload.error : "Failed to finalize");
         if (Array.isArray(result.payload.flaggedSentences)) {
           setFinalizeFlagged(result.payload.flaggedSentences as FlaggedSentencePayload[]);
         }
-      }
-    } catch {
-      // A dropped connection or an error page with no readable reply.
-      setFinalizeError(SAVE_NOT_CONFIRMED_MESSAGE);
-    } finally {
-      setIsFinalizing(false);
-    }
-  }
-
-  async function handleFinalizeEdited() {
-    if (!editedFinalText.trim()) return;
-    setIsFinalizing(true);
-    setFinalizeError(null);
-    setFinalizeFlagged([]);
-    const sentText = editedFinalText;
-    try {
-      const result = await onPatch({
-        status: "final",
-        finalMarkdown: sentText,
-        // Text that started from the approved words keeps the provenance the
-        // server already holds; only text that started from a draft names it.
-        ...(editedFromDraftId ? { finalizedFromDraftId: editedFromDraftId } : {}),
-      });
-      if (!result.ok) {
-        setFinalizeError(
-          typeof result.payload.error === "string" ? result.payload.error : "Failed to finalize"
-        );
-      } else {
+      } else if (sentText !== undefined) {
         // Only the text that was sent is saved. Anything typed since stays kept.
         onDiscardText(sentText);
         setShowEditedFinal(false);
@@ -1251,13 +1240,24 @@ function SectionDetailView({
     }
   }
 
+  function toggleSectionEdit() {
+    // Words typed and not saved yet stay. Otherwise the form opens on what is saved now.
+    if (!isEditingSection && !sectionIsEdited) {
+      setEditedFrom({ title: section.title, guidance: section.guidance });
+      setEditTitle(section.title);
+      setEditGuidance(section.guidance ?? "");
+    }
+    setIsEditingSection((current) => !current);
+  }
+
   async function handleSaveSectionEdit() {
-    if (!editTitle.trim()) return;
-    const result = await onPatch({
-      title: editTitle.trim(),
-      guidance: editGuidance.trim() || null,
-    });
-    if (result.ok) setIsEditingSection(false);
+    if (!sectionEdit.title) return;
+    if (sectionIsEdited) {
+      const result = await onPatch(sectionChanges);
+      if (!result.ok) return;
+      setEditedFrom(sectionEdit);
+    }
+    setIsEditingSection(false);
   }
 
   return (
@@ -1403,7 +1403,7 @@ function SectionDetailView({
               type="button"
               size="sm"
               disabled={isFinalizing}
-              onClick={() => void handleFinalizeUnedited()}
+              onClick={() => void finalize({ finalizedFromDraftId: latestDraft.id })}
             >
               {isFinalizing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}
               {safetySeed ? "Finalize Safety seed unedited" : "Finalize AI draft unedited"}
@@ -1449,15 +1449,6 @@ function SectionDetailView({
           </div>
         ) : null}
 
-        {section.status === "final" && keptText ? (
-          <div className="flex flex-wrap items-center gap-2" role="status">
-            <p className="text-xs text-muted-foreground">Unsaved text is waiting. Reopen for review to keep working on it.</p>
-            <Button type="button" variant="ghost" size="sm" onClick={() => onDiscardText()}>
-              Discard unsaved text
-            </Button>
-          </div>
-        ) : null}
-
         {showEditedFinal && section.status !== "final" ? (
           <div className="space-y-2">
             <Textarea
@@ -1485,7 +1476,17 @@ function SectionDetailView({
                 type="button"
                 size="sm"
                 disabled={isFinalizing || !editedFinalText.trim()}
-                onClick={() => void handleFinalizeEdited()}
+                onClick={() =>
+                  void finalize(
+                    {
+                      finalMarkdown: editedFinalText,
+                      // Text that started from the approved words keeps the provenance the
+                      // server already holds; only text that started from a draft names it.
+                      ...(editedFromDraftId ? { finalizedFromDraftId: editedFromDraftId } : {}),
+                    },
+                    editedFinalText
+                  )
+                }
               >
                 {isFinalizing ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Save as final
@@ -1522,10 +1523,14 @@ function SectionDetailView({
       </div>
       ) : null}
 
-      {!canWrite && keptText ? (
-        // Typed while this person could still save. Shown so it is not lost with the access.
+      {keptText && (!canWrite || section.status === "final") ? (
+        // Typed before the access changed, or before somebody else finalized the section.
         <div className="space-y-2">
-          <p role="status">Unsaved text. Your access is now read-only, so it cannot be saved.</p>
+          <p role="status">
+            {canWrite
+              ? "Unsaved text is waiting. Reopen for review to keep working on it."
+              : "Unsaved text. Your access is now read-only, so it cannot be saved."}
+          </p>
           <Textarea aria-label={`Unsaved text for ${section.title}`} rows={6} value={keptText.text} readOnly />
           <Button type="button" variant="ghost" size="sm" onClick={() => onDiscardText()}>
             Discard unsaved text
@@ -1535,7 +1540,7 @@ function SectionDetailView({
 
       {canWrite ? (
       <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
-        <Button type="button" variant="ghost" size="sm" onClick={() => setIsEditingSection((current) => !current)}>
+        <Button type="button" variant="ghost" size="sm" onClick={toggleSectionEdit}>
           Edit section
         </Button>
         {section.source === "custom" ? (
