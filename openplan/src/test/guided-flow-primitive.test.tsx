@@ -164,7 +164,7 @@ describe("guided flow — a required answer is reachable from the step carrying 
     harness({ hideReason: true, mode: "sequence" });
     openFlow();
     expect(() => fireEvent.click(screen.getByRole("button", { name: /^Next/ }))).toThrow(
-      /refused comment but shows no reason there/
+      /does not show the problem with "comment"/
     );
   });
 
@@ -177,13 +177,13 @@ describe("guided flow — a required answer is reachable from the step carrying 
     expect(screen.queryByTestId("guided-flow-test-flow-problems")).toBeNull();
   });
 
-  it("says a refusal that names no field once, above the buttons, and only on its own step", () => {
+  it("says a refusal that names no field once, above the buttons, on every step", () => {
     harness({ initialComment: "Typed", check: () => ({ message: "Select at least one project." }) });
     openFlow();
     fireEvent.click(screen.getByRole("button", { name: "Send it" }));
     expect(screen.getByTestId("guided-flow-test-flow-problems")).toHaveTextContent(/^Select at least one project\.$/);
     fireEvent.click(screen.getByRole("button", { name: "Who is sending it?" }));
-    expect(screen.queryByTestId("guided-flow-test-flow-problems")).toBeNull();
+    expect(screen.getAllByText("Select at least one project.")).toHaveLength(1);
   });
 });
 

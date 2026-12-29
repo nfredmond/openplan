@@ -42,7 +42,7 @@ const fakeSupabase = {
           maybeSingle: async () => {
             subscriptionRead(table, projection, column, token);
             if (subscription[column] !== token) return { data: null, error: null };
-            const { data, error } = await campaignRead();
+            const { data, error } = await campaignRead({ share_token: TOKEN, status: campaignStatus });
             return { data: data ? { engagement_campaigns: { title: data.title } } : null, error };
           },
         }),
