@@ -503,7 +503,7 @@ type SourceReadOptions = {
 function filteredSourceQuery(client: WorkReadClient, source: MyWorkSource, options: SourceReadOptions) {
   const base = client
     .from(source.table)
-    .select(source.select)
+    .select(source.select, source.skipsUnlisted ? { count: "exact" } : undefined)
     .eq(source.workspaceFilterColumn, options.workspaceId);
   const scoped = applyScope(base, source, options);
   const dueColumn = dueDateColumn(source);

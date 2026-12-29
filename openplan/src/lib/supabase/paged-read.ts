@@ -182,9 +182,8 @@ export async function readEveryPageAsResult<Row, Err extends { message: string }
  * leaves out. A limit put on the query itself would give those rows places on
  * the list. The query needs a stable total order, as in `readEveryPage`.
  *
- * The first page asks only for the list's own length, so a page shorter than
- * that is the end and most lists still cost one request. Later pages are
- * larger, and only an empty one ends them.
+ * An exact count lets short lists finish in one request even when a server
+ * caps each page below the requested limit.
  */
 export async function readFirstListed<Row, Err extends { message?: string | null } = { message: string }>(
   fetchPage: (from: number, toInclusive: number) => PromiseLike<PagedReadPage<Row, Err>>,
@@ -196,11 +195,11 @@ export async function readFirstListed<Row, Err extends { message?: string | null
   let from = 0;
   for (let page = 0; page < DEFAULT_PAGED_READ_MAX_PAGES; page += 1) {
     const size = page === 0 ? limit : DEFAULT_PAGED_READ_SIZE;
-    const { data, error } = await fetchPage(from, from + size - 1);
+    const { data, error, count } = await fetchPage(from, from + size - 1);
     if (error) return { data: null, error };
     const batch = data ?? [];
     kept.push(...batch.filter(listed));
-    if (kept.length >= limit || batch.length === 0 || (page === 0 && batch.length < limit)) {
+    if (kept.length >= limit || batch.length === 0 || from + batch.length === count) {
       return { data: kept.slice(0, limit), error: null };
     }
     from += batch.length;

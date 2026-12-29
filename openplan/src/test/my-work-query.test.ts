@@ -536,6 +536,15 @@ describe("my work — finished work takes no place on the list", () => {
     );
   });
 
+  it("keeps reading after a server cap shorter than the first request", async () => {
+    const db = buildDb();
+    const { client } = createFakeSupabase({ ...db, project_milestones: [milestone("one"), milestone("two")] }, {},
+      (result, { table }) => table === "active_project_milestones" && Array.isArray(result.data)
+        ? { ...result, data: result.data.slice(0, 1) } : result);
+    const result = await loadMyWork(client, { workspaceId: WS_A, userId: ME, roster: ROSTER, now: NOW, calendar: NO_ZONE });
+    expect(result.items.filter((row) => row.sourceId === "milestones").map(row => row.id).sort()).toEqual(["one", "two"]);
+  });
+
   it("lists a pursued call behind calls that already have an award", async () => {
     const db = buildDb();
     const call = db.funding_opportunities.find((row) => row.id === "f-decided")!;
@@ -739,7 +748,10 @@ describe("my work gate history paging", () => {
       "id, workspace_id, project_id, template_id, gate_id, decision, rationale, decided_at, projects!stage_gate_decisions_project_id_fkey!inner(id, name)"
     );
     // The report freshness read counts too: it ends on the server's total, not on an empty page.
-    expect(countSelects).toEqual({ reports: "exact", stage_gate_decisions: "exact" });
+    expect(countSelects).toEqual({
+      reports: "exact", stage_gate_decisions: "exact", active_project_milestones: "exact",
+      funding_awards: "exact", funding_opportunities: "exact", model_runs: "exact",
+    });
     const pages = queries.filter((query) => query.table === "stage_gate_decisions");
     expect(pages).toHaveLength(2);
     expect(pages.map((page) => page.ops.filter((op) => op.verb === "range"))).toEqual([

@@ -1728,7 +1728,7 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
           (from, to) => {
             let query = supabase
               .from("active_project_milestones")
-              .select(`id, project_id, title, milestone_type, status, target_date, actual_date, owner_label, ${MILESTONE_AWARD_SELECT}, projects!inner(id, name, workspace_id)`)
+              .select(`id, project_id, title, milestone_type, status, target_date, actual_date, owner_label, ${MILESTONE_AWARD_SELECT}, projects!inner(id, name, workspace_id)`, { count: "exact" })
               .eq("projects.workspace_id", workspaceId);
             if (projectId) query = query.eq("project_id", projectId);
             if (!includeComplete) query = query.neq("status", "complete");
