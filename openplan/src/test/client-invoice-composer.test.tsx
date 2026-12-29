@@ -49,16 +49,16 @@ const baseProps = {
 };
 
 const unbilledEntries = [
-  { id: "te-1", staff_id: "staff-1", labor_category: "Senior Planner", hours: 2, billable: true, billed_line_item_id: null },
-  { id: "te-2", staff_id: "staff-1", labor_category: "Senior Planner", hours: 3, billable: true, billed_line_item_id: null },
-  { id: "te-3", staff_id: "staff-2", labor_category: "GIS Analyst", hours: 4, billable: true, billed_line_item_id: null },
+  { id: "te-1", entry_date: "2026-01-01", staff_id: "staff-1", labor_category: "Senior Planner", hours: 2, billable: true, billed_line_item_id: null },
+  { id: "te-2", entry_date: "2026-01-31", staff_id: "staff-1", labor_category: "Senior Planner", hours: 3, billable: true, billed_line_item_id: null },
+  { id: "te-3", entry_date: "2026-01-14", staff_id: "staff-2", labor_category: "GIS Analyst", hours: 4, billable: true, billed_line_item_id: null },
 ];
 
 function stubFetch({ nteWarning, ntePositionSource }: { nteWarning?: import("@/lib/invoicing/receivables").EngagementNteWarning; ntePositionSource?: { state: "complete" | "pending" | "unavailable" } } = {}) {
   const fetchMock = vi.fn(async (url: string, init?: { method?: string }) => {
     if (!init?.method || init.method === "GET") {
       expect(url).toContain("/api/invoicing/time-entries?");
-      return { ok: true, json: async () => ({ timeEntries: unbilledEntries, hasMore: false }) };
+      return { ok: true, json: async () => ({ timeEntries: unbilledEntries, hasMore: false, olderCount: 3 }) };
     }
     return { ok: true, json: async () => ({ invoice: { id: "inv-1" }, lineItems: [], nteWarning, ntePositionSource }) };
   });
@@ -74,6 +74,8 @@ function fillRequiredHeader() {
 
 async function pullUnbilledTime() {
   fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+  fireEvent.change(screen.getByLabelText("Period start"), { target: { value: "2026-01-01" } });
+  fireEvent.change(screen.getByLabelText("Period end"), { target: { value: "2026-01-31" } });
   fireEvent.click(screen.getByRole("button", { name: "Pull unbilled time" }));
   await waitFor(() => expect(screen.getByText(/draft lines pulled from 3 unbilled time entries/)).toBeInTheDocument());
 }
@@ -162,6 +164,69 @@ describe("ClientInvoiceComposer", () => {
     await waitFor(()=>expect(fetchMock).toHaveBeenCalled());
     const call=fetchMock.mock.calls.find(([,init])=>init?.method==="POST") as unknown as [string,{body:string}];
     expect(JSON.parse(call[1].body)).toMatchObject({currencyCode:"EUR",lineItems:[{quantity:1,unitAmount:1000}]});
+  });
+
+  it("keeps older time separate, avoids duplicate hours and flags only lines outside an edited period", async () => {
+    const fetchMock = stubFetch();
+    render(<ClientInvoiceComposer {...baseProps} />);
+    fillRequiredHeader();
+    await pullUnbilledTime();
+    const params = new URL(fetchMock.mock.calls[0][0], "http://localhost").searchParams;
+    expect(Object.fromEntries(params)).toMatchObject({
+      workspaceId: WORKSPACE_ID, engagementId: ENGAGEMENT_ID, periodStart: "2026-01-01", periodEnd: "2026-01-31",
+    });
+    expect(screen.getByText(/3 older unbilled entries/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Pull unbilled time" }));
+    expect(await screen.findByText(/already drafted/)).toBeInTheDocument();
+    expect(screen.getAllByLabelText(/Description \(line/)).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText("Period end"), { target: { value: "2026-01-30" } });
+    expect(screen.getByText(/outside this period/i).closest("li")).toContainElement(screen.getByLabelText("Description (line 1)"));
+    expect(screen.queryByText(/older unbilled entries/)).toBeNull();
+    const save = screen.getByRole("button", { name: "Save client invoice" });
+    expect(save).toBeDisabled();
+    fireEvent.submit(save.closest("form")!);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fireEvent.change(screen.getByLabelText("Period end"), { target: { value: "2026-01-31" } });
+    expect(save).toBeEnabled();
+  });
+
+  it("requires an explicit all-dates pull and keeps the page warning on a second pull", async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ timeEntries: unbilledEntries, hasMore: true }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ClientInvoiceComposer {...baseProps} />);
+    fillRequiredHeader();
+    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+    const pull = screen.getByRole("button", { name: "Pull unbilled time" });
+    expect(pull).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Include all service dates"));
+    fireEvent.click(pull);
+    expect(await screen.findByText(/more unbilled time/i)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("allDates=1"));
+    fireEvent.click(pull);
+    expect(await screen.findByText(/already drafted/)).toBeInTheDocument();
+    expect(screen.getByText(/more unbilled time/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Period start"), { target: { value: "2026-01-01" } });
+    expect(pull).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save client invoice" })).toBeDisabled();
+  });
+
+  it("requires a fresh pull for a claimed hour while preserving the other manual amount", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ timeEntries: unbilledEntries, olderCount: 0 }) })
+      .mockResolvedValueOnce({ ok: false, json: async () => ({ error: "Already billed.", timeLine: 0 }) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ClientInvoiceComposer {...baseProps} />);
+    fillRequiredHeader();
+    await pullUnbilledTime();
+    const manual = screen.getByPlaceholderText("Required: no rate found");
+    fireEvent.change(manual, { target: { value: "400" } });
+    const save = screen.getByRole("button", { name: "Save client invoice" });
+    fireEvent.click(save);
+    expect(await screen.findByText(/This time changed/)).toBeInTheDocument();
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]);
+    expect(manual).toHaveValue("400");
+    expect(save).toBeEnabled();
   });
 
   it("pulls unbilled time into grouped draft lines with rate sources disclosed", async () => {
