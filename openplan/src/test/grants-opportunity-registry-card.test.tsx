@@ -243,8 +243,10 @@ describe("GrantsOpportunityRegistryCard", () => {
     );
     const { rerender } = render(card(null));
     expect(screen.queryByText("Edit details")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Save award conditions" })).not.toBeInTheDocument();
     rerender(card([]));
     expect(screen.getByText("Edit details")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Save award conditions" })).toBeInTheDocument();
   });
 
   it("points the decision at the award form, the project link step, or nowhere", () => {

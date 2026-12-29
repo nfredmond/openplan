@@ -493,6 +493,27 @@ describe("ProgramDetailPage", () => {
     expect(screen.getByText(/Add the first open or upcoming opportunity/)).toBeInTheDocument();
   });
 
+  it.each([["member", ["linked"]], ["viewer", []]])(
+    "offers a %s the award conditions link only where the page behind it has something to save",
+    async (role, linkedIds) => {
+      membershipMaybeSingleMock.mockResolvedValue({ data: { role }, error: null });
+      const projects = { id: "project-1", name: "Main Street" };
+      fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+        data: [
+          { ...pursuedCall("linked", 1000), pursuit_kind: "grant", projects },
+          { ...pursuedCall("proposal", 1000), pursuit_kind: "proposal", projects },
+          { ...pursuedCall("unlinked", 1000), pursuit_kind: "grant" },
+        ],
+        error: null,
+      });
+      await renderPage("funding");
+      expect(screen.getByText("Call unlinked")).toBeInTheDocument();
+      expect(screen.queryAllByRole("link", { name: "Save award conditions" }).map((link) => link.getAttribute("href"))).toEqual(
+        linkedIds.map((id) => `/grants/award-conditions?opportunityId=${id}`)
+      );
+    }
+  );
+
   it("counts and totals every opportunity on a cycle past the 1,000-row cap", async () => {
     fundingOpportunitiesProgramOrderMock.mockResolvedValue({
       data: [
