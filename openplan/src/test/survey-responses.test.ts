@@ -7,6 +7,7 @@ import {
   insertSurveyResponse,
   loadApprovedSurveyAnswers,
   loadSurveyAnswersForExport,
+  loadSurveyComparison,
   loadSurveyResponseSessions,
   readSurveyConditionRefs,
 } from "@/lib/engagement/survey-responses";
@@ -146,6 +147,8 @@ function mockReadClient(
     serverCap?: number;
     /** Optional recorder: every `.range(from, to)` this client is asked for, by table. */
     ranges?: Map<string, Array<[number, number]>>;
+    /** Optional recorder: every select, filter and order, by table. */
+    calls?: unknown[][];
   } = {}
 ) {
   const rangesByTable = options.ranges ?? new Map<string, Array<[number, number]>>();
@@ -168,7 +171,9 @@ function mockReadClient(
         return Promise.resolve({ data: all.slice(rangeFrom, rangeFrom + allowed), error: null });
       },
     };
-    for (const method of ["select", "eq", "order", "limit"]) builder[method] = () => builder;
+    for (const method of ["select", "eq", "in", "order", "limit"]) {
+      builder[method] = (...args: unknown[]) => { options.calls?.push([table, method, ...args]); return builder; };
+    }
     return builder;
   };
   return { from } as unknown as SupabaseClient;
@@ -568,6 +573,63 @@ describe("aggregateCampaignSurvey — a zero is only a count when the reads succ
 
     expect(result.questions).toEqual([]);
     expect(result.error?.message).toBe("permission denied for relation");
+  });
+});
+
+describe("comparing two questions adds to the results and takes nothing away", () => {
+  const choice = (id: string) => ({
+    id, question_type: "single_choice", prompt: `${id}?`, config_json: {},
+    options: [{ id: `${id}-1`, label: "One" }, { id: `${id}-2`, label: "Two" }],
+  });
+  const saved = (id: string, created_at: string, questions: unknown[]) => ({ id, created_at, definition_json: { questions } });
+  const answer = (id: string, versionId: string) => ({
+    question_id: id, question_type: "single_choice", answer_json: { option_id: `${id}-1` }, question_prompt_snapshot: `${id}?`,
+    engagement_survey_response_sessions: { configuration_version_id: versionId },
+  });
+  const [travel, priority] = [choice("travel"), choice("priority")];
+
+  it("keeps every result card and offers only answered versions with two questions, newest first", async () => {
+    const result = await aggregateCampaignSurvey(mockReadClient({
+      engagement_configuration_versions: { rows: [
+        saved("a-old", "2026-01-01T00:00:00Z", [travel, priority]),
+        saved("b-new", "2026-02-01T00:00:00Z", [travel, { ...priority, prompt: "Now?" }]),
+        saved("c-unanswered", "2026-03-01T00:00:00Z", [travel, priority]),
+        saved("d-one", "2026-04-01T00:00:00Z", [travel]),
+      ] },
+      engagement_survey_response_sessions: { rows: [SESSION_ROW, SESSION_ROW, SESSION_ROW] },
+      engagement_survey_answers: { rows: [
+        answer("travel", "a-old"), answer("priority", "a-old"), answer("travel", "b-new"), answer("priority", "b-new"), answer("travel", "d-one"),
+      ] },
+    }), "camp-1");
+    expect(result.comparable.map((version) => version.id)).toEqual(["b-new", "a-old"]);
+    expect(result.questions.map((card) => [card.prompt, card.answeredCount])).toEqual([["travel?", 3], ["priority?", 1], ["Now?", 1]]);
+    expect(result.questions[0].aggregation).toMatchObject({ rows: [{ label: "One", count: 3 }, { label: "Two", count: 0 }] });
+  });
+
+  const version = { id: "v", questions: [travel, priority] } as unknown as Parameters<typeof loadSurveyComparison>[2]["version"];
+  const [row, column] = version.questions;
+
+  it("counts every approved response to that version past the row cap, and returns no response", async () => {
+    const calls: unknown[][] = [];
+    const rows = Array.from({ length: 1200 }, (_, i) => ({
+      id: `secret-${i}`,
+      engagement_survey_answers: ["travel", "priority"].map((id, side) => ({ question_id: id, answer_json: { option_id: `${id}-${((i >> side) & 1) + 1}` } })),
+    }));
+    const result = await loadSurveyComparison(
+      mockReadClient({ engagement_survey_response_sessions: { rows } }, { serverCap: 1000, calls }), "camp-1", { version, row, column });
+    expect(result).toEqual({ error: null, comparison: {
+      state: "shown", responses: 1200, hidden: false,
+      columns: [{ label: "One", total: 600 }, { label: "Two", total: 600 }],
+      rows: [{ label: "One", total: 600, cells: [300, 300] }, { label: "Two", total: 600, cells: [300, 300] }],
+    } });
+    const filters = calls.filter(([, method]) => method === "eq").map(([, , ...args]) => args);
+    expect(filters).toEqual(expect.arrayContaining([["campaign_id", "camp-1"], ["configuration_version_id", "v"], ["status", "approved"]]));
+  });
+
+  it("hands back a failed read instead of an empty table", async () => {
+    const result = await loadSurveyComparison(
+      mockReadClient({ engagement_survey_response_sessions: { error: { message: "timeout" } } }), "camp-1", { version, row, column });
+    expect(result).toEqual({ comparison: null, error: { message: "timeout" } });
   });
 });
 

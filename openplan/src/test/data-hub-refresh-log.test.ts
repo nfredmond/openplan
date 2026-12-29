@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { describeRefreshJobStatus } from "@/lib/data-sources/refresh-log";
+import { datasetCheck, describeRefreshJobStatus } from "@/lib/data-sources/refresh-log";
 import { buildReportRefreshLogNote } from "@/lib/reports/data-lineage-output-contexts";
 
 describe("describeRefreshJobStatus", () => {
@@ -117,5 +117,40 @@ describe("buildReportRefreshLogNote", () => {
 
   it("returns null for an empty log", () => {
     expect(buildReportRefreshLogNote([])).toBeNull();
+  });
+});
+
+describe("dataset check dates", () => {
+  const check = (cadence: string, last: string | null, today = "2024-02-29", zone: string | null = "America/Los_Angeles", completed: string[] | null = []) =>
+    datasetCheck({ status: "ready", refresh_cadence: cadence, last_refreshed_at: last }, completed, today, zone);
+
+  it("uses the workspace day and clamps shorter months, including leap years", () => {
+    const instant = "2024-02-01T06:00:00Z";
+    expect(check("monthly", instant)).toEqual({ state: "due", day: "2024-02-29" });
+    expect(check("monthly", instant, "2024-02-28")).toEqual({ state: "upcoming", day: "2024-02-29" });
+    expect(check("monthly", "2023-01-31")).toEqual({ state: "due", day: "2023-02-28" });
+    expect(check("quarterly", "2023-11-30").day).toBe("2024-02-29");
+    expect(check("annual", "2024-02-29").day).toBe("2025-02-28");
+    expect(check("weekly", "2023-12-31").day).toBe("2024-01-07");
+    expect(check("daily", "2023-12-31").day).toBe("2024-01-01");
+  });
+
+  it("counts from the newest completed log entry, and claims no date when the log could not be read", () => {
+    const zone = "America/Los_Angeles";
+    expect(check("monthly", "2023-12-10").state).toBe("due");
+    expect(check("monthly", "2023-12-10", "2024-02-29", zone, ["2024-01-05T12:00:00Z", "2024-02-21T04:00:00Z", "2023-11-01T00:00:00Z"]))
+      .toEqual({ state: "upcoming", day: "2024-03-20" });
+    expect(check("monthly", null, "2024-02-29", zone, ["2024-01-31T20:00:00Z"])).toEqual({ state: "due", day: "2024-02-29" });
+    // An older entry never moves the date back, and one dated ahead never counts.
+    expect(check("monthly", "2024-02-20", "2024-02-29", zone, ["2024-01-01", "2024-06-01"]).day).toBe("2024-03-20");
+    expect(check("monthly", "2024-02-20", "2024-02-29", zone, null)).toEqual({ state: "unknown", day: null });
+    expect(check("manual", null, "2024-02-29", zone, null).state).toBe("unscheduled");
+  });
+
+  it("never invents a schedule or substitutes a calendar or refresh date", () => {
+    for (const cadence of ["ad_hoc", "manual"]) expect(check(cadence, "2023-01-01")).toEqual({ state: "unscheduled", day: null });
+    for (const last of [null, "missing", "2025-01-01"]) expect(check("monthly", last)).toEqual({ state: "unknown", day: null });
+    expect(check("daily", "2023-12-31", "2024-02-29", null).state).toBe("unknown");
+    expect(check("other", "2023-12-31").state).toBe("unknown");
   });
 });
