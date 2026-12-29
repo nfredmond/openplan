@@ -1,0 +1,91 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RequestCosts } from "@/components/invoicing/request-costs";
+import { listedCosts, type CostRecord } from "@/lib/invoicing/request-costs";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
+const invoiceId = crypto.randomUUID();
+const owner = crypto.randomUUID();
+const cost = { id: crypto.randomUUID(), day: "2026-04-20", description: "Survey", vendor: "Field team",
+  amount: "1500.20", held: "200.10", contract: true };
+const seen = "2026-04-20T08:04:10.123456+00:00";
+const change = { ...cost, kind: "link" as const, amount: "60.00", cost: cost.amount, at: seen };
+const record: CostRecord = { id: invoiceId, seen, gross: "1400", status: "draft", canEdit: true, canRelease: false,
+  costs: [cost], history: [] };
+const fetcher = vi.fn();
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", fetcher);
+  fetcher.mockReset();
+  localStorage.clear();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function open(saved: CostRecord, canWrite = true) {
+  fetcher.mockResolvedValueOnce(Response.json({ owner, record: saved }));
+  render(<RequestCosts invoiceId={invoiceId} canWrite={canWrite} calendar={null} />);
+  fireEvent.click(screen.getByText("Costs in this request"));
+}
+
+describe("listed project costs", () => {
+  it("shows the available balance, sends exact text, and keeps a refused edit", async () => {
+    open(record);
+    expect(await screen.findByText("No costs listed")).toBeTruthy();
+    expect(screen.getByText("On a contract", { exact: false })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox"));
+    const input = screen.getByLabelText("Amount claimed") as HTMLInputElement;
+    expect(input.value).toBe("1300.10");
+    fireEvent.change(input, { target: { value: "$1,200.09" } });
+    expect(screen.getByText("Left to claim: $100.01")).toBeTruthy();
+    fetcher.mockResolvedValueOnce(Response.json({ error: "Reload the request." }, { status: 409 }));
+    fireEvent.click(screen.getByText("Save costs"));
+    expect(await screen.findByText("Reload the request.")).toBeTruthy();
+    expect(input.value).toBe("$1,200.09");
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toMatchObject({
+      seen, entry: { lines: [{ spendEntryId: cost.id, amount: "1200.09" }] },
+    });
+  });
+
+  it("retries the same save when its answer was lost", async () => {
+    open({ ...record, history: [change] });
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fetcher.mockRejectedValueOnce(new Error("lost"));
+    fireEvent.click(screen.getByText("Save costs"));
+    const retry = await screen.findByText("Retry save");
+    fetcher.mockResolvedValueOnce(Response.json({ updatedAt: seen })).mockResolvedValueOnce(Response.json({ owner, record }));
+    fireEvent.click(retry);
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(4));
+    expect(fetcher.mock.calls[1][1].body).toEqual(fetcher.mock.calls[2][1].body);
+    expect(JSON.parse(fetcher.mock.calls[2][1].body).entry.lines).toEqual([]);
+  });
+
+  it("keeps history and change warnings visible without viewer controls", async () => {
+    open({ ...record, history: [change], costs: [{ ...cost, vendor: "Changed" }] }, false);
+    expect(await screen.findByText("Cost changed after it was linked")).toBeTruthy();
+    expect(screen.getByText("Cost history")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("confirms release and keeps the original amount after corrections and release", async () => {
+    const rejected = { ...record, status: "rejected", canRelease: true, canEdit: false, history: [change] };
+    open(rejected);
+    fireEvent.change(await screen.findByLabelText("Reason for release"), { target: { value: "Returned" } });
+    fireEvent.click(screen.getByText("Release costs"));
+    expect(await screen.findByText("Release these costs?")).toBeTruthy();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const result = listedCosts({ ...rejected, history: [change, { ...change, amount: "-10" },
+      { id: cost.id, kind: "release", reason: "Returned", at: seen }] });
+    expect(result.released).toBe("Returned");
+    expect(result.listed.get(cost.id)?.claimed).toBe(BigInt(5000));
+    expect(result.unlisted).toBe(BigInt(135000));
+  });
+
+  it("never interprets a failed read as an empty list", async () => {
+    fetcher.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    open(record);
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(screen.queryByText("No costs listed")).toBeNull();
+  });
+});

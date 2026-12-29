@@ -7,6 +7,7 @@ import Link from "next/link";
 import { InvoiceTriageLinkCopy } from "@/components/invoicing/invoice-triage-link-copy";
 import { InvoiceFundingAwardLinker } from "@/components/invoicing/invoice-funding-award-linker";
 import { InvoiceRecordComposer } from "@/components/invoicing/invoice-record-composer";
+import { RequestCosts } from "@/components/invoicing/request-costs";
 import { InvoiceRequestEditor } from "@/components/invoicing/invoice-request-editor";
 import { InvoiceStatusAdvanceButton } from "@/components/invoicing/invoice-status-advance-button";
 import { RegisterWithNotice } from "@/components/invoicing/register-with-notice";
@@ -830,6 +831,7 @@ export async function ReimbursementLane({
                     </div>
                   ) : null}
 
+                  <RequestCosts calendar={workspaceCalendar} key={invoice.updated_at} invoiceId={invoice.id} canWrite={canWriteInvoices} />
                   {invoice.over_ceiling_note ? (
                     <p className="mt-3 whitespace-pre-wrap break-words text-xs text-muted-foreground"><strong>Over-ceiling explanation:</strong> {invoice.over_ceiling_note}</p>
                   ) : null}

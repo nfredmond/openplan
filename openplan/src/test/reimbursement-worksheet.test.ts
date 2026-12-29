@@ -536,7 +536,7 @@ describe("the worksheet prints the ledger's figures and computes none of its own
   });
 
   it("carries no total row on the invoice table — the award position totals once", () => {
-    const invoiceTable = html.slice(html.indexOf("Invoice records in this period"), html.indexOf("Recorded project costs"));
+    const invoiceTable = html.slice(html.indexOf("Invoice records in this period"), html.indexOf("All project costs recorded in this period, not a claim"));
     expect(invoiceTable).not.toContain("<tfoot>");
     expect(invoiceTable).toContain("Totals for this award appear once, under Award position.");
   });
@@ -572,7 +572,7 @@ describe("the worksheet prints the ledger's figures and computes none of its own
   it("says 'no cost entries recorded' rather than $0.00 when the period has none", () => {
     const empty = renderFixture({ costs: summarizeWorksheetCostEntries({ ok: true, entries: [] }) });
     expect(empty).toContain("No cost entries recorded for this period.");
-    const costBlock = empty.slice(empty.indexOf("Recorded project costs"), empty.indexOf("Reimbursement process"));
+    const costBlock = empty.slice(empty.indexOf("All project costs recorded in this period, not a claim"), empty.indexOf("Reimbursement process"));
     expect(costBlock).not.toContain("$0.00");
   });
 

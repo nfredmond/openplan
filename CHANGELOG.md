@@ -29,6 +29,7 @@ Install these database changes in this order, then deploy. They change no saved 
 - `20261230000300_report_deliveries.sql`
 - `20261230000400_measure_retention_payments.sql`
 - `20261230000500_measure_observations.sql`
+- `20261230000600_request_cost_links.sql`
 
 **Projects**
 - Open **Review history** on a project submittal to see when it went out, came back or was accepted, with the agency, reference and reason for a return.
