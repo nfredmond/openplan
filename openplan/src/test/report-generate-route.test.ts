@@ -3681,7 +3681,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const FIRST_CAMPAIGN = "99999999-9999-4999-8999-999999999999";
     const SECOND_CAMPAIGN = "88888888-8888-4888-8888-888888888888";
     const ITEM_COLUMNS =
-      "id, campaign_id, category_id, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at";
+      "id, campaign_id, category_id, status, source_type, created_at, updated_at, " +
+      "visibility:metadata_json->>visibility, private_note:metadata_json->>private_note, internal_note:metadata_json->>internal_note";
 
     function comments(campaignId: string, count: number, prefix: string) {
       return Array.from({ length: count }, (_, index) => ({
