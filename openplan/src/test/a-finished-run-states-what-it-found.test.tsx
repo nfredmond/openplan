@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ModelRunHeadlineAnswer } from "@/components/models/model-run-headline-answer";
@@ -44,7 +44,7 @@ describe("a finished run states what it found", () => {
       { kpi_name: "project_daily_vmt_screen", value: "18191.25" }, { kpi_name: "total_trips", value: 99 }]);
     render(<ModelRunHeadlineAnswer modelId="m" modelRunId="r" engineKey="ite_trip_generation" />);
     const panel = await screen.findByLabelText("Run findings");
-    expect(panel).toHaveTextContent(/3,307.5.*trip ends.*18,191.25/);
+    expect(panel).toHaveTextContent(/3,307\.5 vehicle trip ends a day.*18,191\.25 vehicle miles a day/);
     expect(panel).not.toHaveTextContent("99");
   });
 
@@ -124,11 +124,23 @@ describe("a finished run states what it found", () => {
     expect(panel.textContent).not.toMatch(/did not measure/i);
   });
 
-  it("leaves the line out when neither figure was recorded", async () => {
+  it("keeps a measured zero for the sketch model", async () => {
+    mockKpis([{ kpi_name: "total_trips", value: 0 }, { kpi_name: "daily_vmt", value: 75 }]);
+    render(<ModelRunHeadlineAnswer modelId="m" modelRunId="r" engineKey="sketch_abm" />);
+    expect(await screen.findByLabelText("Run findings")).toHaveTextContent(/0 trips.*75 miles/);
+  });
+
+  it.each([
+    ["aequilibrae", "Evidence record"],
+    ["behavioral_demand", "Evidence record"],
+    ["sketch_abm", "Evidence record"],
+    ["ite_trip_generation", "Trip generation screening worksheet"],
+  ])("points to the %s results without showing missing figures", async (engineKey, location) => {
     mockKpis([{ kpi_name: "zone_count", value: 26 }, { kpi_name: "daily_vmt", value: null }]);
-    await act(async () => {
-      render(<ModelRunHeadlineAnswer modelId="m1" modelRunId="r1" engineKey="aequilibrae" />);
-    });
-    expect(screen.queryByLabelText(/run findings/i)).toBeNull();
+    render(<ModelRunHeadlineAnswer modelId="m1" modelRunId="r1" engineKey={engineKey} />);
+    const panel = await screen.findByLabelText("Run findings");
+    expect(panel).toHaveTextContent(location);
+    expect(panel.querySelector("dd")).toBeNull();
+    expect(panel).not.toHaveTextContent(/26|did not measure/);
   });
 });

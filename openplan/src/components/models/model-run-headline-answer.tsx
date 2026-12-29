@@ -59,8 +59,8 @@ const ACTIVITYSIM_HEADLINE_FIGURES: ReadonlyArray<HeadlineFigureDefinition> = [
 ];
 
 const TRIP_GENERATION_FIGURES: ReadonlyArray<HeadlineFigureDefinition> = [
-  { kpiName: "project_daily_trip_ends", label: "Daily vehicle trip ends (net external)", unit: "trip ends" },
-  { kpiName: "project_daily_vmt_screen", label: "Daily VMT (rate-based screening)", unit: "vehicle-miles" },
+  { kpiName: "project_daily_trip_ends", label: "Net external trips", unit: "vehicle trip ends a day" },
+  { kpiName: "project_daily_vmt_screen", label: "Miles driven (rate-based estimate)", unit: "vehicle miles a day" },
 ];
 
 function headlineFiguresForEngine(engineKey: string) {
@@ -157,7 +157,18 @@ export function ModelRunHeadlineAnswer({
     );
   }
 
-  if (state.status === "none") return null;
+  if (state.status === "none") {
+    return (
+      <section className="rounded-xl border border-border/70 p-5" aria-label="Run findings">
+        <h4 className="text-sm font-semibold text-foreground">Run findings</h4>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {engineKey === "ite_trip_generation"
+            ? "Open the Trip generation screening worksheet to review this run’s results."
+            : "Open the Evidence record to review this run’s results."}
+        </p>
+      </section>
+    );
+  }
 
   return (
     <section className="rounded-xl border border-border/70 p-5" aria-label="Run findings">
