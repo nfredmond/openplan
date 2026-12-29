@@ -59,6 +59,7 @@ import {
 } from "@/lib/reports/engagement";
 import { DEMOGRAPHIC_DIMENSIONS } from "@/lib/engagement/demographics";
 import { JOINT_READING_LABELS } from "@/lib/engagement/joint-representativeness";
+import { TRACT_AVERAGE_LABELS } from "@/lib/engagement/representativeness";
 import type { ReportTraceDecision, ReportTraceResponse, ReportTraceSource } from "@/lib/reports/engagement-trace";
 import {
   buildEvidenceChainSummary,
@@ -898,7 +899,7 @@ function engagementRepresentativenessMarkup(data: EngagementMarkupContext): stri
         const respondent = metric.respondentPct !== null ? `${metric.respondentPct}%` : "—";
         return `<li>
           <strong>${esc(metric.label)}</strong>
-          <span class="meta">respondents ${respondent} vs area ${metric.baselinePct}%${esc(ratio)} • ${esc(metric.status)}</span>
+          <span class="meta">respondents ${respondent} vs ${TRACT_AVERAGE_LABELS[metric.key]} ${metric.baselinePct}%${esc(ratio)} • ${esc(metric.status)}</span>
         </li>`;
       })
       .join("")}</ul>

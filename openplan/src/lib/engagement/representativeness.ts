@@ -1,8 +1,14 @@
 /**
  * E5b — spatial / ecological representativeness SCREENING. Compares the ACS
- * demographics of the tracts engagement respondents came from against the study
- * area's population baseline: "did comments come disproportionately from higher-
- * income / lower-minority *tracts* than the corridor as a whole?"
+ * demographics of the tracts engagement respondents came from against the
+ * population-weighted average of the study area's tract rates: "did comments
+ * come disproportionately from higher-income / lower-minority *tracts* than the
+ * corridor as a whole?"
+ *
+ * WHY THAT AVERAGE AND NOT THE AREA'S CENSUS RATE. Answers that came in
+ * proportion to population would average to exactly this figure, so any gap is
+ * about who answered. The census rate divides by each table's own universe, so
+ * it can differ from this average and is never what the label may call it.
  *
  * This is ECOLOGICAL — it infers context from geography, NOT from individuals —
  * over a self-selected, small-N, non-probability sample. It is a cue to check
@@ -15,7 +21,7 @@
 import type { CensusTractData, CensusTractOverlayAvailability } from "@/lib/data-sources/census";
 
 export const REPRESENTATIVENESS_SCREENING_CAVEAT =
-  "Ecological (area-based) screening: compares the ACS demographics of the tracts respondents came from against the study-area population baseline. It infers context from geography, not individuals, over a self-selected, small-N, non-probability sample: a cue to check who outreach reached, NOT a statistical sample, a representativeness finding, or a civil-rights determination.";
+  "Ecological (area-based) screening: compares the ACS demographics of the tracts respondents came from against the population-weighted average of study-area tract rates, which can differ from the census rate for the area. It infers context from geography, not individuals, over a self-selected, small-N, non-probability sample: a cue to check who outreach reached, NOT a statistical sample, a representativeness finding, or a civil-rights determination.";
 
 export type RepresentativenessMetricKey = "minority" | "belowPoverty" | "zeroVehicle" | "transit";
 
@@ -57,13 +63,21 @@ const METRICS: MetricConfig[] = [
 export type RepresentativenessMetric = {
   key: RepresentativenessMetricKey;
   label: string;
-  /** Study-area population-weighted baseline (0–100), null if undefined. */
+  /** Weighted average of the study area's tract rates (0–100), null if undefined. See `TRACT_AVERAGE_LABELS`. */
   baselinePct: number | null;
   /** Respondent-weighted implied share (0–100), null if no respondents/undefined. */
   respondentPct: number | null;
   /** respondentPct / baselinePct, null if not computable. <1 → under-represented. */
   representationRatio: number | null;
   status: "over" | "under" | "balanced" | "insufficient";
+};
+
+/** What `baselinePct` is, by measure: each is weighted by the people or households it is a share of. */
+export const TRACT_AVERAGE_LABELS: Record<RepresentativenessMetricKey, string> = {
+  minority: "population-weighted tract average",
+  belowPoverty: "population-weighted tract average",
+  zeroVehicle: "household-weighted tract average",
+  transit: "commuter-weighted tract average",
 };
 
 export type RepresentativenessResult = {
