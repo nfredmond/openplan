@@ -204,6 +204,8 @@ export async function CartographicShell({
             <CartographicLayersPanel workspaceId={membership?.workspace_id ?? null} />
 
             <CartographicMapLegend />
+
+            <CartographicZoomControls />
           </div>
 
           {/*
@@ -216,22 +218,6 @@ export async function CartographicShell({
         </MapSurfaceOnly>
 
         <CartographicInspectorDockConnected />
-
-        {/*
-          Zoom belongs to the same rule as the layers panel and the legend above,
-          and was simply left behind when they moved: it sat outside
-          `MapSurfaceOnly`, so every records page — projects, grants, reports,
-          invoicing — carried a pair of ＋/− buttons in the bottom-right corner
-          for a map being used as wallpaper. Zooming background decoration is not
-          a thing a planner came to the page to do.
-
-          It used to render on `/explore` and be hidden again by CSS. `/explore`
-          is no longer a map surface at all — it draws its own map and ships its
-          own NavigationControl — so this simply does not mount there now.
-        */}
-        <MapSurfaceOnly>
-          <CartographicZoomControls />
-        </MapSurfaceOnly>
 
         <div className="op-cart-copilot-slot">
           <AppCopilot
