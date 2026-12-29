@@ -50,8 +50,7 @@ const EXPLICIT_OFFSET = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i;
 /** Shift a `YYYY-MM-DD` date by whole days. */
 export function addDays(date: string, days: number): string {
   const [year, month, day] = date.split("-").map(Number);
-  const shifted = new Date(Date.UTC(year, month - 1, day + days));
-  return shifted.toISOString().slice(0, 10);
+  return todayIn(UTC_TIME_ZONE, new Date(Date.UTC(year, month - 1, day + days)));
 }
 
 /** The same day some months later, or that month's last day when it is shorter. */

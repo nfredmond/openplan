@@ -626,7 +626,7 @@ vi.mock("@/components/engagement/location-display-map", () => ({
 
 import EngagementCampaignDetailPage from "@/app/(app)/engagement/[campaignId]/page";
 
-async function renderPage(searchParams?: { created?: string; tab?: string; projectId?: string; crashRadius?: string }) {
+async function renderPage(searchParams?: Record<string, string>) {
   render(
     await EngagementCampaignDetailPage({
       params: Promise.resolve({ campaignId: "50000000-0000-4000-8000-000000000001" }),
