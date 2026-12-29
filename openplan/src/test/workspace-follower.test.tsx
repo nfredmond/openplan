@@ -66,7 +66,7 @@ describe("a tab left open while another tab switches workspace", () => {
   it("hears another tab at once", async () => {
     render(inTab(<Form />));
     choose(WILLOW.id);
-    const other = new BroadcastChannel("openplan-workspace");
+    const other = new BroadcastChannel("openplan.workspace");
     other.postMessage(null);
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     other.close();

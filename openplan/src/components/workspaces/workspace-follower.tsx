@@ -13,7 +13,7 @@ import {
   readChosenWorkspaceId,
 } from "@/lib/workspaces/page-workspace";
 
-const CHANNEL = "openplan-workspace";
+const CHANNEL = "openplan.workspace";
 
 /**
  * Keeps this tab on the workspace the browser has chosen. The frame is not read
