@@ -94,7 +94,9 @@ function townCrashes(west: number, south: number, count = 60): Crash[] {
 /** The fields a planner sees, plus every segment id. */
 const shown = (network: Extract<HighInjuryNetwork, { status: "computed" }>) => JSON.stringify(network);
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+/** Make the first group of a lookup as large as it may be: a quarter of the cells, up to 64. */
+const fullFirstGroup = () => vi.spyOn(Math, "random").mockReturnValue(0.999);
 
 describe("the same area and years", () => {
   it.each([["the middle of a continent", -120.51, 39.49], ["across 180 degrees", 179.985, 51.99]])(
@@ -259,11 +261,36 @@ describe("which road a crash is on", () => {
     expect(other).toEqual(one);
   });
 
+  it("treats two lines as one road only when every vertex is the same to six decimals", async () => {
+    const loop = (oid: number, bend: number): CensusRoad => ({ oid, name: "Loop", line: [[-120.5, 39.501], [-120.4975, 39.5012 + bend], [-120.495, 39.501]] });
+    for (const [bend, roads] of [[0.0000004, 1], [0.000001, 2]]) {
+      const service = censusRoadService({ roads: [loop(1, 0), loop(2, bend)] });
+      expect((await served(service, () => view(roadCellTable(), [crash("one", -120.4975, 39.501)]))).roads).toHaveLength(roads);
+    }
+  });
+
   it("is found on the other side of 180 degrees", async () => {
     const service = censusRoadService({ roads: [{ oid: 1, name: "Date Line Rd", line: [[-179.9998, 51.999], [-179.9998, 52.001]] }] });
     const across = await served(service, () => rank(roadCellTable(), [crash("east", 179.9998, 52)]));
     expect(across).toMatchObject({ crashesPlaced: 1, segments: [{ label: "Date Line Rd" }] });
     expect(distanceToRoadMeters(179.9998, 52, { geometry: { type: "LineString", coordinates: [[-179.9998, 51.999], [-179.9998, 52.001]] } })).toBeCloseTo(27.38, 1);
+  });
+
+  // A review found the crash on the farther road: no vertex of Across lies in the box around the crash.
+  it.each([["east", 1], ["west", -1]])("is one that crosses 180 degrees, read near the crash, whole or for a place: %s", async (_side, side) => {
+    const service = censusRoadService({ roads: [
+      { oid: 1, name: "Across", line: [[179.993 * side, 52], [-179.999 * side, 52]] },
+      { oid: 2, name: "Other", line: [[179.996 * side, 52.0003], [179.998 * side, 52.0003]] },
+    ] });
+    const crashes = [crash("one", 179.997 * side, 52)];
+    await served(service, async () => {
+      const table = roadCellTable();
+      const near = await rank(table, crashes);
+      expect(near).toMatchObject({ crashesPlaced: 1, crashesNotLookedUp: 0, segments: [{ label: "Across", crashCount: 1 }] });
+      expect((await view(table, crashes, crashes)).roads.map((road) => road.id)).toEqual((await view(table, crashes)).roads.map((road) => road.id));
+      table.functionInstalled = false;
+      expect(await rank(table, crashes)).toEqual(near);
+    });
   });
 
   it("is not guessed while its surroundings are not looked up", async () => {
@@ -356,6 +383,7 @@ describe("an answer that is not whole", () => {
 
 describe("how much one view asks", () => {
   it("moves forward each time when the places hold more roads than one request reads", async () => {
+    fullFirstGroup();
     const crashes = Array.from({ length: 64 }, (_, index) => crash(`c${index}`, -120.498 + 0.012 * index, 39.501));
     const roads: CensusRoad[] = Array.from({ length: 16_384 }, (_, index) => {
       const { longitude } = crashes[index % 64];
@@ -374,7 +402,7 @@ describe("how much one view asks", () => {
         left = network.crashesNotLookedUp!;
       }
       expect(left).toBe(0);
-      // The first 16 cells hold 4,096 roads, so they are only counted together and read in halves.
+      // Sixteen cells hold 4,096 roads, so they are only counted together and read in smaller groups.
       // A denser place then cannot use up a whole view on one request group.
       expect(service.queries.some(({ rings, countOnly }) => countOnly && rings.length === 16)).toBe(true);
       expect(service.queries.every(({ rings, countOnly }) => countOnly || rings.length * 256 <= 4_000)).toBe(true);
@@ -395,18 +423,19 @@ describe("how much one view asks", () => {
     const down = censusRoadService({ roads: [] });
     down.fail = () => true;
     await served(down, () => rank(roadCellTable(), Array.from({ length: 300 }, (_, index) => crash(`d${index}`, -120 + index * 0.02, 39.5))));
-    // Eight groups, the last five of one cell each.
+    // Eight groups, three counts each.
     expect(down.queries.length).toBe(24);
   });
 
   it("keeps what was answered when time runs out", async () => {
+    fullFirstGroup();
     const service = censusRoadService({ roads: [] });
     const cells = Array.from({ length: 200 }, (_, index) => roadCell({ longitude: -120 + index * 0.02, latitude: 39.5 })!);
     // The first group, a quarter of the cells, answers; after it every query hangs until it is stopped.
     service.before = (query, signal) => !query || service.queries.length <= 3 ? Promise.resolve()
       : new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
     const started = Date.now();
-    const lookup = await lookUpUsRoadCells(() => cells, service.fetch, 1_000);
+    const lookup = await lookUpUsRoadCells(() => cells, { fetcher: service.fetch, passMilliseconds: 1_000 });
     expect(Date.now() - started).toBeLessThan(1_500);
     expect(lookup?.cells.size).toBe(50);
   });
@@ -414,6 +443,7 @@ describe("how much one view asks", () => {
 
 describe("a slow road service", () => {
   it("keeps the answered cells when reading the edition takes a tenth of the time each", async () => {
+    fullFirstGroup();
     const service = censusRoadService({ roads: [] });
     const cells = Array.from({ length: 200 }, (_, index) => roadCell({ longitude: -120 + index * 0.02, latitude: 39.5 })!);
     service.before = (query, signal) => !query ? new Promise((resolve, reject) => {
@@ -422,7 +452,7 @@ describe("a slow road service", () => {
     }) : service.queries.length <= 3 ? Promise.resolve()
       : new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
     const started = Date.now();
-    const lookup = await lookUpUsRoadCells(() => cells, service.fetch, 2_000);
+    const lookup = await lookUpUsRoadCells(() => cells, { fetcher: service.fetch, passMilliseconds: 2_000 });
     expect(lookup?.cells.size).toBe(50);
     // The whole pass, closing read included, stays inside its limit.
     expect(Date.now() - started).toBeLessThan(2_000);
@@ -557,6 +587,29 @@ describe("reading the stored cells", () => {
     expect(table.reads.some((read) => read.columns === "cell, roads")).toBe(false);
   });
 
+  it("finds every stored cell of two editions from a server that sends one row at a time", async () => {
+    const cells = Array.from({ length: 250 }, (_, index) => crash(`c-${index}`, -120.4975 + index * 0.02, 39.501));
+    const table = roadCellTable(["2025-01-01", "2026-01-01"].flatMap((source_vintage) => cells.map((place) => ({
+      project_id: PROJECT, source_id: "us-census-tiger-line-cache", source_vintage, cell: roadCell(place)!, roads: [], confirmed_count: 0,
+    }))));
+    table.rowLimit = 1;
+    const read = await loadRoadView(table, PROJECT, { crashes: cells });
+    expect(read).toMatchObject({ edition: "2026-01-01" });
+    expect(cells.some(read!.isPending)).toBe(false);
+  });
+
+  it("saves nothing for a view that was cancelled after its lookup finished", async () => {
+    const service = censusRoadService({ roads: [{ oid: 1, name: "Main", line: [[-120.5, 39.501], [-120.496, 39.501]] }] });
+    const table = roadCellTable();
+    const caller = new AbortController();
+    // The third edition read is the last request of a lookup.
+    service.before = async (query) => { if (!query && service.editionReads === 3) caller.abort(); };
+    const crashes = [crash("one", -120.498, 39.501)];
+    await served(service, () => loadRoadView(table, PROJECT, { crashes }, { lookUp: { service: () => table, warn: () => {}, signal: caller.signal } }));
+    expect(service.editionReads).toBe(3);
+    expect(table.rows()).toEqual([]);
+  });
+
   it("asks for the rest when a reply is cut short, with or without the function", async () => {
     const crashes = spread(120);
     for (const functionInstalled of [true, false]) {
@@ -607,10 +660,11 @@ describe("before the table is installed", () => {
     const network = await served(service, () => rank(table, [crash("one", -120.498, 39.501)]));
     expect(network).toMatchObject({ method: "grid_cells", crashesPlaced: 1, crashesNotLookedUp: 1 });
     expect(network.lookUpBlocked).toBe("not_installed");
-    expect(describeHighInjuryNetworkCoverage(network)).toContain("Road names are not set up on this site yet.");
+    expect(describeHighInjuryNetworkCoverage(network)).toContain("The roads near 1 of 1 crash are not looked up yet. Road names are not set up on this site yet.");
     expect(describeHighInjuryNetworkCoverage(network)).not.toMatch(/Open Safety|look up more|can change/i);
     expect(service.queries.length + service.editionReads).toBe(0);
-    expect(describeRoadNames(await served(service, () => view(table, [], [crash("one", -120.498, 39.501)])), 0)).toBe("Road names are not set up on this site yet.");
+    expect(describeRoadNames(await served(service, () => view(table, [], [crash("one", -120.498, 39.501)])), 0))
+      .toBe("Road names are not looked up yet for 1 place. Road names are not set up on this site yet.");
     // Any other error is a failed read, not an absence.
     table.readError = { message: "permission denied" };
     expect(await served(service, () => loadRoadView(table, PROJECT, { crashes: [crash("one", -120.498, 39.501)] }))).toBeNull();

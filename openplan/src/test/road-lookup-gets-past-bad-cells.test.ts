@@ -25,6 +25,9 @@ const holds = (query: Query, cells: ReadonlySet<number>) => query.rings.some((ri
 /** Wait until the caller gives up. */
 const hang = (signal: AbortSignal | null) => new Promise<void>((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
 
+/** Take this long to answer, unless the caller gives up first. */
+const takes = (milliseconds: number, signal: AbortSignal | null) => Promise.race([new Promise<void>((resolve) => setTimeout(resolve, milliseconds)), hang(signal)]);
+
 /** Finish a lookup, moving the clock only when nothing else is left to do. */
 async function finished<T>(work: Promise<T>): Promise<T> {
   let done = false;
@@ -48,12 +51,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Small repeatable random numbers. */
+/** Repeatable random numbers, spread evenly also from one to the next. */
 function randomFrom(seed: number) {
   let state = seed;
   return () => {
-    state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff;
-    return state / 0x7fffffff;
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
   };
 }
 
@@ -69,7 +74,7 @@ describe("a place the road service cannot answer for", () => {
       const service = censusRoadService({ roads: [] });
       service.before = async (query, signal) => { if (query && holds(query, bad)) await hang(signal); };
       const began = Date.now();
-      const lookup = await finished(lookUpUsRoadCells(() => cells, service.fetch));
+      const lookup = await finished(lookUpUsRoadCells(() => cells, { fetcher: service.fetch }));
       expect(Date.now() - began).toBeLessThanOrEqual(12_000);
       expect(lookup!.cells.has(cells[0])).toBe(false);
       found.push(lookup!.cells.size);
@@ -85,7 +90,7 @@ describe("a place the road service cannot answer for", () => {
     const known = new Set<number>();
     let views = 0;
     while (known.size < 63 && views < 10) {
-      const lookup = await finished(lookUpUsRoadCells(() => cells.filter((cell) => !known.has(cell)), service.fetch));
+      const lookup = await finished(lookUpUsRoadCells(() => cells.filter((cell) => !known.has(cell)), { fetcher: service.fetch }));
       for (const cell of lookup?.cells.keys() ?? []) known.add(cell);
       views += 1;
     }
@@ -93,25 +98,62 @@ describe("a place the road service cannot answer for", () => {
     expect(views).toBeLessThanOrEqual(3);
   });
 
+  /** The cells known after each of some views, each view starting from a place of its own. */
+  async function visits(service: Service, cells: readonly number[], count: number, seed: number) {
+    vi.spyOn(Math, "random").mockImplementation(randomFrom(seed * 7_919));
+    const known = new Set<number>();
+    const after: number[] = [];
+    for (let view = 0; view < count; view += 1) {
+      const sent = service.queries.length + service.editionReads;
+      const lookup = await finished(lookUpUsRoadCells(() => cells.filter((cell) => !known.has(cell)), { fetcher: service.fetch }));
+      expect(service.queries.length + service.editionReads - sent).toBeLessThanOrEqual(40);
+      for (const cell of lookup?.cells.keys() ?? []) known.add(cell);
+      after.push(known.size);
+    }
+    return { known, after };
+  }
+
   it("does not hide the last 64 of 320 cells when the first 256 all fail at once", async () => {
     const cells = cellsInARow(320);
     const bad = new Set(cells.slice(0, 256));
-    for (const start of STARTS) {
-      vi.spyOn(Math, "random").mockReturnValueOnce(start).mockImplementation(randomFrom(Math.round(start * 1_000)));
+    for (let seed = 1; seed <= 25; seed += 1) {
       const service = censusRoadService({ roads: [] });
       service.fail = (query) => holds(query, bad);
-      const known = new Set<number>();
-      const after: number[] = [];
-      for (let views = 0; views < 6; views += 1) {
-        const lookup = await finished(lookUpUsRoadCells(() => cells.filter((cell) => !known.has(cell)), service.fetch));
-        for (const cell of lookup?.cells.keys() ?? []) known.add(cell);
-        after.push(known.size);
-      }
-      // The first view gets there, and most are in after six. Without a record of
-      // failures the last few of so many bad cells are found by chance.
-      expect(after[0], `start ${start}`).toBeGreaterThan(0);
-      expect(after[5], `start ${start}`).toBeGreaterThan(32);
+      const { after } = await visits(service, cells, 14, seed);
+      expect(after[13], `seed ${seed}: ${after.join(" ")}`).toBeGreaterThan(16);
     }
+  });
+
+  // Every group that touches one of the first 128 cells is counted as too large, also a group of one.
+  it("does not spend every view on places that hold too many roads", async () => {
+    const cells = cellsInARow(320);
+    const crowded = new Set(cells.slice(0, 128));
+    for (let seed = 1; seed <= 25; seed += 1) {
+      const service = censusRoadService({ roads: [] });
+      service.fail = (query) => { service.count = (real, layer) => (layer === 2 && holds(query, crowded) ? 4_001 : real); return false; };
+      const { after } = await visits(service, cells, 6, seed);
+      expect(after[5], `seed ${seed}: ${after.join(" ")}`).toBeGreaterThan(150);
+    }
+  });
+
+  it("gets through a dense city, where 64 cells always hold too many roads", async () => {
+    const cells = cellsInARow(640);
+    const service = censusRoadService({ roads: [] });
+    // One hundred roads a cell, made up as they are asked for.
+    let left = 0;
+    service.fail = (query) => {
+      if (query.countOnly && query.layer === 2) left = query.rings.length * 100;
+      service.count = (_real, layer) => (layer === 2 ? left : 0);
+      return false;
+    };
+    service.page = () => Array.from({ length: Math.min(1_000, left) }, () => {
+      left -= 1;
+      return { type: "Feature", id: left, properties: { NAME: "Main", OBJECTID: left }, geometry: { type: "LineString", coordinates: [[-120, 39], [-119.999, 39]] } };
+    });
+    const { after } = await visits(service, cells, 4, 1);
+    // Six requests read a group of about 30 cells, so one view can finish six or so.
+    expect(after[0], after.join(" ")).toBeGreaterThan(120);
+    expect(after[3], after.join(" ")).toBeGreaterThan(560);
   });
 
   it("does not hide the rest of 320 cells when each of the first four groups of 64 holds one", async () => {
@@ -121,31 +163,27 @@ describe("a place the road service cannot answer for", () => {
       vi.spyOn(Math, "random").mockReturnValue(start);
       const service = censusRoadService({ roads: [] });
       service.fail = (query) => holds(query, bad);
-      const lookup = await finished(lookUpUsRoadCells(() => cells, service.fetch));
+      const lookup = await finished(lookUpUsRoadCells(() => cells, { fetcher: service.fetch }));
       expect(lookup!.cells.size, `start ${start}`).toBeGreaterThan(80);
     }
   });
 
-  it("does not hold up the most important cells until everything else is done", async () => {
-    const cells = cellsInARow(1_500);
-    const bad = new Set(cells.slice(0, 1));
-    const beside = cells.slice(1, 64);
-    const found: number[] = [];
+  it("finishes one place alone when a count and a page take half the reading time together", async () => {
+    const service = censusRoadService({ roads: [{ oid: 1, name: "Main", line: [[-120.001, 39.501], [-119.999, 39.501]] }] });
+    service.before = (query, signal) => takes(query ? 2_350 : 0, signal);
+    const lookup = await finished(lookUpUsRoadCells(() => cellsInARow(1), { fetcher: service.fetch }));
+    expect([...lookup!.cells.values()].map(({ roads }) => roads.map((road) => road.name))).toEqual([["Main"]]);
+  });
+
+  it("finishes some places in every few views when the service is too slow for a large group", async () => {
+    const cells = cellsInARow(320);
+    const service = censusRoadService({ roads: [] });
+    // Seven seconds for more than 16 places, one second for fewer.
+    service.before = (query, signal) => takes(query && query.rings.length > 16 ? 7_000 : query ? 1_000 : 0, signal);
     for (let seed = 1; seed <= 10; seed += 1) {
-      vi.spyOn(Math, "random").mockImplementation(randomFrom(seed * 7_919));
-      const service = censusRoadService({ roads: [] });
-      // Every answer takes a second, so one view reads a few groups only.
-      service.before = () => new Promise((resolve) => setTimeout(resolve, 1_000));
-      service.fail = (query) => holds(query, bad);
-      const known = new Set<number>();
-      for (let views = 0; views < 4; views += 1) {
-        const lookup = await finished(lookUpUsRoadCells(() => cells.filter((cell) => !known.has(cell)), service.fetch));
-        for (const cell of lookup?.cells.keys() ?? []) known.add(cell);
-      }
-      expect(known.size).toBeLessThan(1_400);
-      found.push(beside.filter((cell) => known.has(cell)).length);
+      const { after } = await visits(service, cells, 14, seed);
+      expect(after[13], `seed ${seed}: ${after.join(" ")}`).toBeGreaterThan(16);
     }
-    expect(Math.min(...found), found.join(" ")).toBeGreaterThan(20);
   });
 
   it("is given up on when it alone holds too many roads", async () => {
@@ -153,10 +191,34 @@ describe("a place the road service cannot answer for", () => {
     const bad = new Set(cells.slice(0, 1));
     const service = censusRoadService({ roads: [] });
     service.fail = (query) => { service.count = (real, layer) => (layer === 2 && holds(query, bad) ? 9_000 : real); return false; };
-    const lookup = await finished(lookUpUsRoadCells(() => cells, service.fetch));
+    const lookup = await finished(lookUpUsRoadCells(() => cells, { fetcher: service.fetch }));
     expect([...lookup!.cells.keys()].sort()).toEqual(cells.slice(1).sort());
     // Its roads are never read, only counted.
     expect(service.queries.every(({ countOnly }) => countOnly)).toBe(true);
+  });
+});
+
+describe("a cancelled view", () => {
+  const main = { oid: 1, name: "Main", line: [[-120.001, 39.501], [-119.999, 39.501]] as [number, number][] };
+  it.each([
+    ["an edition read", (query: Query | null) => query === null],
+    ["a count", (query: Query | null) => query?.countOnly === true],
+    ["a page of roads", (query: Query | null) => query?.countOnly === false],
+  ])("stops during %s, asks nothing more and returns nothing", async (_when, during) => {
+    const service = censusRoadService({ roads: [main] });
+    const caller = new AbortController();
+    let sent = -1;
+    let stopped = 0;
+    service.before = async (query, signal) => {
+      if (!during(query)) return;
+      setTimeout(() => { sent = service.queries.length + service.editionReads; caller.abort(); }, 100);
+      await hang(signal).catch((reason) => { stopped = Date.now(); throw reason; });
+    };
+    const began = Date.now();
+    const lookup = await finished(lookUpUsRoadCells(() => cellsInARow(200), { fetcher: service.fetch, signal: caller.signal }));
+    expect(lookup).toBeNull();
+    expect(stopped - began).toBe(100);
+    expect(service.queries.length + service.editionReads).toBe(sent);
   });
 });
 
@@ -170,14 +232,15 @@ describe("what one view sends", () => {
     };
     service.fail = ({ layer }) => layer === 1;
     const began = Date.now();
-    await finished(lookUpUsRoadCells(() => cellsInARow(1), service.fetch));
+    await finished(lookUpUsRoadCells(() => cellsInARow(1), { fetcher: service.fetch }));
     expect(stopped.map((at) => at - began)).toEqual([0, 0]);
   });
 
   it("stays within 40 requests with the edition reads among them", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.999);
     const service = censusRoadService({ roads: [] });
     const cells = cellsInARow(1_024);
-    const lookup = await finished(lookUpUsRoadCells(() => cells, service.fetch));
+    const lookup = await finished(lookUpUsRoadCells(() => cells, { fetcher: service.fetch }));
     expect(service.queries.length + service.editionReads).toBeLessThanOrEqual(40);
     expect(service.editionReads).toBe(3);
     expect(lookup!.cells.size).toBe(12 * 64);

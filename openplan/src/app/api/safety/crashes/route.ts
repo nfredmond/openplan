@@ -395,7 +395,7 @@ export async function GET(request: NextRequest) {
       places: ReadonlyArray<{ longitude: number; latitude: number }>,
     ) => {
       roadView = await loadRoadView(supabase, query.projectId ?? null, { crashes, places }, {
-        lookUp: { service: createServiceRoleClient, warn: (event, details) => audit.warn(event, details) },
+        lookUp: { service: createServiceRoleClient, warn: (event, details) => audit.warn(event, details), signal: request.signal },
       });
       if (!roadView) audit.warn("safety_road_cells_unavailable", { workspaceId: query.workspaceId });
       return roadView;

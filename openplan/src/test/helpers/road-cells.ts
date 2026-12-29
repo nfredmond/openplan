@@ -10,7 +10,7 @@
  * ArcGIS; `rls-isolation.test.ts` runs the real function.
  */
 type Position = [number, number];
-export type CensusRoad = { oid: number; name: string | null; line: Position[] | null; layer?: number };
+export type CensusRoad = { oid: number; name: string | null; line: Position[] | null; layer?: number; };
 
 /** Whether a segment crosses an upright box, by cutting it at the box's sides. */
 function crosses([ax, ay]: Position, [bx, by]: Position, ring: Position[]): boolean {
@@ -43,6 +43,8 @@ export function censusRoadService(initial: { edition?: string; roads: CensusRoad
     page: ((features) => features) as (features: ReplyFeature[]) => ReplyFeature[],
     /** Add to a count reply, such as an error beside the count. */
     countExtras: {} as Record<string, unknown>,
+    /** Add to a page of roads that holds the last one, or to an earlier page. */
+    pageExtras: (() => ({})) as (last: boolean) => Record<string, unknown>,
     /** Runs before each answer. */
     before: (async () => {}) as (query: { layer: number; rings: Position[][]; countOnly: boolean } | null, signal: AbortSignal | null) => Promise<void>,
     fetch: async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
@@ -73,6 +75,7 @@ export function censusRoadService(initial: { edition?: string; roads: CensusRoad
       const offset = Number(params.get("resultOffset"));
       return json({
         type: "FeatureCollection",
+        ...service.pageExtras(offset + Number(params.get("resultRecordCount")) >= found.length),
         features: service.page(found.slice(offset, offset + Number(params.get("resultRecordCount"))).map((road) => ({
           type: "Feature",
           id: road.oid,
@@ -116,6 +119,9 @@ export const ANSWERS_THAT_ARE_NOT_WHOLE: Array<[string, (service: CensusRoadServ
   ["every road comes and one comes twice", (service) => {
     service.page = (features) => [...features, ...features.filter((road) => road.properties.NAME === "Far")];
   }],
+  ["the count says it is not the whole count", (service) => { service.countExtras = { exceededTransferLimit: true }; }],
+  ["the last page says more roads remain", (service) => { service.pageExtras = () => ({ exceededTransferLimit: true }); }],
+  ["the last page says so among its properties", (service) => { service.pageExtras = () => ({ properties: { exceededTransferLimit: true } }); }],
   ["the count comes with an error", (service) => { service.countExtras = { error: { code: 500, message: "Unable to complete operation." } }; }],
 ];
 
@@ -131,7 +137,8 @@ type NearArguments = {
 
 /**
  * Whether a stored piece's box meets a point's, 180 meters each way. A point's
- * box that reaches 180 degrees takes every longitude. An unreadable piece always does.
+ * box that reaches 180 degrees takes every longitude, and so does a piece that
+ * crosses it. An unreadable piece is always near.
  */
 function pieceIsNear(piece: unknown, longitude: number, latitude: number): boolean {
   const line = (piece as { line?: unknown } | null)?.line;
@@ -139,7 +146,8 @@ function pieceIsNear(piece: unknown, longitude: number, latitude: number): boole
   const xs = (line as Position[]).map(([x]) => x - longitude);
   const ys = (line as Position[]).map(([, y]) => y - latitude);
   const [height, width] = [180 / 111_195, 180 / 111_195 / Math.max(0.01, Math.cos((latitude * Math.PI) / 180))];
-  const across = Math.abs(longitude) + width >= 180;
+  const across = Math.abs(longitude) + width >= 180
+    || ((line as Position[]).some(([x]) => x > 170) && (line as Position[]).some(([x]) => x < -170));
   return (across || (Math.min(...xs) <= width && Math.max(...xs) >= -width)) && Math.min(...ys) <= height && Math.max(...ys) >= -height;
 }
 

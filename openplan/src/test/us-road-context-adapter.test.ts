@@ -14,7 +14,7 @@ import { censusRoadService, type CensusRoad } from "./helpers/road-cells";
 const HERE = roadCell({ longitude: -121.4975, latitude: 38.5025 })!;
 const FAR = roadCell({ longitude: -121.3975, latitude: 38.5025 })!;
 const broadway: CensusRoad = { oid: 1, name: "Broadway", line: [[-121.5, 38.5025], [-121.495, 38.5025]] };
-const lookUp = (service: ReturnType<typeof censusRoadService>, cells: number[] = [HERE]) => lookUpUsRoadCells(() => cells, service.fetch);
+const lookUp = (service: ReturnType<typeof censusRoadService>, cells: number[] = [HERE]) => lookUpUsRoadCells(() => cells, { fetcher: service.fetch });
 
 describe("US Census road lookup", () => {
   it("keeps the edition, name, line and length of every road in a cell", async () => {

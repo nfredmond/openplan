@@ -162,6 +162,15 @@ describe("the crash route's high-injury network", () => {
     expect(cells.rows()).toEqual([expect.objectContaining({ project_id: PROJECT_ID, source_vintage: "2025-01-01", confirmed_count: 1 })]);
   });
 
+  it("stops asking and saving when the reader leaves", async () => {
+    onSourceRoad();
+    const leave = new AbortController();
+    service.before = async (query) => { if (query) leave.abort(); };
+    await GET(new NextRequest(request("", true).url, { signal: leave.signal }));
+    expect(service.queries.some((query) => !query.countOnly)).toBe(false);
+    expect(cells.rows()).toEqual([]);
+  });
+
   it("still names the place when the roads could not be saved, but does not rank on them", async () => {
     onSourceRoad();
     cells.writeError = { message: "write failed" };
@@ -177,7 +186,7 @@ describe("the crash route's high-injury network", () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.highInjuryNetwork).toMatchObject({ status: "computed", method: "grid_cells", crashesNotLookedUp: 2, lookUpBlocked: "not_installed" });
-    expect(body.roadContextCoverageLimit).toBe("Road names are not set up on this site yet.");
+    expect(body.roadContextCoverageLimit).toBe("Road names are not looked up yet for 1 place. Road names are not set up on this site yet.");
     expect(body.ksiConcentrations[0].roadIdentity).toEqual({ status: "unavailable", reason: "not_looked_up" });
     expect(service.editionReads + service.queries.length).toBe(0);
   });
@@ -196,7 +205,7 @@ describe("the crash route's high-injury network", () => {
     const body = await (await GET(new NextRequest(url))).json();
     expect(body.ksiConcentrations[0].roadIdentity.name).toBe("Source Road");
     expect(body.highInjuryNetwork).toMatchObject({ method: "grid_cells", crashesNotLookedUp: 2, lookUpBlocked: "no_project" });
-    expect(describeHighInjuryNetworkCoverage(body.highInjuryNetwork, "")).toContain("Choose a project to rank named roads.");
+    expect(describeHighInjuryNetworkCoverage(body.highInjuryNetwork, "")).toContain("The roads near 2 of 2 crashes are not looked up yet. Choose a project to rank named roads.");
     expect(cells.rows()).toEqual([]);
   });
 

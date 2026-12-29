@@ -10,6 +10,9 @@
       "maxDuration": 60,
       "memory": 1024
     },
+    "src/app/api/safety/crashes/route.ts": {
+      "supportsCancellation": true
+    },
     "src/app/api/rtp-cycles/[rtpCycleId]/export/route.ts": {
       "maxDuration": 60,
       "memory": 1024

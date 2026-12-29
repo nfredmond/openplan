@@ -42,6 +42,8 @@ const NAMES_KEPT_SECONDS = 30 * 24 * 60 * 60;
 type Point = { longitude: number; latitude: number };
 
 export type RoadView = {
+  /** The Census edition everything stored was read in, or null when nothing is stored. */
+  edition: string | null;
   /** Named road pieces within 150 meters of the crashes. Only these rank. */
   roads: SafetyRoadContextFeature[];
   /** Every named road piece in the cells of the other places, for names and small maps. */
@@ -169,8 +171,8 @@ async function lookUpNamesOnly(cells: readonly number[]): Promise<UsRoadLookup |
  * Read the roads for one view, or null when they could not be read.
  *
  * With `lookUp`, cells missing from the current Census edition are asked for
- * once and saved: the places first, then the cells holding the most crashes.
- * Whatever is not answered stays pending and is asked for by the next view.
+ * once and saved. Whatever is not answered stays pending and is asked for by
+ * the next view. A cancelled view asks and saves nothing more.
  * Without a project nothing is saved, so roads can name a place but not rank.
  *
  * Crash cells come back with only the roads near their crashes. Until the
@@ -182,7 +184,12 @@ export async function loadRoadView(
   projectId: string | null,
   points: { crashes: readonly Point[]; places?: readonly Point[] },
   options: {
-    lookUp?: { service: () => unknown; warn: (event: string, details: Record<string, unknown>) => void };
+    lookUp?: {
+      service: () => unknown;
+      warn: (event: string, details: Record<string, unknown>) => void;
+      /** The caller's own cancel. A caller that saves its work whatever happens passes none. */
+      signal?: AbortSignal;
+    };
     /** Read this edition only. Used to redraw a frozen ranking. */
     vintage?: string;
     /** Leave out roads that were read but could not be saved. */
@@ -194,7 +201,7 @@ export async function loadRoadView(
   const needed = [...new Set([
     ...placeCells.keys(),
     // Without a project no crash can rank, so its roads are not asked for.
-    ...(projectId ? [...crashCells].sort(([a, x], [b, y]) => y.length - x.length || a - b).map(([cell]) => cell) : []),
+    ...(projectId ? crashCells.keys() : []),
   ])];
   let lookUpBlocked: RoadLookUpBlock | undefined = projectId ? undefined : "no_project";
   const stored = new Map<string, Set<number>>();
@@ -206,6 +213,7 @@ export async function loadRoadView(
     event: string,
     change: (table: ReturnType<SupabaseClient["from"]>) => PromiseLike<{ error: { message: string } | null }>,
   ) => {
+    if (options.lookUp!.signal?.aborted) return false;
     try {
       const { error } = await change((options.lookUp!.service() as SupabaseClient).from("safety_road_cells"));
       if (error) throw error;
@@ -228,7 +236,8 @@ export async function loadRoadView(
           .order("source_vintage", { ascending: true })
           .range(from, to),
         "The stored road cells could not be read in full.",
-        { exactCount: true },
+        // Enough for four editions from a server that sends one row at a time.
+        { exactCount: true, maxPages: KEY_BATCH * 4 },
       ));
     // Before the table is installed no place can be looked up.
     if (isMissingPublicTable(error, "safety_road_cells")) {
@@ -241,7 +250,8 @@ export async function loadRoadView(
   let fresh: UsRoadLookup | null = null;
   if (lookUp && needed.length > 0) {
     fresh = projectId
-      ? await lookUpUsRoadCells((vintage) => needed.filter((cell) => !stored.get(vintage)?.has(cell)))
+      ? await lookUpUsRoadCells((vintage) => needed.filter((cell) => !stored.get(vintage)?.has(cell)), { signal: lookUp.signal })
+      // Kept for everyone who asks for these places, so one caller's cancel does not stop it.
       : await lookUpNamesOnly(needed);
     if (fresh && projectId) {
       const { vintage, cells } = fresh;
@@ -325,6 +335,7 @@ export async function loadRoadView(
 
   const known = byId(placeRoads);
   return {
+    edition: vintage,
     roads: byId(roads),
     placeRoads: known,
     isPending: (point) => {
@@ -345,9 +356,9 @@ export async function loadRoadView(
 /** Where the road names beside a list of places come from. `null` is a failed read, undefined no road source. */
 export function describeRoadNames(view: RoadView | null | undefined, otherRoads: number): string {
   if (view === null) return "Road names could not be read. That is a failed read, not an absence of roads.";
-  if (view?.lookUpBlocked === "not_installed") return ROAD_NAMES_NOT_SET_UP;
   const waiting = view?.placesNotLookedUp ?? 0;
   const pending = waiting > 0 ? `Road names are not looked up yet for ${counted(waiting, "place", "places")}. ` : "";
+  if (view?.lookUpBlocked === "not_installed") return pending + ROAD_NAMES_NOT_SET_UP;
   if (!view?.placeRoads.length && otherRoads === 0) return pending.trim() || "Road names are not available here. Coordinates are the source location.";
   return `${pending}A place takes the name of the nearest named road within ${ROAD_NAME_METERS} meters. A place without one keeps its coordinates.`;
 }
