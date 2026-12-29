@@ -86,6 +86,10 @@ function asRecord(value: unknown): Metrics | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Metrics) : null;
 }
 
+function hasCrashRecord(metrics: Metrics | null | undefined): boolean {
+  return Boolean(asRecord(metrics?.sourceSnapshots)?.crashes);
+}
+
 function nulled(record: Metrics, keys: readonly string[]): Metrics {
   return Object.fromEntries(keys.filter((key) => key in record).map((key) => [key, null]));
 }
@@ -100,6 +104,9 @@ export function withMeasuredFigures<T extends Metrics>(metrics: T): T {
 
   const crashes = crashEvidenceState(metrics);
   if (crashes === "unavailable" || crashes === "withheld") unmeasured.push(...CRASH_FIGURES);
+  // A 0 with no crash record beside it was never shown to be a count. Runs saved
+  // before crash records hold one whether or not a source answered.
+  if (!hasCrashRecord(metrics)) unmeasured.push(...CRASH_FIGURES.filter((key) => metrics[key] === 0));
   if (crashes === "unavailable") unmeasured.push(...CRASH_RECORD_TOTALS);
   if (transitEvidenceState(metrics) === "unavailable") unmeasured.push(...TRANSIT_FIGURES);
   const jobsMissing = jobsEvidenceState(metrics) === "unavailable";
@@ -137,11 +144,20 @@ export function presentRunMetrics<T extends Metrics>(metrics: T): T {
   return presented as T;
 }
 
-/** What to print where a figure or score is absent: "Withheld" is a decision, "Not measured" is a missing read. */
-export function absentFigureLabel(metrics: Metrics | null | undefined, key: string): "Withheld" | "Not measured" {
-  return key.endsWith("Score") || (CRASH_FIGURES.includes(key) && crashEvidenceState(metrics) === "withheld")
-    ? "Withheld"
-    : "Not measured";
+/**
+ * What to print where a figure or score is absent: "Withheld" is a decision,
+ * "Not measured" is a missing read, and "Not recorded" is a crash count from a
+ * run that kept no crash record to say whether one was read.
+ */
+export function absentFigureLabel(
+  metrics: Metrics | null | undefined,
+  key: string
+): "Withheld" | "Not measured" | "Not recorded" {
+  if (key.endsWith("Score")) return "Withheld";
+  if (!CRASH_FIGURES.includes(key)) return "Not measured";
+  const crashes = crashEvidenceState(metrics);
+  if (crashes === "withheld") return "Withheld";
+  return crashes === "unavailable" || hasCrashRecord(metrics) ? "Not measured" : "Not recorded";
 }
 
 /** Older runs saved "not flagged" for a tract whose figures were missing. */

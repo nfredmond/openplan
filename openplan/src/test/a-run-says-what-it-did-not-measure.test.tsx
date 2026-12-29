@@ -230,6 +230,21 @@ describe("a run says what it did not measure", () => {
     expect(presentRunMetrics(whole)).toMatchObject({ totalFatalCrashes: 3, safetyScore: 70, overallScore: 60 });
   });
 
+  it("never shows a zero crash count from a run that kept no crash record", () => {
+    const legacy = { totalFatalCrashes: 0, totalFatalities: 0, totalInjuryCrashes: 4 };
+    const presented = presentRunMetrics(legacy);
+    expect(presented).toEqual({
+      totalFatalCrashes: null, totalFatalities: null, totalInjuryCrashes: 4,
+      overallScore: null, accessibilityScore: null, safetyScore: null, equityScore: null,
+    });
+    expect(absentFigureLabel(legacy, "totalFatalCrashes")).toBe("Not recorded");
+    expect(absentFigureLabel(presented, "totalFatalCrashes")).toBe("Not recorded");
+    expect(csvRow(serializeMetricsToCsv(presented)).totalFatalCrashes).toBe("");
+    // A zero beside a record of a whole read is a count.
+    const counted = { ...legacy, sourceSnapshots: { crashes: { source: "state", truncated: false } } };
+    expect(presentRunMetrics(counted)).toMatchObject({ totalFatalCrashes: 0, totalFatalities: 0 });
+  });
+
   it("does not call jobs estimated when there was nothing to estimate them from", () => {
     // Runs saved before October 17, 2026 hold 0 jobs, not a blank.
     for (const totalJobs of [null, 0]) {
