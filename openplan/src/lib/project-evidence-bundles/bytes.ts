@@ -193,7 +193,13 @@ export class InvoicePaymentsUnreadError extends ProjectEvidenceBundleError {
   }
 }
 
-/** The invoice download route and evidence freezer both call this renderer. */
+/**
+ * The invoice download route and evidence freezer both call this renderer.
+ *
+ * With `expectedProject` the copy is kept in a bundle and opened later by
+ * people who may not see the contract's balances, whoever made it. So it is
+ * the invoice as issued: no payments, and no figures from the contract.
+ */
 export async function resolveInvoicePdfBytes(
   caller: SupabaseClient,
   invoiceId: string,
@@ -258,15 +264,17 @@ export async function resolveInvoicePdfBytes(
       throw new ProjectEvidenceBundleError("missing_evidence", "The invoice engagement could not be read.");
     }
     engagement = engagementRead.data as ClientInvoicePdfEngagement;
-    const positionRead = await loadEngagementBilledSummaries(caller, {
-      workspaceId: invoice.workspace_id, engagementId: invoice.engagement_id,
-    });
-    engagementBilled = engagementSummaryFor(positionRead, { id: invoice.engagement_id,
-      not_to_exceed_amount: engagement?.not_to_exceed_amount });
+    if (!expectedProject) {
+      const positionRead = await loadEngagementBilledSummaries(caller, {
+        workspaceId: invoice.workspace_id, engagementId: invoice.engagement_id,
+      });
+      engagementBilled = engagementSummaryFor(positionRead, { id: invoice.engagement_id,
+        not_to_exceed_amount: engagement?.not_to_exceed_amount });
+    }
   }
 
   let position: InvoicePosition | undefined;
-  if (invoice.engagement_id && (invoice.status === "sent" || invoice.status === "paid")) {
+  if (!expectedProject && invoice.engagement_id && (invoice.status === "sent" || invoice.status === "paid")) {
     const { readAssignmentInvoicePosition, assignmentInvoicePositionRestricted } = await import("@/lib/invoicing/contracts/invoice-position-server");
     position = (await readAssignmentInvoicePosition(invoice.engagement_id))
       ?.find((row) => row.id === invoice.id && row.direction === "outgoing");
@@ -279,7 +287,8 @@ export async function resolveInvoicePdfBytes(
     position,
     workspace: workspaceResult.data as { name: string | null },
     client: clientResult.data as ClientInvoicePdfClient,
-    invoice,
+    // "Paid" is a payment too.
+    invoice: expectedProject && invoice.status === "paid" ? { ...invoice, status: "sent" } : invoice,
     lineItems: (lineItemsResult.data ?? []) as ClientInvoicePdfLineItem[],
     engagement,
     engagementBilled,
