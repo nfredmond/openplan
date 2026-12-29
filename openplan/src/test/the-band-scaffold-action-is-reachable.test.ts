@@ -19,6 +19,7 @@
  *     the periods" as "there are none", the exact confusion the null exists
  *     to prevent.
  */
+import { pagingFake } from "./helpers/paging-fake";
 import { describe, expect, it, vi } from "vitest";
 
 // The workspace operations summary is another module's surface with its own
@@ -231,8 +232,7 @@ function createRtpCycleSupabaseStub(overrides: StubOverrides = {}) {
           order: () => ordered,
           limit: () => ordered,
           eq: () => ordered,
-          then: (resolve: (value: { data: unknown[] | null; error: unknown }) => unknown) =>
-            Promise.resolve({ data: error ? null : rows, error }).then(resolve),
+          range: pagingFake(() => ({ data: rows, error }), { serverCap: 1000 }).range,
         };
         return {
           select() {

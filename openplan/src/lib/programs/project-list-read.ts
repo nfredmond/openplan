@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { inBatches, readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
+import { readEveryPageAsResult, readEveryPageByIds, type PagedReadPage } from "@/lib/supabase/paged-read";
 import {
   buildProgramProjectRows,
   type ProgramProjectPlanRecord,
@@ -9,25 +9,6 @@ import {
 
 type ReadError = { message: string; code?: string | null };
 type ReadResult<Row> = { data: Row[] | null; error: ReadError | null };
-
-/** Read rows for a list of project ids, every page of every batch, or fail. */
-async function readForProjects<Row>(
-  projectIds: string[],
-  read: (batch: string[], from: number, to: number) => PromiseLike<unknown>,
-  incompleteMessage: string
-): Promise<ReadResult<Row>> {
-  const results = await Promise.all(
-    inBatches(projectIds).map((batch) =>
-      readEveryPageAsResult<Row, ReadError>(
-        (from, to) => read(batch, from, to) as PromiseLike<PagedReadPage<Row, ReadError>>,
-        incompleteMessage
-      )
-    )
-  );
-  const failed = results.find((result) => result.error);
-  if (failed) return { data: null, error: failed.error };
-  return { data: results.flatMap((result) => result.data ?? []), error: null };
-}
 
 /**
  * The projects in one program: its primary project and every linked one. The
@@ -55,7 +36,7 @@ export async function readProgramProjectRows(
   ];
 
   const [projects, planLinks] = await Promise.all([
-    readForProjects<ProgramProjectRecord>(
+    readEveryPageByIds<ProgramProjectRecord, ReadError>(
       projectIds,
       (batch, from, to) =>
         supabase
@@ -66,10 +47,10 @@ export async function readProgramProjectRows(
           .eq("workspace_id", program.workspace_id)
           .in("id", batch)
           .order("id", { ascending: true })
-          .range(from, to),
+          .range(from, to) as PromiseLike<PagedReadPage<ProgramProjectRecord, ReadError>>,
       "The program's projects could not be read to the end."
     ),
-    readForProjects<ProgramProjectPlanRecord>(
+    readEveryPageByIds<ProgramProjectPlanRecord, ReadError>(
       projectIds,
       (batch, from, to) =>
         supabase
@@ -78,7 +59,7 @@ export async function readProgramProjectRows(
           .eq("workspace_id", program.workspace_id)
           .in("project_id", batch)
           .order("id", { ascending: true })
-          .range(from, to),
+          .range(from, to) as PromiseLike<PagedReadPage<ProgramProjectPlanRecord, ReadError>>,
       "The regional plans these projects are in could not be read to the end."
     ),
   ]);

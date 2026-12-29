@@ -55,8 +55,9 @@ const OK: QueryResult = { data: [], error: null };
  * also assert projections, exact-count requests and linked-project filters.
  */
 let selectCalls: Record<string, string[]> = {};
-let selectOptions: Record<string, unknown[]> = {};
 let inCalls: Record<string, unknown[][]> = {};
+/** Tables whose read fails once it asks for rows from this offset on: a later page that breaks. */
+let failFromRow: Record<string, number> = {};
 
 const POSTGREST_MAX_ROWS = 1000;
 
@@ -67,7 +68,6 @@ function makeQuery(fixture: QueryResult, table?: string) {
     query[method] = vi.fn((...args: unknown[]) => {
       if (method === "select" && table && typeof args[0] === "string") {
         selectCalls[table] = [...(selectCalls[table] ?? []), args[0]];
-        selectOptions[table] = [...(selectOptions[table] ?? []), args[1]];
       }
       if (
         method === "select" &&
@@ -92,11 +92,14 @@ function makeQuery(fixture: QueryResult, table?: string) {
     ).then(resolve, reject);
   // A paged read asks for slices until one comes back empty, so a range answers
   // its slice. Handing back the whole result for every range would never end.
-  query.range = vi.fn(async (from: number, toInclusive: number): Promise<QueryResult> =>
-    result.error || !Array.isArray(result.data)
+  query.range = vi.fn(async (from: number, toInclusive: number): Promise<QueryResult> => {
+    if (table && from >= (failFromRow[table] ?? Number.POSITIVE_INFINITY)) {
+      return { data: null, error: { message: `connection lost reading ${table}` } };
+    }
+    return result.error || !Array.isArray(result.data)
       ? result
-      : { data: result.data.slice(from, from + Math.min(toInclusive - from + 1, POSTGREST_MAX_ROWS)), error: null }
-  );
+      : { data: result.data.slice(from, from + Math.min(toInclusive - from + 1, POSTGREST_MAX_ROWS)), error: null };
+  });
   return query;
 }
 
@@ -220,8 +223,8 @@ async function renderRegistry() {
 beforeEach(() => {
   vi.clearAllMocks();
   selectCalls = {};
-  selectOptions = {};
   inCalls = {};
+  failFromRow = {};
   tableResults = {
     rtp_cycles: { data: CYCLE_ROW, error: null },
   };
@@ -516,6 +519,86 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
     expect(screen.getByText("Financial element unavailable")).toBeInTheDocument();
     expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
     expect(screen.queryByText("Not determined")).not.toBeInTheDocument();
+  });
+});
+
+describe("a plan with more projects than one database response holds", () => {
+  const BAND = {
+    id: "band-1", label: "Whole plan", start_year: 2025, end_year: 2050,
+    escalation_target_year: 2030, cost_estimate_basis: "itemized", sort_order: 0,
+  };
+  /** 1,001 linked projects, costing nothing except the last one. */
+  const LINKS = Array.from({ length: 1001 }, (_, index) => ({
+    id: `link-${index + 1}`,
+    rtp_cycle_id: CYCLE_ROW.id,
+    project_id: `project-${index + 1}`,
+    portfolio_role: "constrained",
+    priority_rationale: null,
+    priority_scores: {},
+    horizon_band_id: BAND.id,
+    estimated_cost: index === 1000 ? 90_000_000 : 0,
+    cost_basis_year: 2026,
+    created_at: "2026-04-01T00:00:00.000Z",
+    projects: {
+      id: `project-${index + 1}`, name: `Project ${index + 1}`, status: "active",
+      delivery_phase: "planning", summary: null, rtp_posture_updated_at: null,
+    },
+  }));
+
+  beforeEach(() => {
+    tableResults.rtp_horizon_bands = { data: [BAND], error: null };
+    tableResults.rtp_financial_assumptions = {
+      data: [{
+        id: "line-1", horizon_band_id: BAND.id, entry_kind: "revenue", source_name: "Programme revenue",
+        amount: 10_000_000, amount_basis_year: 2026, notes: null,
+      }],
+      error: null,
+    };
+    tableResults.project_rtp_cycle_links = { data: LINKS, error: null };
+    tableResults.projects = {
+      data: [...LINKS.map((link) => link.projects), { id: "project-new", name: "New bridge", status: "active" }],
+      error: null,
+    };
+  });
+
+  it("counts the last project's cost in the plan's totals", async () => {
+    await renderDetail("financial");
+
+    // The other 1,000 projects cost nothing, so a short read says "Fiscally constrained".
+    expect(screen.getByText("Costs exceed revenue")).toBeInTheDocument();
+    expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
+  });
+
+  it("counts all 1,001 and offers only the project that is not in the plan", async () => {
+    await renderDetail("projects");
+
+    // Found by text and selector: a role query walks this 1,001-row page for many seconds.
+    expect(screen.getByText("Cycle-linked projects").closest("article")).toHaveTextContent(/1,?001 projects in this plan\./);
+    fireEvent.click(screen.getByText("Add projects", { selector: "button" }));
+    const offered = [...document.querySelectorAll("input[type=checkbox]")].map((box) => box.closest("label")?.textContent);
+    expect(offered).toHaveLength(1);
+    expect(offered[0]).toMatch(/^New bridge/);
+  });
+
+  it("withholds the picker, the count and the totals when a later page fails", async () => {
+    failFromRow.project_rtp_cycle_links = 1000;
+
+    await renderDetail("projects");
+    expect(screen.getByText("Partial cycle data unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Linked projects unavailable")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add projects" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/projects in this plan/)).not.toBeInTheDocument();
+    cleanup();
+
+    await renderDetail("financial");
+    expect(screen.queryByText("Costs exceed revenue")).not.toBeInTheDocument();
+    expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
+  });
+
+  it("counts every project on the plan list", async () => {
+    tableResults.rtp_cycles = { data: [CYCLE_ROW], error: null };
+    await renderRegistry();
+    expect(document.body).toHaveTextContent(/1,?001/);
   });
 });
 
@@ -825,9 +908,8 @@ describe("the RTP registry discloses a failed cycle read", () => {
   });
 });
 
-// These drive the actual server pages and their rendered disclosures. Counts
-// are supplied only for exact-count selects; an explicit missing/null count is
-// retained so the mock cannot turn an incomplete read into a complete one.
+// These drive the actual server pages and their rendered disclosures. The mock
+// holds the server's 1,000-row cap, so an unpaged read comes back short.
 const FUNDING_READS = [
   { table: "funding_awards", label: "committed awards for the linked projects" },
   { table: "funding_opportunities", label: "pursued funding for the linked projects" },
@@ -923,7 +1005,7 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     }
   });
 
-  it("renders complete nonempty funding data and requests its version/currency projections and exact counts", async () => {
+  it("renders complete nonempty funding data and requests its version and currency columns", async () => {
     seedLinkedFunding(name);
 
     await renderPage();
@@ -937,9 +1019,11 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
       billing_invoice_records: "project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
     };
     for (const { table } of FUNDING_READS) {
-      expect(selectCalls[table].map(sortedSelectColumns)).toEqual([sortedSelectColumns(projections[table])]);
-      expect(selectOptions[table]).toEqual([{ count: "exact" }]);
-      expect(inCalls[table]).toEqual([["project_id", ["project-1"]]]);
+      for (const columns of selectCalls[table]) {
+        expect(sortedSelectColumns(columns)).toEqual(expect.arrayContaining(sortedSelectColumns(projections[table])));
+      }
+      expect(inCalls[table].length).toBeGreaterThan(0);
+      for (const call of inCalls[table]) expect(call).toEqual(["project_id", ["project-1"]]);
     }
   });
 
@@ -953,42 +1037,35 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
   });
 
-  describe.each(FUNDING_READS)("$table successful-read refusal", ({ table }) => {
-    it.each([
-      { state: "truncated", count: 2 },
-      { state: "missing count", count: undefined },
-      { state: "null count", count: null },
-    ])("refuses a successful nonempty $state result", async ({ count }) => {
-      seedLinkedFunding(name);
-      tableResults[table] = { ...tableResults[table], count };
+  it("counts the award on row 1,001, past the server's cap", async () => {
+    seedLinkedFunding(name);
+    const [award] = tableResults.funding_awards.data as Array<Record<string, unknown>>;
+    tableResults.funding_awards = {
+      data: Array.from({ length: 1001 }, (_, index) => ({
+        ...award, id: `award-${index + 1}`, awarded_amount: index === 1000 ? 10 : 0,
+      })),
+      error: null,
+    };
 
-      await expect(renderPage()).rejects.toThrow("No partial financial snapshot is accepted");
-      expect(screen.queryByText(CYCLE_ROW.title)).not.toBeInTheDocument();
-    });
+    await renderPage();
 
-    it.each([undefined, null])("refuses successful empty data with an absent count (%s)", async (count) => {
-      seedLinkedFunding(name, false);
-      tableResults[table] = { data: [], error: null, count };
+    expectFundingCount(name, true);
+    expect(screen.queryByText(failureTitle)).not.toBeInTheDocument();
+  });
 
-      await expect(renderPage()).rejects.toThrow("No partial financial snapshot is accepted");
-    });
+  it.each(DISCLOSED_FUNDING_READS)("discloses a $table read that breaks on a later page, and keeps none of its rows", async ({ table, label }) => {
+    seedLinkedFunding(name);
+    failFromRow[table] = 1;
 
-    it("refuses null successful data even when the count is zero", async () => {
-      seedLinkedFunding(name, false);
-      tableResults[table] = { data: null, error: null, count: 0 };
+    await renderPage();
 
-      await expect(renderPage()).rejects.toThrow("No partial financial snapshot is accepted");
-    });
-
-    it.each(["permission denied", "schema cache unavailable"])("still refuses a truncated success beside a classified error (%s)", async (message) => {
-      seedLinkedFunding(name);
-      const other = FUNDING_READS.find((read) => read.table !== table);
-      if (!other) throw new Error("A separate funding query is required");
-      tableResults[other.table] = { data: null, error: { message } };
-      tableResults[table] = { ...tableResults[table], count: 2 };
-
-      await expect(renderPage()).rejects.toThrow("No partial financial snapshot is accepted");
-    });
+    expect(screen.getByText(failureTitle)).toBeInTheDocument();
+    expect(screen.getAllByText(new RegExp(label)).length).toBeGreaterThan(0);
+    if (name === "cycle detail") {
+      expect(screen.getByText(/Funding posture is unavailable because part of the funding record could not be read/)).toBeInTheDocument();
+    } else if (table === "funding_awards") {
+      expectFundingCount(name, false);
+    }
   });
 });
 

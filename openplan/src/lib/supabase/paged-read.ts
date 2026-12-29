@@ -159,3 +159,23 @@ export function inBatches<Value>(
   }
   return batches;
 }
+
+/**
+ * Every row that matches a list of ids: every page of every batch, or an error.
+ * Repeated ids are asked for once, so a sum over the rows never counts one twice.
+ * `fetchPage` must apply a stable total order, as in `readEveryPage`.
+ */
+export async function readEveryPageByIds<Row, Err extends { message: string } = { message: string }>(
+  ids: readonly string[],
+  fetchPage: (batch: string[], from: number, toInclusive: number) => PromiseLike<PagedReadPage<Row, Err>>,
+  incompleteMessage: string
+): Promise<{ data: Row[] | null; error: Err | IncompletePagedRead | null }> {
+  const results = await Promise.all(
+    inBatches([...new Set(ids)]).map((batch) =>
+      readEveryPageAsResult<Row, Err>((from, to) => fetchPage(batch, from, to), incompleteMessage)
+    )
+  );
+  const failed = results.find((result) => result.error);
+  if (failed) return { data: null, error: failed.error };
+  return { data: results.flatMap((result) => result.data ?? []), error: null };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import ts from "typescript";
@@ -108,6 +108,43 @@ const DYNAMIC_TABLE_PROJECTIONS: Record<string, { tables: string[]; reason: stri
       "the route verifies the cited one belongs to the workspace before writing.",
   },
 };
+
+/**
+ * Shared readers that take their columns from the caller. Their own `.select()`
+ * holds a parameter, so the columns are checked at every call instead.
+ */
+const COLUMN_PARAMETER_READERS_FILE = "src/lib/rtp/plan-reads.ts";
+const COLUMN_PARAMETER_READERS: Record<string, string> = {
+  readPlanProjectLinks: "project_rtp_cycle_links",
+  readPlanCampaigns: "engagement_campaigns",
+};
+
+/** The columns each call passes: the last argument, as a string or a const string in the same file. */
+function callerProjections(file: string, text: string): Array<{ site: string; table: string; projection: string | null }> {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const constants = new Map<string, string>();
+  const calls: Array<{ site: string; table: string; argument: ts.Expression | undefined }> = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isStringLiteral(node.initializer)
+      && (node.parent.flags & ts.NodeFlags.Const)) constants.set(node.name.text, node.initializer.text);
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text in COLUMN_PARAMETER_READERS) {
+      calls.push({
+        site: `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`,
+        table: COLUMN_PARAMETER_READERS[node.expression.text],
+        argument: node.arguments.at(-1),
+      });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return calls.map(({ site, table, argument }) => ({
+    site,
+    table,
+    projection: argument && ts.isStringLiteral(argument) ? argument.text
+      : argument && ts.isIdentifier(argument) ? constants.get(argument.text) ?? null
+      : null,
+  }));
+}
 
 /**
  * Column names a projection asks for, ignoring what this guard cannot check.
@@ -404,6 +441,28 @@ describe("reference count projections", () => {
     }
   });
 
+  it("checks the columns every caller hands a shared plan reader", () => {
+    const own = selectSites.filter((site) => site.file === COLUMN_PARAMETER_READERS_FILE && site.projection === null);
+    expect(own.map((site) => site.table).sort()).toEqual(Object.values(COLUMN_PARAMETER_READERS).sort());
+
+    const calls = readdirSync("src", { recursive: true, encoding: "utf8" })
+      .map((name) => `src/${name.replaceAll("\\", "/")}`)
+      .filter((name) => /\.tsx?$/.test(name) && !name.startsWith("src/test/"))
+      .flatMap((name) => {
+        const text = readFileSync(name, "utf8");
+        return Object.keys(COLUMN_PARAMETER_READERS).some((reader) => text.includes(reader)) ? callerProjections(name, text) : [];
+      });
+    expect(calls.length).toBeGreaterThanOrEqual(10);
+    expect(calls.filter((call) => call.projection === null).map((call) => call.site)).toEqual([]);
+    expect(calls.flatMap((call) => missingProjectionColumns([call.table], call.projection as string).map((column) => `${call.site} ${column}`))).toEqual([]);
+
+    // A wrong column is caught, and columns this cannot read are not taken as fine.
+    const [wrong, unknown] = callerProjections("reader.ts",
+      'readPlanProjectLinks(db, ids, "id, estimated_costs"); readPlanCampaigns(db, plan, makeColumns());');
+    expect(missingProjectionColumns([wrong.table], wrong.projection as string)).toEqual(["project_rtp_cycle_links.estimated_costs"]);
+    expect(unknown.projection).toBeNull();
+  });
+
   it("never names a column on a table it cannot see", () => {
     const missing = checkableSites().flatMap((site) =>
       projectionColumns(site.projection as string)
@@ -537,7 +596,8 @@ describe("reference count projections", () => {
     // into the whole codebase without someone noticing.
     // Resolving direct imported literals banks 69 checked sites, including the
     // new jurisdiction reader. Keep the previous one-site growth sensitivity.
-    expect(selectSites.filter((site) => site.projection === null).length).toBeLessThan(182);
+    // The shared plan readers' parameter is checked at each call, above.
+    expect(selectSites.filter((site) => site.projection === null && site.file !== COLUMN_PARAMETER_READERS_FILE).length).toBeLessThan(182);
     // Reads of a VIEW are not column-checked, because the schema inventory is
     // built from CREATE TABLE. The list is pinned so that exemption cannot grow
     // quietly: a new entry means a new unchecked projection, and it should only

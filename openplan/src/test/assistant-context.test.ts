@@ -1,3 +1,4 @@
+import { pagingFake } from "./helpers/paging-fake";
 import { describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
 
@@ -172,6 +173,7 @@ function createSupabase(
           not: () => node,
           order: () => node,
           limit: () => node,
+          range: (from: number, toInclusive: number) => pagingFake(() => answer, { serverCap: 1000 }).range(from, toInclusive),
           maybeSingle: async () => answer,
           then: (resolve: (value: TableResult) => unknown, reject: (reason: unknown) => unknown) =>
             Promise.resolve(answer).then(resolve, reject),

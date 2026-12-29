@@ -1,3 +1,4 @@
+import { pagingFake } from "./helpers/paging-fake";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -7,6 +8,9 @@ import {
   totalReadySnapshotCount,
   type ScenarioComparisonSummaryRow,
 } from "@/lib/scenarios/comparison-summary";
+
+/** A read answered in pages, held to the server's 1,000-row cap. */
+const paged = (result: { data: unknown[] | null; error: unknown }) => pagingFake(() => result, { serverCap: 1000 }).chain;
 
 function makeRow(overrides: Partial<ScenarioComparisonSummaryRow> = {}): ScenarioComparisonSummaryRow {
   return {
@@ -25,7 +29,7 @@ function makeRow(overrides: Partial<ScenarioComparisonSummaryRow> = {}): Scenari
 
 describe("loadScenarioComparisonSummary", () => {
   it("returns summary rows scoped to the provided scenario_set_ids", async () => {
-    const inMock = vi.fn(async () => ({
+    const inMock = vi.fn((_column: string, _ids: string[]) => paged({
       data: [makeRow(), makeRow({ indicator_key: "mode_share_transit" })],
       error: null,
     }));
@@ -46,7 +50,7 @@ describe("loadScenarioComparisonSummary", () => {
   });
 
   it("chains an indicator_key filter when provided", async () => {
-    const chainedIn = vi.fn(async () => ({ data: [makeRow()], error: null }));
+    const chainedIn = vi.fn((_column: string, _keys: string[]) => paged({ data: [makeRow()], error: null }));
     const firstIn = vi.fn(() => ({ in: chainedIn }));
     const selectMock = vi.fn(() => ({ in: firstIn }));
     const from = vi.fn(() => ({ select: selectMock }));
@@ -75,8 +79,18 @@ describe("loadScenarioComparisonSummary", () => {
     expect(from).not.toHaveBeenCalled();
   });
 
+  it("reads every row past the server's 1,000-row cap", async () => {
+    const rows = Array.from({ length: 1001 }, (_, index) => makeRow({ indicator_key: `indicator-${index}` }));
+    const from = vi.fn(() => ({ select: () => ({ in: () => paged({ data: rows, error: null }) }) }));
+    const result = await loadScenarioComparisonSummary({
+      supabase: { from } as unknown as Parameters<typeof loadScenarioComparisonSummary>[0]["supabase"],
+      scenarioSetIds: ["set-1"],
+    });
+    expect(result.rows).toHaveLength(1001);
+  });
+
   it("surfaces supabase errors without throwing", async () => {
-    const inMock = vi.fn(async () => ({ data: null, error: { message: "rls denied", code: "42501" } }));
+    const inMock = vi.fn(() => paged({ data: null, error: { message: "rls denied", code: "42501" } }));
     const from = vi.fn(() => ({ select: () => ({ in: inMock }) }));
 
     const result = await loadScenarioComparisonSummary({
@@ -117,14 +131,14 @@ describe("totalReadySnapshotCount", () => {
 
 describe("loadScenarioComparisonSummaryForProjects", () => {
   it("resolves scenario sets for the given projects then loads the summary view", async () => {
-    const scenarioSetsIn = vi.fn(async () => ({
+    const scenarioSetsIn = vi.fn(() => paged({
       data: [
         { id: "set-a", project_id: "proj-1" },
         { id: "set-b", project_id: "proj-2" },
       ],
       error: null,
     }));
-    const summaryIn = vi.fn(async () => ({
+    const summaryIn = vi.fn(() => paged({
       data: [
         makeRow({ scenario_set_id: "set-a" }),
         makeRow({ scenario_set_id: "set-b", indicator_key: "mode_share_transit" }),
@@ -153,7 +167,7 @@ describe("loadScenarioComparisonSummaryForProjects", () => {
   });
 
   it("short-circuits when no scenario sets exist for the given projects", async () => {
-    const scenarioSetsIn = vi.fn(async () => ({ data: [], error: null }));
+    const scenarioSetsIn = vi.fn(() => paged({ data: [], error: null }));
     const kpiSummarySelect = vi.fn();
     const from = vi.fn((table: string) => {
       if (table === "scenario_sets") {

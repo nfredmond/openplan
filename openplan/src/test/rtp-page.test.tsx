@@ -1,7 +1,11 @@
-import { exactCountResult } from "./helpers/exact-count-result";
+import { pagingFake } from "./helpers/paging-fake";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
+const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
+  pagingFake(() => read(...args), { serverCap: 1000 }).chain;
 
 const createClientMock = vi.fn();
 const redirectMock = vi.fn((..._args: unknown[]) => {
@@ -15,40 +19,39 @@ const rtpCyclesEqMock = vi.fn(() => ({ order: rtpCyclesOrderMock }));
 const rtpCyclesSelectMock = vi.fn(() => ({ eq: rtpCyclesEqMock }));
 
 const projectRtpLinksInMock = vi.fn();
-const projectRtpLinksSelectMock = vi.fn(() => ({ in: projectRtpLinksInMock }));
+const projectRtpLinksSelectMock = vi.fn(() => ({ in: paged(projectRtpLinksInMock) }));
 
 const reportsOrderMock = vi.fn();
-const reportsEqMock = vi.fn(() => ({ order: reportsOrderMock }));
-const reportsInMock = vi.fn(() => ({ eq: reportsEqMock, order: reportsOrderMock }));
+const reportsInMock = vi.fn(paged(reportsOrderMock));
 const reportsSelectMock = vi.fn(() => ({ in: reportsInMock }));
 
 const fundingProfilesInMock = vi.fn();
-const fundingProfilesSelectMock = vi.fn(() => ({ in: fundingProfilesInMock }));
+const fundingProfilesSelectMock = vi.fn(() => ({ in: paged(fundingProfilesInMock) }));
 
 const fundingAwardsInMock = vi.fn();
-const fundingAwardsSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => fundingAwardsInMock(...args).then(exactCountResult) }));
+const fundingAwardsSelectMock = vi.fn(() => ({ in: paged(fundingAwardsInMock) }));
 
 const fundingOpportunitiesInMock = vi.fn();
-const fundingOpportunitiesSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => fundingOpportunitiesInMock(...args).then(exactCountResult) }));
+const fundingOpportunitiesSelectMock = vi.fn(() => ({ in: paged(fundingOpportunitiesInMock) }));
 
 const billingInvoicesInMock = vi.fn();
-const billingInvoicesSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => billingInvoicesInMock(...args).then(exactCountResult) }));
+const billingInvoicesSelectMock = vi.fn(() => ({ in: paged(billingInvoicesInMock) }));
 
 const reportSectionsInMock = vi.fn();
-const reportSectionsSelectMock = vi.fn(() => ({ in: reportSectionsInMock }));
+const reportSectionsSelectMock = vi.fn(() => ({ in: paged(reportSectionsInMock) }));
 
 const reportArtifactsOrderMock = vi.fn();
-const reportArtifactsInMock = vi.fn(() => ({ order: reportArtifactsOrderMock }));
+const reportArtifactsInMock = vi.fn(paged(reportArtifactsOrderMock));
 const reportArtifactsSelectMock = vi.fn(() => ({ in: reportArtifactsInMock }));
 
 /*
-  What has been copied out of a plan DOCUMENT into each cycle. Two columns and
-  a cap: the registry labels a cycle with how many transcriptions were saved
-  and how many are waiting, and shows "Copied text unknown" rather than zeroes
-  when this read fails.
+  What has been copied out of a plan DOCUMENT into each cycle: the registry
+  labels a cycle with how many transcriptions were saved and how many are
+  waiting, and shows "Copied text unknown" rather than zeroes when this read
+  fails.
 */
-const transcriptionCandidatesLimitMock = vi.fn();
-const transcriptionCandidatesInMock = vi.fn(() => ({ limit: transcriptionCandidatesLimitMock }));
+const transcriptionCandidatesReadMock = vi.fn();
+const transcriptionCandidatesInMock = vi.fn(paged(transcriptionCandidatesReadMock));
 const transcriptionCandidatesSelectMock = vi.fn(() => ({ in: transcriptionCandidatesInMock }));
 
 const workspaceMaybeSingleMock = vi.fn();
@@ -256,7 +259,7 @@ describe("RtpPage", () => {
       error: null,
     });
 
-    transcriptionCandidatesLimitMock.mockResolvedValue({
+    transcriptionCandidatesReadMock.mockResolvedValue({
       data: [],
       error: null,
     });
@@ -425,6 +428,15 @@ describe("RtpPage", () => {
     expect(screen.queryByRole("group")).toBeNull();
     expect(screen.queryByText("Reimbursement outstanding")).toBeNull();
     expect(screen.queryByText("Your plans")).toBeNull();
+  });
+
+  it("counts copied text past the server's 1,000-row cap", async () => {
+    transcriptionCandidatesReadMock.mockResolvedValue({
+      data: Array.from({ length: 1204 }, (_, index) => ({ rtp_cycle_id: "rtp-1", status: index < 1100 ? "accepted" : "pending" })),
+      error: null,
+    });
+    await renderPage();
+    expect(document.body).toHaveTextContent("Read from a document · 1100 saved, 104 waiting");
   });
 
   it("shows one plan without filters", async () => {

@@ -464,8 +464,7 @@ function createRtpCycleSupabaseStub() {
       ) {
         const ordered: Record<string, unknown> = {
           order: () => ordered,
-          then: (resolve: (value: { data: unknown[]; error: null }) => unknown) =>
-            Promise.resolve({ data: [], error: null }).then(resolve),
+          range: async () => ({ data: [], error: null }),
         };
         return {
           select() {

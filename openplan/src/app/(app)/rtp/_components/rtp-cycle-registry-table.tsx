@@ -42,8 +42,6 @@ type Props = {
   calendar: WorkspaceCalendar | null;
   /** The staged-transcription counts could not be read; rows must not show zeroes. */
   transcriptionCountsUnavailable: boolean;
-  /** The scan hit its ceiling, so the per-cycle counts are a floor. */
-  transcriptionCountsTruncated: boolean;
 };
 
 function plans(count: number, kind = "") {
@@ -98,7 +96,6 @@ export function RtpCycleRegistryTable({
   canMakePackets,
   calendar,
   transcriptionCountsUnavailable,
-  transcriptionCountsTruncated,
 }: Props) {
   /** A link names only the filter it changes, so no link can drop the others. */
   const listHref = (change: Partial<Parameters<typeof buildRtpListHref>[0]>) =>
@@ -239,7 +236,6 @@ export function RtpCycleRegistryTable({
                         {cycle.transcription.waitingCount > 0
                           ? `, ${cycle.transcription.waitingCount} waiting`
                           : ""}
-                        {transcriptionCountsTruncated ? " (at least)" : ""}
                       </StatusBadge>
                     ) : null}
                   </div>
