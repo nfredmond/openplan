@@ -156,7 +156,16 @@ describe("the deadline sweep cron route", () => {
     expect(sweepMock.mock.calls[0][1]).toMatchObject({ appOrigin: "https://plan.example.gov" });
   });
 
+  it("does not stamp a failed source read or a delivery failure", async () => {
+    for (const result of [emptyResult(), { ...emptyResult(), perSource: {}, emailsFailed: 1 }]) {
+      sweepMock.mockResolvedValue(result);
+      await GET(request({ authorization: `Bearer ${SECRET}` }));
+      expect(heartbeatUpsertMock).not.toHaveBeenCalled();
+    }
+  });
+
   it("stamps the sweep's heartbeat on a completed run, so the My Work panel can tell it ran", async () => {
+    sweepMock.mockResolvedValue({ ...emptyResult(), perSource: {} });
     await GET(request({ authorization: `Bearer ${SECRET}` }));
 
     expect(heartbeatUpsertMock).toHaveBeenCalledTimes(1);

@@ -65,15 +65,10 @@ export async function GET(request: NextRequest) {
       { appOrigin: request.nextUrl.origin }
     );
 
-    // Stamp the heartbeat when the sweep completed its write — this, not the
-    // presence of CRON_SECRET, is what the My Work panel reads to say honestly
-    // whether reminders are running. A wholesale write failure is not a run, so
-    // it is not stamped; per-source read gaps still count as a run (the sweep
-    // executed) and are recorded in the detail for an operator. Best-effort: a
-    // heartbeat failure is logged, never allowed to fail the sweep. A fresh
-    // service client (inline, not hoisted) keeps the write-policy guard's
-    // resolver able to see it as service-role.
-    if (!result.writeError) {
+    // Optional email can be off. A failed delivery, source read or write
+    // must not refresh the last successful sweep shown in My Work.
+    const failedRead = Object.values(result.perSource).some(source => source.failed);
+    if (!result.writeError && !failedRead && !result.emailsFailed && !result.workspacesWithoutRoster.length) {
       const heartbeat = await recordCronHeartbeat(
         createServiceRoleClient() as unknown as Parameters<typeof recordCronHeartbeat>[0],
         CRON_JOB_SWEEP_DEADLINES,

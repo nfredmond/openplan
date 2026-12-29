@@ -3,7 +3,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Three serial server probes each allow eight seconds, plus response overhead.
+// Three serial probe stages each allow eight seconds, plus response overhead.
 const REQUEST_TIMEOUT_MS = 30_000;
 const MANAGEMENT_API = "https://api.supabase.com";
 
@@ -98,6 +98,18 @@ async function readDeepHealth(url, token) {
   for (const name of ["database", "storage"]) {
     if (payload.checks?.[name]?.state !== "ok") failed.push(`${name} check: ${payload.checks?.[name]?.state ?? "missing"}`);
   }
+  const jobs = payload.checks?.scheduledJobs;
+  if (Array.isArray(jobs)) {
+    const overdue = jobs.filter(job => job.state !== "healthy" && job.state !== "never");
+    if (overdue.length) {
+      fail("Scheduled jobs need attention.", overdue.map(job =>
+        job.state === "unsupported" ? `${job.name}: unsupported schedule` :
+          job.ageSeconds == null ? `${job.name}: unreadable success time` :
+          `${job.name}: last success ${job.ageSeconds}s ago (limit ${job.limitSeconds}s)`));
+    }
+  } else {
+    failed.push("scheduled job history unavailable");
+  }
   if (response.status !== 200 || payload.status !== "ok" || failed.length) {
     fail(`The deployment cannot reach part of its backend (HTTP ${response.status}).`, failed.length ? failed : [`status: ${payload.status}`]);
   }
@@ -165,7 +177,7 @@ export async function runDeepHealthCheck(argv = process.argv.slice(2)) {
   const deep = await readDeepHealth(deepHealthUrl(parsed.toString()), healthToken);
   const commit = typeof deep.deployment?.commit === "string" ? deep.deployment.commit : "unknown";
   const workers = Array.isArray(deep.checks?.modelingWorkers) ? deep.checks.modelingWorkers : [];
-  const result = { url: parsed.toString(), commit, workers, migrations: null };
+  const result = { url: parsed.toString(), commit, workers, scheduledJobs: deep.checks.scheduledJobs, migrations: null };
 
   if (!projectRef) return result;
 
@@ -196,6 +208,9 @@ export function formatResult(result) {
   for (const worker of result.workers) {
     const age = worker.ageSeconds === null || worker.ageSeconds === undefined ? "no heartbeat" : `${worker.ageSeconds}s ago`;
     lines.push(`modeling worker ${worker.kind}: last heartbeat ${age}${worker.fresh ? "" : " (stale)"}`);
+  }
+  for (const job of result.scheduledJobs) {
+    if (job.state === "never") lines.push("Scheduled job " + job.name + ": no success recorded");
   }
   if (result.migrations) {
     lines.push(

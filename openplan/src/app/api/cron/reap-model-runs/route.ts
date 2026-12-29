@@ -1,3 +1,4 @@
+import { recordCronHeartbeat } from "@/lib/notifications/cron-heartbeat";
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -54,6 +55,15 @@ export async function GET(request: NextRequest) {
     // computation is globally correct — no override needed.
     const result = await reapStaleRuns(client as unknown as ReaperClient, runs, now);
 
+    if (result.failed) {
+      audit.error("cron_reap_rpc_failed", { failed: result.failed });
+      return NextResponse.json({ error: "Could not check all stale runs" }, { status: 500 });
+    }
+    const heartbeat = await recordCronHeartbeat(
+      createServiceRoleClient() as unknown as Parameters<typeof recordCronHeartbeat>[0],
+      "reap-model-runs"
+    );
+    if (heartbeat.error) audit.warn("cron_heartbeat_failed", { message: heartbeat.error });
     audit.info("cron_reap_completed", {
       scanned: result.scanned,
       reaped: result.reapedRunIds.length,

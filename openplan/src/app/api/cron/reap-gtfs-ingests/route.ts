@@ -1,3 +1,4 @@
+import { recordCronHeartbeat } from "@/lib/notifications/cron-heartbeat";
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -40,6 +41,11 @@ export async function GET(request: NextRequest) {
   try {
     const result = await reapAbandonedGtfsIngests(createServiceRoleClient());
 
+    const heartbeat = await recordCronHeartbeat(
+      createServiceRoleClient() as unknown as Parameters<typeof recordCronHeartbeat>[0],
+      "reap-gtfs-ingests"
+    );
+    if (heartbeat.error) audit.warn("cron_heartbeat_failed", { message: heartbeat.error });
     audit.info("cron_reap_gtfs_ingests_completed", {
       scanned: result.scanned,
       reaped: result.reaped.length,

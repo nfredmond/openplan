@@ -37,6 +37,7 @@ function deepBody(versions: string[], overrides: Record<string, unknown> = {}) {
     checks: {
       database: { state: "ok", ms: 12 },
       storage: { state: "ok", ms: 20, buckets: 11 },
+      scheduledJobs: [{ name: "sweep-deadlines", state: "never", ageSeconds: null as number | null, limitSeconds: 172800 }],
       modelingWorkers: [{ kind: "aequilibrae", ageSeconds: 30, fresh: true }],
     },
     migrations: { expected: { count: versions.length, latest: versions.at(-1), versions }, applied: "not_checked" },
@@ -148,6 +149,15 @@ describe("check-deep-health", () => {
     expect(text).toContain("Applied ahead of this build, not an error: 20261017000011, 20261017000012");
     expect(text).not.toContain("health-token");
     expect(text).not.toContain("sbp_access_token");
+  });
+
+  it("reports a new schedule and fails on stale success even under HTTP 200", async () => {
+    vi.stubEnv("OPENPLAN_HEALTH_TOKEN", "health-token");
+    const body = deepBody(["1"]);
+    routes[`${HEALTH_URL}/deep`] = { status: 200, body };
+    expect(formatResult(await runDeepHealthCheck([]))).toContain("sweep-deadlines: no success recorded");
+    Object.assign(body.checks.scheduledJobs[0], { state: "stale", ageSeconds: 172801 });
+    await expect(runDeepHealthCheck([])).rejects.toThrow(/sweep-deadlines.*172801.*172800/);
   });
 
   it("fails when the deployment cannot reach its database or Storage", async () => {

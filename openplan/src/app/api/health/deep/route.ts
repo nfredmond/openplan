@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeSecretEquals } from "@/lib/http/secret-compare";
+import { crons } from "../../../../../vercel.json";
 import { WORKER_HEARTBEAT_STALE_AFTER_MS } from "@/lib/models/worker-health";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { parseNodeQueueObservation } from "@/lib/ops/node-queue-observation-reader";
@@ -13,6 +14,15 @@ const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
 const CHECK_TIMEOUT_MS = 8_000;
 
 type CheckResult = { state: "ok" | "failed"; ms: number };
+
+// Allow one missed run, matching the reminder panel's two-day window.
+// Refuse new schedule forms until their maximum gap is understood.
+function successWindowSeconds(schedule: string) {
+  const interval = /^\*\/([1-9]\d?) \* \* \* \*$/.exec(schedule);
+  if (interval && Number(interval[1]) <= 60) return Number(interval[1]) * 120;
+  if (/^\d{1,2} \d{1,2} \* \* \*$/.test(schedule)) return 2 * 86400;
+  return null;
+}
 
 function safeCommitSha(value: string | null | undefined) {
   const trimmed = value?.trim();
@@ -62,7 +72,7 @@ async function timed<T>(work: (signal: AbortSignal) => PromiseLike<T>, caller: A
 }
 
 /**
- * The operator's health check: one database read, one Storage read, the age of
+ * The operator's health check: database and Storage reads, scheduled jobs, the age of
  * each modeling worker's heartbeat, separate Node process observations, and every migration this build expects.
  *
  * It is off unless OPENPLAN_HEALTH_TOKEN is set, and then answers only a
@@ -97,8 +107,22 @@ export async function GET(request: NextRequest) {
   const buckets = await timed((signal) => probeClient(signal).storage.listBuckets()
     .then(({ data, error }) => (error ? null : (data ?? []))), request.signal);
 
-  const processes = await timed((signal) => probeClient(signal).rpc("read_node_queue_process_observations")
-    .then(({ data, error }) => error ? null : parseNodeQueueObservation(data)), request.signal);
+  const [processes, successes] = await Promise.all([
+    timed((signal) => probeClient(signal).rpc("read_node_queue_process_observations")
+      .then(({ data, error }) => error ? null : parseNodeQueueObservation(data)), request.signal),
+    timed((signal) => probeClient(signal).from("cron_job_heartbeats").select("job_name,last_succeeded_at")
+      .then(({ data, error }) => error ? null : data), request.signal),
+  ]);
+  const scheduledJobs = successes.value === null ? null : crons.map(({ path, schedule }) => {
+    const name = path.slice("/api/cron/".length);
+    const row = successes.value?.find(entry => entry.job_name === name);
+    const limitSeconds = successWindowSeconds(schedule);
+    const age = row ? now - Date.parse(row.last_succeeded_at) : NaN;
+    const ageSeconds = Number.isFinite(age) ? Math.max(0, Math.ceil(age / 1000)) : null;
+    const state = !limitSeconds ? "unsupported" : !row ? "never"
+      : ageSeconds === null || ageSeconds > limitSeconds ? "stale" : "healthy";
+    return { name, state, ageSeconds, limitSeconds };
+  });
 
   const database: CheckResult = { state: heartbeats.value ? "ok" : "failed", ms: heartbeats.ms };
   const storage: CheckResult & { buckets?: number } = buckets.value
@@ -116,8 +140,12 @@ export async function GET(request: NextRequest) {
   });
 
   const migrations = expectedMigrations();
-  const ok = database.state === "ok" && storage.state === "ok" && processes.value !== null;
-  if (!ok) audit.warn("deep_health_failed", { database: database.state, storage: storage.state, nodeProcesses: processes.value ? "ok" : "failed" });
+  const ok = database.state === "ok" && storage.state === "ok" && processes.value !== null
+    && scheduledJobs !== null && scheduledJobs.every(job => job.state === "healthy" || job.state === "never");
+  if (!ok) audit.warn("deep_health_failed", {
+    database: database.state, storage: storage.state, nodeProcesses: processes.value ? "ok" : "failed",
+    scheduledJobs: scheduledJobs?.filter(job => job.state === "stale" || job.state === "unsupported") ?? "unavailable",
+  });
 
   return NextResponse.json(
     {
@@ -133,6 +161,7 @@ export async function GET(request: NextRequest) {
           : { state: "failed", ms: processes.ms, scope: "process_only", jobCompletion: "unassessed" },
         // Process observations and model capabilities remain separate from job completion.
         modelingWorkers: workers,
+        scheduledJobs,
       },
       migrations: {
         expected: migrations,
