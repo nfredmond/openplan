@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendarReader } from "@/lib/time/workspace-calendar";
 
 vi.mock("@/lib/operations/workspace-summary", () => ({
-  loadWorkspaceOperationsSummaryForWorkspace: async () => ({
+  loadWorkspaceOperationsSummaryForWorkspace: async (client: WorkspaceCalendarReader, workspaceId: string) => ({
+    calendar: verifiedCalendar(await loadWorkspaceCalendar(client, workspaceId)),
     posture: "under control",
     headline: "Nothing urgent.",
     nextCommand: null,
@@ -253,6 +255,31 @@ describe("module lane loaders", () => {
       .toEqual({ monitor: 1, pursue: 1, skip: 1 });
   });
 
+  it.each([["America/Los_Angeles", 0], ["Pacific/Honolulu", 1]] as const)(
+    "uses the workspace day in the Grants Agent response in %s", async (timeZone, closingSoon) => {
+      vi.useFakeTimers({ toFake: ["Date"] }).setSystemTime(new Date("2027-01-05T09:00:00Z"));
+      try {
+        const supabase = createRecordingSupabase({ workspaceId: "ws-day", responses: {
+          workspaces: { data: { time_zone: timeZone, home_country_code: "US" }, error: null },
+          funding_opportunities: { data: [{ id: "call", title: "River bridge", opportunity_status: "open",
+            decision_state: "pursue", has_source_backed_issuance: false, closes_at: "2027-01-04T23:59:59Z",
+            decision_due_at: null }], count: 1, error: null },
+        } });
+        const context = await loadLane("grants", supabase, "ws-day");
+        if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
+        expect(supabase.queries).toContainEqual(expect.objectContaining({
+          table: "workspaces", select: "time_zone, home_country_code", filters: [["id", "ws-day"]],
+        }));
+        const reply = buildAssistantResponse(context, "grants-decision-queue");
+        expect(reply.summary).toContain(closingSoon ? "River bridge: closes" : "No upcoming deadline");
+        expect(context.moduleLane.opportunities?.closingSoon).toBe(closingSoon);
+        expect(context.moduleLane.opportunities?.lead?.id).toBe(closingSoon ? "call" : undefined);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
   it("grants: the lane and the workspace summary agree on overdue and closing-soon counts for the same rows", async () => {
     /**
      * THE DIVERGENCE THIS GUARDS: the lane once keyed "undecided"/"overdue"
@@ -418,6 +445,16 @@ describe("module lane loaders", () => {
     expect(context.moduleLane.awards).toMatchObject({ total: 250, awarded: [{ amount: 250000, currency: "USD" }], activeSpending: 250 });
     expect(context.moduleLane.opportunities).toMatchObject({ total: 250, awaitingDecision: 250 });
     expect(context.unreadable ?? []).toEqual([]);
+  });
+
+  it("names the net commitment in the Grants answer and prompt", async () => {
+    const rows = [{ ...award(), awarded_amount: 100, spending_status: "fully_spent",
+      closure_basis: "reconciled_with_balance", closure_released_amount: 40 }];
+    const supabase = createRecordingSupabase({ workspaceId: "ws-release", responses: { funding_awards: { data: rows, error: null } } });
+    const context = await loadLane("grants", supabase, "ws-release");
+    for (const text of [JSON.stringify(buildAssistantResponse(context, "grants-awards")), buildAssistantChatContextLines(context).join(" ")]) {
+      expect(text).toContain("$60.00 committed ($40.00 released at closeout)");
+    }
   });
 
   it("grants: the answer and the prompt leave out a rescinded award and keep currencies apart", async () => {

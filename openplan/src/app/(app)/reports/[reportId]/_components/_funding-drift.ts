@@ -1,4 +1,5 @@
-import { releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
+import { comparableFundingChanges } from "@/lib/grants/award-currency";
+import { releasedAtCloseoutAside, type ComparableFunding } from "@/lib/grants/award-handoff";
 import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatCompactDateTime, formatCurrency } from "./_helpers";
@@ -17,6 +18,7 @@ type FundingSnapshotLike = {
   unfundedAfterLikelyAmount: number | null;
   gapAtMost?: boolean;
   committedReleasedAmount?: number;
+  comparableFunding?: ComparableFunding;
   uninvoicedAwardAmount: number | null;
   status: string;
   label: string;
@@ -76,6 +78,9 @@ export function buildFundingPostureDriftItem(
     );
   }
 
+  if (storedFundingSnapshot.comparableFunding && liveFundingSnapshot.comparableFunding) {
+    fundingValueChanges.push(...comparableFundingChanges(storedFundingSnapshot.comparableFunding, liveFundingSnapshot.comparableFunding));
+  }
   if (
     storedFundingSnapshot.committedFundingAmount !==
     liveFundingSnapshot.committedFundingAmount

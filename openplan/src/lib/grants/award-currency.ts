@@ -1,6 +1,6 @@
-import { comparableFundingTotals, type ComparableFunding, storageMoney, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
+import { comparableFundingText, comparableFundingTotals, releasedAtCloseoutAside, type ComparableFunding, storageMoney, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
 import { computeInvoiceRetentionWithheld, computeNetInvoiceAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
-import type { ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { DEFAULT_MONEY_CURRENCY, formatMoney, isSupportedCurrency } from "@/lib/money/format";
 
 /**
@@ -19,6 +19,30 @@ export function formatCurrencyTotals(totals: ReadonlyArray<{ amount: ExactMoneyA
   return totals.map(({ amount, currency }) => formatMoney(amount, { precision, currency })).join(" and ") || "Unassessed";
 }
 
+/** Reconstruct the original limit only from amounts recorded in the same currency. */
+export function originalAwardText(committed: ExactMoneyAmount, released: ExactMoneyAmount, currency = DEFAULT_MONEY_CURRENCY) {
+  try {
+    const amount = moneyFromCents(moneyCents(committed) + moneyCents(released));
+    return `${formatMoney(amount, { currency, precision: "auto" })} originally awarded`;
+  } catch {
+    return "Original award amount unavailable";
+  }
+}
+
+/** Plan and project comparisons use the amounts saved on each side, including old snapshots without releases. */
+export function comparableFundingChanges(saved: ComparableFunding, live: ComparableFunding): string[] {
+  const changes: string[] = [];
+  for (const field of ["ceiling", "match"] as const) {
+    if (comparableFundingText(saved, field) === comparableFundingText(live, field)) continue;
+    const from = formatCurrencyTotals(comparableFundingTotals(saved, field), "auto");
+    const to = formatCurrencyTotals(comparableFundingTotals(live, field), "auto");
+    const release = field === "ceiling" ? releasedAtCloseoutAside(live) : "";
+    const label = field === "match" ? "Recorded match" : release || saved.released?.length ? "Committed" : "Recorded award ceilings";
+    changes.push((from === to ? `${label} changed in scope` : `${label}: ${from} to ${to}`) + release + ".");
+  }
+  return changes;
+}
+
 /**
  * What screens and plans say about award amounts. Keeps separate currencies and
  * every exclusion. A snapshot saved earlier holds reasons with no closing period.
@@ -28,9 +52,13 @@ export function planAwardAmounts(facts: ComparableFunding): string {
   const awards = comparableFundingTotals(facts, "ceiling");
   const match = comparableFundingTotals(facts, "match");
   const amounts = [
-    awards.length ? `${formatCurrencyTotals(awards, "auto")} awarded` : "Award amount not assessed",
+    awards.length ? `${formatCurrencyTotals(awards, "auto")} ${facts.released?.length ? "committed" : "awarded"}` : "Award amount not assessed",
     match.length ? `${formatCurrencyTotals(match, "auto")} match` : "match not assessed",
   ];
+  for (const { currency, amount } of facts.released ?? []) {
+    const net = awards.find(total => total.currency === currency);
+    if (net) amounts.push(originalAwardText(net.amount, amount, currency));
+  }
   return [`${amounts.join(", ")}.`, ...facts.reasons.map((reason) => reason.replace(/\.?$/, ".")), "The funding gap has not been assessed."].join(" ");
 }
 

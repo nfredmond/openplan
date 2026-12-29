@@ -589,6 +589,15 @@ describe("a packet made before plan records were kept", () => {
     expect((await judge()).changes).toEqual(["Project funding"]);
   });
 
+  it("calls the change in a legacy plan commitment a commitment after release", async () => {
+    const award = { id: "award", project_id: FRESH_P1, awarded_amount: 100, match_amount: 0 };
+    source.rtpFundingSnapshot = buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [award] }] });
+    db.funding_awards = [{ ...award, ...CLOSED, closure_basis: "reconciled_with_balance", closure_released_amount: 50 }];
+    const { entries } = await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
+    expect(entries[0].evaluation.planComparison?.items.find(item => item.label === "Project funding")?.detail)
+      .toContain("Committed: $100 to $50 ($50.00 released at closeout)");
+  });
+
   it("explains the release when the currency totals differ from a saved plan", async () => {
     const revision = "20000000-0000-4000-8000-000000000001";
     db.funding_award_handoff_revisions = [{ id: revision, terms: { issuanceDisposition: { state: "issued" } } }];
@@ -601,7 +610,7 @@ describe("a packet made before plan records were kept", () => {
     source.rtpFundingSnapshot = (await load()).livePlan!.funding!;
     Object.assign(db.funding_awards[1], CLOSED, { closure_basis: "reconciled_with_balance", closure_released_amount: 50 });
     expect((await load()).evaluation.planComparison?.items.find((item) => item.label === "Project funding")?.detail)
-      .toContain("$300 to $250 ($50.00 released at closeout)");
+      .toContain("Committed: $300 to $250 ($50.00 released at closeout)");
   });
 
   it("compares the reimbursement status it printed, including closed awards and exceptions", async () => {

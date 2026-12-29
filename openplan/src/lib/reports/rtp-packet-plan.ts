@@ -1,7 +1,7 @@
 /** The renderer supplies the ordered fragments. Only their fingerprints and short labels leave the server. */
 import { z } from "zod";
-import { formatCurrencyTotals } from "@/lib/grants/award-currency";
-import { comparableFundingTotals, comparableFundingText, readComparableFunding, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
+import { comparableFundingChanges } from "@/lib/grants/award-currency";
+import { readComparableFunding, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { hashFrozenRecord as digest } from "@/lib/land-use-plans/versioning";
 import { formatMoney } from "@/lib/money/format";
@@ -330,18 +330,9 @@ function compareFunding(stored: Record<string, unknown> | null, plan: RtpLivePla
     if (show(saved) !== show(live)) changes.push(label + ": " + show(saved) + " to " + show(live) + (key === "committedFundingAmount" ? releasedAtCloseoutAside(live) : "") + ".");
   };
   if (!sameGap) amount("Uncovered, " + GAP_LEAVES_OUT, "unfundedAfterLikelyAmount");
-  amount("Awarded", "committedFundingAmount");
+  amount(saved.committedReleasedAmount || live.committedReleasedAmount ? "Committed" : "Awarded", "committedFundingAmount");
   if (saved.comparableFunding && live.comparableFunding) {
-    for (const field of ["ceiling", "match"] as const) {
-      const before = comparableFundingText(saved.comparableFunding, field);
-      const after = comparableFundingText(live.comparableFunding, field);
-      if (before === after) continue;
-      const from = formatCurrencyTotals(comparableFundingTotals(saved.comparableFunding, field), "auto");
-      const to = formatCurrencyTotals(comparableFundingTotals(live.comparableFunding, field), "auto");
-      const release = field === "ceiling" ? releasedAtCloseoutAside(live.comparableFunding) : "";
-      const label = release ? "Committed" : field === "ceiling" ? "Recorded award ceilings" : "Recorded match";
-      changes.push((from === to ? `${label} changed in scope` : `${label}: ${from} to ${to}`) + release + ".");
-    }
+    changes.push(...comparableFundingChanges(saved.comparableFunding, live.comparableFunding));
   }
   const reimbursement = text(stored.reimbursementLabel);
   // The first rule still gives the saved status and totals. Only a closeout can hide behind that, and closing an award saves it.

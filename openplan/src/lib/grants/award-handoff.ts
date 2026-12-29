@@ -219,7 +219,7 @@ export type AwardsLeftOut = { reason: string; count: number };
 /** `match` is null when no award in the currency states one. */
 export type AwardMoneyTotal = { currency: string; ceiling: ExactMoneyAmount; match: ExactMoneyAmount | null };
 export type ComparableFunding = {
-  state: "exact" | "unassessed"; amountMeaning: "recorded_award_ceiling"; currency: string | null;
+  state: "exact" | "unassessed"; amountMeaning: "recorded_award_ceiling" | "committed_after_release"; currency: string | null;
   ceiling: ExactMoneyAmount | null; match: ExactMoneyAmount | null; reasons: string[];
   versions: Array<{ awardId: string; revisionId: string }>;
   /** One total for each currency, when the awards do not all share one total or some state no match. */
@@ -299,7 +299,7 @@ export function comparableAwardFunding(awards: ComparableAward[]): ComparableFun
     ...(matchLeftOut ? [matchLeftOut] : []),
   ];
   return {
-    state: exact ? "exact" : "unassessed", amountMeaning: "recorded_award_ceiling", currency: only?.currency ?? null,
+    state: exact ? "exact" : "unassessed", amountMeaning: released.length ? "committed_after_release" : "recorded_award_ceiling", currency: only?.currency ?? null,
     ceiling: exact ? only.ceiling : null, match: exact && !matchLeftOut ? only.match : null, reasons, versions,
     ...(exact && !matchLeftOut ? {} : { totals }), ...(leftOut.length ? { leftOut } : {}), ...(released.length ? { released } : {}),
   };
@@ -384,7 +384,7 @@ export function comparableFundingDisclosure(facts: ComparableFunding): string {
   return `${facts.released ? "Committed" : "Recorded award ceilings"} ${comparableFundingText(facts)}; match ${comparableFundingText(facts,'match')}. Terms ${facts.versions.map((v)=>`${v.awardId}/${v.revisionId}`).join(', ')}. Target coverage and spending authorization remain unassessed.`;
 }
 export function readComparableFunding(value: unknown): ComparableFunding | undefined {
-  const parsed=z.object({state:z.enum(['exact','unassessed']),amountMeaning:z.literal('recorded_award_ceiling'),currency:z.string().regex(/^[A-Z]{3}$/).nullable(),ceiling:z.union([z.number(),z.string()]).nullable(),match:z.union([z.number(),z.string()]).nullable(),reasons:z.array(z.string()),versions:z.array(z.object({awardId:id,revisionId:id})),
+  const parsed=z.object({state:z.enum(['exact','unassessed']),amountMeaning:z.enum(['recorded_award_ceiling','committed_after_release']),currency:z.string().regex(/^[A-Z]{3}$/).nullable(),ceiling:z.union([z.number(),z.string()]).nullable(),match:z.union([z.number(),z.string()]).nullable(),reasons:z.array(z.string()),versions:z.array(z.object({awardId:id,revisionId:id})),
     totals:z.array(z.object({currency:z.string().regex(/^[A-Z]{3}$/),ceiling:z.union([z.number(),z.string()]),match:z.union([z.number(),z.string()]).nullable()})).optional(),
     leftOut:z.array(z.object({reason:z.string(),count:z.number()})).optional(),
     released:z.array(z.object({amount:z.union([z.number(),z.string()]),currency:z.string().regex(/^[A-Z]{3}$/)})).optional()}).safeParse(value);

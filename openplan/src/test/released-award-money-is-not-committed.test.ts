@@ -1,3 +1,4 @@
+import { buildFundingPostureDriftItem } from "@/app/(app)/reports/[reportId]/_components/_funding-drift";
 import { describe, expect, it } from "vitest";
 import { awardDrawdown, awardDrawdownTotals, awardedFigure, type AwardInvoiceRow, type FundingAwardRow } from "@/lib/dashboard/chart-series";
 import type { ChartReadOutcome } from "@/lib/dashboard/insights";
@@ -63,11 +64,39 @@ describe("money given back to the funder at close-out is not committed funding",
     const managed: FundingAwardLike = { ...open, id: "10000000-0000-4000-8000-000000000001", awarded_amount: "200.00", match_amount: "20.00", currency_code: "USD", latest_handoff_revision_id: revision, current_handoff_revision_id: revision };
     const facts = comparableAwardFunding([managed, released]);
     expect(facts).toMatchObject({ state: "exact", ceiling: 50200, released: [{ amount: 50000, currency: "USD" }] });
-    expect(planAwardAmounts(facts)).toContain("$50,200 awarded");
+    expect(facts.amountMeaning).toBe("committed_after_release");
+    expect(planAwardAmounts(facts)).toContain("$50,200 committed");
+    expect(planAwardAmounts(facts)).toContain("$100,200 originally awarded");
     expect(planAwardAmounts(facts)).toContain("$50,000.00 released at closeout.");
     expect(comparableFundingText(facts)).toBe("50200 USD; $50,000.00 released at closeout");
     expect(readComparableFunding(saved(facts))).toEqual(facts);
     expect(comparableAwardFunding([managed, { ...released, closure_basis: "earned_coverage", closure_released_amount: null }])).not.toHaveProperty("released");
+  });
+
+  it.each(["USD", "CAD"])("compares the same managed %s and closed legacy rows without relying on timestamps", currency_code => {
+    const managed = { ...open, id: "10000000-0000-4000-8000-000000000001", awarded_amount: "200.00",
+      currency_code, latest_handoff_revision_id: revision, current_handoff_revision_id: revision };
+    const snapshot = (award: FundingAwardLike) => buildProjectFundingSnapshot({ profile, awards: [managed, award], invoices });
+    const live = snapshot(released);
+    // Before releases were deducted, the same closed award contributed its whole ceiling.
+    const original = { ...live, comparableFunding: comparableAwardFunding([managed, { ...released, closure_released_amount: null }]) };
+    const stored = parseStoredFundingSnapshot(saved({ sourceContext: { projectFundingSnapshot: original } }))!;
+    const before = saved(stored);
+    expect(stored.committedFundingAmount).toBeNull();
+    expect(live.committedFundingAmount).toBeNull();
+    expect(stored.latestSourceUpdatedAt).toBe(live.latestSourceUpdatedAt);
+    const drift = buildFundingPostureDriftItem(stored, live, null);
+    expect(drift?.status).toBe("updated");
+    expect(drift?.detail).toContain(currency_code === "USD" ? "Committed: $100,200 to $50,200" : "CA$200");
+    expect(drift?.detail).toContain("$50,000.00 released at closeout");
+    const corrected = parseStoredFundingSnapshot(saved({ sourceContext: { projectFundingSnapshot: live } }))!;
+    expect(buildFundingPostureDriftItem(corrected, live, null)?.status).toBe("unchanged");
+    const reopened = snapshot({ ...released, closure_basis: null, closure_released_amount: null,
+      spending_status: "active", reopened_at: "2026-12-21T17:00:00Z" });
+    const reversal = buildFundingPostureDriftItem(corrected, reopened, null);
+    expect(reversal?.detail).toContain("Committed:");
+    expect(reversal?.detail).toContain(currency_code === "USD" ? "$100,200" : "$100,000");
+    expect(stored).toEqual(before);
   });
 
   it("comes off the dashboard's awarded figure and its chart", () => {

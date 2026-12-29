@@ -301,7 +301,7 @@ function applyDueBounds(
   column: string,
   bounds: DueBounds,
   keepUndated: boolean,
-  instant: { timeZone: string } | null
+  instant: { timeZone: string; listingDays: boolean } | null
 ): WorkQuery {
   const days: Array<["lt" | "gte" | "lte", string]> = [];
   if (bounds.dueBefore) days.push(["lt", bounds.dueBefore]);
@@ -312,9 +312,15 @@ function applyDueBounds(
   // calendar date is accepted. The throw becomes a reported failed read.
   if (!days.every(([, value]) => CALENDAR_DATE.test(value))) throw new Error("due-date bound is not a calendar date");
   const ranges: Array<["lt" | "gte" | "lte", string]> = instant
-    ? days.map(([op, day]) =>
-        op === "lte" ? ["lt", dayStartIn(addDays(day, 1), instant.timeZone)] : [op, dayStartIn(day, instant.timeZone)]
-      )
+    ? days.map(([op, day]) => {
+        const boundary = op === "lte" ? addDays(day, 1) : day;
+        const local = dayStartIn(boundary, instant.timeZone);
+        // A listing with no time is stored at 23:59:59 UTC on its named day.
+        // East of UTC that can be later than the end of the local day.
+        const utc = boundary + "T00:00:00.000Z";
+        if (op === "gte") return ["gte", local];
+        return ["lt", instant.listingDays && utc > local ? utc : local];
+      })
     : days;
   if (!keepUndated) {
     return ranges.reduce((next, [op, value]) => next[op](column, value), query);
@@ -526,7 +532,7 @@ function filteredSourceQuery(client: WorkReadClient, source: MyWorkSource, optio
       dueColumn,
       options,
       (Boolean(source.dueColumn) || undatedToo) && !options.datedOnly,
-      source.dueIsInstant ? { timeZone: options.timeZone } : null
+      source.dueIsInstant ? { timeZone: options.timeZone, listingDays: source.id === "grant_application_due" } : null
     );
   }
   if (datedRead && dueColumn) query = query.not(dueColumn, "is", null);
@@ -556,7 +562,15 @@ async function readSource(
           ordered().order("id", { ascending: true }).range(from, to) as PromiseLike<
             PagedReadPage<Record<string, unknown>, { message?: string | null }>
           >,
-        (row) => source.toItems([row], options).length > 0,
+        (row) => source.toItems([row], options).some(item => {
+          if (source.id !== "grant_application_due") return true;
+          // Check the displayed day before a timed closing can consume a place
+          // in the widened candidate window.
+          const day = calendarDayOf(item.dueOn, options.timeZone);
+          return !!day && (!options.dueBefore || day < options.dueBefore)
+            && (!options.dueOnOrAfter || day >= options.dueOnOrAfter)
+            && (!options.dueOnOrBefore || day <= options.dueOnOrBefore);
+        }),
         options.limitPerSource,
         `${source.readLabel} have more rows than could be read`
       );

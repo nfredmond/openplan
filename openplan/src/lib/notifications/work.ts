@@ -1781,6 +1781,12 @@ export async function sweepWorkDeadlines(
   // still mailed: the next sweep finds them present and would never mail them.
   const outcomes: ReminderWriteOutcome[] = [];
   try {
+    // Each RPC gets a later creation time. Write the earliest overdue work last
+    // so even a full inbox starts with it. Equal priorities keep source order.
+    if (eligible.length > REMINDER_WRITE_BATCH) {
+      eligible.sort((a, b) => Number(a.isOverdue) - Number(b.isOverdue)
+        || (b.dueDay ?? b.due_on).localeCompare(a.dueDay ?? a.due_on));
+    }
     const requested = eligible.map(({ isOverdue: _isOverdue, needsReview: _needsReview, dueDay: _dueDay, otherDate: _otherDate, ...row }) => row);
     if (new Set(requested.map(reminderIdentity)).size !== requested.length) {
       throw new Error("The reminder request contains duplicate identities.");
