@@ -99,7 +99,7 @@ export function accuracyByClassSvg(
   });
 
   parts.push(
-    `<text x="${PADDING.left}" y="${height - 10}" font-family="system-ui,sans-serif" font-size="10" fill="${colors.textSecondary}">Median difference between modelled and observed volume</text>`,
+    `<text x="${PADDING.left}" y="${height - 10}" font-family="system-ui,sans-serif" font-size="10" fill="${colors.textSecondary}">Median difference between modeled and observed volume</text>`,
     `</svg>`
   );
   return parts.join("");

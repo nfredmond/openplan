@@ -1,4 +1,5 @@
 import { lookupStageGateInTemplate } from "@/lib/stage-gates/gate-vocabulary";
+import { inWords } from "@/lib/text/words";
 import { fundingAwardObligationStanding } from "@/lib/programs/catalog";
 import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
 /**
@@ -212,9 +213,7 @@ function isWithinFailedRunWindow(createdAt: string | null, now: Date): boolean {
 }
 
 function humanizeStatus(value: string | null): string | null {
-  if (!value) return null;
-  const spaced = value.replace(/_/g, " ");
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+  return value ? inWords(value) : null;
 }
 
 function deadlineBadge(kindLabel: string, overdue: boolean): MyWorkItem["badge"] {

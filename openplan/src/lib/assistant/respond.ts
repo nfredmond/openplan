@@ -1,4 +1,5 @@
 import { fundingCommands, fundingCommandHref, queueDepth, queueNotice } from "@/lib/assistant/workspace-queue";
+import { counted } from "@/lib/text/words";
 import {
   findAssistantAction,
   getAssistantActions,
@@ -77,10 +78,6 @@ function formatDateTime(value: string | null | undefined): string {
   if (!value) return "Unknown";
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
-function pluralize(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : plural}`;
 }
 
 function formatRtpFundingBackedReleaseReviewPressure(count: number): string {
@@ -970,9 +967,9 @@ function buildScenarioPreview(context: ScenarioAssistantContext): AssistantPrevi
       context.scenarioSet.planningQuestion
         ? `Planning question: ${context.scenarioSet.planningQuestion}`
         : "No explicit planning question is captured on this scenario set yet.",
-      `${pluralize(context.alternativeCount, "alternative")} registered in the set.`,
+      `${counted(context.alternativeCount, "alternative")} registered in the set.`,
       context.comparisonBoard.length > 0
-        ? `${pluralize(context.comparisonBoard.length, "comparison card")} currently have distinct baseline-versus-alternative evidence.`
+        ? `${counted(context.comparisonBoard.length, "comparison card")} currently have distinct baseline-versus-alternative evidence.`
         : "No comparison card is ready yet because baseline or alternative run attachments are still incomplete.",
     ],
     quickLinks: buildAssistantOperations(context),
@@ -996,7 +993,7 @@ function buildModelPreview(context: ModelAssistantContext): AssistantPreview {
       context.readiness.reason,
       context.schemaPending
         ? "Model-run tables are still pending in this database, so recent execution history is temporarily degraded."
-        : `${pluralize(context.recentModelRuns.length, "recent model run")} visible from this record.`,
+        : `${counted(context.recentModelRuns.length, "recent model run")} visible from this record.`,
     ],
     quickLinks: buildAssistantOperations(context),
     suggestedActions: getAssistantActions(context.kind),
@@ -1291,7 +1288,7 @@ function buildWorkspaceResponse(
     workflowId,
     label,
     title: `${context.workspace.name ?? "Workspace"} overview`,
-    summary: `This workspace currently reads as a planning-control shell with ${pluralize(context.recentRuns.length, "recent run")} visible${context.recentProject ? ` and ${context.recentProject.name} as the most recent project` : ""}.${rtpFundingReviewCount > 0 ? ` ${rtpFundingReviewPressure}` : fundingDecisionCount > 0 && leadFundingDecisionDetail ? ` Lead grant decision cue: ${leadFundingDecisionDetail}` : ""} Across the workspace: ${context.operationsSummary.posture}.`,
+    summary: `This workspace currently reads as a planning-control shell with ${counted(context.recentRuns.length, "recent run")} visible${context.recentProject ? ` and ${context.recentProject.name} as the most recent project` : ""}.${rtpFundingReviewCount > 0 ? ` ${rtpFundingReviewPressure}` : fundingDecisionCount > 0 && leadFundingDecisionDetail ? ` Lead grant decision cue: ${leadFundingDecisionDetail}` : ""} Across the workspace: ${context.operationsSummary.posture}.`,
     findings: [
       context.recentProject
         ? `Most recent project: ${context.recentProject.name} · ${context.recentProject.status} · ${context.recentProject.deliveryPhase}.`
@@ -1375,7 +1372,7 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
               context.stageGateSummary,
               "No stage gate is currently recorded on HOLD."
             ),
-        `${pluralize(context.counts.risks, "risk")} and ${pluralize(context.counts.issues, "issue")} are visible on the project record.`,
+        `${counted(context.counts.risks, "risk")} and ${counted(context.counts.issues, "issue")} are visible on the project record.`,
         blockedGate?.missingArtifacts.length
           ? `Missing artifacts on the blocked gate: ${blockedGate.missingArtifacts.join(", ")}.`
           // Same rule as the two findings above: with the log unread there is no
@@ -1511,13 +1508,13 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
       workflowId,
       label,
       title: `Data readiness for ${context.project.name}`,
-      summary: `${context.project.name} has ${pluralize(context.counts.linkedDatasets, "linked dataset")} visible from Data Hub, with ${context.counts.overlayReadyDatasets} already drawable in analysis surfaces.`,
+      summary: `${context.project.name} has ${counted(context.counts.linkedDatasets, "linked dataset")} visible from Data Hub, with ${context.counts.overlayReadyDatasets} already drawable in analysis surfaces.`,
       findings: [
         context.linkedDatasets.length > 0
           ? `Visible datasets: ${context.linkedDatasets.slice(0, 3).map((dataset) => dataset.name).join(" · ")}.`
           : "No linked datasets are visible from this project snapshot.",
         `${context.linkedDatasets.filter((dataset) => dataset.thematicReady).length} datasets are already thematic-ready rather than registry-only.`,
-        `${pluralize(context.recentRuns.length, "recent run")} are available to support the project story from Analysis Studio.`,
+        `${counted(context.recentRuns.length, "recent run")} are available to support the project story from Analysis Studio.`,
       ],
       nextSteps: [
         context.linkedDatasets.some((dataset) => dataset.overlayReady)
@@ -2221,10 +2218,10 @@ function buildScenarioResponse(context: ScenarioAssistantContext, workflowId: st
           ? `Baseline registered: ${context.baselineEntry.label}${context.baselineEntry.attachedRunId ? " with attached run evidence" : " but still missing a run attachment"}.`
           : "No baseline entry is registered yet, so the handoff cannot be complete.",
         context.comparisonBoard.length > 0
-          ? `${pluralize(context.comparisonBoard.length, "comparison-ready alternative")} can already open with explicit baseline pairing.`
+          ? `${counted(context.comparisonBoard.length, "comparison-ready alternative")} can already open with explicit baseline pairing.`
           : "No comparison-ready alternatives are visible yet.",
         context.linkedReports.length > 0
-          ? `${pluralize(context.linkedReports.length, "linked report")} already touch this scenario set's evidence chain.`
+          ? `${counted(context.linkedReports.length, "linked report")} already touch this scenario set's evidence chain.`
           : "No linked reports are currently carrying this scenario set forward.",
       ],
       nextSteps: [
@@ -2526,7 +2523,7 @@ function buildReportResponse(context: ReportAssistantContext, workflowId: string
     workflowId,
     label,
     title: `${context.kind === "rtp_packet_report" ? "RTP packet audit" : "Report audit"}: ${context.report.title}`,
-    summary: `${context.report.title} is grounded on ${pluralize(context.runs.length, "linked run")}, ${pluralize(context.enabledSections, "enabled section")}, and ${pluralize(context.artifactCount, "generated artifact")}.`,
+    summary: `${context.report.title} is grounded on ${counted(context.runs.length, "linked run")}, ${counted(context.enabledSections, "enabled section")}, and ${counted(context.artifactCount, "generated artifact")}.`,
     findings: [
       context.rtpCycle ? `RTP cycle: ${context.rtpCycle.title} · ${context.rtpCycle.status} · ${packetFreshness.label}.` : null,
       context.project ? `Project: ${context.project.name}.` : "No project is attached to this report.",
@@ -2667,7 +2664,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
   const opportunities = lane?.opportunities ?? null;
   const awards = lane?.awards ?? null;
   const opportunityLine = opportunities
-    ? `${pluralize(opportunities.total, "funding opportunity", "funding opportunities")} on record: ${opportunities.monitor} monitor, ${opportunities.pursue} pursue, ${opportunities.skip} skip; ${opportunities.awaitingDecision} still awaiting a pursue-or-skip call.`
+    ? `${counted(opportunities.total, "funding opportunity", "funding opportunities")} on record: ${opportunities.monitor} monitor, ${opportunities.pursue} pursue, ${opportunities.skip} skip; ${opportunities.awaitingDecision} still awaiting a pursue-or-skip call.`
     : laneUnknown(context, "the funding opportunity queue", ASSISTANT_READ_SUBJECTS.fundingOpportunities);
   const lead = opportunities?.lead;
   const decision = lead?.deadlineKind === "decision";
@@ -2680,7 +2677,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
     : laneUnknown(context, "grant deadline pressure", ASSISTANT_READ_SUBJECTS.fundingOpportunities);
   const awardLine = awards
     ? awards.total > 0
-      ? `${pluralize(awards.total, "funding award")} recorded${awards.awardedAmount !== null ? ` totalling ${formatCurrency(awards.awardedAmount)}` : ""}, ${awards.activeSpending} actively spending, ${awards.riskFlagged} risk-flagged.`
+      ? `${counted(awards.total, "funding award")} recorded${awards.awardedAmount !== null ? ` totaling ${formatCurrency(awards.awardedAmount)}` : ""}, ${awards.activeSpending} actively spending, ${awards.riskFlagged} risk-flagged.`
       : "No funding award is recorded yet, so nothing here is committed dollars."
     : laneUnknown(context, "the funding award record", ASSISTANT_READ_SUBJECTS.fundingAwards);
 
@@ -2719,7 +2716,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
       title: "Funding award posture",
       summary: awards
         ? awards.total > 0
-          ? `${pluralize(awards.total, "award")} recorded${awards.awardedAmount !== null ? ` totalling ${formatCurrency(awards.awardedAmount)}` : ""}: ${awards.activeSpending} actively spending and ${awards.riskFlagged} carrying a risk flag.`
+          ? `${counted(awards.total, "award")} recorded${awards.awardedAmount !== null ? ` totaling ${formatCurrency(awards.awardedAmount)}` : ""}: ${awards.activeSpending} actively spending and ${awards.riskFlagged} carrying a risk flag.`
           : "No funding award is recorded in this workspace yet. Grant work here is still opportunities, not committed dollars."
         : "The award posture is unknown: the funding award read failed, and an empty award list over a failed read is not an award-free workspace.",
       findings: [
@@ -2750,13 +2747,13 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
     title: `Grants in ${context.workspace.name ?? "this workspace"}`,
     summary: opportunities
       ? awards
-        ? `${pluralize(opportunities.total, "funding opportunity", "funding opportunities")} and ${pluralize(awards.total, "recorded award")} are visible from this register.`
-        : `${pluralize(opportunities.total, "funding opportunity", "funding opportunities")} ${opportunities.total === 1 ? "is" : "are"} visible from this register; the award records could not be read.`
+        ? `${counted(opportunities.total, "funding opportunity", "funding opportunities")} and ${counted(awards.total, "recorded award")} are visible from this register.`
+        : `${counted(opportunities.total, "funding opportunity", "funding opportunities")} ${opportunities.total === 1 ? "is" : "are"} visible from this register; the award records could not be read.`
       : "The grants register could not be fully read, so this brief reports what failed rather than inventing a quiet queue.",
     findings: [opportunityLine, deadlineLine, awardLine],
     nextSteps: [
       opportunities && opportunities.awaitingDecision + opportunities.overdueDecision > 0
-        ? `Decide the ${pluralize(opportunities.awaitingDecision + opportunities.overdueDecision, "monitored opportunity", "monitored opportunities")} still awaiting a call (pursue or skip) so gap math stops counting maybes.`
+        ? `Decide the ${counted(opportunities.awaitingDecision + opportunities.overdueDecision, "monitored opportunity", "monitored opportunities")} still awaiting a call (pursue or skip) so gap math stops counting maybes.`
         : "Keep decision states current so the workspace funding queue stays trustworthy.",
       "Use the grants register itself for any change; this panel reads and explains only.",
     ],
@@ -2776,16 +2773,16 @@ function buildInvoicingLaneResponse(context: WorkspaceAssistantContext, workflow
   const receivables = lane?.receivables ?? null;
   const unlinkedCount = reimbursements ? reimbursements.invoiceCount - reimbursements.linkedToAwardCount : null;
   const reimbursementLine = reimbursements
-    ? `${pluralize(reimbursements.invoiceCount, "reimbursement invoice")} across ${pluralize(reimbursements.awardsWithInvoices, "funding award")}: ${reimbursements.draft} draft, ${reimbursements.internalReview} in internal review, ${reimbursements.submitted} submitted, ${reimbursements.approvedForPayment} approved for payment, ${reimbursements.paid} paid, ${reimbursements.rejected} rejected.`
+    ? `${counted(reimbursements.invoiceCount, "reimbursement invoice")} across ${counted(reimbursements.awardsWithInvoices, "funding award")}: ${reimbursements.draft} draft, ${reimbursements.internalReview} in internal review, ${reimbursements.submitted} submitted, ${reimbursements.approvedForPayment} approved for payment, ${reimbursements.paid} paid, ${reimbursements.rejected} rejected.`
     : laneUnknown(context, "the funder reimbursement register", ASSISTANT_READ_SUBJECTS.reimbursementInvoices);
   const unlinkedLine =
     reimbursements && unlinkedCount !== null
       ? unlinkedCount > 0
-        ? `${pluralize(unlinkedCount, "invoice")} carr${unlinkedCount === 1 ? "ies" : "y"} no funding-award link, so ${unlinkedCount === 1 ? "it" : "they"} cannot be reconciled against committed dollars.`
+        ? `${counted(unlinkedCount, "invoice")} carr${unlinkedCount === 1 ? "ies" : "y"} no funding-award link, so ${unlinkedCount === 1 ? "it" : "they"} cannot be reconciled against committed dollars.`
         : "Every reimbursement invoice is linked to a funding award."
       : laneUnknown(context, "invoice-to-award linkage", ASSISTANT_READ_SUBJECTS.reimbursementInvoices);
   const receivableLine = receivables
-    ? `${pluralize(receivables.invoiceCount, "client invoice")}: ${receivables.draft} draft, ${receivables.sent} sent, ${receivables.paid} paid, ${receivables.voided} voided${receivables.outstandingAmount !== null ? `, with ${formatCurrency(receivables.outstandingAmount)} sent and unpaid` : ""}.`
+    ? `${counted(receivables.invoiceCount, "client invoice")}: ${receivables.draft} draft, ${receivables.sent} sent, ${receivables.paid} paid, ${receivables.voided} voided${receivables.outstandingAmount !== null ? `, with ${formatCurrency(receivables.outstandingAmount)} sent and unpaid` : ""}.`
     : laneUnknown(context, "the client receivables register", ASSISTANT_READ_SUBJECTS.clientInvoices);
 
   if (workflowId === "invoicing-reimbursements") {
@@ -2795,7 +2792,7 @@ function buildInvoicingLaneResponse(context: WorkspaceAssistantContext, workflow
       title: "Outstanding funder reimbursements",
       summary: reimbursements
         ? reimbursements.outstandingNetAmount !== null
-          ? `${formatCurrency(reimbursements.outstandingNetAmount)} net is submitted or approved and not yet paid across ${pluralize(reimbursements.submitted + reimbursements.approvedForPayment, "invoice")}.`
+          ? `${formatCurrency(reimbursements.outstandingNetAmount)} net is submitted or approved and not yet paid across ${counted(reimbursements.submitted + reimbursements.approvedForPayment, "invoice")}.`
           : "No reimbursement invoice is currently sitting between submission and payment."
         : "The outstanding reimbursement picture is unknown. The invoice read failed, and a quiet register over a failed read is not a settled one.",
       findings: [reimbursementLine, unlinkedLine, receivableLine],
@@ -2823,7 +2820,7 @@ function buildInvoicingLaneResponse(context: WorkspaceAssistantContext, workflow
       title: "Client receivables",
       summary: receivables
         ? receivables.outstandingAmount !== null
-          ? `${formatCurrency(receivables.outstandingAmount)} is sent and unpaid across ${pluralize(receivables.sent, "client invoice")}.`
+          ? `${formatCurrency(receivables.outstandingAmount)} is sent and unpaid across ${counted(receivables.sent, "client invoice")}.`
           : receivables.invoiceCount > 0
             ? "Client invoices exist but nothing is currently sent and awaiting payment."
             : "No client invoice is recorded yet."
@@ -2871,7 +2868,7 @@ function buildEngagementLaneResponse(context: WorkspaceAssistantContext, workflo
   const moderation = lane?.moderation ?? null;
   const moderationCount = moderation ? moderation.pending + moderation.flagged : null;
   const campaignLine = campaigns
-    ? `${pluralize(campaigns.total, "campaign")}: ${campaigns.draft} draft, ${campaigns.active} active, ${campaigns.closed} closed, ${campaigns.archived} archived. ${campaigns.publicOpen} collecting public input right now.`
+    ? `${counted(campaigns.total, "campaign")}: ${campaigns.draft} draft, ${campaigns.active} active, ${campaigns.closed} closed, ${campaigns.archived} archived. ${campaigns.publicOpen} collecting public input right now.`
     : laneUnknown(context, "the campaign register", ASSISTANT_READ_SUBJECTS.engagementCampaigns);
   const moderationLine =
     moderation && moderationCount !== null
@@ -2893,7 +2890,7 @@ function buildEngagementLaneResponse(context: WorkspaceAssistantContext, workflo
       summary:
         moderation && moderationCount !== null
           ? moderationCount > 0
-            ? `${pluralize(moderationCount, "public submission")} ${moderationCount === 1 ? "waits" : "wait"} on moderation across this workspace's campaigns.`
+            ? `${counted(moderationCount, "public submission")} ${moderationCount === 1 ? "waits" : "wait"} on moderation across this workspace's campaigns.`
             : "Nothing is waiting on moderation."
           : "The moderation queue is unknown. Its read failed, and a quiet queue over a failed read is not a clear one.",
       findings: [moderationLine, campaignLine],
@@ -2944,7 +2941,7 @@ function buildEngagementLaneResponse(context: WorkspaceAssistantContext, workflo
     label,
     title: `Engagement in ${context.workspace.name ?? "this workspace"}`,
     summary: campaigns
-      ? `${pluralize(campaigns.total, "campaign")} on record, ${campaigns.publicOpen} collecting public input right now.`
+      ? `${counted(campaigns.total, "campaign")} on record, ${campaigns.publicOpen} collecting public input right now.`
       : "The engagement register could not be fully read, so this brief reports what failed rather than inventing a quiet register.",
     findings: [campaignLine, moderationLine],
     nextSteps: [
@@ -2969,7 +2966,7 @@ function buildSafetyLaneResponse(context: WorkspaceAssistantContext, workflowId:
   const latest = ingests?.latest ?? null;
   const ingestLine = ingests
     ? ingests.recentCount > 0
-      ? `${pluralize(ingests.recentCount, "recent crash import")}: ${ingests.ready} ready, ${ingests.failed} failed, ${ingests.noCoverage} with no source coverage, ${ingests.inFlight} in flight.`
+      ? `${counted(ingests.recentCount, "recent crash import")}: ${ingests.ready} ready, ${ingests.failed} failed, ${ingests.noCoverage} with no source coverage, ${ingests.inFlight} in flight.`
       : "No crash data has been imported into this workspace yet."
     : laneUnknown(context, "this workspace's crash imports", ASSISTANT_READ_SUBJECTS.crashImports);
   const latestLine = latest
@@ -3047,7 +3044,7 @@ function buildSafetyLaneResponse(context: WorkspaceAssistantContext, workflowId:
     title: `Safety data in ${context.workspace.name ?? "this workspace"}`,
     summary: ingests
       ? ingests.recentCount > 0
-        ? `${pluralize(ingests.recentCount, "recent crash import")} ground this workspace's safety picture: ${ingests.ready} ready to analyse, ${ingests.failed} failed.`
+        ? `${counted(ingests.recentCount, "recent crash import")} ground this workspace's safety picture: ${ingests.ready} ready to analyze, ${ingests.failed} failed.`
         : "No crash data has been imported yet, so the safety lane has nothing to answer from."
       : "The crash import register could not be read, so this brief reports the failure rather than inventing an empty safety record.",
     findings: [ingestLine, ...(latestLine ? [latestLine] : []), severityLine],
@@ -3074,13 +3071,13 @@ function buildAerialLaneResponse(context: WorkspaceAssistantContext, workflowId:
   const packages = lane?.packages ?? null;
   const custodyPendingCount = processing ? processing.custodyPartial + processing.custodyNone : null;
   const missionLine = missions
-    ? `${pluralize(missions.total, "mission")}: ${missions.planned} planned, ${missions.active} active, ${missions.complete} complete, ${missions.cancelled} cancelled.`
+    ? `${counted(missions.total, "mission")}: ${missions.planned} planned, ${missions.active} active, ${missions.complete} complete, ${missions.cancelled} cancelled.`
     : laneUnknown(context, "this workspace's aerial missions", ASSISTANT_READ_SUBJECTS.aerialMissions);
   const processingLine = processing
-    ? `${pluralize(processing.total, "processing job")}: ${processing.active} active, ${processing.failed} failed, ${processing.succeeded} succeeded. Artifact custody complete on ${processing.custodyComplete}, partial on ${processing.custodyPartial}, none on ${processing.custodyNone}.`
+    ? `${counted(processing.total, "processing job")}: ${processing.active} active, ${processing.failed} failed, ${processing.succeeded} succeeded. Artifact custody complete on ${processing.custodyComplete}, partial on ${processing.custodyPartial}, none on ${processing.custodyNone}.`
     : laneUnknown(context, "aerial processing jobs", ASSISTANT_READ_SUBJECTS.aerialProcessingJobs);
   const packageLine = packages
-    ? `${pluralize(packages.total, "evidence package")}: ${packages.processing} processing, ${packages.qaPending} in QA, ${packages.ready} ready, ${packages.shared} shared. ${packages.verificationReady} verification-ready.`
+    ? `${counted(packages.total, "evidence package")}: ${packages.processing} processing, ${packages.qaPending} in QA, ${packages.ready} ready, ${packages.shared} shared. ${packages.verificationReady} verification-ready.`
     : laneUnknown(context, "aerial evidence packages", ASSISTANT_READ_SUBJECTS.aerialEvidencePackages);
 
   if (workflowId === "aerial-jobs") {
@@ -3137,7 +3134,7 @@ function buildAerialLaneResponse(context: WorkspaceAssistantContext, workflowId:
     label,
     title: `Aerial operations in ${context.workspace.name ?? "this workspace"}`,
     summary: missions
-      ? `${pluralize(missions.total, "mission")} on record with ${processing ? pluralize(processing.total, "processing job") : "an unreadable job lane"} and ${packages ? pluralize(packages.total, "evidence package") : "an unreadable package lane"} behind them.`
+      ? `${counted(missions.total, "mission")} on record with ${processing ? counted(processing.total, "processing job") : "an unreadable job lane"} and ${packages ? counted(packages.total, "evidence package") : "an unreadable package lane"} behind them.`
       : "The aerial register could not be fully read, so this brief reports what failed rather than inventing an idle program.",
     findings: [missionLine, processingLine, packageLine],
     nextSteps: [
@@ -3160,13 +3157,13 @@ function buildKnowledgeBaseLaneResponse(context: WorkspaceAssistantContext, work
   const lane = moduleLaneOf(context, "knowledge_base");
   const documents = lane?.documents ?? null;
   const documentLine = documents
-    ? `${pluralize(documents.total, "document")}: ${documents.ready} ready, ${documents.inFlight} still extracting, ${documents.extractionFailed} failed extraction, ${pluralize(documents.stored, "stored file")} that cannot be cited yet, ${documents.archived} archived. ${documents.linkedToProject} linked across ${pluralize(documents.projectCount, "project")}.`
+    ? `${counted(documents.total, "document")}: ${documents.ready} ready, ${documents.inFlight} still extracting, ${documents.extractionFailed} failed extraction, ${counted(documents.stored, "stored file")} that cannot be cited yet, ${documents.archived} archived. ${documents.linkedToProject} linked across ${counted(documents.projectCount, "project")}.`
     : laneUnknown(context, "the knowledge base corpus", ASSISTANT_READ_SUBJECTS.knowledgeBaseDocuments);
   const failureLine = documents
     ? documents.extractionFailed > 0
       ? `${documents.extractionFailed} document${documents.extractionFailed === 1 ? "" : "s"} failed text extraction. ${documents.extractionFailed === 1 ? "It is" : "They are"} invisible to retrieval until re-uploaded or re-extracted, so answers drawing on this corpus silently omit ${documents.extractionFailed === 1 ? "it" : "them"}.`
       : documents.stored > 0
-        ? `No extraction failed, but OpenPlan did not index text from ${pluralize(documents.stored, "stored file")} (stored by design, not a failure), so retrieval sees the indexed corpus and cannot cite the stored ${documents.stored === 1 ? "file" : "files"}.`
+        ? `No extraction failed, but OpenPlan did not index text from ${counted(documents.stored, "stored file")} (stored by design, not a failure), so retrieval sees the indexed corpus and cannot cite the stored ${documents.stored === 1 ? "file" : "files"}.`
         : "Every non-archived document extracted cleanly, so retrieval sees the whole corpus."
     : laneUnknown(context, "extraction failures", ASSISTANT_READ_SUBJECTS.knowledgeBaseDocuments);
 
@@ -3177,7 +3174,7 @@ function buildKnowledgeBaseLaneResponse(context: WorkspaceAssistantContext, work
       title: "Extraction failures",
       summary: documents
         ? documents.extractionFailed > 0
-          ? `${pluralize(documents.extractionFailed, "document")} failed extraction and cannot be retrieved from.`
+          ? `${counted(documents.extractionFailed, "document")} failed extraction and cannot be retrieved from.`
           : "No document is currently failing extraction."
         : "Extraction health is unknown. The document read failed, and a clean sheet over a failed read is not a clean sheet.",
       findings: [failureLine, documentLine],
@@ -3197,7 +3194,7 @@ function buildKnowledgeBaseLaneResponse(context: WorkspaceAssistantContext, work
     label,
     title: `Knowledge base in ${context.workspace.name ?? "this workspace"}`,
     summary: documents
-      ? `${pluralize(documents.total, "document")} in the corpus, ${documents.ready} of them ready for retrieval.`
+      ? `${counted(documents.total, "document")} in the corpus, ${documents.ready} of them ready for retrieval.`
       : "The knowledge base could not be read, so this brief reports the failure rather than inventing an empty corpus.",
     findings: [documentLine, failureLine],
     nextSteps: [
@@ -3220,14 +3217,14 @@ function buildDataHubLaneResponse(context: WorkspaceAssistantContext, workflowId
   const connectors = lane?.connectors ?? null;
   const refreshJobs = lane?.refreshJobs ?? null;
   const datasetLine = datasets
-    ? `${pluralize(datasets.total, "dataset")}: ${datasets.ready} ready, ${datasets.stale} stale, ${datasets.error} erroring, ${datasets.other} in other states.`
+    ? `${counted(datasets.total, "dataset")}: ${datasets.ready} ready, ${datasets.stale} stale, ${datasets.error} erroring, ${datasets.other} in other states.`
     : laneUnknown(context, "data hub datasets", ASSISTANT_READ_SUBJECTS.dataHubDatasets);
   const connectorLine = connectors
-    ? `${pluralize(connectors.total, "connector")}: ${connectors.active} active, ${connectors.degraded} degraded, ${connectors.offline} offline. ${connectors.withLastError} carrying a recorded last error.`
+    ? `${counted(connectors.total, "connector")}: ${connectors.active} active, ${connectors.degraded} degraded, ${connectors.offline} offline. ${connectors.withLastError} carrying a recorded last error.`
     : laneUnknown(context, "data hub connectors", ASSISTANT_READ_SUBJECTS.dataHubConnectors);
   const refreshLine = refreshJobs
     ? refreshJobs.recentCount > 0
-      ? `${pluralize(refreshJobs.recentCount, "recent refresh job")}, ${refreshJobs.failed} failed${refreshJobs.latest ? `, latest ${refreshJobs.latest.jobName ?? "job"} is ${refreshJobs.latest.status}${refreshJobs.latest.errorSummary ? ` (${refreshJobs.latest.errorSummary})` : ""}` : ""}.`
+      ? `${counted(refreshJobs.recentCount, "recent refresh job")}, ${refreshJobs.failed} failed${refreshJobs.latest ? `, latest ${refreshJobs.latest.jobName ?? "job"} is ${refreshJobs.latest.status}${refreshJobs.latest.errorSummary ? ` (${refreshJobs.latest.errorSummary})` : ""}` : ""}.`
       : "No refresh job has run recently."
     : laneUnknown(context, "data refresh jobs", ASSISTANT_READ_SUBJECTS.dataRefreshJobs);
 
@@ -3260,7 +3257,7 @@ function buildDataHubLaneResponse(context: WorkspaceAssistantContext, workflowId
       title: "Refresh job posture",
       summary: refreshJobs
         ? refreshJobs.failed > 0
-          ? `${pluralize(refreshJobs.failed, "recent refresh job")} failed${refreshJobs.latest?.errorSummary ? `. The latest reported: ${refreshJobs.latest.errorSummary}` : ""}.`
+          ? `${counted(refreshJobs.failed, "recent refresh job")} failed${refreshJobs.latest?.errorSummary ? `. The latest reported: ${refreshJobs.latest.errorSummary}` : ""}.`
           : "No recent refresh job has failed."
         : "Refresh health is unknown. The job read failed, and a quiet log over a failed read is not a clean log.",
       findings: [refreshLine, datasetLine, connectorLine],
@@ -3282,7 +3279,7 @@ function buildDataHubLaneResponse(context: WorkspaceAssistantContext, workflowId
     label,
     title: `Data hub in ${context.workspace.name ?? "this workspace"}`,
     summary: datasets
-      ? `${pluralize(datasets.total, "dataset")} registered, with ${connectors ? pluralize(connectors.total, "connector") : "an unreadable connector lane"} feeding them.`
+      ? `${counted(datasets.total, "dataset")} registered, with ${connectors ? counted(connectors.total, "connector") : "an unreadable connector lane"} feeding them.`
       : "The data hub could not be fully read, so this brief reports what failed rather than inventing an empty catalog.",
     findings: [datasetLine, connectorLine, refreshLine],
     nextSteps: [

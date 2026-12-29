@@ -548,7 +548,7 @@ export function generateSurveyGrid(input: SurveyGridInput): SurveyGridResult {
     "Elevation is treated as flat: altitude is above the takeoff/ground plane, and ground resolution will vary over terrain relief."
   );
   assumptions.push(
-    "Line and photo positions are computed on a local flat-map frame centred on the survey area; the positional error from that flattening stays under about 0.1% of the mission extent at these scales, well inside the margin the overlaps already provide."
+    "Line and photo positions are computed on a local flat-map frame centered on the survey area; the positional error from that flattening stays under about 0.1% of the mission extent at these scales, well inside the margin the overlaps already provide."
   );
   if (corridorMode) {
     assumptions.push(

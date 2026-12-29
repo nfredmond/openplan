@@ -1,3 +1,4 @@
+import { inWords } from "@/lib/text/words";
 import Link from "next/link";
 import { Link2, ShieldCheck } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -433,7 +434,7 @@ export function ReportProvenanceAudit({
                         {item.label}
                       </p>
                       <StatusBadge tone={driftTone(item.status)}>
-                        {item.status}
+                        {inWords(item.status)}
                       </StatusBadge>
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">

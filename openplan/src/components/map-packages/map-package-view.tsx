@@ -1,5 +1,6 @@
 "use client";
 
+import { inWords } from "@/lib/text/words";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -115,7 +116,7 @@ export function MapPackageView({ initial, initialFiles }: { initial: MapPackageV
           <h2 id="map-package-gates" className="text-base font-semibold">Review status</h2>
           <ul className="flex flex-wrap gap-2 text-xs">
             {gates.map(([gate, status]) => (
-              <li key={gate}><StatusBadge tone={status === "passed" ? "success" : "neutral"}>{gate.replaceAll("_", " ")}: {status}</StatusBadge></li>
+              <li key={gate}><StatusBadge tone={status === "passed" ? "success" : "neutral"}>{inWords(gate)}: {inWords(status)}</StatusBadge></li>
             ))}
           </ul>
         </section>

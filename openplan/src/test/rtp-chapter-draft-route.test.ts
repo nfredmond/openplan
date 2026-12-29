@@ -420,7 +420,7 @@ describe("/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft POST", () => {
     expect(generationArgs.prompt).toContain('The RTP chapter "Financial Element"');
     expect(generationArgs.prompt).toContain("2050 Regional Transportation Plan");
     expect(generationArgs.prompt).toContain("planning horizon 2026–2050");
-    expect(generationArgs.prompt).toContain("1 project(s) are linked to this RTP cycle: 1 constrained.");
+    expect(generationArgs.prompt).toContain("1 project is linked to this RTP cycle: 1 constrained.");
     // The engagement caveat contract and the KB caveat contract ship verbatim.
     expect(generationArgs.prompt).toContain(ENGAGEMENT_NARRATIVE_CAVEAT);
     expect(generationArgs.prompt).toContain(KB_NARRATIVE_CAVEAT);
@@ -661,7 +661,7 @@ describe("/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft POST", () => {
       const response = await postChapterDraft(jsonRequest("POST"), routeContext());
 
       expect(response.status).toBe(500);
-      expect(promptsSent()).not.toContain("0 submitted comment(s)");
+      expect(promptsSent()).not.toContain("0 submitted comment");
     });
 
     it("never tells the model no claim decision is recorded when the evidence loader failed", async () => {

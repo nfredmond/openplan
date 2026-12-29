@@ -3,6 +3,7 @@
 import { moneyCents } from "@/lib/money/optional-amount";
 import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { useEffect, useRef, useState } from "react";
+import { counted } from "@/lib/text/words";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -292,7 +293,7 @@ export function MeasureFundPanel({
                   ? `; no receipt has been reported for ${ledger.coverage.missingPeriods.join(", ")}`
                   : "") +
                 (ledger.coverage.calendarGaps.length > 0
-                  ? `; ${ledger.coverage.calendarGaps.length} stretch(es) of calendar are covered by no period at all`
+                  ? `; ${counted(ledger.coverage.calendarGaps.length, "stretch of the calendar is", "stretches of the calendar are")} covered by no period at all`
                   : "") +
                 ". An unreported amount is not zero."
               : `Every one of the ${ledger.coverage.openedPeriodCount} periods opened has a reported receipt.`}
@@ -529,7 +530,7 @@ export function MeasureFundPanel({
                   </td>
                   <td className="py-3 pr-3">
                     {period.allocationRowCount > 0 ? (
-                      <span className="text-xs text-muted-foreground">{period.allocationRowCount} line(s)</span>
+                      <span className="text-xs text-muted-foreground">{counted(period.allocationRowCount, "line")}</span>
                     ) : (
                       <span className="text-xs text-muted-foreground">Not allocated</span>
                     )}

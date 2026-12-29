@@ -51,6 +51,7 @@ import {
   type CrashDimension,
   type CrashDimensionSupport,
 } from "./vocabulary";
+import { inWords } from "@/lib/text/words";
 import { SEVERITY_LABELS } from "./client-types";
 
 /**
@@ -93,15 +94,9 @@ type CrashAnyTrueFacet = {
 
 export type CrashFacetDefinition = CrashInFacet | CrashAnyTrueFacet;
 
-/** Sentence-case a neutral value for a control label, when no better label exists. */
-function humanize(value: string): string {
-  const spaced = value.replace(/_/g, " ");
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-}
-
 function labelsFor(values: readonly string[], overrides: Record<string, string> = {}) {
   const labels: Record<string, string> = {};
-  for (const value of values) labels[value] = overrides[value] ?? humanize(value);
+  for (const value of values) labels[value] = overrides[value] ?? inWords(value);
   return labels;
 }
 
@@ -259,8 +254,8 @@ export function facetValues(facet: CrashFacetDefinition): readonly string[] {
 }
 
 export function facetValueLabel(facet: CrashFacetDefinition, value: string): string {
-  if (facet.kind === "in") return facet.valueLabels[value] ?? humanize(value);
-  return facet.options.find((option) => option.value === value)?.label ?? humanize(value);
+  if (facet.kind === "in") return facet.valueLabels[value] ?? inWords(value);
+  return facet.options.find((option) => option.value === value)?.label ?? inWords(value);
 }
 
 /**
@@ -724,7 +719,7 @@ export function facetAvailability(
 
   const unmappedNote =
     unmapped !== null && unmapped > 0
-      ? ` ${unmapped.toLocaleString("en-US")} ${unmapped === 1 ? "value was" : "values were"} supplied in a spelling OpenPlan does not recognise and ${unmapped === 1 ? "is" : "are"} not classified here.`
+      ? ` ${unmapped.toLocaleString("en-US")} ${unmapped === 1 ? "value was" : "values were"} supplied in a spelling OpenPlan does not recognize and ${unmapped === 1 ? "is" : "are"} not classified here.`
       : "";
 
   if (state === "partial") {

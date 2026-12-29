@@ -1,4 +1,5 @@
 import { Network } from "lucide-react";
+import { inWords } from "@/lib/text/words";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
 import { MetaItem, MetaList } from "@/components/ui/meta-item";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -180,7 +181,7 @@ export async function NetworkPackagesPanel({ workspaceId }: { workspaceId: strin
                     <div className="module-record-kicker">
                       {latestVersion ? (
                         <StatusBadge tone={versionStatusTone(latestVersion.status)}>
-                          {latestVersion.version_name} · {latestVersion.status}
+                          {latestVersion.version_name} · {inWords(latestVersion.status)}
                         </StatusBadge>
                       ) : (
                         <StatusBadge tone="warning">No versions yet</StatusBadge>

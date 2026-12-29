@@ -306,7 +306,7 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
               <p className="module-section-description">
                 {waitingViews.length} block{waitingViews.length === 1 ? "" : "s"} of copied text.
                 One decision each. OpenPlan does not guess which chapter a statement belongs in. That
-                is a judgement about your plan, not about the document.
+                is a judgment about your plan, not about the document.
               </p>
             </div>
           </div>

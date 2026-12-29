@@ -141,7 +141,7 @@ export const MEASURE_OVERSIGHT_COPY = {
    */
   divisionExplainer:
     "Most measures take an amount out of every payment before the rest is divided up: to collect the " +
-    "tax, to run the programme, or to check how the money is spent. Many also keep an amount back in " +
+    "tax, to run the program, or to check how the money is spent. Many also keep an amount back in " +
     "reserve, either out of the whole payment or out of one of the purposes below. What the ordinance " +
     "took out, what it kept back, and what was left is shown here so the figures on this page can be " +
     "added up and checked.",

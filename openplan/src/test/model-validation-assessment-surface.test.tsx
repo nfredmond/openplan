@@ -165,7 +165,7 @@ describe("separate method assessment panels", () => {
     for (const fixture of [aeq, asim]) {
       const panel = screen.getByRole("region", { name: new RegExp(`assessment ${fixture.assessment.id}$`) });
       const view = within(panel);
-      expect(panel).toHaveTextContent("Binding: bound");
+      expect(panel).toHaveTextContent("Binding: Bound");
       expect(view.getByText(`Recorded outcome: ${fixture.assessment.metadata_json!.scientific_outcome}`, { exact: true })).toHaveAttribute("data-tone", "info");
       expect(panel).toHaveTextContent("This is recorded assessment data. This panel checks metadata association only.");
       expect(panel).toHaveTextContent("Scientific validity and downloaded bytes remain unverified. No validation claim is allowed.");
@@ -195,7 +195,7 @@ describe("separate method assessment panels", () => {
     const fixture = validationDisplayFixture("aequilibrae", "inconclusive", storage);
     renderRun({ ...runWithArtifacts(fixture.artifacts), engine_key: "aequilibrae" });
     const panel = screen.getByRole("region", { name: /^Scientific model validation assessment: AequilibraE assignment/ });
-    expect(panel).toHaveTextContent("Binding: bound");
+    expect(panel).toHaveTextContent("Binding: Bound");
     expect(within(panel).getByText("Recorded outcome: inconclusive", { exact: true })).toHaveAttribute("data-tone", "info");
     expect(within(panel).getByText("Coverage").parentElement).toHaveTextContent("unknown");
     expect(panel).not.toHaveTextContent("matched: 0");
@@ -227,7 +227,7 @@ describe("separate method assessment panels", () => {
     renderRun(runWithArtifacts(fixture.artifacts));
     const panel = screen.getByRole("region", { name: new RegExp(`assessment ${fixture.assessment.id}$`) });
     const view = within(panel);
-    expect(panel).toHaveTextContent("Binding: bound");
+    expect(panel).toHaveTextContent("Binding: Bound");
     expect(view.getByText("Recorded outcome: unknown", { exact: true })).toHaveAttribute("data-tone", "info");
     for (const known of ["pass", "fail", "inconclusive"]) {
       expect(view.queryByText(`Recorded outcome: ${known}`, { exact: true })).toBeNull();
@@ -253,7 +253,7 @@ describe("separate method assessment panels", () => {
     const panel = screen.getByRole("region", { name: /^Scientific model validation assessment:/ });
     expect(panel).toHaveTextContent("scientifically unchecked");
     expect(panel).toHaveTextContent("No validation claim is allowed");
-    expect(panel).toHaveTextContent(condition === "ambiguous" ? "Binding: ambiguous" : "Binding: unbound");
+    expect(panel).toHaveTextContent(condition === "ambiguous" ? "Binding: Ambiguous" : "Binding: Unbound");
     expect(panel).toHaveTextContent("Scientific validity and downloaded bytes remain unverified");
     expect(within(panel).getByText("scientifically unchecked", { exact: true })).toHaveAttribute("data-tone", "warning");
     expect(panel).toHaveTextContent(`Recorded outcome: ${condition === "missing" ? "unknown" : "pass"}`);
@@ -285,7 +285,7 @@ describe("separate method assessment panels", () => {
     };
     renderRun(runWithArtifacts([...legacy.artifacts, managed]));
     const panel = screen.getByRole("region", { name: /assessment managed-assessment$/ });
-    expect(panel).toHaveTextContent("Binding: unbound");
+    expect(panel).toHaveTextContent("Binding: Unbound");
     expect(panel).toHaveTextContent("scientifically unchecked");
     expect(panel).toHaveTextContent("Recorded outcome: unknown");
     expect(within(panel).getByRole("link", { name: /artifact managed-assessment$/ })).toHaveAttribute(

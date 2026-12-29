@@ -12,6 +12,7 @@
  */
 
 import type { SafetyCrashEvidence } from "@/lib/safety/crash-evidence";
+import { counted } from "@/lib/text/words";
 import {
   describeHighInjuryNetworkCoverage,
   describeHighInjuryNetworkMethod,
@@ -178,7 +179,7 @@ function safetyActionPlanComponentCoverage(input: {
     if (entry.component === "Engagement and collaboration" && input.engagement) {
       const { campaignTitle, approvedComments, approvedStaffReview } = input.engagement;
       const received = [
-        ...(approvedComments !== null && approvedComments > 0 ? [`${approvedComments.toLocaleString("en-US")} approved public comment(s)`] : []),
+        ...(approvedComments !== null && approvedComments > 0 ? [counted(approvedComments, "approved public comment")] : []),
         ...(approvedStaffReview ? ["an approved staff review of public input"] : []),
       ];
       if (received.length > 0) {

@@ -61,7 +61,7 @@ describe("feet mistaken for metres is named, not just refused", () => {
     // find it in the picker without translating anything.
     expect(check.message).toContain(inMetres.name);
     expect(check.message).toContain("EPSG:26942");
-    expect(check.message).toContain("metres");
+    expect(check.message).toContain("almost certainly in meters, not US survey feet.");
   });
 
   it("names the survey-foot form when a survey-foot file is read as metres", () => {
@@ -80,7 +80,7 @@ describe("feet mistaken for metres is named, not just refused", () => {
     if (check.ok) return;
     expect(check.reason).toBe("crs_unit_mismatch");
     expect(check.message).toContain("EPSG:2226");
-    expect(check.message).toContain("US survey foot");
+    expect(check.message).toContain("almost certainly in US survey feet, not meters.");
   });
 
   it("falls back to the general refusal when the other unit does not fit either", () => {

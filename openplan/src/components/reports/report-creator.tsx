@@ -53,6 +53,7 @@ import {
 } from "@/lib/reports/catalog";
 import { REPORT_SUMMARY_MAX_LENGTH, REPORT_TITLE_MAX_LENGTH } from "@/lib/reports/text-limits";
 import { selectInitialPlanningProjectId } from "@/lib/projects/planning-context";
+import { countyRunStageLabelFor } from "@/lib/models/county-onramp";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import type { ReportSafetyIngestOption } from "@/lib/reports/safety-evidence-selection";
 import type { ModelingClaimStatus } from "@/lib/models/evidence-backbone";
@@ -404,7 +405,7 @@ export function ReportCreator({
       {
         id: "evidence",
         title: "Analysis citations",
-        hint: "Optional. You can attach analysis later, and a report with nothing attached simply makes no modelling claims.",
+        hint: "Optional. You can attach analysis later, and a report with nothing attached simply makes no modeling claims.",
         fields: [
           { name: "modelingCountyRunId", label: "Modeling evidence" },
           { name: "runIds", label: "Linked analysis runs" },
@@ -515,7 +516,7 @@ export function ReportCreator({
                   <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-3 text-sm">
                     <p className="font-medium text-foreground">
                       {selectedModelingCountyRun.geographyLabel ?? "County run"} ·{" "}
-                      {selectedModelingCountyRun.stage ?? "stage not recorded"}
+                      {countyRunStageLabelFor(selectedModelingCountyRun.stage) ?? "Stage not recorded"}
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                       {selectedModelingCountyRun.statusReason ??

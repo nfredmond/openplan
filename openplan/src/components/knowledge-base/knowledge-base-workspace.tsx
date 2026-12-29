@@ -1,5 +1,6 @@
 "use client";
 
+import { inWords } from "@/lib/text/words";
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -1054,7 +1055,7 @@ export function KnowledgeBaseWorkspace({
                 <div className="module-record-main">
                   <div className="module-record-head">
                     <span className="module-record-title">{doc.title}</span>
-                    <StatusBadge tone={statusTone(doc.status)}>{doc.status}</StatusBadge>
+                    <StatusBadge tone={statusTone(doc.status)}>{inWords(doc.status)}</StatusBadge>
                   </div>
                   <p className="module-record-summary">
                     {DOC_KIND_LABELS[doc.doc_kind] ?? doc.doc_kind}
