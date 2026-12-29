@@ -418,6 +418,26 @@ describe("buildScenarioComparisonBoard", () => {
     expect(equity(boardFor(summary(run(30)), { modelRunSummary: summary(run(60)) }, { asModelRun: true }))?.delta).toBe(30);
   });
 
+  it("says how many tracts each accessibility score leaves out, for either kind of run", () => {
+    const run = (tracts: Record<string, number>) => ({ accessibilityScore: 45, sourceSnapshots: { crashes, transit: osmTransit() }, ...tracts });
+    const summary = (metrics: Record<string, unknown>) => buildModelRunResultSummary({ runId: "run", metrics });
+    const some = run({ accessibilityTractsLeftOut: 2, tractCount: 12 });
+    const other = run({ accessibilityTractsLeftOut: 1, tractCount: 12 });
+    const every = run({ tractCount: 12 });
+    const notes = (card: ReturnType<typeof boardFor>) => card.sourceContext.caveats.filter((caveat) => caveat.includes("left out of"));
+
+    const both = [
+      "Alternative: 2 of 12 census tracts have a withheld commute count and are left out of the accessibility score.",
+      "Baseline: 1 of 12 census tracts has a withheld commute count and is left out of the accessibility score.",
+    ];
+    expect(notes(boardFor(other, { runMetrics: some }))).toEqual(both);
+    expect(notes(boardFor(summary(other), { modelRunSummary: summary(some) }, { asModelRun: true }))).toEqual(both);
+    expect(notes(boardFor(summary(every), { modelRunSummary: summary(some) }, { asModelRun: true }))).toEqual(both.slice(0, 1));
+    // A run that leaves none out saves the summary it always did.
+    expect(notes(boardFor(every, { modelRunSummary: summary(every) }))).toEqual([]);
+    expect(Object.keys(summary(every))).not.toEqual(expect.arrayContaining(["tractCount"]));
+  });
+
   const accessibility = (card: { headlineMetrics: Array<{ key: string }> }) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (card.headlineMetrics as any[]).find((metric) => metric.key === "accessibilityScore");

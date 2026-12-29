@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const fetchJson = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/data-sources/http", () => ({ fetchJsonWithRetry: fetchJson }));
 
+import { accessibilityLeftOutNote } from "@/lib/analysis/census-score-inputs";
+import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { classifyWalkBikeAccess } from "@/lib/accessibility/isochrone";
 import { combinedCommuteShares, fetchAcsForCounties, summarizeCensusTracts } from "@/lib/data-sources/census";
 import { computeCorridorScores } from "@/lib/data-sources/scoring";
@@ -57,6 +59,25 @@ describe("commute shares that are added together come from the same tracts", () 
     const tracts = await readTracts([complete, [WITHHELD, 5, 5, 0, 0], [0, 0, 0, 0, 0]]);
     expect(combinedCommuteShares(tracts, ALL)).toMatchObject({ shares: { pctTransit: 3 }, tractsLeftOut: 1 });
     expect(combinedCommuteShares(tracts.slice(2), ALL)).toEqual({ shares: null, tractsLeftOut: 0 });
+  });
+});
+
+describe("the note on how many tracts a score leaves out", () => {
+  it("is not taken for a withheld score in an area of 100 tracts", () => {
+    for (const [accessibilityTractsLeftOut, tractCount] of [[3, 100], [100, 100], [1, 1003]]) {
+      const metrics = { accessibilityScore: null, accessibilityTractsLeftOut, tractCount };
+      const note = accessibilityLeftOutNote(metrics);
+      expect(presentRunSummary(`Accessibility: Withheld.\n${note}`, metrics)).toEqual({ withheld: false, text: `Accessibility: Withheld.\n${note}` });
+    }
+    // A summary that does print the withheld score is still withheld.
+    expect(presentRunSummary("Accessibility score: 39 of 100.", { accessibilityScore: null }).withheld).toBe(true);
+  });
+
+  it("counts one tract as one", () => {
+    expect(accessibilityLeftOutNote({ accessibilityTractsLeftOut: 1, tractCount: 1 })).toBe(
+      "1 of 1 census tract has a withheld commute count and is left out of the accessibility score."
+    );
+    expect(accessibilityLeftOutNote({ accessibilityTractsLeftOut: 0, tractCount: 12 })).toBe("");
   });
 });
 

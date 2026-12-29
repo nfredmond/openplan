@@ -149,6 +149,8 @@ export function buildModelRunResultSummary(payload: {
     runId: payload.runId,
     overallScore: typeof metrics.overallScore === "number" ? metrics.overallScore : null,
     accessibilityScore: typeof metrics.accessibilityScore === "number" ? metrics.accessibilityScore : null,
+    ...(typeof metrics.accessibilityTractsLeftOut === "number" && metrics.accessibilityTractsLeftOut > 0
+      ? { accessibilityTractsLeftOut: metrics.accessibilityTractsLeftOut, tractCount: metrics.tractCount ?? null } : {}),
     safetyScore: typeof metrics.safetyScore === "number" ? metrics.safetyScore : null,
     equityScore: typeof metrics.equityScore === "number" ? metrics.equityScore : null,
     confidence: typeof metrics.confidence === "string" ? metrics.confidence : null,

@@ -621,7 +621,7 @@ describe("/api/analysis records the transit measurement on the run", () => {
     // The walk/bike rating needs no transit count, so it keeps the first tract.
     expect(classifyWalkBikeAccessMock).toHaveBeenLastCalledWith(expect.objectContaining({ pctWalk: 60, pctBike: 0 }));
     expect(none.walkBikeAccessRationale).toBe(
-      `${WALK_BIKE_FIXTURE.rationale} Left out of the walk/bike rating: 1 of 2 census tracts with a withheld commute count.`
+      `${WALK_BIKE_FIXTURE.rationale} 1 of 2 census tracts has a withheld commute count and is left out of the walk/bike rating.`
     );
 
     runsInsertMock.mockClear();
@@ -629,7 +629,7 @@ describe("/api/analysis records the transit measurement on the run", () => {
     const some = await persistedMetrics(TRANSIT_FIXTURE);
     expect(some).toMatchObject({ accessibilityScore: SCORES_FIXTURE.accessibilityScore, accessibilityTractsLeftOut: 2 });
     expect(runsInsertMock.mock.calls[0][0].summary_text).toContain(
-      "Left out of the accessibility score: 2 of 3 census tracts with a withheld commute count."
+      "2 of 3 census tracts have a withheld commute count and are left out of the accessibility score."
     );
 
     runsInsertMock.mockClear();
@@ -637,7 +637,7 @@ describe("/api/analysis records the transit measurement on the run", () => {
     const all = await persistedMetrics(TRANSIT_FIXTURE);
     expect(all).not.toHaveProperty("accessibilityTractsLeftOut");
     expect(all.walkBikeAccessRationale).toBe(WALK_BIKE_FIXTURE.rationale);
-    expect(runsInsertMock.mock.calls[0][0].summary_text).not.toContain("Left out");
+    expect(runsInsertMock.mock.calls[0][0].summary_text).not.toContain("left out of");
   });
 
   it("keeps every score where nobody lives, commutes or keeps house", async () => {

@@ -277,7 +277,7 @@ describe("ExploreResultsBoard", () => {
     result.metrics = { ...result.metrics, tractCount: 12, accessibilityTractsLeftOut: 3 };
     render(<ExploreResultsBoard analysisResult={result} comparisonRun={null} queryText="Access"
       currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
-    expect(screen.getByText(/jobs-access posture\. Left out of this score: 3 of 12 census tracts with a withheld commute count\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/jobs-access posture\. 3 of 12 census tracts have a withheld commute count and are left out of this score\.$/)).toBeInTheDocument();
   });
 
   it("never calls two datasets with one name like for like", () => {

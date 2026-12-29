@@ -686,7 +686,7 @@ describe("/api/models/[modelId]/runs", () => {
       result_summary_json: expect.objectContaining({ benchmark_fit: expect.objectContaining({
         // 2%, 4% and 1% of commuters in the complete tract, over its 92% who travel.
         reference: expect.objectContaining({ mode_split_pct: { auto: 92.4, transit: 2.2, walk: 4.3, bike: 1.1, shared: 0 } }),
-        sources: expect.arrayContaining(["Left out of the mode-split reference: 2 of 3 census tracts with a withheld commute count."]),
+        sources: expect.arrayContaining(["2 of 3 census tracts have a withheld commute count and are left out of the mode-split reference."]),
       }) }),
     }));
   });

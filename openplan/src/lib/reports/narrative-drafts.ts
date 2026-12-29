@@ -25,6 +25,7 @@ import {
   type ReportCitedCountyRun,
   type ReportCitedModelRun,
 } from "@/lib/reports/html";
+import { accessibilityLeftOutNote } from "@/lib/analysis/census-score-inputs";
 import { presentedSummaryText } from "@/lib/analysis/run-summary-presentation";
 import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
 import {
@@ -233,9 +234,10 @@ function citedModelRunClaims(citedModelRuns: ReportCitedModelRun[]): string[] {
   return citedModelRuns.map((run) => {
     const runMode = getManagedRunModeDefinition(run.engine_key);
     const kpiLine = compactModelRunKpiLine(run.result_summary_json);
+    const leftOut = accessibilityLeftOutNote(run.result_summary_json);
     return `Worker model run "${run.run_title}" (${runMode.engineLabel}) has status "${titleize(run.status)}"${
       kpiLine ? ` with KPIs: ${kpiLine}` : " and no recorded KPI summary"
-    }. ${runMode.caveatSummary}`;
+    }. ${leftOut ? `${leftOut} ` : ""}${runMode.caveatSummary}`;
   });
 }
 

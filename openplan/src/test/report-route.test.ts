@@ -158,11 +158,11 @@ describe("POST /api/report", () => {
       runsSingleMock.mockResolvedValue({ data: { ...data, metrics: { ...data.metrics, tractCount: 5, ...metrics } }, error: null });
       return (await postReport(jsonRequest({ runId, format: "html" }))).text();
     };
-    const note = "Left out of this score: 2 of 5 census tracts with a withheld commute count.";
+    const note = "2 of 5 census tracts have a withheld commute count and are left out of this score.";
     expect(await card({ accessibilityTractsLeftOut: 2 })).toContain(note);
     const withheld = { accessibility: { eligible: false, value: null, withheldReason: "Census inputs are unavailable." } };
     expect(await card({ accessibilityTractsLeftOut: 2, scorePresentation: withheld })).toContain(`Census inputs are unavailable. ${note}`);
-    expect(await card({})).not.toContain("Left out of");
+    expect(await card({})).not.toContain("left out of");
   });
 
   it("keeps the percentage beside the count when only a median is missing", async () => {
