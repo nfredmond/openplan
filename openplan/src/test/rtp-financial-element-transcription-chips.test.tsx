@@ -96,7 +96,6 @@ function renderSection(
       measures={[
         {
           id: "measure-transcribed",
-          measureKey: "fatalities",
           label: "Fatalities and serious injuries",
           unit: "people",
           baselineValue: 48,
@@ -109,7 +108,6 @@ function renderSection(
         },
         {
           id: "measure-typed",
-          measureKey: "mode_share",
           label: "Walking and cycling mode share",
           unit: "percent",
           baselineValue: 6,

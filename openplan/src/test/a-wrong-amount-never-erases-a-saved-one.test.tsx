@@ -139,7 +139,7 @@ describe("a figure read from an adopted plan", () => {
   });
 
   it("refuses unclear grouping in a measure too", () => {
-    save("performance_measure", { label: "Trips", measureKey: "trips", baselineValue: 100 }, { "Baseline(?! year)": "1,00" });
+    save("performance_measure", { label: "Trips", baselineValue: 100 }, { "Baseline(?! year)": "1,00" });
     expect(transport).not.toHaveBeenCalled();
     expect(screen.getByText("Baseline must be a number.")).toBeInTheDocument();
   });
