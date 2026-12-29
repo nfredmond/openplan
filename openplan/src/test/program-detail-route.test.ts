@@ -38,8 +38,10 @@ const projectSelectMock = vi.fn((columns: string) => {
   return { eq: projectEqMock };
 });
 
+// Awaited by the page read and paged by a save, through a fake that slices like PostgREST.
 const programLinksEqMock = vi.fn();
-const programLinksSelectMock = vi.fn(() => ({ eq: programLinksEqMock }));
+const programLinksPaging = pagingFake(() => programLinksEqMock());
+const programLinksSelectMock = vi.fn(() => programLinksPaging.chain);
 const programLinksDeleteMock = vi.fn();
 const programLinksUpsertMock = vi.fn(() => ({ select: async () => ({ data: [{ id: "link-2" }], error: null }) }));
 
@@ -163,6 +165,7 @@ describe("/api/programs/[programId]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     engagementItemsPaging.reset();
+    programLinksPaging.reset();
 
     createApiAuditLoggerMock.mockReturnValue(mockAudit);
     authGetUserMock.mockResolvedValue({

@@ -658,7 +658,7 @@ export function RtpReportDetail({
             </div>
           </article>
 
-          <article className="module-section-surface">
+          <article id="drift-since-generation" className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Changes since packet generation</h2>

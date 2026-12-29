@@ -297,10 +297,6 @@ vi.mock("@/components/programs/funding-opportunity-creator", () => ({
   FundingOpportunityCreator: () => <div data-testid="funding-opportunity-creator" />,
 }));
 
-vi.mock("@/components/operations/workspace-runtime-cue", () => ({
-  WorkspaceRuntimeCue: () => <div data-testid="workspace-runtime-cue" />,
-}));
-
 import { buildProgramProjectRows } from "@/lib/programs/project-list";
 import ProgramDetailPage from "@/app/(app)/programs/[programId]/page";
 
@@ -501,6 +497,27 @@ describe("ProgramDetailPage", () => {
     expect(screen.getByTestId("funding-opportunity-creator")).toBeInTheDocument();
     expect(screen.getByText(/Add the first open or upcoming opportunity/)).toBeInTheDocument();
   });
+
+  it.each([["member", ["linked"]], ["viewer", []]])(
+    "offers a %s the award conditions link only where the page behind it has something to save",
+    async (role, linkedIds) => {
+      membershipMaybeSingleMock.mockResolvedValue({ data: { role }, error: null });
+      const projects = { id: "project-1", name: "Main Street" };
+      fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+        data: [
+          { ...pursuedCall("linked", 1000), pursuit_kind: "grant", projects },
+          { ...pursuedCall("proposal", 1000), pursuit_kind: "proposal", projects },
+          { ...pursuedCall("unlinked", 1000), pursuit_kind: "grant" },
+        ],
+        error: null,
+      });
+      await renderPage("funding");
+      expect(screen.getByText("Call unlinked")).toBeInTheDocument();
+      expect(screen.queryAllByRole("link", { name: "Award conditions" }).map((link) => link.getAttribute("href"))).toEqual(
+        linkedIds.map((id) => `/grants/award-conditions?opportunityId=${id}`)
+      );
+    }
+  );
 
   it("counts and totals every opportunity on a cycle past the 1,000-row cap", async () => {
     fundingOpportunitiesProgramOrderMock.mockResolvedValue({

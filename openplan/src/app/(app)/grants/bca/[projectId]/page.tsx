@@ -11,6 +11,7 @@ import { moduleMetadata } from "@/lib/ui/page-title";
 import { BCA_PROJECT_PROJECTION, readBcaProjectPlace } from "@/lib/bca/workbench/project-place";
 import { loadLatestBcaVersion, type BcaLatestVersionClient } from "@/lib/bca/workbench/latest-version";
 import { loadBcaSafetyPlanOffers, type BcaSafetySupabaseLike } from "@/lib/safety/bca-evidence-loader";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 export const metadata = moduleMetadata("Benefit-cost analysis");
 export default async function BcaPage({
   params,
@@ -100,6 +101,7 @@ export default async function BcaPage({
       latestSaved={latestSaved}
       userId={user.id}
       canSave={canAccessWorkspaceAction("programs.write", membership.data.role)}
+      calendar={verifiedCalendar(await loadWorkspaceCalendar(supabase, project.workspace_id))}
     />
   );
 }

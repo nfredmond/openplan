@@ -156,7 +156,7 @@ describe("subtotals never treat an unpriced project as zero", () => {
 
     expect(screen.getByRole("link", { name: /Add the plan cost for/ })).toHaveAttribute(
       "href",
-      expect.stringMatching(/^\/projects\/[^/]+#project-rtp-cycle$/)
+      expect.stringMatching(/^\/projects\/[^/]+#project-rtp-cost-a$/)
     );
   });
 });

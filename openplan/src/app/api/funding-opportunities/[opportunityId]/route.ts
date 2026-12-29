@@ -16,6 +16,8 @@ import {
   FUNDING_OPPORTUNITY_DECISION_OPTIONS,
   FUNDING_OPPORTUNITY_STATUS_OPTIONS,
 } from "@/lib/programs/catalog";
+import { CLOSES_BEFORE_OPENS_MESSAGE, closingChangeBreaksOrder } from "@/lib/grants/deadline-edit";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   checkOpportunityProjectLinkChange,
   describeOpportunityProjectLinkRefusal,
@@ -145,6 +147,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (!access.membership || !access.allowed) {
       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
+    }
+
+    if (parsed.data.opensAt !== undefined || parsed.data.closesAt !== undefined) {
+      const recordedDates = { opensAt: access.opportunity.opens_at, closesAt: access.opportunity.closes_at };
+      const { timeZone } = await loadWorkspaceCalendar(supabase, access.opportunity.workspace_id);
+      if (closingChangeBreaksOrder(recordedDates, parsed.data, timeZone)) {
+        return NextResponse.json({ error: CLOSES_BEFORE_OPENS_MESSAGE }, { status: 400 });
+      }
     }
 
     const currentProjectId = access.opportunity.project_id ?? null;

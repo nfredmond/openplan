@@ -19,11 +19,6 @@ const projectEqIdMock = vi.fn(() => ({ maybeSingle: projectMaybeSingleMock }));
 const projectEqWorkspaceMock = vi.fn(() => ({ order: projectOrderMock, eq: projectEqIdMock }));
 const projectSelectMock = vi.fn(() => ({ eq: projectEqWorkspaceMock }));
 
-const runsLimitMock = vi.fn();
-const runsOrderMock = vi.fn(() => ({ limit: runsLimitMock }));
-const runsEqWorkspaceMock = vi.fn(() => ({ order: runsOrderMock }));
-const runsSelectMock = vi.fn(() => ({ eq: runsEqWorkspaceMock }));
-
 const deliverablesEqProjectMock = vi.fn();
 const deliverablesSelectMock = vi.fn(() => ({ eq: deliverablesEqProjectMock }));
 const risksEqProjectMock = vi.fn();
@@ -95,17 +90,6 @@ describe("GET /api/analysis/context", () => {
       error: null,
     });
 
-    runsLimitMock.mockResolvedValue({
-      data: [
-        {
-          id: "44444444-4444-4444-8444-444444444444",
-          title: "Baseline corridor screening",
-          created_at: "2026-03-13T17:00:00.000Z",
-        },
-      ],
-      error: null,
-    });
-
     deliverablesEqProjectMock.mockResolvedValue({ data: [{ id: "d1" }, { id: "d2" }], error: null });
     risksEqProjectMock.mockResolvedValue({ data: [{ id: "r1" }], error: null });
     issuesEqProjectMock.mockResolvedValue({ data: [{ id: "i1" }], error: null });
@@ -158,10 +142,6 @@ describe("GET /api/analysis/context", () => {
 
       if (table === "projects") {
         return { select: projectSelectMock };
-      }
-
-      if (table === "runs") {
-        return { select: runsSelectMock };
       }
 
       if (table === "project_deliverables") {
@@ -228,7 +208,7 @@ describe("GET /api/analysis/context", () => {
     expect(response.status).toBe(200);
     const payload = (await response.json()) as {
       project: { id: string; name: string; planType: string } | null;
-      counts: { linkedDatasets: number; overlayReadyDatasets: number; recentRuns: number };
+      counts: { linkedDatasets: number; overlayReadyDatasets: number };
       linkedDatasets: Array<{
         name: string;
         connectorLabel: string | null;
@@ -252,8 +232,11 @@ describe("GET /api/analysis/context", () => {
     expect(payload.counts).toMatchObject({
       linkedDatasets: 1,
       overlayReadyDatasets: 1,
-      recentRuns: 1,
     });
+    // The workspace's newest runs are not this project's, so none are sent.
+    expect(payload).not.toHaveProperty("recentRuns");
+    expect(payload.counts).not.toHaveProperty("recentRuns");
+    expect(fromMock.mock.calls.map(([table]) => table)).not.toContain("runs");
 
     expect(payload.linkedDatasets[0]).toMatchObject({
       name: "Nevada County Equity Indicators",
@@ -422,11 +405,9 @@ describe("GET /api/analysis/context", () => {
     const payload = (await response.json()) as {
       project: unknown;
       linkedDatasets: unknown[];
-      counts: { recentRuns: number };
     };
     expect(payload.project).toBeNull();
     expect(payload.linkedDatasets).toEqual([]);
-    expect(payload.counts.recentRuns).toBe(1);
     expect(datasetLinksSelectMock).not.toHaveBeenCalled();
   });
 });

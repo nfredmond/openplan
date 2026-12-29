@@ -323,6 +323,7 @@ def process_job(job, make_client=None, prepare=None, publish=None, send=None, sl
         send(job, "running", progress=2, message="Downloading imagery")
         images_dir = prepare(request["imagery"], work_dir)
         image_paths = intake.collect_images(images_dir)
+        unused_note = intake.unused_files_note(images_dir)
 
         if make_client is None:
             from nodeodm_client import NodeODMClient  # lazy: needs `requests`
@@ -446,7 +447,7 @@ def process_job(job, make_client=None, prepare=None, publish=None, send=None, sl
             job,
             "succeeded",
             progress=100,
-            message=georef_note,
+            message="; ".join(filter(None, (unused_note, georef_note)))[:2048] or None,
             artifacts=artifact_payloads,
             benchmark=benchmark,
         )

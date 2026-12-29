@@ -1,3 +1,4 @@
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type * as React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -168,28 +169,20 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
   // failed may not be rendered as an answer. See src/lib/ui/read-failures.ts.
   const reads = new ReadFailureLog();
 
-  const packagesResult = await supabase
-    .from("aerial_evidence_packages")
-    .select(
-      "id, title, package_type, status, verification_readiness, notes, created_at, updated_at"
-    )
-    .eq("workspace_id", workspaceId)
-    .eq("mission_id", missionId)
-    .order("created_at", { ascending: false });
+  const packagesResult = await readEveryPageAsResult<PackageRow>(
+    (from, to) => supabase
+      .from("aerial_evidence_packages")
+      .select("id, title, package_type, status, verification_readiness, notes, updated_at, created_at")
+      .eq("workspace_id", workspaceId)
+      .eq("mission_id", missionId)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+    "Could not read all evidence packages for this mission."
+  );
 
   const packagesUnreadable = reads.check("evidence packages for this mission", packagesResult);
-  const pkgRows = packagesResult.data;
-
-  const packages: PackageRow[] = (pkgRows ?? []).map((row) => ({
-    id: row.id,
-    title: row.title,
-    package_type: row.package_type,
-    status: row.status as AerialPackageStatus,
-    verification_readiness: row.verification_readiness as AerialVerificationReadiness,
-    notes: row.notes,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-  }));
+  const packages = packagesResult.data ?? [];
 
   const posture = buildAerialProjectPosture(
     [{ status: mission.status }],
@@ -275,6 +268,12 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
         "The Supabase service-role key is not configured on this deployment, so signed display links cannot be minted.",
     };
   }
+  const previewNotice = orthoPreview.status === "ready"
+    ? null
+    : orthoPreview.status === "refused" && orthoPreview.reason === "no_preview_artifact" &&
+        !processingJobsUnreadable && processingJobs.length === 0 && !packagesUnreadable && packages.length === 0
+      ? "No imagery processed yet."
+      : orthoPreview.detail;
   const processingJobSummaries = processingJobs.map((job) =>
     summarizeAerialProcessingJob(job, { now: renderedAt, silenceMinutes })
   );
@@ -352,9 +351,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
                 posture.verificationReadiness === "none" ? "pending" : posture.verificationReadiness
               )}
             >
-              {posture.verificationReadiness === "none"
-                ? "No packages yet"
-                : formatAerialVerificationReadinessLabel(posture.verificationReadiness)}
+              {formatAerialVerificationReadinessLabel(posture.verificationReadiness)}
             </StatusBadge>
           }
         />
@@ -475,15 +472,13 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
                         : projectAerialPosture.verificationReadiness
                     )}
                   >
-                    {projectAerialPosture.verificationReadiness === "none"
-                      ? "No missions yet"
-                      : formatAerialVerificationReadinessLabel(projectAerialPosture.verificationReadiness)}
+                    {formatAerialVerificationReadinessLabel(projectAerialPosture.verificationReadiness)}
                   </StatusBadge>
                 }
               />
               <InspectorField
-                label="Posture cached"
-                value={projectAerialPostureUpdatedAt ? formatWorkspaceRecordTime(projectAerialPostureUpdatedAt, workspaceCalendar) : "—"}
+                label="Summary updated"
+                value={formatWorkspaceRecordTime(projectAerialPostureUpdatedAt, workspaceCalendar)}
                 hint="Saved on the project and refreshed when a mission is logged, a mission's status changes, or an evidence package changes."
               />
             </>
@@ -583,7 +578,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
                     }
                   : null
               }
-              previewNotice={orthoPreview.status === "ready" ? null : orthoPreview.detail}
+              previewNotice={previewNotice}
               previewNoticeDetail={
                 orthoPreview.status === "unreadable" ? (orthoPreview.operatorDetail ?? null) : null
               }
@@ -623,7 +618,14 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
           title="Flight plan"
           description="Set the camera, ground resolution or altitude, overlap, speed and margin for this area. Generate the grid, check every assumption, save it, then export it for DJI Pilot 2, Litchi or any GIS."
         >
-          <FlightPlanEditor missionId={mission.id} aoiGeojson={mission.aoi_geojson ?? null} canEdit={canWrite} />
+          <FlightPlanEditor
+            key={mission.id}
+            missionId={mission.id}
+            missionTitle={mission.title}
+            projectId={project?.id}
+            aoiGeojson={mission.aoi_geojson ?? null}
+            canEdit={canWrite}
+          />
         </MissionSection>
       </PageTabPanel>
 

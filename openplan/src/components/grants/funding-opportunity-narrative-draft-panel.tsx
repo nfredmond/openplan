@@ -7,6 +7,7 @@ import { loadOnUse } from "@/components/ui/load-on-use";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { NarrativeGroundingSummaryLine } from "@/components/grants/narrative-grounding-line";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const NarrativeDraftText = loadOnUse<{ markdown: string }>("The draft", () =>
   import("@/components/grants/narrative-draft-text").then((module) => module.NarrativeDraftText)
@@ -23,27 +24,18 @@ export type FundingOpportunityNarrativeDraftRow = {
   total_sentence_count?: number | null;
 };
 
-function formatCreatedAt(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 export function FundingOpportunityNarrativeDraftPanel({
   opportunityId,
   initialDraft,
   canGenerate,
+  calendar,
 }: {
   opportunityId: string;
   initialDraft: FundingOpportunityNarrativeDraftRow | null;
   /** May write grants (programs.write). A read-only member sees the saved draft only. */
   canGenerate: boolean;
+  /** The workspace's calendar. The draft's time is shown on its clock with the zone named. */
+  calendar: WorkspaceCalendar | null;
 }) {
   const [draft, setDraft] = useState<FundingOpportunityNarrativeDraftRow | null>(initialDraft);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -157,7 +149,7 @@ export function FundingOpportunityNarrativeDraftPanel({
         <div className="mt-3 space-y-2">
           <p className="text-label font-semibold text-foreground/70">
             {draft.source === "ai" ? "AI draft" : "Draft"}
-            {draft.model ? ` · ${draft.model}` : ""} · {formatCreatedAt(draft.created_at)}
+            {draft.model ? ` · ${draft.model}` : ""} · {formatWorkspaceRecordTime(draft.created_at, calendar)}
           </p>
           <NarrativeGroundingSummaryLine
             groundingJson={draft.grounding_json}
