@@ -27,7 +27,7 @@ import {
   applyFitInstruction,
   fitInstructionFromGeometry,
   FIT_DURATION_MS,
-  FIT_PADDING,
+  fitPadding,
 } from "@/lib/cartographic/geometry-bbox";
 import {
   deploymentMapEngine,
@@ -1738,7 +1738,7 @@ export function CartographicMapBackdrop({
 
     didInitialFitRef.current = true;
     map.fitBounds(bounds, {
-      padding: FIT_PADDING,
+      padding: fitPadding(surfaceBesideTheMapInsets()),
       maxZoom: INITIAL_FIT_MAX_ZOOM,
       duration: 0,
     });

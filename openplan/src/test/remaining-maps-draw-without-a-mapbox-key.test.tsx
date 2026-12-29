@@ -805,6 +805,36 @@ describe("shell map on the Aerial index", () => {
     expectMapbox(map, "mapbox://styles/mapbox/light-v11");
   });
 
+  it("explains why there is no workspace map when no engine is configured", async () => {
+    useNeitherEngine();
+    await renderBackdrop();
+    expect(screen.getByText("Map unavailable")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("retries the workspace map and fits the first view between the panels", async () => {
+    document.body.dataset.surfaceBesideMap = "true";
+    const panels = render(<><div className="op-cart-surface" /><div className="op-cart-mapdock" /></>);
+    try {
+      const [page, dock] = panels.container.children;
+      vi.spyOn(page, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 600));
+      vi.spyOn(dock, "getBoundingClientRect").mockReturnValue(new DOMRect(window.innerWidth - 250, 0, 250, 600));
+      failNextFakeMapConstruction("WebGL");
+      await renderBackdrop();
+      fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+      const map = await waitForMap();
+      expect(screen.getByText("Loading the map…")).toBeInTheDocument();
+      giveBounds(map);
+      loadMap(map);
+      await waitFor(() => expect(map.fitBoundsCalls[0]?.options).toMatchObject({
+        padding: { top: 64, left: 464, right: 314, bottom: 64 },
+      }));
+      expect(screen.queryByText("Loading the map…")).toBeNull();
+    } finally {
+      delete document.body.dataset.surfaceBesideMap;
+    }
+  });
+
   it("keeps the parchment when MapLibre cannot start", async () => {
     failNextFakeMapConstruction("Failed to initialize WebGL");
     const { container } = await renderBackdrop();
