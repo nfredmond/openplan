@@ -336,6 +336,8 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "survey.sharedComputer": "d23e9d00",
   // Agent translation of the line that says an uploaded photo is still attached after a reload.
   "portal.photoKept": "4098f7d6",
+  // Unreviewed machine translations of the line shown when a survey cannot be read.
+  "survey.unavailable": "5beb9bbd",
   // Unreviewed machine translations of what the comment form keeps in this browser.
   "recovery.restored": "88be81f4",
   "recovery.sharedComputer": "e819655f",

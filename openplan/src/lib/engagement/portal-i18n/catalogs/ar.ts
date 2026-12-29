@@ -234,6 +234,7 @@ export const AR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "مطلوب",
   "survey.optional": "اختياري",
   "survey.closed": "الاستبيان مغلق",
+  "survey.unavailable": "تعذّر تحميل هذا الاستبيان. حاولوا مرة أخرى بعد بضع دقائق.",
   "survey.submit": "إرسال الاستبيان",
   "survey.submitting": "جارٍ الإرسال…",
   "survey.submitFailed": "تعذّر إرسال الاستبيان",

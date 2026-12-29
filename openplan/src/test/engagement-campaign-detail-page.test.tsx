@@ -324,6 +324,7 @@ function pageableRpc(result: Promise<{ data: unknown; error: unknown }>) {
   return chain;
 }
 let surveyQuestionsReadError: { message: string } | null = null;
+let surveyBuilderReadError: { message: string } | null = null;
 
 /**
  * A chainable tolerant of ANY number of `.eq()` / `.order()` calls.
@@ -408,7 +409,7 @@ const fromMock = vi.fn((table: string) => {
       select: (columns?: string) =>
         flexibleChain(() => ({
           data: [],
-          error: columns === "id, prompt, help_text" ? surveyQuestionsReadError : null,
+          error: columns === "id, prompt, help_text" ? surveyQuestionsReadError : surveyBuilderReadError,
         })),
     };
   }
@@ -2641,6 +2642,19 @@ describe("EngagementCampaignDetailPage", () => {
      * their TABS: each section is pinned to its tab's open panel, and the tab
      * links are compared in the strip.
      */
+    it("says the survey questions could not be loaded instead of offering an empty builder", async () => {
+      // An empty builder over a failed read invites staff to write the survey again.
+      surveyBuilderReadError = { message: "statement timeout" };
+      try {
+        await renderTabAfresh("setup");
+        expect(screen.getByText("Survey questions could not be loaded")).toBeInTheDocument();
+        expect(screen.queryByText("No questions yet. Add your first below.")).toBeNull();
+        expect(screen.queryByRole("button", { name: /add question/i })).toBeNull();
+      } finally {
+        surveyBuilderReadError = null;
+      }
+    });
+
     it("puts the publish flow and the survey builder above the analysis panels", async () => {
       await renderTabAfresh("analysis");
       expect(panelOf(screen.getByTestId("synthesis-source-scope"))).toBe("analysis");

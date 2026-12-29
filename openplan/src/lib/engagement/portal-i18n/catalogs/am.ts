@@ -234,6 +234,7 @@ export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "ግዴታ",
   "survey.optional": "አማራጭ",
   "survey.closed": "መጠይቁ ተዘግቷል",
+  "survey.unavailable": "ይህ መጠይቅ መጫን አልቻለም። ከጥቂት ደቂቃዎች በኋላ እንደገና ይሞክሩ።",
   "survey.submit": "መጠይቁን ላክ",
   "survey.submitting": "በማስገባት ላይ…",
   "survey.submitFailed": "መጠይቁን መላክ አልተቻለም",

@@ -234,6 +234,7 @@ export const HMN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "Yuav tsum teb",
   "survey.optional": "Tsis yuam",
   "survey.closed": "Daim ntawv nug kaw lawm",
+  "survey.unavailable": "Daim ntawv nug no rub tsis tau. Sim dua hauv ob peb feeb.",
   "survey.submit": "Xa daim ntawv nug",
   "survey.submitting": "Tab tom xa…",
   "survey.submitFailed": "Xa tsis tau daim ntawv nug",
