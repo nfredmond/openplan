@@ -137,8 +137,7 @@ export function RtpFinancialElementSection({
             <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
               {constraint.unresolvedProjects.map((item) => (
                 <li key={item.linkId}>
-                  {item.projectName ?? "An unnamed project"}:{" "}
-                  {item.reason === "unpriced" ? "no cost recorded" : "not assigned to a period"}
+                  {item.projectName ?? "An unnamed project"}: {item.detail}
                 </li>
               ))}
             </ul>

@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeRtpLinkedProjects, type RtpExportLinkedProject } from "@/lib/rtp/export";
 import type { TranscriptionRecord } from "@/lib/rtp/extraction/display";
+import { buildRtpFiscalConstraint, type RtpFiscalConstraintSummary } from "@/lib/rtp/fiscal-constraint";
 import {
   buildRtpProjectListCsv,
   RTP_PROJECT_LIST_CSV_COLUMNS,
@@ -58,12 +59,13 @@ const CITED: TranscriptionRecord = {
   divergentFields: [],
 };
 
-function build(options: { transcriptions?: Record<string, TranscriptionRecord> | null; links?: RtpExportLinkedProject[] } = {}) {
+function build(options: { transcriptions?: Record<string, TranscriptionRecord> | null; links?: RtpExportLinkedProject[]; fiscalConstraint?: RtpFiscalConstraintSummary } = {}) {
   return buildRtpProjectListCsv({
     cycle: { title: "2050 Regional Plan — Draft" } as never,
     linkedProjects: normalizeRtpLinkedProjects(options.links ?? LINKS),
     options: {
       horizonBands: [...BANDS].reverse(),
+      fiscalConstraint: options.fiscalConstraint,
       transcriptions: options.transcriptions === undefined ? {} : options.transcriptions,
       calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
     },
@@ -147,6 +149,18 @@ describe("buildRtpProjectListCsv", () => {
     expect(unread.find((row) => row[3] === "Ridge Road bridge")![7]).toBe(RTP_PROJECT_LIST_CSV_SOURCE_UNREAD);
     // No cost, so there is no source to be missing.
     expect(unread.find((row) => row[3] === "Élan Avenue sidewalks")![7]).toBe("");
+  });
+
+  it("notes a cost the plan's comparison leaves out, and nothing beside the others", () => {
+    const fiscalConstraint = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026, annualInflationRate: 0.03, lines: [],
+      bands: BANDS.map((band, sortOrder) => ({ ...band, sortOrder, escalationTargetYear: null, costEstimateBasis: "itemized" as const })),
+      projects: [{ linkId: "c", projectId: "c", projectName: "C", portfolioRole: "constrained", horizonBandId: "mid", estimatedCost: 5, costBasisYear: 2040 },
+        { linkId: "b", projectId: "b", projectName: "B", portfolioRole: "constrained", horizonBandId: "near", estimatedCost: null, costBasisYear: null }],
+    });
+    const rows = parse(build({ fiscalConstraint }).slice(1));
+    expect(rows[0][9]).toBe("Cost note");
+    expect(rows.slice(1).map((row) => row[9])).toEqual(["", "", "not counted, because it is priced in 2040 dollars and spent in 2036", "", ""]);
   });
 
   it("writes only the header for a plan with no projects", () => {

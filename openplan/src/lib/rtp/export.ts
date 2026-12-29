@@ -21,6 +21,7 @@ import {
 import type { ResolvedRtpPriorityCriterion } from "@/lib/rtp/priority-frameworks";
 import {
   describeRtpFiscalConstraint,
+  projectsPricedAfterSpending,
   rtpFiscalVerdictLabel,
   RTP_PERIOD_COLUMNS,
   rtpPeriodCells,
@@ -715,6 +716,7 @@ export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
   if (enabledSectionKeys.includes("project_lists")) {
     const bands = options?.horizonBands ?? [];
     const transcriptions = options?.transcriptions ?? null;
+    const notCounted = projectsPricedAfterSpending(options?.fiscalConstraint);
     const bandById = projectListPeriodOrder(bands);
     // Grouped and ordered exactly as the on-screen lists are, so the document a
     // board reads and the page a planner edits cannot present the plan
@@ -774,7 +776,7 @@ export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
                 : "";
               return printed("project_lists", row.project?.name ?? "Linked project", `<li>${esc(row.project?.name ?? "Linked project")}: ${esc(
                 cost === null ? "no cost recorded" : formatRtpExportCurrency(cost)
-              )}${row.cost_basis_year && cost !== null ? esc(` (${row.cost_basis_year} dollars)`) : ""}${citation}</li>`);
+              )}${row.cost_basis_year && cost !== null ? esc(` (${row.cost_basis_year} dollars)`) : ""}${notCounted.has(row.id) ? `, ${esc(notCounted.get(row.id)!)}` : ""}${citation}</li>`);
             })
             .join("")}</ul>
         </div>`;
