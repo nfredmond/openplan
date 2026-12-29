@@ -702,6 +702,16 @@ export function buildRtpReleaseReviewSummary(input: {
   const summary = input.publicReviewSummary;
   const { reviewNow } = input;
 
+  if (summary.label === "Plan adopted" || summary.label === "Plan archived") {
+    return {
+      label: summary.label,
+      detail: `${summary.detail} The packet is current.`,
+      tone: summary.tone,
+      nextActionLabel: firstActionLabel(summary, "Review the packet for release"),
+      state: "public-review-unclassified",
+    };
+  }
+
   if (summary.label === "Approved comments ready") {
     return {
       label: "Release review ready",
@@ -882,6 +892,15 @@ export function buildRtpPublicReviewSummary({
       detail: `This document did not examine packet records for this cycle, so it states nothing about whether a current RTP packet exists. The cycle has a public review window and ${totalCampaignCount} linked engagement campaign${totalCampaignCount === 1 ? "" : "s"}.`,
       tone: "info",
       actionItems: actionItems.slice(0, 3),
+    };
+  }
+
+  if (finished && hasReviewWindow && totalCampaignCount > 0 && hasPacketArtifact) {
+    return {
+      label: status === "adopted" ? "Plan adopted" : "Plan archived",
+      detail: `This plan is ${status}.`,
+      tone: waitingCommentCount > 0 ? "warning" : "neutral",
+      actionItems,
     };
   }
 

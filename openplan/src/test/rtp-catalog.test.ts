@@ -245,6 +245,8 @@ describe("buildRtpPublicReviewSummary", () => {
       expect(summary.actionItems).toEqual(["Review the packet for release."]);
       expect(release.nextActionLabel).toBe("Review the packet for release");
     }
+    expect(reviewWith([{ status: "closed" }], { approved: 1, ready: 1 }, status).release.detail)
+      .toBe(`This plan is ${status}. The packet is current.`);
     expect(reviewWith([], {}, status).release.detail).toBe("The public review record is incomplete.");
     // Comments left over are still work, whatever the plan's stage.
     expect(reviewWith([open], { waiting: 1 }, status).release.nextActionLabel).toBe("Review 1 waiting public comment before finalizing the packet");
