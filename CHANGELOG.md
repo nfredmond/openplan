@@ -22,7 +22,16 @@ stable enough to promise smooth upgrades indefinitely.
 
 ### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
 
-Install the 15 database changes in this order, then deploy. They change no saved record. After `20261229000800_private_comment_codes.sql`, an app older than the release below cannot open comment review or comment history, so install and deploy in one sitting. Run `20261229030000` and `20261229030100` when no crash retrieval is running.
+Install the 15 database changes in this order. They change no saved record. Run `20261229030000` and `20261229030100` when no crash retrieval is running.
+
+**This release must be running before `20261229000800_private_comment_codes.sql` is installed.** Choose one way:
+
+- **Stop OpenPlan**, install everything, then start this release. Use this way with the upgrade command above, which installs every waiting change at once.
+- **Keep it running:** install the changes before `20261229000800`, deploy this release, check it, then install the rest in order.
+
+To check, open `/api/health` on every running copy. `deployment.commit` must be this release's commit, or one that contains `e04474aa4`. If it says `unknown`, set `OPENPLAN_COMMIT_SHA` when you start OpenPlan.
+
+An older build still running after that change shows errors until this release replaces it. v0.72.0 cannot open comment review or comment history. A build with `15dbb46ca` but not `e04474aa4` opens those, but fails on comment counts on a plan, chapter drafts, plan packets and plan exports.
 
 - `20261229000100_model_links_same_workspace.sql`
 - `20261229000200_record_links_same_workspace.sql`
