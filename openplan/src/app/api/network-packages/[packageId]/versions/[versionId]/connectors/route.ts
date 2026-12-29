@@ -61,8 +61,26 @@ export async function POST(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const writeAccess = await requireNetworkPackageWriteAccess(supabase, packageId, user.id);
+  const writeAccess = await requireNetworkPackageWriteAccess(supabase, packageId, user.id, versionId);
   if (!writeAccess.ok) return writeAccess.response;
+
+  // The zone must be one of this version's own.
+  if (!isUuid(body.zone_id)) return NextResponse.json({ error: "Network zone not found" }, { status: 404 });
+  const { data: zone, error: zoneError } = await supabase
+    .from("network_zones")
+    .select("id")
+    .eq("id", body.zone_id)
+    .eq("package_version_id", versionId)
+    .maybeSingle();
+  if (zoneError) {
+    audit.error("network_connector_zone_lookup_failed", {
+      versionId,
+      message: zoneError.message,
+      code: zoneError.code ?? null,
+    });
+    return NextResponse.json({ error: "Failed to verify network zone" }, { status: 500 });
+  }
+  if (!zone) return NextResponse.json({ error: "Network zone not found" }, { status: 404 });
 
   const { data, error } = await supabase
     .from("network_connectors")

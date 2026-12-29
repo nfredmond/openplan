@@ -1002,6 +1002,7 @@ describe("/api/models/[modelId]/runs", () => {
       data: {
         id: ENTRY_ID,
         scenario_set_id: "77777777-7777-4777-8777-777777777777",
+        scenario_set: { workspace_id: WORKSPACE_ID },
         label: "Proposed project",
         entry_type: "alternative",
         status: "draft",
@@ -1027,11 +1028,51 @@ describe("/api/models/[modelId]/runs", () => {
     );
   });
 
+  it.each(["ite_trip_generation", "aequilibrae"])(
+    "treats a scenario entry from the launcher's other workspace as missing (%s)",
+    async (engineKey) => {
+      // The launcher writes in both workspaces, so row access returns the entry.
+      // This model has no scenario set to compare it with.
+      scenarioEntryMaybeSingleMock.mockResolvedValue({
+        data: {
+          id: ENTRY_ID,
+          scenario_set_id: "77777777-7777-4777-8777-777777777777",
+          scenario_set: { workspace_id: "88888888-8888-4888-8888-888888888888" },
+          label: "Another agency's project",
+          entry_type: "alternative",
+          status: "draft",
+          assumptions_json: { tripGenProgram: TRIP_GEN_PROGRAM },
+        },
+        error: null,
+      });
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+
+      const response = await postModelRun(
+        launchRequest({ engineKey, scenarioEntryId: ENTRY_ID, attachToScenarioEntry: true }),
+        { params: Promise.resolve({ modelId: MODEL_ID }) }
+      );
+      vi.unstubAllGlobals();
+
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: "Scenario entry not found" });
+      // Entries and sets are joined two ways; an unnamed join is refused by the API.
+      expect(scenarioEntrySelectMock).toHaveBeenCalledWith(
+        expect.stringContaining("scenario_sets!scenario_entries_scenario_set_id_fkey(workspace_id)")
+      );
+      expect(modelRunInsertMock).not.toHaveBeenCalled();
+      expect(modelRunStagesInsertMock).not.toHaveBeenCalled();
+      expect(modelRunKpisInsertMock).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+
   it("fails the run with 422 when the stored entry program is malformed", async () => {
     scenarioEntryMaybeSingleMock.mockResolvedValue({
       data: {
         id: ENTRY_ID,
         scenario_set_id: "77777777-7777-4777-8777-777777777777",
+        scenario_set: { workspace_id: WORKSPACE_ID },
         label: "Proposed project",
         entry_type: "alternative",
         status: "draft",

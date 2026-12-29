@@ -131,6 +131,7 @@ describe("model run write-back", () => {
       data: {
         id: SCENARIO_ENTRY_ID,
         scenario_set_id: SCENARIO_SET_ID,
+        scenario_set: { workspace_id: WORKSPACE_ID },
         label: "Protected bike package",
         entry_type: "alternative",
         status: "draft",
@@ -189,6 +190,41 @@ describe("model run write-back", () => {
         "scenario_report_basis_stale_marked",
         expect.objectContaining({ staleReportCount: 1 })
       );
+    });
+
+    it("treats an entry from the planner's other workspace as missing and changes nothing", async () => {
+      // Neither the model nor its run names a scenario set, so only the
+      // workspace separates this entry from one the run may be attached to.
+      const model = await modelMaybeSingleMock();
+      modelMaybeSingleMock.mockResolvedValue({ ...model, data: { ...model.data, scenario_set_id: null } });
+      const run = await modelRunMaybeSingleMock();
+      modelRunMaybeSingleMock.mockResolvedValue({ ...run, data: { ...run.data, scenario_set_id: null } });
+      const entry = await scenarioEntryMaybeSingleMock();
+      const promote = () =>
+        patchModelRun(
+          new NextRequest(`http://localhost/api/models/${MODEL_ID}/runs/${MODEL_RUN_ID}`, {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ scenarioEntryId: SCENARIO_ENTRY_ID }),
+          }),
+          { params: Promise.resolve({ modelId: MODEL_ID, modelRunId: MODEL_RUN_ID }) }
+        );
+
+      scenarioEntryMaybeSingleMock.mockResolvedValueOnce({
+        ...entry,
+        data: { ...entry.data, scenario_set: { workspace_id: "77777777-7777-4777-8777-777777777777" } },
+      });
+      const refused = await promote();
+
+      expect(refused.status).toBe(404);
+      expect(await refused.json()).toEqual({ error: "Scenario entry not found" });
+      expect(scenarioEntryUpdateMock).not.toHaveBeenCalled();
+      expect(modelRunUpdateMock).not.toHaveBeenCalled();
+      expect(markScenarioLinkedReportsBasisStaleMock).not.toHaveBeenCalled();
+
+      // The same promotion inside one workspace still works.
+      expect((await promote()).status).toBe(200);
+      expect(scenarioEntryUpdateMock).toHaveBeenCalledTimes(1);
     });
 
     it("logs a warning but still returns 200 when stale write-back fails", async () => {

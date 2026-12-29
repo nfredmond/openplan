@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadModelAccess } from "@/lib/models/api";
+import { validateScenarioEntryAccess } from "@/lib/scenarios/api";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import {
   markScenarioLinkedReportsBasisStale,
@@ -30,12 +31,6 @@ type ModelRunRow = {
   source_analysis_run_id: string | null;
   status: string;
   run_title: string;
-};
-
-type ScenarioEntryRow = {
-  id: string;
-  scenario_set_id: string;
-  status: string;
 };
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
@@ -98,21 +93,20 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Only succeeded model runs with a linked analysis run can be promoted" }, { status: 400 });
     }
 
-    const { data: scenarioEntry, error: scenarioEntryError } = await supabase
-      .from("scenario_entries")
-      .select("id, scenario_set_id, status")
-      .eq("id", parsed.data.scenarioEntryId)
-      .maybeSingle();
+    const { entry: entryRow, error: scenarioEntryError } = await validateScenarioEntryAccess(
+      supabase,
+      access.model.workspace_id,
+      parsed.data.scenarioEntryId
+    );
 
     if (scenarioEntryError) {
       audit.error("scenario_entry_lookup_failed", { message: scenarioEntryError.message, code: scenarioEntryError.code ?? null });
       return NextResponse.json({ error: "Failed to load scenario entry" }, { status: 500 });
     }
-    if (!scenarioEntry) {
+    if (!entryRow) {
       return NextResponse.json({ error: "Scenario entry not found" }, { status: 404 });
     }
 
-    const entryRow = scenarioEntry as ScenarioEntryRow;
     const expectedScenarioSetId = access.model.scenario_set_id ?? runRow.scenario_set_id;
     if (expectedScenarioSetId && entryRow.scenario_set_id !== expectedScenarioSetId) {
       return NextResponse.json({ error: "Scenario entry does not belong to this model's scenario set" }, { status: 400 });
