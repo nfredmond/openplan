@@ -1,6 +1,5 @@
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
-import { isInvoiceOverdue } from "@/lib/work/deadlines";
+import { formatWorkDeadlineDate, isInvoiceOverdue } from "@/lib/work/deadlines";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";

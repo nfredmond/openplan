@@ -748,7 +748,7 @@ describe("the edited final text of a section", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
     expect(await screen.findByText("Saved as final.")).toHaveAttribute("role", "status");
-    expect(screen.getByRole("button", { name: /Reopen for review/ })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Reopen for review/ })).toHaveFocus());
   });
 
   it("goes to Reopen for review once a draft is finalized unedited", async () => {
@@ -761,7 +761,7 @@ describe("the edited final text of a section", () => {
     finalize.focus();
     fireEvent.click(finalize);
     expect(await screen.findByText("Saved as final.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Reopen for review/ })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Reopen for review/ })).toHaveFocus());
   });
 
   it("uses the stored draft over approved text only when asked, and then names that draft", async () => {
