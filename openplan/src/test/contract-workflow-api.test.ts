@@ -67,6 +67,7 @@ describe("server calculated closeout and settlement",()=>{
    const keep=(patch:Record<string,unknown>)=>{f.state.actuals=[{id:randomUUID(),entry_id:command.entryId,version:1,command:{...command,...patch},amount:"10.00",hours:null,allocations:[],time_entry_id:null,spend_entry_id:null,created_at:stamp}] as typeof f.state.actuals;};
    const send=()=>saveContractCommand(request(),f.state.engagement.id,{...command,requestId:randomUUID()});
    keep({status:"excluded"});expect((await send()).status).toBe(422);
+   keep({status:"draft"});expect((await send()).status).toBe(422);
    keep({category:"commitment"});expect((await send()).status).toBe(422);
    expect(writes()).toEqual([]);
    // A payment already counted on that date can still be corrected without moving it.

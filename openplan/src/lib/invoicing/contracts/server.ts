@@ -43,7 +43,7 @@ function enteredPaymentDate(command: ContractCommand, state: ContractState): str
   return counted ? null : date;
  }
  if (command.kind !== "actual" || command.category !== "payment" || command.status === "excluded") return null;
- const counted = currentActuals(state.actuals).some(saved => saved.entry_id === command.entryId && saved.command.category === "payment" && saved.command.status !== "excluded" && saved.command.entryDate === command.entryDate);
+ const counted = currentActuals(state.actuals).some(saved => saved.entry_id === command.entryId && saved.command.category === "payment" && saved.command.status === "approved" && saved.command.entryDate === command.entryDate);
  return counted ? null : command.entryDate;
 }
 /**
