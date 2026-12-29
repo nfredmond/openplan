@@ -941,6 +941,20 @@ describe("POST /api/invoicing/client-invoices", () => {
     expect(rpcMock).toHaveBeenCalledWith("engagement_billed_summaries_v1", { p_workspace_id: WORKSPACE, p_engagement_id: ENGAGEMENT, p_exclude_invoice_id: null });
     expect(rpcMock.mock.invocationCallOrder[0]).toBeLessThan(invoiceInsertMock.mock.invocationCallOrder[0]);
   });
+  it("names the other unsent drafts beside the warning and leaves them out of its figures", async () => {
+    engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, workspace_id: WORKSPACE, client_id: CLIENT, project_id: null, not_to_exceed_amount: 1000 }, error: null });
+    summaryRpcMock.mockReturnValueOnce(summarySnapshot("1000", "100", "451.88"));
+    countedInvoices = [
+      { engagement_id: ENGAGEMENT, invoice_number: "INV-A", status: "sent", subtotal_amount: "100", currency_code: null },
+      { engagement_id: ENGAGEMENT, invoice_number: "INV-B", status: "draft", subtotal_amount: "400", currency_code: null },
+      { engagement_id: ENGAGEMENT, invoice_number: "INV-C", status: "draft", subtotal_amount: "51.88", currency_code: null },
+    ];
+    const body = await (await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, lineItems: [{ description: "New work", amount: 1000 }] }))).json();
+    expect(body.nteWarning).toEqual({
+      basis: "legacy_terms_unassessed", billedToDate: 100, projectedBilledToDate: 1100, notToExceed: 1000, overBy: 100,
+      otherDrafts: { invoiceNumbers: ["INV-B", "INV-C"], amount: 451.88 },
+    });
+  });
   for (const [count, projectedCents, overCents] of [
     [45, "4500000000000056", "4400000000000057"],
     [91, "9100000000000010", "9000000000000011"],

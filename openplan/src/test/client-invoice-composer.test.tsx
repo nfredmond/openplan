@@ -505,6 +505,25 @@ describe("ClientInvoiceComposer", () => {
     expect(refreshMock).toHaveBeenCalled();
   });
 
+  it("names the unsent drafts a not-to-exceed warning leaves out", async () => {
+    const warning = { basis: "legacy_terms_unassessed" as const, billedToDate: 0, projectedBilledToDate: 1700.1, notToExceed: 1000, overBy: 700.1 };
+    const save = async (otherDrafts: { invoiceNumbers: string[]; amount: number | null }) => {
+      stubFetch({ nteWarning: { ...warning, otherDrafts } });
+      const view = render(<ClientInvoiceComposer {...baseProps} />);
+      fillRequiredHeader();
+      fireEvent.change(screen.getByLabelText("Contract"), { target: { value: ENGAGEMENT_ID } });
+      fireEvent.change(screen.getByLabelText(/Description \(line 1\)/), { target: { value: "Work" } });
+      fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1" } });
+      fireEvent.change(screen.getByLabelText("Unit rate"), { target: { value: "1700.1" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
+      const text = (await screen.findByText(/This invoice takes the contract to/)).textContent;
+      view.unmount();
+      return text;
+    };
+    expect(await save({ invoiceNumbers: ["INV-B"], amount: 451.88 })).toContain("700.10 over. Not counted: unsent draft INV-B, 451.88 gross. These");
+    expect(await save({ invoiceNumbers: ["INV-B", "INV-C"], amount: null })).toContain("Not counted: unsent drafts INV-B and INV-C, amount unavailable.");
+  });
+
   it("says a saved invoice was not compared with the not-to-exceed across currencies", async () => {
     stubFetch({ nteNotCompared: { currencies: ["CAD", "USD"] } });
     render(<ClientInvoiceComposer {...baseProps} />);

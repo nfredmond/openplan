@@ -1,6 +1,6 @@
 import type { EngagementBilledSummary } from "@/lib/invoicing/receivables";
 import { formatCurrencySubtotals, formatInvoiceFigure, formatInvoiceMoney, NO_CURRENCY_STATED } from "@/lib/invoicing/invoice-currency";
-import { compareMoney } from "@/lib/money/optional-amount";
+import { compareMoney, subtractMoney } from "@/lib/money/optional-amount";
 
 /**
  * What an engagement has billed against its not-to-exceed, in the form's own
@@ -41,8 +41,11 @@ export function EngagementNteBar({ summary }: { summary: EngagementBilledSummary
     : hasDraft
       ? ` ${money(summary.draftedUnbilled)} gross remains in draft.`
       : "";
+  const over = summary.isOverNte && summary.remaining !== null
+    ? <strong className="font-semibold text-amber-700 dark:text-amber-300"> Billing is {formatInvoiceFigure(subtractMoney(0, summary.remaining))} over the not-to-exceed.</strong>
+    : null;
   const hasFigures = summary.billedToDate !== null || summary.notToExceed !== null || hasDraft;
   return <p className="text-xs text-muted-foreground">
-    {billed} {ceiling}{draft}{!currency && hasFigures ? " No currency stated." : ""}
+    {billed} {ceiling}{over}{draft}{!currency && hasFigures ? " No currency stated." : ""}
   </p>;
 }

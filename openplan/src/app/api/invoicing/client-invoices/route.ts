@@ -331,6 +331,7 @@ export async function POST(request: NextRequest) {
     // ahead of the insert so the new invoice cannot count against itself.
     let priorBilledToDate: ExactMoneyAmount | null = null;
     let notToExceed: ExactMoneyAmount | null = null;
+    let otherDrafts: EngagementNteWarning["otherDrafts"];
     let ntePositionSource: { state: "complete" | "pending" | "unavailable" } | undefined;
     let nteNotCompared: EngagementNteNotCompared | undefined;
 
@@ -346,6 +347,9 @@ export async function POST(request: NextRequest) {
         if (projected.addable) {
           priorBilledToDate = summary.billedToDate;
           notToExceed = summary.notToExceed;
+          if (summary.draftInvoiceNumbers?.length) {
+            otherDrafts = { invoiceNumbers: summary.draftInvoiceNumbers, amount: summary.draftedUnbilled };
+          }
         } else if (summary.notToExceed !== null) {
           nteNotCompared = { currencies: projected.stated };
           audit.warn("nte_not_compared_mixed_currency", {
@@ -533,6 +537,7 @@ export async function POST(request: NextRequest) {
             projectedBilledToDate: projected,
             notToExceed,
             overBy: subtractMoney(projected, notToExceed),
+            ...(otherDrafts ? { otherDrafts } : {}),
           };
         }
       } catch {
