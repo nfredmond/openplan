@@ -73,6 +73,17 @@ export function tractMeasurePaint(key: TractMeasureKey): ExpressionSpecification
   ] as ExpressionSpecification);
 }
 
+/** The income and burden proxy flag, grey where a figure the flag needs is missing. */
+export const PROXY_FLAG_PAINT: ExpressionSpecification = paintWhereMeasured(
+  "isDisadvantaged",
+  paintWhereMeasured("medianIncome", [
+    "case",
+    ["==", ["to-number", ["get", "isDisadvantaged"]], 1],
+    "#ef4444",
+    "#1f2937",
+  ])
+);
+
 /** Legend rows for one measure, with the no-data row last. */
 export function tractMeasureLegend(key: TractMeasureKey) {
   return [

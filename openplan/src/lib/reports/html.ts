@@ -102,7 +102,7 @@ import {
 // runtime (narrative-drafts imports compactModelRunKpiLine from here).
 import type { AcceptedSectionNarrative } from "@/lib/reports/narrative-drafts";
 import { formatMoney } from "@/lib/money/format";
-import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
+import { scoreValueForPresentation, type HeadlineScoreKey } from "@/lib/analysis/score-presentation";
 import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { normalizeMapViewState, summarizeMapViewState } from "@/lib/analysis/map-view-state";
 import { resolveSiteOrigin } from "@/lib/public-page-metadata";
@@ -630,7 +630,7 @@ function runMapContextMarkup(runs: readonly RunRecord[]): string {
     : `<p class="empty">No map view is saved with the runs in this report.</p>`;
 }
 
-const MODEL_RUN_SCORECARD_KPI_LABELS: Array<{ key: string; label: string }> = [
+const MODEL_RUN_SCORECARD_KPI_LABELS: Array<{ key: HeadlineScoreKey; label: string }> = [
   { key: "overallScore", label: "Overall score" },
   { key: "accessibilityScore", label: "Accessibility" },
   { key: "safetyScore", label: "Safety" },
@@ -646,8 +646,9 @@ export function compactModelRunKpiLine(resultSummary: Record<string, unknown> | 
   }
 
   const scorecardEntries = MODEL_RUN_SCORECARD_KPI_LABELS.map(({ key, label }) => {
-    const value = resultSummary[key];
-    return typeof value === "number" && Number.isFinite(value) ? `${label} ${value}/100` : null;
+    if (typeof resultSummary[key] !== "number") return null;
+    const value = scoreValueForPresentation(resultSummary, key);
+    return `${label} ${value === null ? "Withheld" : `${value}/100`}`;
   }).filter((entry): entry is string => Boolean(entry));
 
   if (scorecardEntries.length > 0) {

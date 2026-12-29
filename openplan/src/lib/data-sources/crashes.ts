@@ -546,9 +546,8 @@ export async function fetchCrashesForStudyArea(
  *
  * `source` is deliberately OMITTED when nothing was observed. That is not
  * evasion — it is how the existing disclosure seam is wired:
- * `resolveEstimatedDomains()` only trusts `dataQuality.crashDataAvailable` when
- * the snapshot carries no source string, and leaving a non-source token there
- * would make `buildSourceTransparency()` render the run's crash data as "Live".
+ * `crashEvidenceState()` reads a snapshot with a `state` and no `source` as
+ * unavailable, and a token there would make it read the run as measured.
  * The honest identifier still travels, in `state`.
  */
 export function buildCrashSourceSnapshot(

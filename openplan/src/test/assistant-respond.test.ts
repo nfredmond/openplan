@@ -427,7 +427,7 @@ describe("assistant response builders", () => {
       baselineRun: null,
     };
     const response = buildAssistantResponse(context, "run-brief");
-    expect(response.summary).toContain("overall N/A");
+    expect(response.summary).toContain("overall Withheld");
     expect(response.summary).not.toMatch(/99|98|97|96/);
   });
 

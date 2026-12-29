@@ -1,9 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import {
-  loadProjectStageGateBoard,
-  type StageGateDecisionQuerySupabaseLike,
-} from "@/lib/stage-gates/decision-queries";
+import { loadProjectStageGateBoard, type StageGateDecisionQuerySupabaseLike } from "@/lib/stage-gates/decision-queries";
+import { presentRunMetrics } from "@/lib/analysis/run-evidence";
+import { presentedSummaryText } from "@/lib/analysis/run-summary-presentation";
 import { STAGE_GATE_BINDING_WORKSPACE_COLUMNS } from "@/lib/stage-gates/rebind";
 import { hasCompleteCrashCustody } from "@/lib/safety/crash-evidence";
 import { resolveBoundStageGateTemplate } from "@/lib/stage-gates/bound-template";
@@ -1561,12 +1560,12 @@ async function loadWorkspaceContext(
     ? {
         id: currentRunRecord.id,
         title: currentRunRecord.title,
-        summary: currentRunRecord.summary_text ?? null,
+        summary: presentedSummaryText(currentRunRecord),
         createdAt: currentRunRecord.created_at,
         queryText: currentRunRecord.query_text ?? null,
         metrics:
           currentRunRecord.metrics && typeof currentRunRecord.metrics === "object"
-            ? currentRunRecord.metrics
+            ? presentRunMetrics(currentRunRecord.metrics)
             : {},
       }
     : null;
@@ -1577,7 +1576,7 @@ async function loadWorkspaceContext(
         createdAt: baselineRunRecord.created_at,
         metrics:
           baselineRunRecord.metrics && typeof baselineRunRecord.metrics === "object"
-            ? baselineRunRecord.metrics
+            ? presentRunMetrics(baselineRunRecord.metrics)
             : {},
       }
     : null;
@@ -2324,7 +2323,7 @@ async function loadProjectContext(
       : Promise.resolve(null),
     supabase
       .from("runs")
-      .select("id, title, created_at, summary_text")
+      .select("id, title, created_at, summary_text, metrics")
       .eq("workspace_id", project.workspace_id)
       .order("created_at", { ascending: false })
       .limit(5),
@@ -2707,11 +2706,12 @@ async function loadProjectContext(
       title: string;
       created_at: string;
       summary_text: string | null;
+      metrics?: Record<string, unknown> | null;
     }>).map((run) => ({
       id: run.id,
       title: run.title,
       createdAt: run.created_at,
-      summaryText: run.summary_text,
+      summaryText: presentedSummaryText(run),
     })),
     reportSummary: {
       linkedReportCount: linkedReports.length,
@@ -3991,7 +3991,7 @@ async function loadReportContext(
   const runsResult = runIds.length
     ? await supabase
         .from("runs")
-        .select("id, title, summary_text, created_at")
+        .select("id, title, summary_text, metrics, created_at")
         .in("id", runIds)
     : { data: [], error: null };
   reads.check("the analysis runs behind this report", runsResult);
@@ -4000,6 +4000,7 @@ async function loadReportContext(
     id: string;
     title: string;
     summary_text: string | null;
+    metrics?: Record<string, unknown> | null;
     created_at: string;
   }>;
   const runMap = new Map(typedReportRuns.map((run) => [run.id, run]));
@@ -4009,7 +4010,7 @@ async function loadReportContext(
     .map((run) => ({
       id: run.id,
       title: run.title,
-      summaryText: run.summary_text,
+      summaryText: presentedSummaryText(run),
       createdAt: run.created_at,
     }));
 
@@ -4183,10 +4184,10 @@ async function loadRunContext(
     run: {
       id: run.id,
       title: run.title,
-      summary: run.summary_text,
+      summary: presentedSummaryText(run),
       createdAt: run.created_at,
       queryText: run.query_text,
-      metrics: run.metrics && typeof run.metrics === "object" ? (run.metrics as Record<string, unknown>) : {},
+      metrics: run.metrics && typeof run.metrics === "object" ? presentRunMetrics(run.metrics as Record<string, unknown>) : {},
     },
     baselineRun: baselineRun
       ? {
@@ -4195,7 +4196,7 @@ async function loadRunContext(
           createdAt: baselineRun.created_at,
           metrics:
             baselineRun.metrics && typeof baselineRun.metrics === "object"
-              ? (baselineRun.metrics as Record<string, unknown>)
+              ? presentRunMetrics(baselineRun.metrics as Record<string, unknown>)
               : {},
         }
       : null,

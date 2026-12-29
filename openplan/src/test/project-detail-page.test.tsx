@@ -1339,6 +1339,25 @@ describe("ProjectDetailPage", () => {
     }
   });
 
+  it("shows a run's summary in plain sentences, without markup or instructions written for the AI", async () => {
+    runsLimitMock.mockResolvedValue({
+      data: [
+        {
+          id: "run-plain",
+          title: "Corridor check",
+          created_at: "2026-12-01T00:00:00.000Z",
+          summary_text:
+            "**Transit Access:** Not measured. Do not state or imply a transit stop count, density, or access tier for this corridor.",
+          metrics: null,
+        },
+      ],
+      error: null,
+    });
+    await renderPage("evidence");
+    expect(screen.getAllByText("Transit Access: Not measured.").length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(/\*\*|Do not state or imply/);
+  });
+
   it("asks model_runs for created_at and threads the read's own rows into the stage-gate citation picker", async () => {
     // A run this page loaded from the database, with a title no component
     // could invent. If the picker offers it, the page → board → recorder

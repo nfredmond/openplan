@@ -29,6 +29,7 @@ import {
   resolveRtpPacketWorkPostureFromFreshnessLabel,
 } from "@/lib/assistant/rtp-packet-posture";
 import { buildMetricDeltas } from "@/lib/analysis/compare";
+import { absentFigureLabel } from "@/lib/analysis/run-evidence";
 import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
 import { describeFundingDeadlines, FUNDING_CLOSING_SOON_WINDOW_DAYS } from "@/lib/operations/funding-decision-status";
 import { describeRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
@@ -252,7 +253,7 @@ function metricLabel(metrics: Record<string, unknown>, key: string): string {
   const value = ["overallScore", "accessibilityScore", "safetyScore", "equityScore"].includes(key)
     ? scoreValueForPresentation(metrics, key as import("@/lib/analysis/score-presentation").HeadlineScoreKey)
     : asNumber(metrics[key]);
-  return value === null ? "N/A" : `${value}`;
+  return value === null ? absentFigureLabel(metrics, key) : `${value}`;
 }
 
 function packetPressure(summary: WorkspaceOperationsSummary): string {
@@ -2571,12 +2572,12 @@ function buildRunResponse(context: RunAssistantContext, workflowId: string): Ass
         // screened against an ingested GTFS feed versus an OpenStreetMap stop
         // tally), and reporting the second as "flat" tells a planner the
         // opposite of the truth.
-        ? `${context.run.title} is paired against ${context.baselineRun.title}. The most useful read is the headline score movement: ${headline.map((item) => `${item.label} ${item.incomparable ? "not comparable" : item.delta === null ? "not measured" : item.delta > 0 ? `+${item.delta}` : `${item.delta}`}`).join(" · ")}.`
+        ? `${context.run.title} is paired against ${context.baselineRun.title}. The most useful read is the headline score movement: ${headline.map((item) => `${item.label} ${item.incomparable ? "not comparable" : item.delta === null ? "no comparison" : item.delta > 0 ? `+${item.delta}` : `${item.delta}`}`).join(" · ")}.`
         : `${context.run.title} does not currently have a baseline attached, so a score-delta comparison is not available yet.`,
       findings: [
         context.baselineRun ? `Baseline: ${context.baselineRun.title} captured ${formatDateTime(context.baselineRun.createdAt)}.` : "No baseline run is attached.",
         context.baselineRun
-          ? headline.map((item) => `${item.label}: current ${item.current ?? "N/A"} vs baseline ${item.baseline ?? "N/A"}`).join(" · ")
+          ? headline.map((item) => `${item.label}: current ${item.currentLabel} vs baseline ${item.baselineLabel}`).join(" · ")
           : "Pin a baseline run from Analysis Studio or a scenario deep link to light up comparison mode.",
         // The refusal is a property of the PAIR, so the first reason covers all
         // of them. Spread rather than defaulted to "", because a caveat shown on

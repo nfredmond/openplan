@@ -25,6 +25,9 @@ import {
   proxyLowIncomeRule,
 } from "@/lib/data-sources/equity";
 import { formatMoney } from "@/lib/money/format";
+import { resolveEstimatedDomains } from "@/lib/analysis/estimated-source";
+import { absentFigureLabel, presentRunMetrics } from "@/lib/analysis/run-evidence";
+import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { scoreValueForPresentation, scoreWithheldReason } from "@/lib/analysis/score-presentation";
 
 const REPORT_REQUEST_MAX_BODY_BYTES = BODY_LIMITS.documentJson;
@@ -42,7 +45,11 @@ function reconstructFederalJustice40(m: Record<string, unknown>): Justice40Deter
     return null;
   }
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-  const cause = m.federalJustice40NotDeterminedCause;
+  // Runs saved earlier blamed a missing record when no tract was looked up.
+  const cause =
+    status === "not_determined" && resolveCensusScoreInputCoverage(m).measured === false
+      ? "tracts_not_read"
+      : m.federalJustice40NotDeterminedCause;
   return {
     status: status as Justice40Status,
     source: typeof m.federalJustice40Source === "string" ? m.federalJustice40Source : null,
@@ -55,7 +62,7 @@ function reconstructFederalJustice40(m: Record<string, unknown>): Justice40Deter
     // pressed export.
     retrievedAt: null,
     notDeterminedCause:
-      cause === "out_of_coverage" || cause === "source_unavailable" || cause === "no_matching_record"
+      cause === "out_of_coverage" || cause === "source_unavailable" || cause === "no_matching_record" || cause === "tracts_not_read"
         ? cause
         : status === "not_determined"
           ? "no_matching_record"
@@ -164,7 +171,7 @@ function scoreCard(
   if (numeric === null) {
     return `
   <div class="score-card">
-    <div class="value" style="color:#6b7280;font-size:20px;">Not measured</div>
+    <div class="value" style="color:#6b7280;font-size:20px;">Withheld</div>
     <div class="label">${esc(label)}</div>
     <div class="muted" style="margin-top:6px;">${esc(missingNote)}</div>
   </div>`;
@@ -284,16 +291,24 @@ function buildHtml(
   template: "atp" | "ss4a",
   mapViewState?: Record<string, unknown> | null
 ): string {
-  const m = (run.metrics ?? {}) as Record<string, unknown>;
+  const stored = (run.metrics ?? {}) as Record<string, unknown>;
+  const m = presentRunMetrics(stored);
+  const estimated = resolveEstimatedDomains(stored);
+  const orAbsent = (key: string) => esc(String(m[key] ?? absentFigureLabel(stored, key)));
+  const crashCount = (key: string) => `${typeof m[key] === "number" ? fmt(m[key] as number) : orAbsent(key)}${estimated.crashes && typeof m[key] === "number" ? " (estimated)" : ""}`;
   const templateMeta = getTemplateMeta(template);
   const createdAtValue = typeof run.created_at === "string" ? run.created_at : null;
   const timestamp = createdAtValue ? new Date(createdAtValue).toLocaleString("en-US") : "Unknown";
   const generatedAt = new Date().toLocaleString("en-US");
   const title = typeof run.title === "string" ? run.title : "Corridor Analysis Report";
   const queryText = typeof run.query_text === "string" ? run.query_text : "";
+  // Prose that states what this run did not measure is replaced by the reason,
+  // as it is on the result page.
+  const summaryText = presentRunSummary(typeof run.summary_text === "string" ? run.summary_text : null, stored).text;
   const aiInterpretation =
-    typeof run.ai_interpretation === "string" ? stripFactCitationTokens(run.ai_interpretation) : null;
-  const summaryText = typeof run.summary_text === "string" ? run.summary_text : "No summary available.";
+    typeof run.ai_interpretation === "string"
+      ? presentRunSummary(stripFactCitationTokens(run.ai_interpretation), stored).text
+      : null;
   const mapViewSummary = buildMapViewSummary(mapViewState);
 
   const confidence = (m.confidence as string) ?? "unknown";
@@ -453,7 +468,7 @@ ${scoreValueForPresentation(m, "overallScore") === null ? `<div class="flag"><st
 
 <!-- AI INTERPRETATION -->
 <h2>AI Interpretation (${esc(templateMeta.label)} Narrative)</h2>
-<div class="summary-box">${esc(aiInterpretation ?? summaryText ?? "No interpretation available.")}</div>
+<div class="summary-box">${esc(aiInterpretation ?? summaryText)}</div>
 
 <!-- DEMOGRAPHICS -->
 <h2>Demographics &amp; Commute Patterns</h2>
@@ -486,8 +501,8 @@ ${scoreValueForPresentation(m, "overallScore") === null ? `<div class="flag"><st
 <h2>Employment</h2>
 <table>
   <tr><th>Metric</th><th>Value</th></tr>
-  <tr><td>Total Jobs in Corridor</td><td>${fmt(m.totalJobs as number)}</td></tr>
-  <tr><td>Jobs per Resident</td><td>${m.jobsPerResident ?? "N/A"}</td></tr>
+  <tr><td>Total Jobs in Corridor</td><td>${fmt(m.totalJobs as number)}${estimated.lodes ? " (estimated)" : ""}</td></tr>
+  <tr><td>Jobs per Resident</td><td>${orAbsent("jobsPerResident")}</td></tr>
 </table>
 
 <!-- TRANSIT ACCESS -->
@@ -499,11 +514,11 @@ ${scoreValueForPresentation(m, "overallScore") === null ? `<div class="flag"><st
   <tr><td>Bus Stops</td><td>${fmt(m.busStops as number)}</td></tr>
   <tr><td>Rail Stations</td><td>${fmt(m.railStations as number)}</td></tr>
   <tr><td>Ferry Terminals</td><td>${fmt(m.ferryStops as number)}</td></tr>
-  <tr><td>Stops per Square Mile</td><td>${m.stopsPerSquareMile ?? "N/A"}</td></tr>
+  <tr><td>Stops per Square Mile</td><td>${orAbsent("stopsPerSquareMile")}</td></tr>
   <tr><td>Stops at a ${fmt(m.frequentServiceHeadwayMinutes as number)}-Minute Peak Headway</td><td>${transitFrequentShare}</td></tr>
-  <tr><td>Transit Access Tier</td><td>${esc(String(m.transitAccessTier ?? "N/A"))}</td></tr>
-  <tr><td>Walk/Bike Access Tier</td><td>${esc(String(m.walkBikeAccessTier ?? "N/A"))}</td></tr>
-  <tr><td>Walk/Bike Access Rationale</td><td>${esc(String(m.walkBikeAccessRationale ?? "N/A"))}</td></tr>
+  <tr><td>Transit Access Tier</td><td>${orAbsent("transitAccessTier")}</td></tr>
+  <tr><td>Walk/Bike Access Tier</td><td>${orAbsent("walkBikeAccessTier")}</td></tr>
+  <tr><td>Walk/Bike Access Rationale</td><td>${orAbsent("walkBikeAccessRationale")}</td></tr>
 </table>
 <p class="note"><strong>How transit was measured:</strong> ${esc(transitMethodLine(transitMethod))}</p>
 ${transitCaveats
@@ -514,20 +529,20 @@ ${transitCaveats
 <h2>Safety Analysis</h2>
 <table>
   <tr><th>Metric</th><th>Value</th></tr>
-  <tr><td>Total Fatal Crashes</td><td>${fmt(m.totalFatalCrashes as number)}</td></tr>
-  <tr><td>Total Fatalities</td><td>${fmt(m.totalFatalities as number)}</td></tr>
-  <tr><td>Pedestrian Fatalities</td><td>${fmt(m.pedestrianFatalities as number)}</td></tr>
-  <tr><td>Bicyclist Fatalities</td><td>${fmt(m.bicyclistFatalities as number)}</td></tr>
-  <tr><td>Severe Injury Crashes</td><td>${fmt(m.severeInjuryCrashes as number)}</td></tr>
-  <tr><td>Total Injury Crashes</td><td>${fmt(m.totalInjuryCrashes as number)}</td></tr>
-  <tr><td>Crashes per Sq Mi (annualized)</td><td>${m.crashesPerSquareMile ?? "N/A"}</td></tr>
+  <tr><td>Total Fatal Crashes</td><td>${crashCount("totalFatalCrashes")}</td></tr>
+  <tr><td>Total Fatalities</td><td>${crashCount("totalFatalities")}</td></tr>
+  <tr><td>Pedestrian Fatalities</td><td>${crashCount("pedestrianFatalities")}</td></tr>
+  <tr><td>Bicyclist Fatalities</td><td>${crashCount("bicyclistFatalities")}</td></tr>
+  <tr><td>Severe Injury Crashes</td><td>${crashCount("severeInjuryCrashes")}</td></tr>
+  <tr><td>Total Injury Crashes</td><td>${crashCount("totalInjuryCrashes")}</td></tr>
+  <tr><td>Crashes per Sq Mi (annualized)</td><td>${crashCount("crashesPerSquareMile")}</td></tr>
 </table>
 
 <!-- EQUITY -->
 <h2>Equity &amp; Environmental Justice</h2>
 <table>
   <tr><th>Metric</th><th>Value</th></tr>
-  <tr><td>Disadvantaged Tracts (proxy screening, not CEJST)</td><td>${fmt(m.disadvantagedTracts as number)} of ${fmt(m.tractCount as number)} (${pct(m.pctDisadvantaged as number)})</td></tr>
+  <tr><td>Disadvantaged Tracts (proxy screening, not CEJST)</td><td>${typeof m.disadvantagedTracts === "number" ? `${fmt(m.disadvantagedTracts)} of ${fmt(m.tractCount as number)} (${pct(m.pctDisadvantaged as number)})` : NOT_MEASURED}</td></tr>
   <tr><td>Low-Income Tracts (median household income below ${esc(proxyLowIncomeLine())})</td><td>${fmt(m.lowIncomeTracts as number)}</td></tr>
   <tr><td>High-Poverty Tracts (&ge;${EQUITY_PROXY_THRESHOLDS.highPovertyPct}%)</td><td>${fmt(m.highPovertyTracts as number)}</td></tr>
   <tr><td>High-Minority Tracts (&ge;${EQUITY_PROXY_THRESHOLDS.highMinorityPct}%)</td><td>${fmt(m.highMinorityTracts as number)}</td></tr>

@@ -1,5 +1,6 @@
 import { currentModelResultRows } from "@/lib/models/attempt-output-read";
 import { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
+import { presentedSummaryText } from "@/lib/analysis/run-summary-presentation";
 import { notFound, redirect } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
@@ -318,7 +319,7 @@ export default async function ProjectDetailPage({
   // recency view this page always had — attribution is additive, not required.
   const projectRunsResult = await supabase
     .from("runs")
-    .select("id, title, created_at, summary_text")
+    .select("id, title, created_at, summary_text, metrics")
     .eq("project_id", project.id)
     .order("created_at", { ascending: false })
     .limit(5);
@@ -337,13 +338,16 @@ export default async function ProjectDetailPage({
       ? projectRunsResult
       : await supabase
           .from("runs")
-          .select("id, title, created_at, summary_text")
+          .select("id, title, created_at, summary_text, metrics")
           .eq("workspace_id", project.workspace_id)
           .order("created_at", { ascending: false })
           .limit(5);
   const recentRunLane = laneOutcome(reads, "recent analysis runs for this project", recentRunsResult);
   const recentRunsPending = recentRunLane.pending;
-  const recentRuns = recentRunLane.rows as RecentRun[];
+  const recentRuns = (recentRunLane.rows as Array<RecentRun & { metrics?: unknown }>).map(({ metrics, ...run }) => ({
+    ...run,
+    summary_text: presentedSummaryText({ summary_text: run.summary_text, metrics }),
+  }));
 
   // Worker model runs attributed to this project — counted for the spine
   // crosslink board. THE ZERO WAS THE DEFECT: `error ? 0 : rows.length` is the

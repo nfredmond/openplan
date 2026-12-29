@@ -1,5 +1,5 @@
 import { fetchJsonWithRetry } from "./http";
-import { evaluateProxyDisadvantage } from "./equity";
+import { evaluateProxyDisadvantage, proxyFlagIsKnown } from "./equity";
 import type { CensusTractOverlayAvailability } from "./census";
 
 export type CensusTractOverlayMetrics = {
@@ -96,6 +96,16 @@ export async function fetchTractOverlayFeatures(
       transitCommutePct,
     } = evaluateProxyDisadvantage(tract);
 
+    // Current ACS reads retain suppression and denominator availability.
+    // Older inputs without that provenance retain their recorded values.
+    const available = tract.overlayAvailability;
+    const shares = {
+      pctMinority: available?.pctMinority === false ? null : tract.pctMinority,
+      pctBelowPoverty: available?.pctBelowPoverty === false ? null : tract.pctBelowPoverty,
+      zeroVehiclePct: available?.zeroVehiclePct === false ? null : zeroVehiclePct,
+      transitCommutePct: available?.transitCommutePct === false ? null : transitCommutePct,
+    };
+
     overlays.push({
       type: "Feature",
       geometry: feature.geometry,
@@ -105,13 +115,8 @@ export async function fetchTractOverlayFeatures(
         name: String(feature.properties?.NAME ?? feature.properties?.BASENAME ?? geoid),
         population: tract.population,
         medianIncome: tract.medianIncome,
-        // Current ACS reads retain suppression and denominator availability.
-        // Older inputs without that provenance retain their recorded values.
-        pctMinority: tract.overlayAvailability?.pctMinority === false ? null : tract.pctMinority,
-        pctBelowPoverty: tract.overlayAvailability?.pctBelowPoverty === false ? null : tract.pctBelowPoverty,
-        zeroVehiclePct: tract.overlayAvailability?.zeroVehiclePct === false ? null : zeroVehiclePct,
-        transitCommutePct: tract.overlayAvailability?.transitCommutePct === false ? null : transitCommutePct,
-        isDisadvantaged: isDisadvantaged ? 1 : 0,
+        ...shares,
+        isDisadvantaged: isDisadvantaged ? 1 : proxyFlagIsKnown(tract.medianIncome, Object.values(shares)) ? 0 : null,
       },
     });
   }
