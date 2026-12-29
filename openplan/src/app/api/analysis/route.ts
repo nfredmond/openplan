@@ -31,7 +31,7 @@ import { fetchCrashesForStudyArea } from "@/lib/data-sources/crashes";
 import { fetchTransitAccessForBbox } from "@/lib/data-sources/transit";
 import { screenEquity } from "@/lib/data-sources/equity";
 import { computeCorridorScores } from "@/lib/data-sources/scoring";
-import { plainRunText } from "@/lib/analysis/run-summary-presentation";
+import { plainRunText, presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { proxyCountsMeasured, withMeasuredFigures } from "@/lib/analysis/run-evidence";
 import { presentableScoreMetrics, resolveScorePresentation } from "@/lib/analysis/score-presentation";
 import { classifyWalkBikeAccess } from "@/lib/accessibility/isochrone";
@@ -932,6 +932,7 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      const interpretation = presentRunSummary(stripFactCitationTokens(aiInterpretationResult.text), finalizedMetrics);
       return NextResponse.json(
         {
           runId,
@@ -941,7 +942,7 @@ export async function POST(request: NextRequest) {
           // The stored value keeps its [fact:N] provenance tokens; this response
           // feeds the explore result card directly, so strip for display here
           // just like use-explore-run-history does for the history path.
-          aiInterpretation: stripFactCitationTokens(aiInterpretationResult.text),
+          aiInterpretation: interpretation.withheld ? undefined : interpretation.text,
           aiInterpretationSource: aiInterpretationResult.source,
         },
         { status: 200 }

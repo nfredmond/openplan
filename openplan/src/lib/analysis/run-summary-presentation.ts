@@ -1,8 +1,7 @@
-import { federalJustice40NarrativeLine, proxyEquityNarrativeLine } from "@/lib/data-sources/equity-designation/disclosure";
+import { federalJustice40NarrativeLine, proxyEquityNarrativeLine, unjudgedTractsNote } from "@/lib/data-sources/equity-designation/disclosure";
 import { notDeterminedJustice40 } from "@/lib/data-sources/equity-designation/types";
-import { resolveCensusScoreInputCoverage } from "./census-score-inputs";
 import { resolveEstimatedDomains } from "./estimated-source";
-import { presentRunGeojson, presentRunMetrics } from "./run-evidence";
+import { presentRunGeojson, presentRunMetrics, unmeasuredCensusFigures, withMeasuredFigures } from "./run-evidence";
 import { scoreValueForPresentation } from "./score-presentation";
 
 /** Jobs an older run "estimated" from a population nobody read. */
@@ -36,6 +35,39 @@ export function plainRunText(text: string): string {
     .trim();
 }
 
+// Match readings in either order ("0% walk", "Walk: 0%"). Thresholds
+// such as "transit commute ≥15%" and matched record totals are not readings.
+const quantity = String.raw`\b(?:\d[\d,]*(?:\.\d+)?|no|zero|one|two|three|four|five|six|seven|eight|nine|ten)\b`;
+function reading(label: string, unit = "") {
+  const value = quantity + unit;
+  return new RegExp(String.raw`${value}\s+(?:${label})\b|\b(?:${label})(?:\s+share)?\s*(?::|is|was|were|of|at)\s*${value}`, "i");
+}
+const percent = String.raw`\s*(?:%|percent)`;
+const crashReadings = {
+  totalFatalCrashes: reading("fatal crash(?:es)?"),
+  totalFatalities: reading("(?<!pedestrian |bicyclist |cyclist |bike )(?:traffic )?(?:fatalit(?:y|ies)|deaths?)"),
+  pedestrianFatalities: reading("pedestrian (?:fatalit(?:y|ies)|deaths?)|involving a pedestrian"),
+  bicyclistFatalities: reading("(?:bicyclist|cyclist|bike) (?:fatalit(?:y|ies)|deaths?)|involving a bicyclist"),
+  totalInjuryCrashes: reading("(?<!severe |serious )(?:non-?fatal )?injury crash(?:es)?"),
+  severeInjuryCrashes: reading("(?:severe|serious) injury crash(?:es)?|with a suspected serious injury"),
+  crashesPerSquareMile: /\bcrash density\s*:\s*\d|\d+\s+crashes per square mile/i,
+};
+function commuteReading(mode: string) {
+  return reading(`(?:of (?:workers|commuters) )?(?:${mode})`, percent);
+}
+const censusReadings = {
+  pctTransit: commuteReading("(?:take |took |use |used )?(?:public )?transit"),
+  pctWalk: commuteReading("walk(?:ing|ed)?"),
+  pctBike: commuteReading("bike[ds]?|biking|bicycl(?:e|ed|ing)|cycling"),
+  pctWfh: commuteReading("remote|work(?:ed|ing)? from home|work-from-home"),
+  pctMinority: reading("minority", percent),
+  pctBelowPoverty: reading("(?:below )?poverty(?: rate)?", percent),
+  pctZeroVehicle: reading("zero-vehicle|of households (?:have|with) (?:no|zero) vehicles?", percent),
+  medianIncome: /\bmedian (?:household )?income\s*(?::|is|was|of)\s*\$?\d/i,
+  totalPopulation: /\bpopulation\s*(?::|is|was|of)\s*\d|\b\d[\d,]* residents\b/i,
+  pctDisadvantaged: reading("(?:of )?(?:disadvantaged tracts|tracts flagged)", percent),
+};
+
 /** Apply the same saved-prose disclosure in reports and their evidence view. */
 export function presentRunSummary(summary: string | null, metrics: Record<string, unknown> | null | undefined) {
   const text = plainRunText(summary ?? "");
@@ -54,9 +86,19 @@ export function presentRunSummary(summary: string | null, metrics: Record<string
   if (resolveEstimatedDomains(metrics).crashes && /no crash figures were estimated/i.test(text)) {
     conflicts.push("the saved crash narrative contradicts the run's recorded estimated-source metadata");
   }
+  const shown = withMeasuredFigures(metrics ?? {});
+  // A warning against inferring zero is not itself a claim of zero.
+  const claims = text.replace(/\b(?:does not|cannot) (?:mean|show|prove|establish) (?:that )?(?:there (?:were|are) )?no\b/gi, "");
+  if (Object.entries(crashReadings).some(([key, pattern]) => shown[key] == null && pattern.test(claims))) {
+    conflicts.push("it states crash counts this run does not support");
+  }
+  const flagged = /\b(?:\d[\d,]*(?: of \d[\d,]*)? tract(?:s|\(s\))? (?:were |was )?flagged|flagged \d[\d,]*(?: of \d[\d,]*)? tracts?)\b/i.test(text);
+  const note = unjudgedTractsNote(shown.proxyUnjudgedTracts);
+  const missing = unmeasuredCensusFigures(shown);
+  const unavailable = (key: string) => shown[key] === null || missing.includes(key);
   if (
-    resolveCensusScoreInputCoverage(metrics).measured === false &&
-    /\b0(?:\.0)?%\s+(?:minority|below poverty|transit|walk|bike|remote|of households)/i.test(text)
+    Object.entries(censusReadings).some(([key, pattern]) => unavailable(key) && pattern.test(text)) ||
+    (flagged && (unavailable("disadvantagedTracts") || (note && !text.includes(note))))
   ) {
     conflicts.push("it states census shares that were not measured");
   }

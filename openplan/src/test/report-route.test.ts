@@ -137,7 +137,7 @@ describe("POST /api/report", () => {
     decisionInsertMock.mockResolvedValue({ error: null });
   });
 
-  it("qualifies both proxy counts, omits the incomplete share", async () => {
+  it("qualifies both proxy counts, omits the incomplete share and checks both saved narratives", async () => {
     const { data } = await runsSingleMock();
     runsSingleMock.mockResolvedValue({ data: { ...data, summary_text: "Commute Mode Share: 0% bike.",
       ai_interpretation: "The corridor recorded 3 fatal crashes.", metrics: {
@@ -149,7 +149,7 @@ describe("POST /api/report", () => {
     expect(html).toContain("0 of 5, 1 could not be judged");
     expect(html).not.toContain("A count of zero means no tract met those fixed lines.");
     expect(html).toContain("Burdened Low-Income Tracts</td><td>0, 1 could not be judged");
-    expect(html).not.toMatch(/0 of 5 \(0%\)/);
+    expect(html).not.toMatch(/0 of 5 \(0%\)|0% bike|3 fatal crashes/);
   });
 
   it("exports a run with a documented withheld composite without printing its raw value", async () => {

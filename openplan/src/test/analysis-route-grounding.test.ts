@@ -557,6 +557,16 @@ describe("/api/analysis records the transit measurement on the run", () => {
     return (runsInsertMock.mock.calls[0][0] as { metrics: Record<string, unknown> }).metrics;
   }
 
+  it("keeps the original interpretation for audit when it claims a withheld figure", async () => {
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [{}],
+      measured: { ...CENSUS_FIXTURE.measured, walkCommute: false },
+    });
+    generateGrantInterpretationMock.mockResolvedValue({ ...INTERPRETATION_RESULT, text: "0% walk. [fact:m_pctWalk]" });
+    const response = await postAnalysis(analysisRequest(VALID_BODY));
+    expect(runsInsertMock.mock.calls[0][0].ai_interpretation).toBe("0% walk. [fact:m_pctWalk]");
+    expect((await response.json()).aiInterpretation).toBeUndefined();
+  });
+
   it("keeps the summary for a measured zero exactly as written", async () => {
     fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [{}],
       pctTransit: 0, pctWalk: 0, pctBike: 0, pctWfh: 0,
