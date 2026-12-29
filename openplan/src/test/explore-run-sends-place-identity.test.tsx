@@ -235,15 +235,21 @@ describe("an Explore run hands the route its place identity", () => {
     expect(body.place).toEqual({ kind: "county", geoid: "32031" });
   });
 
-  it("offers a second project's study area instead of replacing the one on screen", async () => {
+  it("clears an inherited area before attributing a run to a project with no area", async () => {
+    await openWorkbench(null);
+    await choose("project-a");
+    await screen.findByText("Study area set");
+    await choose("project-c");
+    await screen.findByText(/No area yet has no study area yet/);
+    expect(screen.getByText("No study area yet")).toBeInTheDocument();
+    expect(screen.queryByText(/Prefilled from the study area of Main Street/)).toBeNull();
+  });
+
+  it("replaces the previous project's area with the new project's saved area", async () => {
     await openWorkbench(null);
     await choose("project-a");
     await screen.findByText("Study area set");
     await choose("project-b");
-    expect(await screen.findByText(/River Road has its own study area \(Other County\)/)).toBeInTheDocument();
-    // The first area, where it came from and its place identity all stay.
-    expect(screen.getByText(/Prefilled from the study area of Main Street/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Use the project's area" }));
     expect(await screen.findByText(/Prefilled from the study area of River Road/)).toBeInTheDocument();
     expect((await run()).corridorGeojson).toEqual(OTHER_BOUNDARY);
   });

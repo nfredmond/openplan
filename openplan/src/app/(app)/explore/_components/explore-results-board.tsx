@@ -142,6 +142,7 @@ type ExploreResultsBoardProps = {
   onClearComparison: () => void;
   onError: (message: string) => void;
   projectId?: string | null;
+  nextStep?: string;
 };
 
 export function ExploreResultsBoard({
@@ -152,6 +153,7 @@ export function ExploreResultsBoard({
   onClearComparison,
   onError,
   projectId = null,
+  nextStep,
 }: ExploreResultsBoardProps) {
   const stamp = useRecordStamp();
   const comparisonDeltas = useMemo(() => {
@@ -430,7 +432,7 @@ export function ExploreResultsBoard({
   }, [analysisResult, sourceSnapshots, sourceTransparency, transitMethod]);
 
   if (!analysisResult) {
-    return <ExploreEmptyResultBoard projectId={projectId} />;
+    return <ExploreEmptyResultBoard projectId={projectId} nextStep={nextStep} />;
   }
 
   const exportMetrics = () => {

@@ -67,9 +67,7 @@ export function useExploreRunHistory({
       setQueryText(run.query_text);
       setSelectedProjectId(run.project_id ?? "");
 
-      if (run.corridor_geojson) {
-        setCorridorGeojson(run.corridor_geojson as CorridorGeometry);
-      }
+      setCorridorGeojson((run.corridor_geojson ?? null) as CorridorGeometry | null);
 
       if (!run.metrics || !run.result_geojson || !run.summary_text) {
         setError("Selected run is missing result data and cannot be loaded.");

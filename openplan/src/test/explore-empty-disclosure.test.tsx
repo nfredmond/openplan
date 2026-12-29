@@ -36,6 +36,12 @@ describe("Explore empty and disclosure surfaces", () => {
     expect(screen.getByText("Set the study area, write the question, then run the analysis.")).toBeInTheDocument();
   });
 
+  it("moves on when a boundary has been set", () => {
+    render(<ExploreEmptyResultBoard nextStep="Write the question." />);
+    expect(screen.getByText("Write the question.")).toBeInTheDocument();
+    expect(screen.queryByText(/Set the study area/)).toBeNull();
+  });
+
   it("renders disclosure guardrails and classifies each disclosure item by tone", () => {
     render(<ExploreDisclosureCard disclosureItems={disclosureItems} />);
 

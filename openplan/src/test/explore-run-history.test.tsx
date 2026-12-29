@@ -141,6 +141,13 @@ describe("useExploreRunHistory", () => {
     );
   });
 
+  it("clears the previous area when opening a saved run without one", () => {
+    const props = buildHookProps();
+    const { result } = renderHook(() => useExploreRunHistory(props));
+    act(() => result.current.loadRun(buildRun({ corridor_geojson: null, project_id: "other" })));
+    expect(props.setCorridorGeojson).toHaveBeenCalledWith(null);
+  });
+
   it("loads a pinned baseline as current and clears the baseline state", () => {
     const props = buildHookProps();
     const baselineRun = buildRun({ project_id: "project-baseline" });
