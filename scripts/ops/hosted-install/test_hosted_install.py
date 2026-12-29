@@ -928,7 +928,16 @@ class LiveBase(unittest.TestCase):
         self.root = pathlib.Path(self.tmp.name)
 
     def tearDown(self):
-        self.sql(self.admin, f"DROP DATABASE IF EXISTS {self.database} WITH (FORCE)", single=False)
+        # Autovacuum may be in the new database, and postgres here may not end
+        # it. It leaves by itself within a moment.
+        for attempt in range(40):
+            try:
+                self.sql(self.admin, f"DROP DATABASE IF EXISTS {self.database} WITH (FORCE)", single=False)
+                break
+            except AssertionError as refused:
+                if "permission denied to terminate process" not in str(refused) or attempt == 39:
+                    raise
+                time.sleep(0.25)
         self.tmp.cleanup()
 
     def sql(self, target, text, single=True):

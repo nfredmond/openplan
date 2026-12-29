@@ -12,6 +12,7 @@ import { hashFrozenRecord } from "@/lib/land-use-plans/versioning";
 import { buildAdoptionBlockers } from "@/lib/land-use-plans/workflow";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { publishAdoptedPlan, PlanPublicationError } from "@/lib/land-use-plans/publication";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const paramsSchema = z.object({ planId: z.string().uuid() });
 const frozenScopeSchema = z.object({
@@ -172,7 +173,7 @@ export async function POST(request: NextRequest, context: Context) {
       p_supporting_document_id: payload.supportingDocumentId,
       p_created_by: access.userId,
     });
-    if (error) return NextResponse.json({ error: "Failed to record adoption of the exact reviewed version" }, { status: 500 });
+    if (error) return linkedRecordRefusal(error) ?? NextResponse.json({ error: "Failed to record adoption of the exact reviewed version" }, { status: 500 });
     return NextResponse.json({ decisionId });
   }
 

@@ -16,6 +16,7 @@ import {
 } from "@/lib/programs/catalog";
 import { CLOSES_BEFORE_OPENS_MESSAGE, closesBeforeOpens } from "@/lib/grants/deadline-edit";
 import { PURSUIT_SCHEMA_PENDING_MESSAGE, looksLikePendingPursuitSchema } from "@/lib/grants/pursuit";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const FUNDING_OPPORTUNITY_STATUSES = FUNDING_OPPORTUNITY_STATUS_OPTIONS.map((option) => option.value) as [
   string,
@@ -478,7 +479,7 @@ export async function POST(request: NextRequest) {
         workspaceId: context.workspaceId,
         message,
       });
-      return NextResponse.json({ error: "Failed to create funding opportunity" }, { status: 500 });
+      return linkedRecordRefusal(insertError as Error) ?? NextResponse.json({ error: "Failed to create funding opportunity" }, { status: 500 });
     }
 
     audit.info("funding_opportunity_created", {

@@ -23,7 +23,7 @@ export function savedDraft(command:ContractCommand,engagementId:string):SavedDra
  return command.kind==="baseline"||command.kind==="schedule"?{name:draftName[command.kind](engagementId),content:command.content}:null;
 }
 // Set when a save is sent, or to say which version an unfinished entry was begun on.
-const notTyped=["requestId","entryId","expectedVersion","draftVersion"];
+export const notTyped=["requestId","entryId","expectedVersion","draftVersion"];
 const typed=(v:unknown):unknown=>typeof v==="string"?v.trim():Array.isArray(v)?v.map(typed):v&&typeof v==="object"?Object.entries(v).filter(([k,x])=>x!=null&&!notTyped.includes(k)).sort(([a],[b])=>a<b?-1:1).map(([k,x])=>[k,typed(x)]):v;
 /** Whether two entries say the same thing. An empty box and one that was never there are the same. */
 export const sameContent=(a:unknown,b:unknown)=>JSON.stringify(typed(a))===JSON.stringify(typed(b));

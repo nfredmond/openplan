@@ -40,7 +40,7 @@ describe("the Title VI policy form", () => {
   it.each(["20%", "twenty", "1,000", "-5"])("refuses %s as a threshold, keeps it and sends nothing", async (typed) => {
     const posts = renderForm();
     await openForm();
-    const box = screen.getByLabelText("Disparate-impact threshold (% worse than the rest of the service area)");
+    const box = screen.getByLabelText("Disparate-impact threshold");
     fireEvent.change(box, { target: { value: typed } });
     fireEvent.click(screen.getByRole("button", { name: "Record this adoption" }));
 
@@ -55,9 +55,11 @@ describe("the Title VI policy form", () => {
     // The refusal goes once the entry is corrected, and the adoption is sent.
     fireEvent.change(box, { target: { value: "20" } });
     expect(box).not.toHaveAttribute("aria-invalid");
+    fireEvent.change(screen.getByLabelText("Disparate-impact measure"), { target: { value: "relative_percent" } });
     fireEvent.click(screen.getByRole("button", { name: "Record this adoption" }));
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0].disparateImpactThresholdPct).toBe(20);
+    expect(posts[0].disparateImpactMeasure).toBe("relative_percent");
   });
 
   it("names the service standard box that is wrong", async () => {
@@ -73,9 +75,13 @@ describe("the Title VI policy form", () => {
   it("still sends a blank box as none adopted, and a typed number as that number", async () => {
     const posts = renderForm();
     await openForm();
-    fireEvent.change(screen.getByLabelText("Disproportionate-burden threshold (% worse than the rest of the service area)"), {
+    fireEvent.change(screen.getByLabelText("Disproportionate-burden threshold"), {
       target: { value: " 12.5 " },
     });
+    fireEvent.click(screen.getByRole("button", { name: "Record this adoption" }));
+    expect(posts).toEqual([]);
+    expect(screen.getByLabelText("Disproportionate-burden measure")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Disproportionate-burden measure"), { target: { value: "percentage_points" } });
     fireEvent.change(screen.getByLabelText("Service standard: peak headway (minutes)"), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Record this adoption" }));
 
@@ -88,6 +94,7 @@ describe("the Title VI policy form", () => {
       lowIncomeThresholdPct: null,
       disparateImpactThresholdPct: null,
       disproportionateBurdenThresholdPct: 12.5,
+      disproportionateBurdenMeasure: "percentage_points",
       standardPeakHeadwayMinutes: 30,
       standardSpanHours: null,
     });

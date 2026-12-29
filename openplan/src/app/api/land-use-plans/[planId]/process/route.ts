@@ -7,6 +7,7 @@ import { getPlanKindDescriptor } from "@/lib/land-use-plans/registry";
 import { readFrozenPlanIdentity } from "@/lib/land-use-plans/frozen-identity";
 import { readFrozenPlanDescriptor } from "@/lib/land-use-plans/descriptor-snapshot";
 import { createApiAuditLogger } from "@/lib/observability/audit";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const paramsSchema = z.object({ planId: z.string().uuid() });
 const payloadSchema = z.object({
@@ -84,6 +85,6 @@ export async function POST(request: NextRequest, context: Context) {
     notes: parsed.data.notes,
     created_by: access.userId,
   }, { onConflict: "version_id,process_key" }).select("id").single();
-  if (error || !record) return NextResponse.json({ error: "Failed to save the process record" }, { status: 500 });
+  if (error || !record) return linkedRecordRefusal(error) ?? NextResponse.json({ error: "Failed to save the process record" }, { status: 500 });
   return NextResponse.json({ processRecordId: record.id });
 }

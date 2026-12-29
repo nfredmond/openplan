@@ -3,7 +3,7 @@ SELECT count(*) AS crash_rows, pg_size_pretty(pg_total_relation_size('public.saf
 FROM public.safety_crashes;
 -- Must be 0. The new bounds read latitude and longitude in place of geom.
 SELECT count(*) AS places_that_differ FROM public.safety_crashes
-WHERE ST_X(geom) IS DISTINCT FROM longitude OR ST_Y(geom) IS DISTINCT FROM latitude;
+WHERE public.ST_X(geom) IS DISTINCT FROM longitude OR public.ST_Y(geom) IS DISTINCT FROM latitude;
 -- Must be 's' (stored), so the two cannot come apart later.
 SELECT attgenerated FROM pg_attribute
 WHERE attrelid = 'public.safety_crashes'::regclass AND attname = 'geom';

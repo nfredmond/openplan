@@ -46,6 +46,8 @@ export type QueryResponse = { data: unknown; error: unknown };
  * route called is in `ops` and can be asserted.
  */
 const CHAIN_VERBS = [
+  "insert",
+  "update",
   "eq",
   "neq",
   "in",

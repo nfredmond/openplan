@@ -28,7 +28,7 @@ const reporting = {
   revisions: [{ id: id(4), revision: 1, content_json: draft() }], actuals: [entry(20), entry(21, { staff_id: null, detail: { ...entry(21).detail, description: "" } })],
 };
 const answer = (workflow: object = {}) => vi.stubGlobal("fetch", vi.fn(async (url: string) =>
-  Response.json(url.includes("/workflow") ? { state: emptyWorkflow, events: [], assignments: [], members: [], ...workflow } : reporting)));
+  Response.json(url.includes("/workflow") ? { state: emptyWorkflow, events: [], assignments: [], members: [], ...workflow } : url.includes("/reimbursement") ? { claims: [], reports: [], events: [] } : reporting)));
 /** What a planner reads, without the folded technical details. */
 const read = (node: Element) => { const copy = node.cloneNode(true) as Element; copy.querySelectorAll("details").forEach((d) => { if (d.querySelector("summary")?.textContent === "Technical details") d.remove(); }); return copy.textContent ?? ""; };
 

@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 
 const audit = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 let supabase: unknown;
+const rpc = vi.fn();
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => supabase,
@@ -26,6 +27,8 @@ let db: {
   timeZone: string | null;
   decisions: Row[];
   historyFailed?: boolean;
+  /** Ids in `project_budget_clears`. Undefined is an installation without that table. */
+  clears?: string[];
   updateError: Failure | null;
   updateBlocked: boolean;
   insertError: Failure | null;
@@ -62,13 +65,19 @@ function query(table: string) {
         return db.insertLosesReply ? { data: null, error: { message: "fetch failed" } } : { data: { id: operation.values!.id }, error: null };
       }
       if (filters.project_id) {
+        const embeds = String(filters.select).includes("project_budget_clears");
+        const worded = 'and(title.like."Project budget of $% cleared",impact_summary.like."No project budget is entered. Approved %")';
         expect(filters).toEqual({
-          project_id: PROJECT_ID, status: "approved", title: "Project budget of $% cleared",
-          impact_summary: "No project budget is entered. Approved %", select: "id", limit: 1,
+          project_id: PROJECT_ID, status: "approved", limit: 1,
+          select: embeds ? "id, project_budget_clears(decision_id)" : "id",
+          or: embeds ? `project_budget_clears.not.is.null,${worded}` : worded,
         });
-        if (db.historyFailed) return { data: null, error: { message: "read refused" } };
+        if (embeds && !db.clears) return { data: null, error: { code: "PGRST200",
+          message: "Could not find a relationship between 'project_decisions' and 'project_budget_clears' in the schema cache" } };
+        if (db.historyFailed) return { data: null, error: { code: "42501", message: "permission denied" } };
         return { data: db.decisions.find((row) => row.project_id === PROJECT_ID && row.status === "approved"
-          && String(row.title).endsWith(" cleared") && String(row.impact_summary).startsWith("No project budget is entered. Approved ")) ?? null, error: null };
+          && (db.clears?.includes(String(row.id)) || (String(row.title).endsWith(" cleared")
+            && String(row.impact_summary).startsWith("No project budget is entered. Approved ")))) ?? null, error: null };
       }
       return { data: db.decisions.find((row) => row.id === filters.id) ?? null, error: null };
     }
@@ -77,7 +86,7 @@ function query(table: string) {
 
   const builder = {
     select: (columns: string) => { filters.select = columns; return builder; },
-    like: (column: string, pattern: string) => { filters[column] = pattern; return builder; },
+    or: (filter: string) => { filters.or = filter; return builder; },
     limit: (value: number) => { filters.limit = value; return builder; },
     eq: (column: string, value: unknown) => { filters[column] = value; return builder; },
     is: (column: string, value: unknown) => { filters[column] = value; return builder; },
@@ -113,7 +122,10 @@ beforeEach(() => {
     budget: null, role: "member", timeZone: "America/Los_Angeles", decisions: [], updateError: null,
     updateBlocked: false, insertError: null, insertLosesReply: false, beforeUpdate: null,
   };
-  supabase = { auth: { getUser: async () => ({ data: { user: { id: USER_ID } } }) }, from: query };
+  rpc.mockReset().mockResolvedValue({ data: null, error: {
+    code: "PGRST202", message: "Could not find the function public.clear_project_budget(p_decision, p_from, p_project_id, p_workspace_id) in the schema cache",
+  } });
+  supabase = { rpc, auth: { getUser: async () => ({ data: { user: { id: USER_ID } } }) }, from: query };
 });
 
 describe("project budget", () => {
@@ -154,6 +166,61 @@ describe("project budget", () => {
         created_by: USER_ID,
       }),
     ]);
+  });
+
+  it("sends the exact budget and decision together and never writes either twice", async () => {
+    db.budget = "500000.05";
+    db.updateError = { message: "unexpected separate update" };
+    db.insertError = { message: "unexpected separate insert" };
+    rpc.mockResolvedValueOnce({ data: { id: PROJECT_ID, budget_amount: null, updated_at: "2026-12-01T00:00:00Z" }, error: null });
+    const response = await patchCurrent({ ...APPROVED_CHANGE, budgetAmount: null });
+    expect(response.status).toBe(200);
+    expect((await response.json()).project.budget_amount).toBeNull();
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("clear_project_budget", {
+      p_project_id: PROJECT_ID, p_workspace_id: WORKSPACE_ID, p_from: "500000.05",
+      p_decision: expect.objectContaining({
+        id: expect.any(String), title: "Project budget of $500,000.05 cleared", rationale: APPROVED_CHANGE.budgetChangeReason,
+        decided_at: "2026-12-01T20:00:00.000Z", impact_summary: "No project budget is entered. Approved December 1, 2026.",
+      }),
+    });
+    expect(audit.info).toHaveBeenCalledWith("project_updated", expect.objectContaining({ decisionId: rpc.mock.calls[0][1].p_decision.id }));
+  });
+
+  it("does not bypass a refusal or overwrite a newer amount through the compatibility path", async () => {
+    db.budget = "1.01";
+    rpc.mockResolvedValueOnce({ data: null, error: { code: "42501", message: "permission denied" } });
+    expect((await patchCurrent({ ...APPROVED_CHANGE, budgetAmount: null })).status).toBe(403);
+    expect(db.budget).toBe("1.01");
+    rpc.mockImplementationOnce(async () => {
+      db.budget = "2.00";
+      return { data: null, error: null };
+    });
+    expect((await patchCurrent({ ...APPROVED_CHANGE, budgetAmount: null })).status).toBe(409);
+    expect(db.budget).toBe("2.00");
+    expect(db.decisions).toEqual([]);
+  });
+
+  it.each([
+    ["the reply was lost", { code: "", message: "TypeError: fetch failed" }, /Could not confirm that the budget was cleared\. Reload/],
+    ["the database refused", { code: "23505", message: "duplicate key" }, /Failed to save the project budget\. Try again/],
+  ])("says what is known about a clear when %s", async (_case, error, message) => {
+    db.budget = "1.01";
+    rpc.mockResolvedValueOnce({ data: null, error });
+    const response = await patchCurrent({ ...APPROVED_CHANGE, budgetAmount: null });
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toMatch(message);
+  });
+
+  it("finds a recorded clear whatever its title says now and stops on a permission failure", async () => {
+    db.clears = ["clear"];
+    db.decisions.push({ id: "other", project_id: PROJECT_ID, status: "approved", title: "Unrelated" });
+    expect((await patchCurrent({ budgetAmount: 100 })).status).toBe(200);
+    db.budget = null;
+    db.decisions.push({ id: "clear", project_id: PROJECT_ID, status: "approved", title: "Retitled" });
+    expect((await patchCurrent({ budgetAmount: 100 })).status).toBe(400);
+    db.historyFailed = true;
+    expect((await patchCurrent({ budgetAmount: 100 })).status).toBe(500);
+    expect(db.budget).toBeNull();
   });
 
   it("records a decrease and a cleared budget to the cent", async () => {

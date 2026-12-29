@@ -50,6 +50,8 @@ function policy(over: Partial<TitleViPolicy> = {}): TitleViPolicy {
     lowIncomeThresholdPct: null,
     disparateImpactThresholdPct: 20,
     disproportionateBurdenThresholdPct: 20,
+    disparateImpactMeasure: "relative_percent",
+    disproportionateBurdenMeasure: "relative_percent",
     standardPeakHeadwayMinutes: 30,
     standardOffpeakHeadwayMinutes: 60,
     standardSpanHours: 18,
@@ -530,6 +532,8 @@ describe("the policy row is read as numbers, not as strings", () => {
     // column dropped from the projection leaves tests green and the page
     // rendering undefined. Assert on the projection string itself.
     const parsed = toTitleViPolicy(row());
+    expect(TITLE_VI_POLICY_COLUMNS).toContain("disparate_impact_measure");
+    expect(TITLE_VI_POLICY_COLUMNS).toContain("disproportionate_burden_measure");
     const requested = TITLE_VI_POLICY_COLUMNS.split(",").map((column) => column.trim());
     for (const column of Object.keys(row())) {
       expect(requested, `projection is missing ${column}`).toContain(column);
@@ -559,4 +563,53 @@ describe("an incomplete policy says what is missing", () => {
   it("reports no gaps for a fully adopted policy", () => {
     expect(titleViPolicyGaps(policy())).toEqual([]);
   });
+});
+
+it("tests 40% against 50% as 10 points or 20 percent according to each adopted threshold", () => {
+  const tracts = [...twoGroups({ populationBelowPoverty: 900 }, {}),
+    ...twoGroups({ populationBelowPoverty: 900, stopsInTract: 0, populationTotal: 1500, populationWhiteNonHispanic: 300 },
+      { stopsInTract: 0 })].map((row, index) => ({ ...row, geoid: String(index) }));
+  const result = run({ tracts, policy: policy({
+    disparateImpactThresholdPct: 10, disparateImpactMeasure: "percentage_points",
+    disproportionateBurdenThresholdPct: 10, disproportionateBurdenMeasure: "relative_percent",
+  }) });
+  if (!result.ok) throw new Error(result.refusal.message);
+  expect(result.comparison.minorityMeasures[0]).toMatchObject({
+    focusValue: 40, comparisonValue: 50, relativeDifferencePct: -20, thresholdDifference: -10, exceedsAdoptedThreshold: false,
+  });
+  expect(result.comparison.lowIncomeMeasures[0]).toMatchObject({ thresholdDifference: -20, exceedsAdoptedThreshold: true });
+  expect(result.comparison.minorityMeasures.slice(1).every((m) => m.exceedsAdoptedThreshold === null)).toBe(true);
+  const reversed = run({ tracts, policy: policy({ disproportionateBurdenMeasure: "percentage_points", disproportionateBurdenThresholdPct: 9 }) });
+  if (!reversed.ok) throw new Error(reversed.refusal.message);
+  expect(reversed.comparison.lowIncomeMeasures[0]).toMatchObject({ thresholdDifference: -10, exceedsAdoptedThreshold: true });
+});
+
+it("compares points even with a zero reference and flags an unconfirmed older policy", () => {
+  const tracts = twoGroups({}, { stopsInTract: 0 });
+  expect(measure(run({ tracts, policy: policy({ disparateImpactMeasure: "percentage_points" }) }), "populationWithAnyService"))
+    .toMatchObject({ relativeDifferencePct: null, thresholdDifference: 100, exceedsAdoptedThreshold: false });
+  const old = policy({ disparateImpactMeasure: null });
+  expect(titleViPolicyGaps(old).join(" ")).toMatch(/confirm.*disparate-impact/i);
+  expect(measure(run({ tracts: twoGroups({ stopEventsPerDay: 60 }, {}), policy: old }), "stopEventsPerDay"))
+    .toMatchObject({ thresholdDifference: -40, exceedsAdoptedThreshold: true });
+});
+
+it("treats a difference equal to the adopted threshold as within it, and any real excess as over it", () => {
+  // 3.3 - 8.3 is -5.000000000000001 in binary, and 43 against 50 is -14.000000000000002 percent.
+  const points = (served: number) => {
+    const group = (white: number, withStops: number) => [
+      tract({ populationTotal: withStops, populationWhiteNonHispanic: withStops * white }),
+      tract({ populationTotal: 10_000 - withStops, populationWhiteNonHispanic: (10_000 - withStops) * white, stopsInTract: 0 }),
+    ];
+    const tracts = [...group(0, served), ...group(1, 830)].map((row, index) => ({ ...row, geoid: String(index) }));
+    return measure(run({ tracts, policy: policy({ disparateImpactThresholdPct: 5, disparateImpactMeasure: "percentage_points" }) }), "populationWithAnyService");
+  };
+  expect(points(330)).toMatchObject({ thresholdDifference: -5, exceedsAdoptedThreshold: false });
+  expect(points(329)).toMatchObject({ thresholdDifference: -5.01, exceedsAdoptedThreshold: true });
+  const percent = (events: number) => measure(run({
+    tracts: twoGroups({ stopEventsPerDay: events }, { stopEventsPerDay: 50 }),
+    policy: policy({ disparateImpactThresholdPct: 14, disparateImpactMeasure: "relative_percent" }),
+  }), "stopEventsPerDay");
+  expect(percent(43)).toMatchObject({ thresholdDifference: -14, exceedsAdoptedThreshold: false });
+  expect(percent(42.99)).toMatchObject({ thresholdDifference: -14.02, exceedsAdoptedThreshold: true });
 });

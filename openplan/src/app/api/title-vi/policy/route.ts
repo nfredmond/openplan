@@ -8,7 +8,7 @@ import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
 import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
 import {
-  TITLE_VI_POLICY_COLUMNS,
+  readCurrentPolicy, LEGACY_POLICY_COLUMNS, TITLE_VI_POLICY_COLUMNS, THRESHOLD_MEASURES,
   titleViPolicyGaps,
   toTitleViPolicy,
   type TitleViPolicyRow,
@@ -60,8 +60,9 @@ const adoptSchema = z
     lowIncomeDefinitionMethod: z.enum(["service_area_average", "fixed_threshold"]),
     lowIncomeThresholdPct: optionalPct,
 
-    // Unbounded above 100 deliberately: a threshold is how much worse the
-    // group's service is, as a percent of the rest of the service area's, and may pass 100.
+    // Relative differences can exceed 100. A points gap cannot.
+    disparateImpactMeasure: z.enum(THRESHOLD_MEASURES).nullable().optional(),
+    disproportionateBurdenMeasure: z.enum(THRESHOLD_MEASURES).nullable().optional(),
     disparateImpactThresholdPct: z.number().min(0).max(1000).nullable().optional(),
     disproportionateBurdenThresholdPct: z.number().min(0).max(1000).nullable().optional(),
 
@@ -75,6 +76,18 @@ const adoptSchema = z
     policyVehicleAssignmentNote: optionalNote,
   })
   .strict()
+  .superRefine((value, ctx) => {
+    for (const [label, threshold, unit] of [
+      ["disparate-impact", value.disparateImpactThresholdPct, value.disparateImpactMeasure],
+      ["disproportionate-burden", value.disproportionateBurdenThresholdPct, value.disproportionateBurdenMeasure],
+    ] as const) {
+      if ((threshold == null) !== (unit == null)) {
+        ctx.addIssue({ code: "custom", message: `Record both the ${label} threshold and its measure, or leave both blank.` });
+      } else if (unit === "percentage_points" && threshold != null && threshold > 100) {
+        ctx.addIssue({ code: "custom", message: `The ${label} threshold cannot exceed 100 percentage points.` });
+      }
+    }
+  })
   // The same pairing the database CHECKs enforce, refused here too so a planner
   // gets a sentence instead of a constraint-violation string.
   .refine(
@@ -149,12 +162,7 @@ export async function GET(request: NextRequest) {
     // workspace scope is the tenant boundary, and `superseded_at IS NULL` is
     // what makes this the CURRENT adoption rather than an arbitrary historical
     // one that would silently change every threshold a finding was measured at.
-    const result = await supabase
-      .from("title_vi_policies")
-      .select(TITLE_VI_POLICY_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .is("superseded_at", null)
-      .maybeSingle();
+    const { result } = await readCurrentPolicy(supabase, workspaceId);
 
     const failure = classifyRouteReadFailure("Title VI policy", result, {
       pendingError: "Title VI schema is not available yet",
@@ -220,6 +228,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Check support BEFORE retiring the current policy. Older copies can
+    // still compare relative percentages and will flag the unrecorded unit.
+    const { result: current, legacy } = await readCurrentPolicy(supabase, input.workspaceId);
+    if (current.error) {
+      audit.error("policy_read_failed", { message: current.error.message });
+      return NextResponse.json({ error: "Could not check the current policy. Try again." }, { status: 503 });
+    }
+    if (legacy && [input.disparateImpactMeasure, input.disproportionateBurdenMeasure].includes("percentage_points")) {
+      return NextResponse.json({ error: "This installation needs an update to record percentage points. The current policy is unchanged." }, { status: 503 });
+    }
+
     // Supersede first, and OBSERVE WHAT IT TOUCHED. An UPDATE matching zero
     // rows is reported by PostgREST as success with no data, so without the
     // `.select()` this could not tell "there was no previous policy" (fine)
@@ -260,6 +279,10 @@ export async function POST(request: NextRequest) {
         low_income_threshold_pct: input.lowIncomeThresholdPct ?? null,
         disparate_impact_threshold_pct: input.disparateImpactThresholdPct ?? null,
         disproportionate_burden_threshold_pct: input.disproportionateBurdenThresholdPct ?? null,
+        ...(!legacy && {
+          disparate_impact_measure: input.disparateImpactMeasure ?? null,
+          disproportionate_burden_measure: input.disproportionateBurdenMeasure ?? null,
+        }),
         standard_peak_headway_minutes: input.standardPeakHeadwayMinutes ?? null,
         standard_offpeak_headway_minutes: input.standardOffpeakHeadwayMinutes ?? null,
         standard_span_hours: input.standardSpanHours ?? null,
@@ -270,7 +293,7 @@ export async function POST(request: NextRequest) {
         policy_vehicle_assignment_note: input.policyVehicleAssignmentNote ?? null,
         created_by: user.id,
       })
-      .select(TITLE_VI_POLICY_COLUMNS)
+      .select(legacy ? LEGACY_POLICY_COLUMNS : TITLE_VI_POLICY_COLUMNS)
       .maybeSingle();
 
     if (inserted.error) {

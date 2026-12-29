@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { LINK_OWNERS } from "@/lib/api/link-changes";
+import { LINKED_RECORD_NOT_FOUND } from "@/lib/http/write-outcome";
 import { fakeLinkTables } from "./helpers/fake-link-tables";
 
 const createClientMock = vi.fn();
@@ -76,6 +77,26 @@ describe.each(ROUTES)("saving link changes on a $kind", ({ kind, patch }) => {
   }
 
   beforeEach(() => start());
+
+  it("answers plainly when the database refuses a link", async () => {
+    db.fail(table, "insert", { message: LINKED_RECORD_NOT_FOUND, code: "23503" });
+
+    const response = await save({ title: "After", addLinks: [report(NEW)] });
+    expect(response.status).toBe(404);
+    expect((await response.json()).error).toBe(
+      "The details were saved. A linked record was not found in this workspace. Nothing was added."
+    );
+    expect(linked()).toEqual([MINE]);
+  });
+
+  it("answers plainly when the database refuses the project in the details", async () => {
+    db.fail(records, "update", { message: LINKED_RECORD_NOT_FOUND, code: "23503" });
+
+    const response = await save({ projectId: PROJECT, title: "After", addLinks: [report(NEW)] });
+    expect(response.status).toBe(404);
+    expect((await response.json()).error).toBe("A linked record was not found in this workspace.");
+    expect(linked()).toEqual([MINE]);
+  });
 
   it("keeps the link a colleague added, and the one a colleague's older page never saw", async () => {
     // A colleague links a report after this planner's page loaded.

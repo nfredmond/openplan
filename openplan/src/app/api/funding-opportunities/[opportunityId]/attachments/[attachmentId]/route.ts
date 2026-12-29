@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadFundingOpportunityAccess } from "@/lib/programs/api";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, linkedRecordRefusal, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import {
   APPLICATION_ATTACHMENT_SELECT,
   APPLICATION_ATTACHMENT_STATUSES,
@@ -234,7 +234,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         userId: user.id,
         message: updateError?.message ?? "attachment_update_returned_no_row",
       });
-      return NextResponse.json({ error: "Failed to update attachment" }, { status: 500 });
+      return linkedRecordRefusal(updateError) ?? NextResponse.json({ error: "Failed to update attachment" }, { status: 500 });
     }
 
     if (writeMatchedNoRows({ data: updated, error: updateError })) {

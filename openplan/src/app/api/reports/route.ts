@@ -17,6 +17,7 @@ import { reportRequestProblem, REPORT_SUMMARY_MAX_LENGTH, REPORT_TITLE_MAX_LENGT
 import { guidedComparisonRequestSchema, verifyGuidedComparisonReport } from "@/lib/reports/guided-comparison-server";
 import { writeGuidedComparisonSelection, type GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
 import { writeReportSafetyIngestSelections } from "@/lib/reports/safety-evidence-selection";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const reportsFilterSchema = z.object({
   projectId: z.string().uuid().optional(),
@@ -589,7 +590,7 @@ export async function POST(request: NextRequest) {
         message: reportError?.message ?? "unknown",
         code: reportError?.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to create report" }, { status: 500 });
+      return linkedRecordRefusal(reportError) ?? NextResponse.json({ error: "Failed to create report" }, { status: 500 });
     }
 
     const sections = parsed.data.sections ?? createDefaultTargetedReportSections(parsed.data.reportType as ReportType, target.kind, {
@@ -633,7 +634,7 @@ export async function POST(request: NextRequest) {
           message: reportRunsError.message,
           code: reportRunsError.code ?? null,
         });
-        return NextResponse.json({ error: "Failed to link report runs" }, { status: 500 });
+        return linkedRecordRefusal(reportRunsError, "The report was created without its runs. ") ?? NextResponse.json({ error: "Failed to link report runs" }, { status: 500 });
       }
     }
 
@@ -669,7 +670,7 @@ export async function POST(request: NextRequest) {
           message: typedEvidenceError.message,
           code: typedEvidenceError.code ?? null,
         });
-        return NextResponse.json({ error: "Failed to link run evidence" }, { status: 500 });
+        return linkedRecordRefusal(typedEvidenceError, "The report was created without all of its runs. ") ?? NextResponse.json({ error: "Failed to link run evidence" }, { status: 500 });
       }
     }
 

@@ -8,7 +8,7 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
 import { filterToCurrentReadyVersion } from "@/lib/gtfs/persist";
 import {
-  TITLE_VI_POLICY_COLUMNS,
+  readCurrentPolicy,
   toTitleViPolicy,
   type TitleViPolicyRow,
 } from "@/lib/title-vi/policy";
@@ -169,12 +169,7 @@ export async function GET(request: NextRequest) {
       return membershipResponse(membership.kind);
     }
 
-    const policyResult = await supabase
-      .from("title_vi_policies")
-      .select(TITLE_VI_POLICY_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .is("superseded_at", null)
-      .maybeSingle();
+    const { result: policyResult } = await readCurrentPolicy(supabase, workspaceId);
 
     const policyFailure = classifyRouteReadFailure("Title VI policy", policyResult, {
       pendingError: "Title VI schema is not available yet",
