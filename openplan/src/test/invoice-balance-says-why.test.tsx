@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ contractAccess: vi.fn(), settlementPosition: v
 vi.mock("server-only", () => ({}));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("@/lib/invoicing/contracts/server", () => ({ contractAccess: mocks.contractAccess }));
-vi.mock("@/lib/invoicing/contracts/closeout", () => ({ settlementPosition: mocks.settlementPosition }));
+vi.mock("@/lib/invoicing/contracts/closeout", async (original) => ({ ...(await original<typeof import("@/lib/invoicing/contracts/closeout")>()), settlementPosition: mocks.settlementPosition }));
 
 import { InvoiceBalance } from "@/components/invoicing/contracts/invoice-balance";
 import {
@@ -68,6 +68,11 @@ describe("the balance under an invoice", () => {
     expect(html).toContain("Documented open balance $4,032.45; currently due $1,000.00; retained $403.25; disputed $0.00.");
     expect(html).toContain(settlementLink);
     expect(html).not.toContain("USD");
+  });
+
+  it("says an overpaid invoice is overpaid, with nothing due", async () => {
+    mocks.settlementPosition.mockReturnValue([{ ...position, open: "-9548.11", currentlyDue: null }]);
+    expect(await render()).toContain("Documented open balance $0.00; overpaid by $9,548.11; currently due $0.00;");
   });
 
   it("keeps plain figures when the currency is not a known code", async () => {

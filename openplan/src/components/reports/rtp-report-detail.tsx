@@ -149,10 +149,9 @@ export function RtpReportDetail({
     fundingSnapshot: PortfolioFundingSnapshot | null;
     publicReview: RtpPublicReviewSummary | null;
     campaignCounts: { wholePlan: number; oneChapter: number } | null;
-    comments: { pending: number; ready: number } | null;
+    comments: { pending: number; flagged: number; ready: number } | null;
   };
 }) {
-  const enabledSections = sections.filter((section) => section.enabled).length;
   const latestArtifactGeneratedAt = artifacts[0]?.generated_at ?? report.generated_at;
   const grantsFollowThrough = resolveRtpFundingFollowThrough(
     currentContext.fundingSnapshot ?? generationContext.fundingSnapshot
@@ -195,7 +194,7 @@ export function RtpReportDetail({
           {report.latest_artifact_kind ? <StatusBadge tone="neutral">{report.latest_artifact_kind.toUpperCase()}</StatusBadge> : null}
           <StatusBadge tone={releaseReviewSummary.tone}>{releaseReviewSummary.label}</StatusBadge>
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3 print:hidden">
           {cycle ? (
             <>
               <Link href={`/rtp/${cycle.id}`} className="module-inline-action">
@@ -250,7 +249,7 @@ export function RtpReportDetail({
             </p>
             <div className="module-operator-list">
               <div className="module-operator-item">Workspace: {workspace?.name ?? "Unknown workspace"}</div>
-              <div className="module-operator-item">Sections: {currentContext.enabledSectionKeys === null ? "Unavailable" : enabledSections}</div>
+              <div className="module-operator-item">Sections: {currentContext.enabledSectionKeys === null ? "Unavailable" : currentContext.enabledSectionKeys.length}</div>
               <div className="module-operator-item">Files: {artifactsUnreadable ? "Unavailable" : artifacts.length}</div>
             </div>
           </article>
@@ -400,6 +399,7 @@ export function RtpReportDetail({
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Pending comments</p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.comments?.pending ?? "Unavailable"}</p>
+                  {currentContext.comments?.flagged ? <p className="mt-1 text-xs text-muted-foreground">Flagged comments: {currentContext.comments.flagged}</p> : null}
                 </div>
               </div>
             </div>
@@ -529,7 +529,7 @@ export function RtpReportDetail({
             {currentContext.enabledSectionKeys === null ? (
               <p>Saved report sections could not be read. Reload this page to try again.</p>
             ) : sections.length === 0 ? (
-              <EmptyState title="No sections configured" description="This packet record has no sections yet." compact />
+              <EmptyState title="No sections configured" description="This packet prints the whole plan." compact />
             ) : canWrite ? (
               <RtpReportSectionControls
                 reportId={report.id}

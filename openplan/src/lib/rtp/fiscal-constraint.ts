@@ -3,7 +3,7 @@
  * availability and financing under 23 CFR 450.324(f)(11). A positive
  * aggregate balance alone does not establish fiscal constraint.
  *
- * FOUR THINGS THAT BLOCK A DETERMINATION, each a real failure mode:
+ * FIVE THINGS THAT BLOCK A DETERMINATION, each a real failure mode:
  *
  *   1. A constrained project with no cost. NULL means unpriced, never zero.
  *   2. A constrained project in no horizon band — its cost belongs to no
@@ -11,8 +11,8 @@
  *   3. No revenue recorded at all. A recorded zero is different from no entry.
  *   4. Amounts in different base years with no inflation rate to reconcile
  *      them. Adding 2026 dollars to 2040 dollars produces a number that means
- *      nothing. The same goes for an inflation rate and an amount with no base
- *      year, which cannot be carried forward with the rest.
+ *      nothing.
+ *   5. An inflation rate, and an amount with no price year to apply it from.
  *
  * ONLY `constrained` PROJECTS COUNT AS COST. 23 CFR 450.324(f)(11)(vii) and
  * paragraph (l) put illustrative projects explicitly outside the constrained
@@ -22,9 +22,9 @@
  * documenting its ambitions, which is the opposite of what the illustrative
  * list is for.
  */
-import { parseOptionalAmount } from "@/lib/money/optional-amount";
+import { decimalUnitsAtScale, moneyFromCents, parseExactDecimal, parseOptionalAmount } from "@/lib/money/optional-amount";
 import { formatMoney } from "@/lib/money/format";
-import { joinList } from "@/lib/text/words";
+import { counted, joinList } from "@/lib/text/words";
 
 export type RtpFiscalEntryKind = "revenue" | "operations_maintenance" | "other_cost";
 
@@ -84,7 +84,7 @@ export type RtpFiscalBlockerCode =
   | "unbanded_constrained_project"
   | "no_revenue_recorded"
   | "irreconcilable_base_years"
-  | "unstated_base_year"
+  | "missing_price_year"
   | "no_horizon_bands"
   | "horizon_not_covered";
 
@@ -244,6 +244,35 @@ function round2(value: number): number {
 }
 
 /**
+ * The plan columns the check depends on. The horizon is required, so no surface
+ * can leave it out and report part of a plan as the whole. The other two are
+ * absent only on a database that predates them.
+ */
+export type RtpFiscalPlan = {
+  horizon_start_year: number | null;
+  horizon_end_year: number | null;
+  financial_basis_year?: number | null;
+  annual_inflation_rate?: number | string | null;
+};
+
+/** The one call every page, document and draft makes to compare a plan's costs and revenue. */
+export function buildRtpPlanFiscalConstraint(
+  plan: RtpFiscalPlan,
+  { bands, lines }: Pick<RtpFiscalConstraintInput, "bands" | "lines">,
+  projects: RtpFiscalConstraintInput["projects"]
+): RtpFiscalConstraintSummary {
+  return buildRtpFiscalConstraint({
+    cycleHorizonStartYear: plan.horizon_start_year,
+    cycleHorizonEndYear: plan.horizon_end_year,
+    cycleFinancialBasisYear: plan.financial_basis_year ?? null,
+    annualInflationRate: plan.annual_inflation_rate ?? null,
+    bands,
+    lines,
+    projects,
+  });
+}
+
+/**
  * The heart of it. Pure — no I/O, no clock — so it can be exercised over the
  * awkward cases (unpriced, unbanded, no revenue, mixed base years) directly.
  */
@@ -273,14 +302,15 @@ export function buildRtpFiscalConstraint(
   // Base years in play, for the plan and for each period, so mixed constant
   // dollars can be detected in both.
   const observedBasisYears = new Set<number>();
-  let unstatedYearCount = 0;
-  const recordBasisYear = (accumulator: Accumulator, year: number | null, amount: number) => {
+  const undatedNames: string[] = [];
+  const recordBasisYear = (accumulator: Accumulator, year: number | null, amount: number, name: string) => {
     const effective = year ?? cycleBasisYear;
     if (effective === null || effective === undefined) {
-      // A rate of 0% changes no amount, whatever its year.
-      if (!rate || amount === 0) return;
-      unstatedYearCount += 1;
-      accumulator.unstatedYear = true;
+      // Zero is zero in any year's dollars, and a zero rate converts nothing.
+      if (rate && amount) {
+        accumulator.undatedCount += 1;
+        undatedNames.push(name);
+      }
       return;
     }
     observedBasisYears.add(effective);
@@ -296,7 +326,8 @@ export function buildRtpFiscalConstraint(
     constrainedProjectCount: number;
     unpricedProjectCount: number;
     basisYears: Set<number>;
-    unstatedYear: boolean;
+    /** Amounts the inflation rate cannot be applied to, because they have no price year. */
+    undatedCount: number;
   };
   const zero = (): Accumulator => ({
     revenue: 0,
@@ -307,7 +338,7 @@ export function buildRtpFiscalConstraint(
     constrainedProjectCount: 0,
     unpricedProjectCount: 0,
     basisYears: new Set(),
-    unstatedYear: false,
+    undatedCount: 0,
   });
   const perBand = new Map<string, Accumulator>(bands.map((band) => [band.id, zero()]));
 
@@ -324,7 +355,7 @@ export function buildRtpFiscalConstraint(
 
     const amount = parseOptionalAmount(line.amount);
     if (amount === null) continue; // unparseable is absent, never zero
-    recordBasisYear(accumulator, line.amountBasisYear, amount);
+    recordBasisYear(accumulator, line.amountBasisYear, amount, line.sourceName);
 
     const escalated = escalateToYearOfExpenditure(
       amount,
@@ -373,7 +404,7 @@ export function buildRtpFiscalConstraint(
       continue;
     }
 
-    recordBasisYear(accumulator, project.costBasisYear, cost);
+    recordBasisYear(accumulator, project.costBasisYear, cost, project.projectName ?? "An unnamed project");
     accumulator.capitalCost += escalateToYearOfExpenditure(
       cost,
       project.costBasisYear ?? cycleBasisYear,
@@ -441,12 +472,14 @@ export function buildRtpFiscalConstraint(
     });
   }
 
-  if (unstatedYearCount > 0) {
-    const [are, them] = unstatedYearCount === 1 ? ["amount has", "it"] : ["amounts have", "them"];
+  if (undatedNames.length > 0) {
+    const [has, it] = undatedNames.length === 1 ? ["has", "it"] : ["have", "they"];
+    const consequence = `${has} no price year, so ${it} cannot be converted to year-of-expenditure dollars.`;
+    const named = undatedNames.length > 6 ? [...undatedNames.slice(0, 5), `${undatedNames.length - 5} more`] : undatedNames;
     summaryBlockers.push({
-      code: "unstated_base_year",
-      detail: `${unstatedYearCount} ${are} no base year, so the inflation rate cannot be applied to ${them}. Enter the base year for costs in the plan details, or a base year on each amount.`,
-      publicDetail: `${unstatedYearCount} ${are} no published base year, so inflation cannot be applied to ${them}.`,
+      code: "missing_price_year",
+      detail: `${joinList(named)} ${consequence} Record the price year for each amount.`,
+      publicDetail: `${counted(undatedNames.length, "amount")} ${consequence}`,
     });
   }
 
@@ -478,9 +511,9 @@ export function buildRtpFiscalConstraint(
       const detail = `Amounts in dollars of different years (${years}) cannot be added without an inflation rate.`;
       bandBlockers.push({ code: "irreconcilable_base_years", detail, publicDetail: detail });
     }
-    if (accumulator.unstatedYear) {
-      const detail = "An amount with no base year cannot be adjusted for inflation.";
-      bandBlockers.push({ code: "unstated_base_year", detail, publicDetail: detail });
+    if (accumulator.undatedCount > 0) {
+      const detail = `${counted(accumulator.undatedCount, "amount")} in this period ${accumulator.undatedCount === 1 ? "has" : "have"} no price year.`;
+      bandBlockers.push({ code: "missing_price_year", detail, publicDetail: detail });
     }
 
     return {
@@ -546,9 +579,9 @@ export const RTP_PERIOD_COLUMNS = ["Revenue", "Projects", "O&M", "Other costs", 
 export function rtpPeriodCells(band: RtpFiscalBandResult): string[] {
   const money = (amount: number) => formatMoney(amount, { precision: "auto" });
   const blockedBy = (code: RtpFiscalBlockerCode) => band.blockers.some((blocker) => blocker.code === code);
-  // Amounts in dollars of different years are not printed side by side to be
-  // added up. Each is listed with its own year outside this table.
-  const mixedYears = blockedBy("irreconcilable_base_years") || blockedBy("unstated_base_year");
+  // Amounts in dollars of different or unknown years are not printed side by side
+  // to be added up. Each is listed with its own year outside this table.
+  const mixedYears = blockedBy("irreconcilable_base_years") || blockedBy("missing_price_year");
   const sum = (amount: number) => (mixedYears && amount !== 0 ? "Not comparable" : money(amount));
   return [
     blockedBy("no_revenue_recorded") ? "Not recorded" : sum(band.revenue),
@@ -559,6 +592,54 @@ export function rtpPeriodCells(band: RtpFiscalBandResult): string[] {
     band.verdict === "not_determined" ? "Unknown" : money(band.balance),
     rtpFiscalVerdictLabel(band),
   ];
+}
+
+/**
+ * What a list of projects costs, in the words the staff page and the file both
+ * print. Costs priced in different years get a subtotal each and are never
+ * added. An amount with no price year counts with the others exactly when the
+ * period table counts it: no inflation rate, and at most one price year.
+ *
+ * A project with no cost is counted as missing, never as $0. Adds the stored
+ * decimal digits, so cents survive above the safe integer range.
+ */
+export function rtpProjectSubtotalText(
+  projects: ReadonlyArray<Pick<RtpProgrammedProjectInput, "estimatedCost" | "costBasisYear">>,
+  plan: Pick<RtpFiscalPlan, "financial_basis_year" | "annual_inflation_rate">
+): string {
+  const centsByYear = new Map<number | null, bigint>();
+  let unpriced = 0;
+  for (const project of projects) {
+    const amount = parseExactDecimal(project.estimatedCost);
+    const cents = amount && !amount.negative ? decimalUnitsAtScale(amount, 2, false) : null;
+    if (cents === null) {
+      unpriced += 1;
+      continue;
+    }
+    const year = project.costBasisYear ?? plan.financial_basis_year ?? null;
+    centsByYear.set(year, (centsByYear.get(year) ?? BigInt(0)) + cents);
+  }
+
+  const count = projects.length;
+  // Never "$0" for a list nothing is priced in.
+  if (unpriced === count) return `No costs recorded for ${count === 1 ? "this project" : `these ${count} projects`}`;
+
+  const money = (cents: bigint) => formatMoney(moneyFromCents(cents), { precision: "auto" });
+  const years = [...centsByYear.keys()].filter((year): year is number => year !== null).sort((a, b) => a - b);
+  const undated = centsByYear.get(null);
+  const separate = years.length > 1 || (undated !== undefined && Boolean(parseRate(plan.annual_inflation_rate)));
+  const subtotal = separate
+    ? joinList([
+        ...years.map((year) => `${money(centsByYear.get(year)!)} in ${year} dollars`),
+        ...(undated === undefined ? [] : [`${money(undated)} with no price year`]),
+      ])
+    : money([...centsByYear.values()].reduce((sum, cents) => sum + cents, BigInt(0)));
+
+  // The plural belongs to the total and the verb agrees with the count:
+  // "1 of 2 projects has", "2 of 3 projects have".
+  return unpriced === 0
+    ? `${subtotal} across ${counted(count, "project")}`
+    : `${subtotal} so far, ${unpriced} of ${count} projects ${unpriced === 1 ? "has" : "have"} no cost recorded`;
 }
 
 function needsPeriodReview(summary: RtpFiscalConstraintSummary) {
@@ -637,7 +718,7 @@ export function describeRtpFiscalConstraint(
       .map((blocker) => (audience === "public" ? blocker.publicDetail : blocker.detail))
       .join(" ");
     // Amounts in different base years cannot be added, so no shortfall is known.
-    const mixedYears = summary.blockers.some(({ code }) => code === "irreconcilable_base_years" || code === "unstated_base_year");
+    const mixedYears = summary.blockers.some((blocker) => blocker.code === "irreconcilable_base_years");
     const short = mixedYears ? [] : summary.bands.filter((band) => band.verdict === "over_committed").map(shortfall);
     const basis = short.length ? [`Amounts are ${basisPhrase}.`] : [];
     return ["Recorded costs and revenue could not be compared yet.", reasons, ...short, ...basis].join(" ");

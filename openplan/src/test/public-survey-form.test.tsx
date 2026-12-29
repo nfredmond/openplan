@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -22,6 +23,15 @@ import { formatPortalNumber } from "@/lib/engagement/portal-i18n/format";
   emptying the one this file uses.
 */
 vi.mock("@/lib/engagement/portal-i18n/catalogs/fa", () => ({ FA_PORTAL_MESSAGES: {} }));
+
+// Tests run without a map token. A test about the map's own instructions turns it on.
+const picker = vi.hoisted(() => ({ canDraw: false }));
+vi.mock("@/components/engagement/geometry-picker-map", async (original) => ({
+  ...(await original<typeof import("@/components/engagement/geometry-picker-map")>()),
+  get GEOMETRY_PICKER_CAN_DRAW() {
+    return picker.canDraw;
+  },
+}));
 
 /**
  * THE SEAM THIS FILE GUARDS.
@@ -275,6 +285,7 @@ function classTokens(container: HTMLElement): string[] {
 describe("PublicSurveyForm", () => {
   beforeEach(() => {
     localStorage.clear();
+    picker.canDraw = false;
     vi.restoreAllMocks();
   });
   afterEach(() => {
@@ -336,6 +347,7 @@ describe("PublicSurveyForm", () => {
    * because the question is the only thing that reaches this widget.
    */
   it("says where a map_point question's map opens, and says when it is the whole country", async () => {
+    picker.canDraw = true;
     const unframed: SourceQuestion = {
       id: "q-map-unframed",
       questionType: "map_point",
@@ -373,6 +385,84 @@ describe("PublicSurveyForm", () => {
     ).toBeTruthy();
     // The continental instruction belongs only to the unframed case.
     expect(screen.queryByText(/zoom to your neighborhood before dropping a pin/i)).toBeNull();
+  });
+
+  it.each([true, false])("sends a place described in words when nothing is drawn (map available: %s)", async (canDraw) => {
+    picker.canDraw = canDraw;
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
+    const map = SOURCE_QUESTIONS.filter((question) => question.questionType === "map_point");
+    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />);
+
+    fireEvent.change(screen.getByLabelText(canDraw ? /note about this location/i : "Street or landmark"), {
+      target: { value: "Main Street at the school" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)).answers).toEqual([
+      { questionId: "q-map", answer: { note: "Main Street at the school" } },
+    ]);
+    await screen.findByText("Thank you. Your survey response has been received.");
+  });
+
+  it("moves the resident to the receipt after sending, and not after a reload", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
+    const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
+    const form = <PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(text)} messages={EN_BUNDLE} />;
+    const view = render(form);
+    fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "More trees" } });
+    fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Receipt" })).toHaveFocus());
+
+    view.unmount();
+    render(form);
+    await screen.findByRole("heading", { name: "Receipt" });
+    expect(document.body).toHaveFocus();
+  });
+
+  it("moves the resident to the earlier receipt when an edited response was not sent", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: "Already received", previousReceipt: { submissionId: "earlier-id", receivedAt: null } }),
+    } as unknown as Response);
+    const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
+    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(text)} messages={EN_BUNDLE} />);
+    fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "More trees" } });
+    fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveFocus());
+    expect(screen.getByRole("alert")).toHaveTextContent("earlier-id");
+  });
+
+  it("leaves room inside the survey's frame at every width", () => {
+    const css = readFileSync("src/app/globals.css", "utf8").replace(/\r/g, "");
+    const padded = [...css.matchAll(/([^{}]*\.public-form-shell[^{}]*)\{([^{}]*)\}/g)]
+      .filter(([, , body]) => /padding:/.test(body))
+      .map(([, selector]) => selector.trim());
+    // Phone, wider, and widest. The phone rule has to beat the one that clears form padding.
+    expect(padded).toHaveLength(3);
+    expect(padded.some((selector) => selector.endsWith(".public-page .public-surface form.public-form-shell"))).toBe(true);
+  });
+
+  it("gives no map instructions when there is no map to tap", async () => {
+    const map = SOURCE_QUESTIONS.filter((question) => question.questionType === "map_point").map((question) => ({
+      ...question,
+      mapFramingNote: "This map opens on the study area.",
+    }));
+    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />);
+    expect(screen.queryByText("Tap the map to place your answer.")).toBeNull();
+    expect(screen.queryByText(/This map opens on/)).toBeNull();
+  });
+
+  it("brings back a place described in words after a reload", async () => {
+    localStorage.setItem(
+      "openplan.survey.answers.token12345678",
+      JSON.stringify({ version: 1, answers: { "q-map": { note: "By the bridge" } }, submittedBy: "", requestId: null })
+    );
+    const map = SOURCE_QUESTIONS.filter((question) => question.questionType === "map_point");
+    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />);
+    expect(await screen.findByDisplayValue("By the bridge")).toBeInTheDocument();
+    expect(screen.queryByText("Place marked")).toBeNull();
   });
 
   it("blocks submission when nothing is answered and never calls the network", async () => {
@@ -464,6 +554,7 @@ describe("PublicSurveyForm", () => {
     expect(byId["q-map"]).toBeUndefined();
 
     await screen.findByText("Thank you. Your survey response has been received.");
+    expect(screen.getByText(EN_BUNDLE.messages["survey.reviewNotice"])).toBeInTheDocument();
   });
 
   it("drops the selected option_id and stores only free text when 'Other' is chosen", async () => {
@@ -498,14 +589,40 @@ describe("PublicSurveyForm", () => {
     fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "Hi" } });
     fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
 
-    // The error text appears both as the field error and the top banner.
-    await waitFor(() => expect(screen.getAllByText("This question is required.").length).toBe(2));
+    // Said once, in the question it is about, which takes the focus.
+    const reason = await screen.findByText("This question is required.");
+    const question = screen.getByLabelText("Bike lane").closest("fieldset");
+    expect(question).toContainElement(reason);
+    expect(question).toHaveFocus();
 
-    // Another answer clears the banner and leaves the reason beside its question.
+    // Another answer leaves the reason beside its question.
     fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "Hello" } });
     expect(screen.getAllByText("This question is required.").length).toBe(1);
     fireEvent.click(screen.getByLabelText("Bike lane"));
     expect(screen.queryByText("This question is required.")).toBeNull();
+  });
+
+  it("says once that a budget answer is over the total, with the unit", async () => {
+    const sentence = "$120 is $20 more than the total of $100.";
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: false,
+      json: async () => ({ error: sentence, code: "BUDGET_OVER", questionId: "q-budget" }),
+    } as unknown as Response);
+    const budget = SOURCE_QUESTIONS.filter((question) => question.questionType === "budget_allocation");
+    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />);
+
+    fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "120" } });
+    expect(screen.getAllByText(sentence)).toHaveLength(1);
+    expect(screen.queryByText(/^Allocated/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(sentence));
+    expect(screen.getAllByText(sentence)).toHaveLength(1);
+
+    // Back under the total, the running count returns.
+    fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "80" } });
+    expect(screen.queryByText(sentence)).toBeNull();
+    expect(screen.getByText("Allocated $80 of $100.")).toBeInTheDocument();
   });
 
   /**
@@ -621,7 +738,7 @@ describe("PublicSurveyForm", () => {
     expect(screen.getByText("Su nombre, o el nombre que quiera usar")).toBeTruthy();
     expect(
       screen.getAllByText(
-        "El equipo del proyecto lee cada comentario antes de que aparezca aquí."
+        "El equipo del proyecto revisa cada respuesta. Sus respuestas no se publican en esta página."
       )
         .length
     ).toBeGreaterThan(0);

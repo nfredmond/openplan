@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { addDays, comingUpFromMyWork, sortComingUp } from "@/lib/dashboard/coming-up";
+import { addDays, comingUpFromMyWork, isDateAhead, sortComingUp } from "@/lib/dashboard/coming-up";
 import { loadWorkspaceDates, type WorkspaceDatesSupabaseLike } from "@/lib/dashboard/workspace-dates";
 import {
   buildDeadlineCalendar,
@@ -148,7 +148,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     // A date still open in a workspace with no time zone can sit just before today.
     const events = sortComingUp([...fromWork, ...dates.missed, ...dates.items]).filter(
-      (event) => !event.overdue && event.dueOn <= until
+      (event) => isDateAhead(event) && event.dueOn <= until
     );
     if (events.length === 0) {
       return NextResponse.json({ error: "Nothing is due in the next 12 months.", code: "no_dates" }, { status: 404 });

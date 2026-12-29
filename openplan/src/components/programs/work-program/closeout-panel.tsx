@@ -46,8 +46,9 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
         return;
       }
       setNote("");
-      setMessage(command.kind === "close_period" ? "Accounting period closed. Earlier approvals and open balances are kept." : command.kind === "reopen_period" ? "Accounting period reopened. Make corrections and get a new approval before closing it again." : `Saved reconciliation version ${result.body.version}. Earlier versions are kept.`);
-      try { await load(command.reportId); } catch { setMessage("Saved. Press Reload reconciliation to see it."); }
+      const done = command.kind === "close_period" ? "Accounting period closed. Earlier approvals and open balances are kept." : command.kind === "reopen_period" ? "Accounting period reopened. Make corrections and get a new approval before closing it again." : `Saved reconciliation version ${result.body.version}. Earlier versions are kept.`;
+      const text = await load(command.reportId).then(() => done, () => "Saved. Press Reload reconciliation to see it.");
+      refusal.say(text, message => { setMessage(message); notice.focus(); });
     } finally { setBusy(false); }
   }
   const money = (amount: string | null) => formatMoney(amount, { precision: "cents", currency: data?.source.report.snapshot.baseline.content_json.currency, absent: "not known" });

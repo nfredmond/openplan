@@ -44,7 +44,7 @@ import {
 } from "@/lib/assistant/context";
 import { buildAssistantChatContextLines, buildAssistantChatSystemPrompt } from "@/lib/assistant/chat-context";
 import { buildAssistantResponse } from "@/lib/assistant/respond";
-import { describeFundingDeadlines } from "@/lib/operations/funding-decision-status";
+import { countFundingDecisions, describeFundingDeadlines } from "@/lib/operations/funding-decision-status";
 import { isOpportunityClosingSoon } from "@/lib/grants/page-helpers";
 import { buildProjectFundingSnapshot } from "@/lib/projects/funding";
 import { buildAssistantChatTools, createChatToolBudget } from "@/lib/assistant/chat-tools";
@@ -228,6 +228,30 @@ describe("module lane loaders", () => {
     expect(context.unreadable ?? []).toEqual([]);
   });
 
+  it("grants: a call with an award is not counted as watched or pursued, as the Grants page counts it", async () => {
+    const call = (id: string, decision_state: string, extra = {}) => ({
+      id, title: id, opportunity_status: "open", has_source_backed_issuance: false, decision_state,
+      closes_at: iso(40), decision_due_at: null, updated_at: iso(-1), funding_awards: [], ...extra,
+    });
+    const rows = [
+      call("watched", "monitor"),
+      call("watched-won", "monitor", { funding_awards: [{ id: "award-1" }] }),
+      call("pursued", "pursue"),
+      call("pursued-won", "pursue", { funding_awards: [{ id: "award-2" }] }),
+      call("pursued-archived", "pursue", { opportunity_status: "archived" }),
+      call("skipped", "skip"),
+    ];
+    const context = await loadLane("grants", createRecordingSupabase({
+      workspaceId: "ws-grants-counts",
+      responses: { funding_opportunities: { data: rows, count: rows.length, error: null } },
+    }), "ws-grants-counts");
+    if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
+    expect(context.moduleLane.opportunities).toMatchObject({ total: 6, monitor: 1, pursue: 1, skip: 1 });
+    // The page marks the won calls itself and must reach the same counts.
+    expect(countFundingDecisions(rows.map(({ funding_awards, ...row }) => ({ ...row, awardRecorded: funding_awards.length > 0 }))))
+      .toEqual({ monitor: 1, pursue: 1, skip: 1 });
+  });
+
   it("grants: the lane and the workspace summary agree on overdue and closing-soon counts for the same rows", async () => {
     /**
      * THE DIVERGENCE THIS GUARDS: the lane once keyed "undecided"/"overdue"
@@ -302,7 +326,8 @@ describe("module lane loaders", () => {
         .closingSoonOpportunityCount
     ).toBe(2);
     expect(lane?.awaitingDecision).toBe(3);
-    expect(lane).toMatchObject({ total: 11, monitor: 7, pursue: 1, skip: 2, lead: { id: "opp-3", deadlineKind: "decision" } });
+    // The issued call and the archived one are on record, and no longer watched or skipped.
+    expect(lane).toMatchObject({ total: 11, monitor: 6, pursue: 1, skip: 1, lead: { id: "opp-3", deadlineKind: "decision" } });
     expect(summary.fullCommandQueue.find((row) => row.key === "funding-windows-closing")?.targetOpportunityId).toBe("opp-1");
     expect(summary.fullCommandQueue.find((row) => row.key === "resolve-overdue-funding-decisions")?.targetOpportunityId).toBe("opp-3");
   });

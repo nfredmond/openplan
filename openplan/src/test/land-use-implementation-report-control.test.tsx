@@ -38,6 +38,25 @@ describe("implementation report control custody", () => {
     expect(props.onRefresh).toHaveBeenCalledTimes(1); expect(transport).toHaveBeenCalledTimes(1);
     expect(readImplementationReportRecovery(localStorage, scope)).toEqual([]);
   });
+  it("says beside the dates that the end comes before the start, keeps the form and sends nothing", () => {
+    const transport = vi.fn<typeof fetch>(); vi.stubGlobal("fetch", transport); render(<LandUseImplementationReportControl {...props} />);
+    fireEvent.change(screen.getByLabelText("Reporting period start"), { target: { value: "2026-10-08" } });
+    fireEvent.change(screen.getByLabelText("Implementation report title"), { target: { value: "SYNTHETIC report" } });
+    const end = screen.getByLabelText("Reporting period end"); fireEvent.change(end, { target: { value: "2026-10-07" } });
+    fireEvent.submit(end.closest("form")!);
+    expect(end).toHaveAccessibleDescription("The end date must be on or after the start date."); expect(end).toHaveFocus();
+    expect(screen.getAllByRole("alert")).toHaveLength(1); expect(screen.getByLabelText("Implementation report title")).toHaveValue("SYNTHETIC report");
+    expect(transport).not.toHaveBeenCalled(); expect(readImplementationReportRecovery(localStorage, scope)).toEqual([]);
+    fireEvent.change(end, { target: { value: "2026-10-08" } }); expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("names the title when it holds only spaces, never the schema's own message", async () => {
+    render(<LandUseImplementationReportControl {...props} />);
+    fireEvent.change(screen.getByLabelText("Reporting period start"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("Reporting period end"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("Implementation report title"), { target: { value: "  " } });
+    fireEvent.submit(screen.getByLabelText("Reporting period end").closest("form")!);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Implementation report title: check this entry.");
+  });
   it("does not send on mount, reload, storage events or restored copy", async () => {
     retainImplementationReport(localStorage, pending); const transport = vi.fn<typeof fetch>(); vi.stubGlobal("fetch", transport);
     const first = render(<LandUseImplementationReportControl {...props} />);

@@ -3,6 +3,7 @@ import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { exactCountResult } from "./helpers/exact-count-result";
+import { pagingFake } from "./helpers/paging-fake";
 import * as grantModeling from "@/lib/grants/modeling-evidence";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
@@ -43,7 +44,8 @@ const fundingOpportunitiesEqMock = vi.fn(() => ({ order: (...args: unknown[]) =>
 const fundingOpportunitiesSelectMock = vi.fn((_columns: string) => ({ eq: fundingOpportunitiesEqMock }));
 
 const projectsOrderMock = vi.fn();
-const projectsEqMock = vi.fn(() => ({ order: projectsOrderMock }));
+// The server gives at most 1,000 rows to one request, and says nothing about the rest.
+const projectsEqMock = vi.fn(() => pagingFake(() => projectsOrderMock(), { serverCap: 1000 }).chain);
 const projectsSelectMock = vi.fn((_columns: string) => ({ eq: projectsEqMock }));
 
 const programsOrderMock = vi.fn();
@@ -62,7 +64,9 @@ const invoiceRecordsEqMock = vi.fn(() => ({ order: (...args: unknown[]) => invoi
 const invoiceRecordsSelectMock = vi.fn((_columns: string) => ({ eq: invoiceRecordsEqMock }));
 
 const projectFundingProfilesEqMock = vi.fn();
-const projectFundingProfilesSelectMock = vi.fn(() => ({ eq: projectFundingProfilesEqMock }));
+const projectFundingProfilesSelectMock = vi.fn(() => ({
+  eq: () => pagingFake(() => projectFundingProfilesEqMock(), { serverCap: 1000 }).chain,
+}));
 
 const reportsOrderMock = vi.fn();
 const reportsInMock = vi.fn(() => ({ order: reportsOrderMock }));
@@ -82,8 +86,12 @@ const engagementCampaignsNotMock = vi.fn(() => ({ neq: engagementCampaignsNeqMoc
 const engagementCampaignsEqMock = vi.fn(() => ({ not: engagementCampaignsNotMock }));
 const engagementCampaignsSelectMock = vi.fn(() => ({ eq: engagementCampaignsEqMock }));
 
-// Crash-evidence chain: .eq(workspace).eq(status).not(project_id, is, null).order(...)
-const safetyIngestsOrderMock = vi.fn(async () => ({ data: [], error: null }));
+const crashCounts = vi.fn(async () => ({ data: [], error: null }));
+const safetyPage = vi.fn();
+const safetyTie = vi.fn(() => ({ range: safetyPage }));
+const safetyIngestsOrderMock = vi.fn(() => ({
+  order: safetyTie,
+}));
 const safetyIngestsNotMock = vi.fn(() => ({ order: safetyIngestsOrderMock }));
 const safetyIngestsEqStatusMock = vi.fn(() => ({ not: safetyIngestsNotMock }));
 const safetyIngestsEqMock = vi.fn(() => ({ eq: safetyIngestsEqStatusMock }));
@@ -155,7 +163,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
+  loadWorkspaceContext: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
 }));
 
 vi.mock("@/lib/operations/workspace-summary", async () => {
@@ -348,6 +356,7 @@ async function seedCalendarCallers() {
 
 describe("GrantsPage", () => {
   beforeEach(() => {
+    safetyPage.mockReset().mockResolvedValue({ data: [], error: null });
     packetEvidencePatch.mockReset();
     vi.clearAllMocks();
     draftResult.mockReset().mockResolvedValue({ data: null, error: null });
@@ -626,6 +635,7 @@ describe("GrantsPage", () => {
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
       from: fromMock,
+      rpc: crashCounts,
     });
   });
 
@@ -1270,6 +1280,40 @@ describe("GrantsPage", () => {
     expect(screen.queryByText(/^Next obligation Already obligated/)).toBeNull();
   });
 
+  it("names the open award, not one closed before its obligation date", async () => {
+    seedComposerStackAward();
+    const [award] = (await fundingAwardsOrderMock()).data;
+    fundingAwardsOrderMock.mockResolvedValue({
+      data: [
+        { ...award, title: "Award A", obligation_due_at: "2027-01-03T17:00:00Z", spending_status: "fully_spent", closure_basis: "recorded_on_import", closed_at: "2026-12-20T17:00:00Z" },
+        { ...award, id: "award-b", title: "Award B", obligation_due_at: "2027-01-07T17:00:00Z", spending_status: "active" },
+      ],
+      error: null,
+    });
+    await renderPage({ tab: "awards" });
+    expect(screen.getByText(/^Next obligation Award B/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Next obligation Award A/)).toBeNull();
+  });
+
+  it("does not total a blank match as a confirmed zero", async () => {
+    seedComposerStackAward();
+    const [award] = (await fundingAwardsOrderMock()).data;
+    const revision = "11111111-1111-4111-8111-111111111111";
+    fundingAwardsOrderMock.mockResolvedValue({
+      data: [
+        { ...award, title: "Blank match", match_posture: "partial" },
+        { ...award, id: "award-terms", title: "Zero match in its terms", match_posture: "partial", currency_code: "USD",
+          current_handoff_revision_id: revision, latest_handoff_revision_id: revision, current_terms: { state: "source_confirmed" } },
+      ],
+      error: null,
+    });
+    await renderPage({ tab: "awards" });
+    expect(fundingAwardsSelectMock.mock.calls[0][0].split(/,\s*/)).toContain("match_posture");
+    const card = screen.getByText("Match tracked", { selector: "p.module-summary-label" }).parentElement!;
+    expect(card).toHaveTextContent("1 award left out of match: zero or not entered.");
+    expect(card).toHaveTextContent("$0.00");
+  });
+
   it("shows completion when an obligated award has no due date", async () => {
     seedComposerStackAward();
     const [award] = (await fundingAwardsOrderMock()).data;
@@ -1584,6 +1628,34 @@ it("sums Uninvoiced award by award and shows an over-claim as its own figure (KI
   expect(screen.getByText("Uninvoiced $95,000.00")).toBeInTheDocument();
 });
 
+it("includes a project beyond 1,000 acquisitions and counts only the newest valid row per project", async () => {
+  const acquisition = { project_id: "p1", status: "ready", created_at: "2026-01-01" };
+  const history = Array.from({ length: 1000 }, (_, i) => ({ ...acquisition, id: String(1000 - i) }));
+  history.push({ ...acquisition, project_id: "p2", id: "earlier", created_at: "2025-01-01" });
+  safetyPage.mockImplementation((from: number, to: number) => Promise.resolve({
+    data: history.slice(from, to + 1), count: history.length, error: null,
+  }));
+  await renderPage({});
+  expect(safetyPage).toHaveBeenCalledTimes(3);
+  expect(crashCounts).toHaveBeenCalledWith("safety_crash_evidence_counts", {
+    p_workspace_id: "workspace-1", p_ingest_ids: ["1000", "earlier"],
+  });
+});
+
+it("pages every ready project crash acquisition and discloses a failed later page", async () => {
+  safetyPage.mockResolvedValueOnce({ data: Array(500).fill({}), count: 1001, error: null })
+    .mockResolvedValueOnce({ data: Array(500).fill({}), count: 1001, error: null })
+    .mockResolvedValueOnce({ data: null, error: { message: "crash history timeout" } });
+  await renderPage({});
+  expect(safetyPage.mock.calls).toEqual([[0, 499], [500, 999], [1000, 1499]]);
+  expect(safetyTie).toHaveBeenCalledWith("id", { ascending: false });
+  expect(safetyIngestsEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+  expect(safetyIngestsEqStatusMock).toHaveBeenCalledWith("status", "ready");
+  expect(safetyIngestsNotMock).toHaveBeenCalledWith("project_id", "is", null);
+  expect(crashCounts).not.toHaveBeenCalled();
+  expect(screen.getByText(/crash history timeout/)).toBeInTheDocument();
+});
+
 it("starts the packet and crash record reads with the main batch, not after it", async () => {
   // One main-batch read stays open, so anything behind the batch cannot start.
   const opportunities = await fundingOpportunitiesOrderMock();
@@ -1668,6 +1740,40 @@ it("lists every project still short of its funding need in the Funding gaps tab,
   ]);
   expect(within(section).getByRole("link", { name: "River Trail" })).toHaveAttribute("href", "/projects/project-2#project-funding-opportunities");
 });
+
+it("lists a funding gap that is on row 1,001 of the projects and the needs", async () => {
+  const ids = Array.from({ length: 1001 }, (_, index) => `project-${index + 1}`);
+  projectsOrderMock.mockResolvedValue({ data: ids.map((id) => ({ id, name: `Project ${id}` })), error: null });
+  projectFundingProfilesEqMock.mockResolvedValue({
+    data: ids.map((project_id, index) => ({
+      project_id, funding_need_amount: index === 1000 ? 50000 : null, local_match_need_amount: null, notes: null,
+    })),
+    error: null,
+  });
+  await renderPage({ tab: "gaps" });
+  const section = document.getElementById("grants-funding-gaps")!;
+  expect(within(section).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+    "Project project-1001$50,000.00 of $50,000.00",
+  ]);
+  expect(section).not.toHaveTextContent("No project has a funding need yet.");
+}, 60_000);
+
+it.each(["projects", "needs"])("shows no gaps when the second page of the %s fails", async (list) => {
+  const ids = Array.from({ length: 1001 }, (_, index) => `project-${index + 1}`);
+  const projects = { data: ids.map((id) => ({ id, name: id })), error: null };
+  const needs = { data: ids.map((project_id) => ({ project_id, funding_need_amount: null, local_match_need_amount: null, notes: null })), error: null };
+  projectsOrderMock.mockResolvedValue(projects);
+  projectFundingProfilesEqMock.mockResolvedValue(needs);
+  const failing = pagingFake(() => (list === "projects" ? projects : needs), { serverCap: 1000 });
+  failing.failPage(2, { message: "timeout" });
+  // Each page is a request of its own, so both pages are answered here.
+  const select = list === "projects" ? projectsSelectMock : projectFundingProfilesSelectMock;
+  for (let page = 0; page < 2; page += 1) select.mockReturnValueOnce({ eq: () => failing.chain } as never);
+  await renderPage({ tab: "gaps" });
+  const section = document.getElementById("grants-funding-gaps")!;
+  expect(section).toHaveTextContent("Funding needs could not be loaded, so gaps are not shown.");
+  expect(section).not.toHaveTextContent(/No project/);
+}, 60_000);
 
 it("does not say there is no gap when the funding needs could not be read", async () => {
   projectFundingProfilesEqMock.mockResolvedValue({ data: null, error: { message: "timeout" } });

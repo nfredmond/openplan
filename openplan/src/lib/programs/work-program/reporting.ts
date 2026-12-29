@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { addDays } from "@/lib/dashboard/coming-up";
-import { date, workProgramDraftSchema, type WorkProgramDraft } from "./schema";
+import { date, endsAfterStart, workProgramDraftSchema, type WorkProgramDraft } from "./schema";
 import { reconcileStructuredWorkProgram } from "./reconciliation";
 
 const uuid = z.string().uuid();
@@ -23,9 +23,9 @@ export const progressSchema = z.object({ elementId: uuid, taskId: optionalId, as
 export type PeriodProgress = z.infer<typeof progressSchema>;
 const commandBase = { requestId: uuid, periodId: uuid, expectedVersion: z.number().int().nonnegative() };
 export const managementCommandSchema = z.discriminatedUnion("kind", [
- z.object({ kind: z.literal("period"), ...commandBase, name: note.min(1).max(240), startsOn: date, endsOn: date, baselineId: optionalId, sourceCutoff: z.string().datetime({ offset: true }), progress: z.array(progressSchema).max(3000), note }).strict(),
+ z.object({ kind: z.literal("period"), ...commandBase, name: note.min(1).max(240), startsOn: date, endsOn: date, baselineId: optionalId, sourceCutoff: z.string().datetime({ offset: true }), progress: z.array(progressSchema).max(3000), note }).strict().superRefine(endsAfterStart),
  ...(["review", "return", "issue", "correct"] as const).map(kind => z.object({ kind: z.literal(kind), ...commandBase, note: note.min(1) }).strict()),
- z.object({ kind: z.literal("rate"), requestId: uuid, rateId: uuid, staffId: uuid, startsOn: date, endsOn: date, hourlyCost: decimal, sourceReference: note.min(1) }).strict(),
+ z.object({ kind: z.literal("rate"), requestId: uuid, rateId: uuid, staffId: uuid, startsOn: date, endsOn: date, hourlyCost: decimal, sourceReference: note.min(1) }).strict().superRefine(endsAfterStart),
 ]);
 export type ManagementCommand = z.infer<typeof managementCommandSchema>;
 export type ActualAllocation = { element_id: string; task_id: string | null; deliverable_id: string | null; amount: string | null; hours: string | null; share: number };
@@ -44,16 +44,26 @@ export function latestActuals(versions: readonly ActualVersion[]) {
 /**
  * An unsaved period. Given the last one, it starts the day after and carries what is still open: the
  * elements and tasks, their outstanding work and their issues. Completed work and estimates are new
- * facts, so they start blank. The baseline carries over only while it is still adopted.
+ * facts, so they start blank. The baseline carries over only while it is still adopted. The cutoff
+ * stays blank until the period is saved, because it means the moment of saving unless someone sets it.
  */
 export function newReportingPeriod(last?: ReportingPeriod, adopted: ReadonlySet<string> = new Set()): ReportingPeriod {
  return {
   id: crypto.randomUUID(), name: "", starts_on: last ? addDays(last.ends_on, 1) : "", ends_on: "",
   baseline_id: last?.baseline_id && adopted.has(last.baseline_id) ? last.baseline_id : null,
-  source_cutoff: new Date().toISOString(), version: 0, state: "draft",
+  source_cutoff: "", version: 0, state: "draft",
   progress: (last?.progress ?? []).map(({ elementId, taskId, outstanding, issues }) => ({ elementId, taskId, asOf: "", completed: "", outstanding, issues, remainingHours: null, remainingCost: null, estimateBasis: "" })),
   note: "", review_snapshot: null,
  };
+}
+/** Whether a budget report on these dates reads an entry: up to its last day, and no earlier than the program year unless it is an opening balance. */
+export function inReportDates(v: ActualVersion, period: Pick<ReportingPeriod, "ends_on">, baseline: ReportSnapshot["baseline"]): boolean {
+ return v.entry_date <= period.ends_on && (v.entry_date >= baseline.content_json.periodStart || v.kind === "opening");
+}
+/** How many entries were saved or changed after a report's cutoff, so the report leaves that out. */
+export function entriesAfterCutoff(versions: readonly ActualVersion[], { period, baseline, actuals }: ReportSnapshot): number {
+ const used = new Set(actuals.map(v => v.entry_id));
+ return new Set(versions.filter(v => Date.parse(v.created_at) > Date.parse(period.source_cutoff) && (used.has(v.entry_id) || inReportDates(v, period, baseline))).map(v => v.entry_id)).size;
 }
 /** Whether a progress row points at an element, and a task if it names one, in this baseline. */
 export function progressInBaseline(row: PeriodProgress, baseline: { content_json: WorkProgramDraft } | undefined): boolean {

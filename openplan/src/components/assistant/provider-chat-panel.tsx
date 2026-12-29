@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { inWords } from "@/lib/text/words";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatReviewCancelled, advanceRetainedChatProgress, type RetainedChatProgress } from "@/lib/assistant/chat-stream";
@@ -81,7 +82,7 @@ export function ProviderChatPanel({ workspaceId, projectId, onReview }: { worksp
       rememberRead(turnId, withheld.state);
       retainedCursor.current = null;
       setPrepared(null); setAcknowledged(false);
-      setError(reason instanceof Error ? reason.message : "Retained chat could not be read.");
+      setError(errorText(reason, "Retained chat could not be read."));
     } finally { reading.current = false; }
   }, [workspaceId, rememberRead]);
   useEffect(() => {
@@ -130,7 +131,7 @@ export function ProviderChatPanel({ workspaceId, projectId, onReview }: { worksp
           selectedProjectIds: [...new Set(ids)].sort(), includeWorkspaceIndex: includeIndex } } });
       if (!response.canonical || !response.digest) throw new Error("The disclosure preview was withheld.");
       setPrepared(response);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Disclosure preparation failed."); }
+    } catch (reason) { setError(errorText(reason, "Disclosure preparation failed.")); }
     finally { setBusy(false); }
   }
   async function accept() {
@@ -172,7 +173,7 @@ export function ProviderChatPanel({ workspaceId, projectId, onReview }: { worksp
         setCancelledReviewFocus({ control, turnId });
       } else {
         setUncertain(old => ({ ...old, [intentId]: true }));
-        setError(reason instanceof Error ? reason.message : "Check the original approval and result.");
+        setError(errorText(reason, "Check the original approval and result."));
       }
     } finally { await checkIntent(intentId); if (active) await refresh(active); setBusy(false); }
   }

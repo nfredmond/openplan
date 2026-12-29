@@ -31,7 +31,6 @@ import {
   classifyBillingInvoiceAwardSuggestion,
   invoiceAwardOption,
   resolveExactBillingInvoiceAwardMatch,
-  summarizeBillingInvoiceRecords,
   awardBalancesByAward,
 } from "@/lib/invoicing/invoice-records";
 import { resolveReimbursementProfile } from "@/lib/invoicing/reimbursement-profile-binding";
@@ -70,10 +69,9 @@ import {
   buildProjectGrantModelingEvidenceByProjectId,
   describeProjectGrantModelingReadiness,
 } from "@/lib/grants/modeling-evidence";
-import { createClient } from "@/lib/supabase/server";
-import {
-  loadCurrentWorkspaceMembership,
-} from "@/lib/workspaces/current";
+import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import type { createClient } from "@/lib/supabase/server";
 
 import {
   type BillingInvoiceRow,
@@ -108,11 +106,11 @@ import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { resolvePageTab } from "@/lib/ui/page-tabs";
 import { GRANTS_TABS, defaultGrantsTab } from "../_tabs";
-import { fundingAwardEndsWork, isActiveFundingCall, isAwardedFundingOpportunity, isOpenFundingCall } from "@/lib/operations/funding-decision-status";
+import { countFundingDecisions, fundingAwardEndsWork, isAwardedFundingOpportunity, isOpenFundingCall } from "@/lib/operations/funding-decision-status";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
-import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
 
 export const metadata = moduleMetadata("Grants");
 
@@ -139,7 +137,7 @@ function looksLikePendingColumn(message: string | null | undefined): boolean {
  * about every closed award forever.
  */
 const FUNDING_AWARD_SELECT_LEGACY =
-  `id, funding_opportunity_id, project_id, program_id, title, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, awarded_amount, match_amount, obligation_due_at, spending_status, risk_flag, notes, updated_at, created_at, funding_opportunities(id, title), programs(id, title), projects(id, name), ${CURRENT_TERMS_SELECT}`;
+  `id, funding_opportunity_id, project_id, program_id, title, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, awarded_amount, match_amount, match_posture, obligation_due_at, spending_status, risk_flag, notes, updated_at, created_at, funding_opportunities(id, title), programs(id, title), projects(id, name), ${CURRENT_TERMS_SELECT}`;
 const FUNDING_AWARD_SELECT = FUNDING_AWARD_SELECT_LEGACY.replace(
   "spending_status,",
   "spending_status, obligated_on, closure_basis, closed_at, closure_note, closure_released_amount, reopened_at,"
@@ -167,26 +165,30 @@ async function loadProjectCrashEvidence(
   supabase: Awaited<ReturnType<typeof createClient>>,
   workspaceId: string
 ) {
-  const projectCrashIngestResult = await supabase
-    .from("safety_crash_ingests")
-    .select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION)
-    .eq("workspace_id", workspaceId)
-    .eq("status", "ready")
-    .not("project_id", "is", null)
-    .order("created_at", { ascending: false });
-  const projectCrashIngests = projectCrashIngestResult.error
-    ? []
-    : ((projectCrashIngestResult.data ?? []) as unknown as Array<Record<string, unknown>>).flatMap((row) => {
-        const ingest = readSafetyCrashEvidenceIngest(row);
-        return ingest ? [ingest] : [];
-      });
+  // An older project may first appear beyond the gateway's row cap.
+  const projectCrashIngestResult = await readEveryPageAsResult<Record<string, unknown>>(
+    (from, to) => supabase.from("safety_crash_ingests")
+      .select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION, { count: "exact" })
+      .eq("workspace_id", workspaceId)
+      .eq("status", "ready")
+      .not("project_id", "is", null)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to),
+    "The crash history could not be read in full.",
+    { exactCount: true }
+  );
+  const projectCrashIngests = (projectCrashIngestResult.data ?? []).flatMap((row) => {
+    const ingest = readSafetyCrashEvidenceIngest(row);
+    return ingest ? [ingest] : [];
+  });
   const latestCrashIngestByProjectId = latestReadyIngestByProject(projectCrashIngests);
   const crashEvidenceByIngestId = await loadSafetyCrashEvidence(
     supabase as unknown as SafetyCrashEvidenceSupabaseLike,
     workspaceId,
     Array.from(latestCrashIngestByProjectId.values())
   );
-  return { latestCrashIngestByProjectId, crashEvidenceByIngestId };
+  return { latestCrashIngestByProjectId, crashEvidenceByIngestId, crashReadError: projectCrashIngestResult.error };
 }
 
 export default async function GrantsPage({
@@ -204,16 +206,13 @@ export default async function GrantsPage({
   const activeFocusedOpportunityId = normalizeFocusedOpportunityId(filters.focusOpportunityId);
   const activeFocusedInvoiceId = normalizeFocusedInvoiceId(filters.focusInvoiceId);
   const activeRelinkedInvoiceId = normalizeRelinkedInvoiceId(filters.relinkedInvoiceId);
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
 
   if (!user) {
     redirect("/sign-in");
   }
 
-  const { membership, workspace } = await loadCurrentWorkspaceMembership(supabase, user.id);
+  const { membership, workspace } = await getRenderWorkspace(supabase, user.id);
   const canWriteInvoices = canAccessWorkspaceAction("invoices.write", membership?.role);
 
   if (!membership || !workspace) {
@@ -239,7 +238,7 @@ export default async function GrantsPage({
     operationsSummary,
     calendar,
     packetLoad,
-    { latestCrashIngestByProjectId, crashEvidenceByIngestId },
+    { latestCrashIngestByProjectId, crashEvidenceByIngestId, crashReadError },
   ] = await Promise.all([
     supabase
       .from("funding_opportunities")
@@ -248,11 +247,18 @@ export default async function GrantsPage({
       )
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),
-    supabase
-      .from("projects")
-      .select("id, name, estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year")
-      .eq("workspace_id", membership.workspace_id)
-      .order("updated_at", { ascending: false }),
+    // Read in full: a project or need left out would read as no funding gap.
+    readEveryPageAsResult<ProjectOption>(
+      (from, to) =>
+        supabase
+          .from("projects")
+          .select("id, name, estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year")
+          .eq("workspace_id", membership.workspace_id)
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "this workspace has more projects than could be read"
+    ),
     supabase
       .from("programs")
       .select("id, title")
@@ -268,10 +274,16 @@ export default async function GrantsPage({
       .select("id, project_id, funding_award_id, invoice_number, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, over_ceiling_note", {count:"exact"})
       .eq("workspace_id", membership.workspace_id)
       .order("due_date", { ascending: true }),
-    supabase
-      .from("project_funding_profiles")
-      .select("project_id, funding_need_amount, local_match_need_amount, notes")
-      .eq("workspace_id", membership.workspace_id),
+    readEveryPageAsResult<ProjectFundingProfileRow>(
+      (from, to) =>
+        supabase
+          .from("project_funding_profiles")
+          .select("project_id, funding_need_amount, local_match_need_amount, notes")
+          .eq("workspace_id", membership.workspace_id)
+          .order("project_id", { ascending: true })
+          .range(from, to),
+      "this workspace has more funding profiles than could be read"
+    ),
     // Latest screening per project via the DISTINCT ON view — bounded by
     // project count, so no workspace-wide row cap can drop an older project's
     // newest save (which would falsely flip its bca-support cue to "none").
@@ -365,6 +377,7 @@ export default async function GrantsPage({
   const fundingNeedsUnread = reads.check("project funding profiles", projectFundingProfilesRead);
   reads.check("benefit-cost screenings", projectBcaScreeningsRead);
   reads.check("linked engagement campaigns", engagementCampaignsRead);
+  reads.check("project crash history", { error: crashReadError });
 
   const projectsData = projectsRead.data;
   const programsData = programsRead.data;
@@ -390,7 +403,7 @@ export default async function GrantsPage({
   const reimbursementProfile =
     reimbursementProfileResolution.kind === "resolved" ? reimbursementProfileResolution.binding : null;
 
-  const projectOptions = (projectsData ?? []) as ProjectOption[];
+  const projectOptions = projectsData ?? [];
   const planningContext = resolvePlanningContext(
     activeFocusedProjectId,
     activeFocusedProjectId
@@ -441,7 +454,7 @@ export default async function GrantsPage({
     project: normalizeJoinedRecord(award.projects),
   }));
   const fundingInvoices = (fundingInvoicesData ?? []) as BillingInvoiceRow[];
-  const projectFundingProfiles = (projectFundingProfilesData ?? []) as ProjectFundingProfileRow[];
+  const projectFundingProfiles = projectFundingProfilesData ?? [];
 
   const fundingAwardOpportunityIds = new Set(
     fundingAwards.map((award) => award.funding_opportunity_id).filter((value): value is string => Boolean(value))
@@ -542,7 +555,6 @@ export default async function GrantsPage({
         opportunitiesByProjectId.get(project.id) ?? [],
         awardLinkedInvoicesByProjectId.get(project.id) ?? []
       );
-      const linkedInvoiceSummary = summarizeBillingInvoiceRecords(awardLinkedInvoicesByProjectId.get(project.id) ?? []);
       const nextObligationAward = fundingAwardsRead.error
         ? null
         : awardForNextObligation(awards, summary.nextObligationAt);
@@ -556,7 +568,6 @@ export default async function GrantsPage({
         awards,
         summary,
         linkedInvoices: awardLinkedInvoicesByProjectId.get(project.id) ?? [],
-        linkedInvoiceSummary,
         nextObligationAward,
         obligationDatesUnavailable: Boolean(fundingAwardsRead.error),
         latestAwardUpdatedAt,
@@ -585,15 +596,16 @@ export default async function GrantsPage({
   const invoiceById = new Map(fundingInvoices.map((invoice) => [invoice.id, invoice]));
   const hasManagedAwards = fundingAwards.some((a) => a.latest_handoff_revision_id || a.current_handoff_revision_id);
   const committedAwardAmount = hasManagedAwards ? Number.NaN : fundingAwards.reduce((sum, award) => sum + Number(award.awarded_amount ?? 0), 0);
-  const trackedMatchAmount = hasManagedAwards ? Number.NaN : fundingAwards.reduce((sum, award) => sum + Number(award.match_amount ?? 0), 0);
+  const trackedMatchAmount = hasManagedAwards ? Number.NaN
+    : statedMatchTotal(fundingAwards, fundingAwards.reduce((sum, award) => sum + Number(award.match_amount ?? 0), 0));
   const awardLinkedInvoices = fundingInvoices.filter((invoice) => Boolean(invoice.funding_award_id));
-  const linkedInvoiceSummary = summarizeBillingInvoiceRecords(awardLinkedInvoices);
   // Per award, never netted across awards (KI-2026-11-16-133): one award's
   // over-claim may not hide another award's unclaimed balance.
   const awardBalances = hasManagedAwards ? null : awardBalancesByAward(fundingAwards, awardLinkedInvoices);
   const uninvoicedCommittedAmount = awardBalances ? awardBalances.uninvoicedAmount : Number.NaN;
   const awardWatchCount = fundingAwards.filter((award) => award.risk_flag === "watch" || award.risk_flag === "critical").length;
-  const fundingNeedAnchorProjects = projectOptions
+  // Needs that did not load are not needs nobody entered.
+  const fundingNeedAnchorProjects = (fundingNeedsUnread ? [] : projectOptions)
     .map((project) => {
       const fundingProfile = projectFundingProfileByProjectId.get(project.id) ?? null;
       const fundingNeedAmount = Number(fundingProfile?.funding_need_amount ?? 0);
@@ -724,10 +736,8 @@ export default async function GrantsPage({
   });
 
   const trackedCount = opportunities.length;
-  const activeCalls = opportunities.filter(isActiveFundingCall);
-  const openCount = activeCalls.filter(isOpenFundingCall).length;
-  const pursueCount = activeCalls.filter((opportunity) => opportunity.decision_state === "pursue").length;
-  const monitorCount = activeCalls.filter((opportunity) => opportunity.decision_state === "monitor").length;
+  const openCount = opportunities.filter(isOpenFundingCall).length;
+  const { pursue: pursueCount, monitor: monitorCount } = countFundingDecisions(opportunities);
   const closingSoonCount = opportunities.filter((opportunity) => isOpportunityClosingSoon(opportunity)).length;
   const awardedOpportunities = opportunities.filter((opportunity) =>
     isAwardedFundingOpportunity({
@@ -1014,11 +1024,12 @@ export default async function GrantsPage({
             fundingProjectStacks={fundingProjectStacks}
             committedAwardAmount={committedAwardAmount}
             trackedMatchAmount={trackedMatchAmount}
+            matchLeftOut={matchLeftOutText(fundingAwards)}
             uninvoicedCommittedAmount={uninvoicedCommittedAmount}
             overClaimedAwardAmount={awardBalances?.overClaimedAmount ?? 0}
             overClaimedAwardCount={awardBalances?.overClaimedAwardCount ?? 0}
             awardWatchCount={awardWatchCount}
-            linkedInvoiceSummary={linkedInvoiceSummary}
+            linkedInvoices={awardLinkedInvoices}
             reimbursementComposerStack={reimbursementComposerStack}
             reimbursementProfile={reimbursementProfile}
             activeFocusedProjectId={activeFocusedProjectId}

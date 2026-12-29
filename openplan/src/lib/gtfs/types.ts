@@ -102,10 +102,6 @@ export const GTFS_PARSE_FAILURE_CODES = [
 
 export type GtfsParseFailureCode = (typeof GTFS_PARSE_FAILURE_CODES)[number];
 
-export function isGtfsFailureCode(value: unknown): value is GtfsFailureCode {
-  return typeof value === "string" && (GTFS_FAILURE_CODES as readonly string[]).includes(value);
-}
-
 /**
  * PROBLEMS THAT DO NOT STOP A PARSE, as a closed set.
  *

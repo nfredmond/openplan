@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
 import { summarizeCorridorText } from "@/lib/models/study-area";
@@ -296,6 +297,8 @@ export function GtfsIngestPanel({
   const [registry, setRegistry] = useState<RegistryState>({ status: "loading" });
   const [door, setDoor] = useState<Door>("catalog");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  /** The feed the last write was about; null for one that adds a feed. */
+  const [outcomeFeedId, setOutcomeFeedId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
 
@@ -387,7 +390,12 @@ export function GtfsIngestPanel({
    * The re-read happens on both paths and its result is what every number on
    * screen comes from. See the header.
    */
-  async function settleIngest(response: Response, body: IngestBody, what: string): Promise<void> {
+  async function settleIngest(
+    response: Response,
+    body: IngestBody,
+    what: string,
+    refusedBeforeReading = false
+  ): Promise<void> {
     await loadRegistry();
     // An open ingest history is a read of the same rows this write just changed.
     // Leaving it on screen would show the state before the attempt, beside an
@@ -404,7 +412,7 @@ export function GtfsIngestPanel({
         tone: "bad",
         headline: body.error || `${what} failed (${response.status}).`,
         lines,
-        rereadAfterFailure: true,
+        rereadAfterFailure: !refusedBeforeReading,
       });
       return;
     }
@@ -438,7 +446,7 @@ export function GtfsIngestPanel({
         tone: "warn",
         headline: `${what} succeeded${body.displayName ? `, ${body.displayName}` : ""}, and a copy of the feed was NOT kept.`,
         lines: [
-          "This feed's service levels, routes and stops are complete according to the recorded import. The registry above shows stored counts.",
+          "This feed's service levels, routes and stops are complete according to the recorded import. The feed list shows stored counts.",
           "What is missing is the archive itself. A model run is handed the exact bytes OpenPlan parsed, " +
             "verified against their checksum, rather than an address the modeling worker refetches, so a " +
             "run that names this feed will refuse to model transit from it until the feed is brought in again.",
@@ -465,6 +473,7 @@ export function GtfsIngestPanel({
     const area = currentArea;
     setSearch({ status: "searching", area });
     setOutcome(null);
+    setOutcomeFeedId(null);
     try {
       const params = new URLSearchParams({
         workspaceId,
@@ -546,7 +555,7 @@ export function GtfsIngestPanel({
       if (!managed.enabled || !("scope" in managed) || !managedRef.current) throw new Error("Managed transit import history is unavailable. Nothing was sent.");
       await managedRef.current.submit(intent, archive);
     } catch (error) {
-      setOutcome({ tone: "warn", headline: "Check retained import progress before retrying.", lines: [error instanceof Error ? error.message : "Transit acknowledgement is unavailable."] });
+      setOutcome({ tone: "warn", headline: "Check retained import progress before retrying.", lines: [errorText(error, "Transit acknowledgement is unavailable.")] });
     } finally { setBusy(null); }
   }
 
@@ -558,6 +567,7 @@ export function GtfsIngestPanel({
     feedId?: string;
     label?: string;
   }): Promise<void> {
+    setOutcomeFeedId(input.feedId ?? null);
     if (input.file.size > maxUploadBytes) {
       setOutcome({
         tone: "bad",
@@ -611,7 +621,7 @@ export function GtfsIngestPanel({
         contentType?: string;
       };
       if (!start.ok || !started.uploadUrl || !started.objectPath) {
-        await settleIngest(start, started, input.what);
+        await settleIngest(start, started, input.what, true);
         return;
       }
 
@@ -655,6 +665,7 @@ export function GtfsIngestPanel({
   }
 
   async function ingestFromCatalog(catalogId: string): Promise<void> {
+    setOutcomeFeedId(null);
     if (managed.enabled) { await submitManaged({ source: "catalog", workspaceId, catalogId, ...(bbox ? { area: bbox } : {}) }, `catalog:${catalogId}`); return; }
     setBusy(`catalog:${catalogId}`);
     setOutcome(null);
@@ -693,6 +704,7 @@ export function GtfsIngestPanel({
       document.getElementById(FEED_URL_INPUT_ID)?.focus();
       return;
     }
+    setOutcomeFeedId(null);
     if (managed.enabled) { await submitManaged({ source: "url", workspaceId, url, ...(feedLabel.trim() ? { label: feedLabel.trim() } : {}) }, "url"); return; }
     setBusy("url");
     setOutcome(null);
@@ -749,6 +761,7 @@ export function GtfsIngestPanel({
   }
 
   async function refreshFeed(feedId: string, adoptDespiteCollapse = false): Promise<void> {
+    setOutcomeFeedId(feedId);
     if (managed.enabled) { await submitManaged({ source: "refresh", workspaceId, feedId }, `refresh:${feedId}`); return; }
     setBusy(`refresh:${feedId}`);
     setOutcome(null);
@@ -773,6 +786,7 @@ export function GtfsIngestPanel({
   }
 
   async function deleteFeed(feedId: string): Promise<void> {
+    setOutcomeFeedId(feedId);
     setBusy(`delete:${feedId}`);
     setOutcome(null);
     try {
@@ -827,6 +841,41 @@ export function GtfsIngestPanel({
     }
     return map;
   }, [registry]);
+
+  // On the feed's own card while that card is on screen, otherwise under the list.
+  const outcomeCardId =
+    registry.status === "ready" ? registry.feeds.find((feed) => feed.id === outcomeFeedId)?.id : undefined;
+  const outcomeBox = outcome ? (
+    <div
+      className={outcomeCardId ? "module-note mt-3 text-sm" : "module-note mt-5 text-sm"}
+      role="status"
+      data-testid="gtfs-ingest-outcome"
+    >
+      <p className="font-semibold">{outcome.headline}</p>
+      {outcome.lines.map((line) => (
+        <p key={line} className="mt-1 text-muted-foreground">
+          {line}
+        </p>
+      ))}
+      {outcome.rereadAfterFailure && registry.status === "ready" && !outcomeCardId ? (
+        <p className="mt-1 text-muted-foreground">
+          {registry.feeds.length > 0
+            ? "The feed list above was re-read after the failure, so it shows what is actually stored."
+            : "The feed list was re-read after the failure. No transit feed is stored."}
+        </p>
+      ) : null}
+      {outcome.collapsedFeedId && !readOnly && (
+        <button
+          type="button"
+          className="module-inline-item mt-2"
+          disabled={busy !== null}
+          onClick={() => void refreshFeed(outcome.collapsedFeedId as string, true)}
+        >
+          I have checked the agency&apos;s feed, adopt the smaller version anyway
+        </button>
+      )}
+    </div>
+  ) : null;
 
   return (
     <article className="module-section-surface [overflow-wrap:anywhere]" data-testid="gtfs-ingest-panel">
@@ -1076,6 +1125,8 @@ export function GtfsIngestPanel({
                   </div>
                 )}
 
+                {outcomeCardId === feed.id && outcomeBox}
+
                 {!readOnly && !isOwn && (
                   <p className="mt-2 text-xs text-muted-foreground">
                     Shared with every workspace here. Only the site&apos;s administrator can change it.
@@ -1090,33 +1141,7 @@ export function GtfsIngestPanel({
       {/* The outcome of the last write                                     */}
       {/* ---------------------------------------------------------------- */}
 
-      {outcome && (
-        <div className="module-note mt-5 text-sm" role="status" data-testid="gtfs-ingest-outcome">
-          <p className="font-semibold">{outcome.headline}</p>
-          {outcome.lines.map((line) => (
-            <p key={line} className="mt-1 text-muted-foreground">
-              {line}
-            </p>
-          ))}
-          {outcome.rereadAfterFailure && registry.status === "ready" ? (
-            <p className="mt-1 text-muted-foreground">
-              {registry.feeds.length > 0
-                ? "The feed list above was re-read after the failure, so it shows what is actually stored."
-                : "The feed list was re-read after the failure. No transit feed is stored."}
-            </p>
-          ) : null}
-          {outcome.collapsedFeedId && !readOnly && (
-            <button
-              type="button"
-              className="module-inline-item mt-2"
-              disabled={busy !== null}
-              onClick={() => void refreshFeed(outcome.collapsedFeedId as string, true)}
-            >
-              I have checked the agency&apos;s feed, adopt the smaller version anyway
-            </button>
-          )}
-        </div>
-      )}
+      {!outcomeCardId && outcomeBox}
 
       {/* ---------------------------------------------------------------- */}
       {/* The three doors                                                   */}

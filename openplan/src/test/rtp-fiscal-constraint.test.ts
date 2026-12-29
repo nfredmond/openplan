@@ -458,30 +458,6 @@ describe("per-period results", () => {
     expect(summary.bands[0]).toMatchObject({ revenue: 0, totalCost: 0.04, balance: -0.04, verdict: "over_committed" });
   });
 
-  // With a rate, the sentence says year-of-expenditure dollars. An amount with
-  // no base year stays as typed, so the total would mix the two.
-  it("compares nothing when a rate is set and an amount has no base year", () => {
-    const undated = {
-      ...BASE, cycleFinancialBasisYear: null, annualInflationRate: 0.03,
-      lines: [revenue(100, { amountBasisYear: null })], projects: [project(90)],
-    };
-    const summary = buildRtpFiscalConstraint(undated);
-    expect(summary.verdict).toBe("not_determined");
-    expect(summary.bands[0].verdict).toBe("not_determined");
-    expect(rtpPeriodCells(summary.bands[0])[0]).toBe("Not comparable");
-    expect(describeRtpFiscalConstraint(summary)).toContain("1 amount has no base year");
-
-    // The plan's own base year, no rate, a rate of 0% or a zero amount leaves nothing to say.
-    for (const settled of [
-      { ...undated, cycleFinancialBasisYear: 2026 },
-      { ...undated, annualInflationRate: null },
-      { ...undated, annualInflationRate: 0 },
-      { ...undated, lines: [revenue(100), revenue(0, { amountBasisYear: null })] },
-    ]) {
-      expect(buildRtpFiscalConstraint(settled).blockers).toEqual([]);
-    }
-  });
-
   it("prints no sum or balance for a period that mixes base years with no inflation rate", () => {
     const mixed = {
       ...BASE,
@@ -504,6 +480,64 @@ describe("per-period results", () => {
     });
     expect(split.verdict).toBe("not_determined");
     expect(split.bands.map((period) => rtpPeriodCells(period).slice(-2))).toEqual([["$10", "Costs covered"], ["$20", "Costs covered"]]);
+  });
+
+  /*
+    With a rate, revenue in 2020 dollars grew to 2030 dollars and a cost with no
+    price year did not. $100 against $150 then read "covered by $12.89".
+  */
+  it("answers nothing when a rate has to convert an amount with no price year, and names the amount", () => {
+    const plan = {
+      ...BASE,
+      cycleFinancialBasisYear: null,
+      annualInflationRate: 0.05,
+      lines: [revenue(100, { amountBasisYear: 2020 })],
+      projects: [project(150, { projectName: "Main Street", costBasisYear: null })],
+    };
+    const summary = buildRtpFiscalConstraint(plan);
+    expect([summary.verdict, summary.bands[0].verdict]).toEqual(["not_determined", "not_determined"]);
+    expect(summary.blockers.map((blocker) => blocker.code)).toEqual(["missing_price_year"]);
+    expect(describeRtpFiscalConstraint(summary)).toContain(
+      "Main Street has no price year, so it cannot be converted to year-of-expenditure dollars. Record the price year for each amount."
+    );
+    expect(describeRtpFiscalConstraint(summary, { audience: "public" })).toContain("1 amount has no price year");
+    expect(describeRtpFiscalConstraint(summary)).not.toContain("$");
+    expect(rtpPeriodCells(summary.bands[0])).toEqual(
+      ["Not comparable", "Not comparable", "$0", "$0", "Not comparable", "Unknown", "Not determined"]);
+
+    // Revenue with no price year is the same gap, and the other period keeps its answer.
+    const revenueSide = buildRtpFiscalConstraint({
+      ...plan,
+      bands: [BAND, { ...BAND, id: "late", label: "Later", startYear: 2036, endYear: 2045 }],
+      lines: [revenue(100, { amountBasisYear: null }), revenue(1, { horizonBandId: "late" })],
+      projects: [project(90), project(5, { horizonBandId: "late" })],
+    });
+    expect(revenueSide.bands.map((band) => band.verdict)).toEqual(["not_determined", "over_committed"]);
+    expect(describeRtpFiscalConstraint(revenueSide)).toContain("Programme revenue has no price year");
+    expect(describeRtpFiscalConstraint(revenueSide)).toContain("Later falls short by");
+
+    // A year on the amount or on the plan, a zero amount and a zero rate each need nothing more.
+    for (const answered of [
+      { ...plan, projects: [project(150, { costBasisYear: 2024 })] },
+      { ...plan, cycleFinancialBasisYear: 2024 },
+      { ...plan, projects: [project(0, { costBasisYear: null })] },
+      { ...plan, annualInflationRate: 0 },
+    ]) {
+      expect(buildRtpFiscalConstraint(answered).verdict).not.toBe("not_determined");
+    }
+  });
+
+  it("reads a plan with no inflation rate and no price years as it always has", () => {
+    const summary = buildRtpFiscalConstraint({
+      ...BASE,
+      cycleFinancialBasisYear: null,
+      lines: [revenue(100, { amountBasisYear: null })],
+      projects: [project(90, { costBasisYear: null })],
+    });
+    expect(describeRtpFiscalConstraint(summary)).toBe(
+      "The constrained program totals $90 for projects plus operations and maintenance against $100 of recorded revenue in constant dollars of an unstated base year (no inflation rate recorded, so these are not year-of-expenditure figures). The overall balance is $10. This compares the amounts recorded in this plan. It is not the agency's fiscal constraint finding."
+    );
+    expect(rtpPeriodCells(summary.bands[0])).toEqual(["$100", "$90", "$0", "$0", "$90", "$10", "Costs covered"]);
   });
 
   it("uses the plan's base year for an amount that names none", () => {
@@ -602,12 +636,12 @@ describe("the public wording of what is missing", () => {
       lines: [revenue(500, { amountBasisYear: 2020 })],
       projects: [project(100, { costBasisYear: 2026 })],
     }),
-    "an amount with no base year": buildRtpFiscalConstraint({
+    "an amount with no price year": buildRtpFiscalConstraint({
       ...BASE,
       cycleFinancialBasisYear: null,
       annualInflationRate: 0.03,
-      lines: [revenue(500, { amountBasisYear: null })],
-      projects: [project(100)],
+      lines: [revenue(500)],
+      projects: [project(100, { costBasisYear: null })],
     }),
     "a horizon its periods do not cover": buildRtpFiscalConstraint({
       ...BASE,
@@ -636,11 +670,11 @@ describe("the public wording of what is missing", () => {
     expect([...seen].sort()).toEqual([
       "horizon_not_covered",
       "irreconcilable_base_years",
+      "missing_price_year",
       "no_horizon_bands",
       "no_revenue_recorded",
       "unbanded_constrained_project",
       "unpriced_constrained_project",
-      "unstated_base_year",
     ]);
   });
 

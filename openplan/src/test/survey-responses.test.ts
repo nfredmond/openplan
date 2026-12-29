@@ -7,7 +7,9 @@ import {
   insertSurveyResponse,
   loadApprovedSurveyAnswers,
   loadSurveyAnswersForExport,
+  loadSurveyBuilderDefinition,
   loadSurveyComparison,
+  loadSurveyDefinition,
   loadSurveyResponseSessions,
   readSurveyConditionRefs,
 } from "@/lib/engagement/survey-responses";
@@ -157,7 +159,8 @@ function mockReadClient(
     const fixture = fixtures[table];
     if (!fixture) throw new Error(`unexpected table ${table}`);
     const all = fixture.rows ?? [];
-    const result = { data: fixture.error ? null : all, error: fixture.error ?? null };
+    // The server caps a request that names no range as well, and reports no error.
+    const result = { data: fixture.error ? null : all.slice(0, options.serverCap), error: fixture.error ?? null };
     const builder: Record<string, unknown> = {
       then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
         Promise.resolve(result).then(resolve, reject),
@@ -326,7 +329,7 @@ describe("readSurveyConditionRefs — an unreadable survey is not an empty one",
     help_text: null,
     required: false,
     sort_order: 3,
-    config_json: { some: "config" },
+    config_json: { allow_other: true },
     category_id: null,
   };
 
@@ -347,7 +350,7 @@ describe("readSurveyConditionRefs — an unreadable survey is not an empty one",
         id: "q1",
         prompt: "How do you travel?",
         question_type: "single_choice",
-        config: { some: "config" },
+        config: { allow_other: true },
         optionIds: ["o1"],
         sortOrder: 3,
       },
@@ -355,7 +358,7 @@ describe("readSurveyConditionRefs — an unreadable survey is not an empty one",
   });
 
   it("leaves out a choice question with nothing to choose, published or not, and keeps one that takes no options", async () => {
-    const FREE_TEXT = { ...CONDITION_QUESTION, id: "q2", question_type: "free_text", prompt: "Anything else?" };
+    const FREE_TEXT = { ...CONDITION_QUESTION, id: "q2", question_type: "free_text", prompt: "Anything else?", config_json: {} };
     const result = await readSurveyConditionRefs(
       mockReadClient({
         engagement_survey_questions: { rows: [CONDITION_QUESTION, FREE_TEXT] },
@@ -413,6 +416,81 @@ describe("readSurveyConditionRefs — an unreadable survey is not an empty one",
     expect(result.refs).toHaveLength(1);
     expect(result.refs[0].optionIds).toEqual([]);
     expect(result.error?.message).toBe("statement timeout");
+  });
+});
+
+/**
+ * THE PUBLIC SURVEY, READ TO ITS END.
+ *
+ * The server returns at most 1,000 rows and no error. One capped read of a
+ * campaign's options dropped the only choice of a required question, and the
+ * question left the public survey with nothing said.
+ */
+describe("a survey with more rows than one request returns", () => {
+  const question = (id: string, question_type: string, sort_order: number) => ({
+    id, question_type, prompt: id, help_text: null, required: true, sort_order, config_json: {}, category_id: null,
+  });
+  const option = (id: string, question_id: string) => ({ id, question_id, label: id, value: null, sort_order: 0, metadata_json: {} });
+  const PUBLISHED = [question("how", "single_choice", 0), question("why", "free_text", 1)];
+  /** 1,000 choices written for a draft, then the only choice of a published question. */
+  const OPTIONS = [...Array.from({ length: 1000 }, (_, n) => option(`draft-${n}`, "draft")), option("bus", "how")];
+  const survey = (questions: Record<string, unknown>[] = PUBLISHED, options: Record<string, unknown>[] = OPTIONS) => ({
+    engagement_survey_questions: { rows: questions },
+    engagement_survey_question_options: { rows: options },
+  });
+
+  it("keeps a required question whose only choice is row 1,001", async () => {
+    const result = await loadSurveyDefinition(mockReadClient(survey(), { serverCap: 1000 }), "camp-1");
+    expect(result.error).toBeNull();
+    expect(result.questions.map((row) => row.id)).toEqual(["how", "why"]);
+    expect(result.optionsByQuestion.get("how")?.map((row) => row.id)).toEqual(["bus"]);
+  });
+
+  it("reads every question past the first 1,000", async () => {
+    const many = Array.from({ length: 1001 }, (_, n) => question(`q${n}`, "free_text", n));
+    const result = await loadSurveyDefinition(mockReadClient(survey(many, []), { serverCap: 1000 }), "camp-1");
+    expect(result.error).toBeNull();
+    expect(result.questions).toHaveLength(1001);
+  });
+
+  it("asks for the choices of the questions being shown, each list in an order with no ties", async () => {
+    const calls: unknown[][] = [];
+    await loadSurveyDefinition(mockReadClient(survey(), { calls }), "camp-1");
+    const made = (table: string, method: string) => calls.filter((call) => call[0] === table && call[1] === method).map((call) => call.slice(2));
+    expect(made("engagement_survey_question_options", "in")[0]).toEqual(["question_id", ["how"]]);
+    for (const table of ["engagement_survey_questions", "engagement_survey_question_options"]) {
+      expect(made(table, "order").slice(0, 3).map(([key]) => key)).toEqual(["sort_order", "created_at", "id"]);
+    }
+  });
+
+  it.each(["engagement_survey_questions", "engagement_survey_question_options"])("reports an error when %s never reaches an end", async (endless) => {
+    const complete = mockReadClient(survey());
+    const chain: Record<string, unknown> = {
+      range: async (from: number, to: number) => ({
+        data: Array.from({ length: to - from + 1 }, (_, n) => (endless.endsWith("options") ? option(`o${from + n}`, "how") : question(`q${from + n}`, "free_text", 0))),
+        error: null,
+      }),
+    };
+    for (const method of ["select", "eq", "in", "order"]) chain[method] = () => chain;
+    const client = { from: (table: string) => (table === endless ? chain : complete.from(table)) } as unknown as SupabaseClient;
+    expect((await loadSurveyDefinition(client, "camp-1")).error?.message).toContain("stopped before its last page");
+    expect((await readSurveyConditionRefs(client, "camp-1")).error).not.toBeNull();
+    const builder = await loadSurveyBuilderDefinition(client, "camp-1");
+    expect(builder.questions).toEqual([]);
+    expect(builder.error).not.toBeNull();
+  });
+
+  it("gives the builder every question with its choices", async () => {
+    const result = await loadSurveyBuilderDefinition(mockReadClient(survey(), { serverCap: 1000 }), "camp-1");
+    expect(result.error).toBeNull();
+    expect(result.questions.find((row) => row.id === "how")?.options.map((row) => row.id)).toEqual(["bus"]);
+  });
+
+  it("does not ask residents a question that wants more choices than it has", async () => {
+    const pickTwo = { ...question("two", "multiple_choice", 0), config_json: { min_select: 2 } };
+    const load = (options: Record<string, unknown>[]) => loadSurveyDefinition(mockReadClient(survey([pickTwo, PUBLISHED[1]], options)), "camp-1");
+    expect((await load([option("bus", "two")])).questions.map((row) => row.id)).toEqual(["why"]);
+    expect((await load([option("bus", "two"), option("bike", "two")])).questions.map((row) => row.id)).toEqual(["two", "why"]);
   });
 });
 

@@ -76,12 +76,12 @@ export function JointRepresentativenessPanel({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <SignalCard
-          title="Area baseline (ACS)"
-          subtitle="Residents of color in the study area: everyone not White alone, non-Hispanic."
+          title="Population-weighted tract average (ACS)"
+          subtitle="Residents of color: everyone not White alone, non-Hispanic. It can differ from the area's census rate."
         >
           {ecological && ecological.areaBaselinePct !== null ? (
             <>
-              <p className="tabular-nums text-foreground">{ecological.areaBaselinePct}% of study-area residents</p>
+              <p className="tabular-nums text-foreground">{ecological.areaBaselinePct}%</p>
               <p className="text-muted-foreground">
                 {ecological.mappedRespondentCount} of {ecological.locatedRespondentCount} located respondent
                 {ecological.locatedRespondentCount === 1 ? "" : "s"} across {ecological.tractCount} tract
@@ -97,7 +97,7 @@ export function JointRepresentativenessPanel({
                 ecological
                   ? "The screening ran but produced no ACS share for this area, so there is nothing to compare against."
                   : spatialScreeningAvailable
-                    ? "Not computed yet. Run the spatial screening below to produce an area baseline."
+                    ? "Not computed yet. Run the spatial screening below to produce this average."
                     : "Not computed. The area-based screening needs approved comments carrying a map location, and this campaign has none yet."
               }
             />

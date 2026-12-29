@@ -175,7 +175,7 @@ describe("AppCopilot", () => {
   }
 
   async function openPanel() {
-    render(<AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
+    render(<AppCopilot userId="planner" workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Planner Agent" }));
 
@@ -189,7 +189,7 @@ describe("AppCopilot", () => {
     const context = new Promise<Response>(resolve => { resolveContext = resolve; });
     const originalFetch = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation((input, init) => String(input).startsWith("/api/assistant/context") ? context : originalFetch(input, init));
-    render(<AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
+    render(<AppCopilot userId="planner" workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
     fireEvent.click(screen.getByRole("button", { name: "Planner Agent" }));
     const input = screen.getByPlaceholderText(/Ask about project status/);
     fireEvent.change(input, { target: { value: "Keep this question while loading" } });
@@ -203,7 +203,7 @@ describe("AppCopilot", () => {
   });
 
   it("clears the old case's draft at a context switch while preserving a newly typed question", async () => {
-    const view = render(<AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
+    const view = render(<AppCopilot userId="planner" workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
     fireEvent.click(screen.getByRole("button", { name: "Planner Agent" }));
     await screen.findAllByText("Grounded workspace summary.");
     const input = screen.getByPlaceholderText(/Ask about project status/);
@@ -212,18 +212,48 @@ describe("AppCopilot", () => {
     const context = new Promise<Response>(resolve => { resolveContext = resolve; });
     const originalFetch = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation((url, init) => String(url).startsWith("/api/assistant/context") ? context : originalFetch(url, init));
-    view.rerender(<AppCopilot workspaceId="33333333-3333-4333-8333-333333333333" workspaceName="New case" />);
+    view.rerender(<AppCopilot userId="planner" workspaceId="33333333-3333-4333-8333-333333333333" workspaceName="New case" />);
     await waitFor(() => expect(input).toHaveValue(""));
     fireEvent.change(input, { target: { value: "New case question" } });
     await act(async () => resolveContext(jsonResponse({ preview: { ...previewFixture, title: "New case" } })));
     expect(input).toHaveValue("New case question");
   });
 
+  it("keeps one person's pins, snoozes and notes from the next person on this browser", async () => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    const openAs = async (userId: string) => {
+      const view = render(<AppCopilot userId={userId} workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
+      fireEvent.click(screen.getByRole("button", { name: "Planner Agent" }));
+      await screen.findAllByText("Grounded workspace summary.");
+      return view;
+    };
+    const note = () => screen.queryByLabelText(`Note on ${approvalQuickLink.label}`);
+    let view = await openAs("planner");
+    fireEvent.click(screen.getByRole("button", { name: "Pin" }));
+    fireEvent.change(note()!, { target: { value: "Wait for the board" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Until I bring it back" })[0]);
+    view.unmount();
+
+    view = await openAs("colleague");
+    expect(note()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Snooze for now" }));
+    expect(note()).toHaveValue("");
+    view.unmount();
+
+    await openAs("planner");
+    expect(note()).toHaveValue("Wait for the board");
+    expect(screen.getByRole("button", { name: "Unpin" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bring back" })).toBeInTheDocument();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+
   describe("loading the page summary", () => {
     const contextCalls = () => fetchMock.mock.calls.filter((call) => String(call[0]).startsWith("/api/assistant/context"));
     const closeDrawer = () => fireEvent.click(screen.getByRole("button", { name: "Close Planner Agent" }));
     // A new element each time: handing React the same one again skips the render, and the page change with it.
-    const copilot = () => <AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />;
+    const copilot = () => <AppCopilot userId="planner" workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />;
 
     function deferContext(when: (url: string) => boolean) {
       let release!: (response: Response) => void;
@@ -465,7 +495,7 @@ describe("AppCopilot", () => {
       fetchMock.mockImplementation(async (input, init) => String(input).startsWith("/api/assistant/context")
         ? jsonResponse({ preview: previewFixture, chatAvailable: keySaved })
         : baseFetch(input, init));
-      const copilot = () => <AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />;
+      const copilot = () => <AppCopilot userId="planner" workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />;
       navigation.pathname = "/dashboard";
       const view = render(copilot());
       const launcher = screen.getByRole("button", { name: "Planner Agent" });
@@ -997,7 +1027,7 @@ describe("AppCopilot", () => {
   });
 
   it("does not swallow Escape when the Planner Agent has no pending approval", async () => {
-    render(<AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
+    render(<AppCopilot userId="planner" workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />);
     const launcher = screen.getByRole("button", { name: "Planner Agent" });
     launcher.focus();
     fireEvent.click(launcher);

@@ -146,7 +146,8 @@ function selected(value: unknown, columns: string): unknown {
   for (const part of splitTopLevel(columns).map((entry) => entry.trim())) {
     if (part === "*") Object.assign(out, value);
     const open = part.indexOf("(");
-    const name = open === -1 ? part : part.slice(0, open).split("!")[0];
+    // The caller reads an aliased column under its alias, so the row holds it there.
+    const name = (open === -1 ? part : part.slice(0, open)).split("!")[0].split(":")[0];
     if (!(name in value)) continue;
     const stored = (value as Row)[name];
     out[name] = open === -1 ? stored : selected(stored, part.slice(open + 1, part.lastIndexOf(")")));

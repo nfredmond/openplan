@@ -129,13 +129,18 @@ describe("OWP closeout review boundaries", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it.each([false, true])("shows closeout navigation only with manager access: %s", async canManage => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ canManage, revisions: [] }) }));
+  // Before a version is saved there is no section to go to, for anyone.
+  it.each([[false, true], [true, true], [true, false]])("links the sections only when they are on the page: manager %s, version saved %s", async (canManage, saved) => {
+    const body = { canManage, revisions: saved ? [{ id: randomUUID(), revision: 1, content_json: { elements: [] } }] : [], staff: [], actuals: [], periods: [], reports: [], events: [], rates: [], projects: [], contracts: [], deliverables: [], timeSources: [], spendSources: [], claims: [], records: [] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => body }));
     try {
-      render(<ReportingPanel canWrite programId={randomUUID()} workspaceId={randomUUID()} userId={randomUUID()}/>);
-      await screen.findByText(/Save the work program before you enter time or costs/);
-      expect(screen.queryByRole("link", { name: "Closeout review" }) !== null).toBe(canManage);
-      expect(screen.queryByRole("link", { name: "Saved reconciliation" }) !== null).toBe(canManage);
+      const { container } = render(<ReportingPanel canWrite programId={randomUUID()} workspaceId={randomUUID()} userId={randomUUID()}/>);
+      await (saved ? screen.findByRole("heading", { name: "Actual work" }) : screen.findByText(/Save the work program before you enter time or costs/));
+      for (const name of ["Period reports", "Budget position", "Reimbursement packets", "Closeout review", "Saved reconciliation"]) {
+        const link = screen.queryByRole<HTMLAnchorElement>("link", { name });
+        expect([name, link !== null]).toEqual([name, canManage && saved]);
+        if (link) expect([name, container.querySelector(link.hash) !== null]).toEqual([name, true]);
+      }
     } finally { vi.unstubAllGlobals(); }
   });
 

@@ -3,7 +3,9 @@ import type { PortalMessageCatalog } from "../messages";
 /** French (fr). Machine translation, 2026-10-11; not reviewed by a person. */
 export const FR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "Les questions ou les catégories ont changé depuis ce brouillon. Vérifiez le formulaire actuel et vos réponses avant l'envoi.",
-  "recovery.photoRestored": "Votre texte et votre dessin ont été restaurés. Joignez de nouveau toute photo avant l'envoi, sauf si elle avait déjà été téléversée.",
+  "recovery.restored": "Nous avons récupéré un commentaire enregistré dans ce navigateur. S'il n'est pas de vous, commencez un nouveau brouillon.",
+  "recovery.sharedComputer": "Votre commentaire est encore enregistré dans ce navigateur. Sur un ordinateur partagé, utilisez le bouton ci-dessous pour l'effacer.",
+  "recovery.photoRestored": "Nous avons récupéré votre commentaire. Veuillez joindre de nouveau votre photo.",
   "recovery.unreadable": "Le brouillon enregistré sur cet ordinateur n'a pas pu être lu. Il a été conservé. Téléchargez-le avant de commencer un nouveau brouillon.",
   "recovery.download": "Télécharger le brouillon enregistré",
   "recovery.new": "Commencer un nouveau brouillon",
@@ -232,6 +234,7 @@ export const FR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "Obligatoire",
   "survey.optional": "Facultatif",
   "survey.closed": "Questionnaire fermé",
+  "survey.unavailable": "Ce questionnaire n'a pas pu être chargé. Réessayez dans quelques minutes.",
   "survey.submit": "Envoyer le questionnaire",
   "survey.submitting": "Envoi en cours…",
   "survey.submitFailed": "L'envoi du questionnaire a échoué",
@@ -249,6 +252,8 @@ export const FR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "Vos réponses restent dans ce navigateur, sur cet appareil. « {save} » conserve aussi un brouillon sur ce site pendant {days} jours.",
   "survey.answersRestored": "Nous avons récupéré vos réponses enregistrées.",
   "survey.sharedComputer": "Vos réponses sont encore enregistrées dans ce navigateur. Sur un ordinateur partagé, utilisez le bouton ci-dessous pour les effacer.",
+  "survey.nameHint": "Votre nom est transmis à l'équipe du projet avec vos réponses. Vous pouvez laisser ce champ vide.",
+  "survey.reviewNotice": "L'équipe du projet examine chaque questionnaire. Vos réponses ne sont pas publiées sur cette page.",
   "survey.draftSaved": "Enregistré. Vous pouvez revenir sur cette page depuis cet appareil jusqu'au {date}.",
   "survey.draftRestored": "Nous avons récupéré les réponses que vous avez enregistrées le {date}.",
   "survey.draftGone": "Les réponses que vous aviez enregistrées ne sont plus disponibles. Ce formulaire est donc vide.",

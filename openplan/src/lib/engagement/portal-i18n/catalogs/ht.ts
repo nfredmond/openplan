@@ -3,7 +3,9 @@ import type { PortalMessageCatalog } from "../messages";
 /** Haitian Creole (ht). Machine translation, 2026-10-11; not reviewed by a person. */
 export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "Kesyon yo oswa kategori yo chanje depi bouyon sa a. Revize fòm nan jan li ye kounye a ak repons ou yo anvan ou voye l.",
-  "recovery.photoRestored": "Tèks ou ak desen ou te retabli. Tache foto a ankò anvan ou voye, sof si li te deja telechaje.",
+  "recovery.restored": "Nou remete yon kòmantè ki te sove nan navigatè sa a. Si se pa pa ou, kòmanse yon nouvo bouyon.",
+  "recovery.sharedComputer": "Kòmantè ou toujou sove nan navigatè sa a. Sou yon òdinatè plizyè moun itilize, sèvi ak bouton ki anba a pou efase l.",
+  "recovery.photoRestored": "Nou remete kòmantè ou. Tanpri tache foto ou a ankò.",
   "recovery.unreadable": "Nou pa t kapab li bouyon ki te sove sou òdinatè sa a. Nou kenbe l. Telechaje l anvan ou kòmanse yon nouvo bouyon.",
   "recovery.download": "Telechaje bouyon ki sove a",
   "recovery.new": "Kòmanse yon nouvo bouyon",
@@ -232,6 +234,7 @@ export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "Obligatwa",
   "survey.optional": "Si ou vle",
   "survey.closed": "Sondaj la fèmen",
+  "survey.unavailable": "Sondaj sa a pa t kapab chaje. Eseye ankò nan kèk minit.",
   "survey.submit": "Voye sondaj la",
   "survey.submitting": "N ap voye…",
   "survey.submitFailed": "Nou pa t kapab voye sondaj la",
@@ -249,6 +252,8 @@ export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "Repons ou yo rete nan navigatè sa a sou aparèy sa a. « {save} » kenbe yon bouyon sou sit sa a tou pandan {days} jou.",
   "survey.answersRestored": "Nou remete repons ou te sove yo.",
   "survey.sharedComputer": "Repons ou yo toujou sove nan navigatè sa a. Sou yon òdinatè plizyè moun itilize, sèvi ak bouton ki anba a pou efase yo.",
+  "survey.nameHint": "Non ou ale jwenn ekip pwojè a ansanm ak repons ou yo. Ou ka kite l vid.",
+  "survey.reviewNotice": "Ekip pwojè a revize chak sondaj yo voye. Repons ou yo pa pibliye sou paj sa a.",
   "survey.draftSaved": "Li sove. Ou ka retounen sou paj sa a sou aparèy sa a jiska {date}.",
   "survey.draftRestored": "Nou remete repons ou te sove nan dat {date} yo.",
   "survey.draftGone": "Repons ou te sove anvan yo pa disponib ankò, kidonk fòm sa a kòmanse vid.",

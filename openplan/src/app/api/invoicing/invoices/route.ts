@@ -1,4 +1,4 @@
-import { storageMoney, exactInvoiceAmounts } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, exactInvoiceAmounts, requestOnAwardRefusal, storageMoney } from "@/lib/grants/award-handoff";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -170,7 +170,7 @@ export async function POST(request: NextRequest) {
     if (parsed.data.fundingAwardId) {
       const { data: fundingAward, error: fundingAwardError } = await supabase
         .from("funding_awards")
-        .select("id, workspace_id, project_id, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on")
+        .select(`id, workspace_id, project_id, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on, ${CURRENT_TERMS_SELECT}`)
         .eq("id", parsed.data.fundingAwardId)
         .single();
 
@@ -186,6 +186,9 @@ export async function POST(request: NextRequest) {
       if (effectiveProjectId && fundingAward.project_id && effectiveProjectId !== fundingAward.project_id) {
         return NextResponse.json({ error: "Funding award must match the selected project" }, { status: 400 });
       }
+
+      const refusal = requestOnAwardRefusal(fundingAward);
+      if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
 
       managedAward = Boolean(fundingAward.latest_handoff_revision_id);
       if (managedAward) {

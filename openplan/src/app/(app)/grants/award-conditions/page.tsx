@@ -90,7 +90,7 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
     <header><h1 className="text-2xl font-semibold">Award conditions</h1><p>{o.title}</p>{canWrite ? <p className="text-sm text-muted-foreground">Enter the terms from the award notice and compare them with your application.</p> : null}</header>
     {isReadOnlyWorkspaceRole(role) ? <ReadOnlyAccessNote /> : null}
     <ReadFailureNotice reads={reads} />
-    {available.map((a) => <AwardConditionHandoff key={a.id} awardId={a.id} opportunityId={o.id} title={a.title} initiallyOpen={a.id === params.awardId} canWrite={canWrite} calendar={calendar} />)}
+    {available.map((a) => <AwardConditionHandoff key={a.id} userId={user.id} awardId={a.id} opportunityId={o.id} title={a.title} initiallyOpen={a.id === params.awardId} canWrite={canWrite} calendar={calendar} />)}
     {!available.length ? <p>No award is recorded for this grant yet.{canWrite ? " Record it below." : ""}</p> : null}
     {canWrite ? <ProjectFundingAwardCreator projectId={o.project_id} opportunityOptions={[{ id: o.id, title: o.title }]} defaultOpportunityId={o.id} defaultProgramId={o.program_id} titleLabel="Record another award" canRecordClosure={canRecordClosure} calendar={calendar} description="One grant can have more than one award." /> : null}
   </div></RecordWorkspaceGate>;

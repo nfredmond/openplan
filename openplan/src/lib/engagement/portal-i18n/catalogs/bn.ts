@@ -3,7 +3,9 @@ import type { PortalMessageCatalog } from "../messages";
 /** Bengali (bn). Machine translation, 2026-10-11; not reviewed by a person. */
 export const BN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "এই খসড়াটি তৈরির পর প্রশ্ন বা বিভাগ বদলে গেছে। পাঠানোর আগে বর্তমান ফর্ম ও আপনার উত্তরগুলো পর্যালোচনা করুন।",
-  "recovery.photoRestored": "আপনার লেখা ও আঁকা পুনরুদ্ধার করা হয়েছে। পাঠানোর আগে কোনো ছবি আবার সংযুক্ত করুন, যদি না সেটি আগেই আপলোড হয়ে থাকে।",
+  "recovery.restored": "এই ব্রাউজারে সংরক্ষিত একটি মন্তব্য ফিরিয়ে আনা হয়েছে। এটি আপনার না হলে নতুন খসড়া শুরু করুন।",
+  "recovery.sharedComputer": "আপনার মন্তব্য এখনও এই ব্রাউজারে সংরক্ষিত আছে। শেয়ার করা কম্পিউটারে, সেটি মুছতে নিচের বোতামটি ব্যবহার করুন।",
+  "recovery.photoRestored": "আপনার মন্তব্য ফিরিয়ে আনা হয়েছে। অনুগ্রহ করে আপনার ছবি আবার সংযুক্ত করুন।",
   "recovery.unreadable": "এই ডিভাইসে সংরক্ষিত খসড়াটি পড়া যায়নি। এটি রেখে দেওয়া হয়েছে। নতুন খসড়া শুরু করার আগে এটি ডাউনলোড করে নিন।",
   "recovery.download": "সংরক্ষিত খসড়া ডাউনলোড করুন",
   "recovery.new": "নতুন খসড়া শুরু করুন",
@@ -232,6 +234,7 @@ export const BN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "আবশ্যক",
   "survey.optional": "ঐচ্ছিক",
   "survey.closed": "জরিপ বন্ধ",
+  "survey.unavailable": "এই জরিপটি লোড করা যায়নি। কয়েক মিনিট পরে আবার চেষ্টা করুন।",
   "survey.submit": "জরিপ জমা দিন",
   "survey.submitting": "জমা দেওয়া হচ্ছে…",
   "survey.submitFailed": "জরিপ জমা দেওয়া যায়নি",
@@ -249,6 +252,8 @@ export const BN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "আপনার উত্তর এই ডিভাইসের এই ব্রাউজারে থাকে। “{save}” বেছে নিলে এই সাইটেও {days} দিনের জন্য একটি খসড়া রাখা হয়।",
   "survey.answersRestored": "আপনার সংরক্ষিত উত্তরগুলো ফিরিয়ে আনা হয়েছে।",
   "survey.sharedComputer": "আপনার উত্তর এখনও এই ব্রাউজারে সংরক্ষিত আছে। শেয়ার করা কম্পিউটারে, সেগুলো মুছতে নিচের বোতামটি ব্যবহার করুন।",
+  "survey.nameHint": "আপনার উত্তরের সঙ্গে আপনার নাম প্রকল্প দলের কাছে যায়। আপনি এটি ফাঁকা রাখতে পারেন।",
+  "survey.reviewNotice": "প্রকল্প দল প্রতিটি জবাব পর্যালোচনা করে। আপনার উত্তর এই পাতায় প্রকাশ করা হয় না।",
   "survey.draftSaved": "সংরক্ষিত হয়েছে। আপনি এই ডিভাইসে {date} পর্যন্ত এই পৃষ্ঠায় ফিরে আসতে পারবেন।",
   "survey.draftRestored": "আপনি {date} তারিখে যে উত্তরগুলো সংরক্ষণ করেছিলেন, সেগুলো ফিরিয়ে আনা হয়েছে।",
   "survey.draftGone": "আপনার আগে সংরক্ষিত উত্তরগুলো আর পাওয়া যাচ্ছে না, তাই এই ফর্মটি ফাঁকা অবস্থায় শুরু হচ্ছে।",

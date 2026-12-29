@@ -3,7 +3,9 @@ import type { PortalMessageCatalog } from "../messages";
 /** Persian (fa). Machine translation, 2026-10-11; not reviewed by a person. */
 export const FA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "پرسش‌ها یا دسته‌بندی‌ها از زمان ذخیرهٔ این پیش‌نویس تغییر کرده‌اند. لطفاً پیش از ارسال، فرم فعلی و پاسخ‌های خود را بررسی کنید.",
-  "recovery.photoRestored": "متن و طرحی که کشیده بودید بازیابی شد. پیش از ارسال، هر عکسی را دوباره پیوست کنید، مگر اینکه قبلاً بارگذاری شده باشد.",
+  "recovery.restored": "نظری را که در این مرورگر ذخیره شده بود بازگرداندیم. اگر نظر شما نیست، پیش‌نویس جدیدی شروع کنید.",
+  "recovery.sharedComputer": "نظر شما هنوز در این مرورگر ذخیره است. در رایانهٔ مشترک، برای پاک کردن آن از دکمهٔ زیر استفاده کنید.",
+  "recovery.photoRestored": "نظر شما را بازگرداندیم. لطفاً عکس خود را دوباره پیوست کنید.",
   "recovery.unreadable": "پیش‌نویس ذخیره‌شده در این دستگاه خوانده نشد. این پیش‌نویس نگه داشته شده است. پیش از شروع پیش‌نویس جدید، آن را بارگیری کنید.",
   "recovery.download": "بارگیری پیش‌نویس ذخیره‌شده",
   "recovery.new": "شروع پیش‌نویس جدید",
@@ -232,6 +234,7 @@ export const FA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "الزامی",
   "survey.optional": "اختیاری",
   "survey.closed": "نظرسنجی بسته شده است",
+  "survey.unavailable": "این نظرسنجی بارگیری نشد. چند دقیقه دیگر دوباره امتحان کنید.",
   "survey.submit": "ارسال نظرسنجی",
   "survey.submitting": "در حال ارسال…",
   "survey.submitFailed": "ارسال نظرسنجی انجام نشد",
@@ -249,6 +252,8 @@ export const FA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "پاسخ‌های شما در همین مرورگر روی همین دستگاه می‌مانند. با انتخاب «{save}» پیش‌نویسی هم به مدت {days} روز در این سایت نگه داشته می‌شود.",
   "survey.answersRestored": "پاسخ‌های ذخیره‌شدهٔ شما را بازگرداندیم.",
   "survey.sharedComputer": "پاسخ‌های شما هنوز در این مرورگر ذخیره هستند. در رایانهٔ مشترک، برای پاک کردن آن‌ها از دکمهٔ زیر استفاده کنید.",
+  "survey.nameHint": "نام شما همراه پاسخ‌هایتان به گروه پروژه می‌رسد. می‌توانید آن را خالی بگذارید.",
+  "survey.reviewNotice": "گروه پروژه هر پاسخ‌نامه را بررسی می‌کند. پاسخ‌های شما در این صفحه منتشر نمی‌شود.",
   "survey.draftSaved": "ذخیره شد. تا {date} می‌توانید روی همین دستگاه به این صفحه برگردید.",
   "survey.draftRestored": "پاسخ‌هایی را که در {date} ذخیره کرده بودید بازگرداندیم.",
   "survey.draftGone": "پاسخ‌هایی که پیش‌تر ذخیره کرده بودید دیگر در دسترس نیستند، بنابراین این فرم خالی شروع می‌شود.",

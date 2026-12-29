@@ -48,8 +48,7 @@ import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-ke
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { cappedSourceLabels, loadMyWork, MY_WORK_SOURCES_BY_ID } from "@/lib/my-work/query";
 import { MY_WORK_DATED_BLOCKS, type MyWorkResult } from "@/lib/my-work/types";
-import { createClient } from "@/lib/supabase/server";
-import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
+import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
 import {
   homeGeographyLabel,
   HOME_GEOGRAPHY_SCOPE_COLUMNS,
@@ -102,16 +101,13 @@ export default async function DashboardPage({
   const intent = intentParam === "modeling" || intentParam === "engagement" ? intentParam : null;
   const scope = normalizeDashboardScope(resolvedSearchParams.scope);
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
 
   if (!user) {
     redirect("/sign-in");
   }
 
-  const { membership, workspace } = await loadCurrentWorkspaceMembership(supabase, user.id);
+  const { membership, workspace } = await getRenderWorkspace(supabase, user.id);
 
   if (!membership || !workspace) {
     return (

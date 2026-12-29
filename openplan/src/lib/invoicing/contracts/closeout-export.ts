@@ -35,7 +35,7 @@ export function accountingHandoffRows(pkg:CloseoutPackage):string[][]{
    const imported=state.accountingImports?.find(i=>i.id===review.import_id),row=imported?.rows[review.row_index],actual=state.actuals.find(a=>a.id===review.actual_version_id);
    add(["accounting_review_version",review.id,String(review.version),review.import_id,row?.externalId??"","","",review.created_at,row?.currency??"unassessed","","","",actual?.command.staffId??"","",review.state,review.evidence],[row?.sourceKey??"",review.actual_version_id??"",review.import_id,imported?.source_hash??"",actual?.command.category??"","","","",String(review.row_index)]);
   }
-  rows.push(["handoff_format",state.engagement.id,String(pkg.formatVersion),state.engagement.project_id,"","","",pkg.request.asOf,currency,"","","","","","retained","Only contract_total_incurred is the reconciled incurred total. Historical versions, invoice presentations, matches and external comparisons must not be added together.","","","","","","","","",""]);
+  rows.push(["handoff_format",state.engagement.id,String(pkg.formatVersion),state.engagement.project_id??"","","","",pkg.request.asOf,currency,"","","","","","retained","Only contract_total_incurred is the reconciled incurred total. Historical versions, invoice presentations, matches and external comparisons must not be added together.","","","","","","","","",""]);
  }
  return rows;
 }

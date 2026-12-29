@@ -83,7 +83,7 @@ const artifactsOrderMock = vi.fn();
 const artifactContentsMock = vi.fn(async (): Promise<{ data: unknown; error: { message: string } | null }> => ({
   data: (await artifactsOrderMock.mock.results.at(-1)?.value)?.data?.[0] ?? null, error: null,
 }));
-const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: artifactsOrderMock, maybeSingle: artifactContentsMock }));
+const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: () => ({ order: artifactsOrderMock }), maybeSingle: artifactContentsMock }));
 const artifactsSelectMock = vi.fn(() => ({ eq: artifactsEqMock }));
 
 const runsInMock = vi.fn();
@@ -1911,6 +1911,25 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     render(await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) }));
     expect(projectSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
     expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
+  });
+
+  it("leaves the page's navigation and edit form off paper, and keeps the report on it", async () => {
+    selectNarrativeAccessFixture();
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "member" }, error: null });
+    render(await ReportDetailPage({
+      params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }),
+      searchParams: Promise.resolve({ projectId: "another-project" }),
+    }));
+    const onPaper = (element: HTMLElement) => element.closest(".print\\:hidden") === null;
+    for (const control of [
+      screen.getByRole("complementary", { name: "Project context unavailable" }),
+      screen.getByRole("link", { name: "Reports" }),
+      screen.getByRole("link", { name: "Open Safety evidence and applicability comparison" }),
+      screen.getByRole("navigation", { name: "Report sections" }),
+      screen.getByRole("button", { name: "Save details" }),
+    ]) expect(onPaper(control)).toBe(false);
+    expect(onPaper(screen.getByRole("heading", { level: 1 }))).toBe(true);
+    expect(onPaper(document.querySelector<HTMLElement>('[data-page-tab-panel="packet"]')!)).toBe(true);
   });
 
   it("renders the packet page without emitting a NaN warning", async () => {

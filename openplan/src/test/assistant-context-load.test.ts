@@ -1,3 +1,7 @@
+import { chapterPacket } from "./helpers/rtp-chapter-packet";
+import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
+import { createPacketReader } from "@/lib/assistant/packet-reader";
+vi.mock("server-only", () => ({}));
 import { pagingFake } from "./helpers/paging-fake";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import { describe, expect, it, vi } from "vitest";
@@ -88,6 +92,7 @@ function createSupabaseStub() {
   const emptyOrdered = async () => ({ data: [] });
 
   const artifactOrder = async () => ({
+    count: 4,
     data: [
       {
         id: "artifact-1",
@@ -184,7 +189,7 @@ function createSupabaseStub() {
             return {
               eq() {
                 return {
-                  order: artifactOrder,
+                  order: () => ({ order: () => ({ limit: artifactOrder }) }),
                 };
               },
             };
@@ -337,7 +342,6 @@ function createRtpCycleSupabaseStub() {
     },
   });
 
-  const eqArray = async (data: unknown[]) => ({ data, error: null });
   const paged = (data: unknown[]) => pagingFake(() => ({ data, error: null }), { serverCap: 1000 }).chain;
   const packetReports = paged([
     {
@@ -380,17 +384,7 @@ function createRtpCycleSupabaseStub() {
         };
       }
 
-      if (table === "rtp_cycle_chapters") {
-        return {
-          select() {
-            return {
-              eq() {
-                return eqArray([{ id: "chapter-1", status: "ready_for_review" }]);
-              },
-            };
-          },
-        };
-      }
+      if (table === "rtp_cycle_chapters") return paged([{ id: "chapter-1", status: "ready_for_review" }]);
 
       if (table === "project_rtp_cycle_links") {
         return paged([{ id: "link-1" }]);
@@ -639,7 +633,50 @@ function createProgramSupabaseStub(funding?: {
   };
 }
 
+function packetReader(state: "current" | "edited" | "unknown" | "program" = "current") {
+  const updated_at = "2026-03-28T17:45:00.000Z";
+  const report = {
+    id: "report-1", title: state === "program" ? "Downtown Delivery Packet" : "2027 RTP Packet",
+    workspace_id: "workspace-1", report_type: "board_packet", rtp_cycle_id: "cycle-1",
+    project_id: null, updated_at, latest_artifact_kind: "html", generated_at: null,
+  };
+  const cycle = { id: "cycle-1", title: "2027 RTP", workspace_id: "workspace-1", status: "draft", updated_at };
+  const db: Db = { reports: [report], rtp_cycles: [cycle] };
+  const chapter = { id: "chapter", rtp_cycle_id: cycle.id, status: "complete", title: "Goals", content_markdown: "First", updated_at };
+  const source = { reportOrigin: "rtp_cycle_packet", rtpCycleId: cycle.id, ...chapterPacket(db, report, [chapter]) };
+  db.rtp_cycle_chapters = [state === "edited"
+    ? { ...chapter, content_markdown: "Second", updated_at: "2026-03-29T17:45:00.000Z" } : chapter];
+  db.report_artifacts = [{ id: "artifact-1", report_id: report.id, generated_at: "2026-03-28T18:00:00.000Z", metadata_json: {
+    generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: updated_at },
+    sourceContext: source,
+  } }];
+  const fake = createFakeSupabase(db, state === "unknown" ? { rtp_cycle_chapters: "offline" } : {});
+  return { read: createPacketReader(fake.client), queries: fake.queries };
+}
+
 describe("loadAssistantContext", () => {
+  it.each(["edited", "unknown"] as const)("shares one check across regional views and never recommends release for %s sources", async (state) => {
+    const { read, queries } = packetReader(state);
+    const expected = state === "edited" ? "Refresh recommended" : "Source evidence unassessed";
+    const target = { workspaceId: "workspace-1", runId: null, baselineRunId: null };
+    const [registry, cycle, report] = await Promise.all([
+      loadAssistantContext(createRtpRegistrySupabaseStub(), "user-1", { ...target, kind: "rtp_registry", id: null }, read),
+      loadAssistantContext(createRtpCycleSupabaseStub(), "user-1", { ...target, kind: "rtp_cycle", id: "cycle-1" }, read),
+      loadAssistantContext(createSupabaseStub(), "user-1", { ...target, kind: "report", id: "report-1" }, read),
+    ]);
+    expect(queries.filter((q) => q.table === "reports")).toHaveLength(1);
+    expect(registry).toMatchObject({ recommendedCycle: { packetFreshnessLabel: expected } });
+    expect(cycle).toMatchObject({ packetSummary: { recommendedReport: { packetFreshness: { label: expected } } } });
+    expect(report).toMatchObject({ report: { packetFreshness: { label: expected } } });
+    for (const context of [registry!, cycle!, report!]) {
+      expect(buildAssistantOperations(context).map((op) => op.workflowId)).not.toContain("rtp-packet-release");
+      expect(buildAssistantOperations(context).map((op) => op.workflowId)).not.toContain("rtp-registry-release");
+      expect(buildAssistantPreview(context).operatorCue?.title).not.toMatch(/release/i);
+      if (state === "unknown") expect(buildAssistantOperations(context).map((op) => op.executeAction?.kind))
+        .not.toEqual(expect.arrayContaining(["generate_report_artifact"]));
+    }
+  });
+
   it("prefers the latest artifact timestamp for report assistant preview posture", async () => {
     const context = await loadAssistantContext(createSupabaseStub(), "user-1", {
       kind: "report",
@@ -647,7 +684,7 @@ describe("loadAssistantContext", () => {
       workspaceId: null,
       runId: null,
       baselineRunId: null,
-    });
+    }, packetReader().read);
 
     expect(context).not.toBeNull();
     expect(context?.kind).toBe("rtp_packet_report");
@@ -656,6 +693,8 @@ describe("loadAssistantContext", () => {
       throw new Error("Expected report context");
     }
 
+    expect(context.artifactCount).toBe(4);
+    expect(context.sourceContext).not.toHaveProperty("planRecord");
     expect(context.report.generatedAt).toBe("2026-03-28T18:00:00.000Z");
     expect(context.latestArtifact?.generatedAt).toBe("2026-03-28T18:00:00.000Z");
     // This packet has no project. That is not a project that failed to load.
@@ -675,7 +714,7 @@ describe("loadAssistantContext", () => {
       workspaceId: "workspace-1",
       runId: null,
       baselineRunId: null,
-    });
+    }, packetReader().read);
 
     expect(context).not.toBeNull();
     expect(context?.kind).toBe("rtp_registry");
@@ -702,7 +741,7 @@ describe("loadAssistantContext", () => {
       workspaceId: "workspace-1",
       runId: null,
       baselineRunId: null,
-    });
+    }, packetReader().read);
 
     expect(context).not.toBeNull();
     expect(context?.kind).toBe("rtp_cycle");
@@ -779,13 +818,12 @@ describe("loadAssistantContext", () => {
   });
 
   it("prefers latest artifact timing in program packet posture", async () => {
-    const context = await loadAssistantContext(createProgramSupabaseStub(), "user-1", {
-      kind: "program",
-      id: "program-1",
-      workspaceId: "workspace-1",
-      runId: null,
-      baselineRunId: null,
-    });
+    const stub = createProgramSupabaseStub();
+    const context = await loadAssistantContext({ from: (table: string) => table === "program_links"
+      ? { select: () => ({ eq: async () => ({ data: [{ link_type: "report", linked_id: "report-1" }], error: null }) }) }
+      : stub.from(table) }, "user-1", {
+      kind: "program", id: "program-1", workspaceId: "workspace-1", runId: null, baselineRunId: null,
+    }, packetReader("program").read);
 
     expect(context).not.toBeNull();
     expect(context?.kind).toBe("program");
@@ -1244,7 +1282,7 @@ describe("program award coverage across projects", () => {
     expect(context.fundingSummary).toMatchObject({ requestedReimbursementAmount: null, uninvoicedAwardAmount: null });
     const response = buildAssistantResponse(context, `${kind}-funding`);
     expect(response.evidence).toContain("Uninvoiced awards: Unassessed");
-    expect(response.findings.join(" ")).toContain("Legacy project-wide totals cannot establish comparable award coverage");
+    expect(response.findings.join(" ")).toContain("reimbursement is tracked on each award");
     expect(response.quickLinks?.flatMap((link) => link.executeAction ? [link.executeAction.kind] : []))
       .toEqual(kind === "project" ? ["record_stage_gate_hold"] : []);
   });
@@ -1375,29 +1413,31 @@ describe("assistant issuance guidance from complete scoped reads", () => {
     const context = await loadSuggestionFixture(kind, {
       awards: [], invoices: [], opportunities: [issuedOpportunity, { ...issuedOpportunity, id: "issued-pursue", decision_state: "pursue" }, fresh],
     });
-    expect(context.fundingSummary).toMatchObject({ opportunityCount: 3, openCount: 3, pursueCount: 1, awardRecordCount: 2, closingSoonCount: 1, overdueDecisionCount: 1 });
+    expect(context.fundingSummary).toMatchObject({ opportunityCount: 3, openCount: 3, pursueCount: 0, awardRecordCount: 2, closingSoonCount: 1, overdueDecisionCount: 1 });
     expect(context.fundingSummary.leadOpportunity?.id).toBe("opportunity-pending");
     expect(context.fundingSummary.leadClosingOpportunity?.id).toBe("opportunity-pending");
     expect(context.fundingSummary.leadOverdueOpportunity?.id).toBe("opportunity-pending");
     const response = buildAssistantResponse(context, `${kind}-funding`);
-    expect(response.evidence).toContain("Pursue decisions: 1");
+    // The issued call marked pursue is won, so it is no longer one being pursued.
+    expect(response.evidence.join(" ")).not.toContain("Pursue decisions");
     expect(response.summary).toContain("3 open or upcoming");
   });
 
   it.each(["project", "program"] as const)("keeps historical %s decisions without hiding an open grant", async (kind) => {
     const pending = { ...issuedOpportunity, id: "next", title: "Rural access", has_source_backed_issuance: false, closes_at: null, decision_due_at: null };
-    for (const prior of [
-      { opportunity_status: "archived", has_source_backed_issuance: false },
-      { opportunity_status: "closed", has_source_backed_issuance: false },
-      { opportunity_status: "open", has_source_backed_issuance: false, closes_at: "2000-01-01" },
-      { opportunity_status: "awarded", has_source_backed_issuance: false },
-      { opportunity_status: "open", has_source_backed_issuance: true },
-    ]) {
+    // Won and archived calls are counted as the project page counts them: not as pursued.
+    for (const [marked, prior] of [
+      [0, { opportunity_status: "archived", has_source_backed_issuance: false }],
+      [1, { opportunity_status: "closed", has_source_backed_issuance: false }],
+      [1, { opportunity_status: "open", has_source_backed_issuance: false, closes_at: "2000-01-01" }],
+      [0, { opportunity_status: "awarded", has_source_backed_issuance: false }],
+      [0, { opportunity_status: "open", has_source_backed_issuance: true }],
+    ] as const) {
       const context = await loadSuggestionFixture(kind, {
         awards: [], invoices: [], opportunities: [{ ...issuedOpportunity, ...prior, decision_state: "pursue" }, pending],
       });
-      expect(context.fundingSummary).toMatchObject({ pursueCount: 1, activePursueCount: 0, leadOpportunity: { id: "next" } });
-      expect(buildAssistantChatContextLines(context).join(" ")).toContain("1 marked pursue · 0 active pursuits");
+      expect(context.fundingSummary).toMatchObject({ pursueCount: marked, activePursueCount: 0, leadOpportunity: { id: "next" } });
+      expect(buildAssistantChatContextLines(context).join(" ")).toContain(`${marked} marked pursue · 0 active pursuits`);
       const action = buildAssistantOperations(context).find((item) => item.id === `${kind}-advance-funding-opportunity`);
       expect(action).toMatchObject({
         approval: "approval_required",
@@ -1407,7 +1447,7 @@ describe("assistant issuance guidance from complete scoped reads", () => {
       const facts = buildAssistantPreview(context).facts.join(" ");
       expect(facts).toContain("Next to decide: Rural access.");
       const response = buildAssistantResponse(context, `${kind}-funding`);
-      expect(response.evidence).toContain("Pursue decisions: 1");
+      expect(response.evidence.includes("Pursue decisions: 1")).toBe(marked === 1);
       expect(response.findings).toContain("Next to decide: Rural access.");
     }
   });

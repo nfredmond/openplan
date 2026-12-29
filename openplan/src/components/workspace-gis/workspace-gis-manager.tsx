@@ -45,6 +45,7 @@ import type {
   WorkspaceGisLayerReferencesResponse,
   WorkspaceGisVersion,
 } from "@/lib/workspace-gis/types";
+import { counted } from "@/lib/text/words";
 
 import { WorkspaceGisUploadWizard } from "./workspace-gis-upload-wizard";
 
@@ -174,7 +175,7 @@ function LayerRow({
           <h3 className="font-semibold [overflow-wrap:anywhere]">{layer.name}</h3>
           <span className="op-gis-layer__sub">
             {version
-              ? `${version.featureCount.toLocaleString("en-US")} shapes · version ${version.versionNumber} · ${version.srs.name}`
+              ? `${counted(version.featureCount, "shape")} · version ${version.versionNumber} · ${version.srs.name}`
               : "No finished upload: nothing is drawn for this layer"}
           </span>
         </div>
@@ -408,7 +409,7 @@ function LayerVersionHistory({
               <li key={version.id}>
                 <span>
                   Version {version.versionNumber} · {version.sourceFilename} ·{" "}
-                  {version.featureCount.toLocaleString("en-US")} shapes
+                  {counted(version.featureCount, "shape")}
                   {version.ingestStatus !== "ready" ? ` · ${version.ingestStatus}` : ""}
                 </span>
                 {isCurrent ? (

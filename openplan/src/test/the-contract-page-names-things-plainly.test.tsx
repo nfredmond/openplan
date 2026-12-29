@@ -38,7 +38,7 @@ describe("the contract page", () => {
   it("writes every amount with its currency", () => {
     const { state, staff, task } = contract();
     state.actuals = [entry(staff, task, { status: "approved" })];
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     expect(cell("Billed to the client")).toHaveTextContent(/^\$4,032\.45$/);
     expect(cell("Internal cost to date")).toHaveTextContent(/^\$1,250\.50$/);
     expect(screen.getByRole("row", { name: /^Synthetic staff/ })).toHaveTextContent("$1,250.50");
@@ -49,31 +49,74 @@ describe("the contract page", () => {
   it("says when no baseline states who bills whom, and what the totals then count", () => {
     const rest = "These totals count invoices sent to the client. If a supplier bills you, set this in a new baseline.";
     const { state } = contract();
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     expect(screen.getByText(new RegExp(`^The baseline does not say who bills whom. ${rest}`))).toBeVisible();
     cleanup();
-    render(<ContractManagement initial={{ ...state, baselines: [] }} />);
+    render(<ContractManagement userId="planner" initial={{ ...state, baselines: [] }} />);
     expect(screen.getByText(new RegExp(`^No approved baseline says who bills whom. ${rest}`))).toBeVisible();
     cleanup();
     state.baselines[0].content.billingDirection = "outgoing";
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     expect(screen.getByText(/^Billing: invoices sent to the client\./)).toBeVisible();
     expect(screen.queryByText(/who bills whom/)).toBeNull();
   });
 
+  describe("with no project", () => {
+    const tabs = () => screen.getAllByRole("option", { hidden: true }).map((o) => o.textContent);
+    const hrefs = () => screen.getAllByRole("link").map((a) => a.getAttribute("href"));
+    function unlinked(patch: Partial<ContractState> = {}) {
+      const { state } = contract({ baselines: [], actuals: [], rates: [], snapshots: [], ...patch });
+      return { ...state, engagement: { ...state.engagement, project_id: null } };
+    }
+    it("says so first, links to where it is set, and leaves out what could not be saved", () => {
+      const state = unlinked();
+      render(<ContractManagement userId="planner" initial={state} />);
+      expect(tabs()).toEqual(["Position", "Master terms", "Received invoices", "Accounting", "Access", "Settlement", "Closeout"]);
+      expect(screen.getByRole("link", { name: "Choose one in Edit contract" })).toHaveAttribute("href", `/invoicing?direction=receivables&workspaceId=${state.engagement.workspace_id}#contract-${state.engagement.id}`);
+      expect(hrefs().filter((href) => /null|\/projects\//.test(href!))).toEqual([]);
+      open("Master terms");
+      expect(screen.getByRole("button", { name: "Propose master terms" })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: "Create task order" })).toBeNull();
+      // A payment needs an invoice, not a project.
+      open("Settlement");
+      expect(document.querySelector("form")).toBeInTheDocument();
+    });
+    it("keeps what was saved earlier readable, and saves nothing to it", () => {
+      const { state, staff, task } = contract();
+      state.actuals = [entry(staff, task, { status: "approved" })];
+      state.engagement = { ...state.engagement, project_id: null };
+      render(<ContractManagement userId="planner" initial={state} />);
+      open("Actuals");
+      expect(screen.getByRole("button", { name: /^Correct / })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Save entry" })).toBeDisabled();
+    });
+    it("sends someone who cannot edit the contract to an owner", () => {
+      render(<ContractManagement userId="planner" initial={unlinked({ role: "pm" })} />);
+      expect(screen.getByText(/A workspace owner or administrator must choose one/)).toBeVisible();
+      expect(screen.queryByRole("link", { name: "Choose one in Edit contract" })).toBeNull();
+    });
+    it("shows every tab and no notice once a project is linked", () => {
+      const { state } = contract({ baselines: [] });
+      render(<ContractManagement userId="planner" initial={state} />);
+      expect(tabs()).toHaveLength(14);
+      expect(screen.queryByText(/This contract has no project/)).toBeNull();
+      expect(hrefs()).toContain(`/projects/${state.engagement.project_id}`);
+    });
+  });
+
   it("adds up invoices before a baseline is approved, and says why when it cannot", () => {
     const { state } = contract({ baselines: [] });
-    const view = render(<ContractManagement initial={state} />);
+    const view = render(<ContractManagement userId="planner" initial={state} />);
     expect(cell("Billed to the client")).toHaveTextContent(/^\$4,032\.45$/);
     view.unmount();
-    render(<ContractManagement initial={{ ...state, invoices: [{ ...state.invoices[0], sent_date: null }] }} />);
+    render(<ContractManagement userId="planner" initial={{ ...state, invoices: [{ ...state.invoices[0], sent_date: null }] }} />);
     expect(cell("Billed to the client")).toHaveTextContent("Not known yet");
     expect(screen.getByRole("alert")).toHaveTextContent("An invoice was sent without an invoice date or a sent date");
   });
 
   it("does not add up invoices in two currencies", () => {
     const { state } = contract({ baselines: [] });
-    render(<ContractManagement initial={{ ...state, invoices: [state.invoices[0], { ...state.invoices[0], id: "invoice-2", currency_code: "CAD" }] }} />);
+    render(<ContractManagement userId="planner" initial={{ ...state, invoices: [state.invoices[0], { ...state.invoices[0], id: "invoice-2", currency_code: "CAD" }] }} />);
     expect(cell("Billed to the client")).toHaveTextContent("Not known yet");
     expect(screen.getByRole("alert")).toHaveTextContent("Invoices state a different currency");
   });
@@ -83,19 +126,19 @@ describe("the contract page", () => {
     state.actuals = [entry(staff, task, {}, null)];
     state.unmappedTime = [{ id: TIME_ID, staff_id: staff, entry_date: "2026-09-09", hours: "2.00", notes: "Site visit" }] as ContractState["unmappedTime"];
     state.unmappedSpend = [{ id: SPEND_ID, entry_date: "2026-09-10", amount: "1040.00", description: "Traffic counts" }] as ContractState["unmappedSpend"];
-    const { container } = render(<ContractManagement initial={state} />);
+    const { container } = render(<ContractManagement userId="planner" initial={state} />);
     expect(screen.getByText("Synthetic staff · 2026-09-08 · Survey plan: check its cost and tasks, then approve it.")).toBeVisible();
-    expect(screen.getByText("Synthetic staff · 2026-09-09 · 2.00 hours · Site visit: not on this contract yet.")).toBeVisible();
+    expect(screen.getByText("Synthetic staff · 2026-09-09 · 2.00 hours · Site visit: not matched to a contract task yet.")).toBeVisible();
     expect(screen.getByText("Traffic counts · 2026-09-10 · $1,040.00: not on this contract yet.")).toBeVisible();
     for (const id of [SOURCE_ID, TIME_ID, SPEND_ID]) expect(container).not.toHaveTextContent(id);
   });
 
   it("shows one sentence in place of empty tables", () => {
-    render(<ContractManagement initial={contract().state} />);
+    render(<ContractManagement userId="planner" initial={contract().state} />);
     expect(screen.getByText("No approved work or costs yet.")).toBeVisible();
     expect(screen.queryByRole("table")).toBeNull();
     cleanup();
-    render(<ContractManagement initial={contract({ invoices: [] }).state} />);
+    render(<ContractManagement userId="planner" initial={contract({ invoices: [] }).state} />);
     open("Settlement");
     expect(screen.getByText("No sent or approved invoices yet.")).toBeVisible();
     expect(screen.queryByRole("table")).toBeNull();
@@ -104,7 +147,7 @@ describe("the contract page", () => {
   it("uses no internal word on any tab", () => {
     const { state, staff, task } = contract();
     state.actuals = [entry(staff, task, { status: "approved" })];
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     const tabs = Array.from(screen.getByLabelText("Contract section").querySelectorAll("option"), (option) => option.value);
     expect(tabs).toHaveLength(14);
     for (const tab of tabs) {

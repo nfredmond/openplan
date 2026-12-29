@@ -18,11 +18,12 @@ import { RtpPerformanceMeasureEditor } from "@/components/rtp/rtp-performance-me
 import { StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
-  buildRtpFiscalConstraint,
+  buildRtpPlanFiscalConstraint,
   describeRtpFiscalConstraint,
   rtpFiscalVerdictLabel,
   rtpFiscalVerdictTone,
   type RtpFiscalConstraintInput,
+  type RtpFiscalPlan,
 } from "@/lib/rtp/fiscal-constraint";
 import { RtpFinancialTable } from "@/components/rtp/rtp-financial-table";
 
@@ -38,10 +39,7 @@ type TranscriptionProp = React.ComponentProps<typeof RtpFinancialLedgerEditor>["
 
 export function RtpFinancialElementSection({
   rtpCycleId,
-  cycleHorizonStartYear,
-  cycleHorizonEndYear,
-  cycleFinancialBasisYear,
-  annualInflationRate,
+  plan,
   projects,
   readFailed,
   bands,
@@ -53,10 +51,7 @@ export function RtpFinancialElementSection({
   measureTranscriptions,
 }: {
   rtpCycleId: string;
-  cycleHorizonStartYear: number | null;
-  cycleHorizonEndYear: number | null;
-  cycleFinancialBasisYear: number | null;
-  annualInflationRate: number | string | null;
+  plan: RtpFiscalPlan;
   projects: RtpFiscalConstraintInput["projects"];
   readFailed: boolean;
   bands: BandProp;
@@ -70,15 +65,7 @@ export function RtpFinancialElementSection({
   // Computed here rather than on the page: it is a pure function of data the
   // page already passes down, and keeping it beside the markup that renders it
   // means the verdict and the table can never describe different inputs.
-  const constraint = buildRtpFiscalConstraint({
-    cycleHorizonStartYear,
-    cycleHorizonEndYear,
-    cycleFinancialBasisYear,
-    annualInflationRate,
-    bands,
-    lines,
-    projects,
-  });
+  const constraint = buildRtpPlanFiscalConstraint(plan, { bands, lines }, projects);
 
   return (
     <>

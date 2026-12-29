@@ -26,28 +26,33 @@ function labelOf(box: Box): string {
 }
 
 /**
- * Says why a save was refused by the box it is about, or by the button that was pressed, and moves focus
- * there. Spread `pressed` on the element that holds the forms. `refuse` answers false when there is no
- * place left to say it, so the caller can say it at the top.
+ * Says what became of a save where the reader is looking. A refusal goes by the box it is about, or by the
+ * button that was pressed, and takes focus. `say` puts good news by the button. Spread `pressed` on the
+ * element that holds the forms. When there is no place left to say it, `refuse` answers false and `say`
+ * calls `atTop`, so the caller can say it at the top.
  */
 export function useEntryRefusal() {
   const last = useRef<{ pressed: HTMLElement; root: HTMLElement } | null>(null);
-  const [shown, setShown] = useState<{ text: string; after: HTMLElement; box?: Box } | null>(null);
+  const [shown, setShown] = useState<{ text: string; after: HTMLElement; box?: Box; atTop?: (text: string) => void } | null>(null);
   useEffect(() => {
     if (!shown) return;
-    const { text, after, box } = shown;
+    const { text, after, box, atTop } = shown;
+    if (atTop && !after.isConnected) { atTop(text); return; }
     const note = document.createElement("p");
-    note.id = `refused-${crypto.randomUUID()}`;
+    note.id = `save-note-${crypto.randomUUID()}`;
     note.tabIndex = -1;
-    note.setAttribute("role", "alert");
-    note.className = "col-span-full w-full text-sm font-normal text-destructive";
+    note.setAttribute("role", atTop ? "status" : "alert");
+    note.className = `col-span-full w-full text-sm font-normal${atTop ? "" : " text-destructive"}`;
     note.textContent = text;
     after.after(note);
     for (let fold = after.closest("details"); fold; fold = fold.parentElement?.closest("details") ?? null) fold.setAttribute("open", "");
     box?.setAttribute("aria-invalid", "true");
     box?.setAttribute("aria-describedby", note.id);
-    (box ?? note).focus();
-    if (document.activeElement !== (box ?? note)) note.focus();
+    // Good news takes focus only where the save left none, as a button does when it is disabled.
+    if (!atTop || document.activeElement === document.body) {
+      (box ?? note).focus();
+      if (document.activeElement !== (box ?? note)) note.focus();
+    }
     return () => {
       note.remove();
       box?.removeAttribute("aria-invalid");
@@ -58,7 +63,8 @@ export function useEntryRefusal() {
     pressed: {
       onClickCapture(event: MouseEvent<HTMLElement>) {
         const button = (event.target as HTMLElement).closest("button");
-        if (button) last.current = { pressed: button, root: event.currentTarget };
+        // A question asked in a dialog is not the save itself. Its clicks reach here through React, not the page.
+        if (button && event.currentTarget.contains(button)) last.current = { pressed: button, root: event.currentTarget };
       },
       onSubmitCapture(event: FormEvent<HTMLElement>) {
         const { submitter } = event.nativeEvent as SubmitEvent;
@@ -71,6 +77,12 @@ export function useEntryRefusal() {
       const box = field ? boxFor(at.pressed, at.root, field) : undefined;
       setShown({ text: box ? `${labelOf(box)}: ${problem ?? error}` : error, after: box ? box.closest("label") ?? box : at.pressed, box });
       return true;
+    },
+    /** The form empties or closes itself once its save returns, so this waits for that before it looks for the button. */
+    say(text: string, atTop: (text: string) => void) {
+      const at = last.current;
+      if (!at) atTop(text);
+      else setTimeout(() => setShown({ text, after: at.pressed, atTop }));
     },
     clear: () => setShown(null),
   };

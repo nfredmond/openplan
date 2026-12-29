@@ -102,7 +102,7 @@ describe("engagement exact money", () => {
     const html = renderToStaticMarkup(<EngagementNteBar summary={{ ...summary, currencies: currencyMix(["EUR"]) }} />);
     expect(html).toContain("€44,999,999,999,999.55 gross billed before retention");
     expect(html).toContain("€44,999,999,999,999.55 gross remains in draft");
-    expect(html).toContain("Not-to-exceed 999,999,999,999.99 (no currency stated). Check it against the agreement in contract management.");
+    expect(html).toContain("Not-to-exceed 999,999,999,999.99 (no currency stated). Check it against the agreement.");
     expect(html).not.toMatch(/unassessed|legacy/i);
     // With no shared currency the figures stay plain and the bar says so once.
     const plain = renderToStaticMarkup(<EngagementNteBar summary={summary} />);
@@ -129,7 +129,7 @@ describe("engagement exact money", () => {
     const summary = buildEngagementBilledSummary({ id: "eng-1", not_to_exceed_amount: "60000" }, invoices);
     const html = renderToStaticMarkup(<EngagementNteBar summary={{ ...summary, currencies }} />);
     // The not-to-exceed is the engagement's own figure and states no currency, so it is given none.
-    expect(html).toContain("$4,032.45 gross billed before retention. Not-to-exceed 60,000.00 (no currency stated). Check it against the agreement in contract management. $10.00 gross remains in draft.");
+    expect(html).toContain("$4,032.45 gross billed before retention. Not-to-exceed 60,000.00 (no currency stated). Check it against the agreement. $10.00 gross remains in draft.");
     expect(html).not.toMatch(/unassessed|legacy/i);
     // The bar and the invoice rows on the same page write a currency with no minor unit the same way.
     expect(formatInvoiceMoney("4032.45", "JPY")).toBe("¥4,032");

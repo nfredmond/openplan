@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 
 import { PrintButton } from "@/components/ui/print-button";
 import { MY_WORK_BLOCK_HEADINGS } from "@/lib/my-work/types";
+import { DRAFT_DATE_PASSED } from "@/lib/work/deadlines";
 // Types only: the module reads through server code.
 import type { WeekAheadRow, WeekAheadSheet } from "@/lib/my-work/week-ahead";
 
@@ -26,6 +27,9 @@ type Column = [heading: string, value: (row: WeekAheadRow) => ReactNode];
 
 const DATED: Column[] = [
   ["Item", (row) => row.title], ["Date for", (row) => row.about], ["Project", (row) => row.project], ["Who", (row) => row.who], ["Due", (row) => row.due],
+];
+const UNDATED: Column[] = [
+  ["Item", (row) => row.title], ["Status", (row) => <span>{row.about}</span>], ["Project", (row) => row.project], ["Who", (row) => row.who],
 ];
 const BLOCKED: Column[] = [["Project", (row) => row.title], ["Reason", (row) => <span>{row.about}</span>]];
 const REVIEWS: Column[] = [
@@ -78,7 +82,9 @@ export function MyWorkPrintSheet({
               <h1>Next {sheet.days} days</h1>
               <p>{[workspaceName, sheet.today, scopeLabel].filter(Boolean).join(" · ")}</p>
               <SheetTable heading="Overdue" rows={sheet.overdue} columns={DATED} />
+              {sheet.draftsPastDate.length > 0 ? <SheetTable heading={DRAFT_DATE_PASSED} rows={sheet.draftsPastDate} columns={DATED} /> : null}
               <SheetTable heading={`Due in the next ${sheet.days} days`} rows={sheet.dueSoon} columns={DATED} />
+              <SheetTable heading={MY_WORK_BLOCK_HEADINGS.undated} rows={sheet.undated} columns={UNDATED} />
               <SheetTable heading={MY_WORK_BLOCK_HEADINGS.blocked_projects} rows={sheet.blocked} columns={BLOCKED} />
               <SheetTable heading={MY_WORK_BLOCK_HEADINGS.needs_review} rows={sheet.reviews} columns={REVIEWS} />
               {sheet.departedWorkLeftOut ? <p>Work left by people who have left the team is not listed.</p> : null}

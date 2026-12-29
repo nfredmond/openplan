@@ -97,6 +97,8 @@ const NON_CITABLE_METRIC_KEYS: ReadonlySet<string> = new Set([
   "disadvantagedTracts",
   "burdenedLowIncomeTracts",
   "proxyUnjudgedTracts",
+  // The summary says what the count means.
+  "accessibilityTractsLeftOut",
   "pctDisadvantaged",
 ]);
 

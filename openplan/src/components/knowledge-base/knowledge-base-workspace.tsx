@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineFormError } from "@/components/ui/form";
 import { inWords } from "@/lib/text/words";
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -18,11 +19,11 @@ import { navLabel } from "@/components/nav/nav-registry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
+import { ScreeningGradeLink } from "@/components/ui/screening-grade-link";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { ScreeningGradeLink } from "@/components/ui/screening-grade-link";
 import type { StatusTone } from "@/lib/ui/status";
 import { calendarDayOf, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { KB_DOC_KINDS, type KbDocKind, type KbDocumentStatus } from "@/lib/knowledge-base/types";
@@ -173,15 +174,6 @@ function formatBytes(bytes: number | null): string {
 /** The day a document was added, on the workspace's calendar: the calendar the date filter reads. */
 function formatDate(iso: string, timeZone: string): string {
   return calendarDayOf(iso, timeZone) ?? "";
-}
-
-function FormError({ error }: { error: string | null }) {
-  if (!error) return null;
-  return (
-    <p className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-      {error}
-    </p>
-  );
 }
 
 export type KnowledgeBaseProjectOption = {
@@ -790,7 +782,7 @@ export function KnowledgeBaseWorkspace({
         </Tabs>
 
         <div className="mt-3 grid gap-2">
-          <FormError error={error} />
+          <InlineFormError error={error} />
           {notice ? <p className="module-note">{notice}</p> : null}
         </div>
       </div>
@@ -805,10 +797,8 @@ export function KnowledgeBaseWorkspace({
         <div className="module-section-header">
           <h2 className="module-section-title">Document search</h2>
           <p className="module-section-description">
-            Keyword search across the passages of every document that finished extracting. It matches
-            on any significant word and ranks by relevance (<ScreeningGradeLink />, not semantic)
-            and
-            returns up to {SEARCH_LIMIT} passages.{" "}
+            Finds the words you type in documents that finished extracting. Shows up to {SEARCH_LIMIT}{" "}
+            passages, best match first.{" "}
             {projectId
               ? `Scoped to ${selectedProjectName ?? "the selected project"} plus documents not attached to any project.`
               : "Scoped to every document in this workspace."}

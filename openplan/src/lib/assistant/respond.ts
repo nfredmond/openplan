@@ -26,6 +26,7 @@ import { MANAGED_RUN_MODE_DEFINITIONS } from "@/lib/models/run-modes";
 import { LINK_VALIDATION_NOT_SUPPORTED_CAVEAT } from "@/lib/models/zone-resolution";
 import { buildAnalysisHref, buildAssistantOperations, pendingAssistantFundingLead, programReimbursementReview } from "@/lib/assistant/operations";
 import {
+  unknownPacket,
   resolveRtpPacketWorkPostureFromCounts,
   resolveRtpPacketWorkPostureFromFreshnessLabel,
 } from "@/lib/assistant/rtp-packet-posture";
@@ -40,7 +41,6 @@ import { formatHandoutDay, isTimestampPast } from "@/lib/time/workspace-calendar
 import { counted, endSentencesOnce } from "@/lib/text/words";
 import { describeRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import type { WorkspaceCommandQueueItem, WorkspaceOperationsSummary } from "@/lib/operations/workspace-summary";
-import { getReportPacketFreshness } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { formatCurrencyTotals } from "@/lib/grants/award-currency";
 import { awardsLeftOutText } from "@/lib/grants/award-handoff";
@@ -785,7 +785,8 @@ function rtpRegistryState(context: RtpRegistryAssistantContext) {
   const packetLines = [
     ...(counts.noPacketCount > 0 ? [missingLine] : []),
     ...(counts.refreshRecommendedCount > 0 ? [staleLine] : []),
-    ...(counts.noPacketCount + counts.refreshRecommendedCount === 0 ? ["Every board packet is current."] : []),
+    ...(counts.unassessedCount ? [`Could not check the board packet for ${counted(counts.unassessedCount, "RTP cycle")}.`] : []),
+    ...(counts.noPacketCount + counts.refreshRecommendedCount + (counts.unassessedCount ?? 0) === 0 ? ["Every board packet is current."] : []),
   ];
   const href = `/rtp/${cycle.id}`;
   // The cycle this names is sorted the same way: no packet first, then out of date.
@@ -793,6 +794,7 @@ function rtpRegistryState(context: RtpRegistryAssistantContext) {
     ? { title: `Make the board packet for ${cycle.title}`, detail: missingLine, href }
     : counts.refreshRecommendedCount > 0
       ? { title: `Update the board packet for ${cycle.title}`, detail: staleLine, href }
+      : counts.unassessedCount ? { title: `Check the sources for ${cycle.title}`, detail: packetLines[0], href }
       : funding ?? { title: `Review the board packet for ${cycle.title}`, detail: packetLines[0], href };
   return { cycleLine, packetLines: [...packetLines, ...(funding ? [funding.detail] : [])], step };
 }
@@ -962,6 +964,7 @@ function rtpCycleState(context: RtpAssistantContext) {
       : { title: report ? `Generate ${reportName}` : "Add a board packet", detail: "This cycle has no finished board packet.", href: packetHref }
     : posture === "refresh"
       ? { title: `Update ${reportName}`, detail: report?.packetFreshness.detail ?? "The board packet is out of date.", href: packetHref }
+      : posture === "check" ? { title: `Check the sources for ${reportName}`, detail: report?.packetFreshness.detail ?? unknownPacket.detail, href: packetHref }
       : funding ?? { title: `Review ${reportName} before release`, detail: report?.packetFreshness.detail ?? "", href: packetHref };
   return {
     posture,
@@ -1224,7 +1227,7 @@ function buildModelPreview(context: ModelAssistantContext): AssistantPreview {
 /** What this report is made from and whether its file is current, for the opening view and every answer. */
 function reportState(context: ReportAssistantContext) {
   const { report, latestArtifact, runs, runAudit } = context;
-  const freshness = getReportPacketFreshness(report);
+  const freshness = report.packetFreshness ?? unknownPacket;
   const posture = resolveRtpPacketWorkPostureFromFreshnessLabel(freshness.label);
   const runsFailure = readFailure(context, ASSISTANT_READ_SUBJECTS.reportRunLinks, ASSISTANT_READ_SUBJECTS.reportRuns);
   const sectionsFailure = readFailure(context, ASSISTANT_READ_SUBJECTS.reportSections);
@@ -1257,6 +1260,7 @@ function reportState(context: ReportAssistantContext) {
       ? { title: "Generate the first file", detail: "Check the sections and source runs first.", href }
       : posture === "refresh"
         ? { title: "Generate the file again", detail: freshness.detail, href }
+        : posture === "check" ? { title: "Check the report sources", detail: freshness.detail, href }
         : { title: "Review the latest file before release", detail: freshness.detail, href },
   };
 }
@@ -1562,7 +1566,7 @@ function buildRtpRegistryResponse(context: RtpRegistryAssistantContext, workflow
   const known = cycles > 0 && !readFailure(
     context, ASSISTANT_READ_SUBJECTS.rtpCycles, ASSISTANT_READ_SUBJECTS.packetReports, ASSISTANT_READ_SUBJECTS.reportArtifacts
   );
-  const settled = known && noPacketCount + refreshRecommendedCount === 0;
+  const settled = known && noPacketCount + refreshRecommendedCount === 0 && !context.counts.unassessedCount;
   const answers: Record<string, { title: string; summary: string }> = {
     "rtp-registry-generate": {
       title: "First board packets",
@@ -1570,7 +1574,7 @@ function buildRtpRegistryResponse(context: RtpRegistryAssistantContext, workflow
     },
     "rtp-registry-refresh": {
       title: "Board packets to update",
-      summary: known && refreshRecommendedCount === 0
+      summary: known && !context.counts.unassessedCount && refreshRecommendedCount === 0
         ? "No board packet is out of date."
         : packetLines[noPacketCount > 0 ? 1 : 0] ?? packetLines[0] ?? cycleLine,
     },
@@ -1607,7 +1611,7 @@ function buildRtpResponse(context: RtpAssistantContext, workflowId: string): Ass
     },
     "rtp-packet-refresh": {
       title: `Board packet update for ${rtpCycle.title}`,
-      summary: posture === null || packetSummary.linkedReportCount === 0
+      summary: posture === null || posture === "check" || packetSummary.linkedReportCount === 0
         ? packetLines[0]
         : packetSummary.refreshRecommendedCount > 0
           ? `${counted(packetSummary.refreshRecommendedCount, "board packet")} ${packetSummary.refreshRecommendedCount === 1 ? "is" : "are"} out of date.`
@@ -2064,7 +2068,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
       ? "No awards are on record."
       : [
           ...(countedAwards > 0 ? [`${counted(countedAwards, "award")} worth ${formatCurrencyTotals(awards.awarded)}.`] : []),
-          ...awards.leftOut.map(awardsLeftOutText),
+          ...awards.leftOut.map((item) => awardsLeftOutText(item)),
         ].join(" ");
   const awardDetail = awards && countList([[awards.activeSpending, "being spent"], [awards.riskFlagged, "flagged as at risk"]]);
   const undecided = opportunities ? opportunities.awaitingDecision + opportunities.overdueDecision : 0;

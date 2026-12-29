@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import {
   createDefaultTargetedReportSections,
   describeRtpPacketPresetStage,
+  RTP_PACKET_NEEDS_SECTION,
+  rtpPacketSectionKeys,
   type RtpPacketPresetStage,
 } from "@/lib/reports/catalog";
 import { useFocusReturn } from "@/lib/ui/use-focus-return";
@@ -47,6 +49,8 @@ export function RtpReportSectionControls({
   const [error, setError] = useState<string | null>(null);
   const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   const presetStage = normalizePresetStage(cycleStatus);
+  const noneOn = !rtpPacketSectionKeys(draftSections);
+  const problem = noneOn ? RTP_PACKET_NEEDS_SECTION : error;
 
   const hasChanges = useMemo(() => {
     if (draftSections.length !== sections.length) {
@@ -165,7 +169,7 @@ export function RtpReportSectionControls({
           <RotateCcw className="h-4 w-4" />
           Reset to preset
         </Button>
-        <Button type="button" size="sm" onClick={handleSave} disabled={isSaving || !hasChanges}>
+        <Button type="button" size="sm" onClick={handleSave} disabled={isSaving || !hasChanges || noneOn}>
           {isSaving ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -185,7 +189,7 @@ export function RtpReportSectionControls({
         board packet includes here, and reset back to the default for this stage at any time.
       </p>
 
-      {error ? <p role="alert" className="rounded-xl border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{error}</p> : null}
+      {problem ? <p role="alert" className="rounded-xl border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{problem}</p> : null}
 
       <div ref={container} className="space-y-2">
         {draftSections.map((section, index) => (

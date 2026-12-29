@@ -37,8 +37,9 @@ export function ReimbursementPanel({ programId, userId, reports }: { programId: 
    }
    const body = result.body as { claimId: string; version: number; state: ReimbursementClaim["state"]; reportId: string | null };
    setClaim(c => ({ ...c, id: body.claimId, version: body.version, state: body.state, current_report_id: body.reportId }));
-   setMessage("Saved."); setNote("");
-   try { const updated = await load(); const saved = updated.claims.find(c => c.id === body.claimId); if (saved) setClaim(saved); } catch { setMessage("Saved. Reload packet history to see it."); }
+   setNote(""); let text = "Saved.";
+   try { const updated = await load(); const saved = updated.claims.find(c => c.id === body.claimId); if (saved) setClaim(saved); } catch { text = "Saved. Reload packet history to see it."; }
+   refusal.say(text, message => { setMessage(message); notice.focus(); });
   } finally { setBusy(false); }
  }
  const report = reports.find(r => r.id === claim.draft.reportId);

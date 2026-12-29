@@ -1,7 +1,7 @@
 import { describe,it,expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import { deliveryFixture } from "./fixtures/contract-delivery";
-import { settlementPosition,closeoutPosition } from "@/lib/invoicing/contracts/closeout";
+import { overpaymentFrom,settlementPosition,closeoutPosition,splitBalance } from "@/lib/invoicing/contracts/closeout";
 import { accountingHandoffCsv,accountingHandoffRows } from "@/lib/invoicing/contracts/closeout-export";
 import { contractCommandSchema,type ActualVersion } from "@/lib/invoicing/contracts/schema";
 import type { CloseoutCommand,SettlementEvent } from "@/lib/invoicing/contracts/closeout-schema";
@@ -17,6 +17,7 @@ describe("documented financial settlement and closeout",()=>{
  it("allows underspend and zero-dollar settlement with a retained continuing obligation",()=>{const f=fixture();f.state.invoices=[];f.state.closeout!.deliverableEvents=[{id:randomUUID(),version:2,deliverable_id:f.deliverable,state:"accepted",date:"2026-09-08",authority:"Synthetic designated PM",evidence:"Synthetic accepted artifact",source_receipt:{id:f.document,checksum:"a".repeat(64),storageRef:"synthetic",bytes:100},created_at:f.date}];f.command.workAccepted=true;f.command.financialSettled=true;f.command.obligations=[{id:randomUUID(),title:"Retain records",owner:"Synthetic agency",dueOn:null,status:"open",basis:"Synthetic continuing condition"}];const p=closeoutPosition(f.state,f.command);expect(p).toMatchObject({workAccepted:true,financialSettled:true,incurred:"0.00",underspend:"500.00",openObligations:1});});
  it("refuses unsupported work acceptance, unresolved finances and missing coverage",()=>{const f=fixture();expect(()=>closeoutPosition(f.state,{...f.command,workAccepted:true})).toThrow("authorized accepted deliverable");expect(()=>closeoutPosition(f.state,{...f.command,financialSettled:true})).toThrow("unresolved source coverage");f.state.invoices=[];expect(()=>closeoutPosition(f.state,{...f.command,coverageComplete:false,financialSettled:true})).toThrow("Financial settlement");});
  it("retains stable handoff identities and protects spreadsheet cells without changing exact amount strings",()=>{const f=fixture();const event=f.add("payment","50.01",{sourceKey:"=SYNTHETIC_FORMULA",sourceReference:"Synthetic quoted \"source\""}),position=closeoutPosition(f.state,f.command),pkg={formatVersion:1 as const,state:f.state,position,request:f.command};const rows=accountingHandoffRows(pkg);expect(rows.find(r=>r[0]==="financial_payment")?.slice(1,5)).toEqual([event.id,"1",event.content.eventId,"=SYNTHETIC_FORMULA"]);const csv=accountingHandoffCsv(pkg);expect(csv).toContain('"\'=SYNTHETIC_FORMULA"');expect(csv).toContain('"50.01"');expect(csv).toContain('"invoice_total_open"');expect(csv).toContain('"contract_total_incurred"');expect(contractCommandSchema.safeParse({...f.command,_position:{financialSettled:true}}).success).toBe(false);});
+ it("exports a closeout for a contract that has no project",()=>{const f=fixture();f.state.engagement.project_id=null;const csv=accountingHandoffCsv({formatVersion:2,state:f.state,position:closeoutPosition(f.state,f.command),request:f.command});expect(csv.split("\r\n").find(r=>r.startsWith('"handoff_format"'))).toContain('"2","","","",""');});
 });
 
 describe("reopened continuing obligations",()=>{
@@ -29,6 +30,30 @@ describe("reopened continuing obligations",()=>{
   expect(closeoutPosition(f.state,{...f.command,obligations:[{...obligation,status:"satisfied",basis:"Synthetic retention period ended and archive receipt retained"}]}).openObligations).toBe(0);
   expect(contractCommandSchema.safeParse({...f.command,obligations:[obligation,obligation]}).success).toBe(false);
   expect(f.state.closeout!.versions[0].content.request.obligations).toEqual([obligation]);
+ });
+});
+describe("a payment over the balance",()=>{
+ const payment=(f:ReturnType<typeof fixture>,amount:string,content:Partial<SettlementEvent>={})=>({kind:"settlement" as const,requestId:randomUUID(),expectedVersion:0,content:{...f.add("payment",amount,content).content}});
+ function command(f:ReturnType<typeof fixture>,amount:string){const c=payment(f,amount);f.state.closeout!.settlements.pop();return c;}
+ it("names the balance and the excess to the cent, and passes a payment that fits",()=>{
+  const f=fixture();expect(overpaymentFrom(f.state,command(f,"100.01"))).toBeNull();
+  expect(overpaymentFrom(f.state,command(f,"100.02"))).toEqual({number:"SYNTH-01",currency:"USD",open:"100.01",overpaid:"0.01"});
+  f.add("payment","60.00");expect(overpaymentFrom(f.state,command(f,"100.01"))).toMatchObject({open:"40.01",overpaid:"60.00"});
+ });
+ it("compares a correction with the balance before the entry it replaces, and leaves refunds alone",()=>{
+  const f=fixture(),saved=f.add("payment","90.00"),corrected=(amount:string)=>({kind:"settlement" as const,requestId:randomUUID(),expectedVersion:1,content:{...saved.content,amount}});
+  expect(overpaymentFrom(f.state,corrected("100.01"))).toBeNull();expect(overpaymentFrom(f.state,corrected("110.01"))).toMatchObject({open:"100.01",overpaid:"10.00"});
+  f.add("payment","100.00");const refund=command(f,"5.00");refund.content.kind="refund";expect(overpaymentFrom(f.state,refund)).toBeNull();
+ });
+ it("asks about an approved payment entry under Actuals too, and leaves a refused amount to the server",()=>{
+  const f=fixture(),actual=(amount:string,status:string)=>({kind:"actual",requestId:randomUUID(),entryId:randomUUID(),expectedVersion:0,category:"payment",status,entryDate:"2026-09-08",invoiceId:f.invoice,amount}) as unknown as Parameters<typeof overpaymentFrom>[1];
+  expect(overpaymentFrom(f.state,actual("200.01","approved"))).toMatchObject({overpaid:"100.00"});expect(overpaymentFrom(f.state,actual("200.01","draft"))).toBeNull();expect(overpaymentFrom(f.state,actual("1,250","approved"))).toBeNull();
+ });
+ it("splits the balance on screen and keeps the stored figure and its notes",()=>{
+  const f=fixture();f.state.schemaVersion=7;f.add("payment","150.00");const p=settlementPosition(f.state)[0];
+  expect(p).toMatchObject({open:"-49.99",currentlyDue:null});expect(p.warnings).toHaveLength(1);
+  expect(splitBalance(p)).toEqual({open:"0.00",due:"0.00",overpaid:"49.99",warnings:[]});
+  expect(splitBalance({open:"49.99",currentlyDue:null,warnings:p.warnings})).toEqual({open:"49.99",due:null,overpaid:null,warnings:p.warnings});
  });
 });
 describe("unassessed hold overlap",()=>{

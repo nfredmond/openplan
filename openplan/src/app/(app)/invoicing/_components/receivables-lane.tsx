@@ -387,10 +387,10 @@ export async function ReceivablesLane({
                         };
 
                         return (
-                          <li key={engagement.id} className="border border-border/50 bg-background/80 px-3 py-3">
+                          <li key={engagement.id} id={`contract-${engagement.id}`} className="scroll-mt-24 border border-border/50 bg-background/80 px-3 py-3">
                             <div className="flex flex-wrap items-center gap-2">
                               <p className="text-sm font-semibold text-foreground">{engagement.title}</p>
-                              {canOpenContracts && engagement.project_id && <Link className="text-sm underline" href={`/invoicing/engagements/${engagement.id}`}>Manage contract</Link>}
+                              {canOpenContracts && <Link className="text-sm underline" href={`/invoicing/engagements/${engagement.id}`}>Manage contract</Link>}
                               <StatusBadge tone="info">
                                 {ENGAGEMENT_KIND_LABELS[engagement.engagement_kind] ?? sentenceCase(engagement.engagement_kind)}
                               </StatusBadge>

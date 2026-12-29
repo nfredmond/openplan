@@ -70,6 +70,8 @@ export type TimelineItem = {
   description: string;
   /** Where the whole run is, when the description is a short form of its summary. */
   runHref?: string;
+  /** The figures the run did not measure, in words. */
+  notMeasured?: string | null;
   at: string | null;
   /** The moment stands for a day somebody named, so its time of day is not shown. */
   dayOnly?: boolean;
@@ -137,8 +139,8 @@ export type MilestoneRow = {
   notes: string | null;
   /** Set when an award's terms made this row: the award owns its title and dates. */
   handoff_origin_revision_id?: string | null;
-  /** Made by award terms that have since changed and no longer hold it. */
-  withdrawn?: boolean;
+  /** Made by award terms that have since changed and no longer hold it, or by an award the funder rescinded. */
+  withdrawn?: boolean | "rescinded";
   created_at: string;
   /** What is stored, when the award's obligated date is what completes this milestone. */
   recorded?: { status: string; actual_date: string | null };
@@ -379,6 +381,8 @@ export type RecentRun = {
   title: string;
   created_at: string;
   summary_text: string | null;
+  /** The figures the run did not measure, in words. Shown in full beside a shortened summary. */
+  not_measured?: string | null;
 };
 
 export type DeliverableRow = {

@@ -1,7 +1,7 @@
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
-import { awardsLeftOutText, comparableAwardFunding, comparableFundingTotals, isRescindedAward } from "@/lib/grants/award-handoff";
+import { awardsLeftOutText, comparableAwardFunding, comparableFundingTotals, isRescindedAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -21,7 +21,7 @@ import {
 } from "@/lib/projects/funding";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
-import { summarizeGrantsReimbursement, uninvoicedByCurrency } from "@/lib/grants/reimbursement-summary";
+import { requestsLeftOutText, requestTotalsText, summarizeGrantsReimbursement, uninvoicedByCurrency } from "@/lib/grants/reimbursement-summary";
 import { formatCurrency, formatCurrencyTotals } from "@/lib/grants/award-currency";
 import {
   getReimbursementActionLabel,
@@ -67,15 +67,15 @@ function obligationLabel(
   workspaceCalendar: WorkspaceCalendar | null
 ) {
   if (obligationDatesUnavailable) return "Obligation dates unavailable";
-  if (awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id)) {
-    return "Check obligation dates in the award conditions";
-  }
+  const inConditions = awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id);
   if (nextObligationAward && summary.nextObligationAt) {
-    return `Next obligation ${nextObligationAward.title} · ${formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar)}`;
+    return `Next obligation ${nextObligationAward.title} · ${formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar)}${inConditions ? ". Check the award conditions for other dates" : ""}`;
   }
+  if (inConditions) return "Check obligation dates in the award conditions";
   if (summary.obligationMetCount === awards.length && summary.latestObligationMetOn) {
     return `${awards.length === 1 ? "Obligated" : "All obligated, latest"} on ${formatWorkDeadlineDate(summary.latestObligationMetOn)}`;
   }
+  if (summary.obligationMetCount === awards.length) return "No obligation deadline is ahead";
   return "Next obligation date not recorded";
 }
 
@@ -84,11 +84,12 @@ export function GrantsAwardsReimbursementSection({
   fundingProjectStacks,
   committedAwardAmount,
   trackedMatchAmount,
+  matchLeftOut,
   uninvoicedCommittedAmount,
   overClaimedAwardAmount = 0,
   overClaimedAwardCount = 0,
   awardWatchCount,
-  linkedInvoiceSummary,
+  linkedInvoices,
   reimbursementComposerStack,
   reimbursementProfile,
   activeFocusedProjectId,
@@ -101,25 +102,15 @@ export function GrantsAwardsReimbursementSection({
   fundingProjectStacks: ProjectFundingStack[];
   committedAwardAmount: number;
   trackedMatchAmount: number;
+  /** The awards whose match is zero or was left blank, in words. Null when there are none. */
+  matchLeftOut: string | null;
   uninvoicedCommittedAmount: number;
   /** Claimed gross above each award's ceiling, summed award by award; never netted into Uninvoiced. */
   overClaimedAwardAmount?: number;
   overClaimedAwardCount?: number;
   awardWatchCount: number;
-  /**
-   * `claimedNetAmount`, not `totalNetAmount`. The register total includes
-   * rejected claims; a "Requested" figure that counts money the funder refused
-   * overstates what has been drawn and understates what is left to invoice.
-   * `rejectedNetAmount`/`rejectedCount` are carried so the refused amount can be
-   * DISCLOSED rather than merely dropped — an unreported amount is not zero.
-   */
-  linkedInvoiceSummary: {
-    claimedNetAmount: number;
-    paidNetAmount: number;
-    outstandingNetAmount: number;
-    rejectedNetAmount: number;
-    rejectedCount: number;
-  };
+  /** Every request linked to an award, totaled here by the rule the invoicing register uses. */
+  linkedInvoices: BillingInvoiceRow[];
   reimbursementComposerStack: ReimbursementComposerStack | null;
   /**
    * The workspace's resolved reimbursement profile, resolved server-side where
@@ -141,6 +132,8 @@ export function GrantsAwardsReimbursementSection({
   // Every award must be here before any are added up.
   const comparable = managed && awards.length === fundingAwardsCount ? comparableAwardFunding(awards) : null;
   const uninvoiced = comparable ? uninvoicedByCurrency(awards, fundingProjectStacks.flatMap((stack) => stack.linkedInvoices)) : null;
+  const requestsLeftOut = requestsLeftOutText(linkedInvoices);
+  const rejectedCount = linkedInvoices.filter((invoice) => invoice.status === "rejected").length;
   const stacks = fundingProjectStacks.map((stack) => ({ ...stack, reimbursement: summarizeGrantsReimbursement(stack) }));
   const hasClosedAwards = stacks.some((stack) => stack.reimbursement.hasClosedAwards);
   const displayedUninvoiced = hasClosedAwards
@@ -152,6 +145,8 @@ export function GrantsAwardsReimbursementSection({
   const reimbursementPaidCount = stacks.filter((stack) => stack.reimbursement.reimbursementStatus === "paid").length;
   const financiallyClosedCount = stacks.filter((stack) => stack.reimbursement.financiallyClosed).length;
   const closureUnassessedCount = stacks.filter((stack) => stack.reimbursement.closureUnassessed).length;
+  const notAssessedCount = stacks.filter(({ reimbursement }) =>
+    reimbursement.reimbursementStatus === "unknown" && !reimbursement.financiallyClosed && !reimbursement.closureUnassessed).length;
   const composerStack = reimbursementComposerStack ? (() => {
     const stack = stacks.find((item) => item.project.id === reimbursementComposerStack.project.id);
     if (!stack) return reimbursementComposerStack;
@@ -205,14 +200,16 @@ export function GrantsAwardsReimbursementSection({
         <div className="module-summary-card">
           <p className="module-summary-label">Match tracked</p>
           <p className="module-summary-value text-base leading-tight">{comparable ? formatCurrencyTotals(comparableFundingTotals(comparable, "match")) : formatCurrency(trackedMatchAmount)}</p>
+          {matchLeftOut ? <p className="module-summary-detail">{matchLeftOut}</p> : null}
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Requested</p>
-          <p className="module-summary-value text-base leading-tight">{formatCurrency(linkedInvoiceSummary.claimedNetAmount)}</p>
+          <p className="module-summary-value text-base leading-tight">{requestTotalsText(linkedInvoices, "requested")}</p>
+          {requestsLeftOut ? <p className="module-summary-detail">{requestsLeftOut}</p> : null}
           <p className="module-summary-detail">
             Award-linked invoice dollars claimed from funders: in review, submitted, approved, or paid. Drafts are not yet claims.
-            {linkedInvoiceSummary.rejectedCount > 0
-              ? ` ${formatCurrency(linkedInvoiceSummary.rejectedNetAmount)} across ${linkedInvoiceSummary.rejectedCount} rejected record${linkedInvoiceSummary.rejectedCount === 1 ? "" : "s"} is excluded here and from Uninvoiced.`
+            {rejectedCount > 0
+              ? ` ${requestTotalsText(linkedInvoices, "rejected")} across ${rejectedCount} rejected record${rejectedCount === 1 ? "" : "s"} is excluded here and from Uninvoiced.`
               : ""}
           </p>
         </div>
@@ -244,8 +241,9 @@ export function GrantsAwardsReimbursementSection({
         <span className="module-inline-item"><strong>{reimbursementPaidCount}</strong> fully reimbursed</span>
         {financiallyClosedCount > 0 ? <span className="module-inline-item"><strong>{financiallyClosedCount}</strong> financially closed</span> : null}
         {closureUnassessedCount > 0 ? <span className="module-inline-item"><strong>{closureUnassessedCount}</strong> closure needs verification</span> : null}
-        <span className="module-inline-item"><strong>{formatCurrency(linkedInvoiceSummary.paidNetAmount)}</strong> paid</span>
-        <span className="module-inline-item"><strong>{formatCurrency(linkedInvoiceSummary.outstandingNetAmount)}</strong> outstanding</span>
+        {notAssessedCount > 0 ? <span className="module-inline-item"><strong>{notAssessedCount}</strong> not assessed</span> : null}
+        <span className="module-inline-item"><strong>{requestTotalsText(linkedInvoices, "paid")}</strong> paid</span>
+        <span className="module-inline-item"><strong>{requestTotalsText(linkedInvoices, "outstanding")}</strong> outstanding</span>
       </div>
 
       {fundingProjectStacks.length === 0 ? (
@@ -353,10 +351,12 @@ export function GrantsAwardsReimbursementSection({
                     <div className="module-record-meta">
                       {item.awards.map((award) => <Link key={award.id} className="module-record-chip underline" href={`/grants/award-conditions?awardId=${award.id}`}>Conditions: {award.title}</Link>)}
                       <span className="module-record-chip">Recorded award ceilings {terms ? formatCurrencyTotals(comparableFundingTotals(terms, "ceiling")) : formatCurrency(item.summary.committedFundingAmount)}</span>
-                      <span className="module-record-chip">Match {terms ? formatCurrencyTotals(comparableFundingTotals(terms, "match")) : formatCurrency(item.summary.committedMatchAmount)}</span>
-                      <span className="module-record-chip">Requested {formatCurrency(item.summary.requestedReimbursementAmount)}</span>
-                      <span className="module-record-chip">Paid {formatCurrency(item.summary.paidReimbursementAmount)}</span>
-                      <span className="module-record-chip">Outstanding {formatCurrency(item.summary.outstandingReimbursementAmount)}</span>
+                      <span className="module-record-chip">Match {terms ? formatCurrencyTotals(comparableFundingTotals(terms, "match")) : formatCurrency(statedMatchTotal(item.awards, item.summary.committedMatchAmount))}</span>
+                      {!terms && matchLeftOutText(item.awards) ? <span className="module-record-chip">{matchLeftOutText(item.awards)}</span> : null}
+                      <span className="module-record-chip">Requested {terms ? requestTotalsText(item.linkedInvoices, "requested") : formatCurrency(item.summary.requestedReimbursementAmount)}</span>
+                      <span className="module-record-chip">Paid {terms ? requestTotalsText(item.linkedInvoices, "paid") : formatCurrency(item.summary.paidReimbursementAmount)}</span>
+                      <span className="module-record-chip">Outstanding {terms ? requestTotalsText(item.linkedInvoices, "outstanding") : formatCurrency(item.summary.outstandingReimbursementAmount)}</span>
+                      {terms && requestsLeftOutText(item.linkedInvoices) ? <span className="module-record-chip">{requestsLeftOutText(item.linkedInvoices)}</span> : null}
                       <span className="module-record-chip">Uninvoiced {terms ? formatCurrencyTotals(uninvoicedByCurrency(item.awards, item.linkedInvoices).totals) : formatCurrency(presentation.uninvoicedAwardAmount)}</span>
                       {presentation.retentionHeld ? <span className="module-record-chip">Held from paid requests {formatCurrency(presentation.retentionHeld)}</span> : null}
                       {presentation.overClaimedAmount ? <span className="module-record-chip">Above individual ceilings {formatCurrency(presentation.overClaimedAmount)}</span> : null}

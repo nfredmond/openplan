@@ -14,8 +14,8 @@ import { mayHaveSaved } from "@/lib/http/recoverable-save";
 import type { WorkProgramPreparation } from "@/lib/programs/work-program/types";
 
 const reviewFormSchema = workflowCommandSchema.omit({requestId:true,expectedSequence:true,expectedRevision:true,revisionId:true,revisionHash:true}).extend({note:z.string().max(12000)});
-type Props = { programId: string; workspaceId: string; userId: string; preparation: WorkProgramPreparation; dirty: boolean; canWrite: boolean; saving?: boolean; documents: { id: string; title: string }[]; onAmendment: () => Promise<void> };
-export function WorkProgramWorkflow({ programId, workspaceId, userId, preparation, dirty, canWrite, saving = false, documents, onAmendment }: Props) {
+type Props = { programId: string; workspaceId: string; userId: string; preparation: WorkProgramPreparation; dirty: boolean; /** The editor beside this form shows an older version than the latest. */ behind?: boolean; canWrite: boolean; saving?: boolean; documents: { id: string; title: string }[]; onAmendment: () => Promise<void> };
+export function WorkProgramWorkflow({ programId, workspaceId, userId, preparation, dirty, behind = false, canWrite, saving = false, documents, onAmendment }: Props) {
   const savedTime = useSavedTime(), refusal = useEntryRefusal();
   const [data, setData] = useState<WorkflowData | null>(null), [message, setMessage] = useState("");
   const [selected, setSelected] = useState(""), [kind, setKind] = useState<WorkflowCommand["kind"]>("submit");
@@ -49,7 +49,8 @@ export function WorkProgramWorkflow({ programId, workspaceId, userId, preparatio
   }, [recoveryKey]);
   useEffect(() => {
     if (!recoveryReady || !canWrite || !revision) return;
-    try { sessionStorage.setItem(`${recoveryKey}:draft`, JSON.stringify({revisionId:revision.id,revisionHash:revision.content_sha256,form:{kind,note,authority,scope,evidenceDate:evidenceDate||null,dueOn:dueOn||null,reviewerIds:reviewers,documentIds:evidence,visibility,targetEventId:target||null}})); } catch { /* The confirmed event remains in the database. */ }
+    const typed = [note, authority, scope, evidenceDate, dueOn, target, ...reviewers, ...evidence].some(Boolean);
+    try { if (!typed) sessionStorage.removeItem(`${recoveryKey}:draft`); else sessionStorage.setItem(`${recoveryKey}:draft`, JSON.stringify({revisionId:revision.id,revisionHash:revision.content_sha256,form:{kind,note,authority,scope,evidenceDate:evidenceDate||null,dueOn:dueOn||null,reviewerIds:reviewers,documentIds:evidence,visibility,targetEventId:target||null}})); } catch { /* The confirmed event remains in the database. */ }
   }, [recoveryReady,canWrite,recoveryKey,revision,kind,note,authority,scope,evidenceDate,dueOn,reviewers,evidence,visibility,target]);
   useEffect(() => {
     let active = true;
@@ -99,7 +100,7 @@ export function WorkProgramWorkflow({ programId, workspaceId, userId, preparatio
     {revision && <SelectField label="Version to review" name="revisionId" value={revision.id} onChange={setSelected}>{preparation.revisions.map(row => <option key={row.id} value={row.id}>Version {row.revision}{row.id === data?.state.effective_revision_id ? " · adopted" : ""}</option>)}</SelectField>}
     {revision && <TechnicalDetails>Version checksum (SHA-256): {revision.content_sha256}</TechnicalDetails>}
     {data?.assignments.length ? <ul className="space-y-2 text-sm">{data.assignments.map(row => <li key={row.id}>{name(row.assignee_user_id)}: {workProgramWord(row.status)}. {row.due_on ? `Due ${row.due_on}` : "No due date assigned"}. <a className="underline" href="/my-work">Open My work</a></li>)}</ul> : null}
-    {canWrite && <><fieldset disabled={!data || !revision || busy || saving || dirty} className="min-w-0 space-y-4">
+    {canWrite && <><fieldset disabled={!data || !revision || busy || saving || dirty || behind} className="min-w-0 space-y-4">
       <legend className="font-medium">Save a review action</legend>
       <SelectField label="Review action" value={kind} onChange={value => setKind(value as WorkflowCommand["kind"])}>{workflowKinds.map(value => <option key={value} value={value}>{workflowLabels[value]}</option>)}</SelectField>
       {kind === "submit" && <><fieldset className="space-y-2"><legend>Assign independent reviewers</legend>{eligibleReviewers.map(member => <label key={member.id} className="flex items-start gap-2 text-sm"><input type="checkbox" name="reviewerIds" checked={reviewers.includes(member.id)} onChange={event => setReviewers(current => event.target.checked ? [...current, member.id] : current.filter(id => id !== member.id))} /><span className="break-all">{member.label}</span></label>)}{unavailableReviewers.map(id => <label key={id} className="flex items-start gap-2 text-sm"><input type="checkbox" checked onChange={() => setReviewers(current => current.filter(value => value !== id))} /><span className="break-all">Unavailable reviewer. Uncheck to remove.</span></label>)}</fieldset><Field label="Review due date, optional" type="date" name="dueOn" value={dueOn} onChange={setDueOn} /></>}
@@ -112,6 +113,7 @@ export function WorkProgramWorkflow({ programId, workspaceId, userId, preparatio
       <Button type="button" className="h-auto whitespace-normal" onClick={() => void record()} disabled={!note.trim()}>Save selected action</Button>
     </fieldset>
     {dirty && <p role="status">Save or discard local edits before saving a review action against a saved version.</p>}
+    {behind && !dirty && <p role="status">A newer version was saved. Load it before you save a review action.</p>}
     {pending.current && !busy && <RetrySave busy={busy} onRetry={() => void record(true)}/>}</>}
     <Button type="button" variant="outline" disabled={busy} onClick={() => setGeneration(value => value + 1)}>Reload review history</Button>
     {canWrite && unreadableDraft && <details><summary>Unsaved review text</summary><p>This text was not saved as a decision.</p><textarea className="w-full min-w-0" rows={6} readOnly aria-label="Unsaved review text" value={unreadableDraft} /></details>}

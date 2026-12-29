@@ -58,7 +58,7 @@ import {
 } from "@/lib/supabase/paged-read";
 import { BILLING_INVOICE_STATUSES } from "@/lib/invoicing/invoice-records";
 import { SETTLED_INVOICE_STATUSES } from "@/lib/work/deadlines";
-import { withAwardObligation } from "@/lib/projects/award-obligation";
+import { MILESTONE_AWARD_SELECT, withAwardObligation } from "@/lib/projects/award-obligation";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 
@@ -121,6 +121,8 @@ export type PortfolioMilestoneRow = {
   title: string | null;
   status: string | null;
   target_date: string | null;
+  /** See ProjectMilestoneRecordLike. */
+  withdrawn?: boolean | "rescinded";
 };
 export type PortfolioSubmittalRow = {
   id: string;
@@ -239,7 +241,7 @@ const LANE_SPECS: readonly LaneSpec[] = [
     id: "milestones",
     // Leaves out rows an award's current terms no longer hold, as My Work does.
     table: "active_project_milestones",
-    select: `id, project_id, title, status, target_date, milestone_type, funding_awards(obligated_on), ${PROJECT_EMBED}`,
+    select: `id, project_id, title, status, target_date, milestone_type, ${MILESTONE_AWARD_SELECT}, ${PROJECT_EMBED}`,
     workspaceFilterColumn: "projects.workspace_id",
     groupColumn: "project_id",
   },

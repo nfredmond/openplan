@@ -130,10 +130,6 @@ export const PROJECT_RECORD_STATUS_LANES: Readonly<Record<ProjectRecordStatusTyp
   },
 };
 
-export function isProjectRecordStatusType(value: string): value is ProjectRecordStatusType {
-  return (PROJECT_RECORD_STATUS_TYPES as readonly string[]).includes(value);
-}
-
 export function projectRecordStatuses(recordType: ProjectRecordStatusType): readonly string[] {
   return PROJECT_RECORD_STATUS_LANES[recordType].statuses;
 }

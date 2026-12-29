@@ -109,9 +109,9 @@ import { POST as postModelRun } from "@/app/api/models/[modelId]/runs/route";
  * cap so the expansion weighting (real / synthetic > 1) is exercised. */
 const SKETCH_CENSUS_FIXTURE = {
   tracts: [
-    { geoid: "06021010100", population: 3200, totalHouseholds: 1250 },
-    { geoid: "06021010200", population: 2100, totalHouseholds: 830 },
-    { geoid: "06021010300", population: 1500, totalHouseholds: 620 },
+    { geoid: "06021010100", population: 3200, totalHouseholds: 1250, totalCommuters: 1400, transitCommuters: 28, walkCommuters: 56, bikeCommuters: 14, wfhCommuters: 112 },
+    { geoid: "06021010200", population: 2100, totalHouseholds: 830, totalCommuters: 900, transitCommuters: 18, walkCommuters: 36, bikeCommuters: 9, wfhCommuters: 72 },
+    { geoid: "06021010300", population: 1500, totalHouseholds: 620, totalCommuters: 600, transitCommuters: 12, walkCommuters: 24, bikeCommuters: 6, wfhCommuters: 48 },
   ],
   totalPopulation: 6800,
   totalCommuters: 2900,
@@ -656,6 +656,7 @@ describe("/api/models/[modelId]/runs", () => {
   it.each([false, true])("scores the sketch against a zero bike share only when reported (%s)", async (bikeCommute) => {
     fetchCensusForCorridorMock.mockResolvedValue({
       ...SKETCH_CENSUS_FIXTURE, pctBike: 0, measured: { commuteMode: true, bikeCommute },
+      tracts: SKETCH_CENSUS_FIXTURE.tracts.map((tract) => ({ ...tract, bikeCommuters: 0, overlayAvailability: { bikeCommutePct: bikeCommute } })),
     });
     const response = await postModelRun(launchRequest({ engineKey: "sketch_abm" }), {
       params: Promise.resolve({ modelId: MODEL_ID }),
@@ -664,6 +665,29 @@ describe("/api/models/[modelId]/runs", () => {
     expect(modelRunUpdateMock).toHaveBeenCalledWith(expect.objectContaining({
       status: "succeeded",
       result_summary_json: expect.objectContaining({ benchmark_fit: bikeCommute ? expect.any(Object) : null }),
+    }));
+  });
+
+  it("builds the mode-split reference from the tracts that reported every mode, and says how many did not", async () => {
+    const [walkers, riders, complete] = SKETCH_CENSUS_FIXTURE.tracts;
+    fetchCensusForCorridorMock.mockResolvedValue({
+      ...SKETCH_CENSUS_FIXTURE,
+      tracts: [
+        { ...walkers, walkCommuters: 840, transitCommuters: 0, overlayAvailability: { transitCommutePct: false } },
+        { ...riders, transitCommuters: 540, walkCommuters: 0, overlayAvailability: { walkCommutePct: false } },
+        complete,
+      ],
+    });
+    const response = await postModelRun(launchRequest({ engineKey: "sketch_abm" }), {
+      params: Promise.resolve({ modelId: MODEL_ID }),
+    });
+    expect(response.status).toBe(201);
+    expect(modelRunUpdateMock).toHaveBeenCalledWith(expect.objectContaining({
+      result_summary_json: expect.objectContaining({ benchmark_fit: expect.objectContaining({
+        // 2%, 4% and 1% of commuters in the complete tract, over its 92% who travel.
+        reference: expect.objectContaining({ mode_split_pct: { auto: 92.4, transit: 2.2, walk: 4.3, bike: 1.1, shared: 0 } }),
+        sources: expect.arrayContaining(["2 of 3 census tracts have a withheld commute count and are left out of the mode-split reference."]),
+      }) }),
     }));
   });
 

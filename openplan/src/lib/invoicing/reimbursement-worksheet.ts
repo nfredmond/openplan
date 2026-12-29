@@ -78,6 +78,10 @@ export const WORKSHEET_PREPARED_NOTE =
 export const WORKSHEET_NO_FORM_PACK_NOTE =
   "OpenPlan does not generate this jurisdiction's exhibit packet.";
 
+/** On page 1: costs from before a rescission may still need a final request, so the worksheet still prints. */
+const WORKSHEET_RESCINDED_NOTE =
+  "The funder rescinded this award, according to its current recorded terms. This worksheet does not establish that any cost can still be reimbursed. Ask the funder which earlier costs remain eligible.";
+
 /** The document's title, everywhere. Never "Invoice" — this is not a claim. */
 export const WORKSHEET_DOCUMENT_TITLE = "Reimbursement worksheet";
 
@@ -118,7 +122,7 @@ export const WORKSHEET_FOOTER_NOTE =
  * including the writer's page count through its safety-limit disclosure page.
  */
 export function buildWorksheetFooterLabel(
-  award: Pick<WorksheetAward, "title"> & { spending_status?: string | null },
+  award: Pick<WorksheetAward, "title" | "rescinded"> & { spending_status?: string | null },
   reference: string
 ): string {
   if (!/^[A-F0-9]{12}$/.test(reference)) throw new Error("Invalid worksheet filing reference");
@@ -131,8 +135,8 @@ export function buildWorksheetFooterLabel(
     .trim() || "Award";
   // A loose page can also belong to a different download of this same award.
   // Leave the status off if the register does not establish it.
-  const status = award.spending_status === "fully_spent"
-    ? " Closed"
+  const status = award.rescinded ? " Rescinded"
+    : award.spending_status === "fully_spent" ? " Closed"
     : ["active", "delayed", "not_started"].includes(award.spending_status ?? "") ? " Open" : "";
   const label = (shortTitle: string) => `${WORKSHEET_FOOTER_NOTE} | ${shortTitle} [${reference}]${status}`;
   let shortTitle = title.slice(0, 48);
@@ -166,6 +170,8 @@ export type WorksheetAward = {
   obligatedOn?: string | null;
   /** The close-out, when the award is closed; null or absent when open. */
   closure?: WorksheetAwardClosure | null;
+  /** Its current recorded terms say the funder rescinded it. */
+  rescinded?: boolean;
 };
 
 export type WorksheetAwardClosure = {
@@ -942,7 +948,8 @@ export function buildReimbursementWorksheetHtml(data: ReimbursementWorksheetData
         ${data.generatedAt ? `<span><strong>Prepared:</strong> ${esc(data.generatedAt)}</span>` : ""}
       </p>
     </header>
-    <p class="prepared-note">${WORKSHEET_PREPARED_NOTE}</p>
+    <p class="prepared-note">${WORKSHEET_PREPARED_NOTE}</p>${data.award.rescinded ? `
+    <p class="alert">${WORKSHEET_RESCINDED_NOTE}</p>` : ""}
     ${ledgerSection(data)}
     ${data.ledger.managed ? "" : invoiceSection(data, selection)}
     ${costSection(data)}

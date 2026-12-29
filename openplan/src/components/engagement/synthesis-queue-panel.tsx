@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { SynthesisExecutionScope } from "@/lib/engagement/synthesis-execution-records";
@@ -49,7 +50,7 @@ function Queue({ scope, authorizationId, authorizationIntentSha256, expiresAt, u
         setPending(result.receipt.commandText); setQueued(true);
       }
       setChecked(true);
-    } catch (cause) { if (current()) setError(cause instanceof Error ? cause.message : "Queue lookup is unavailable."); }
+    } catch (cause) { if (current()) setError(errorText(cause, "Queue lookup is unavailable.")); }
     finally { running.current = false; if (current()) setBusy(false); }
   }
   async function schedule() {
@@ -65,7 +66,7 @@ function Queue({ scope, authorizationId, authorizationIntentSha256, expiresAt, u
     } catch (cause) {
       if (current()) {
         if (cause instanceof SynthesisQueueSaveError && [401, 403].includes(cause.status)) accessLost();
-        setError(cause instanceof Error ? cause.message : "Scheduling is unconfirmed. Keep the original command.");
+        setError(errorText(cause, "Scheduling is unconfirmed. Keep the original command."));
       }
     } finally { running.current = false; if (current()) setBusy(false); }
   }
@@ -79,7 +80,7 @@ function Queue({ scope, authorizationId, authorizationIntentSha256, expiresAt, u
       {pending ? <details><summary>Original scheduling command</summary><pre className="whitespace-pre-wrap break-all text-xs">{pending}</pre></details> : null}
       {blocked ? <Button type="button" variant="outline" disabled={busy} onClick={() => {
         try { preservePendingSynthesisQueue(localStorage, bound); setPending(null); setBlocked(false); setChecked(false); void review(); }
-        catch (cause) { setError(cause instanceof Error ? cause.message : "Recovery could not be preserved."); }
+        catch (cause) { setError(errorText(cause, "Recovery could not be preserved.")); }
       }}>Preserve browser queue recovery</Button> : null}
       {!queued ? <Button type="button" className="h-auto min-h-10 max-w-full whitespace-normal" disabled={busy || !checked || blocked || (!pending && (unavailable || expired))} onClick={() => void schedule()}>
         {pending ? "Retry original execution request" : "Request execution under this allowance"}

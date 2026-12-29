@@ -18,7 +18,7 @@ import {
   prioritizeMapComparisonRows,
 } from "@/app/(app)/explore/_components/_helpers";
 import { describeMovement } from "@/lib/analysis/compare";
-import { summarizeMapViewState } from "@/lib/analysis/map-view-state";
+import { normalizeMapViewState, summarizeMapViewState } from "@/lib/analysis/map-view-state";
 import { screeningScorePaint } from "@/lib/cartographic/screening-score-ramp";
 import { buildAnalysisCorridorFillExpression } from "@/app/(app)/explore/_components/explore-analysis-layer-install";
 import type { AnalysisContextResponse } from "@/app/(app)/explore/_components/_types";
@@ -150,6 +150,43 @@ describe("explore map layer helpers", () => {
     expect(describeMapViewMatch(compareMapViews(saved, summarizeMapViewState({ showTracts: true }))).label)
       .toBe("Recorded map settings match");
     expect(describeMapViewMatch(compareMapViews(saved, saved))).toEqual({ label: "Map settings match", tone: "success" });
+  });
+
+  it("matches overlays on the dataset and measure, not on their names", () => {
+    const base = {
+      tractMetric: "poverty", showTracts: true, showCrashes: true, crashSeverityFilter: "all", crashUserFilter: "all",
+    } as const;
+    const overlay = (over: Record<string, unknown> = {}) => summarizeMapViewState(normalizeMapViewState({
+      ...base, activeDatasetOverlayId: "a",
+      activeOverlayContext: { datasetId: "a", datasetName: "Counts", overlayMode: "coverage_footprint", geometryAttachment: "analysis_corridor", ...over },
+    }));
+    const compare = (left: ReturnType<typeof overlay>, right: ReturnType<typeof overlay>) => {
+      const rows = compareMapViews(left, right);
+      return { ...rows.find((row) => row.label === "Project overlay"), says: describeMapViewMatch(rows).label };
+    };
+
+    expect(compare(overlay(), overlay())).toMatchObject({ changed: false, says: "Map settings match" });
+    expect(compare(overlay(), overlay({ datasetId: "b" }))).toMatchObject({
+      changed: true, current: "Counts", baseline: "Counts (another dataset)", says: "1 map setting differs",
+    });
+    // The same dataset under a new name is still the same dataset.
+    expect(compare(overlay(), overlay({ datasetName: "Traffic counts" }))).toMatchObject({ changed: false, says: "Map settings match" });
+
+    const measure = (key: string | null) => overlay({ overlayMode: "thematic_overlay", thematicMetricKey: key, thematicMetricLabel: "Volume" });
+    expect(compare(measure("am"), measure("am")).changed).toBe(false);
+    expect(compare(measure("am"), measure("pm"))).toMatchObject({ changed: true, baseline: "Counts · Volume (another measure)" });
+    expect(compare(measure("am"), measure(null))).toMatchObject({
+      changed: null, baseline: "Counts · Volume (measure not recorded)", says: "Recorded map settings match",
+    });
+
+    // An older run saved only a name, or only that something was selected.
+    const nameOnly = summarizeMapViewState(normalizeMapViewState({ ...base, activeOverlayContext: { datasetName: "Counts", overlayMode: "coverage_footprint" } }));
+    expect(compare(overlay(), nameOnly)).toMatchObject({ changed: null, baseline: "Not recorded" });
+    expect(compare(nameOnly, nameOnly).changed).toBeNull();
+    const selected = (id: string) => summarizeMapViewState(normalizeMapViewState({ ...base, activeDatasetOverlayId: id }));
+    expect(compare(selected("a"), selected("a"))).toMatchObject({ changed: null, baseline: "Selected (measure not recorded)" });
+    expect(compare(selected("a"), selected("b")).changed).toBe(true);
+    expect(compare(overlay(), summarizeMapViewState({ ...base, activeDatasetOverlayId: null })).changed).toBe(true);
   });
 
   it("formats source tokens and numeric display values for Explore side panels", () => {

@@ -149,8 +149,14 @@ export async function loadRtpTranscriptionProvenance(
     return { transcriptions: [], results: { candidates: candidatesResult, runs: runsResult } };
   }
 
+  return { transcriptions: loadedTranscriptions(candidates, runsResult.data ?? []), results: { candidates: candidatesResult, runs: runsResult } };
+}
+
+export type JoinedCandidate = CandidateRow & { rtp_extraction_runs: RunRow | null };
+
+export function loadedTranscriptions(candidates: CandidateRow[], runs: RunRow[]) {
   const documentByRunId = new Map<string, { id: string | null; title: string | null }>();
-  for (const run of runsResult.data ?? []) {
+  for (const run of runs) {
     const document = normalizeDocument(run.kb_documents);
     documentByRunId.set(run.id, {
       id: document?.id ?? run.kb_document_id ?? null,
@@ -158,7 +164,7 @@ export async function loadRtpTranscriptionProvenance(
     });
   }
 
-  const transcriptions = candidates.map((candidate) => {
+  return candidates.filter((c) => c.accepted_row_id && typeof c.source_page === "number" && c.source_quote?.trim()).map((candidate) => {
     const document = candidate.run_id ? documentByRunId.get(candidate.run_id) : undefined;
     return {
       candidateId: candidate.id,
@@ -171,8 +177,6 @@ export async function loadRtpTranscriptionProvenance(
       documentTitle: document?.title ?? null,
     };
   });
-
-  return { transcriptions, results: { candidates: candidatesResult, runs: runsResult } };
 }
 
 /**

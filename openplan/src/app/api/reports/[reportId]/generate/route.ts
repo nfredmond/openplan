@@ -10,7 +10,7 @@ import {
 } from "@/lib/reports/safety-plan-support";
 import { corridorGeojsonSchema } from "@/lib/models/run-launch";
 import { finishReportGeneration } from "@/lib/reports/generation-writeback";
-import { buildRtpPacketPlanRecord } from "@/lib/reports/rtp-packet-plan";
+import { packetPlanRecord } from "@/lib/rtp/export-input";
 import {
   loadSafetyCrashEvidence,
   readSafetyCrashEvidenceIngest,
@@ -79,9 +79,11 @@ import {
 import {
   CAMPAIGN_HEARD_SECTION_KEY,
   CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS,
+  RTP_PACKET_NEEDS_SECTION,
   buildProjectRecordEntry,
   campaignReportAddsHeardSection,
   getRtpPacketPresetAlignment,
+  rtpPacketSectionKeys,
 } from "@/lib/reports/catalog";
 import {
   looksLikePendingStageGateProjectScope,
@@ -102,7 +104,7 @@ import {
   type ReportEngagementItemRecord,
 } from "@/lib/reports/engagement";
 import { loadReportEngagementTrace } from "@/lib/reports/engagement-trace";
-import { readEveryPage } from "@/lib/supabase/paged-read";
+import { readEveryPage, readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { resolveWorkspaceTimeZone } from "@/lib/time/workspace-calendar";
 import { buildCampaignReportHtml, buildReportHtml } from "@/lib/reports/html";
 import { renderReportPdf, type ReportPdfEngine } from "@/lib/reports/pdf";
@@ -727,11 +729,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
           .select(RTP_EXPORT_CYCLE_COLUMNS)
           .eq("id", report.rtp_cycle_id)
           .maybeSingle(),
-        supabase
-          .from("report_sections")
-          .select("id, section_key, title, enabled, sort_order, config_json")
-          .eq("report_id", report.id)
-          .order("sort_order", { ascending: true }),
+        readEveryPageAsResult<{ section_key: string; enabled: boolean; sort_order: number }, { message: string; code?: string | null }>(
+          (from, to) => supabase.from("report_sections")
+            .select("id, section_key, enabled, sort_order", { count: "exact" })
+            .eq("report_id", report.id)
+            .order("sort_order", { ascending: true }).order("id", { ascending: true }).range(from, to),
+          "The report sections could not be read in full.", { exactCount: true }
+        ),
       ]);
 
       const loadErrors = [workspaceResult.error, cycleResult.error, sectionsResult.error].filter(Boolean);
@@ -748,15 +752,17 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
       const cycle = cycleResult.data as RtpExportInputCycleRow;
       const sections = sectionsResult.data ?? [];
-      const enabledSectionKeys = sections.filter((section) => section.enabled).map((section) => section.section_key);
-      const packetPresetAlignment = getRtpPacketPresetAlignment({
-        cycleStatus: cycle.status,
-        sections: sections.map((section) => ({
-          sectionKey: section.section_key,
-          enabled: section.enabled,
-          sortOrder: section.sort_order,
-        })),
-      });
+      const sectionChoices = sections.map((section) => ({
+        sectionKey: section.section_key,
+        enabled: section.enabled,
+        sortOrder: section.sort_order,
+      }));
+      const enabledSectionKeys = rtpPacketSectionKeys(sectionChoices);
+      if (!enabledSectionKeys) {
+        audit.warn("rtp_report_has_no_sections", { reportId: report.id });
+        return NextResponse.json({ error: RTP_PACKET_NEEDS_SECTION }, { status: 422 });
+      }
+      const packetPresetAlignment = getRtpPacketPresetAlignment({ cycleStatus: cycle.status, sections: sectionChoices });
       const format = parsed.data.format;
 
       // ONE builder, both routes. Everything the packet contains — the source
@@ -781,7 +787,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
         packetRecords: { examined: true, recordCount: 1, generatedCount: 1 },
         reportId: report.id,
         modelingCountyRunId: report.modeling_county_run_id,
-        capturedAt: report.generated_at ?? null,
       });
 
       if (!built.ok) {
@@ -798,8 +803,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
         chapters,
         linkedProjects,
         campaigns,
-        horizonBands,
-        financialLines,
         chapterCompleteCount,
         chapterReadyForReviewCount,
         cycleLevelCampaignCount,
@@ -891,10 +894,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
           modelingEvidence: modelingEvidenceMetadata,
           modelingEvidenceCount: modelingEvidenceMetadata.length,
           modelingEvidenceClaimStatuses,
-          enabledSectionCount: sections.filter((section) => section.enabled).length,
+          enabledSectionCount: enabledSectionKeys.length,
           enabledSectionKeys,
           packetPresetAlignment,
-          planRecord: buildRtpPacketPlanRecord({ cycle, chapters, horizonBands, financialLines, linkedProjects, campaigns }),
+          planRecord: packetPlanRecord(built.document, built.context.priorityFrameworkReadFailed),
         },
         generationMode: format === "pdf" ? "rtp_pdf_packet" : "rtp_html_packet",
       };

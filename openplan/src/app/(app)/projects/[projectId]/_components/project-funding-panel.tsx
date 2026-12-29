@@ -2,8 +2,8 @@ import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import type { ReportPacketFreshness } from "@/lib/reports/catalog";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
-import { awardsLeftOutText, comparableFundingTotals, isRescindedAward } from "@/lib/grants/award-handoff";
-import { formatCurrencyTotals } from "@/lib/grants/award-currency";
+import { awardsLeftOutText, comparableFundingTotals, isRescindedAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
+import { formatCurrency, formatCurrencyTotals } from "@/lib/grants/award-currency";
 import { formatMoney } from "@/lib/money/format";
 import { ManagedAwardLedgerFacts } from "@/components/grants/managed-award-ledger-facts";
 import Link from "next/link";
@@ -19,6 +19,7 @@ import { AwardObligatedOnControl } from "@/components/projects/award-obligated-o
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDeadline } from "@/lib/grants/deadline-edit";
 import { buildFocusedGrantsAwardConversionHref } from "@/lib/grants/page-helpers";
+import { requestsLeftOutText, requestTotalsText } from "@/lib/grants/reimbursement-summary";
 import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
 import {
   FUNDING_AWARD_CLOSED_SPENDING_STATUS,
@@ -253,10 +254,11 @@ export function ProjectFundingPanel({
     && !awardInvoiceTotalsWithheldReason && !projectInvoiceTotalsWithheldReason && !unlinkedProjectInvoices.length
     && !comparisonBackedFundingReport && !reportEvidenceUnavailable && !comparableFunding;
   const allObligated = obligationMetCount > 0 && obligationMetCount === awardCount;
-  const obligationTitle = comparableFunding ? "Review award conditions"
-    : nextObligationAward?.title ?? (allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
-  const obligationDetail = comparableFunding ? "Check the obligation dates for each award version."
-    : nextObligationAward ? `Obligation due ${fmtDateTime(nextObligationAward.obligation_due_at, timeZone)}.`
+  const obligationTitle = nextObligationAward?.title ?? (comparableFunding ? "Review award conditions" : allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
+  const obligationDetail = nextObligationAward
+    ? `Obligation due ${fmtDateTime(nextObligationAward.obligation_due_at, timeZone)}.${comparableFunding ? " Check the award conditions for other dates." : ""}`
+    : comparableFunding ? "Check the obligation dates for each award version."
+    : allObligated && !latestObligationMetOn ? "No obligation deadline is ahead."
     : allObligated ? `${awardCount === 1 ? "Obligated" : "All obligated, latest"} on ${formatWorkDeadlineDate(latestObligationMetOn)}. No obligation deadline is ahead.`
     : obligationMetCount > 0 ? `${obligationMetCount} of ${awardCount} awards obligated. Check the missing obligation date.`
     : "Add obligation dates to your awards and this will warn you before a deadline passes.";
@@ -368,7 +370,8 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Match tracked</p>
-              <p className="module-summary-value text-base leading-tight">{comparableFunding ? formatCurrencyTotals(comparableFundingTotals(comparableFunding, "match")) : fmtCurrency(committedMatchAmount)}</p>
+              <p className="module-summary-value text-base leading-tight">{comparableFunding ? formatCurrencyTotals(comparableFundingTotals(comparableFunding, "match")) : formatCurrency(statedMatchTotal(fundingAwards, committedMatchAmount))}</p>
+              {matchLeftOutText(fundingAwards) ? <p className="module-summary-detail">{matchLeftOutText(fundingAwards)}</p> : null}
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Award risk</p>
@@ -628,7 +631,7 @@ export function ProjectFundingPanel({
                               {awardInvoiceTotalsWithheldReason
                                 ? awardInvoiceTotalsWithheldReason
                                 : awardInvoices.length > 0
-                                ? `${awardInvoices.length} linked invoice record${awardInvoices.length === 1 ? "" : "s"} totaling ${fmtCurrency(awardInvoiceSummary?.claimedNetAmount ?? 0)} net requested.${(awardInvoiceSummary?.rejectedCount ?? 0) > 0 ? ` ${fmtCurrency(awardInvoiceSummary?.rejectedNetAmount ?? 0)} rejected, not counted.` : ""}`
+                                ? `${awardInvoices.length} linked invoice record${awardInvoices.length === 1 ? "" : "s"} totaling ${requestTotalsText(awardInvoices, "requested")} net requested. ${requestsLeftOutText(awardInvoices)}${(awardInvoiceSummary?.rejectedCount ?? 0) > 0 ? ` ${requestTotalsText(awardInvoices, "rejected")} rejected, not counted.` : ""}`
                                 : "No invoice records are linked to this award yet."}
                             </p>
                           </div>
@@ -644,7 +647,7 @@ export function ProjectFundingPanel({
                                 <div className="flex flex-wrap items-center gap-2">
                                   <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{recordCodeLabel(invoice.status)}</StatusBadge>
                                   <StatusBadge tone="info">{recordCodeLabel(invoice.billing_basis)}</StatusBadge>
-                                  <StatusBadge tone="neutral">{fmtCurrency(invoice.net_amount)}</StatusBadge>
+                                  <StatusBadge tone="neutral">{formatMoney(invoice.net_amount, { precision: "cents", currency: invoice.currency_code })}</StatusBadge>
                                 </div>
                                 <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
                                   <div>
@@ -656,8 +659,8 @@ export function ProjectFundingPanel({
                                     </p>
                                   </div>
                                   <p className="text-xs text-muted-foreground">
-                                    Gross {fmtCurrency(invoice.amount)}
-                                    {Number(invoice.retention_amount ?? 0) > 0 ? ` · Retention ${fmtCurrency(invoice.retention_amount)}` : ""}
+                                    Gross {formatMoney(invoice.amount, { precision: "cents", currency: invoice.currency_code })}
+                                    {Number(invoice.retention_amount ?? 0) > 0 ? ` · Retention ${formatMoney(invoice.retention_amount, { precision: "cents", currency: invoice.currency_code })}` : ""}
                                   </p>
                                 </div>
                               </div>
