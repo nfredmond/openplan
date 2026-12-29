@@ -492,7 +492,7 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
                     ? `${reimbursementStartCount} need packet${reimbursementStartCount === 1 ? "" : "s"}`
                     : reimbursementAdvanceCommand
                       ? `${reimbursementAdvanceCount} reimbursement active`
-              : `${context.operationsSummary.counts.projectFundingGapProjects} gap project${context.operationsSummary.counts.projectFundingGapProjects === 1 ? "" : "s"}`,
+              : `${context.operationsSummary.possibleGapProjectCount ? "At most " : ""}${context.operationsSummary.counts.projectFundingGapProjects} gap project${context.operationsSummary.counts.projectFundingGapProjects === 1 ? "" : "s"}`,
           reason:
             context.operationsSummary.counts.projectFundingNeedAnchorProjects > 0
               ? "Some projects have grants attached but no funding target."
@@ -508,7 +508,9 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
                     ? "Some projects have awards but no reimbursement packet."
                     : reimbursementAdvanceCommand
                       ? "Some projects have started reimbursement, but their invoices do not cover the awards yet."
-              : "Some projects still have a funding gap.",
+              : (context.operationsSummary.possibleGapProjectCount ?? 0) >= context.operationsSummary.counts.projectFundingGapProjects
+                ? "Some projects may still have a funding gap."
+                : "Some projects still have a funding gap.",
           approval: "safe",
           auditEvent: "assistant.operation.workspace.funding_agent",
           workflowId: "workspace-funding",

@@ -10,7 +10,8 @@ Current sources of truth:
 - `CHANGELOG.md` — shipped operator-visible behavior and migration order.
 - `openplan/docs/SELF_HOSTING.md` — current operating instructions.
 - `openplan/docs/ops/BACKUP_AND_RESTORE.md` — current recovery procedure.
-- `docs/ops/KNOWN_ISSUES.md` — current quality boundaries and recovery cadence.
+- `docs/ops/KNOWN_ISSUES.md` — current quality boundaries and recovery cadence: what is open or accepted.
+- `docs/ops/KNOWN_ISSUES_CLOSED.md` — closed rows and each row's dated history, word for word.
 - `docs/ADRs/` — durable architecture decisions.
 
 ## By period, as of 2026-08-26

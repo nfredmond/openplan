@@ -14,7 +14,7 @@ Start here:
 
 - [Roadmap](ROADMAP.md): status of every milestone and the next three tasks.
 - [V1 product contract](product/V1_PRODUCT_CONTRACT.md): what v1 must deliver.
-- [Known issues](ops/KNOWN_ISSUES.md): open defects and limits, including the October 12 review findings.
+- [Known issues](ops/KNOWN_ISSUES.md): what is open or accepted, one row each, by module. Closed rows and dated history, including the October 12 review findings, are in [the closed file](ops/KNOWN_ISSUES_CLOSED.md).
 - [Hosted installation](#hosted-installation): the public installation at openplan-zeta.vercel.app since October 11, 2026, and its dated records.
 - [Two-month review](reviews/2026-10-12-two-month-review/README.md): findings from August 11 to October 11 and the staged plan to v1.
 

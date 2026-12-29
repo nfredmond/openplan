@@ -338,7 +338,7 @@ describe("ProgramsPage", () => {
 
     await renderPage();
     const total = screen.getByText("Likely dollars").parentElement;
-    expect(total).toHaveTextContent("Not set");
+    expect(total).toHaveTextContent("Not recorded");
     expect(total).toHaveTextContent("No amount on 2 pursued calls.");
   });
 

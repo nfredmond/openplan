@@ -514,6 +514,7 @@ describe("ReportsPage", () => {
     render(await ReportsPage({ searchParams: Promise.resolve({}) }));
     expect(document.body.textContent).toContain("Updated March 28, 2026 at 16:10 (America/Chicago)");
     expect(document.body.textContent).toContain("Generated March 28, 2026 at 15:00 (America/Chicago)");
+    expect(screen.getByText("Uncovered $500,000")).toBeInTheDocument();
   });
 
   it("keeps the workspace report registry readable without offering viewer writes", async () => {
@@ -839,6 +840,8 @@ describe("ReportsPage", () => {
                 remainingFundingGap: 900000,
                 remainingMatchGap: 50000,
                 unfundedAfterLikelyAmount: 500000,
+                gapAtMost: true,
+                pursuedWithoutAmountCount: 1,
                 requestedReimbursementAmount: 0,
                 paidReimbursementAmount: 0,
                 outstandingReimbursementAmount: 0,
@@ -877,6 +880,7 @@ describe("ReportsPage", () => {
 
     await renderPage();
 
+    expect(screen.getByText("Uncovered at most $500,000")).toBeInTheDocument();
     expect(document.querySelectorAll('a[href="/grants#grants-gap-resolution-lane"]').length).toBeGreaterThan(0);
   });
 

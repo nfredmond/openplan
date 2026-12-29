@@ -178,9 +178,10 @@ describe("the Funding tab says Not recorded for money nobody entered", () => {
     partial.unmount();
 
     const none = renderPanel({ need: 300000, calls: [null] });
-    for (const label of ["Likely dollars", "Likely pursued"]) expect(cardValue(label)).toBe("Not set");
+    for (const label of ["Likely dollars", "Likely pursued"]) expect(cardValue(label)).toBe("Not recorded");
     expect(screen.getAllByText("No amount on 1 pursued call.")).toHaveLength(2);
-    expect(screen.getByText(/no likely amount set, leaving at most \$100,000\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/likely amount not recorded, leaving at most \$100,000\.00/)).toBeInTheDocument();
+    expect(screen.getByText("At most $100,000.00 still unfunded")).toBeInTheDocument();
     none.unmount();
 
     // A typed $0 is an amount.
@@ -199,6 +200,7 @@ describe("the Funding tab says Not recorded for money nobody entered", () => {
     expect(cardValue("Still unfunded")).toBe("At most $100,000.00");
     expect(screen.getByText("At least 67% covered by committed + likely funding")).toBeInTheDocument();
     expect(screen.queryByText("Gap remains")).toBeNull();
+    expect(screen.getByText("$200,000 committed, likely amount unknown, against a $300,000 target.")).toBeInTheDocument();
     expect(screen.getAllByText("Funding calls could not be read. Reload the page to confirm the gap.").length).toBeGreaterThan(0);
   });
 });

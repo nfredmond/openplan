@@ -154,7 +154,7 @@ import { BODY_LIMITS } from "@/lib/http/body-limit";
 import { buildWorkspaceOperationsSummaryFromSourceRows } from "@/lib/operations/workspace-summary";
 
 async function renderPage() {
-  render(await DataHubPage());
+  render(await DataHubPage({}));
 }
 
 /** The `gtfs_feeds` select this render issued, if any. */

@@ -333,7 +333,10 @@ describe("applications seeded from the earlier ATP template", () => {
     // 293, with the earlier template standing in for ATP, must answer alike.
     const identified: Record<string, string | null> = {};
     const allKeys = new Set<string>();
-    for (const program of GRANT_PROGRAM_CATALOG) {
+    // Programs added to the catalog since that commit have no earlier answer.
+    // They stay in the catalog the identification runs against.
+    const addedSince = ["ttpsf", "tribal-hpp", "fta-tribal-transit"];
+    for (const program of GRANT_PROGRAM_CATALOG.filter((entry) => !addedSince.includes(entry.key))) {
       const sections = program.key === "atp" ? templateEarlier.applicationSections : program.applicationSections ?? [];
       const keys = sections.map((section) => section.key);
       keys.forEach((key) => allKeys.add(key));
