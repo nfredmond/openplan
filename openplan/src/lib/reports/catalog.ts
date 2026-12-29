@@ -3,6 +3,7 @@ import { comparableFundingDisclosure, readComparableFunding } from "@/lib/grants
 import { formatWorkspaceRecordTime, isDateOnly, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { type EvidenceChainSummary } from "@/lib/reports/evidence-chain";
 import { fitReportTitle } from "@/lib/reports/text-limits";
+import { counted } from "@/lib/text/words";
 import {
   PACKET_FRESHNESS_DETAIL,
   PACKET_FRESHNESS_LABELS,
@@ -1134,22 +1135,26 @@ export function describeEvidenceChainSummary(
     return null;
   }
 
-  const scenarioLabel = `${summary.scenarioSetLinkCount} scenario set${summary.scenarioSetLinkCount === 1 ? "" : "s"}`;
+  // An empty count says nothing a planner can use, so only counts above zero print.
+  const some = (count: number, one: string) => (count > 0 ? counted(count, one) : null);
+  const line = (parts: Array<string | null>) => parts.filter(Boolean).join(" · ");
   const hasScenarioSpinePendingCount = typeof summary.scenarioSharedSpinePendingCount === "number";
   const hasScenarioSpineCounts =
     typeof summary.scenarioAssumptionSetCount === "number" &&
     typeof summary.scenarioDataPackageCount === "number" &&
     typeof summary.scenarioIndicatorSnapshotCount === "number";
   const scenarioSpineLabel = hasScenarioSpinePendingCount && summary.scenarioSharedSpinePendingCount > 0
-    ? `${summary.scenarioSharedSpinePendingCount} spine pending`
+    ? "Scenario details not available yet"
     : hasScenarioSpineCounts
-      ? `${summary.scenarioAssumptionSetCount} assumptions · ${summary.scenarioDataPackageCount} packages · ${summary.scenarioIndicatorSnapshotCount} indicators`
+      ? line([
+          some(summary.scenarioAssumptionSetCount, "assumption set"),
+          some(summary.scenarioDataPackageCount, "data package"),
+          some(summary.scenarioIndicatorSnapshotCount, "indicator snapshot"),
+        ])
       : null;
-  const projectRecordLabel = `${summary.totalProjectRecordCount} project record${summary.totalProjectRecordCount === 1 ? "" : "s"}`;
-  const linkedRunLabel = `${summary.linkedRunCount} linked run${summary.linkedRunCount === 1 ? "" : "s"}`;
   const modelingEvidenceLabel =
     typeof summary.modelingEvidenceCount === "number" && summary.modelingEvidenceCount > 0
-      ? `${summary.modelingEvidenceCount} modeling evidence · ${summary.modelingEvidenceClaimLabel ?? "No claim decision"}`
+      ? `${counted(summary.modelingEvidenceCount, "modeling result")} · ${summary.modelingEvidenceClaimLabel ?? "No claim decision"}`
       : null;
   const safetyEvidenceLabel = (summary.safetyAcquisitionCount ?? 0) > 0
     ? `${summary.safetyAcquisitionCount} crash acquisition${summary.safetyAcquisitionCount === 1 ? "" : "s"}`
@@ -1165,17 +1170,24 @@ export function describeEvidenceChainSummary(
     (summary.safetyAcquisitionCount ?? 0) > 0;
 
   return {
-    headline: `${linkedRunLabel} · ${scenarioLabel} · ${projectRecordLabel}`,
-    detail: [
+    headline:
+      line([
+        some(summary.linkedRunCount, "linked run"),
+        some(summary.scenarioSetLinkCount, "scenario set"),
+        some(summary.totalProjectRecordCount, "project record"),
+      ]) || "No runs, scenarios or project records",
+    detail: line([
       scenarioSpineLabel,
       modelingEvidenceLabel,
       safetyEvidenceLabel,
-      `${summary.engagementLabel} engagement`,
-      `${summary.engagementReadyForHandoffCount}/${summary.engagementItemCount} handoff-ready`,
-      `${summary.stageGateLabel} governance`,
-    ]
-      .filter((value): value is string => Boolean(value))
-      .join(" · "),
+      summary.engagementLabel === "Not linked" ? "No engagement linked" : `Engagement ${summary.engagementLabel.toLowerCase()}`,
+      summary.engagementItemCount > 0
+        ? `${summary.engagementReadyForHandoffCount} of ${counted(summary.engagementItemCount, "comment")} ready to use`
+        : null,
+      summary.stageGateHoldCount > 0
+        ? `${counted(summary.stageGateHoldCount, "review step")} on hold`
+        : `Review ${summary.stageGateLabel.toLowerCase()}`,
+    ]),
     blockedGateDetail: summary.stageGateBlockedGateLabel
       ? `Blocked gate: ${summary.stageGateBlockedGateLabel}`
       : null,

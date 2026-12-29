@@ -49,7 +49,7 @@ it("retains the recorded modeling-only evidence and its claim limit", () => {
   expect(summary).toMatchObject({ modelingEvidenceCount: 1, modelingEvidenceClaimLabel: "Prototype Only" });
   const digest = describeEvidenceChainSummary(summary);
   expect(digest?.hasEvidence).toBe(true);
-  expect(digest?.detail).toContain("1 modeling evidence · Prototype Only");
+  expect(digest?.detail).toContain("1 modeling result · Prototype Only");
 });
 
 describe("getReportPacketFreshness", () => {
@@ -190,7 +190,7 @@ describe("getReportPacketFreshness", () => {
       } as Parameters<typeof describeEvidenceChainSummary>[0])
     ).toMatchObject({
       headline: "2 linked runs · 1 scenario set · 6 project records",
-      detail: "Active engagement · 4/9 handoff-ready · Hold present governance",
+      detail: "Engagement active · 4 of 9 comments ready to use · 1 review step on hold",
       blockedGateDetail: "Blocked gate: G02 · Agreements, Procurement, and Civil Rights Setup",
       hasEvidence: true,
     });
@@ -215,7 +215,11 @@ describe("getReportPacketFreshness", () => {
       stageGateBlockedGateLabel: null,
       modelingEvidenceCount: 0,
     };
-    expect(describeEvidenceChainSummary(empty)).toMatchObject({ hasEvidence: false });
+    expect(describeEvidenceChainSummary(empty)).toMatchObject({
+      hasEvidence: false,
+      headline: "No runs, scenarios or project records",
+      detail: "No engagement linked · Review in progress",
+    });
     expect(describeEvidenceChainSummary({ ...empty, safetyAcquisitionCount: 2 })).toMatchObject({
       hasEvidence: true,
       detail: expect.stringContaining("2 crash acquisitions"),
@@ -243,7 +247,7 @@ describe("getReportPacketFreshness", () => {
       })
     ).toMatchObject({
       headline: "2 linked runs · 1 scenario set · 6 project records",
-      detail: "3 assumptions · 2 packages · 5 indicators · Active engagement · 4/9 handoff-ready · Hold present governance",
+      detail: "3 assumption sets · 2 data packages · 5 indicator snapshots · Engagement active · 4 of 9 comments ready to use · 1 review step on hold",
       blockedGateDetail: null,
     });
   });
@@ -401,7 +405,7 @@ describe("getReportPacketFreshness", () => {
       })
     ).toMatchObject({
       detail:
-        "0 assumptions · 0 packages · 0 indicators · 1 modeling evidence · Screening-grade · Not linked engagement · 0/0 handoff-ready · In progress governance",
+        "1 modeling result · Screening-grade · No engagement linked · Review in progress",
     });
   });
 

@@ -2164,7 +2164,7 @@ describe("ProjectDetailPage", () => {
       checkRegionalCounts(Array(4).fill("Unavailable"));
       expect(screen.getByText(/Regional plan links could not be read/)).toBeVisible();
       expect(screen.queryByTestId("project-rtp-linker")).toBeNull();
-      expect(screen.queryByText(/RTP 1 linked/)).toBeNull();
+      expect(screen.queryByText(/In 1 RTP cycle/)).toBeNull();
     });
 
     it("keeps the four-report scope visible when all recent reports are current", async () => {
