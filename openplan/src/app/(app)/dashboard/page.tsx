@@ -134,13 +134,31 @@ export default async function DashboardPage({
   // One clock and one calendar for the whole render, so every window agrees
   // where it starts and every date lands on the workspace's day.
   const now = new Date();
-  const { timeZone } = await loadWorkspaceCalendar(supabase, workspaceId);
-  const workspaceToday = todayIn(timeZone, now);
   // A day more than the chart's weeks: its first week starts at midnight on
   // the workspace's calendar, which a daylight-saving hour can put just
   // before an exact twelve-week cut.
   const commentWindowStart = new Date(now);
   commentWindowStart.setUTCDate(commentWindowStart.getUTCDate() - (COMMENT_WINDOW_WEEKS * 7 + 1));
+  // These need no workspace day, so they start before the calendar arrives.
+  const undatedReads = Promise.all([
+    loadWorkspaceOperationsSummaryForWorkspace(
+      supabase as unknown as WorkspaceOperationsSupabaseLike,
+      workspaceId
+    ),
+    // Identity columns only: the boundary polygon can be megabytes.
+    supabase.from("workspaces").select(HOME_GEOGRAPHY_SCOPE_COLUMNS).eq("id", workspaceId).maybeSingle(),
+    loadDashboardChartRows(supabase as unknown as DashboardChartSupabaseLike, workspaceId, commentWindowStart),
+    supabase
+      .from("projects")
+      .select("id, name, status, delivery_phase")
+      .eq("workspace_id", workspaceId)
+      .in("status", ["active", "on_hold", "draft"])
+      .order("updated_at", { ascending: false })
+      .limit(8),
+    withWorkspaceIntegrationContext(workspaceId, async () => hasAnthropicAccess()),
+  ]);
+  const { timeZone } = await loadWorkspaceCalendar(supabase, workspaceId);
+  const workspaceToday = todayIn(timeZone, now);
   // Both reads meet on the same workspace day that the rail and chart show.
   const boundary = workspaceToday;
   const windowEnd = addDays(boundary, COMING_UP_DAYS);
@@ -150,21 +168,12 @@ export default async function DashboardPage({
   const roster = { ok: true as const, members: [] };
 
   const [
-    operationsSummary,
-    homeGeographyResult,
-    chartRows,
+    [operationsSummary, homeGeographyResult, chartRows, projectsResult, aiKeyConfigured],
     backlog,
     upcoming,
     workspaceDates,
-    projectsResult,
   ] = await Promise.all([
-    loadWorkspaceOperationsSummaryForWorkspace(
-      supabase as unknown as WorkspaceOperationsSupabaseLike,
-      workspaceId
-    ),
-    // Identity columns only: the boundary polygon can be megabytes.
-    supabase.from("workspaces").select(HOME_GEOGRAPHY_SCOPE_COLUMNS).eq("id", workspaceId).maybeSingle(),
-    loadDashboardChartRows(supabase as unknown as DashboardChartSupabaseLike, workspaceId, commentWindowStart),
+    undatedReads,
     // Undated work and the overdue backlog, oldest first.
     loadMyWork(supabase, {
       workspaceId,
@@ -199,16 +208,7 @@ export default async function DashboardPage({
       now,
       timeZone
     ),
-    supabase
-      .from("projects")
-      .select("id, name, status, delivery_phase")
-      .eq("workspace_id", workspaceId)
-      .in("status", ["active", "on_hold", "draft"])
-      .order("updated_at", { ascending: false })
-      .limit(8),
   ]);
-
-  const aiKeyConfigured = await withWorkspaceIntegrationContext(workspaceId, async () => hasAnthropicAccess());
 
   const reads = new ReadFailureLog();
   const homeGeographyUnreadable = reads.check("where your agency works", homeGeographyResult);

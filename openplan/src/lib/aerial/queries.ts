@@ -61,20 +61,22 @@ export async function loadWorkspaceAerialPostureInputs(
   supabase: WorkspacePostureSupabaseLike,
   workspaceId: string
 ): Promise<{ missions: WorkspaceAerialMissionRow[]; packages: WorkspaceAerialPackageRow[] }> {
-  const missionsResult = await supabase
-    .from("aerial_missions")
-    .select("id, status, mission_type")
-    .eq("workspace_id", workspaceId)
-    .limit(MAX_WORKSPACE_AERIAL_ROWS);
+  // Both reads need only the workspace, so neither waits for the other.
+  const [missionsResult, packagesResult] = await Promise.all([
+    supabase
+      .from("aerial_missions")
+      .select("id, status, mission_type")
+      .eq("workspace_id", workspaceId)
+      .limit(MAX_WORKSPACE_AERIAL_ROWS),
+    supabase
+      .from("aerial_evidence_packages")
+      .select("id, status, verification_readiness")
+      .eq("workspace_id", workspaceId)
+      .limit(MAX_WORKSPACE_AERIAL_ROWS),
+  ]);
   const missions = looksLikePendingSchema(missionsResult.error?.message)
     ? []
     : ((missionsResult.data ?? []) as WorkspaceAerialMissionRow[]);
-
-  const packagesResult = await supabase
-    .from("aerial_evidence_packages")
-    .select("id, status, verification_readiness")
-    .eq("workspace_id", workspaceId)
-    .limit(MAX_WORKSPACE_AERIAL_ROWS);
   const packages = looksLikePendingSchema(packagesResult.error?.message)
     ? []
     : ((packagesResult.data ?? []) as WorkspaceAerialPackageRow[]);

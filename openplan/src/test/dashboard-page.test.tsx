@@ -1071,4 +1071,21 @@ describe("DashboardPage", () => {
       expect(runsFigure("2027")).toHaveTextContent(/2027\s*1\b/);
     });
   });
+
+  it("starts the reads that need no workspace day before the calendar answers", async () => {
+    const calendarRow = workspaceCalendarRowMock();
+    let answer = (_value: typeof calendarRow) => {};
+    workspaceCalendarRowMock.mockReturnValueOnce(
+      new Promise((resolve) => { answer = resolve; }) as unknown as typeof calendarRow
+    );
+
+    const page = DashboardPage({});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(loadWorkspaceOperationsSummaryForWorkspaceMock).toHaveBeenCalledTimes(1);
+    expect(runsLimitMock).toHaveBeenCalled();
+    expect(hasAnthropicAccessMock).toHaveBeenCalledTimes(1);
+
+    answer(calendarRow);
+    await expect(page).resolves.toBeTruthy();
+  });
 });

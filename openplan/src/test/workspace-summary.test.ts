@@ -978,3 +978,34 @@ describe("lead decision for similarly timed opportunities", () => {
     }
   );
 });
+
+describe("workspace summary read order", () => {
+  it("starts both aerial reads with the main batch instead of after it", async () => {
+    const stub = createWorkspaceOperationsSupabaseStub({});
+    const started: string[] = [];
+    let answerProjects = () => {};
+    const projectsHeld = new Promise<void>((resolve) => { answerProjects = resolve; });
+    const supabase: WorkspaceOperationsSupabaseLike = {
+      from: (table) => {
+        started.push(table);
+        const source = stub.from(table);
+        if (table !== "projects") return source;
+        // One main-batch read stays open, so anything behind the batch cannot start.
+        return {
+          select: (...args) => {
+            const chain = source.select(...args);
+            const answer = chain.then.bind(chain);
+            chain.then = (resolve, reject) => projectsHeld.then(() => answer(resolve, reject));
+            return chain;
+          },
+        };
+      },
+    };
+    const loading = loadWorkspaceOperationsSummaryForWorkspace(supabase, "workspace-1");
+    await vi.waitFor(() => expect(started).toContain("projects"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(started).toEqual(expect.arrayContaining(["aerial_missions", "aerial_evidence_packages"]));
+    answerProjects();
+    await expect(loading).resolves.toBeTruthy();
+  });
+});

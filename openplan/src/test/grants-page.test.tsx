@@ -1425,4 +1425,19 @@ it("sums Uninvoiced award by award and shows an over-claim as its own figure (KI
   expect(screen.getByText("Uninvoiced $95,000.00")).toBeInTheDocument();
 });
 
+it("starts the packet and crash record reads with the main batch, not after it", async () => {
+  // One main-batch read stays open, so anything behind the batch cannot start.
+  const opportunities = await fundingOpportunitiesOrderMock();
+  let answer = (_value: unknown) => {};
+  fundingOpportunitiesOrderMock.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+
+  const page = GrantsPage({ searchParams: Promise.resolve({}) });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(safetyIngestsOrderMock).toHaveBeenCalledTimes(1);
+  expect(reportsOrderMock).toHaveBeenCalledTimes(1);
+
+  answer(opportunities);
+  await expect(page).resolves.toBeTruthy();
+});
+
 });
