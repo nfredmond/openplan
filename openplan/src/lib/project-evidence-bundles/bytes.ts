@@ -185,6 +185,14 @@ function invoiceFilename(invoiceNumber: string): string {
   return `invoice-${slug || "document"}.pdf`;
 }
 
+export const PAYMENTS_UNREAD = "The payments on this invoice could not be read. Try again.";
+/** A sent invoice is not printed without its payments when they could not be read. */
+export class InvoicePaymentsUnreadError extends ProjectEvidenceBundleError {
+  constructor() {
+    super("missing_evidence", PAYMENTS_UNREAD);
+  }
+}
+
 /** The invoice download route and evidence freezer both call this renderer. */
 export async function resolveInvoicePdfBytes(
   caller: SupabaseClient,
@@ -264,7 +272,7 @@ export async function resolveInvoicePdfBytes(
       ?.find((row) => row.id === invoice.id && row.direction === "outgoing");
     // A reader who may not see balances gets the invoice as issued. Anyone else would take a copy without payments for the whole record.
     if (!position && !(await assignmentInvoicePositionRestricted(invoice.engagement_id))) {
-      throw new ProjectEvidenceBundleError("missing_evidence", "The payments on this invoice could not be read. Try again.");
+      throw new InvoicePaymentsUnreadError();
     }
   }
   const html = buildClientInvoiceHtml({
