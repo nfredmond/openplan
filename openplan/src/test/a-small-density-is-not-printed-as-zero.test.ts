@@ -81,6 +81,23 @@ describe("a density rounded to 0", () => {
     expect(plainRunText("**Transit Access:** 1,020 stops (0/sq mi). Access tier: low.")).toContain("1,020 stops (less than 0.1/sq mi)");
   });
 
+  it("is corrected in a saved walking line, by the count of stops beside it", () => {
+    const rationale = "Proxy signals: walk+bike mode share 2%, zero-vehicle households 4%, transit stop density 0/sq mi.";
+    const saved = (stops: number, density = 0) =>
+      `**Transit Access:** ${stops} stops (${density}/sq mi). Access tier: low.\n**Walk/Bike Access (baseline):** Tier low. ${rationale}`;
+    expect(plainRunText(saved(12))).toBe(
+      "Transit Access: 12 stops (less than 0.1/sq mi). Access tier: low.\n" +
+        "Walk/Bike Access (baseline): Tier low. Proxy signals: walk+bike mode share 2%, zero-vehicle households 4%, transit stop density less than 0.1/sq mi."
+    );
+    expect(plainRunText(saved(0))).toContain("transit stop density 0/sq mi.");
+    const metrics = { totalTransitStops: 12, walkBikeAccessRationale: rationale };
+    expect(printedMetric(metrics, "walkBikeAccessRationale")).toContain("transit stop density less than 0.1/sq mi.");
+    expect(serializeMetricsToCsv(metrics)).toContain("transit stop density less than 0.1/sq mi.");
+    expect(printedMetric({ ...metrics, totalTransitStops: 0 }, "walkBikeAccessRationale")).toBe(rationale);
+    const measured = rationale.replace("density 0/", "density 0.4/");
+    expect(printedMetric({ ...metrics, walkBikeAccessRationale: measured }, "walkBikeAccessRationale")).toBe(measured);
+  });
+
   it("still counts as a reading the run must support", () => {
     expect(presentRunSummary("Fatal crash density: less than 0.1/sq mi/yr.", { crashesPerSquareMile: null }).withheld).toBe(true);
   });

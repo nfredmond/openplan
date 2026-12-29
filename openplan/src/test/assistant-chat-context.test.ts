@@ -375,6 +375,30 @@ describe("buildAssistantChatContextLines", () => {
     expect(joined).toContain('Run metrics: {"totalFatalCrashes":5}');
   });
 
+  it("never gives the model a density of 0 beside a count", () => {
+    const context = buildRunContext();
+    const counted = { totalFatalCrashes: 21, crashesPerSquareMile: 0, totalTransitStops: 12, stopsPerSquareMile: 0 };
+    const none = { totalFatalCrashes: 0, crashesPerSquareMile: 0, totalTransitStops: 0, stopsPerSquareMile: 0 };
+    context.run.metrics = { ...counted };
+    const zero = /PerSquareMile":0/;
+    // Beside a baseline read another way, the count of stops is left out. It still decides how the density reads.
+    context.baselineRun!.metrics = { ...counted, sourceSnapshots: { transit: { source: "gtfs" } } };
+    const compared = buildAssistantChatContextLines(context).join("\n");
+    expect(compared).not.toContain("totalTransitStops");
+    expect(compared.match(/"stopsPerSquareMile":"less than 0.1"/g)).toHaveLength(2);
+    expect(compared).not.toMatch(zero);
+
+    context.baselineRun = null;
+    const single = buildAssistantChatContextLines(context).join("\n");
+    expect(single).toContain('"totalFatalCrashes":21,"crashesPerSquareMile":"less than 0.1"');
+    expect(single).toContain('"totalTransitStops":12,"stopsPerSquareMile":"less than 0.1"');
+    const surface = { ...buildWorkspaceContext(), kind: "analysis_studio" as const, currentRun: context.run };
+    expect(buildAssistantChatContextLines(surface).join("\n")).not.toMatch(zero);
+
+    context.run.metrics = none;
+    expect(buildAssistantChatContextLines(context).join("\n")).toMatch(zero);
+  });
+
   it("truncates oversized run metrics instead of dumping them", () => {
     const context = buildRunContext();
     context.run.metrics = { blob: "x".repeat(5000) };
