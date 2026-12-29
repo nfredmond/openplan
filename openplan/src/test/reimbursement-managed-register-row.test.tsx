@@ -76,6 +76,17 @@ describe("reviewing award suggestions in the reimbursement register", () => {
     expect(document.body).not.toHaveTextContent(/only eligible|only safe|exact relink|exact match ready|link saved for/i);
   });
 
+  it("keeps a historical short payment visible after the award gains conditions", async () => {
+    const item = await row({ ...draft, status: "paid", currency_code: "USD", funding_award_id: "a1",
+      amount: "1000", request_receipts: [{ id: "receipt", kind: "payment", amount: "980", disallowed: "20",
+        note: "Excluded costs", day: "2026-01-01", recorded_at: "2026-01-02T00:00:00Z" }] });
+    expect(caller.projection).toHaveBeenCalledWith("billing_invoice_records",
+      expect.stringContaining("request_receipts:request_receipt_history"), { count: "exact" });
+    expect(item.getByText(/Received so far \$980.00/)).toBeInTheDocument();
+    expect(item.getAllByText(/Not paid by the funder \$20.00/).length).toBeGreaterThan(0);
+    expect(item.getByText("Amounts need award terms and a currency.")).toBeInTheDocument();
+  });
+
   it("returns to the focused invoice in Grants without a workspace recommendation", async () => {
     sources.rows = [invoice(draft)];
     render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: { focusInvoiceId: "i1" } }));

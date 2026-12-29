@@ -448,6 +448,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (fundingAward.latest_handoff_revision_id && invoice.funding_award_id !== fundingAward.id) {
         if (executionSource !== "manual") return NextResponse.json({error:"Managed award binding has no registered agent action."},{status:403});
         if (!fundingAward.current_handoff_revision_id || parsed.data.awardHandoffRevisionId !== fundingAward.current_handoff_revision_id || parsed.data.currencyCode !== fundingAward.currency_code) return NextResponse.json({error:"Review current award terms before binding this invoice."},{status:409});
+        if (invoice.request_receipts?.length) {
+          return NextResponse.json({ error: "A request with deposit history cannot be linked to award conditions." }, { status: 409 });
+        }
         handoffBinding={award_handoff_revision_id:fundingAward.current_handoff_revision_id,currency_code:fundingAward.currency_code};
       }
       if (executionSource !== "manual" && (

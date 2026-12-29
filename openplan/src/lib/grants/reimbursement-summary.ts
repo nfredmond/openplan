@@ -1,7 +1,7 @@
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
 import {
   awardBalancesByAward, BILLING_INVOICE_STATUSES, requestRetentionHeld, requestPaidAmount, requestPosition,
-  isClaimedInvoiceStatus, roundCurrencyAmount, summarizeBillingInvoiceRecords, type BillingInvoiceRecordLike,
+  isClaimedInvoiceStatus, isOrdinaryUsdRequest, roundCurrencyAmount, summarizeBillingInvoiceRecords, type BillingInvoiceRecordLike,
 } from "@/lib/invoicing/invoice-records";
 import type { FundingAwardLike, FundingInvoiceLike, ProjectFundingReimbursementStatus } from "@/lib/projects/funding";
 import {
@@ -48,7 +48,7 @@ function cents(value: number | string | null | undefined) {
  */
 export function summarizeAwardBalances(awards: FundingAwardLike[], invoices: FundingInvoiceLike[]) {
   if (awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id)
-      || invoices.some((row) => row.award_handoff_revision_id)) return null;
+      || invoices.some((row) => !isOrdinaryUsdRequest(row))) return null;
 
   // Some single-award calculations already receive scoped rows with no keys
   // on either side. Never infer a link to a named award or across several.
@@ -132,9 +132,9 @@ export function uninvoicedByCurrency(awards: readonly FundingAwardRow[], invoice
       continue;
     }
     const managed = Boolean(award.current_handoff_revision_id);
-    // A managed award's requests must be on its current terms. Another's must carry no terms or currency of their own.
+    // A managed award's requests must be on its current terms. Ordinary requests may state USD explicitly.
     const claimed = managed ? managedInvoiceTotals(rows, award).grossClaimed
-      : rows.some((row) => row.award_handoff_revision_id || row.currency_code) ? null
+      : rows.some((row) => !isOrdinaryUsdRequest(row)) ? null
         : summarizeBillingInvoiceRecords(rows).claimedGrossAmount;
     try {
       if (claimed === null) throw new Error("unmatched");

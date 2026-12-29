@@ -3365,6 +3365,30 @@ describe("ProjectDetailPage", () => {
       invoicesLimitMock.mockImplementation(async (n: number) => ({ data: twelve.slice(0, n), error: null }));
     }
 
+    it("keeps the project and milestones available when a managed award lacks the deposit update", async () => {
+      seedAward();
+      const [award] = (await fundingAwardsLimitMock()).data;
+      fundingAwardsLimitMock.mockResolvedValue({ data: [{ ...award, latest_handoff_revision_id: "terms" }], error: null });
+      const missing = { data: null, error: { message: "column billing_invoice_records.request_receipt_history does not exist" } };
+      invoicesLimitMock.mockResolvedValue(missing);
+      awardInvoicesLimitMock.mockResolvedValue(missing);
+      milestonesLimitMock.mockResolvedValue({ data: [{ id: "scope", title: "Confirm scope", status: "planned",
+        milestone_type: "other", target_date: "2026-10-14", created_at: twelve[0].created_at }], error: null });
+
+      await renderPage("funding");
+      expect(screen.getByText("Twelve-request award")).toBeInTheDocument();
+      expect(screen.getByText(/Invoices appear after a database update/)).toBeInTheDocument();
+      expect(screen.getAllByText(/no reimbursement totals are shown/).length).toBeGreaterThan(0);
+      expect(invoicesSelectMock.mock.calls.every(([columns]) => columns.includes("request_receipts:request_receipt_history"))).toBe(true);
+      expect(document.body.textContent).not.toMatch(/Outstanding \$0|\$0\.00 paid|No invoice records/);
+      await rerenderOnTab("delivery");
+      expect(screen.getAllByText(/Confirm scope/).length).toBeGreaterThan(0);
+      expect(document.body.textContent).not.toMatch(/Outstanding \$0|No invoices yet/);
+      expect(screen.getByTestId("project-record-composer")).toBeInTheDocument();
+      await rerenderOnTab("overview");
+      expect(document.getElementById("project-identity")).toBeInTheDocument();
+    });
+
     it("sums all twelve requests to the hand totals", async () => {
       seedAward();
       awardInvoicesLimitMock.mockResolvedValue({ data: twelve, error: null });

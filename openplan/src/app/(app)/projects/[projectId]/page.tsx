@@ -647,7 +647,7 @@ export default async function ProjectDetailPage({
         ...invoice,
         fundingAward: Array.isArray(invoice.funding_awards) ? (invoice.funding_awards[0] ?? null) : invoice.funding_awards ?? null,
       }));
-  const projectInvoiceTotalsWithheldReason = projectInvoicesPending ? null : countedReadWithheldReason(invoiceResult, projectInvoices.length, { failed: "Invoice records could not be read, so no invoice totals are shown.", withheld: "Invoice totals withheld", records: "invoice records" });
+  const projectInvoiceTotalsWithheldReason = projectInvoicesPending ? "Invoice totals are unavailable until the database is updated." : countedReadWithheldReason(invoiceResult, projectInvoices.length, { failed: "Invoice records could not be read, so no invoice totals are shown.", withheld: "Invoice totals withheld", records: "invoice records" });
 
   const projectFundingProfilePending = looksLikePendingSchema(projectFundingProfileResult.error?.message);
   // No panel asserts "no funding profile", but the crosslink board's funding
@@ -767,7 +767,6 @@ export default async function ProjectDetailPage({
       (invoice) => isInvoiceOverdue(invoice.status, invoice.due_date, now, workspaceCalendar)
     ) ?? null;
   const submittalAwards = fundingAwards.map(({ id, title }) => ({ id, title }));
-  if(fundingAwards.some((a)=>a.latest_handoff_revision_id) && (awardInvoicesResult.error || awardInvoicesResult.count!==awardInvoicesResult.data?.length))return <p>Complete managed award invoice history is unavailable. Claim coverage remains unassessed.</p>;
   // Every award total on the Funding tab sums this read, never the six-row
   // display list (KI-2026-11-16-132). A failed read or a length that differs
   // from the exact count withholds the totals with the reason; nothing falls

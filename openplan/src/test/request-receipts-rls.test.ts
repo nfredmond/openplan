@@ -146,11 +146,55 @@ function refuses(sql: string, code = "22023") {
       select count(*) from public.request_receipts where invoice_id='${a}'; rollback;`).slice(-2)).toEqual([owner, "0"]);
   });
 
-  it("can apply award conditions after recording a deposit", () => {
+  it("rejects non-dollar deposits and keeps only meaningful explanations from a finance writer", () => {
+    const invalid = ["\t", "\n", "\u00a0\ufeff\u3000", {}, false];
+    const short = (note: unknown) => deposit("980", { disallowed: "20", note, reference: "first" });
+    expect(trial(`update public.billing_invoice_records set currency_code='CAD' where id='${b}';
+      update public.workspace_members set role='admin' where workspace_id='${w}' and user_id='${viewer}';
+      ${approve} set local role authenticated; ${login(viewer)}
+      ${refuses(save([deposit("1")], b))}
+      ${invalid.map(value => refuses(save([short(value)]))).join("\n")}
+      ${save([short("\tIneligible expense\n")])}
+      ${invalid.map(reason => refuses(correct([update("1000", "first", { reason })]))).join("\n")}
+      ${correct([update("1000", "first", { reason: "\u00a0Appeal accepted\t" })])}
+      select original.note, correction.reason from public.request_receipts original
+        join public.request_receipts correction on correction.corrects=original.id
+        where original.invoice_id='${a}';`)).toBe("Ineligible expense|Appeal accepted");
+  });
+
+  it("returns a complete history through a single RLS-protected field beyond the API row cap", () => {
+    const result = trial(`${approve}
+      insert into public.request_receipts(id,invoice_id,line,kind,day,amount,reference,request_id,request_hash,recorded_by,corrects,reason)
+      select md5('${a}'||n)::uuid,'${a}',1,'payment','2025-01-02',400,case when n=1000 then 'first' end,gen_random_uuid(),'fixture','${owner}',
+        case when n>1 then md5('${a}'||(n-1))::uuid end,'Statement' from generate_series(1,1000) n;
+      set local role authenticated;
+      ${correct([update("980", "first", { reference: "Shared", disallowed: "20", note: "Excluded", reason: "Corrected total" })])}
+      ${login(viewer)}
+      select i.request_receipt_history as history into temporary table visible from public.billing_invoice_records i where id='${a}';
+      ${login(stranger)}
+      do $$ begin
+        if public.request_receipt_history(jsonb_populate_record(null::public.billing_invoice_records,
+          '{"id":"${a}"}')) is distinct from '[]'::jsonb then raise exception 'Receipt leaked'; end if;
+      end $$;
+      reset role;
+      select jsonb_array_length(history), row->>'amount', row->>'disallowed', row->>'reference', t.paid, t.disallowed
+        from visible, lateral jsonb_array_elements(history) row, public.request_receipt_totals('${a}') t
+        where row->>'reason'='Corrected total';`);
+    expect(result).toBe("1001|980.00|20.00|Shared|980.00|20.00");
+  });
+
+  it.each(["partial", "short"])("keeps a %s deposit unbound when the award later gains conditions", kind => {
     const terms = awardTermsFixture();
     terms.noticeSourceId = terms.sources[0].id = document;
     terms.ceiling = "1000.00";
-    expect(trial(`${link} ${approve} ${payment}
+    const received = kind === "partial" ? "400" : "980";
+    const details = { disallowed: kind === "partial" ? "0" : "20", note: "Excluded costs" };
+    const revision = `(select current_handoff_revision_id from public.funding_awards where id='${award}')`;
+    const bind = `update public.billing_invoice_records set award_handoff_revision_id=${revision} where id='${a}';`;
+    const coverage = `select public.managed_award_closeout('${owner}','${award}',${revision},'earned_coverage',null);`;
+    expect(trial(`${link}
+        update public.billing_invoice_records set currency_code='USD', net_amount=1000 where id='${a}';
+        ${approve} ${save([deposit(received, { ...details, reference: "first" })])}
         INSERT INTO storage.buckets(id,name) VALUES ('kb-documents','kb-documents') ON CONFLICT (id) DO NOTHING;
         INSERT INTO storage.objects(bucket_id,name,metadata) VALUES('kb-documents','${w}/${document}/notice.pdf','{"size":5}');
         INSERT INTO public.kb_documents(id,workspace_id,title,source_kind,content_type,byte_size,checksum,storage_ref,status)
@@ -164,7 +208,13 @@ function refuses(sql: string, code = "22023") {
             (SELECT jsonb_agg(jsonb_build_object('id',s->>'id','checksum',s->>'checksum','byteSize',s->'byteSize','objectIdentity',s->'objectIdentity'))
               FROM jsonb_array_elements(preview->'reviewed'->'state'->'sources') s));
         END $setup$;
-      select current_handoff_revision_id is not null from public.funding_awards where id='${award}';`)).toBe("t");
+      ${refuses(bind, "23514")} ${refuses(coverage)}
+      set local role authenticated;
+      ${refuses(correct([update(received, "first", { ...details, reference: "revised" })]))}
+      update public.billing_invoice_records set notes='Checked' where id='${a}';
+      select ${revision} is not null, i.award_handoff_revision_id is null, r.amount, r.disallowed, i.notes
+        from public.billing_invoice_records i join public.request_receipts r on r.invoice_id=i.id
+        where i.id='${a}';`)).toBe(`t|t|${received}.00|${kind === "partial" ? "0.00" : "20.00"}|Checked`);
   });
 
   it("serializes two windows with the same timestamp", async () => {

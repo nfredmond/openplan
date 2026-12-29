@@ -11,8 +11,8 @@ type RegisterInvoice = BillingInvoiceRecordLike & {
 
 /** The individual record keeps its original currency and terms after amendment. */
 export function InvoiceRegisterAmounts({ invoice, award }: { invoice: RegisterInvoice; award?: ComparableAward }) {
-  const managed = Boolean(invoice.award_handoff_revision_id || invoice.handoff_applicable_revision_id || invoice.currency_code || award?.latest_handoff_revision_id || award?.current_handoff_revision_id);
-  if (!managed && (!invoice.funding_award_id || award)) {
+  const bound = requestCurrency(invoice, award) !== null;
+  if (bound && !invoice.award_handoff_revision_id) {
     const retention = requestRetention(invoice);
     return <>
       <p className="text-sm font-semibold text-foreground">{requestAmount(invoice, award)}</p>
@@ -20,7 +20,6 @@ export function InvoiceRegisterAmounts({ invoice, award }: { invoice: RegisterIn
     </>;
   }
   const currency = invoice.currency_code;
-  const bound = requestCurrency(invoice, award) !== null;
   const amount = (value: number | string | null | undefined) => {
     if (!bound || value == null) return "not known";
     try { return formatMoney(storageMoney(value, "invoice"), { precision: "cents", currency }); }

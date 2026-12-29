@@ -1,6 +1,7 @@
 import { RequestDeposits } from "@/components/invoicing/request-deposits";
 import { costMoney } from "@/lib/invoicing/request-costs";
 import { REQUEST_RECEIPT_COLUMNS, currentReceipts, depositReferenceTotals } from "@/lib/invoicing/invoice-records";
+import { requestCurrency } from "@/lib/grants/award-currency";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { MILESTONE_AWARD_SELECT, withAwardObligation } from "@/lib/projects/award-obligation";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
@@ -692,6 +693,7 @@ export async function ReimbursementLane({
               const rowAward = invoice.funding_award_id
                 ? workspaceFundingAwards.find((award) => award.id === invoice.funding_award_id)
                 : undefined;
+              const acceptsDeposits = !invoice.award_handoff_revision_id && requestCurrency(invoice, rowAward) === "USD";
               const substantiationProjectId = invoice.project_id ?? rowAward?.project_id ?? null;
               // Checked on every read, not only when the request is logged: the
               // obligated date is often entered after the first requests exist.
@@ -840,10 +842,10 @@ export async function ReimbursementLane({
                     </div>
                   ) : null}
 
-                  {!invoice.award_handoff_revision_id && (!invoice.currency_code || invoice.currency_code === "USD") && (invoice.status === "approved_for_payment" || invoice.status === "paid" || Boolean(invoice.request_receipts?.length)) &&
+                  {(Boolean(invoice.request_receipts?.length) || (acceptsDeposits && (invoice.status === "approved_for_payment" || invoice.status === "paid"))) &&
                     <RequestDeposits
                       calendar={workspaceCalendar} invoice={invoice}
-                      owner={canWriteInvoices && invoice.status !== "rejected" ? owner : undefined}
+                      owner={canWriteInvoices && acceptsDeposits && invoice.status !== "rejected" ? owner : undefined}
                       totals={Object.fromEntries(receipts.flatMap(row => row.reference
                         ? [[row.id, costMoney(referenceTotals.get(row.reference.toLowerCase())!)]] : []))}
                     />}

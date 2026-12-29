@@ -49,6 +49,6 @@ it("includes the deposit ledger in every reimbursement money read", () => {
       for (const projection of missing(source)) failures.push(`${file} · ${projection}`);
     }
   }
-  expect(REQUEST_RECEIPT_COLUMNS).toContain("request_receipts(");
+  expect(REQUEST_RECEIPT_COLUMNS).toBe("request_receipts:request_receipt_history");
   expect(failures).toEqual([]);
 }, 30000);

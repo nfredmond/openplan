@@ -35,7 +35,8 @@ export function RequestDeposits({ invoice, calendar, owner, totals }: Props) {
   const router = useRouter();
   const [refreshing, refresh] = useTransition();
   const [sending, setSending] = useState(false);
-  const [retry, setRetry] = useState<Command | null>(null);
+  const [retry, setRetry] = useState<{ command: Command; own: boolean } | null>(null);
+  const [reviewAfter, setReviewAfter] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft[]>([]);
   const [seen, setSeen] = useState("");
   const [notice, setNotice] = useState("");
@@ -52,7 +53,10 @@ export function RequestDeposits({ invoice, calendar, owner, totals }: Props) {
   const writable = owner && invoice.updated_at && calendar;
 
   function add(kind: Draft["kind"], row?: RequestReceipt, withdraw = false) {
-    if (!draft.length) setSeen(invoice.updated_at!);
+    if (!draft.length) {
+      setSeen(invoice.updated_at!);
+      setReviewAfter(null);
+    }
     clear();
     setNotice("");
     setDraft([...draft, {
@@ -66,20 +70,32 @@ export function RequestDeposits({ invoice, calendar, owner, totals }: Props) {
     clear();
     setError("");
     setSending(true);
-    const outcome = await sendRecoverableSave(`/api/invoicing/invoices/${invoice.id}/receipts`, key, command, retry, owner);
+    const outcome = await sendRecoverableSave(`/api/invoicing/invoices/${invoice.id}/receipts`, key, command, retry?.command ?? null, owner);
     setSending(false);
     if (outcome.outcome === "saved") {
-      setDraft([]);
       setRetry(null);
-      setNotice("Saved.");
+      if (retry && !retry.own && draft.length) {
+        setReviewAfter(command.seen);
+        setNotice("The earlier save went through. Your entries are still unsaved.");
+      } else {
+        setDraft([]);
+        setNotice("Saved.");
+      }
       refresh(() => router.refresh());
     } else if (outcome.outcome === "refused") {
       if (!outcome.kept) setRetry(null);
       if (retry || !refuse(outcome.body)) setError(outcome.body.error ?? "Check the deposit and try again.");
-    } else setRetry(outcome.outcome === "held" ? outcome.command : command);
+    } else if (outcome.outcome === "held") {
+      setRetry({ command: outcome.command, own: false });
+    } else {
+      setRetry(retry ?? { command, own: true });
+    }
   }
 
+  const review = draft.length > 0 && (reviewAfter !== null || seen !== invoice.updated_at);
+
   async function submit() {
+    if (review || pending) return;
     const rows: Command["entry"]["rows"] = [];
     for (const [index, row] of draft.entries()) {
       if (row.withdrawn) {
@@ -104,7 +120,10 @@ export function RequestDeposits({ invoice, calendar, owner, totals }: Props) {
   return <details className="mt-3 min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]"
     onToggle={event => {
       if (owner && event.currentTarget.open && !draft.length) {
-        try { setRetry(JSON.parse(localStorage.getItem(key) ?? "null")); } catch { setRetry(null); }
+        try {
+          const command = JSON.parse(localStorage.getItem(key) ?? "null");
+          setRetry(command ? { command, own: false } : null);
+        } catch { setRetry(null); }
       }
     }} onClickCapture={pressed.onClickCapture} onSubmitCapture={pressed.onSubmitCapture}>
     <summary className="cursor-pointer font-medium">Deposits · Received so far {formatCurrency(position.received)}
@@ -129,7 +148,7 @@ export function RequestDeposits({ invoice, calendar, owner, totals }: Props) {
     {owner && !writable && <p>Reload this page before entering a deposit.</p>}
     {writable && (retry ? <div>
       <p>Check whether the previous save went through.</p>
-      <Button disabled={pending} onClick={() => send(retry)}>{pending ? "Checking…" : "Retry save"}</Button>
+      <Button disabled={pending} onClick={() => send(retry.command)}>{pending ? "Checking…" : "Retry save"}</Button>
     </div> : <form className="space-y-2" onSubmit={event => { event.preventDefault(); void submit(); }}>
       <fieldset disabled={pending} className="min-w-0 space-y-3">
         {draft.map((row, index) => {
@@ -153,7 +172,17 @@ export function RequestDeposits({ invoice, calendar, owner, totals }: Props) {
             <Button type="button" variant="outline" onClick={() => add("payment")}>Record deposit</Button>}
           {invoice.status === "paid" && position.held > 0 &&
             <Button type="button" variant="outline" onClick={() => add("retention")}>Record released retention</Button>}
-          {draft.length > 0 && <Button type="submit">{pending ? "Saving…" : "Save entries"}</Button>}
+          {review && <div>
+            <p>Check your entries against the latest deposits before saving.</p>
+            {reviewAfter === invoice.updated_at
+              ? <Button type="button" onClick={() => refresh(() => router.refresh())}>Refresh deposits</Button>
+              : <Button type="button" onClick={() => {
+                setSeen(invoice.updated_at!);
+                setReviewAfter(null);
+                setNotice("");
+              }}>Review complete</Button>}
+          </div>}
+          {draft.length > 0 && <Button type="submit" disabled={review}>{pending ? "Saving…" : "Save entries"}</Button>}
         </div>
         {draft.length > 0 && <p>Dates use {timeZoneInputLabel(calendar)}.</p>}
       </fieldset>

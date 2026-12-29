@@ -60,9 +60,13 @@ export type BillingInvoiceRecordLike = ManagedInvoice & {
   due_date?: string | null;
 };
 
-// Amounts come back as decimal strings, including for a correction copied into a form.
-export const REQUEST_RECEIPT_COLUMNS =
-  "request_receipts(id,kind,day,amount::text,disallowed::text,reference,note,corrects,withdrawn,reason,recorded_at,line)";
+// One computed JSON value per invoice keeps the API row cap from splitting corrections.
+export const REQUEST_RECEIPT_COLUMNS = "request_receipts:request_receipt_history";
+
+export function isOrdinaryUsdRequest(row: ManagedInvoice) {
+  return !row.award_handoff_revision_id && !row.handoff_applicable_revision_id
+    && (row.currency_code == null || row.currency_code === "USD");
+}
 
 export type RequestReceipt = {
   id: string;
@@ -490,7 +494,7 @@ export function summarizeBillingInvoiceRecords(
 ): BillingInvoiceSummary {
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
 
-  if (records?.some((r) => r.award_handoff_revision_id || r.currency_code || r.handoff_applicable_revision_id)) {
+  if (records?.some((r) => !isOrdinaryUsdRequest(r))) {
     return { totalCount:records.length,draftCount:records.filter((r) => r.status==='draft').length,submittedCount:records.filter((r) => isOutstandingStatus(r.status ?? '')).length,paidCount:records.filter((r) => r.status==='paid').length,overdueCount:records.filter((r) => isInvoiceOverdue(r.status,r.due_date,now,calendar)).length,rejectedCount:records.filter((r) => r.status==='rejected').length,
       overdueNetAmount:Number.NaN,totalNetAmount:Number.NaN,claimedNetAmount:Number.NaN,claimedGrossAmount:Number.NaN,outstandingNetAmount:Number.NaN,paidNetAmount:Number.NaN,draftNetAmount:Number.NaN,rejectedNetAmount:Number.NaN };
   }

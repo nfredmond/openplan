@@ -27,6 +27,21 @@ grant select on public.request_receipts to authenticated, service_role;
 create policy request_receipts_read on public.request_receipts for select to authenticated
   using (exists (select from public.billing_invoice_records i where i.id = invoice_id));
 
+-- A PostgREST computed field returns one value per invoice. A capped child
+-- relation could omit a correction and make the previous amount look current.
+-- Keep the caller's row policies and return only the fields the register uses.
+create function public.request_receipt_history(public.billing_invoice_records)
+returns jsonb language sql stable security invoker set search_path='' as $$
+  select coalesce(jsonb_agg(to_jsonb(entry)), '[]'::jsonb)
+  from (
+    select id, kind, day, amount::text, disallowed::text, reference, note,
+           corrects, withdrawn, reason, recorded_at, line
+    from public.request_receipts where invoice_id = ($1).id
+  ) entry
+$$;
+revoke all on function public.request_receipt_history(public.billing_invoice_records) from public, anon;
+grant execute on function public.request_receipt_history(public.billing_invoice_records) to authenticated, service_role;
+
 create function public.request_receipt_totals(p_invoice uuid)
 returns table(payments integer, paid numeric, disallowed numeric, last_day date, released numeric, release_cut numeric)
 language sql stable security definer set search_path='' as $$
@@ -48,6 +63,9 @@ create function public.record_request_receipts(p_invoice uuid, p_seen timestampt
 returns timestamptz language plpgsql security definer set search_path='' as $$
 declare i public.billing_invoice_records; o public.request_receipts; r public.request_receipts; t record; e jsonb;
   had_payments boolean;
+  -- ECMAScript String.trim whitespace, independent of the database locale.
+  whitespace constant text := U&'\0009\000A\000B\000C\000D\0020\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF';
+  explanation text;
   today date; h text := encode(sha256(convert_to(p_entry::text,'UTF8')),'hex'); saved text; n integer := 0; net numeric; stamp timestamptz;
 begin
   perform pg_advisory_xact_lock(713,1);
@@ -64,7 +82,9 @@ begin
   end if;
   if i.updated_at is distinct from p_seen then
     raise exception 'This request changed since you opened it. Reload and try again' using errcode='PT409'; end if;
-  if i.award_handoff_revision_id is not null then
+  if i.award_handoff_revision_id is not null or i.handoff_applicable_revision_id is not null
+     or exists (select from public.funding_awards a where a.id=i.funding_award_id
+                and (a.latest_handoff_revision_id is not null or a.current_handoff_revision_id is not null)) then
     raise exception 'Deposits cannot be recorded on a request under award conditions yet' using errcode='22023'; end if;
   if i.currency_code is not null and i.currency_code <> 'USD' then
     raise exception 'Record deposits on requests in US dollars' using errcode='22023'; end if;
@@ -85,7 +105,12 @@ begin
       if o.withdrawn or exists (select from public.request_receipts x where x.corrects=o.id) then
         raise exception 'That payment was already changed. Reload and try again' using errcode='PT409'; end if;
     end if;
-    if o.id is not null and coalesce(length(btrim(e->>'reason')),0) not between 1 and 500 then
+    if (e ? 'reason' and jsonb_typeof(e->'reason') <> 'string')
+       or (e ? 'note' and jsonb_typeof(e->'note') <> 'string')
+       or (e ? 'reference' and jsonb_typeof(e->'reference') <> 'string') then
+      raise exception 'Enter text for the reason, note and reference' using errcode='22023'; end if;
+    explanation := btrim(e->>'reason', whitespace);
+    if o.id is not null and coalesce(length(explanation),0) not between 1 and 500 then
       raise exception 'Give a reason for the change' using errcode='22023'; end if;
     if coalesce((e->>'withdrawn')::boolean,false) then
       if o.id is null then raise exception 'Choose a deposit to withdraw' using errcode='22023'; end if;
@@ -97,7 +122,7 @@ begin
         raise exception 'Check the deposit type and amounts' using errcode='22023'; end if;
       r.kind := e->>'kind'; r.day := public.record_day(e->>'day', today);
       r.amount := public.record_money(e->>'amount'); r.disallowed := public.record_money(coalesce(e->>'disallowed','0'));
-      r.reference := nullif(btrim(e->>'reference'),''); r.note := nullif(btrim(e->>'note'),''); r.withdrawn := false;
+      r.reference := nullif(btrim(e->>'reference', whitespace),''); r.note := nullif(btrim(e->>'note', whitespace),''); r.withdrawn := false;
       if r.amount + r.disallowed = 0 then raise exception 'Enter an amount' using errcode='22023'; end if;
       if length(r.reference)>200 or length(r.note)>1000 then
         raise exception 'Use up to 200 characters for the reference and 1,000 for the note' using errcode='22023'; end if;
@@ -106,7 +131,7 @@ begin
     end if;
     insert into public.request_receipts(invoice_id,line,kind,day,amount,disallowed,reference,note,corrects,withdrawn,reason,request_id,request_hash,recorded_by)
     values (i.id,n,r.kind,r.day,r.amount,r.disallowed,r.reference,r.note,o.id,r.withdrawn,
-            case when o.id is not null then btrim(e->>'reason') end,p_request,h,auth.uid());
+            case when o.id is not null then explanation end,p_request,h,auth.uid());
   end loop;
 
   if exists (select from public.request_receipts x where x.invoice_id=i.id and not x.withdrawn and x.reference is not null
@@ -156,6 +181,9 @@ language plpgsql security definer set search_path='' as $$
 declare t record;
 begin
   if not exists (select from public.request_receipts where invoice_id=old.id) then return new; end if;
+  if (new.award_handoff_revision_id,new.handoff_applicable_revision_id)
+     is distinct from (old.award_handoff_revision_id,old.handoff_applicable_revision_id) then
+    raise exception 'A request with deposit history cannot be bound to award conditions' using errcode='23514'; end if;
   if (new.workspace_id,new.currency_code) is distinct from (old.workspace_id,old.currency_code) then
     raise exception 'Keep the workspace and currency of the recorded deposits' using errcode='23514'; end if;
   if new.invoice_date is distinct from old.invoice_date and exists (
@@ -171,7 +199,8 @@ begin
   return new;
 end $$;
 revoke all on function public.guard_request_receipts() from public, anon, authenticated, service_role;
-create trigger request_receipts_guard before update of status, paid_date, invoice_date, workspace_id, currency_code on public.billing_invoice_records
+create trigger request_receipts_guard before update of status, paid_date, invoice_date, workspace_id, currency_code,
+  award_handoff_revision_id, handoff_applicable_revision_id on public.billing_invoice_records
   for each row execute function public.guard_request_receipts();
 
 -- Preserve 20261215000300 except for the deposit adjustment.

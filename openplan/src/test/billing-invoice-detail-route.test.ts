@@ -709,6 +709,17 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
       if (kind === "managed") expect(state.saved[0]).toMatchObject({ award_handoff_revision_id: revisionId, currency_code: "USD" });
       if (kind === "unlink") expect(fundingAwardsSelectMock).not.toHaveBeenCalled();
     });
+    it("refuses to bind a request with deposit history to award conditions", async () => {
+      const state = arrange();
+      Object.assign(state.invoice, { currency_code: "USD", status: "paid", request_receipts: [{ amount: "380", disallowed: "20" }] });
+      Object.assign(state.award, { latest_handoff_revision_id: revisionId, current_handoff_revision_id: revisionId });
+      const response = await patchInvoice(jsonRequest({ ...workspace, fundingAwardId: awardId, reviewedLink,
+        awardHandoffRevisionId: revisionId, currencyCode: "USD" }), invoiceParams);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: expect.stringMatching(/deposit history/) });
+      expect(state.saved).toEqual([]);
+    });
+
     it("refuses to move a request to a rescinded award, and keeps one already there", async () => {
       const link = { ...workspace, fundingAwardId: awardId, reviewedLink, awardHandoffRevisionId: revisionId, currencyCode: "USD" };
       const terms = { latest_handoff_revision_id: revisionId, current_handoff_revision_id: revisionId };
