@@ -209,13 +209,13 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     cleanup();
   });
 
-  it("names a few assumptions on the entry card and counts the rest without printing them", async () => {
+  it("lists named assumptions on the entry card and counts the rest without printing them", async () => {
     setTable("scenario_entries", { data: [{ ...ALTERNATIVE_ENTRY_ROW,
       assumptions_json: { solver: "private", baseYear: 2020, costYear: 2025, horizonYear: 2045, transitService: "Hourly" },
     }], error: null });
     await renderDetailPage("alternatives");
-    expect(screen.getByText("Base year: 2020 · Cost year: 2025 · Horizon year: 2045 · 2 more")).toBeInTheDocument();
-    expect(screen.queryByText(/solver: private/)).not.toBeInTheDocument();
+    expect(screen.getByText("Recorded (5)").parentElement)
+      .toHaveTextContent("Recorded (5)Base year 2020Cost year 2025Horizon year 2045Transit service Hourly1 not listed");
   });
 
   it("does not tell the planner to register a baseline when the entries could not be read", async () => {
@@ -251,8 +251,9 @@ describe("the scenario entry registry, rendered for real, never restates a faile
 
     await renderDetailPage("alternatives");
     expect(screen.getByText("Manage entry")).toBeInTheDocument();
-    expect(screen.getByText("Lanes: 2 · 3 more")).toBeInTheDocument();
-    expect(screen.getByText("Managed execution")).toBeInTheDocument();
+    const assumptions = screen.getByText("Recorded (4)").parentElement?.textContent;
+    expect(assumptions).toBe("Recorded (4)Lanes 23 not listed");
+    expect(screen.getByText("New model run")).toBeInTheDocument();
     cleanup();
 
     setMemberRole("viewer");
@@ -260,10 +261,10 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     expect(screen.getAllByText(ALTERNATIVE_ENTRY_ROW.label).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
     expect(screen.queryByText("Manage entry")).not.toBeInTheDocument();
-    expect(screen.queryByText("Managed execution")).not.toBeInTheDocument();
-    // The form held the rest of the entry, so the card shows all of it.
+    expect(screen.queryByText("New model run")).not.toBeInTheDocument();
+    // The card shows the whole summary, and the same assumptions an editor's card does.
     expect(screen.getByText(summary)).not.toHaveClass("line-clamp-3");
-    expect(screen.getByText('lanes: 2 · speed: 25 mph · growth: 0.01 · parking: {"removed":40}')).toBeInTheDocument();
+    expect(screen.getByText("Recorded (4)").parentElement?.textContent).toBe(assumptions);
     // Opening the evidence is not a write.
     expect(screen.queryAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Review in Studio"]);
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
@@ -280,7 +281,7 @@ describe("the scenario entry registry, rendered for real, never restates a faile
 
     await renderDetailPage("alternatives");
 
-    expect(screen.queryByText(/No model is anchored to this scenario set yet/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No model uses this scenario set yet/i)).not.toBeInTheDocument();
     expect(
       screen.getByText(/models anchored to this scenario set could not be read/i)
     ).toBeInTheDocument();

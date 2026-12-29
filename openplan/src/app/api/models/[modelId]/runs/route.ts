@@ -1297,7 +1297,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
             const parsedProgram = tripGenProgramSchema.safeParse(storedCandidate);
             if (!parsedProgram.success) {
               const message =
-                "Stored land-use program (assumptions_json.tripGenProgram) is malformed for the trip-generation engine.";
+                "The saved trip generation land uses are incomplete. Check the scenario's assumptions, then launch again.";
               await failRun(message);
               audit.warn("ite_trip_gen_program_invalid", {
                 modelId: access.model.id,
@@ -1313,7 +1313,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
         if (!program) {
           const message =
-            "No land-use program found. Provide tripGenProgram inline, reference an assumptionSetId, or store one at the scenario entry's assumptions_json.tripGenProgram.";
+            "No land-use program found. Add trip generation to the scenario entry's assumptions, then launch again.";
           await failRun(message);
           return NextResponse.json({ error: message }, { status: 422 });
         }

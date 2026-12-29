@@ -1,4 +1,5 @@
 import { DEFAULT_TRIP_GEN_RATE_BY_KEY, TRIP_GEN_UNIT_LABELS } from "@/lib/models/ite-rates";
+import type { TripGenComparisonBasis } from "@/lib/models/ite-trip-generation";
 import { GUIDED_AUTO_TRIP_CHANGE_KIND } from "@/lib/models/project-comparison";
 
 export type ScenarioComparisonAssumptionInput = Record<string, unknown> | null | undefined;
@@ -19,6 +20,8 @@ export type ScenarioComparisonSourceContextInput = {
     attachedRun?: { title?: string | null } | null;
   };
   changedMetricCount?: number;
+  /** True when no figure on the two runs could be compared. */
+  nothingCompared?: boolean;
   indicatorDeltaCount?: number;
   evidenceLabels?: string[];
   caveats?: string[];
@@ -46,7 +49,7 @@ export type ScenarioComparisonSourceContext = {
   evidenceLabels: string[];
 };
 
-const PLANNER_ASSUMPTION_LABELS: Record<string, string> = {
+export const PLANNER_ASSUMPTION_LABELS: Record<string, string> = {
   analysisMethod: "Analysis method",
   baseYear: "Base year",
   costYear: "Cost year",
@@ -91,10 +94,15 @@ const PLANNER_ASSUMPTION_LABELS: Record<string, string> = {
   value: "Value",
 };
 
+export const TRIP_COMPARISON_BASIS_LABELS: Record<TripGenComparisonBasis, string> = {
+  no_build_zero: "No build, zero trips",
+  existing_use_net_new: "Net new trips over existing use",
+};
+
 const DEFAULT_SCENARIO_COMPARISON_CAVEAT =
   "Planning analysis and evidence triage only; not a validated behavioral forecast or certified model calibration.";
 
-function asRecord(value: unknown): Record<string, unknown> | null {
+export function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return null;
   }
@@ -130,7 +138,7 @@ function dedupeStrings(values: Array<string | null | undefined>): string[] {
 }
 
 /** Second spellings of a planning field. Both name the same field unless a record holds both. */
-const PLANNER_ASSUMPTION_ALIASES: Record<string, string> = {
+export const PLANNER_ASSUMPTION_ALIASES: Record<string, string> = {
   network_source: "networkSource",
   network_scope: "networkScope",
   geographyLabel: "geography",
@@ -172,29 +180,40 @@ export function planningValue(value: unknown): string | null {
 }
 
 /**
- * `listed` holds the fields a planner can read by name. `other` holds every
- * recorded value that is not listed, so a screen can count and compare what it
- * leaves out. Never print the keys or values in `other`, or `raw`.
+ * `listed` holds the fields a planner can read by name. `blank` holds the labels
+ * of the named fields saved with no value. `other` holds every recorded value
+ * that is not listed, so a screen can count and compare what it leaves out.
+ * Never print the keys or values in `other`, or `raw`.
  */
 export type PlanningFields = {
   listed: Map<string, { label: string; value: string; raw: string }>;
+  blank: Map<string, string>;
   other: Map<string, string>;
 };
 
+/** A name a planner typed ("Toll per mile"), not a key a program wrote (tollPerMile, toll_per_mile). */
+const TYPED_NAME = /^[A-Z][^_]*$/;
+
 export function planningFields(input: ScenarioComparisonAssumptionInput): PlanningFields {
   const listed: PlanningFields["listed"] = new Map();
+  const blank: PlanningFields["blank"] = new Map();
   const other: PlanningFields["other"] = new Map();
   const leaveOut = (key: string, raw: unknown) => {
     if (isRecorded(raw)) other.set(key, JSON.stringify(raw));
   };
   const leaveOutRest = (record: Record<string, unknown>, path: string, handled: readonly string[]) => {
     for (const [key, raw] of Object.entries(record)) {
-      if (!handled.includes(key)) leaveOut(path + key, raw);
+      if (handled.includes(key)) continue;
+      if (!path && TYPED_NAME.test(key)) add(key, displayText(key), raw);
+      else leaveOut(path + key, raw);
     }
   };
   const add = (key: string, label: string, raw: unknown, unit?: unknown) => {
     const text = valueText(raw);
-    if (text === null) return leaveOut(key, raw);
+    if (text === null) {
+      if (raw !== undefined && !isRecorded(raw)) blank.set(key, label);
+      return leaveOut(key, raw);
+    }
     const unitText = valueText(unit);
     // "12 × 1,000 sq ft" keeps the quantity apart from a unit that starts with a number.
     const suffix = !unitText ? "" : unitText === "%" ? "%" : (/^\d/.test(unitText) ? " × " : " ") + displayText(unitText);
@@ -227,11 +246,10 @@ export function planningFields(input: ScenarioComparisonAssumptionInput): Planni
     ]);
   }
 
-  if (!program) return { listed, other };
+  if (!program) return { listed, blank, other };
   add("trip.length", "Average trip length", program.avgTripLengthMiles, "miles");
   const basis = program.comparisonBasis;
-  add("trip.basis", "Comparison basis", basis === "no_build_zero" ? "No build, zero trips"
-    : basis === "existing_use_net_new" ? "Net new trips over existing use" : basis);
+  add("trip.basis", "Comparison basis", TRIP_COMPARISON_BASIS_LABELS[basis as TripGenComparisonBasis] ?? basis);
   const items = Array.isArray(program.lineItems) ? program.lineItems : [];
   leaveOutRest(program, "trip.", ["avgTripLengthMiles", "comparisonBasis", ...(items.length ? ["lineItems"] : [])]);
   const seen = new Map<string, number>();
@@ -274,7 +292,7 @@ export function planningFields(input: ScenarioComparisonAssumptionInput): Planni
     leaveOutRest(item, path, ["quantity", "internalCaptureShare", "passByShare",
       ...(custom ? ["rate"] : defaultRate ? ["rateKey"] : ["landUse", "unitBasis", "dailyTripsPerUnit"])]);
   }
-  return { listed, other };
+  return { listed, blank, other };
 }
 
 /** Compares recorded values, not the text on screen, so two different hidden values still differ. */
@@ -326,6 +344,7 @@ export function buildScenarioComparisonSourceContext({
   baselineEntry,
   candidateEntry,
   changedMetricCount,
+  nothingCompared = false,
   indicatorDeltaCount,
   evidenceLabels: rawEvidenceLabels = [],
   caveats: rawCaveats = [],
@@ -363,7 +382,9 @@ export function buildScenarioComparisonSourceContext({
     caveatSummary: `Caveat posture: ${caveats.join(" ")}`,
     caveats,
     exportReady,
-    exportReadiness: exportReady
+    exportReadiness: nothingCompared
+      ? "Export readiness: not ready, because nothing could be compared."
+      : exportReady
       ? "Export readiness: ready for a draft comparison packet when the report also carries these run links, assumptions, and caveats."
       : "Export readiness: run links are present, but no headline scorecard movement is detected; review assumptions before drafting narrative.",
     evidenceLabels,

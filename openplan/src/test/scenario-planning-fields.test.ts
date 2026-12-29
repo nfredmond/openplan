@@ -24,6 +24,13 @@ describe("scenario planning fields", () => {
     expect(result).toEqual({ changes: [], notListed: 3, notListedDiffer: 2 });
   });
 
+  it("lists a name a planner typed, keeps a program's own key out, and names a blank field", () => {
+    const fields = planningFields({ "Toll per mile": 0.25, toll_per_mile: 1, solverKey: "x", lanes: null, solverSeed: null });
+    expect([...fields.listed.values()].map(({ label, value }) => `${label}: ${value}`)).toEqual(["Toll per mile: 0.25"]);
+    expect(fields.other.size).toBe(2);
+    expect([...fields.blank.values()]).toEqual(["Lanes"]);
+  });
+
   it("lists plain lists and counts nested ones", () => {
     expect(compare({ projectPackage: ["A", "B"] }, { projectPackage: ["A", "C"] }).changes).toEqual([
       { label: "Project package", change: "Changed", baseline: "A, B", alternative: "A, C" },

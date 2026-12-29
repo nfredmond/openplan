@@ -1088,7 +1088,7 @@ describe("/api/models/[modelId]/runs", () => {
 
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({
-      error: expect.stringContaining("malformed"),
+      error: expect.stringContaining("land uses are incomplete"),
     });
     expect(modelRunUpdateMock).toHaveBeenCalledWith(
       expect.objectContaining({ status: "failed" })
