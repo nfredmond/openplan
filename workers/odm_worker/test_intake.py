@@ -109,12 +109,38 @@ def check_manifest_size_mismatch(base_url, work_root):
     print("  size mismatch fails naming the file and both numbers")
 
 
+def check_manifest_photo_that_would_be_skipped(work_root):
+    """collect_images drops a DNG without a word, so a mixed flight would be
+    processed with fewer photos than its manifest lists."""
+    fetched = []
+    for filename in ("DJI_0003.DNG", "DJI_0003", ".jpg", "DJI_0003.jfif"):
+        imagery = {
+            "type": "photo_manifest",
+            "photos": [
+                {"url": "https://x/a", "filename": "DJI_0001.JPG"},
+                {"url": "https://x/b", "filename": filename},
+            ],
+            "imageCount": 2,
+        }
+        try:
+            intake.prepare_imagery(
+                imagery, os.path.join(work_root, "manifest-skip"), fetcher=lambda *a: fetched.append(a)
+            )
+            raise AssertionError(f"{filename} would be skipped without a word")
+        except intake.IntakeError as exc:
+            assert filename in str(exc) and "DJI_0001.JPG" not in str(exc), str(exc)
+    assert not fetched, "the refusal must come before any download"
+    print("  a manifest photo the worker would skip is refused by name, before any download")
+
+
 def check_zip_happy_path_and_slip(base_url, serve_dir, work_root):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("photos/DJI_0001.JPG", JPEG_A)
         archive.writestr("photos/DJI_0002.jpg", JPEG_B)
         archive.writestr("readme.txt", b"not an image")
+        archive.writestr("photos/DJI_0001.DNG", b"II*\x00raw")
+        archive.writestr("photos/DJI_0002.dng", b"II*\x00raw")
         # The hostile entry: would land OUTSIDE the extraction dir if honored.
         archive.writestr("../evil.jpg", b"\xff\xd8escape\xff\xd9")
     with open(os.path.join(serve_dir, "mission.zip"), "wb") as handle:
@@ -126,6 +152,9 @@ def check_zip_happy_path_and_slip(base_url, serve_dir, work_root):
     images = intake.collect_images(images_dir)
     names = sorted(os.path.basename(p) for p in images)
     assert names == ["DJI_0001.JPG", "DJI_0002.jpg"], names
+    assert intake.unused_files_note(images_dir) == "3 file(s) were not used (2 .dng, 1 .txt)", (
+        intake.unused_files_note(images_dir)
+    )
     assert not os.path.exists(os.path.join(work, "evil.jpg")), (
         "the zip-slip entry escaped the images directory"
     )
@@ -138,7 +167,7 @@ def check_zip_happy_path_and_slip(base_url, serve_dir, work_root):
 def check_zip_with_no_images(base_url, serve_dir, work_root):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("logs/flight.txt", b"telemetry only")
+        archive.writestr("raw/DJI_0001.DNG", b"II*\x00raw")
     with open(os.path.join(serve_dir, "empty.zip"), "wb") as handle:
         handle.write(buffer.getvalue())
 
@@ -149,7 +178,7 @@ def check_zip_with_no_images(base_url, serve_dir, work_root):
         )
         raise AssertionError("a ZIP with no images must fail the intake")
     except intake.IntakeError as exc:
-        assert "no image files" in str(exc), str(exc)
+        assert "no image files" in str(exc) and "1 .dng" in str(exc), str(exc)
     print("  a ZIP with no images is refused with the reason")
 
 
@@ -279,6 +308,7 @@ def main():
         check_manifest_happy_path(base_url, work_root)
         check_manifest_checksum_mismatch(base_url, work_root)
         check_manifest_size_mismatch(base_url, work_root)
+        check_manifest_photo_that_would_be_skipped(work_root)
         check_zip_happy_path_and_slip(base_url, serve_dir, work_root)
         check_zip_with_no_images(base_url, serve_dir, work_root)
         check_manifest_filenames_are_data()

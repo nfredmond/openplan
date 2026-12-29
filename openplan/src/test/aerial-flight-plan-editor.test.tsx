@@ -174,7 +174,7 @@ describe("FlightPlanEditor", () => {
         boundary_margin_m: String(body.boundaryMarginM),
         corridor_width_m: null,
         crew_pilot_name: null,
-        rth_altitude_m: null,
+        rth_altitude_m: body.rthAltitudeM ? String(body.rthAltitudeM) : null,
         notes: null,
         generated_plan: body.generatedPlan ?? null,
         generated_with: body.generatedPlan ? expectedHash : null,
@@ -238,7 +238,8 @@ describe("FlightPlanEditor", () => {
       "href",
       `/api/aerial/missions/${MISSION_ID}/flight-plan/export?format=kml`
     );
-    expect(screen.queryByText(/saved plan predates these settings/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Saved flight lines do not match/)).not.toBeInTheDocument();
+    expect(screen.getByText("No return-to-home altitude is recorded. Set one on the controller. It is not in these files.")).toBeInTheDocument();
 
     typeInto(/Usable flight minutes/, "18");
     expect(screen.queryByRole("link", { name: /DJI Pilot 2/ })).toBeNull();
@@ -246,14 +247,62 @@ describe("FlightPlanEditor", () => {
 
     // Drift ONE parameter: the stale warning fires and exports lock again.
     typeInto(/Side overlap/, "72");
-    expect(screen.getByText(/Flight plan settings changed/)).toBeInTheDocument();
+    expect(screen.getByText(/Saved flight lines do not match/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /DJI Pilot 2/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/Exports are locked while the saved plan predates/)).toBeInTheDocument();
+    expect(screen.getByText(/Exports are locked until the saved lines match/)).toBeInTheDocument();
 
     // Drift back: fresh again, exports return.
     typeInto(/Side overlap/, "70");
-    expect(screen.queryByText(/Flight plan settings changed/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Saved flight lines do not match/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /DJI Pilot 2/ })).toBeInTheDocument();
+
+    // A height that cannot be saved is refused, not dropped.
+    typeInto(/Return-to-home altitude/, "0");
+    fireEvent.click(screen.getByRole("button", { name: "Save flight plan" }));
+    expect(screen.getByText(/Return-to-home altitude must be more than 0 m/)).toBeInTheDocument();
+    expect(fetchCalls.filter((call) => call.init?.method === "PUT")).toHaveLength(1);
+    typeInto(/Return-to-home altitude/, "60");
+    fireEvent.click(screen.getByRole("button", { name: "Save flight plan" }));
+    expect(await screen.findByText("Set the return-to-home altitude to 60 m on the controller. It is not in these files.")).toBeInTheDocument();
+  });
+
+  it("keeps exports locked for saved lines that do not name their settings", async () => {
+    const settings = { altitude: 85, front: 80, side: 70, speed: 6, pitch: -90, margin: 4 };
+    const hash = hashFlightPlanParams({
+      aoiGeojson: AOI, cameraKey: "generic-1-inch-20mp", targetGsdCmPerPx: null, altitudeAglM: settings.altitude,
+      frontOverlapPct: settings.front, sideOverlapPct: settings.side, speedMS: settings.speed,
+      gimbalPitchDeg: settings.pitch, crossGrid: false, boundaryMarginM: settings.margin, corridorWidthM: null,
+    });
+    const plan = (paramsHash?: string) => ({
+      schemaVersion: FLIGHT_SNAPSHOT_SCHEMA_VERSION, paramsHash, altitudeM: settings.altitude, gsdCm: 2.3,
+      lines: [{ index: 0, grid: "primary", start: [0, 0], end: [0, 1], headingDeg: 0, lengthM: 9, photoPoints: [[0, 0]] }],
+      lineCount: 1, photoCount: 1, totalFlightDistanceM: 9, estimatedDurationSeconds: 9, estimatedBatteryLegs: 1,
+      assumptions: [], input: { speedMps: settings.speed, flightMinutesPerBattery: 20, turnAllowanceSeconds: 8 },
+    });
+    const load = (paramsHash?: string) => vi.mocked(fetch).mockResolvedValueOnce(Response.json({ flightPlan: {
+      camera_key: "generic-1-inch-20mp", target_gsd_cm_per_px: null, altitude_agl_m: settings.altitude,
+      front_overlap_pct: settings.front, side_overlap_pct: settings.side, speed_m_s: settings.speed,
+      gimbal_pitch_deg: settings.pitch, cross_grid: false, boundary_margin_m: settings.margin, corridor_width_m: null,
+      crew_pilot_name: null, rth_altitude_m: null, notes: null, generated_plan: plan(paramsHash), generated_with: hash,
+    } }));
+    load();
+    const view = render(<FlightPlanEditor missionId={MISSION_ID} aoiGeojson={AOI} canEdit />);
+    expect(await screen.findByText("Generate the flight lines again")).toBeInTheDocument();
+    expect(screen.getByText(/saved before OpenPlan recorded.*Generate the lines again/)).toBeInTheDocument();
+    expect(screen.queryByText(/do not match/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /DJI Pilot 2/ })).toBeNull();
+    view.unmount();
+    load();
+    const viewer = render(<FlightPlanEditor missionId={MISSION_ID} aoiGeojson={AOI} canEdit={false} />);
+    expect(await screen.findByText(/Ask an editor to generate, check and save them again/)).toBeInTheDocument();
+    viewer.unmount();
+    load("old area");
+    const other = render(<FlightPlanEditor missionId={MISSION_ID} aoiGeojson={AOI} canEdit />);
+    expect(await screen.findByText("Saved flight lines do not match")).toBeInTheDocument();
+    other.unmount();
+    load(hash);
+    render(<FlightPlanEditor missionId={MISSION_ID} aoiGeojson={AOI} canEdit />);
+    expect(await screen.findByRole("link", { name: /DJI Pilot 2/ })).toBeInTheDocument();
   });
 
   it("read-only members see no form but keep the saved plan and exports", async () => {
@@ -405,14 +454,14 @@ describe("Repeat visit draft", () => {
     view.unmount();
     loadSaved();
     render(<FlightPlanEditor {...props} projectId={undefined} />);
-    await screen.findByText("Flight plan settings changed");
+    await screen.findByText("Saved flight lines do not match");
     expect(screen.queryByRole("button", launcher)).toBeNull();
   });
 
   it("offers no repeat to a viewer or when the read fails", async () => {
     loadSaved();
     const view = render(<FlightPlanEditor {...props} canEdit={false} />);
-    await screen.findByText("Flight plan settings changed");
+    await screen.findByText("Saved flight lines do not match");
     expect(screen.queryByRole("button", launcher)).toBeNull();
     view.unmount();
     vi.mocked(fetch).mockResolvedValueOnce(Response.json({}, { status: 500 }));

@@ -30,6 +30,7 @@ import {
   buildFlightPlanSnapshot,
   LITCHI_WAYPOINT_LIMIT,
   parseFlightPlanSnapshot,
+  returnHomeNote,
   type ParsedFlightSnapshot,
 } from "@/lib/aerial/flight-exports";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
@@ -236,7 +237,13 @@ export function FlightPlanEditor({
   ]);
 
   const savedPlanStale =
-    savedGeneratedWith !== null && (currentHash === null || currentHash !== savedGeneratedWith);
+    savedGeneratedWith !== null &&
+    (currentHash === null ||
+      currentHash !== savedGeneratedWith ||
+      // The export refuses lines that do not name the settings they came from.
+      (savedSnapshot !== null && savedSnapshot.paramsHash !== currentHash));
+  // Every plan saved before lines named their settings. Nothing may have changed.
+  const savedLinesUnnamed = savedSnapshot !== null && savedSnapshot.paramsHash === null;
   const previewStale = grid !== null && (currentHash === null || currentHash !== gridParamsHash || gridBattery !== batteryValue);
   const exportsReady = savedSnapshot !== null && savedGeneratedWith !== null && !savedPlanStale &&
     batteryValue === savedSnapshot.input.flightMinutesPerBattery;
@@ -511,6 +518,10 @@ export function FlightPlanEditor({
       return;
     }
     const rthValue = parsePositive(rthText);
+    if (rthText.trim() !== "" && rthValue === null) {
+      setSaveError("Return-to-home altitude must be more than 0 m, or blank.");
+      return;
+    }
 
     // The snapshot rides along only when it was generated from EXACTLY the
     // settings being saved; otherwise the stored snapshot (if any) stays and
@@ -913,8 +924,16 @@ export function FlightPlanEditor({
       {savedPlanStale ? (
         <StateBlock
           tone="warning"
-          title="Flight plan settings changed"
-          description="The settings above no longer match the ones the saved flight lines were generated from (the mission AOI counts too). Generate again and save, or exports will stay locked. A crew must never fly lines nobody reviewed under the current settings."
+          title={savedLinesUnnamed ? "Generate the flight lines again" : "Saved flight lines do not match"}
+          description={`${
+            savedLinesUnnamed
+              ? "These lines were saved before OpenPlan recorded their area and settings."
+              : "They cannot be matched to the current area and settings."
+          } ${
+            canEdit
+              ? "Generate the lines again, check them and save to unlock exports."
+              : "Ask an editor to generate, check and save them again to unlock exports."
+          }`}
           compact
         />
       ) : null}
@@ -1013,6 +1032,7 @@ export function FlightPlanEditor({
                 </a>
               </Button>
             </div>
+            {savedRow ? <p className="text-sm">{returnHomeNote(savedRow.rth_altitude_m, "these files")}</p> : null}
             {savedSnapshot && savedSnapshot.photoCount > LITCHI_WAYPOINT_LIMIT ? (
               <p className="text-xs text-muted-foreground">
                 Litchi caps a mission at {LITCHI_WAYPOINT_LIMIT} waypoints; this plan has{" "}
@@ -1025,7 +1045,9 @@ export function FlightPlanEditor({
           <p className="text-xs text-muted-foreground">
             {savedSnapshot === null
               ? "Exports unlock once a generated flight plan is saved. Generate the lines, review them, then save."
-              : "Exports are locked while the saved plan predates the current settings. Regenerate and save first."}
+              : savedLinesUnnamed
+                ? "Exports are locked until the lines are generated again and saved."
+                : "Exports are locked until the saved lines match the current area and settings."}
           </p>
         )}
       </div>}
