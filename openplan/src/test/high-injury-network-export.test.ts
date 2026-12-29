@@ -73,6 +73,36 @@ describe("the map layer", () => {
   });
 });
 
+describe("a shape that crosses 180 degrees", () => {
+  const exported = (geometry: HighInjuryNetworkSegment["geometry"]) => {
+    const { features } = buildHighInjuryNetworkGeoJson(input({ ...roads, segments: [piece({ geometry })] }));
+    expect(features).toHaveLength(1);
+    expect(features[0]).toMatchObject({ id: "road:0000abcd:0", properties: { crashCount: 3 } });
+    return features[0].geometry;
+  };
+
+  it("is a road cut there, once for each crossing, from either side", () => {
+    expect(exported({ type: "LineString", coordinates: [[179.998, 52], [-179.998, 52.002], [179.998, 52.004]] })).toEqual({
+      type: "MultiLineString", coordinates: [
+        [[179.998, 52], [180, expect.closeTo(52.001, 9)]], [[180, expect.closeTo(52.003, 9)], [179.998, 52.004]],
+        [[-180, expect.closeTo(52.001, 9)], [-179.998, 52.002], [-180, expect.closeTo(52.003, 9)]],
+      ],
+    });
+    expect(exported({ type: "LineString", coordinates: [[-179.998, 52], [179.998, 52]] })).toEqual({
+      type: "MultiLineString", coordinates: [[[180, 52], [179.998, 52]], [[-179.998, 52], [-180, 52]]].map((part) => expect.arrayContaining(part)),
+    });
+  });
+
+  it("is a grid square written as two closed squares", () => {
+    const geometry = exported({ type: "Polygon", coordinates: [[[179.99, 52], [-179.995, 52], [-179.995, 52.01], [179.99, 52.01], [179.99, 52]]] });
+    if (geometry.type !== "MultiPolygon") throw new Error(geometry.type);
+    const rings = geometry.coordinates.map(([ring]) => ring);
+    expect(rings).toHaveLength(2);
+    for (const ring of rings) expect(ring.at(-1)).toEqual(ring[0]);
+    expect(rings.map((ring) => [Math.min(...ring.map(([lon]) => lon)), Math.max(...ring.map(([lon]) => lon))])).toEqual([[179.99, 180], [-180, -179.995]]);
+  });
+});
+
 describe("the table", () => {
   const lines = (csv: string) => csv.trimEnd().split("\n");
 
