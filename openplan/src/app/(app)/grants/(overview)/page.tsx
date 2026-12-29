@@ -47,6 +47,7 @@ import {
 import {
   awardForNextObligation,
   buildProjectFundingStackSummary,
+  committedAwardTotals,
 } from "@/lib/projects/funding";
 import {
   buildLatestBcaScreeningByProjectId,
@@ -596,7 +597,8 @@ export default async function GrantsPage({
   );
   const invoiceById = new Map(fundingInvoices.map((invoice) => [invoice.id, invoice]));
   const hasManagedAwards = fundingAwards.some((a) => a.latest_handoff_revision_id || a.current_handoff_revision_id);
-  const committedAwardAmount = hasManagedAwards ? Number.NaN : fundingAwards.reduce((sum, award) => sum + Number(award.awarded_amount ?? 0), 0);
+  const awardTotals = committedAwardTotals(fundingAwards);
+  const committedAwardAmount = hasManagedAwards ? Number.NaN : awardTotals.committed;
   const trackedMatchAmount = hasManagedAwards ? Number.NaN
     : statedMatchTotal(fundingAwards, fundingAwards.reduce((sum, award) => sum + Number(award.match_amount ?? 0), 0));
   const awardLinkedInvoices = fundingInvoices.filter((invoice) => Boolean(invoice.funding_award_id));
@@ -1033,6 +1035,7 @@ export default async function GrantsPage({
             fundingAwardsCount={fundingAwards.length}
             fundingProjectStacks={fundingProjectStacks}
             committedAwardAmount={committedAwardAmount}
+            committedReleasedAmount={awardTotals.released}
             trackedMatchAmount={trackedMatchAmount}
             matchLeftOut={matchLeftOutText(fundingAwards)}
             uninvoicedCommittedAmount={uninvoicedCommittedAmount}

@@ -5,7 +5,7 @@ export function AwardFundingFacts({ awards, snapshot }: { awards?: ComparableAwa
   const facts = snapshot ?? comparableAwardFunding(awards ?? []);
   return (
     <div className="space-y-1 text-sm">
-      <p>Recorded award ceilings: {formatCurrencyTotals(comparableFundingTotals(facts, "ceiling"))}</p>
+      <p>{facts.released ? "Committed" : "Recorded award ceilings"}: {formatCurrencyTotals(comparableFundingTotals(facts, "ceiling"))}</p>
       <p>Recorded match: {formatCurrencyTotals(comparableFundingTotals(facts, "match"))}</p>
       {facts.reasons.map((reason) => <p key={reason}>{reason}</p>)}
       <p>These ceilings do not establish spending authorization or available cash. Funding-gap comparisons require a compatible target currency and matching cost years and estimation assumptions.</p>

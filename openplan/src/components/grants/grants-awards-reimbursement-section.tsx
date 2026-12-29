@@ -1,7 +1,7 @@
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
-import { awardsLeftOutText, comparableAwardFunding, comparableFundingTotals, isRescindedAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
+import { awardsLeftOutText, comparableAwardFunding, comparableFundingTotals, isRescindedAward, matchLeftOutText, statedMatchTotal, releasedAtCloseoutAside, releasedAtCloseoutText } from "@/lib/grants/award-handoff";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -45,6 +45,7 @@ type ProjectFundingStack = {
     obligationMetCount?: number;
     latestObligationMetOn?: string | null;
     committedFundingAmount: number;
+    committedReleasedAmount?: number;
     committedMatchAmount: number;
     requestedReimbursementAmount: number;
     paidReimbursementAmount: number;
@@ -87,6 +88,7 @@ export function GrantsAwardsReimbursementSection({
   fundingAwardsCount,
   fundingProjectStacks,
   committedAwardAmount,
+  committedReleasedAmount = 0,
   trackedMatchAmount,
   matchLeftOut,
   uninvoicedCommittedAmount,
@@ -106,6 +108,8 @@ export function GrantsAwardsReimbursementSection({
   fundingAwardsCount: number;
   fundingProjectStacks: ProjectFundingStack[];
   committedAwardAmount: number;
+  /** What closeouts took off `committedAwardAmount`. */
+  committedReleasedAmount?: number;
   trackedMatchAmount: number;
   /** The awards whose match is zero or was left blank, in words. Null when there are none. */
   matchLeftOut: string | null;
@@ -138,6 +142,7 @@ export function GrantsAwardsReimbursementSection({
   const managed = awards.some((award)=>award.latest_handoff_revision_id || award.current_handoff_revision_id);
   // Every award must be here before any are added up.
   const comparable = managed && awards.length === fundingAwardsCount ? comparableAwardFunding(awards) : null;
+  const releasedText = releasedAtCloseoutText(comparable ?? { committedReleasedAmount });
   const uninvoiced = comparable ? uninvoicedByCurrency(awards, fundingProjectStacks.flatMap((stack) => stack.linkedInvoices)) : null;
   const requestsLeftOut = requestsLeftOutText(linkedInvoices, fundingAwards);
   const rejectedCount = linkedInvoices.filter((invoice) => invoice.status === "rejected").length;
@@ -204,6 +209,7 @@ export function GrantsAwardsReimbursementSection({
         <div className="module-summary-card">
           <p className="module-summary-label">Committed dollars</p>
           <p className="module-summary-value text-base leading-tight">{comparable ? formatCurrencyTotals(comparableFundingTotals(comparable, "ceiling")) : formatCurrency(committedAwardAmount)}</p>
+          {releasedText ? <p className="module-summary-detail">{releasedText}.</p> : null}
           {comparable?.leftOut?.map((item) => <p key={item.reason} className="module-summary-detail">{awardsLeftOutText(item)}</p>)}
         </div>
         <div className="module-summary-card">
@@ -364,7 +370,7 @@ export function GrantsAwardsReimbursementSection({
                     {terms ? <AwardFundingFacts snapshot={terms} /> : null}
                     <div className="module-record-meta">
                       {item.awards.map((award) => <Link key={award.id} className="module-record-chip underline" href={`/grants/award-conditions?awardId=${award.id}`}>Conditions: {award.title}</Link>)}
-                      <span className="module-record-chip">Recorded award ceilings {terms ? formatCurrencyTotals(comparableFundingTotals(terms, "ceiling")) : formatCurrency(item.summary.committedFundingAmount)}</span>
+                      <span className="module-record-chip">{terms ? `${terms.released ? "Committed" : "Recorded award ceilings"} ${formatCurrencyTotals(comparableFundingTotals(terms, "ceiling"))}` : `Committed ${formatCurrency(item.summary.committedFundingAmount)}`}{releasedAtCloseoutAside(terms ?? item.summary)}</span>
                       <span className="module-record-chip">Match {terms ? formatCurrencyTotals(comparableFundingTotals(terms, "match")) : formatCurrency(statedMatchTotal(item.awards, item.summary.committedMatchAmount))}</span>
                       {!terms && matchLeftOutText(item.awards) ? <span className="module-record-chip">{matchLeftOutText(item.awards)}</span> : null}
                       <span className="module-record-chip">Requested {terms ? requestTotalsText(item.linkedInvoices, "requested", item.awards) : formatCurrency(item.summary.requestedReimbursementAmount)}</span>

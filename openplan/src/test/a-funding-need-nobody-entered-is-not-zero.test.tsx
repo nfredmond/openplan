@@ -232,6 +232,17 @@ describe("the saved funding line on the project overview", () => {
     return container.textContent ?? "";
   }
 
+  it("shows the current commitment when a saved total still includes released money", () => {
+    const saved = { committedFundingAmount: 200000, awardCount: 1 };
+    const current = buildProjectFundingStackSummary(null, [{ awarded_amount: 200000, spending_status: "fully_spent",
+      closure_basis: "reconciled_with_balance", closure_released_amount: 40000 }]);
+    const { container } = render(<ProjectPostureUnified timeZone="UTC" rtpPosture={saved as Loose}
+      currentFunding={current} rtpPostureUpdatedAt={null} aerialPosture={null} aerialPostureUpdatedAt={null} />);
+    expect(container).toHaveTextContent("Committed $160,000.00 ($40,000.00 released at closeout)");
+    expect(container).not.toHaveTextContent("$200,000");
+    expect(saved.committedFundingAmount).toBe(200000);
+  });
+
   it("shows award terms as money, without the records' ids", () => {
     const award = { id: AWARD_ID, awarded_amount: "800000.00", match_amount: "100000.00", currency_code: "USD", current_handoff_revision_id: WORKSPACE_ID, latest_handoff_revision_id: WORKSPACE_ID };
     const { label, reason, comparableFunding } = buildProjectFundingStackSummary(null, [award], [], []);

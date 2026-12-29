@@ -20,7 +20,7 @@ import {
 } from "@/lib/plans/catalog";
 import {
   CURRENT_TERMS_SELECT, checkedFundingRead, comparableAwardFunding, comparableFundingTotals, isRescindedAward,
-  type AwardsLeftOut, type ComparableAward,
+  type AwardsLeftOut, type ComparableAward, type ComparableFunding,
 } from "@/lib/grants/award-handoff";
 import type { RequestAward } from "@/lib/grants/award-currency";
 import { requestTotals } from "@/lib/grants/reimbursement-summary";
@@ -364,6 +364,8 @@ export type GrantsAssistantLaneSummary = {
     total: number;
     /** One total for each currency, never added together. */
     awarded: Array<{ amount: ExactMoneyAmount; currency: string }>;
+    /** What closeouts took off those totals. */
+    released?: ComparableFunding["released"];
     /** The awards in none of those totals, such as one the funder rescinded. */
     leftOut: AwardsLeftOut[];
     activeSpending: number;
@@ -541,7 +543,7 @@ export type AssistantModuleLaneSummary =
 export const MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS =
   "id, title, opportunity_status, decision_state, closes_at, decision_due_at, updated_at, has_source_backed_issuance, funding_awards(id)";
 export const MODULE_LANE_FUNDING_AWARD_COLUMNS =
-  `id, title, awarded_amount, match_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
+  `id, title, awarded_amount, match_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, closure_basis, closure_released_amount, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
 export const MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS =
   "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, due_date, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id)";
 export const MODULE_LANE_CLIENT_INVOICE_COLUMNS = "id, status, total_amount, currency_code, due_date";
@@ -1730,6 +1732,7 @@ async function loadGrantsLaneSummary(
       : {
           total: awardRows.length,
           awarded: comparableFundingTotals(awardFunding, "ceiling"),
+          ...(awardFunding.released ? { released: awardFunding.released } : {}),
           leftOut: awardFunding.leftOut ?? [],
           activeSpending: awardRows.filter((row) => row.spending_status === "active" && !isRescindedAward(row)).length,
           riskFlagged: awardRows.filter((row) => Boolean(row.risk_flag) && row.risk_flag !== "none").length,

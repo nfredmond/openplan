@@ -29,6 +29,7 @@ import { ProjectSpineBoard } from "./project-spine-board";
  */
 export function ProjectOverviewTab({
   contractSection,
+  currentFunding,
   postureHeader,
   aerialCachedPosture,
   aerialCachedPostureUpdatedAt,
@@ -44,6 +45,7 @@ export function ProjectOverviewTab({
   timeZone,
 }: {
   contractSection: ReactNode;
+  currentFunding?: ComponentProps<typeof ProjectPostureUnified>["currentFunding"];
   postureHeader: Omit<ComponentProps<typeof ProjectPostureHeader>, "timeZone">;
   aerialCachedPosture: ComponentProps<typeof ProjectPostureUnified>["aerialPosture"];
   aerialCachedPostureUpdatedAt: string | null;
@@ -125,6 +127,7 @@ export function ProjectOverviewTab({
 
       <ProjectPostureUnified
         rtpPosture={project.rtp_posture}
+        currentFunding={currentFunding}
         rtpPostureUpdatedAt={project.rtp_posture_updated_at}
         aerialPosture={aerialCachedPosture}
         aerialPostureUpdatedAt={aerialCachedPostureUpdatedAt}

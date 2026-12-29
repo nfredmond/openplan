@@ -34,7 +34,10 @@ import {
 } from "@/lib/rtp/modeling-evidence";
 import { formatMoney } from "@/lib/money/format";
 import { keepLinksInsideWorkspace } from "@/lib/rtp/link-workspace-scope";
-import { awardLeftOutReason, awardMoneyCurrency, CURRENT_TERMS_SELECT, type ComparableAward } from "@/lib/grants/award-handoff";
+import {
+  awardLeftOutReason, awardMoneyCurrency, awardReleasedCents, CURRENT_TERMS_SELECT, releasedAtCloseoutAside, releasedByCurrency, type ComparableAward,
+} from "@/lib/grants/award-handoff";
+import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
 import { groupByCurrency } from "@/lib/money/currency-mix";
 
 export const metadata = {
@@ -229,7 +232,7 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
     (ids, from, to) =>
       supabase
         .from("funding_awards")
-        .select(`project_id, title, awarded_amount, currency_code, latest_handoff_revision_id, current_handoff_revision_id, ${CURRENT_TERMS_SELECT}`)
+        .select(`project_id, title, awarded_amount, currency_code, latest_handoff_revision_id, current_handoff_revision_id, spending_status, closure_basis, closure_released_amount, ${CURRENT_TERMS_SELECT}`)
         .in("project_id", ids)
         .eq("workspace_id", cycle.workspace_id)
         .order("id", { ascending: true })
@@ -237,14 +240,13 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
     "the plan's awards have more rows than could be read"
   );
   reads.check("committed funding for these projects", awardsResult);
-  const awardsByProject = new Map<string, Array<{ title: string; amount: number; currency: string }>>();
+  const awardsByProject = new Map<string, Array<ComparableAward & { title: string; currency: string }>>();
   for (const row of awardsResult.data ?? []) {
-    const amount = Number(row.awarded_amount ?? 0);
     // A rescinded award, or one whose current terms name no currency, is not committed money.
     const currency = awardMoneyCurrency(row);
-    if (!Number.isFinite(amount) || !currency || awardLeftOutReason(row)) continue;
+    if (!Number.isFinite(Number(row.awarded_amount)) || !currency || awardLeftOutReason(row)) continue;
     const list = awardsByProject.get(row.project_id) ?? [];
-    list.push({ title: row.title, amount, currency });
+    list.push({ ...row, currency });
     awardsByProject.set(row.project_id, list);
   }
   
@@ -459,7 +461,8 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
                   <p className="mt-3 text-[0.95rem] leading-[1.6] text-muted-foreground">
                     <span className="font-semibold text-foreground">Committed funding</span>:{" "}
                     {groupByCurrency(entry.awards, (award) => award.currency)
-                      .map(({ currency, rows }) => formatMoney(rows.reduce((sum, award) => sum + award.amount, 0), { precision: "auto", currency }))
+                      .map(({ currency, rows }) => formatMoney(moneyFromCents(rows.reduce((sum, award) => sum + moneyCents(award.awarded_amount ?? 0) - awardReleasedCents(award), BigInt(0))), { precision: "auto", currency })
+                        + releasedAtCloseoutAside({ released: releasedByCurrency(rows) }))
                       .join(" and ")} across{" "}
                     {entry.awards.length === 1 ? "1 award" : `${entry.awards.length} awards`} ·{" "}
                     {entry.awards.map((award) => award.title).join(" · ")}

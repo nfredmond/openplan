@@ -1,7 +1,7 @@
 /** The renderer supplies the ordered fragments. Only their fingerprints and short labels leave the server. */
 import { z } from "zod";
 import { formatCurrencyTotals } from "@/lib/grants/award-currency";
-import { comparableFundingTotals, comparableFundingText, readComparableFunding } from "@/lib/grants/award-handoff";
+import { comparableFundingTotals, comparableFundingText, readComparableFunding, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { hashFrozenRecord as digest } from "@/lib/land-use-plans/versioning";
 import { formatMoney } from "@/lib/money/format";
@@ -327,7 +327,7 @@ function compareFunding(stored: Record<string, unknown> | null, plan: RtpLivePla
       key === "unfundedAfterLikelyAmount" && portfolioGapNotKnown(v)
         ? "not known"
         : (key === "unfundedAfterLikelyAmount" ? limit(v) : "") + formatMoney(v[key]!, { precision: "auto" });
-    if (show(saved) !== show(live)) changes.push(label + ": " + show(saved) + " to " + show(live) + ".");
+    if (show(saved) !== show(live)) changes.push(label + ": " + show(saved) + " to " + show(live) + (key === "committedFundingAmount" ? releasedAtCloseoutAside(live) : "") + ".");
   };
   if (!sameGap) amount("Uncovered, " + GAP_LEAVES_OUT, "unfundedAfterLikelyAmount");
   amount("Awarded", "committedFundingAmount");
@@ -394,6 +394,7 @@ export function readSavedPortfolioFunding(
       gapAtMost: stored.gapAtMost === true,
       possibleGapProjectCount: savedNumber(stored.possibleGapProjectCount) ?? 0,
       gapWithoutAmountCount: savedNumber(stored.gapWithoutAmountCount) ?? 0,
+      committedReleasedAmount: savedNumber(stored.committedReleasedAmount) ?? 0,
     }),
     paidReimbursementAmount:
       savedNumber(stored.paidReimbursementAmount),

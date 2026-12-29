@@ -2,7 +2,7 @@ import { z } from "zod";
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { groupByCurrency } from "@/lib/money/currency-mix";
-import { DEFAULT_MONEY_CURRENCY, isSupportedCurrency } from "@/lib/money/format";
+import { DEFAULT_MONEY_CURRENCY, formatMoney, isSupportedCurrency } from "@/lib/money/format";
 import { isFundingAwardMatchZeroOrBlank } from "@/lib/programs/catalog";
 
 // Preview and apply share this deliberate UTF-8 JSON transport limit. Never truncate review data.
@@ -137,7 +137,34 @@ export type ComparableAward = {
   /** Undefined when the read did not ask for it. Its zero is then taken as recorded. */
   match_posture?: string | null;
   current_terms?: CurrentTermsRead | CurrentTermsRead[] | null;
+  spending_status?: string | null; closure_basis?: string | null; closure_released_amount?: ExactMoneyAmount | null;
 };
+
+/** In cents, what closing the award gave back to the funder. That part of its ceiling is no longer committed. Zero while it is open. */
+export function awardReleasedCents(
+  award: Pick<ComparableAward, "awarded_amount" | "spending_status" | "closure_basis" | "closure_released_amount">
+): bigint {
+  if (award.spending_status !== "fully_spent" || award.closure_basis !== "reconciled_with_balance") return BigInt(0);
+  try {
+    const [released, ceiling] = [moneyCents(award.closure_released_amount), moneyCents(award.awarded_amount)];
+    return released <= BigInt(0) ? BigInt(0) : released < ceiling ? released : ceiling;
+  } catch { return BigInt(0); }
+}
+/** Those releases added within each currency, for `releasedAtCloseoutText`. */
+export function releasedByCurrency(awards: ReadonlyArray<Parameters<typeof awardReleasedCents>[0] & Parameters<typeof awardMoneyCurrency>[0]>): NonNullable<ComparableFunding["released"]> {
+  return groupByCurrency(awards.filter((award) => awardReleasedCents(award) > BigInt(0)), awardMoneyCurrency).flatMap(({ currency, rows }) =>
+    currency ? { currency, amount: moneyFromCents(rows.reduce((sum, award) => sum + awardReleasedCents(award), BigInt(0))) } : []);
+}
+/** What to say beside a total that a release made smaller, or null when none did. */
+export function releasedAtCloseoutText(facts: { released?: ComparableFunding["released"]; committedReleasedAmount?: number | null }): string | null {
+  const released = facts.released ?? (facts.committedReleasedAmount ? [{ amount: facts.committedReleasedAmount, currency: DEFAULT_MONEY_CURRENCY }] : []);
+  return released.length ? `${released.map(({ amount, currency }) => formatMoney(amount, { precision: "cents", currency })).join(" and ")} released at closeout` : null;
+}
+/** The same words in brackets, to follow a total in a sentence. */
+export function releasedAtCloseoutAside(facts: Parameters<typeof releasedAtCloseoutText>[0]): string {
+  const text = releasedAtCloseoutText(facts);
+  return text ? ` (${text})` : "";
+}
 
 /**
  * A match left blank is stored as zero. It is a real zero only when no match is
@@ -199,6 +226,8 @@ export type ComparableFunding = {
   totals?: AwardMoneyTotal[];
   /** The awards in none of the totals. Absent when every award is counted. */
   leftOut?: AwardsLeftOut[];
+  /** What closeouts took off the ceilings. Absent when none did. */
+  released?: Array<{ amount: ExactMoneyAmount; currency: string }>;
 };
 
 export const CURRENCIES_NOT_ADDED = "Totals in different currencies are not added together.";
@@ -225,6 +254,7 @@ export function awardLeftOutReason(award: ComparableAward): string | null {
  * the others. `ceiling` and `match` are set only when one total covers every
  * standing award; otherwise `totals` holds what could be added. A match that is
  * zero or was left blank is in no match total, and does not hold back the ceiling.
+ * An amount released at closeout is off its award's ceiling.
  */
 export function comparableAwardFunding(awards: ComparableAward[]): ComparableFunding {
   const skipped: string[] = [];
@@ -236,7 +266,7 @@ export function comparableAwardFunding(awards: ComparableAward[]): ComparableFun
     try {
       counted.push({
         currency: awardMoneyCurrency(award)!,
-        ceiling: moneyCents(storageMoney(award.awarded_amount!, "award")),
+        ceiling: moneyCents(storageMoney(award.awarded_amount!, "award")) - awardReleasedCents(award),
         match: matchZeroOrBlank(award) ? null : moneyCents(storageMoney(award.match_amount!, "award")),
       });
       if (award.id && award.current_handoff_revision_id) versions.push({ awardId: award.id, revisionId: award.current_handoff_revision_id });
@@ -256,6 +286,8 @@ export function comparableAwardFunding(awards: ComparableAward[]): ComparableFun
       match: matches.length ? moneyFromCents(matches.reduce((sum, match) => sum + match, BigInt(0))) : null,
     };
   });
+  const released = releasedByCurrency(awards.filter((award) => !awardLeftOutReason(award)));
+  const releasedText = releasedAtCloseoutText({ released });
   const matchLeftOut = matchLeftOutText(awards);
   const only = totals.length === 1 ? totals[0] : null;
   const exact = only !== null && leftOut.every((item) => item.reason === RESCINDED);
@@ -263,12 +295,13 @@ export function comparableAwardFunding(awards: ComparableAward[]): ComparableFun
     ...(totals.length > 1 ? [CURRENCIES_NOT_ADDED] : []),
     ...(awards.length === 0 ? ["No awards are recorded."] : []),
     ...leftOut.map((item) => awardsLeftOutText(item)),
+    ...(releasedText ? [`${releasedText}.`] : []),
     ...(matchLeftOut ? [matchLeftOut] : []),
   ];
   return {
     state: exact ? "exact" : "unassessed", amountMeaning: "recorded_award_ceiling", currency: only?.currency ?? null,
     ceiling: exact ? only.ceiling : null, match: exact && !matchLeftOut ? only.match : null, reasons, versions,
-    ...(exact && !matchLeftOut ? {} : { totals }), ...(leftOut.length ? { leftOut } : {}),
+    ...(exact && !matchLeftOut ? {} : { totals }), ...(leftOut.length ? { leftOut } : {}), ...(released.length ? { released } : {}),
   };
 }
 
@@ -342,17 +375,19 @@ export function comparableFundingText(facts: ComparableFunding, field: "ceiling"
   const totals = comparableFundingTotals(facts, field).map(({ amount, currency }) => `${amount} ${currency}`);
   // A snapshot saved earlier holds reasons with no closing period.
   if (totals.length === 0) return `Unassessed: ${facts.reasons.map((reason) => reason.replace(/\.$/, "")).join("; ") || "Comparable currency and terms are not established"}`;
-  return [totals.join(" and "), ...(facts.leftOut ?? []).map((item) => `${item.count} left out, ${item.reason}`)].join("; ");
+  const released = field === "ceiling" ? releasedAtCloseoutText(facts) : null;
+  return [totals.join(" and "), ...(released ? [released] : []), ...(facts.leftOut ?? []).map((item) => `${item.count} left out, ${item.reason}`)].join("; ");
 }
 /** What a printed document says where a comparable snapshot's `reason` tells staff which screen to use. */
 export const COMPARISON_BASIS_NOT_ESTABLISHED = "The target currency and cost basis are not established.";
 export function comparableFundingDisclosure(facts: ComparableFunding): string {
-  return `Recorded award ceilings ${comparableFundingText(facts)}; match ${comparableFundingText(facts,'match')}. Terms ${facts.versions.map((v)=>`${v.awardId}/${v.revisionId}`).join(', ')}. Target coverage and spending authorization remain unassessed.`;
+  return `${facts.released ? "Committed" : "Recorded award ceilings"} ${comparableFundingText(facts)}; match ${comparableFundingText(facts,'match')}. Terms ${facts.versions.map((v)=>`${v.awardId}/${v.revisionId}`).join(', ')}. Target coverage and spending authorization remain unassessed.`;
 }
 export function readComparableFunding(value: unknown): ComparableFunding | undefined {
   const parsed=z.object({state:z.enum(['exact','unassessed']),amountMeaning:z.literal('recorded_award_ceiling'),currency:z.string().regex(/^[A-Z]{3}$/).nullable(),ceiling:z.union([z.number(),z.string()]).nullable(),match:z.union([z.number(),z.string()]).nullable(),reasons:z.array(z.string()),versions:z.array(z.object({awardId:id,revisionId:id})),
     totals:z.array(z.object({currency:z.string().regex(/^[A-Z]{3}$/),ceiling:z.union([z.number(),z.string()]),match:z.union([z.number(),z.string()]).nullable()})).optional(),
-    leftOut:z.array(z.object({reason:z.string(),count:z.number()})).optional()}).safeParse(value);
+    leftOut:z.array(z.object({reason:z.string(),count:z.number()})).optional(),
+    released:z.array(z.object({amount:z.union([z.number(),z.string()]),currency:z.string().regex(/^[A-Z]{3}$/)})).optional()}).safeParse(value);
   return parsed.success ? parsed.data : undefined;
 }
 

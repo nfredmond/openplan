@@ -1,4 +1,5 @@
 import { planAwardAmounts } from "@/lib/grants/award-currency";
+import { releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import { rtpSectionTitle } from "@/lib/reports/catalog";
@@ -491,7 +492,7 @@ function projectFundingMarkup(fundingSnapshot: PortfolioFundingSnapshot | null):
               ${fundingSnapshot.comparableFunding
                 ? `<div class="card">${esc(planAwardAmounts(fundingSnapshot.comparableFunding))}</div>`
                 : `<div class="card"><strong>${esc(fundingWords(fundingSnapshot.label))}</strong><br/><span class="muted">${esc(fundingWords(fundingSnapshot.reason))}</span></div>
-                   <div class="card"><strong>${esc(formatRtpExportCurrency(fundingSnapshot.committedFundingAmount))}</strong><br/><span class="muted">Award limits</span></div>`}
+                   <div class="card"><strong>${esc(formatRtpExportCurrency(fundingSnapshot.committedFundingAmount))}</strong><br/><span class="muted">${fundingSnapshot.committedReleasedAmount ? "Committed" : "Award limits"}${esc(releasedAtCloseoutAside(fundingSnapshot))}</span></div>`}
               <div class="card"><strong>${portfolioGapNotKnown(fundingSnapshot) ? "Not known" : `${fundingSnapshot.gapAtMost ? "At most " : ""}${esc(formatRtpExportCurrency(fundingSnapshot.unfundedAfterLikelyAmount))}`}</strong><br/><span class="muted">uncovered after likely dollars, ${GAP_LEAVES_OUT}${
                 needNotSetCount > 0
                   ? ` or ${needNotSetCount} project${needNotSetCount === 1 ? "" : "s"} with no funding need set`
