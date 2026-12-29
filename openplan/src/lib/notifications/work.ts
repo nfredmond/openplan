@@ -1,4 +1,5 @@
-import { awardRowObligationMet, milestoneObligationMetOn, unsettledObligationFilter } from "@/lib/projects/award-obligation";
+import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded, unsettledObligationFilter } from "@/lib/projects/award-obligation";
+import { SUBMITTAL_AWARD_SELECT, submittalAwardRescinded } from "@/lib/projects/submittal-award";
 /**
  * THE DAILY DEADLINE SWEEP — the one place OpenPlan tells a planner that
  * something is due.
@@ -567,7 +568,7 @@ const deliverablesSource: SweepSource = {
 const milestonesSource: SweepSource = {
   kind: "milestone_due",
   table: "active_project_milestones",
-  select: "id, project_id, title, target_date, status, milestone_type, assignee_user_id, funding_awards(obligated_on), projects!inner(id, name, workspace_id)",
+  select: `id, project_id, title, target_date, status, milestone_type, assignee_user_id, ${MILESTONE_AWARD_SELECT}, projects!inner(id, name, workspace_id)`,
   dateColumn: "target_date",
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
@@ -577,7 +578,7 @@ const milestonesSource: SweepSource = {
       const { workspaceId, projectName } = projectContext(row);
       const dueOn = workDeadlineDueOn(asString(row.target_date));
       const recipient = asString(row.assignee_user_id);
-      if (!workspaceId || !dueOn || !recipient || milestoneObligationMetOn(row, todayFor(workspaceId))) return [];
+      if (!workspaceId || !dueOn || !recipient || milestoneDateEnded(row, todayFor(workspaceId))) return [];
       const isOverdue = isDeadlinePast(asString(row.target_date), now, calendarFor(workspaceId));
       return [
         {
@@ -599,7 +600,7 @@ const milestonesSource: SweepSource = {
 const submittalsSource: SweepSource = {
   kind: "submittal_due",
   table: "active_project_submittals",
-  select: "id, project_id, title, due_date, agency_label, assignee_user_id, projects!inner(id, name, workspace_id)",
+  select: `id, project_id, title, due_date, agency_label, assignee_user_id, ${SUBMITTAL_AWARD_SELECT}, projects!inner(id, name, workspace_id)`,
   dateColumn: "due_date",
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
@@ -628,7 +629,7 @@ const submittalsSource: SweepSource = {
             projectName,
             dueOn,
             isOverdue
-          ),
+          ) + (submittalAwardRescinded(row) ? " The funder rescinded its award." : ""),
           isOverdue,
         },
       ];

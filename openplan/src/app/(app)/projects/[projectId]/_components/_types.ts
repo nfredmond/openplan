@@ -139,8 +139,8 @@ export type MilestoneRow = {
   notes: string | null;
   /** Set when an award's terms made this row: the award owns its title and dates. */
   handoff_origin_revision_id?: string | null;
-  /** Made by award terms that have since changed and no longer hold it. */
-  withdrawn?: boolean;
+  /** Made by award terms that have since changed and no longer hold it, or by an award the funder rescinded. */
+  withdrawn?: boolean | "rescinded";
   created_at: string;
   /** What is stored, when the award's obligated date is what completes this milestone. */
   recorded?: { status: string; actual_date: string | null };

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadProjectAccess } from "@/lib/programs/api";
-import { milestoneObligationMetOn } from "@/lib/projects/award-obligation";
+import { MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
 import { buildProjectFactSheet, FACT_SHEET_UPCOMING_LIMIT } from "@/lib/projects/fact-sheet";
 import { PROJECT_PLACE_COLUMNS, placeOfRecordFromProject, type ProjectPlaceRow } from "@/lib/projects/project-place";
 import type { PacketGeographyCorridor } from "@/lib/reports/geography-figure";
@@ -157,13 +157,14 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
     }
     const deliverables = (deliverableRead.data ?? []) as Array<{ title: string; due_date: string }>;
     // Read in full, because an obligation already met on its award is finished
-    // whatever the milestone says, and only the row can tell. The active view
+    // whatever the milestone says, one the funder rescinded has no date left, and
+    // only the row can tell. The active view
     // leaves out milestones an award's current terms no longer hold.
     const milestoneRead = await readEveryPageAsResult<{ title: string; target_date: string }>(
       (from, to) =>
         supabase
           .from("active_project_milestones")
-          .select("id, title, target_date, milestone_type, funding_awards(obligated_on)")
+          .select(`id, title, target_date, milestone_type, ${MILESTONE_AWARD_SELECT}`)
           .eq("project_id", scope.projectId)
           .neq("status", "complete")
           .gte("target_date", openFrom)
@@ -175,7 +176,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
     if (milestoneRead.error || !milestoneRead.data) {
       return unreadable("project milestones", milestoneRead.error?.message);
     }
-    const milestones = milestoneRead.data.filter((row) => !milestoneObligationMetOn(row));
+    const milestones = milestoneRead.data.filter((row) => !milestoneDateEnded(row));
     const upcoming = [
       ...milestones.map((row) => ({ title: row.title, dueDate: row.target_date })),
       ...deliverables.map((row) => ({ title: row.title, dueDate: row.due_date })),

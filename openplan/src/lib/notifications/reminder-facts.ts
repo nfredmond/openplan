@@ -1,6 +1,6 @@
 import { fundingAwardEndsWork, fundingClosing, fundingDeadlineFacts, isApplicationOutstanding, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { FUNDING_AWARD_CLOSED_SPENDING_STATUS, fundingAwardObligationStanding } from "@/lib/programs/catalog";
-import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
+import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
 import { calendarDayOf, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { CLOSED_DELIVERABLE_STATUS, CLOSED_MILESTONE_STATUS, isDeadlinePast, isDraftInvoice, SETTLED_INVOICE_STATUSES, SUBMITTAL_STATUSES_NOT_OURS } from "@/lib/work/deadlines";
 
@@ -69,11 +69,11 @@ const dateMoved = (row: Row, date: unknown) => date !== undefined && calendarDay
 /**
  * The awards behind stored reminders as they stand now, and the award and
  * project reminders the sweep would no longer send. Any date since moved or
- * cleared, and also: an obligation already met, an award closed before its
- * date, an award whose money is all spent, dates now kept by a reviewed award
- * notice, a finished milestone or deliverable, a packet sent, returned or
- * accepted, and an invoice paid, rejected or past its date as a draft. My Work
- * leaves out the same records.
+ * cleared, and also: an obligation already met, a milestone of an award the
+ * funder rescinded, an award closed before its date, an award whose money is
+ * all spent, dates now kept by a reviewed award notice, a finished milestone or
+ * deliverable, a packet sent, returned or accepted, and an invoice paid,
+ * rejected or past its date as a draft. My Work leaves out the same records.
  */
 export async function loadRecordReminderFacts(
   client: unknown,
@@ -96,7 +96,7 @@ export async function loadRecordReminderFacts(
       : [],
     milestoneIds.length
       ? readRows(() =>
-          db.from("project_milestones").select("id, milestone_type, status, target_date, actual_date, funding_awards(obligated_on)").in("id", milestoneIds)
+          db.from("project_milestones").select(`id, milestone_type, status, target_date, actual_date, ${MILESTONE_AWARD_SELECT}`).in("id", milestoneIds)
         )
       : [],
     deliverableIds.length
@@ -123,7 +123,7 @@ export async function loadRecordReminderFacts(
       if (!record) return false;
       const status = text(record.status);
       if (dateMoved(row, row.kind === "milestone_due" ? record.target_date : record.due_date)) return true;
-      if (row.kind === "milestone_due") return status === CLOSED_MILESTONE_STATUS || Boolean(milestoneObligationMetOn(record, today));
+      if (row.kind === "milestone_due") return status === CLOSED_MILESTONE_STATUS || milestoneDateEnded(record, today);
       if (row.kind === "deliverable_due") return status === CLOSED_DELIVERABLE_STATUS;
       if (row.kind === "submittal_due") return SUBMITTAL_STATUSES_NOT_OURS.includes(status ?? "");
       return SETTLED_INVOICE_STATUSES.includes(status ?? "") || (isDraftInvoice(status) && isDeadlinePast(text(row.due_on), now, calendarFor(workspaceId)));

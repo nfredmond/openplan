@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MILESTONE_AWARD_SELECT } from "@/lib/projects/award-obligation";
 import type { AssistantContext } from "@/lib/assistant/context";
 import type { AssistantQuickLink } from "@/lib/assistant/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
@@ -284,20 +285,21 @@ describe("buildAssistantChatTools", () => {
     expect(query!.limit).toBe(ASSISTANT_CHAT_TOOL_LIST_LIMIT);
   });
 
-  it("list_milestones treats an obligated award's milestone as complete", async () => {
-    const milestone = (id: string, obligatedOn: string | null) => ({
+  it("list_milestones treats an obligated award's milestone as complete, and leaves out a rescinded award's", async () => {
+    const milestone = (id: string, obligatedOn: string | null, terms = {}) => ({
       id, project_id: "p1", title: id, milestone_type: "obligation", status: "scheduled", target_date: "2026-09-30", actual_date: null,
-      funding_awards: { obligated_on: obligatedOn }, projects: { id: "p1", name: "Main St Bridge", workspace_id: WORKSPACE_ID },
+      funding_awards: { obligated_on: obligatedOn, ...terms }, projects: { id: "p1", name: "Main St Bridge", workspace_id: WORKSPACE_ID },
     });
     const list = async (input: Record<string, unknown>) => {
-      const supabase = createSupabaseMock({ active_project_milestones: [milestone("open", null), milestone("met", "2026-04-10")] });
+      const supabase = createSupabaseMock({ active_project_milestones: [milestone("open", null), milestone("met", "2026-04-10"),
+        milestone("gone", null, { current_handoff_revision_id: "r1", current_terms: { state: "rescinded" } })] });
       const result = await toolExecute(buildTools({ supabase }).tools, "list_milestones")(input, CALL_OPTIONS);
-      expect(supabase.queries.find((entry) => entry.table === "active_project_milestones")!.columns).toContain("funding_awards(obligated_on)");
-      return (result.milestones as Array<Record<string, unknown>>).map((row) => [row.id, row.status, row.actualDate]);
+      expect(supabase.queries.find((entry) => entry.table === "active_project_milestones")!.columns).toContain(MILESTONE_AWARD_SELECT);
+      return (result.milestones as Array<Record<string, unknown>>).map((row) => [row.id, row.status, row.actualDate, ...(row.awardRescinded ? ["rescinded"] : [])]);
     };
 
     expect(await list({})).toEqual([["open", "scheduled", null]]);
-    expect(await list({ includeComplete: true })).toEqual([["open", "scheduled", null], ["met", "complete", "2026-04-10"]]);
+    expect(await list({ includeComplete: true })).toEqual([["open", "scheduled", null], ["met", "complete", "2026-04-10"], ["gone", "scheduled", null, "rescinded"]]);
   });
 
   it("list_milestones narrows to one project and can include completed milestones", async () => {

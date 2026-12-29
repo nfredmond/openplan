@@ -78,6 +78,7 @@ import {
   type WorkspaceOperationsSupabaseLike,
 } from "@/lib/operations/workspace-summary";
 import {
+  countFundingDecisions,
   isAwardedFundingOpportunity,
   fundingDeadlineFacts,
   isFundingWindowClosingSoon,
@@ -1700,15 +1701,12 @@ async function loadGrantsLaneSummary(
       ? null
       : {
           total: opportunityRows.length,
-          // Keep recorded decisions in the totals, even when a call no longer needs action.
           awaitingDecision: currentCalls.filter(
             (row) =>
               isPendingFundingDecision(fundingDeadlineFacts(row)) &&
               !isOverdueFundingDecision(fundingDeadlineFacts(row), now)
           ).length,
-          monitor: opportunityRows.filter((row) => row.decision_state === "monitor").length,
-          pursue: opportunityRows.filter((row) => row.decision_state === "pursue").length,
-          skip: opportunityRows.filter((row) => row.decision_state === "skip").length,
+          ...countFundingDecisions(opportunityRows),
           closingSoon: closing.length,
           decisionSoon: fundingDecisionSoonCount(decisionsToCome, now),
           overdueDecision: overdueCount,
@@ -2612,7 +2610,7 @@ async function loadProjectContext(
       decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(fundingOpportunities, nowForDecisions) : null,
       overdueDecisionCount: opportunitiesAvailable ? overdueFundingDecisions.length : null,
       activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === "pursue").length : null,
-      pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === "pursue").length : null,
+      pursueCount: opportunitiesAvailable ? countFundingDecisions(fundingOpportunities).pursue : null,
       awardCount: fundingAwards.length,
       awardRecordCount: opportunitiesAvailable && !fundingAwardsResult.error ? fundingOpportunities.filter(
         (opportunity) => !fundingAwardsResult.error && isAwardedCall(opportunity) && !fundingAwardOpportunityIds.has(opportunity.id)
@@ -3350,7 +3348,6 @@ async function loadProgramContext(
     if (leftDue !== rightDue) return leftDue - rightDue;
     return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
   })[0] ?? null;
-  const fundingPursueCount = fundingOpportunities.filter((opportunity) => opportunity.decision_state === "pursue").length;
   const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);
   const leadAwardOpportunity = [...fundingOpportunities]
     .filter(
@@ -3431,7 +3428,7 @@ async function loadProgramContext(
       decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(fundingOpportunities, nowForDecisions) : null,
       overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,
       activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === "pursue").length : null,
-      pursueCount: opportunitiesAvailable ? fundingPursueCount : null,
+      pursueCount: opportunitiesAvailable ? countFundingDecisions(fundingOpportunities).pursue : null,
       awardCount: fundingAwards.length,
       awardRecordCount: opportunitiesAvailable && !fundingAwardsResult.error ? fundingOpportunities.filter(
         (opportunity) => !fundingAwardsResult.error && isAwardedCall(opportunity) && !fundingAwardOpportunityIds.has(opportunity.id)
