@@ -1010,6 +1010,19 @@ describe("the public measure oversight page", () => {
     expect(within(coverage.closest("div") as HTMLElement).getByText("At least this much")).toBeTruthy();
   });
 
+  it("gives every headline amount a card wide enough on paper, and never cuts the number", async () => {
+    seedTwoDividedQuarters();
+    await renderPage();
+    for (const heading of ["Recorded receipts", "Revenue for these periods"]) {
+      const card = screen.getByText(heading).closest("div") as HTMLElement;
+      // A printed page is wide enough for the sm: layout and too narrow for three cards.
+      expect(card.parentElement!.className).toMatch(/\bsm:grid-cols-2\b/);
+      expect(card.parentElement!.className).not.toMatch(/\bsm:grid-cols-[3-9]|\blg:grid-cols-[4-9]/);
+      // The line may break after the currency code, so a long number keeps to its card.
+      expect(card.querySelector(".tabular-nums")!.textContent).toMatch(/^USD [\d,]+\.\d{2}$/);
+    }
+  });
+
   it("names an unreported period as unreported rather than as zero", async () => {
     await renderPage();
 

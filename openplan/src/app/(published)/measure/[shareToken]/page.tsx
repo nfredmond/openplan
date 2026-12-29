@@ -134,7 +134,10 @@ function Figure({ heading, figure }: { heading: string; figure: OversightFigure 
     <div className="rounded-lg border border-border bg-card p-4">
       <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-xs font-semibold text-muted-foreground">{heading}</h3>
       <p className="mt-1 flex flex-wrap items-baseline gap-2">
-        <span className="text-2xl font-semibold tabular-nums text-foreground">{figure.amountText}</span>
+        {/* The currency code may sit on its own line, but the number is never cut. */}
+        <span className="min-w-0 text-2xl font-semibold tabular-nums text-foreground">
+          {figure.amountText.replaceAll("\u00a0", " ")}
+        </span>
         {figure.isFloor ? (
           <span className="rounded-full border border-amber-500/50 px-2 py-0.5 text-label font-medium text-amber-700 dark:text-amber-300">
             At least this much
@@ -560,7 +563,7 @@ export default async function PublicMeasureOversightPage({
       {/* ---- Where the money came from ---- */}
       <section className="mt-8">
         <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold text-foreground">{MEASURE_OVERSIGHT_COPY.receiptsHeading}</h2>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {model.receipts.ok ? (
             <Figure heading="Recorded receipts" figure={model.receipts.value.total} />
           ) : (
@@ -633,7 +636,7 @@ export default async function PublicMeasureOversightPage({
                   rather than a total and a footnote: the two in the middle are
                   the amounts that were missing from this page, and a reader has
                   to be able to see each as a number of its own. */}
-              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <Figure
                   heading={MEASURE_OVERSIGHT_COPY.divisionReceivedHeading}
                   figure={model.division.value.received}
