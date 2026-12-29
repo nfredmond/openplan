@@ -27,7 +27,7 @@ Install the 16 database changes in this order. They change no saved record. Run 
 **Stop older builds or install both comment readers before applying `20261229000800_private_comment_codes.sql`.**
 
 - **Stop OpenPlan**, install everything, then start this release. Use this way with the upgrade command above, which installs every waiting change at once.
-- **Keep it running:** install the changes before `20261229000800`, deploy this release, check it, then install the rest in order.
+- **Keep OpenPlan running** by deploying the compatible build `6ff88ab38` on every instance first. Check each one as described below. Install all 16 changes in order, then deploy this release. The new invoice form needs the final billing check to protect a save while someone else corrects an entry.
 
 To check, open `/api/health` on every running copy. `deployment.commit` must be this release's commit or a build with [both reader changes](docs/ops/hosted-install-windows/20261229-private-comment-codes/README.md), such as `6ff88ab38`. If it says `unknown`, set `OPENPLAN_COMMIT_SHA` when you start OpenPlan.
 

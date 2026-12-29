@@ -63,8 +63,10 @@ export async function refuseFuturePayment(service: NonNullable<Awaited<ReturnTyp
  * saved goes on, so the database gives its first answer again instead of a refusal.
  */
 async function refuseChangedBill(service: NonNullable<Awaited<ReturnType<typeof contractAccess>>["service"]>, state: ContractState, command: ContractCommand) {
- // Anyone else cannot bill, and the database says so.
- if (command.kind !== "bill" || !["owner", "admin", "finance"].includes(state.role)) return null;
+ if (command.kind !== "bill") return null;
+ // A role granted after this read must not turn an unchecked command into a new bill.
+ if (!["owner", "admin", "finance"].includes(state.role))
+  return NextResponse.json({ error: "You need billing access to prepare an invoice." }, { status: 403 });
  const error = billingChanged(state, command);
  if (!error) return null;
  const saved = await service.from("contract_commands").select("request_id").eq("engagement_id", state.engagement.id).eq("request_id", command.requestId).maybeSingle();

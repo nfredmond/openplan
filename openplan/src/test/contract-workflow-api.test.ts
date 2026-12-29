@@ -102,6 +102,14 @@ describe("server calculated closeout and settlement",()=>{
   expect((await f.save({reviewed:{...f.bill.reviewed,total:"38.00"}})).status).toBe(409);
   expect(f.writes()).toEqual([]);
  });
+ it.each(["member", "pm", "consultant"])("does not send a bill from a %s page even if a finance grant follows the read", async (role) => {
+  const f=billing();
+  f.state.role=role;
+  // The next RPC would accept a bill as a newly designated finance user.
+  for (const patch of [{reviewed:undefined}, {}]) expect((await f.save(patch)).status).toBe(403);
+  expect(f.writes()).toEqual([]);
+  expect(mocks.savedCommand).not.toHaveBeenCalled();
+ });
  it("lets the database answer again for a bill it already saved, and stays unsure when it cannot tell",async()=>{
   // Once saved, its entries are on an invoice, so they no longer match what was confirmed.
   const f=billing();f.state.billingSources=[{id:randomUUID(),entry_id:f.labor,actual_version_id:randomUUID(),invoice_id:randomUUID(),billing_rate_id:null,lines:[]}];
