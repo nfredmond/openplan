@@ -119,6 +119,36 @@ it("dates a count, and changes a saved stream only when the planner replaces it"
   expect(panel().queryByText("Streams to check")).toBeNull();
 });
 
+it("adds a stream again after the planner removed it, and says its value must be picked", async () => {
+  const first = openPlan();
+  addStream(first.panel);
+  await waitFor(() => expect(stored().flows).toHaveLength(1));
+  fireEvent.click(screen.getByRole("button", { name: "Benefits and costs" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Remove stream/ }));
+  await waitFor(() => expect(stored().flows).toHaveLength(0));
+  expect(stored().evidence).toHaveLength(2);
+  first.evidence();
+  addStream(first.panel);
+  await waitFor(() => expect(stored().flows).toHaveLength(1));
+  expect(screen.getByText(/^Added a safety stream .* Pick a per-person value/)).toBeVisible();
+  expect(stored().evidence).toHaveLength(2);
+});
+
+it("keeps the count's time in the workspace's time zone, as the panel shows it", async () => {
+  // 6:30 p.m. on December 28 in Anchorage is already December 29 in UTC.
+  const countedAt = "2026-12-29T03:30:00.000Z";
+  render(<BcaWorkbench {...props} calendar={{ timeZone: "America/Anchorage", source: "workspace_setting" }}
+    safety={{ status: "read", plansNotShown: 0, plans: [{ ...ready, countedAt }] }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Evidence" }));
+  const panel = () => within(screen.getByRole("region", { name: "Crashes on treated segments" }));
+  const shown = panel().getByText(/^Counted /).textContent!.split(" Road edition")[0];
+  expect(shown).toContain("28");
+  addStream(panel);
+  await waitFor(() => expect(stored().evidence).toHaveLength(2));
+  expect(stored().evidence[0].method).toContain(shown);
+  expect(stored().evidence[0].method).not.toContain("T03:30");
+});
+
 it("says a stream's plan changed after a reload, before anything is counted", async () => {
   const first = openPlan();
   addStream(first.panel);

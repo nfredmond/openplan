@@ -68,8 +68,8 @@ function UnresolvedSegment({ segment }: { segment: BcaUnresolvedSegment }) {
   );
 }
 
-function SegmentStream({ plan, segment, doc, onChange, onNotice }: {
-  plan: ReadyPlan; segment: BcaCountedSegment; doc: BcaDocument;
+function SegmentStream({ plan, segment, doc, calendar, onChange, onNotice }: {
+  plan: ReadyPlan; segment: BcaCountedSegment; doc: BcaDocument; calendar: WorkspaceCalendar | null;
   onChange: (doc: BcaDocument) => void; onNotice: (text: string) => void;
 }) {
   const [outcome, setOutcome] = useState<BcaSafetyOutcome>("fatality");
@@ -128,7 +128,7 @@ function SegmentStream({ plan, segment, doc, onChange, onNotice }: {
         className={buttonClass}
         onClick={() => {
           try {
-            onChange(addBcaSafetyStream(doc, plan, segment, { outcome, persons, cmf, cmfId, replace }));
+            onChange(addBcaSafetyStream(doc, plan, segment, { outcome, persons, cmf, cmfId, replace, calendar }));
             onNotice(replace ? "Replaced the stream's count and factor. Its dollar value is unchanged."
               : "Added a safety stream with its crash source and CMF. Pick a per-person value under Benefits and costs.");
           } catch (e) {
@@ -198,7 +198,7 @@ export function BcaSafetyEvidencePanel({ counts: { safety, counting, failed, cou
                 {bcaSeriousInjuryNote(plan.seriousInjury) && <p className="text-sm font-medium">{bcaSeriousInjuryNote(plan.seriousInjury)}</p>}
                 {plan.caveats.map((caveat) => <p key={caveat} className="text-sm">{caveat}</p>)}
                 {plan.segments.map((segment) => segment.status === "counted"
-                  ? <SegmentStream key={segment.segmentId} plan={plan} segment={segment} doc={doc} onChange={onChange} onNotice={onNotice} />
+                  ? <SegmentStream key={segment.segmentId} plan={plan} segment={segment} doc={doc} calendar={calendar} onChange={onChange} onNotice={onNotice} />
                   : <UnresolvedSegment key={segment.segmentId} segment={segment} />)}
               </>
             )}

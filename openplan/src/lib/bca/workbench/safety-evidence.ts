@@ -1,4 +1,5 @@
 import type { BcaCountedSegment, BcaSafetyEvidenceRead, BcaSafetyPlanOffer, BcaSeriousInjuryCoverage } from "@/lib/safety/bca-evidence";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { BcaDocument, BcaEvidence } from "./schema";
 import { newBcaFlow } from "./document";
 import { safetyQuantity } from "./quantities";
@@ -34,10 +35,9 @@ function bcaSafetySourceId(reportId: string, segmentId: string, outcome: BcaSafe
   return `safety-${reportId.slice(0, 8)}-${segmentId}-${outcome}`;
 }
 
-/** Whether this segment and outcome are in the analysis, as a stream or as its crash source. */
+/** Whether the analysis has a stream for this segment and outcome. A crash source left from a removed stream is not one. */
 export function hasBcaSafetyStream(doc: BcaDocument, reportId: string, segmentId: string, outcome: BcaSafetyOutcome): boolean {
-  const id = bcaSafetySourceId(reportId, segmentId, outcome);
-  return doc.evidence.some((source) => source.id === id) || doc.flows.some((flow) => flow.id === `${id}-stream`);
+  return doc.flows.some((flow) => flow.id === `${bcaSafetySourceId(reportId, segmentId, outcome)}-stream`);
 }
 
 const planRevisionText = (plan: BcaSafetyPlanOffer) => `acquisition ${plan.ingestId}, plan revision ${plan.planRevision}`;
@@ -69,7 +69,8 @@ export function reviewBcaSafetySources(doc: BcaDocument, safety: BcaSafetyEviden
       const segment = plan.segments.find((entry) => bcaSafetySourceId(plan.reportId, entry.segmentId, outcome) === source.id);
       if (segment?.status !== "counted") return "Its segment can no longer be counted.";
       const now = countText(plan, segment);
-      return source.locator.includes(now.origin) && source.method.includes(now.crashes) && (outcome !== "fatality" || source.method.includes(now.killed))
+      // The two sentences are matched as one text, so 1 killed is not found inside 11 killed.
+      return source.locator.includes(now.origin) && source.method.includes(outcome === "fatality" ? `${now.crashes} ${now.killed}` : now.crashes)
         ? null : "The new count is different.";
     };
     return [{ source, changed: change() }];
@@ -89,7 +90,7 @@ export function addBcaSafetyStream(
   doc: BcaDocument,
   plan: ReadyPlan,
   segment: BcaCountedSegment,
-  input: { outcome: BcaSafetyOutcome; persons: number | null; cmf: number | null; cmfId: number | null; replace?: boolean },
+  input: { outcome: BcaSafetyOutcome; persons: number | null; cmf: number | null; cmfId: number | null; replace?: boolean; calendar?: WorkspaceCalendar | null },
 ): BcaDocument {
   // A caller outside the type system must not turn an uncounted segment into a stream.
   if ((segment as { status?: unknown }).status !== "counted")
@@ -126,7 +127,7 @@ export function addBcaSafetyStream(
     observedYear: plan.years.at(-1) ?? null,
     // A count that can still grow is not a documented one.
     status: plan.crashesNotLookedUp > 0 ? "assumption" as const : "documented" as const,
-    method: `${count.crashes} ${personsBasis} Counted ${plan.countedAt}.`,
+    method: `${count.crashes} ${personsBasis} Counted ${formatWorkspaceRecordTime(plan.countedAt, input.calendar ?? null)}.`,
     limitation: [plan.coverage, BCA_RECORDED_COUNTS_NOTE, ...(seriousInjuryNote ? [seriousInjuryNote] : []), ...plan.caveats].join(" "),
     owner: "",
     dueDate: "",

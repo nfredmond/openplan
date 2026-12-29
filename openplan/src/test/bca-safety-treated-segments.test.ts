@@ -468,6 +468,10 @@ describe("a safety stream enters the analysis only when the planner adds it", ()
     expect(why({ ...plan, countedAt: "2030-01-01T00:00:00.000Z" })).toEqual([null]);
     expect(why({ ...plan, roadEdition: "2027-01-01" })).toEqual(["The new count is different."]);
     expect(why({ ...plan, segments: [{ ...a, fatalities: 9 }] })).toEqual(["The new count is different."]);
+    // The last digit of 11 killed is not a count of 1.
+    const eleven = addBcaSafetyStream(newBcaDocument(PROJECT), plan, { ...a, fatalities: 11 }, { outcome: "fatality", persons: null, cmf: 0.75, cmfId: 123 });
+    const whyNow = (fatalities: number) => reviewBcaSafetySources(eleven, { status: "read", plans: [{ ...plan, segments: [{ ...a, fatalities }] }], plansNotShown: 0 })[0].changed;
+    expect([whyNow(11), whyNow(1)]).toEqual([null, "The new count is different."]);
     expect(why({ ...plan, planRevision: "000000000000" })).toEqual(["Its safety plan changed after this count."]);
     expect(why({ ...plan, segments: [] })).toEqual(["Its segment can no longer be counted."]);
     expect(why()).toEqual(["Its safety plan is no longer on this project."]);
