@@ -7,6 +7,7 @@ import { ArrowRight, FileStack, Loader2, Play, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { planningFields, summarizePlanningFields } from "@/lib/scenarios/comparison-source-context";
 import { Textarea } from "@/components/ui/textarea";
 import {
   MANAGED_RUN_MODE_DEFINITIONS,
@@ -536,11 +537,12 @@ function ScenarioEntryCard({
           </p>
           <p className="mt-1 break-words text-sm text-muted-foreground">
             {assumptions.length > 0
-              ? assumptions
-                  // An editor reads the rest under Manage entry. A read-only member has no form.
-                  .slice(0, canWrite ? 3 : undefined)
-                  .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
-                  .join(" · ")
+              ? canWrite
+                ? summarizePlanningFields(planningFields(entry.assumptions_json)) ?? "See Manage entry for the full list."
+                : // A read-only member has no form to open, so the whole list goes here.
+                  assumptions
+                    .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
+                    .join(" · ")
               : canWrite ? "Add JSON assumptions so reviewers can see what changed without reading prose." : null}
           </p>
         </div>
