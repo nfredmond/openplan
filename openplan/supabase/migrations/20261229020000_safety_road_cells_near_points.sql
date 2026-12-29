@@ -11,7 +11,8 @@
 -- The box is 180 meters each way: the 150 meters a road name reaches, and 30 for
 -- a caller that rounds its points to 0.0005 degree. It lets through a little too
 -- much and never too little. The caller measures the exact distance. A box that
--- reaches 180 degrees takes every longitude, so neither side is missed there.
+-- reaches 180 degrees takes every longitude, and a piece that crosses 180 degrees
+-- takes every point within 10 degrees of there, so neither side is missed.
 --
 -- The box is tested with JSON paths, which stop at the first vertex that
 -- answers. Taking every line apart into rows took about four times as long.
@@ -50,7 +51,8 @@ BEGIN
       'west', CASE WHEN p.across THEN -180 ELSE p.longitude - p.width END,
       'east', CASE WHEN p.across THEN 180 ELSE p.longitude + p.width END,
       'south', p.latitude - 180 / 111195.0::double precision,
-      'north', p.latitude + 180 / 111195.0::double precision
+      'north', p.latitude + 180 / 111195.0::double precision,
+      'beside180', abs(p.longitude) > 170
     )) AS sides
     FROM (
       SELECT q.cell, q.longitude, q.latitude, w.width, abs(q.longitude) + w.width >= 180 AS across
@@ -77,8 +79,9 @@ BEGIN
         FROM unnest(boxes.sides) AS box(sides)
         WHERE jsonb_path_match(
           piece.value,
-          'exists($.line[*][0] ? (@ <= $east)) && exists($.line[*][0] ? (@ >= $west))
-            && exists($.line[*][1] ? (@ <= $north)) && exists($.line[*][1] ? (@ >= $south))',
+          'exists($.line[*][1] ? (@ <= $north)) && exists($.line[*][1] ? (@ >= $south))
+            && ((exists($.line[*][0] ? (@ <= $east)) && exists($.line[*][0] ? (@ >= $west)))
+              || ($beside180 == true && exists($.line[*][0] ? (@ > 170)) && exists($.line[*][0] ? (@ < -170))))',
           box.sides
         )
       )

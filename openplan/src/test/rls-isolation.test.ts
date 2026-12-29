@@ -2805,6 +2805,21 @@ liveDescribe("workspace RLS live isolation", () => {
     const across = await read(userB, { ...near, p_cells: [edgeCell], p_point_cells: [edgeCell], p_point_longitudes: [edge.longitude], p_point_latitudes: [edge.latitude] });
     expect(across.data).toEqual([{ cell: edgeCell, complete: true, roads: [beyond(52.001), { line: [[1, null]] }] }]);
 
+    // A road that crosses 180 degrees has no vertex near a crash in its middle, on either side.
+    const crossing = (id: string, latitude: number, side: number) => ({
+      id: `road:${id}:0`, name: id, meters: 548, line: [[179.993 * side, latitude], [-179.999 * side, latitude]],
+    });
+    for (const side of [1, -1]) {
+      const middle = { longitude: 179.997 * side, latitude: 52.0005 };
+      const middleCell = roadCell(middle)!;
+      await mustInsert(service, "safety_road_cells", {
+        project_id: projectId, source_id: "us-census-tiger-line-cache", source_vintage: edition,
+        cell: middleCell, roads: [crossing("near", 52.0005, side), crossing("north", 52.0045, side)], confirmed_count: 2,
+      });
+      const found = await read(userB, { ...near, p_cells: [middleCell], p_point_cells: [middleCell], p_point_longitudes: [middle.longitude], p_point_latitudes: [middle.latitude] });
+      expect(found.data, `side ${side}`).toEqual([{ cell: middleCell, complete: true, roads: [crossing("near", 52.0005, side)] }]);
+    }
+
     expect((await service.from("projects").delete().eq("id", projectId)).error).toBeNull();
   });
 
