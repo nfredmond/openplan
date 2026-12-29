@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, ExternalLink, Eye, Link2, Loader2, MapPin, Megaphone, X } from "lucide-react";
+import { PublicLinkAddress } from "@/components/engagement/public-link-address";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { StateBlock } from "@/components/ui/state-block";
@@ -226,10 +227,7 @@ export function CampaignPublishFlow({
 
   const urlRow = shareUrl ? (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-border/60 bg-background/80 px-3 py-2">
-        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <span className="truncate font-mono text-xs">{shareUrl}</span>
-      </div>
+      <PublicLinkAddress url={shareUrl} />
       <Button type="button" variant="ghost" size="sm" onClick={() => void handleCopy()} className="shrink-0">
         {copied ? <Check className="h-3.5 w-3.5 text-[color:var(--pine)]" /> : <Copy className="h-3.5 w-3.5" />}
         {copied ? "Copied" : "Copy"}
