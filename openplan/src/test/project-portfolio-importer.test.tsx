@@ -158,7 +158,7 @@ describe("ProjectPortfolioImporter", () => {
             errors: [{ code: "invalid_delivery_phase", message: "Choose a supported OpenPlan delivery phase." }],
           });
         }
-        review.rows[1].state = "created_before";
+        Object.assign(review.rows[1], { state: "created_before", matchingProjectIds: ["s-1"] });
         return jsonResponse({ review });
       },
     }).fetch);
@@ -176,6 +176,7 @@ describe("ProjectPortfolioImporter", () => {
     expect(screen.getByText(/Concept study/)).toBeInTheDocument();
     expect(screen.getByLabelText("Decision for North row 2")).toBeDisabled();
     expect(screen.getByLabelText("Phase for South row 2")).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Open existing project" })).toHaveAttribute("href", "/projects/s-1");
     fireEvent.change(phase, { target: { value: "programming" } });
     fireEvent.click(screen.getByRole("button", { name: "Review selections" }));
     await waitFor(() => expect(screen.getByLabelText("Decision for North row 2")).toBeEnabled());

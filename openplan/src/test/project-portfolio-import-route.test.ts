@@ -44,7 +44,9 @@ function awaitable<T>(value: T, table: string) {
       }
       // Match the repository's 1,000-row API cap, including unpaged queries.
       const data = Array.isArray(value)
-        ? value.slice(range?.[0] ?? 0, Math.min((range?.[1] ?? 999) + 1, (range?.[0] ?? 0) + 1000)) as T
+        ? value.filter(row => table !== "projects" || !row.workspace_id ||
+            filters.every(([, key, expected]) => key !== "workspace_id" || row.workspace_id === expected))
+          .slice(range?.[0] ?? 0, Math.min((range?.[1] ?? 999) + 1, (range?.[0] ?? 0) + 1000)) as T
         : value;
       return Promise.resolve(resolve({ data, error: null }));
     },
@@ -119,6 +121,30 @@ beforeEach(() => {
 });
 
 describe("POST /api/projects/import", () => {
+  it("checks exported IDs only in the import workspace, including after a rename", async () => {
+    const id = "abcde123-0000-4000-8000-000000000000";
+    storageBytes = new TextEncoder().encode(new TextDecoder().decode(csv).replace("P-1", id.toUpperCase()));
+    sourceRows[0].checksum = createHash("sha256").update(storageBytes).digest("hex");
+    sourceRows[0].byte_size = storageBytes.byteLength;
+    const unknown = await preview();
+    expect(unknown.response.status).toBe(200);
+    projectRows = [{ id, workspace_id: ORIGINAL_ID, name: "Private project" }];
+    expect((await preview()).body.review).toEqual(unknown.body.review);
+    expect(selectMock).toHaveBeenCalledWith("projects", "id, name");
+    for (const name of ["Bridge work", "Earlier name"]) {
+      projectRows = [{ id, workspace_id: WORKSPACE_ID, name }];
+      const { body } = await preview();
+      expect(body.review).toMatchObject({ rows: [{
+        state: "warning", canCreate: false, matchingProjectIds: [id],
+        warnings: expect.arrayContaining([expect.objectContaining({ code: "project_id_match" })]),
+      }] });
+      const confirmed = await POST(request({
+        ...basePayload, mode: "preview", rowReviews: [{ ...basePayload.rowReviews[0], confirmNameMatch: true }],
+      }));
+      expect((await confirmed.json()).review.rows[0].canCreate).toBe(true);
+    }
+  });
+
   it("requires authentication and a current write role before source access", async () => {
     getUserMock.mockResolvedValueOnce({ data: { user: null } });
     expect((await POST(request({ ...basePayload, mode: "preview" }))).status).toBe(401);
