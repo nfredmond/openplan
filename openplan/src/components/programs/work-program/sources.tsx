@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 import { Button } from "@/components/ui/button";
 import type { WorkProgramSource } from "@/lib/programs/work-program/types";
 import type { WorkProgramSourceElement } from "@/lib/programs/work-program/source-extraction";
@@ -38,7 +39,7 @@ export function WorkProgramSources({ programId, workspaceId, sources, documents,
         const result = await response.json();
         if (!response.ok) throw new Error(result.error ?? "Reading status is unavailable");
         if (alive) { setJob(result.latestJob); setDocumentExtractions(result.extractions ?? []); }
-      } catch (error) { if (alive) setMessage(error instanceof Error ? error.message : "Reading status is unavailable"); }
+      } catch (error) { if (alive) setMessage(describeReadFailure(error, "read the document status")); }
     }
     void status(); const timer = setInterval(() => void status(), 3000);
     return () => { alive = false; clearInterval(timer); };
@@ -50,7 +51,7 @@ export function WorkProgramSources({ programId, workspaceId, sources, documents,
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Reading request could not be recorded");
       setMessage(result.notice); if (result.job) setJob(result.job);
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Reading request unavailable"); }
+    } catch (error) { setMessage(describeRequestFailure(error, "start reading the document")); }
     finally { setBusy(false); }
   }
   async function attach() {
@@ -77,7 +78,7 @@ export function WorkProgramSources({ programId, workspaceId, sources, documents,
       if (result.extractionVersionId) onSelectVersion(result.sourceId, result.extractionVersionId);
       request.current = null;
       setMessage(result.reused ? "This document was already added. It is listed below." : "Document added. Check the reading against the original before you use it.");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "The document was not added. Try again."); }
+    } catch (error) { setMessage(describeRequestFailure(error, "add the document")); }
     finally { setBusy(false); }
   }
   return <section className="space-y-4 rounded-lg border p-4">

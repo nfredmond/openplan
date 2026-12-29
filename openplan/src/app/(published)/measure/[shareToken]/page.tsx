@@ -902,7 +902,7 @@ export default async function PublicMeasureOversightPage({
               ]}
               rows={model.moe.rows.map((row) => [
                 row.recipientName,
-                row.fiscalYearLabel,
+                <span key="year" className="@xl:whitespace-nowrap">{row.fiscalYearLabel}</span>,
                 row.requiredText ?? <span key="required" className="text-muted-foreground">Not recorded</span>,
                 row.reportedText ?? <span key="spent" className="text-muted-foreground">Not recorded</span>,
                 row.notDeterminedSentence

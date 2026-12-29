@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const refreshMock = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshMock }) }));
 
-import { RequestRegister } from "@/components/invoicing/request-register";
+import { RegisterWithNotice } from "@/components/invoicing/register-with-notice";
 import { InvoiceRequestEditor, type EditableInvoiceRequest } from "@/components/invoicing/invoice-request-editor";
 
 const openedAt = "2026-12-20T18:00:00.123456+00:00";
@@ -168,14 +168,17 @@ describe("correcting a saved reimbursement request", () => {
 
     it("deletes the version on screen only after the planner confirms", async () => {
       const view = render(
-        <RequestRegister>
+        <RegisterWithNotice label="Requests">
           <InvoiceRequestEditor workspaceId="w1" request={request} canWrite />
-        </RequestRegister>
+        </RegisterWithNotice>
       );
       fireEvent.click((await openDialog()).getByRole("button", { name: "Keep it" }));
       await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
       expect(fetchMock).not.toHaveBeenCalled();
 
+      // The sentence itself is brought into view: a long list leaves its own top off the screen.
+      const shown = vi.fn();
+      Element.prototype.scrollIntoView = function () { shown(this.textContent); };
       answer({ deleted: true });
       fireEvent.click((await openDialog()).getByRole("button", { name: "Delete draft" }));
       expect(await screen.findByText("Draft INV-1 deleted.")).toBeInTheDocument();
@@ -185,13 +188,15 @@ describe("correcting a saved reimbursement request", () => {
       expect(target.pathname).toBe(`/api/invoicing/invoices/${request.id}`);
       expect(Object.fromEntries(target.searchParams)).toEqual({ workspaceId: "w1", updatedAt: openedAt });
       expect(refreshMock).toHaveBeenCalledTimes(1);
-      expect(screen.getByRole("article")).toHaveFocus();
+      expect(shown.mock.calls).toEqual([["Draft INV-1 deleted."]]);
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+      expect(screen.getByText("Draft INV-1 deleted.")).toHaveFocus();
       expect(screen.queryByRole("button", { name: "Edit INV-1" })).toBeNull();
 
       // The refresh takes the row away. What happened stays on the page.
-      view.rerender(<RequestRegister>No requests yet.</RequestRegister>);
+      view.rerender(<RegisterWithNotice label="Requests">No requests yet.</RegisterWithNotice>);
       expect(screen.getByRole("status")).toHaveTextContent("Draft INV-1 deleted.");
-      expect(screen.getByRole("article")).toHaveFocus();
+      expect(screen.getByText("Draft INV-1 deleted.")).toHaveFocus();
     });
 
     it("keeps the draft and says why when the server refuses", async () => {
@@ -200,6 +205,13 @@ describe("correcting a saved reimbursement request", () => {
       fireEvent.click((await openDialog()).getByRole("button", { name: "Delete draft" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("This award is closed.");
       expect(screen.getByRole("button", { name: "Delete draft INV-1" })).toBeEnabled();
+    });
+
+    it("says the draft may already be gone when no reply came back", async () => {
+      show();
+      fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      fireEvent.click((await openDialog()).getByRole("button", { name: "Delete draft" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("OpenPlan did not receive a response while trying to delete the draft. The action may have completed");
     });
 
     it("is not offered once the request leaves draft", () => {

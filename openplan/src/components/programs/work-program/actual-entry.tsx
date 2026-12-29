@@ -1,5 +1,6 @@
 "use client";
 import { useImperativeHandle, useState, type Ref } from "react";
+import { describeReadFailure } from "@/lib/http/request-failure";
 import { Button } from "@/components/ui/button";
 import type { Refusal } from "@/components/ui/entry-refusal";
 import { Field, SelectField } from "./fields";
@@ -74,7 +75,7 @@ export function ActualEntry({ programId, data, save, disabled, ref }: { ref?: Re
   try {
    const response = await fetch(`/api/programs/${programId}/work-program/reporting/import`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ csv, filename, mapping: Object.fromEntries(Object.entries(mapping).filter(([, v]) => v)), defaults: { ...command, sourceKey: command.sourceKey || "From the CSV", sourceReference: command.sourceReference || "CSV file", description: command.description || "From the CSV" } }) });
    const result = await response.json(); if (!response.ok) throw new Error(result.error); setPreview(result.rows); setMessage(`${counted(result.rows.length, "row")} read. Repeated and invalid rows will not be imported.`);
-  } catch (e) { setMessage(e instanceof Error ? e.message : "The file could not be read. Try again."); }
+  } catch (e) { setMessage(describeReadFailure(e, "check the file")); }
  }
  return <section tabIndex={-1} id="actual-work" className="space-y-5 rounded-xl border p-4 min-w-0">
   <h3 className="text-xl font-semibold">Actual work</h3><p className="text-sm text-muted-foreground">Enter time and costs for this work program. An owner or administrator approves each cost. Billing, commitments and payments never add to costs.</p>

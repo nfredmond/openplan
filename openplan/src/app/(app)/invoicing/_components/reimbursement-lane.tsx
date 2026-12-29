@@ -9,7 +9,7 @@ import { InvoiceFundingAwardLinker } from "@/components/invoicing/invoice-fundin
 import { InvoiceRecordComposer } from "@/components/invoicing/invoice-record-composer";
 import { InvoiceRequestEditor } from "@/components/invoicing/invoice-request-editor";
 import { InvoiceStatusAdvanceButton } from "@/components/invoicing/invoice-status-advance-button";
-import { RequestRegister } from "@/components/invoicing/request-register";
+import { RegisterWithNotice } from "@/components/invoicing/register-with-notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   buildBillingInvoicePriorityQueue,
@@ -537,7 +537,7 @@ export async function ReimbursementLane({
         </details>
       ) : null}
 
-      <RequestRegister className={panelClass()}>
+      <RegisterWithNotice label="Reimbursement requests" className={panelClass()}>
         {!invoiceRegisterUnavailable && activeProjectFilterId && activeProjectFilterName ? (
           <div className="mb-3 flex flex-wrap items-center gap-2 border border-border/60 bg-background/70 px-3 py-3 text-sm">
             <span className="font-semibold text-foreground">Only {activeProjectFilterName}</span>
@@ -871,7 +871,7 @@ export async function ReimbursementLane({
             })}
           </ul>
         )}
-      </RequestRegister>
+      </RegisterWithNotice>
 
       <details className="text-sm text-muted-foreground">
         <summary className="cursor-pointer">About these requests</summary>

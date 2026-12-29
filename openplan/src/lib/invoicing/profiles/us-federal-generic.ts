@@ -8,7 +8,7 @@
  * expenditures incurred after the relevant phase is authorized, within the
  * period of performance. Advance payments exist under 2 CFR 200.305, but they
  * are agreement-dependent and rare for local transportation awards, so this
- * profile notes them without offering one as a posture.
+ * profile mentions them and offers no option for one.
  *
  * What this profile deliberately does NOT claim:
  *
@@ -43,13 +43,13 @@ export const US_FEDERAL_GENERIC_REIMBURSEMENT_PROFILE: ReimbursementProfileDescr
       postureId: "progress_invoicing",
       label: "Progress invoicing",
       description:
-        "Periodic reimbursement invoices (monthly or quarterly per the funding agreement) itemized by phase, claiming costs incurred after phase authorization and within the period of performance. Advance payments exist under 2 CFR 200.305 but are agreement-dependent and rare for local transportation awards; this profile notes them without offering one as a posture.",
+        "Periodic reimbursement invoices (monthly or quarterly per the funding agreement) itemized by phase, claiming costs incurred after phase authorization and within the period of performance. Advance payments (2 CFR 200.305) are rare. Check your agreement.",
     },
     {
       postureId: "final_only",
       label: "Final invoice only",
       description:
-        "One reimbursement invoice at project completion. Honest for small awards, but the agency carries every cost until closeout. Name that cash-flow risk before choosing this posture.",
+        "One reimbursement invoice at project completion. Honest for small awards, but the agency carries every cost until closeout. Plan for that cost before you choose this.",
     },
     {
       postureId: "retention_in_effect",
@@ -68,7 +68,7 @@ export const US_FEDERAL_GENERIC_REIMBURSEMENT_PROFILE: ReimbursementProfileDescr
   // The honesty line every surface rendering this profile shows: generic
   // practice never outranks the agreement an agency actually signed.
   framingNote:
-    "Generic US federal-aid reimbursement practice. Your executed funding agreement controls. Where it differs from this profile, the agreement wins.",
+    "Generic US federal-aid reimbursement practice. Your executed funding agreement controls. Where it differs from this note, the agreement wins.",
   documentationChecklist: [
     {
       key: "itemized_cost_ledger",

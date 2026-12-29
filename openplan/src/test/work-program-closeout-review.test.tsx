@@ -111,6 +111,21 @@ describe("OWP closeout review boundaries", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it("warns about saved changes only when a lost reply could have saved some", async () => {
+    const { source, history } = closeoutFixture();
+    const claim = history.claims[0];
+    const packet = { ...source, id: randomUUID(), snapshot: { ...source.snapshot, reimbursement: { claimId: claim.id, packetVersion: 1, reimbursementTotal: "9.00" } } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ ...history, reports: [packet] }) }).mockRejectedValue(new TypeError("Failed to fetch")));
+    try {
+      render(<ReimbursementPanel programId={randomUUID()} userId={randomUUID()} reports={[source]}/>);
+      fireEvent.click(await screen.findByRole("button", { name: "Synthetic packet · Accepted" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Check packet PDF" }));
+      expect(await screen.findByText(/Could not check the packet file\. Check your connection and try again\./)).not.toHaveTextContent("saved changes");
+      fireEvent.click(screen.getByRole("button", { name: "Prepare packet PDF" }));
+      expect(await screen.findByText(/while trying to prepare the packet file\. The action may have completed and saved changes\./)).toBeInTheDocument();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("names the box of a refused packet, moves there and keeps what was typed", async () => {
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => init?.method === "POST"
       ? Response.json(refusedForm(reimbursementCommandSchema.safeParse(JSON.parse(String(init.body))).error!.issues), { status: 400 })

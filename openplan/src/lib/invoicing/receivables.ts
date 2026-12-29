@@ -98,6 +98,8 @@ export type EngagementBilledSummary = {
    * the comparison above are then null, and these subtotals stand in for them.
    */
   byCurrency?: Array<{ currency: string | null; billedToDate: ExactMoneyAmount | null; draftedUnbilled: ExactMoneyAmount | null }>;
+  /** The invoices `draftedUnbilled` adds up, from the same complete read as `currencies`. */
+  draftInvoiceNumbers?: string[];
 };
 
 /** Why a new invoice was not compared with the not-to-exceed: adding it would mix these currencies. */
@@ -109,6 +111,8 @@ export type EngagementNteWarning = {
   projectedBilledToDate: ExactMoneyAmount;
   notToExceed: ExactMoneyAmount;
   overBy: ExactMoneyAmount;
+  /** Unsent invoices already on the contract. They are not in the figures above. A null amount could not be added up. */
+  otherDrafts?: { invoiceNumbers: string[]; amount: ExactMoneyAmount | null };
 };
 
 function roundCurrency(value: number): number {

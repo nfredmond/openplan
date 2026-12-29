@@ -8,7 +8,7 @@
   "readinessRegistry": {
     "schema": "openplan.jurisdiction-readiness.v1",
     "path": "openplan/src/lib/jurisdiction-readiness/registry.v1.json",
-    "sha256": "6c5ace5bc1ff74614f245e57d65eed32f15bffe6c8f384db7aba795b387ffa3d"
+    "sha256": "e3e6773f124244dd2d8466eb926103a9eda8decac4db0d3115897293a0e08b6d"
   },
   "provenJobs": [
     {

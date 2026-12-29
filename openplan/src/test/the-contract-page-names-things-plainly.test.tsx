@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ActualForm, emptyActual } from "@/components/invoicing/contracts/actual-form";
 import { ContractManagement } from "@/components/invoicing/contracts/contract-management";
 import type { ActualVersion, ContractState } from "@/lib/invoicing/contracts/schema";
@@ -43,7 +43,11 @@ describe("the contract page", () => {
     expect(cell("Internal cost to date")).toHaveTextContent(/^\$1,250\.50$/);
     expect(screen.getByRole("row", { name: /^Synthetic staff/ })).toHaveTextContent("$1,250.50");
     open("Settlement");
-    expect(screen.getByRole("row", { name: /^INV-1/ })).toHaveTextContent("INV-1Sent$4,032.45$0.00$0.00$0.00$0.00$0.00$0.00$4,032.45$4,032.45");
+    // Each figure carries its column's name, for a phone, where the header row is hidden.
+    expect(within(screen.getByRole("row", { name: /^INV-1/ })).getAllByRole("cell").map((shown) => [...shown.children].map((part) => part.textContent))).toEqual([
+      ["Direction", "Sent"], ["Billed", "$4,032.45"], ["Payments", "$0.00"], ["Credits", "$0.00"], ["Refunds", "$0.00"], ["Adjustments", "$0.00"],
+      ["Retention", "$0.00"], ["Disputed", "$0.00"], ["Open balance", "$4,032.45"], ["Due now", "$4,032.45"],
+    ]);
   });
 
   it("says when no baseline states who bills whom, and what the totals then count", () => {

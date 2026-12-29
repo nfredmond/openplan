@@ -163,6 +163,7 @@ describe("a contract save", () => {
 
   it("says what a retry will send", async () => {
     const { state } = page(() => { throw new TypeError("Failed to fetch"); });
+    state.invoices[0].subtotal_amount = "2000.00";
     render(<ContractManagement userId="planner" initial={state} />);
     pay("1240.50");
     await screen.findByText(UNKNOWN);
