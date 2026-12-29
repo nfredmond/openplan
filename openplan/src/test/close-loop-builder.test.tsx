@@ -85,6 +85,15 @@ describe("EngagementCloseLoopBuilder", () => {
     await screen.findByRole("button", { name: /unpublish/i });
   });
 
+  it("names the older comments left out of a capped model draft", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(jsonResponse({
+      drafts: [], source: "ai", model: null, itemCount: 1240, totalApproved: 1240, analyzedItemCount: 300,
+    }));
+    render(<EngagementCloseLoopBuilder workspaceId="50000000-0000-4000-8000-000000000005" userId="staff-1" campaignId="10000000-0000-4000-8000-000000000001" categories={CATEGORIES} initialEntries={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: /generate drafts/i }));
+    await screen.findByText(/newest 300 of 1,240 approved comments.*940 older comments/i);
+  });
+
   it("labels an offline AI draft honestly and can add it as a draft entry", async () => {
     const created = entry({ id: "20000000-0000-4000-8000-000000000004", theme_title: "Crossings", ai_assisted: true });
     const fetchSpy = vi.spyOn(global, "fetch").mockImplementation((input, init) => {
@@ -96,7 +105,7 @@ describe("EngagementCloseLoopBuilder", () => {
             source: "deterministic-fallback",
             model: null,
             fallbackReason: "missing_api_key",
-            itemCount: 4,
+            itemCount: 4, totalApproved: 4, analyzedItemCount: 4,
             caveat: "AI offline.",
           })
         );

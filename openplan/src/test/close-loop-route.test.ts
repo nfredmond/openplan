@@ -49,10 +49,14 @@ const fakeSupabase = {
           expect(value).toBe(key === "campaign_id" ? CAMPAIGN_ID : "approved");
           return query;
         },
-        order: () => query,
+        order(key: string, options: { ascending: boolean }) {
+          expect(["created_at", "id"]).toContain(key);
+          expect(options.ascending).toBe(false);
+          return query;
+        },
         async range(start: number, end: number) {
           const result = await itemsResolve(start);
-          return { ...result, data: result.data?.slice(start, Math.min(start + 200, end + 1)) ?? null };
+          return { count: result.count ?? result.data?.length, ...result, data: result.data?.slice(start, Math.min(start + 200, end + 1)) ?? null };
         },
       };
       return query;
@@ -181,6 +185,14 @@ describe("close-loop draft route", () => {
     expect(generateEngagementSynthesis.mock.calls[0][0][300]).toMatchObject({ id: "300", category_label: "Transit" });
   });
 
+  it("stops when moderation changes the count between pages", async () => {
+    itemsResolve.mockResolvedValue({ count: 2, data: [{ id: "1" }], error: null });
+    categoriesResolve.mockResolvedValue({ data: [], error: null });
+    const res = await DRAFT_POST(new NextRequest("http://localhost/x", { method: "POST" }), listCtx);
+    expect(res.status).toBe(503);
+    expect(generateEngagementSynthesis).not.toHaveBeenCalled();
+  });
+
   it.each(["comments", "topics"])("refuses a failed read of %s before drafting", async (which) => {
     const failure = { data: null, error: { message: "failed read" } };
     itemsResolve.mockResolvedValueOnce({ data: [{ id: "1" }], error: null })
@@ -257,7 +269,7 @@ describe("close-loop draft route", () => {
         bucketKey: "engagement_synthesis",
         eventKey: "engagement_closeloop_draft",
         sourceRoute: "/api/engagement/campaigns/[campaignId]/closeloop/draft",
-        metadataJson: { model: "SYNTHETIC-model", analyzedItemCount: 1 },
+        metadataJson: { model: "SYNTHETIC-model", totalApproved: 1, analyzedItemCount: 1 },
       });
       expect(meter.insert).toHaveBeenCalledTimes(1);
       expect(meter.insert.mock.invocationCallOrder[0]).toBeLessThan(modelCall.mock.invocationCallOrder[0]);

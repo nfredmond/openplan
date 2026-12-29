@@ -48,24 +48,36 @@ export async function POST(request: NextRequest, context: RouteContext) {
       const workspaceId = access.campaign.workspace_id;
 
       const campaignId = access.campaign.id;
+      let totalApproved: number | null = null;
       const [comments, topics] = await Promise.all([
-        readEveryPage<ApprovedItemRow>((from, to) => supabase
-          .from("engagement_items")
-          .select("id, body, title, category_id, latitude, longitude")
-          .eq("campaign_id", campaignId)
-          .eq("status", "approved")
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: false })
-          .range(from, to)),
-        readEveryPage<{ id: string; label: string }>((from, to) => supabase
-          .from("engagement_categories")
-          .select("id, label")
-          .eq("campaign_id", campaignId)
-          .order("id")
-          .range(from, to)),
+        readEveryPage<ApprovedItemRow>(async (from, to) => {
+          const page = await supabase
+            .from("engagement_items")
+            .select("id, body, title, category_id, latitude, longitude", from === 0 ? { count: "exact" } : {})
+            .eq("campaign_id", campaignId)
+            .eq("status", "approved")
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, to);
+          if (from === 0) totalApproved = page.count;
+          if (page.error || !page.data) throw new Error("Missing comments");
+          return page;
+        }),
+        readEveryPage<{ id: string; label: string }>(async (from, to) => {
+          const page = await supabase
+            .from("engagement_categories")
+            .select("id, label")
+            .eq("campaign_id", campaignId)
+            .order("id")
+            .range(from, to);
+          if (page.error || !page.data) throw new Error("Missing topics");
+          return page;
+        }),
       ]).catch(() => [null, null] as const);
 
-      if (!comments?.complete || !topics?.complete || new Set(comments.rows.map((row) => row.id)).size !== comments.rows.length) {
+      // Moderation can move a row between requests. Refuse a shifted or incomplete list.
+      if (!comments?.complete || !topics?.complete || comments.rows.length !== totalApproved ||
+          new Set(comments.rows.map((row) => row.id)).size !== totalApproved) {
         audit.warn("closeloop_draft_read_failed", { workspaceId, campaignId });
         return NextResponse.json({ error: "Could not load all approved comments and topics. Try again." }, { status: 503 });
       }
@@ -98,7 +110,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
               bucketKey: "engagement_synthesis",
               eventKey: "engagement_closeloop_draft",
               sourceRoute: "/api/engagement/campaigns/[campaignId]/closeloop/draft",
-              metadataJson: { model, analyzedItemCount: Math.min(items.length, SYNTHESIS_MAX_ITEMS) },
+              metadataJson: { model, totalApproved: items.length, analyzedItemCount: Math.min(items.length, SYNTHESIS_MAX_ITEMS) },
             });
             if (!rateLimit.allowed) throw new AiUsageLimitReachedError(rateLimit);
           },
