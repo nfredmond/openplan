@@ -19,7 +19,7 @@ import { describeRequestFailure } from "@/lib/http/request-failure";
  * displayed a workflow that could not be driven, and the only rows in the
  * decision log came from report exports writing an off-vocabulary gate id.
  *
- * Only a run on the project list can be cited. The server checks membership again.
+ * Only a run on these lists can be cited. The server checks again that the project may cite it.
  */
 
 export type StageGateDecisionTarget = {
@@ -131,8 +131,10 @@ export function StageGateDecisionRecorder({
     runCitationKind !== "none" ? runOptions?.[runCitationKind] ?? [] : [];
   const kinds = (Object.keys(RUN_CITATION_LABELS) as Array<keyof typeof RUN_CITATION_LABELS>)
     .filter((kind) => runOptions?.[kind]?.length);
+  const unread = (Object.keys(RUN_CITATION_LABELS) as typeof kinds).some((kind) => !runOptions?.[kind]);
   const noRuns = !kinds.length
-    ? runOptions?.modelRunId && runOptions.runId ? "This project has no runs to cite." : "Run lists are unavailable."
+    ? unread ? "Run lists are unavailable." : "This project has no runs to cite."
+    : unread ? "Some run lists are unavailable."
     : runOptions?.modelRunId?.length === 0 ? "This project has no model runs to cite."
     : runOptions?.runId?.length === 0 ? "This project has no analysis runs to cite." : null;
 

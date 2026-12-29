@@ -1,7 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
+
 type Client = Pick<SupabaseClient, "from">;
-type ReadError = { message: string; code?: string };
+type ReadError = { message: string; code?: string | null };
 
 /** The three run tables a gate decision may cite, and where each one lives. */
 export const RUN_CITATION_TABLES = {
@@ -94,21 +96,29 @@ export async function projectMayCiteRun(
   return { allowed: Boolean(data) && !error, error };
 }
 
-/** The newest runs this project may cite. Only a finished model run is evidence. */
+const CITABLE_RUN_COLUMNS: Record<RunCitationKey, string> = {
+  runId: "id, title, created_at",
+  modelRunId: "id, title:run_title, status, created_at",
+  countyRunId: "id, title:run_name, status:stage, created_at",
+};
+
+/** Every run this project may cite, newest first. Only a finished model run is evidence. */
 export async function readCitableProjectRuns(
   supabase: Client,
   project: { id: string; workspace_id: string },
-  kind: "runId" | "modelRunId"
+  kind: RunCitationKey
 ): Promise<{ data: CitableProjectRun[] | null; error: ReadError | null }> {
   const { filter, error: linkError } = await projectRunFilter(supabase, project.id, kind);
   if (linkError) return { data: null, error: linkError };
-  const runs =
-    kind === "modelRunId"
-      ? supabase.from("model_runs").select("id, title:run_title, status, created_at").eq("workspace_id", project.workspace_id).eq("status", "succeeded")
-      : supabase.from("runs").select("id, title, created_at").eq("workspace_id", project.workspace_id);
-  const { data, error } = await runs
-    .or(filter)
-    .order("created_at", { ascending: false })
-    .limit(50);
-  return { data: data as CitableProjectRun[] | null, error };
+  return readEveryPageAsResult<CitableProjectRun, ReadError>((from, to) => {
+    const runs = supabase.from(RUN_CITATION_TABLES[kind].table).select(CITABLE_RUN_COLUMNS[kind], { count: "exact" })
+      .eq("workspace_id", project.workspace_id);
+    const page: unknown = (kind === "modelRunId" ? runs.eq("status", "succeeded") : runs)
+      .or(filter)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, to);
+    // The columns are chosen by kind, so the client cannot type the rows.
+    return page as PromiseLike<PagedReadPage<CitableProjectRun, ReadError>>;
+  }, "This project has more runs than could be read.", { exactCount: true });
 }

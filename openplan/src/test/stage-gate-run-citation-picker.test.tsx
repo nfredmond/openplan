@@ -45,7 +45,7 @@ const ANALYSIS_RUN = {
 const RUN_OPTIONS: StageGateRunOptions = {
   modelRunId: [MODEL_RUN_A, MODEL_RUN_B],
   runId: [ANALYSIS_RUN],
-  // countyRunId deliberately absent: the project page loads no such list.
+  countyRunId: [],
 };
 
 // No default: `renderRecorder()` really renders WITHOUT lists (a JS default
@@ -193,10 +193,30 @@ describe("only available runs can be cited", () => {
     openFormWithRationale();
     expect(screen.getByText("Run lists are unavailable.")).toBeInTheDocument();
     view.unmount();
-    renderRecorder({ modelRunId: [], runId: [] });
+    renderRecorder({ modelRunId: [], runId: [], countyRunId: [] });
     openFormWithRationale();
     expect(screen.getByText("This project has no runs to cite.")).toBeInTheDocument();
     expect(screen.queryByDisplayValue("No run cited")).toBeNull();
+  });
+
+  it("never calls a project without runs when one list could not be read", () => {
+    const view = renderRecorder({ modelRunId: [], runId: [] });
+    openFormWithRationale();
+    expect(screen.getByText("Run lists are unavailable.")).toBeInTheDocument();
+    view.unmount();
+    renderRecorder({ ...RUN_OPTIONS, countyRunId: undefined });
+    openFormWithRationale();
+    expect(screen.getByText("Some run lists are unavailable.")).toBeInTheDocument();
+  });
+
+  it("submits a county validation run", async () => {
+    renderRecorder({ ...RUN_OPTIONS, countyRunId: [{ id: "dddd0000-1111-4222-8333-444455556666", title: "County check", status: "Validated", createdAt: null }] });
+    openFormWithRationale();
+    chooseCitationKind("countyRunId");
+    fireEvent.change(screen.getByDisplayValue("Choose a run…"), { target: { value: "dddd0000-1111-4222-8333-444455556666" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save decision" }));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+    expect(lastFetchBody()).toMatchObject({ countyRunId: "dddd0000-1111-4222-8333-444455556666" });
   });
 });
 

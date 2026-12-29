@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { buildStageGateRunOptions, readStageGateRuns } from "@/app/(app)/projects/[projectId]/_components/_stage-gate-runs";
+import { countyRunStageLabelFor } from "@/lib/models/county-onramp";
+import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { projectMayCiteRun, readCitableProjectRuns } from "@/lib/stage-gates/project-runs";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 
@@ -44,12 +47,12 @@ const db: Db = {
     { id: "study-bridge", workspace_id: "ws", project_id: "bridge", title: "study-bridge", created_at: "2026-12-01T00:00:00Z" },
   ],
   county_runs: [
-    { id: "county-wide", workspace_id: "ws", project_id: null },
-    { id: "county-bridge", workspace_id: "ws", project_id: "bridge" },
+    { id: "county-wide", workspace_id: "ws", project_id: null, run_name: "County check", stage: "validated-screening", created_at: "2026-12-01T00:00:00Z" },
+    { id: "county-bridge", workspace_id: "ws", project_id: "bridge", run_name: "Bridge county check", stage: "validated-screening", created_at: "2026-12-01T00:00:00Z" },
   ],
 };
-const client = (failures: Record<string, string> = {}) =>
-  createFakeSupabase(db, failures).client as unknown as Pick<SupabaseClient, "from">;
+const client = (failures: Record<string, string> = {}, tables: Db = db) =>
+  createFakeSupabase(tables, failures).client as unknown as Pick<SupabaseClient, "from">;
 
 describe("the runs a gate decision may cite", () => {
   it("offers the finished model runs linked to this project and no other", async () => {
@@ -69,6 +72,25 @@ describe("the runs a gate decision may cite", () => {
   it("offers only this project's analysis runs", async () => {
     const { data } = await readCitableProjectRuns(client(), project, "runId");
     expect(data?.map((run) => run.id).sort()).toEqual(["study", "study-attached"]);
+  });
+
+  it("offers every run, the oldest included", async () => {
+    const runs = Array.from({ length: 51 }, (_, index) => ({
+      id: `study-${index}`, workspace_id: "ws", project_id: "sidewalk", title: `study-${index}`,
+      created_at: new Date(Date.UTC(2026, 0, index + 1)).toISOString(),
+    }));
+    const { data } = await readCitableProjectRuns(client({}, { ...db, runs }), project, "runId");
+    expect(data).toHaveLength(51);
+    expect(data?.at(0)?.id).toBe("study-50");
+    expect(data?.at(-1)?.id).toBe("study-0");
+  });
+
+  it("offers the county runs this project may cite, by name", async () => {
+    const reads = await readStageGateRuns(client(), project);
+    const options = buildStageGateRunOptions(new ReadFailureLog(), reads, "UTC");
+    expect(options.countyRunId).toEqual([
+      expect.objectContaining({ id: "county-wide", title: "County check", status: countyRunStageLabelFor("validated-screening") }),
+    ]);
   });
 
   it.each([
