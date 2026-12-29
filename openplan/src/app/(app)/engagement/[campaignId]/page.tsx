@@ -3,6 +3,7 @@ import { EngagementCategoryEditor } from "@/components/engagement/engagement-cat
 import { SurveyReviewQueue } from "@/components/engagement/survey-review-queue";
 import { EngagementReviewFiles } from "@/components/engagement/engagement-review-files";
 import { readEveryPage } from "@/lib/supabase/paged-read";
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
@@ -39,15 +40,10 @@ import { MetaItem, MetaList } from "@/components/ui/meta-item";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
-import { CrashCorroborationPanel } from "@/components/engagement/crash-corroboration-panel";
-import {
-  buildCrashCorroborationView,
-  clampCrashProximityMeters,
-  readNearbyCrashes,
-} from "@/lib/engagement/crash-corroboration";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { PAGE_TAB_QUERY_KEY, pageTabHref, resolvePageTab } from "@/lib/ui/page-tabs";
 import { buildCampaignTabs } from "./_tabs";
+import { CampaignCrashCorroboration } from "./_components/campaign-crash-corroboration";
 import { CampaignModerationSummary } from "./_components/campaign-moderation-summary";
 import { CampaignRtpAttachment } from "./_components/campaign-rtp-attachment";
 import { loadCampaignRowForRequest } from "./_components/campaign-row-for-request";
@@ -206,9 +202,7 @@ export default async function EngagementCampaignDetailPage({
   const campaign = campaignData as CampaignRow;
 
   // Report missing reads separately so a failed query never suggests that
-  // nobody commented. The URL preserves the comparison radius for reviewers.
-  const crashRadiusMeters = clampCrashProximityMeters(query.crashRadius);
-
+  // nobody commented.
   const reads = new ReadFailureLog();
   // Made before any read starts: an install without its service key stops here, with nothing left running.
   const surveyReader = createServiceRoleClient();
@@ -274,19 +268,13 @@ export default async function EngagementCampaignDetailPage({
     // console. The share controls only SEND the slug when the planner edits it,
     // so a failed read here can never silently clear a live address.
     supabase.from("engagement_campaigns").select("public_slug").eq("id", campaign.id).maybeSingle(),
-    // The engagement <-> safety seam. SECURITY INVOKER, so the caller's RLS
-    // scopes both the comments and the crash record; the workspace argument is
-    // a second, explicit scope. Returns counts and distances only — the
-    // arithmetic lives in `crash-corroboration.ts` and the pairing judgement
-    // lives with the planner.
-    readNearbyCrashes(supabase, campaign.workspace_id, campaign.id, crashRadiusMeters),
   ]);
   // Participation insights (E3): sentiment for the hotspot test is AI-derived
   // from the campaign's E1 synthesis (a proxy), never a column.
   const negativeItemIds = negativeItemIdsFromSyntheses([campaign.ai_synthesis_json]);
   const [
     reportProjects,
-    [projectResult, categoriesResult, itemsResult, projectsResult, { reportsResult, reportSectionLinksResult, reportArtifactsResult }, rtpCycleResult, rtpChapterResult, publicSlugResult, crashCorroborationResult],
+    [projectResult, categoriesResult, itemsResult, projectsResult, { reportsResult, reportSectionLinksResult, reportArtifactsResult }, rtpCycleResult, rtpChapterResult, publicSlugResult],
     surveyBuilder,
     surveyResults,
     surveyWaiting,
@@ -608,15 +596,6 @@ export default async function EngagementCampaignDetailPage({
   // READ must never be reported as a language nobody recorded — that is a
   // finding about the agency, and a failed query does not establish it.
 
-  const crashCorroboration = buildCrashCorroborationView({
-    campaignId: campaign.id,
-    query,
-    radiusMeters: crashRadiusMeters,
-    rpcResult: crashCorroborationResult,
-    items,
-    checkRead: (label, result) => reads.check(label, result),
-  });
-
   const campaignTabs = buildCampaignTabs({
     categoriesUnreadable,
     itemsUnreadable,
@@ -625,7 +604,6 @@ export default async function EngagementCampaignDetailPage({
     reportSectionLinksUnreadable,
     rtpCycleUnreadable,
     rtpChapterUnreadable,
-    crashCorroborationUnreadable: crashCorroboration.unreadable,
   });
 
   const activeTab = resolvePageTab(
@@ -1174,10 +1152,19 @@ export default async function EngagementCampaignDetailPage({
 
       <PageTabPanel tabKey="analysis" active={activeTab === "analysis"}>
         <div className="mt-6 min-w-0 space-y-6">
-        <CrashCorroborationPanel
-          {...crashCorroboration}
-          moderationHref={`/engagement/${campaign.id}?tab=responses`}
-        />
+        {/* Read only while this tab is open, and streamed, so no tab waits for it. */}
+        {activeTab === "analysis" ? (
+          <Suspense
+            key={String(query.crashRadius)}
+            fallback={
+              <div id="crash-corroboration" role="status" className="module-section-surface text-sm text-muted-foreground">
+                Loading reported collisions…
+              </div>
+            }
+          >
+            <CampaignCrashCorroboration supabase={supabase} campaign={campaign} query={query} items={items} />
+          </Suspense>
+        ) : null}
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">

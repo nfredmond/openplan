@@ -246,32 +246,25 @@ describe("engagement × safety — what the console is handed", () => {
       campaignId: "campaign-1",
       query: {},
       radiusMeters: 100,
-      rpcResult: { data: null, error: { message: "permission denied" } },
+      result: { data: null, error: { message: "permission denied" } },
       items: [],
-      checkRead: (_label, result) => Boolean(result.error),
     });
 
-    expect(view.unreadable).toBe(true);
+    expect(view.failure).toBe("permission denied");
     expect(view.summary).toBeNull();
   });
 
-  it("summarizes a successful read and names the lane it checked", () => {
-    const labels: string[] = [];
+  it("summarizes a successful read", () => {
     const view = buildCrashCorroborationView({
       campaignId: "campaign-1",
       query: {},
       radiusMeters: 100,
-      rpcResult: { data: [row({ crash_total: 2 })], error: null },
+      result: { data: [row({ crash_total: 2 })], error: null },
       items: [],
-      checkRead: (label) => {
-        labels.push(label);
-        return false;
-      },
     });
 
-    expect(view.unreadable).toBe(false);
+    expect(view.failure).toBeNull();
     expect(view.summary?.items).toHaveLength(1);
-    expect(labels).toEqual(["reported collisions near this campaign's mapped comments"]);
   });
 
   it("keeps every other search parameter when the distance changes", () => {
@@ -336,7 +329,7 @@ describe("engagement × safety — what the console is handed", () => {
     // comparing the call to the constant that produced it proves nothing. This
     // is the only check that can see a rename on either side.
     const sql = readFileSync(
-      path.join(process.cwd(), "supabase/migrations/20260821000001_engagement_crash_corroboration.sql"),
+      path.join(process.cwd(), "supabase/migrations/20261229030000_nearby_crashes_by_place.sql"),
       "utf8"
     );
     const declared = [...sql.matchAll(/^\s+(p_[a-z_]+)\s+\w/gm)].map((m) => m[1]);
@@ -364,9 +357,8 @@ describe("engagement × safety — what the console is handed", () => {
       campaignId: "campaign-1",
       query: {},
       radiusMeters: 100,
-      rpcResult: result,
+      result,
       items: null,
-      checkRead: (_label, read) => Boolean(read.error),
     });
     expect(view.summary?.mappedTotal).toBe(1234);
     const orders = paging.calls.filter(([method]) => method === "order").map(([, column]) => column);

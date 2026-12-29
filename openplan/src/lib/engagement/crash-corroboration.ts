@@ -407,7 +407,7 @@ export function countUnmoderatedMapped(items: readonly MappableItem[] | null): n
   ).length;
 }
 
-/** The shape `ReadFailureLog.check` classifies, and what the RPC returns. */
+/** What the RPC returns. */
 export type CrashReadResult = { data: unknown; error?: { message?: string | null } | null };
 
 /** The PostgREST builder an RPC call returns, as far as paging needs it. */
@@ -478,19 +478,16 @@ export function readNearbyCrashes(
 /** What the console needs to render the seam, from what it read. */
 export type CrashCorroborationView = {
   summary: CampaignCrashCorroboration | null;
-  unreadable: boolean;
+  /** The database's own message when the read failed, or null. */
+  failure: string | null;
   radiusChoices: CrashRadiusChoiceLink[];
   unmoderatedMappedCount: number;
 };
 
 /**
- * The whole view model for the engagement <-> safety panel, assembled in one
- * place.
+ * The whole view model for the engagement <-> safety panel.
  *
- * Gathered here rather than spread across the campaign console for two reasons:
- * the console is a 1,400-line server component already at its line cap, and —
- * the one that matters — a FAILED READ MUST NEVER BECOME A SUMMARY. Binding the
- * `reads.check` result to the summary in the same expression is what stops a
+ * A FAILED READ MUST NEVER BECOME A SUMMARY. Deciding both here is what stops a
  * later edit from computing a reading out of an empty error response, which
  * would render as a campaign whose every location is collision-free.
  */
@@ -498,22 +495,16 @@ export function buildCrashCorroborationView(input: {
   campaignId: string;
   query: Record<string, string | string[] | undefined>;
   radiusMeters: number;
-  rpcResult: CrashReadResult;
+  result: CrashReadResult;
   items: readonly MappableItem[] | null;
-  checkRead: (label: string, result: CrashReadResult) => boolean;
 }): CrashCorroborationView {
-  const unreadable = input.checkRead(
-    "reported collisions near this campaign's mapped comments",
-    input.rpcResult
-  );
+  const failure = input.result.error ? input.result.error.message || "no message reported" : null;
   return {
-    unreadable,
-    summary: unreadable
-      ? null
-      : summarizeCampaignCorroboration(
-          (input.rpcResult.data ?? []) as NearbyCrashRow[],
-          input.radiusMeters
-        ),
+    failure,
+    summary:
+      failure === null
+        ? summarizeCampaignCorroboration((input.result.data ?? []) as NearbyCrashRow[], input.radiusMeters)
+        : null,
     radiusChoices: buildCrashRadiusChoices(input.campaignId, input.query, input.radiusMeters),
     unmoderatedMappedCount: countUnmoderatedMapped(input.items),
   };
