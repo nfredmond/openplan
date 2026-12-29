@@ -164,6 +164,7 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     type(/coverage summary/i, "Focus zones + comparators");
     type(/^vintage/i, "ACS 2023");
     type(/refresh frequency/i, "annual");
+    type(/last refreshed/i, "2024-01-31T23:15");
     next();
 
     type(/map layer/i, "analysis_tracts");
@@ -202,11 +203,27 @@ describe("Data Hub composer: the request body survived the move to guided flows"
       checksum: "sha256:abc",
       rowCount: 1842,
       refreshCadence: "annual",
+      lastRefreshedAt: "2024-02-01T05:15:00.000Z",
       citationText: "US Census Bureau, ACS 2023.",
       notes: "Tract vintage is 2020.",
     });
     // Not the string a blank-or-typed number input actually holds.
     expect(typeof body.rowCount).toBe("number");
+  });
+
+  it("keeps an impossible last refresh on the same step for correction", () => {
+    renderComposer();
+    openSheet(/add a dataset/i, "data-hub-dataset");
+    type(/^dataset name$/i, "Travel");
+    next();
+    type(/last refreshed/i, "2024-03-10T02:30");
+    next();
+    expectFieldProblem(/last refreshed/i, /clocks skip that time/i);
+    expect(sheet(current).getByLabelText(/last refreshed/i)).toHaveValue("2024-03-10T02:30");
+    type(/last refreshed/i, "2999-01-15T12:00");
+    next();
+    expectFieldProblem(/last refreshed/i, /past refresh time/i);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("omits the project relationship, the metric and the row count when they were never answered", async () => {
@@ -231,6 +248,7 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     expect(body).not.toHaveProperty("thematicMetricKey");
     expect(body).not.toHaveProperty("thematicMetricLabel");
     expect(body).not.toHaveProperty("rowCount");
+    expect(body).not.toHaveProperty("lastRefreshedAt");
     expect(body.geometryAttachment).toBe("none");
   });
 

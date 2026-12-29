@@ -1,3 +1,33 @@
+import { addDays } from "@/lib/dashboard/coming-up";
+import { calendarDayOf, monthsAfter } from "@/lib/time/workspace-calendar";
+
+type CheckDate = { state: "unscheduled" | "unknown"; day: null } | { state: "due" | "upcoming"; day: string };
+
+/** Only the dataset's recorded refresh starts a new interval. A job entry
+ * documents work separately, even when someone marks it successful. */
+export function datasetCheck(
+  dataset: { status: string; refresh_cadence: string; last_refreshed_at: string | null },
+  today: string,
+  timeZone: string | null
+): CheckDate {
+  const cadence = dataset.refresh_cadence;
+  if (dataset.status === "archived" || cadence === "manual" || cadence === "ad_hoc") {
+    return { state: "unscheduled", day: null };
+  }
+  const last = timeZone && calendarDayOf(dataset.last_refreshed_at, timeZone);
+  if (!last || last > today || addDays(last, 0) !== last) return { state: "unknown", day: null };
+  let day: string;
+  switch (cadence) {
+    case "daily": day = addDays(last, 1); break;
+    case "weekly": day = addDays(last, 7); break;
+    case "monthly": day = monthsAfter(last, 1); break;
+    case "quarterly": day = monthsAfter(last, 3); break;
+    case "annual": day = monthsAfter(last, 12); break;
+    default: return { state: "unknown", day: null };
+  }
+  return { state: day <= today ? "due" : "upcoming", day };
+}
+
 /**
  * Honest display for `data_refresh_jobs` rows.
  *

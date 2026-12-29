@@ -36,7 +36,7 @@ import {
   toneForDatasetLineageReadiness,
 } from "@/lib/data-sources/dataset-lineage-readiness";
 import { resolveDatasetTrustLabel, toneForDatasetTrustLevel } from "@/lib/data-sources/dataset-provenance";
-import { describeRefreshJobStatus } from "@/lib/data-sources/refresh-log";
+import { datasetCheck, describeRefreshJobStatus } from "@/lib/data-sources/refresh-log";
 import { createClient } from "@/lib/supabase/server";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
@@ -52,7 +52,9 @@ import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureLog, type ReadResultLike } from "@/lib/ui/read-failures";
 import {
+  formatHandoutDay,
   formatWorkspaceRecordTime,
+  verifiedCalendar,
   todayInWorkspace,
   type WorkspaceCalendar,
 } from "@/lib/time/workspace-calendar";
@@ -201,7 +203,9 @@ function FoldedRecordList({ rows, limit, noun }: { rows: ReactNode[]; limit: num
   );
 }
 
-export default async function DataHubPage() {
+export default async function DataHubPage({ searchParams }: {
+  searchParams?: Promise<{ checks?: string | string[] }>;
+} = {}) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -446,6 +450,7 @@ export default async function DataHubPage() {
   const datasetMap = new Map(datasets.map((dataset) => [dataset.id, dataset]));
   const projectMap = new Map(projects.map((project) => [project.id, project]));
   const datasetLinksByDataset = new Map<string, Array<{ project: ProjectRow; relationshipType: string }>>();
+  const incompleteLinks = new Set<string>();
   const latestRefreshJobByDataset = new Map<string, RefreshJobRow>();
 
   refreshJobs.forEach((job) => {
@@ -455,7 +460,10 @@ export default async function DataHubPage() {
 
   (datasetLinksResult.data ?? []).forEach((link) => {
     const project = projectMap.get(link.project_id);
-    if (!project) return;
+    if (!project) {
+      incompleteLinks.add(link.dataset_id);
+      return;
+    }
     const current = datasetLinksByDataset.get(link.dataset_id) ?? [];
     current.push({ project, relationshipType: link.relationship_type });
     datasetLinksByDataset.set(link.dataset_id, current);
@@ -488,6 +496,15 @@ export default async function DataHubPage() {
     ? null
     : { timeZone: loadedCalendar.timeZone, source: loadedCalendar.source };
   const fmtDateTime = recordTimeFormatter(workspaceCalendar);
+  const checkCalendar = verifiedCalendar(loadedCalendar);
+  const dueOnly = (await searchParams)?.checks === "due";
+  const checked = datasets.map(dataset => ({
+    dataset,
+    check: datasetCheck(dataset, todayIso, checkCalendar?.timeZone ?? null),
+  }));
+  const due = checked.filter(row => row.check.state === "due");
+  const unknownDates = checked.filter(row => row.check.state === "unknown").length;
+  const visibleDatasets = dueOnly ? due : checked;
   const transitFeedCard = describeTransitFeedRegistry({
     workspaceId,
     readFailed: Boolean(transitFeedsResult.error),
@@ -739,12 +756,12 @@ export default async function DataHubPage() {
           )}
         </article>
 
-        <article className="module-section-surface xl:col-span-2">
+        <article id="datasets" className="module-section-surface min-w-0 scroll-mt-24 xl:col-span-2">
           <div className="module-section-header">
             <div className="module-section-heading">
               <h2 className="module-section-title">Datasets and sources</h2>
               <p className="module-section-description">
-                Registered datasets, their sources, coverage, refresh status, and linked outputs.
+                Check the source on the date shown. A reminder does not confirm an update or change the status your team set.
               </p>
             </div>
             <Link href="/projects" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground transition hover:text-primary">
@@ -752,6 +769,22 @@ export default async function DataHubPage() {
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
+
+          {!datasetsUnread && datasets.length > 0 ? (
+            <nav aria-label="Dataset checks" className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+              <Link href="/data-hub#datasets" aria-current={!dueOnly ? "page" : undefined}
+                className="underline underline-offset-4 aria-[current=page]:font-semibold">
+                All datasets ({datasets.length})
+              </Link>
+              <Link href="/data-hub?checks=due#datasets" aria-current={dueOnly ? "page" : undefined}
+                className="underline underline-offset-4 aria-[current=page]:font-semibold">
+                Due to check ({due.length})
+              </Link>
+              {unknownDates > 0 ? <span className="text-muted-foreground">
+                {unknownDates} with no known check date. {checkCalendar ? "Check the recorded refresh time." : "Reload to check the workspace calendar."}
+              </span> : null}
+            </nav>
+          ) : null}
 
           {datasetsUnread ? (
             <div className="module-empty-state mt-5 text-sm">Datasets are unavailable.</div>
@@ -766,14 +799,18 @@ export default async function DataHubPage() {
                 </div>
               )}
             </div>
+          ) : visibleDatasets.length === 0 ? (
+            <p className="module-empty-state mt-5 text-sm">No known check dates are due. Choose All datasets to review other sources.</p>
           ) : (
             <FoldedRecordList
               limit={10}
               noun="dataset"
-              rows={datasets.map((dataset) => {
+              rows={visibleDatasets.map(({ dataset, check }) => {
                 const connector = dataset.connector_id ? connectorMap.get(dataset.connector_id) : null;
                 const links = datasetLinksByDataset.get(dataset.id) ?? [];
+                const impactUnknown = linksUnread || incompleteLinks.has(dataset.id);
                 const latestRefreshJob = latestRefreshJobByDataset.get(dataset.id);
+                const latestResult = latestRefreshJob && describeRefreshJobStatus(latestRefreshJob.status, latestRefreshJob.refresh_mode);
                 // What the record holds, apart from its status: a Draft dataset
                 // with a geography needs Ready status, not a geography.
                 const mapFacts = datasetMapFacts(dataset);
@@ -802,7 +839,7 @@ export default async function DataHubPage() {
                   geometryAttachment: dataset.geometry_attachment,
                 });
                 // Without its links and refreshes, what a dataset is ready for is unknown.
-                const dependentOutputContext = linksUnread || refreshJobsUnread ? null : resolveDatasetDependentOutputContext({
+                const dependentOutputContext = impactUnknown || refreshJobsUnread ? null : resolveDatasetDependentOutputContext({
                   status: dataset.status,
                   linkedProjectCount: links.length,
                   lineageLevel: lineageReadiness.level,
@@ -869,6 +906,20 @@ export default async function DataHubPage() {
                       ) : null}
                     </div>
 
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <StatusBadge tone={check.state === "due" ? "warning" : "neutral"} className="whitespace-normal">
+                        {check.state === "unscheduled" ? "No scheduled check" : check.state === "unknown" ? "Check date unknown"
+                          : `${check.state === "due" ? "Due to check" : "Next check"} · ${formatHandoutDay(check.day, checkCalendar)}`}
+                      </StatusBadge>
+                      {refreshJobsUnread ? <span>Latest job unknown. Reload to try again.</span> : latestResult && latestRefreshJob ? (
+                        <StatusBadge tone={latestResult.tone} className="whitespace-normal">
+                          Latest {titleize(latestRefreshJob.job_type).toLowerCase()} entry · {latestResult.label}
+                        </StatusBadge>
+                      ) : <span className="text-muted-foreground">No job logged</span>}
+                    </div>
+                    {impactUnknown ? (
+                      <p className="text-sm">Project impact unknown. Reload to check the links.</p>
+                    ) : links.length === 0 && check.state === "due" ? <p className="text-sm">No linked projects.</p> : null}
                     {links.length > 0 ? (
                       <div className="module-note">
                         <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
