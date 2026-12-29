@@ -207,6 +207,7 @@ describe("the scenario entry form edits assumptions line by line", () => {
     type("Comparison basis", "no_build_zero");
     fireEvent.click(screen.getByRole("button", { name: "Add scenario entry" }));
     await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
     expect(bodies[0].assumptions).toEqual({ tripGenProgram: {
       lineItems: [{ rateKey: "single_family_detached", quantity: 40 }], avgTripLengthMiles: 6, comparisonBasis: "no_build_zero",
     } });
