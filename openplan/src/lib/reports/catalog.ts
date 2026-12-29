@@ -1,6 +1,7 @@
 import { comparableFundingDisclosure, readComparableFunding } from "@/lib/grants/award-handoff";
 import { isDateOnly } from "@/lib/time/workspace-calendar";
 import { type EvidenceChainSummary } from "@/lib/reports/evidence-chain";
+import { fitReportTitle } from "@/lib/reports/text-limits";
 import {
   PACKET_FRESHNESS_DETAIL,
   PACKET_FRESHNESS_LABELS,
@@ -442,15 +443,15 @@ const SECTION_TEMPLATES: Record<ReportType, ReportSectionTemplate[]> = {
 /** Exported so the section-drift guard can compare it with the exporter's own set. */
 export const RTP_SECTION_TEMPLATES: Partial<Record<ReportType, ReportSectionTemplate[]>> = {
   board_packet: [
-    { sectionKey: "cycle_overview", title: "Cycle overview", enabled: true, sortOrder: 0 },
-    { sectionKey: "chapter_digest", title: "Chapter digest", enabled: true, sortOrder: 1 },
+    { sectionKey: "cycle_overview", title: "Plan overview", enabled: true, sortOrder: 0 },
+    { sectionKey: "chapter_digest", title: "Chapters", enabled: true, sortOrder: 1 },
     { sectionKey: "financial_element", title: "Financial element", enabled: true, sortOrder: 2 },
     { sectionKey: "project_lists", title: "Project lists", enabled: true, sortOrder: 3 },
-    { sectionKey: "portfolio_posture", title: "Portfolio posture", enabled: true, sortOrder: 4 },
-    { sectionKey: "engagement_posture", title: "Engagement posture", enabled: true, sortOrder: 5 },
+    { sectionKey: "portfolio_posture", title: "Priorities and funding", enabled: true, sortOrder: 4 },
+    { sectionKey: "engagement_posture", title: "Public engagement", enabled: true, sortOrder: 5 },
     { sectionKey: "comment_response", title: "Comment-response record", enabled: true, sortOrder: 6 },
-    { sectionKey: "adoption_readiness", title: "Adoption readiness", enabled: true, sortOrder: 7 },
-    { sectionKey: "appendix_references", title: "Appendix and references", enabled: true, sortOrder: 8 },
+    { sectionKey: "adoption_readiness", title: "Adoption status", enabled: true, sortOrder: 7 },
+    { sectionKey: "appendix_references", title: "Appendix", enabled: true, sortOrder: 8 },
   ],
 };
 
@@ -595,6 +596,18 @@ export function titleize(value: string | null | undefined): string {
     .join(" ");
 }
 
+/**
+ * A regional plan section's name, the same on screen and in the document.
+ * A report made before a section was renamed still saved the old name, so the
+ * saved one is used only for a section this list does not have.
+ */
+export function rtpSectionTitle(sectionKey: string, savedTitle?: string | null): string {
+  return (
+    RTP_SECTION_TEMPLATES.board_packet?.find((template) => template.sectionKey === sectionKey)?.title ??
+    (savedTitle?.trim() || titleize(sectionKey))
+  );
+}
+
 export function formatReportTypeLabel(reportType: string | null | undefined): string {
   if (reportType === "land_use_plan_packet") return "Land Use Plan Packet";
   if (reportType === "land_use_plan_implementation_report") return "Land Use Plan Implementation Report";
@@ -723,34 +736,34 @@ export function createDefaultTargetedReportSections(
 
 export function defaultReportTitle(projectName: string, reportType: ReportType): string {
   const label = formatReportTypeLabel(reportType).replace(/\s+Packet$/i, "").trim();
-  return `${projectName} ${label}`;
+  return fitReportTitle(projectName, label);
 }
 
 export function defaultTargetedReportTitle(targetTitle: string, reportType: ReportType): string {
   const label = formatReportTypeLabel(reportType).replace(/\s+Packet$/i, "").trim();
-  return `${targetTitle} ${label}`;
+  return fitReportTitle(targetTitle, label);
 }
 
 export function describeReportSectionKey(sectionKey: string | null | undefined): string {
   switch (sectionKey) {
     case "cycle_overview":
-      return "Core RTP cycle scope, geography, horizon, and board posture.";
+      return "The plan's summary, adoption target, public review window and counts.";
     case "chapter_digest":
-      return "Draft narrative coverage and workflow status across RTP chapters.";
+      return "Each chapter's status, summary and text.";
     case "financial_element":
       return "Revenue, operations and maintenance, and whether the constrained programme can be paid for.";
     case "project_lists":
       return "What the plan commits to in each period, with each project's programmed cost.";
     case "portfolio_posture":
-      return "Linked constrained, illustrative, and candidate projects for this RTP cycle.";
+      return "Each project's list, status and priority, and the funding recorded for the projects.";
     case "comment_response":
       return "Approved public comments on the plan and the agency's published responses.";
     case "engagement_posture":
-      return "Cycle-level and chapter-level public review and consultation targets.";
+      return "The engagement campaigns linked to the plan, and its comment counts.";
     case "adoption_readiness":
-      return "What remains before the packet is ready for public review, board action, or adoption.";
+      return "Plan status, adoption target, public review window and chapter progress.";
     case "appendix_references":
-      return "Supporting references, exports, and linked packet materials.";
+      return "When the plan was last updated.";
     case PROJECT_GEOGRAPHY_SECTION_KEY:
       return "The project's study area, corridors and map point, drawn from the coordinates on the project record.";
     case "cover_page":

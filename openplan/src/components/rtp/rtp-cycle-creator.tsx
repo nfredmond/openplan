@@ -95,6 +95,7 @@ export function RtpCycleCreator({
           {
             name: "title",
             label: "a name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the plan a name before you create it.",
           },
@@ -123,7 +124,7 @@ export function RtpCycleCreator({
         title: "Plan area",
         hint: "Search for the place and the label and map pin fill themselves. All of it is optional.",
         fields: [
-          { name: "geographyLabel", label: "a plan area" },
+          { name: "geographyLabel", label: "a plan area", maxLength: 160 },
           { name: "anchorLatitude", label: "a map pin latitude" },
           { name: "anchorLongitude", label: "a map pin longitude" },
         ],
@@ -211,7 +212,7 @@ export function RtpCycleCreator({
           { name: "adoptionTargetDate", label: "an adoption target" },
           { name: "publicReviewOpenAt", label: "a review opening" },
           { name: "publicReviewCloseAt", label: "a review closing" },
-          { name: "summary", label: "a summary" },
+          { name: "summary", label: "a summary", maxLength: 4000 },
         ],
         check: (values) => {
           const start = values.horizonStartYear.trim();

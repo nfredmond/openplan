@@ -22,6 +22,7 @@ import {
   formatReportTypeLabel,
   getReportPacketFreshness,
   reportStatusTone,
+  rtpSectionTitle,
 } from "@/lib/reports/catalog";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import { formatWorkspaceTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -313,12 +314,12 @@ export function RtpReportDetail({
     currentContext.enabledSectionKeys !== null &&
     (generationContext.enabledSectionKeys.length > 0 || currentContext.enabledSectionKeys.length > 0)
       ? {
-          label: "Section composition",
+          label: "Sections",
           status: areKeySetsEqual(generationContext.enabledSectionKeys, currentContext.enabledSectionKeys)
             ? ("unchanged" as const)
             : ("updated" as const),
           detail: areKeySetsEqual(generationContext.enabledSectionKeys, currentContext.enabledSectionKeys)
-            ? "Enabled section set still matches the packet artifact."
+            ? "Same sections as the saved file."
             : `Generated with ${generationContext.enabledSectionKeys.length} sections; current source has ${currentContext.enabledSectionKeys.length}.`,
         }
       : null,
@@ -339,7 +340,7 @@ export function RtpReportDetail({
       : null,
     generationContext.publicReviewLabel || currentContext.publicReviewLabel
       ? {
-          label: "Public review foundation",
+          label: "Public review",
           status:
             generationContext.publicReviewLabel === currentContext.publicReviewLabel &&
             generationContext.publicReviewDetail === currentContext.publicReviewDetail &&
@@ -407,6 +408,8 @@ export function RtpReportDetail({
       detail: string;
     } => Boolean(item)
   );
+  const sectionTitle = (key: string) =>
+    rtpSectionTitle(key, sections.find((section) => section.section_key === key)?.title);
   const changedDriftItems = driftItems.filter((item) => item.status !== "unchanged");
 
   return (
@@ -437,17 +440,14 @@ export function RtpReportDetail({
           {report.latest_artifact_kind ? <StatusBadge tone="neutral">{report.latest_artifact_kind.toUpperCase()}</StatusBadge> : null}
           <StatusBadge tone={releaseReviewSummary.tone}>{releaseReviewSummary.label}</StatusBadge>
         </div>
-        <p className="text-sm text-muted-foreground">
-          This report record is anchored to an RTP cycle and points at the compiled digital document and export surfaces.
-        </p>
         <div className="flex flex-wrap gap-3">
           {cycle ? (
             <>
               <Link href={`/rtp/${cycle.id}`} className="module-inline-action">
-                Open RTP cycle control room
+                Open regional plan
               </Link>
               <Link href={`/rtp/${cycle.id}/document`} className="module-inline-action">
-                Open compiled digital RTP
+                Open plan document
               </Link>
               <Link href={`/api/rtp-cycles/${cycle.id}/export?format=html`} target="_blank" className="module-inline-action">
                 Open HTML export
@@ -490,12 +490,12 @@ export function RtpReportDetail({
               </div>
             </div>
             <p className="module-operator-copy">
-              This record tracks the sections, files and generation history for one RTP cycle.
+              The sections and files for one regional plan.
             </p>
             <div className="module-operator-list">
               <div className="module-operator-item">Workspace: {workspace?.name ?? "Unknown workspace"}</div>
-              <div className="module-operator-item">Enabled sections: {currentContext.enabledSectionKeys === null ? "Unavailable" : enabledSections}</div>
-              <div className="module-operator-item">Artifacts: {artifactsUnreadable ? "Unavailable" : artifacts.length}</div>
+              <div className="module-operator-item">Sections: {currentContext.enabledSectionKeys === null ? "Unavailable" : enabledSections}</div>
+              <div className="module-operator-item">Files: {artifactsUnreadable ? "Unavailable" : artifacts.length}</div>
             </div>
           </article>
 
@@ -503,15 +503,15 @@ export function RtpReportDetail({
             {report.rtp_basis_stale ? (
               <div className="mb-4 rounded-[18px] border border-amber-400/60 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-100">
                 <p className="text-label font-semibold">
-                  Basis stale
+                  Model run changed
                 </p>
                 <p className="mt-1 font-semibold">
                   {report.rtp_basis_stale_reason ?? "An upstream model run succeeded after this packet was last generated."}
                 </p>
                 <p className="mt-1 text-xs text-amber-800/90 dark:text-amber-200/90">
                   {report.rtp_basis_stale_marked_at
-                    ? `Marked stale on ${formatWorkspaceTime(report.rtp_basis_stale_marked_at, calendar)}. Regenerate the packet to re-ground it on the new run.`
-                    : "Regenerate the packet to re-ground it on the new run."}
+                    ? `Noted ${formatWorkspaceTime(report.rtp_basis_stale_marked_at, calendar)}. Generate the report again to use the new run.`
+                    : "Generate the report again to use the new run."}
                 </p>
               </div>
             ) : null}
@@ -530,7 +530,7 @@ export function RtpReportDetail({
                 {comparisonDigest ? <StatusBadge tone="info">Comparison-backed</StatusBadge> : null}
               </div>
               <p className="mt-3 text-sm text-muted-foreground">{releaseReviewSummary.detail}</p>
-              <p className="mt-2 text-xs text-muted-foreground">Next operator move: {releaseReviewSummary.nextActionLabel}.</p>
+              <p className="mt-2 text-xs text-muted-foreground">Next step: {releaseReviewSummary.nextActionLabel}.</p>
               <p className="mt-2 text-xs text-muted-foreground">{packetFreshness.detail}</p>
               {comparisonDigest ? (
                 <div className="mt-4 rounded-xl border border-border/70 bg-background px-3 py-3">
@@ -624,7 +624,7 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Public comments and responses</h2>
-                <p className="module-section-description">Current cycle review readiness, engagement targeting, and moderated public-input basis for this RTP packet.</p>
+                <p className="module-section-description">Public engagement and comments on this plan now.</p>
               </div>
             </div>
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
@@ -638,22 +638,22 @@ export function RtpReportDetail({
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Whole-cycle campaigns</p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.cycleLevelCampaignCount ?? 0}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Planwide review targets tied directly to this RTP cycle.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">On the whole plan.</p>
                 </div>
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Chapter campaigns</p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.chapterLevelCampaignCount ?? 0}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Section-specific comment targets feeding the same cycle review loop.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">On one chapter.</p>
                 </div>
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Ready comments</p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.readyCommentCount ?? 0}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Approved categorized items ready for packet handoff.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Approved and sorted by topic.</p>
                 </div>
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Pending comments</p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.pendingCommentCount ?? 0}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Items still waiting for operator review before review closeout.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Waiting for staff review.</p>
                 </div>
               </div>
             </div>
@@ -670,8 +670,8 @@ export function RtpReportDetail({
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge tone={changedDriftItems.length === 0 ? "success" : "warning"}>
                   {changedDriftItems.length === 0
-                    ? "No source drift detected"
-                    : `${changedDriftItems.length} drift ${changedDriftItems.length === 1 ? "signal" : "signals"}`}
+                    ? "No changes found"
+                    : `${changedDriftItems.length} ${changedDriftItems.length === 1 ? "change" : "changes"}`}
                 </StatusBadge>
                 {currentContext.cycleUpdatedAt ? (
                   <StatusBadge tone="neutral" className="max-w-full shrink whitespace-normal">Current source updated {formatWorkspaceTime(currentContext.cycleUpdatedAt, calendar)}</StatusBadge>
@@ -751,8 +751,8 @@ export function RtpReportDetail({
               <p className="text-label font-semibold text-muted-foreground">Sections at generation</p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {generationContext.enabledSectionKeys.length > 0
-                  ? generationContext.enabledSectionKeys.join(", ")
-                  : "No section composition captured on this artifact."}
+                  ? generationContext.enabledSectionKeys.map(sectionTitle).join(", ")
+                  : "Sections were not recorded for this file."}
               </p>
             </div>
             <div className="mt-4 rounded-[0.5rem] border border-border/70 bg-background px-4 py-4">
@@ -761,8 +761,8 @@ export function RtpReportDetail({
                 {currentContext.enabledSectionKeys === null
                   ? "This packet's sections could not be read, so its current composition is unknown. That is a failed read, not a finding that no sections are enabled."
                   : currentContext.enabledSectionKeys.length > 0
-                    ? currentContext.enabledSectionKeys.join(", ")
-                    : "No enabled section composition is currently configured on this packet record."}
+                    ? currentContext.enabledSectionKeys.map(sectionTitle).join(", ")
+                    : "No sections are turned on."}
               </p>
             </div>
             <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -785,7 +785,7 @@ export function RtpReportDetail({
                 <h2 className="module-section-title">Packet structure</h2>
                 <p className="module-section-description">{currentContext.enabledSectionKeys === null
                   ? "Section order and inclusion could not be read."
-                  : canWrite ? "Tune packet structure here, then reset back to the current cycle-stage preset when needed." : "Review the saved section order and inclusion below."}</p>
+                  : canWrite ? "Choose and order the sections. Reset returns to the usual set for this stage." : "Review the saved section order and inclusion below."}</p>
               </div>
             </div>
             {currentContext.enabledSectionKeys === null ? (
@@ -799,7 +799,7 @@ export function RtpReportDetail({
                 sections={sections.map((section) => ({
                   id: section.id,
                   sectionKey: section.section_key,
-                  title: section.title,
+                  title: sectionTitle(section.section_key),
                   enabled: section.enabled,
                   sortOrder: section.sort_order,
                   configJson: section.config_json ?? {},
@@ -810,7 +810,7 @@ export function RtpReportDetail({
               <div className="mt-4 space-y-2 border-t border-border/50 pt-4">
                 {sections.map((section) => (
                   <div key={`${section.id}-descriptor`} className="text-xs text-muted-foreground">
-                    <span className="font-semibold text-foreground">{section.title}</span>, {describeReportSectionKey(section.section_key)}
+                    <span className="font-semibold text-foreground">{sectionTitle(section.section_key)}</span>, {describeReportSectionKey(section.section_key)}
                     {!canWrite ? <span> | {section.enabled ? "Included" : "Excluded"} | Order {section.sort_order + 1}</span> : null}
                   </div>
                 ))}
@@ -822,7 +822,7 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Generation history</h2>
-                <p className="module-section-description">Generated packet artifacts attached to this RTP cycle report record.</p>
+                <p className="module-section-description">Files generated for this report.</p>
               </div>
               <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
                 <FileOutput className="h-5 w-5" />
@@ -840,9 +840,8 @@ export function RtpReportDetail({
                   <div key={artifact.id} id={`artifact-${artifact.id}`} className="module-row-card gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge tone="neutral">{artifact.artifact_kind.toUpperCase()}</StatusBadge>
-                      {index === 0 ? <StatusBadge tone="success">Latest packet artifact</StatusBadge> : null}
+                      {index === 0 ? <StatusBadge tone="success">Latest</StatusBadge> : null}
                     </div>
-                    <p className="text-sm font-medium text-foreground">Artifact {artifact.id.slice(0, 12)}</p>
                     <p className="text-sm text-muted-foreground">Generated {formatWorkspaceTime(artifact.generated_at, calendar)}</p>
                     <a
                       href={`/api/reports/${report.id}/artifacts/${artifact.id}/download`}
@@ -901,7 +900,7 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Latest HTML packet</h2>
-                <p className="module-section-description">Most recent generated packet artifact preview.</p>
+                <p className="module-section-description">The newest HTML file.</p>
               </div>
             </div>
             {latestHtml ? (

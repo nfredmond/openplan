@@ -118,7 +118,7 @@ describe("RtpReportDetail", () => {
           presetStatusLabel: null,
           presetDetail: null,
           fundingSnapshot: null,
-          publicReviewLabel: "Comment-response foundation ready",
+          publicReviewLabel: "Approved comments ready",
           publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
           publicReviewTone: "success",
           cycleLevelCampaignCount: 1,
@@ -144,7 +144,7 @@ describe("RtpReportDetail", () => {
           presetStatusLabel: null,
           presetDetail: null,
           fundingSnapshot: null,
-          publicReviewLabel: "Comment-response foundation ready",
+          publicReviewLabel: "Approved comments ready",
           publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
           publicReviewTone: "success",
           cycleLevelCampaignCount: 1,
@@ -166,7 +166,9 @@ describe("RtpReportDetail", () => {
       expect(screen.getByLabelText("Read-only report details")).toBeInTheDocument();
       expect(document.getElementById("detail-title")).toHaveTextContent("Nevada County RTP Packet");
       expect(screen.getByText("Project pipeline", { selector: "span" }).parentElement).toHaveTextContent("Included | Order 1");
-      expect(screen.getByText("Saved appendix", { selector: "span" }).parentElement).toHaveTextContent("Excluded | Order 3");
+      // A standard section takes the name the document prints, whatever an older report saved.
+      expect(screen.getByText("Appendix", { selector: "span" }).parentElement).toHaveTextContent("Excluded | Order 3");
+      expect(screen.queryByText("Saved appendix")).toBeNull();
     }
     const frame = screen.getByTitle("Latest report preview");
     expect(frame).toHaveAttribute("srcdoc", html);
@@ -177,16 +179,16 @@ describe("RtpReportDetail", () => {
 
     expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Release review ready").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Next operator move: Open release review\./i)).toBeInTheDocument();
+    expect(screen.getByText(/Next step: Open release review\./i)).toBeInTheDocument();
     expect(screen.queryByText("No packet")).not.toBeInTheDocument();
     expect(screen.getAllByText(/Packet generated/i).length).toBeGreaterThan(0);
-    expect(screen.getByText("Latest packet artifact")).toBeInTheDocument();
-    expect(screen.getByText("Artifact artifact-1")).toBeInTheDocument();
+    expect(screen.getByText("Latest")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/artifact-1|project_pipeline/);
     expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href", "/api/reports/report-1/artifacts/artifact-1/download");
     expect(screen.getByRole("link", { name: "Download PDF" })).toHaveAttribute("href", "/api/reports/report-1/artifacts/artifact-old/download");
     expect(screen.getByText("Public comments and responses")).toBeInTheDocument();
-    expect(screen.getAllByText("Comment-response foundation ready").length).toBeGreaterThan(0);
-    expect(screen.getByText("Approved categorized items ready for packet handoff.")).toBeInTheDocument();
+    expect(screen.getAllByText("Approved comments ready").length).toBeGreaterThan(0);
+    expect(screen.getByText("Approved and sorted by topic.")).toBeInTheDocument();
   });
 
   it("surfaces the grants follow-through lane when RTP funding posture still needs cross-module work", () => {
@@ -254,7 +256,7 @@ describe("RtpReportDetail", () => {
           presetStatusLabel: null,
           presetDetail: null,
           fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains." }),
-          publicReviewLabel: "Comment-response foundation ready",
+          publicReviewLabel: "Approved comments ready",
           publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
           publicReviewTone: "success",
           cycleLevelCampaignCount: 1,
@@ -294,8 +296,8 @@ describe("RtpReportDetail", () => {
 
     expect(screen.getByText("Grant actions")).toBeInTheDocument();
     expect(screen.getAllByText("Public review active").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Review loop still open").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Next operator move: Close pending comment review\./i)).toBeInTheDocument();
+    expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Next step: Close pending comment review\./i)).toBeInTheDocument();
     expect(screen.getAllByText(/1 comment is still waiting for operator review/i).length).toBeGreaterThan(0);
     const link = screen.getByRole("link", { name: /Open gap resolution/i });
     expect(link).toHaveAttribute("href", "/grants#grants-gap-resolution-lane");

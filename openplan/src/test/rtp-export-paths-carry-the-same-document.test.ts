@@ -38,7 +38,6 @@ import { execFileSync } from "node:child_process";
 import { buildRtpExportHtml, normalizeRtpLinkedProjects, type RtpExportOptions } from "@/lib/rtp/export";
 import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { buildRtpPublicReviewSummary } from "@/lib/rtp/catalog";
-import { summarizeRtpFundingProfileScanReadiness } from "@/lib/rtp/export-input";
 
 const APP_ROOT = process.cwd();
 const SHARED_BUILDER_PATH = "src/lib/rtp/export-input.ts";
@@ -360,8 +359,8 @@ describe("a difference between the two RTP documents is rendered, never silent",
 
   it("says a whole-plan export is one", () => {
     const html = render({ composition: "whole_plan", sectionKeys: [] });
-    expect(html).toContain("How this document was composed:");
-    expect(html).toContain("whole-plan export");
+    expect(html).toContain("This is the whole plan. Every section is included.");
+    expect(html).not.toContain("Not in this document");
   });
 
   it("names the sections a report-composed packet leaves out", () => {
@@ -372,8 +371,10 @@ describe("a difference between the two RTP documents is rendered, never silent",
     // Not just "here is what is included" — a reader cannot see an omission in
     // a list of inclusions, and an omitted section is the difference that
     // matters between a packet and a whole-plan export.
-    expect(html).toContain("are excluded from this document");
-    expect(html).toContain("Comment Response");
+    expect(html).toContain(
+      "Not in this document: Chapters, Project lists, Priorities and funding, Public engagement, Comment-response record, Adoption status, Appendix."
+    );
+    expect(html).not.toContain("This is the whole plan");
   });
 
   /**
@@ -389,8 +390,8 @@ describe("a difference between the two RTP documents is rendered, never silent",
    */
   it("states the absence of modeling evidence, and stops saying so once evidence is there", () => {
     const absent = render({ composition: "whole_plan", modelingEvidence: [] });
-    expect(absent).toContain("Assignment modeling claim posture");
-    expect(absent).toContain("makes no assignment-model claim");
+    expect(absent).toContain("Traffic modeling</h2>");
+    expect(absent).toContain("makes no modeling claim");
 
     const present = render({
       composition: "whole_plan",
@@ -405,21 +406,18 @@ describe("a difference between the two RTP documents is rendered, never silent",
         },
       ],
     });
-    expect(present).toContain("Assignment modeling claim posture");
+    expect(present).toContain("Traffic modeling</h2>");
     expect(present).toContain("Example County screening run");
-    expect(present).not.toContain("makes no assignment-model claim");
+    expect(present).not.toContain("makes no modeling claim");
   });
 
   it("states the absence of a funding basis, and stops saying so once a basis is there", () => {
     const absent = render({
       composition: "whole_plan",
       fundingSnapshot: null,
-      fundingProfileScans: [],
-      fundingSourceContextReadiness: null,
     });
-    expect(absent).toContain("Funding source context");
-    expect(absent).toContain("No portfolio funding snapshot was captured.");
-    expect(absent).toContain("No funding source-context readiness was captured");
+    expect(absent).toContain("<h3>Project funding</h3>");
+    expect(absent).toContain("The funding records were not included");
 
     // Built by the real builders, never described: a hand-written snapshot
     // proves the assertion and not the feature.
@@ -441,21 +439,14 @@ describe("a difference between the two RTP documents is rendered, never silent",
         ],
         capturedAt: "2026-04-24T00:00:00.000Z",
       }),
-      fundingProfileScans: [],
-      fundingSourceContextReadiness: summarizeRtpFundingProfileScanReadiness([], {
-        modelingEvidenceCount: 0,
-        engagementReadyForHandoffCount: 0,
-        enabledSectionCount: 1,
-      }),
     });
-    expect(present).toContain("Funding source context");
-    expect(present).not.toContain("No portfolio funding snapshot was captured.");
-    expect(present).not.toContain("No funding source-context readiness was captured");
+    expect(present).toContain("<h3>Project funding</h3>");
+    expect(present).not.toContain("The funding records were not included");
   });
 
   it("states the absence of a public-review posture, and stops saying so once one is supplied", () => {
     const absent = render({ composition: "whole_plan", publicReviewSummary: null });
-    expect(absent).toContain("No public-review posture was supplied");
+    expect(absent).toContain("Comment counts were not included");
 
     const present = render({
       composition: "whole_plan",
@@ -471,7 +462,7 @@ describe("a difference between the two RTP documents is rendered, never silent",
         readyCommentCount: 1,
       }),
     });
-    expect(present).not.toContain("No public-review posture was supplied");
-    expect(present).toContain("0 for the whole plan · 0 for one chapter · 0 ready comments · 0 pending comments");
+    expect(present).not.toContain("Comment counts were not included");
+    expect(present).toContain("Comments: 0 approved and sorted by topic, 0 waiting for review");
   });
 });

@@ -88,12 +88,14 @@ export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
           {
             name: "title",
             label: "a name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the program a name before you create it.",
           },
           {
             name: "cycleName",
             label: "a cycle",
+            maxLength: 160,
             required: true,
             requiredMessage: "Say which funding cycle this program belongs to.",
           },
@@ -185,9 +187,9 @@ export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
         title: "Program responsibility",
         hint: "All optional.",
         fields: [
-          { name: "sponsorAgency", label: "a sponsor" },
-          { name: "ownerLabel", label: "an owner" },
-          { name: "cadenceLabel", label: "a cadence" },
+          { name: "sponsorAgency", label: "a sponsor", maxLength: 160 },
+          { name: "ownerLabel", label: "an owner", maxLength: 160 },
+          { name: "cadenceLabel", label: "a cadence", maxLength: 160 },
         ],
         render: (flow) => (
           <>
@@ -214,7 +216,7 @@ export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
           { name: "fiscalYearEnd", label: "a last year" },
           { name: "nominationDueAt", label: "a nomination deadline" },
           { name: "adoptionTargetAt", label: "an adoption target" },
-          { name: "summary", label: "a summary" },
+          { name: "summary", label: "a summary", maxLength: 4000 },
         ],
         check: (values) => {
           const start = values.fiscalYearStart.trim();

@@ -106,31 +106,53 @@ function back() {
 }
 
 describe("ReportCreator: moving the project moves the workspace", () => {
-  it.each(REPORT_TYPE_OPTIONS)("renders the declared comparison field for $value", async ({ value }) => {
-    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ options: [] }), { status: 200 }));
+  it.each(REPORT_TYPE_OPTIONS)("offers a saved comparison only where $value can use one", async ({ value }) => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ options: [
+      { id: "saved-snapshot", projectId: "project-a", label: "2045 build comparison" },
+    ] }), { status: 200 }));
     render(<ReportCreator projects={PROJECTS} runs={[]} />);
     open(); next();
     fireEvent.change(sheet().getByLabelText("Report type"), { target: { value } });
     next();
-    const picker = sheet().getByLabelText("Saved baseline and build comparison");
-    expect(picker).toHaveAttribute("id", "report-creator-guidedSnapshotId");
     if (value === "analysis_summary") {
+      const picker = await sheet().findByLabelText("Saved baseline and build comparison");
+      expect(picker).toHaveAttribute("id", "report-creator-guidedSnapshotId");
       expect(picker).toBeEnabled();
+      // The planner's own name for it, with no record id.
+      expect(sheet().getByRole("option", { name: "2045 build comparison" })).toBeInTheDocument();
       await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("projectId=project-a"), expect.anything()));
     } else {
-      expect(picker).toBeDisabled();
+      expect(sheet().queryByLabelText("Saved baseline and build comparison")).toBeNull();
+      expect(sheet().queryByText(/comparison/i)).toBeNull();
       expect(fetchMock).not.toHaveBeenCalled();
     }
   });
 
-  it("retains an identified disabled picker without a project and makes no discovery request", () => {
-    render(<GuidedComparisonPicker projectId={null} value={null} onChange={vi.fn()}
-      fieldProps={{ id: "report-creator-guidedSnapshotId", "aria-describedby": "comparison-help" }} />);
-    const picker = screen.getByLabelText("Saved baseline and build comparison");
-    expect(picker).toBeDisabled();
-    expect(picker).toHaveAttribute("id", "report-creator-guidedSnapshotId");
-    expect(picker).toHaveAttribute("aria-describedby", "comparison-help");
+  it("offers no picker without a project and makes no discovery request", () => {
+    const { container } = render(<GuidedComparisonPicker projectId={null} value={null} onChange={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows no empty list when nothing is saved, and keeps a saved choice removable", async () => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ options: [] }), { status: 200 }));
+    const onChange = vi.fn();
+    const view = render(<GuidedComparisonPicker projectId="project-a" value={null} onChange={onChange} />);
+    expect(await screen.findByText("This project has no saved baseline and build comparison to include.")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    view.rerender(<GuidedComparisonPicker projectId="project-a" value="gone-snapshot" onChange={onChange} />);
+    expect(screen.getByRole("option", { name: "Saved comparison, not in the current list" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "" } });
+    expect(onChange).toHaveBeenCalledWith(null);
+  });
+
+  it("tells two comparisons saved under one name apart", async () => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ options: [
+      { id: "11111111-aaaa", projectId: "project-a", label: "Build" }, { id: "22222222-bbbb", projectId: "project-a", label: "Build" },
+    ] }), { status: 200 }));
+    render(<GuidedComparisonPicker projectId="project-a" value={null} onChange={vi.fn()} />);
+    expect(await screen.findByRole("option", { name: "Build (11111111)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Build (22222222)" })).toBeInTheDocument();
   });
 
   it("discloses that no project exists before offering a report flow", () => {
@@ -169,35 +191,33 @@ describe("ReportCreator: moving the project moves the workspace", () => {
     expect(screen.getByRole("status")).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Project B comparison/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Late project A/ })).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Saved baseline and build comparison")).toHaveAttribute("id", "comparison");
   });
 
-  it("clears cached options on disable and rediscovers on reentry without accepting a late error", async () => {
+  it("clears cached options when the project goes and rediscovers on reentry without accepting a late error", async () => {
     const pending: Array<{ resolve: (response: Response) => void; signal: AbortSignal }> = [];
     fetchMock.mockImplementation((_url: string, init: RequestInit) => new Promise<Response>((resolve) => {
       pending.push({ resolve, signal: init.signal as AbortSignal });
     }));
-    const props = { projectId: "project-a", value: null, onChange: vi.fn(), fieldProps: { id: "comparison" } };
-    const view = render(<GuidedComparisonPicker {...props} />);
+    const props = { value: null, onChange: vi.fn(), fieldProps: { id: "comparison" } };
+    const view = render(<GuidedComparisonPicker {...props} projectId="project-a" />);
     await act(async () => pending[0].resolve(new Response(JSON.stringify({ options: [
       { id: "old", projectId: "project-a", label: "Previously loaded comparison" },
     ] }))));
     expect(screen.getByRole("option", { name: /Previously loaded/ })).toBeInTheDocument();
-    view.rerender(<GuidedComparisonPicker {...props} disabled />);
+    view.rerender(<GuidedComparisonPicker {...props} projectId={null} />);
     expect(pending[0].signal.aborted).toBe(true);
     expect(pending).toHaveLength(1);
     expect(screen.queryByRole("option", { name: /Previously loaded/ })).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Saved baseline and build comparison")).toBeDisabled();
-    view.rerender(<GuidedComparisonPicker {...props} />);
+    expect(screen.queryByLabelText("Saved baseline and build comparison")).toBeNull();
+    view.rerender(<GuidedComparisonPicker {...props} projectId="project-a" />);
     expect(pending).toHaveLength(2);
     expect(screen.getByRole("status")).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Previously loaded/ })).not.toBeInTheDocument();
-    view.rerender(<GuidedComparisonPicker {...props} disabled />);
+    view.rerender(<GuidedComparisonPicker {...props} projectId={null} />);
     expect(pending[1].signal.aborted).toBe(true);
     await act(async () => pending[1].resolve(new Response(JSON.stringify({ error: "Late disabled request failure" }), { status: 500 })));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(pending).toHaveLength(2);
-    expect(screen.getByLabelText("Saved baseline and build comparison")).toHaveAttribute("id", "comparison");
   });
 
   it("prunes an explicit comparison even when moving to another project in the same workspace", async () => {
@@ -213,7 +233,7 @@ describe("ReportCreator: moving the project moves the workspace", () => {
     back(); back();
     fireEvent.change(sheet().getByLabelText(/^project$/i), { target: { value: "project-b" } });
     next(); next();
-    expect(sheet().getByLabelText("Saved baseline and build comparison")).toHaveValue("");
+    expect(await sheet().findByLabelText("Saved baseline and build comparison")).toHaveValue("");
     fireEvent.click(sheet().getByRole("button", { name: /create report/i }));
     await waitFor(() => expect(fetchMock.mock.calls.some((call) => (call as [string, RequestInit])[1]?.method === "POST")).toBe(true));
     const posted = fetchMock.mock.calls.find((call) => (call as [string, RequestInit])[1]?.method === "POST") as [string, RequestInit];

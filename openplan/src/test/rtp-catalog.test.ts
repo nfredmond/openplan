@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { buildRtpPublicReviewSummary, buildRtpReleaseReviewSummary } from "@/lib/rtp/catalog";
+import {
+  buildRtpPublicReviewSummary,
+  buildRtpReleaseReviewSummary,
+  currentRtpPublicReviewLabel,
+  parseStoredRtpPublicReviewSummary,
+} from "@/lib/rtp/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+
+describe("labels saved in older packets", () => {
+  it("reads a renamed label in today's words, so the release state and the comparison still match", () => {
+    const stored = parseStoredRtpPublicReviewSummary({
+      sourceContext: { publicReviewSummary: { label: "Public review foundation ready", detail: "One campaign.", tone: "info" } },
+    });
+    expect(stored?.label).toBe("Public review set up");
+    expect(buildRtpReleaseReviewSummary({ packetFreshnessLabel: "Packet current", publicReviewSummary: stored }).state).toBe("comment-basis-forming");
+    expect(currentRtpPublicReviewLabel("Needs review foundation")).toBe("Public review not set up");
+    expect(currentRtpPublicReviewLabel("Public review active")).toBe("Public review active");
+    expect(currentRtpPublicReviewLabel(null)).toBeNull();
+  });
+});
 
 describe("buildRtpReleaseReviewSummary", () => {
   it("keeps release review open when moderation is still in progress", () => {
@@ -14,7 +32,7 @@ describe("buildRtpReleaseReviewSummary", () => {
       },
     });
 
-    expect(summary.label).toBe("Review loop still open");
+    expect(summary.label).toBe("Comments still under review");
     expect(summary.tone).toBe("warning");
     expect(summary.nextActionLabel).toBe("Close pending comment review");
     expect(summary.state).toBe("review-loop-open");
@@ -41,12 +59,12 @@ describe("buildRtpReleaseReviewSummary", () => {
           : null,
       });
 
-    expect(branchOf("Comment-response foundation ready").state).toBe("ready");
+    expect(branchOf("Approved comments ready").state).toBe("ready");
     expect(branchOf("Public review active").state).toBe("review-loop-open");
-    expect(branchOf("Public review foundation ready").state).toBe("comment-basis-forming");
+    expect(branchOf("Public review set up").state).toBe("comment-basis-forming");
     // A label this module does not classify is passed through as wording, and
     // is NOT reported as a cleared release review.
-    expect(branchOf("Needs review foundation").state).toBe("public-review-unclassified");
+    expect(branchOf("Public review not set up").state).toBe("public-review-unclassified");
     // Even a stored public-review record carrying the exact words the packet's
     // own ready state uses must not promote the packet to ready.
     expect(branchOf("Release review ready").state).toBe("public-review-unclassified");
@@ -56,7 +74,7 @@ describe("buildRtpReleaseReviewSummary", () => {
     expect(branchOf("Public review active", PACKET_FRESHNESS_LABELS.NO_PACKET).state).toBe("packet-not-generated");
     expect(branchOf("Public review active", PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED).state).toBe("packet-stale");
     for (const label of ["Source evidence unassessed", "Comparison evidence unassessed", "Unknown packet basis"]) {
-      for (const review of [null, "Comment-response foundation ready", "Public review active"]) {
+      for (const review of [null, "Approved comments ready", "Public review active"]) {
         const summary = branchOf(review, label);
         expect(summary.state).toBe("packet-unassessed");
         expect(summary.tone).toBe("warning");
@@ -70,7 +88,7 @@ describe("buildRtpReleaseReviewSummary", () => {
     const summary = buildRtpReleaseReviewSummary({
       packetFreshnessLabel: "Packet current",
       publicReviewSummary: {
-        label: "Comment-response foundation ready",
+        label: "Approved comments ready",
         detail: "5 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
         tone: "success",
         actionItems: ["Carry approved comments into the board-ready response summary."],
@@ -84,7 +102,7 @@ describe("buildRtpReleaseReviewSummary", () => {
 });
 
 describe("buildRtpPublicReviewSummary", () => {
-  it("flags missing review foundation pieces", () => {
+  it("flags missing public review pieces", () => {
     const summary = buildRtpPublicReviewSummary({
       status: "draft",
       publicReviewOpenAt: null,
@@ -97,7 +115,7 @@ describe("buildRtpPublicReviewSummary", () => {
       readyCommentCount: 0,
     });
 
-    expect(summary.label).toBe("Needs review foundation");
+    expect(summary.label).toBe("Public review not set up");
     expect(summary.actionItems).toContain("Set a public review open and close window before calling the cycle review-ready.");
     expect(summary.actionItems).toContain("Create and generate a current RTP packet before board or public review begins.");
   });
@@ -131,7 +149,7 @@ describe("buildRtpPublicReviewSummary", () => {
       "Create and generate a current RTP packet before board or public review begins."
     );
     // And never the assertion that one is in place.
-    expect(unexamined.label).not.toBe("Public review foundation ready");
+    expect(unexamined.label).not.toBe("Public review set up");
     expect(unexamined.detail).not.toMatch(/packet record[s]? \(/);
 
     // The other polarity: a caller that DID look and found none still says so.
@@ -176,7 +194,7 @@ describe("buildRtpPublicReviewSummary", () => {
       readyCommentCount: 5,
     });
 
-    expect(summary.label).toBe("Comment-response foundation ready");
+    expect(summary.label).toBe("Approved comments ready");
     expect(summary.tone).toBe("success");
     expect(summary.actionItems).toContain("Carry approved comments into the board-ready response summary.");
   });

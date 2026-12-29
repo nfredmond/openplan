@@ -2,6 +2,8 @@ import { buildReportRegistryDriftSummary } from "@/lib/reports/report-registry-f
 import { describeReportSourceReviewPosture } from "@/lib/reports/source-review-posture";
 import { describe, expect, it } from "vitest";
 import {
+  defaultReportTitle,
+  defaultTargetedReportTitle,
   describeFundingSnapshot,
   describeComparisonSnapshotAggregate,
   describeEvidenceChainSummary,
@@ -18,9 +20,25 @@ import {
   parseStoredComparisonSnapshotAggregate,
   parseStoredEvidenceChainSummary,
   resolveReportPacketSourceUpdatedAt,
+  rtpSectionTitle,
 } from "@/lib/reports/catalog";
 import { getReportPacketWorkStatus } from "@/lib/reports/packet-labels";
 import { expectProvenanceLanguageOnly } from "./provenance-language-guards";
+
+it.each([defaultReportTitle, defaultTargetedReportTitle])("suggests a title the report can be saved with, whatever the project is called", (suggest) => {
+  expect(suggest("Main Street", "project_status")).toBe("Main Street Project Status");
+  const long = suggest("Main Street ".repeat(30), "project_status");
+  expect(long.length).toBeLessThanOrEqual(160);
+  expect(long).toMatch(/^Main Street .*… Project Status$/);
+});
+
+it("names a regional plan section as the document does, whatever an older report saved", () => {
+  expect(rtpSectionTitle("portfolio_posture", "Portfolio posture")).toBe("Priorities and funding");
+  expect(rtpSectionTitle("cycle_overview")).toBe("Plan overview");
+  // A section this list does not have keeps the name it was saved with.
+  expect(rtpSectionTitle("project_pipeline", "Project pipeline")).toBe("Project pipeline");
+  expect(rtpSectionTitle("project_pipeline", " ")).toBe("Project Pipeline");
+});
 
 it("retains the recorded modeling-only evidence and its claim limit", () => {
   const summary = parseStoredEvidenceChainSummary({
