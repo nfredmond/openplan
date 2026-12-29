@@ -78,7 +78,7 @@ export function describeAerialProcessingAvailability(
     return {
       title: "Imagery processing is not configured on this deployment",
       description:
-        "Missions, AOIs, and evidence packages are tracked here today. Imagery-to-ortho/DSM processing runs on a separate Aerial Intel Platform worker, and this deployment has not set OPENPLAN_AERIAL_PROCESSING_WORKER_URL and OPENPLAN_AERIAL_PROCESSING_WORKER_TOKEN, so POST /api/aerial/missions/[id]/process answers HTTP 501 with an integration-boundary payload describing what to provision. No simulated outputs are produced.",
+        "Missions, areas, and evidence packages are tracked here today. Imagery-to-ortho/DSM processing runs on a separate Aerial Intel Platform worker, and this deployment has not set OPENPLAN_AERIAL_PROCESSING_WORKER_URL and OPENPLAN_AERIAL_PROCESSING_WORKER_TOKEN, so POST /api/aerial/missions/[id]/process answers HTTP 501 with an integration-boundary payload describing what to provision. No simulated outputs are produced.",
     };
   }
 
