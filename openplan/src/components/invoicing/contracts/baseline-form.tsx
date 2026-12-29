@@ -1,8 +1,7 @@
 "use client";
 import type { ContractBaseline, ContractState } from "@/lib/invoicing/contracts/schema";
 import { Field, inputClass, NoteField, TextField, draftName, useRetainedDraft, type CommandSender } from "./fields";
-import { decimal, cents, decimalText } from "@/lib/programs/work-program/reporting";
-import { contractMoney } from "@/lib/invoicing/contracts/money";
+import { budgetGaps } from "@/lib/invoicing/contracts/baseline-budget";
 import { ChangedSince } from "./changed-since";
 import { Button } from "@/components/ui/button";
 export function BaselineForm({state,send,busy}:{state:ContractState;send:CommandSender;busy:boolean}) {
@@ -38,20 +37,10 @@ export function BaselineForm({state,send,busy}:{state:ContractState;send:Command
  <Button type="button" variant="outline" onClick={()=>task(i,{staff:[...t.staff,{staffId:"",hours:null,cost:null}]})}>Add a person</Button>
  <Button type="button" variant="outline" onClick={()=>set("tasks",value.tasks.filter((_,n)=>n!==i))}>Remove task</Button>
  </fieldset>)}
- <TaskFeeDifference baseline={value}/>
+ <BudgetGaps baseline={value}/>
  <div className="flex flex-wrap gap-3"><Button variant="outline" type="button" onClick={()=>set("tasks",[...value.tasks,{id:crypto.randomUUID(),title:"",scope:"",fee:null,cost:null,hours:null,deadline:null,deliverableId:null,staff:[]}])}>Add task</Button><Button disabled={busy||draft.ahead||!value.tasks.length}>Save proposed baseline</Button></div>
  </form>;
 }
 
-export function TaskFeeDifference({baseline}:{baseline:ContractBaseline}){
- const fee=decimal.safeParse(baseline.fee);
- if(!fee.success||!baseline.tasks.length)return null;
- let difference=cents(fee.data);
- for(const task of baseline.tasks){
-  const amount=decimal.safeParse(task.fee);
-  if(!amount.success)return null;
-  difference-=cents(amount.data);
- }
- if(!difference)return null;
- return <p>Task fees are {contractMoney(decimalText(difference).replace(/^-/,""),baseline.currency)} {difference>0?"less":"more"} than the approved fee.</p>;
-}
+/** Where this baseline's amounts do not add up. */
+export function BudgetGaps({baseline}:{baseline:ContractBaseline}){return budgetGaps(baseline).map((gap,i)=><p key={i}>{gap}</p>);}

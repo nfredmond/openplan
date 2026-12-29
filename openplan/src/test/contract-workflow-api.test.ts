@@ -57,6 +57,15 @@ describe("server calculated closeout and settlement",()=>{
    expect(localStorage.getItem(key)).toBeNull();
   }finally{vi.unstubAllGlobals();localStorage.clear();}
  });
+ it.each<[string,string,string,string]>([
+  ["the amounts do not add up","1765.50","Task fee allocations do not reconcile to the stated contract budget","Task fees are $765.50 less than the approved fee. Change these amounts, save a new proposal, then approve it."],
+  ["something else is wrong","1765.50","Exact current proposed baseline required","Exact current proposed baseline required"],
+ ])("says why an approval was refused when %s",async(_name,fee,message,said)=>{
+  const f=context(),baseline=f.state.baselines[0];baseline.state="proposed";baseline.content.fee=fee;
+  mocks.rpc.mockImplementation(async(name:string)=>name==="record_contract_command"?{data:null,error:{code:"22023",message}}:{data:f.state,error:null});
+  const response=await saveContractCommand(request(),f.state.engagement.id,{kind:"approve",requestId:randomUUID(),expectedVersion:1,baselineId:baseline.id,approvalEvidence:"Synthetic"});
+  expect(response.status).toBe(400);expect((await response.json()).error).toContain(said);
+ });
  /** Two approved entries, 1.50 hours at 10.01 and a 22.99 expense, and the bill a planner confirmed for them. */
  function billing(){
   const f=context(),labor=randomUUID(),expense=randomUUID();
