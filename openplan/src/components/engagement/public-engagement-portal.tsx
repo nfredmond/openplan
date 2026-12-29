@@ -946,6 +946,7 @@ export function PublicEngagementPortal({
                     onSupport={supportItem}
                     hasVoted={(itemId) => supportedItemIds.has(itemId)}
                     contextLayers={contextLayers}
+                    residentNotice={{ title: t("portal.mapMissingTitle"), message: t("portal.mapMissingBody") }}
                   />
                 </div>
 

@@ -102,6 +102,39 @@ describe("the participant map without a usable token", () => {
     expect(notice).toHaveTextContent("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN");
   });
 
+  it.each(["en", "es"])("gives a resident reading the public feed in %s their own words, not the key", async (requested) => {
+    const { PublicEngagementPortal } = await import("@/components/engagement/public-engagement-portal");
+    const { resolvePortalLocale } = await import("@/lib/engagement/portal-i18n/locales");
+    const { buildPortalMessageBundle } = await import("@/lib/engagement/portal-i18n/messages");
+    const { resolvePortalMapFraming } = await import("@/lib/engagement/public-portal-data");
+    const locale = resolvePortalLocale({ requested, acceptLanguage: null });
+    const messages = buildPortalMessageBundle(locale);
+    render(
+      <PublicEngagementPortal
+        shareToken="share-token-12345"
+        acceptingSubmissions={false}
+        engagementType="map_feedback"
+        categories={[]}
+        approvedItems={[{
+          id: "aaaaaaa1-0000-4000-8000-000000000001", categoryId: null, title: "Crosswalk request",
+          body: "A crosswalk is needed here.", submittedBy: null, latitude: 39.2, longitude: -121.1,
+          geometry: null, votesCount: 1, photoUrl: null, createdAt: "2026-07-02T12:00:00.000Z",
+        }]}
+        mapFraming={resolvePortalMapFraming({})}
+        locale={locale}
+        messages={messages}
+      />
+    );
+
+    const notice = screen.getByTestId("engagement-map-unavailable");
+    const resident = notice.cloneNode(true) as HTMLElement;
+    resident.querySelector("details")?.remove();
+    expect(resident).toHaveTextContent(messages.messages["portal.mapMissingTitle"]);
+    expect(resident).toHaveTextContent(messages.messages["portal.mapMissingBody"]);
+    expect(resident.textContent).not.toMatch(/map key|whoever runs|Commenting and surveys/i);
+    expect(notice.querySelector("details")).toHaveTextContent("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN");
+  });
+
   it("shows one notice for the campaign overview and its paged review list", async () => {
     const LocationDisplayMap = await importLocationDisplayMap();
     render(<>

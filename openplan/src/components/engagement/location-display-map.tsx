@@ -124,8 +124,11 @@ export function LocationDisplayMap({
   contextLayers = null,
   privateAerialOrthos = false,
   onSelectItem,
+  residentNotice,
 }: {
   items: MapItem[];
+  /** The public portal's own translated words for a map that cannot draw. A resident is not told about keys. */
+  residentNotice?: { title: string; message: string };
   onSelectItem?: (id: string) => void;
   onSupport?: SupportHandler;
   hasVoted?: (itemId: string) => boolean;
@@ -427,7 +430,9 @@ export function LocationDisplayMap({
         testId="engagement-map-unavailable"
         cause={cannotStart ? "cannot_start" : "not_set_up"}
         unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
-        stillWorks="Commenting and surveys work without it."
+        title={residentNotice?.title}
+        message={residentNotice?.message}
+        stillWorks={residentNotice ? undefined : "Commenting and surveys work without it."}
       />
     );
   }

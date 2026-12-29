@@ -459,8 +459,9 @@ export function PublicMapShell({
             testId="engagement-map-unavailable"
             className="mx-5 mt-4"
             title={t("portal.mapMissingTitle")}
-            message={translator.locale === "en" ? undefined : t("portal.mapMissingBody")}
-            stillWorks={translator.locale === "en" ? t("portal.mapMissingBody") : undefined}
+            // A resident cannot set a key. Every language says what they can
+            // still do, and the reason stays in the administrator's disclosure.
+            message={t("portal.mapMissingBody")}
           />
         ) : null}
 
