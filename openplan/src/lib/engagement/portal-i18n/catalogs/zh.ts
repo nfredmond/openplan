@@ -70,6 +70,8 @@ export const ZH_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "您标记的地点在本项目的范围之外。",
   "portal.movePlace": "移动标记",
   "portal.sendWithoutPlace": "不带标记发送",
+  "portal.notSent": "您的意见未发送",
+  "recovery.clearSaved": "清除已保存的副本",
   "portal.received": "谢谢。我们已收到您的意见。",
   "portal.receivedDetail": "您所写的内容已送达项目团队。",
   "portal.whatHappensNext": "接下来会怎样",

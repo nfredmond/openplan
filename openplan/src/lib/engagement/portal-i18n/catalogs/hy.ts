@@ -70,6 +70,8 @@ export const HY_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "Ձեր նշած վայրը այս նախագծի տարածքից դուրս է։",
   "portal.movePlace": "Տեղափոխել նշումը",
   "portal.sendWithoutPlace": "Ուղարկել առանց նշման",
+  "portal.notSent": "Ձեր մեկնաբանությունը չի ուղարկվել",
+  "recovery.clearSaved": "Ջնջել պահված պատճենը",
   "portal.received": "Շնորհակալություն։ Ձեր մեկնաբանությունը ստացել ենք։",
   "portal.receivedDetail": "Ձեր գրածն ուղարկվել է նախագծի թիմին։",
   "portal.whatHappensNext": "Ինչ կլինի հետո",

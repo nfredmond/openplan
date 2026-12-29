@@ -70,6 +70,8 @@ export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "ምልክት ያደረጉበት ቦታ ከዚህ ፕሮጀክት አካባቢ ውጭ ነው።",
   "portal.movePlace": "ምልክቱን አንቀሳቅስ",
   "portal.sendWithoutPlace": "ያለ ምልክቱ ላክ",
+  "portal.notSent": "አስተያየትዎ አልተላከም",
+  "recovery.clearSaved": "የተቀመጠውን ቅጂ አጥፋ",
   "portal.received": "እናመሰግናለን። አስተያየትዎ ደርሶናል።",
   "portal.receivedDetail": "የጻፉት ለፕሮጀክቱ ቡድን ደርሷል።",
   "portal.whatHappensNext": "ቀጥሎ ምን ይሆናል",

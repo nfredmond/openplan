@@ -16,7 +16,7 @@ const NEAR: EngagementGeometry = { type: "Point", coordinates: [1, 1] };
 const send = vi.fn();
 const sent = (call: number) => JSON.parse(send.mock.calls[call][1].body as string);
 
-function Rail({ mapAvailable = true, locale = "en" }: { mapAvailable?: boolean; locale?: "en" | "es" }) {
+function Rail({ mapAvailable = true, locale = "en", accepting = true }: { accepting?: boolean; mapAvailable?: boolean; locale?: "en" | "es" }) {
   const [geometry, setGeometry] = useState<EngagementGeometry | null>(FAR);
   const translator = createPortalTranslator(buildPortalMessageBundle(resolvePortalLocale({ requested: locale })));
   return (
@@ -25,7 +25,7 @@ function Rail({ mapAvailable = true, locale = "en" }: { mapAvailable?: boolean; 
       <PublicMapSidebar
         campaignTitle="Main Street"
         shareToken={TOKEN}
-        acceptingSubmissions
+        acceptingSubmissions={accepting}
         categories={[]}
         demographicsEnabled={false}
         translator={translator}
@@ -60,6 +60,24 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+it.each([403, 404])("gives the comment back after a %i, including on reload, without resending", async (status) => {
+  send.mockResolvedValue(Response.json({ error: "Closed" }, { status }));
+  const view = render(<Rail />);
+  await writeAndSend();
+  const list = await screen.findByRole("list", { name: "Your comment was not sent" });
+  expect(list).toHaveTextContent("The culvert floods.");
+  expect(screen.getByTestId("portal-sidebar-closed")).toHaveTextContent("Closed for comments");
+  expect(refresh).toHaveBeenCalledTimes(status === 403 ? 1 : 0);
+  view.unmount();
+  render(<Rail accepting={false} />);
+  expect(await screen.findByRole("list", { name: "Your comment was not sent" })).toHaveTextContent("The culvert floods.");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.getByRole("button", { name: "Copy" })).toBeEnabled();
+  press("Clear the saved copy");
+  expect(screen.queryByText("The culvert floods.")).toBeNull();
+  expect(send).toHaveBeenCalledOnce();
 });
 
 describe("a mark outside the campaign's area", () => {

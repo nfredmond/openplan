@@ -70,6 +70,8 @@ export const KM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "ទីកន្លែងដែលលោកអ្នកបានសម្គាល់ ស្ថិតនៅក្រៅតំបន់នៃគម្រោងនេះ។",
   "portal.movePlace": "ផ្លាស់ទីការសម្គាល់",
   "portal.sendWithoutPlace": "ផ្ញើដោយគ្មានការសម្គាល់",
+  "portal.notSent": "មតិរបស់លោកអ្នកមិនត្រូវបានផ្ញើទេ",
+  "recovery.clearSaved": "លុបច្បាប់ចម្លងដែលបានរក្សាទុក",
   "portal.received": "សូមអរគុណ។ យើងបានទទួលមតិយោបល់របស់លោកអ្នកហើយ។",
   "portal.receivedDetail": "អ្វីដែលលោកអ្នកបានសរសេរ ត្រូវបានបញ្ជូនទៅក្រុមគម្រោងហើយ។",
   "portal.whatHappensNext": "អ្វីដែលនឹងកើតឡើងបន្ទាប់",

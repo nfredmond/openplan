@@ -371,6 +371,9 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "portal.placeOutside": "66b57b6b",
   "portal.movePlace": "f13125f8",
   "portal.sendWithoutPlace": "f2068f81",
+  // 2026-12-29: what was written and not sent when comments close; unreviewed machine translations
+  "portal.notSent": "e4d48477",
+  "recovery.clearSaved": "9f7aefab",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {

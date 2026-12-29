@@ -981,11 +981,11 @@ export async function loadPublicPortalResult(
  * It exists so a route can decide "this address answers nothing" (a real 404)
  * before it starts streaming, and then build the page from the same answer.
  * `active` carries the campaign row the bundle is built from; `closed` carries
- * nothing from the campaign, for the reasons on `PublicPortalLoadResult`.
+ * only its address, for the reasons on `PublicPortalLoadResult`.
  */
 export type PublicPortalResolution =
   | { status: "active"; shareToken: string; campaign: PublicPortalCampaign }
-  | { status: "closed" }
+  | { status: "closed"; shareToken: string }
   | { status: "absent" }
   | { status: "unreadable"; error: { message: string } };
 
@@ -1087,7 +1087,7 @@ async function resolveClosedPortalToken(
   // draft into a public notice.
   if (!row || row.status !== "closed") return { status: "absent" };
 
-  return { status: "closed" };
+  return { status: "closed", shareToken };
 }
 
 /**

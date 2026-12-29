@@ -70,6 +70,8 @@ export const RU_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "Отмеченное вами место находится за пределами территории этого проекта.",
   "portal.movePlace": "Перенести отметку",
   "portal.sendWithoutPlace": "Отправить без отметки",
+  "portal.notSent": "Ваш комментарий не отправлен",
+  "recovery.clearSaved": "Удалить сохранённую копию",
   "portal.received": "Спасибо. Ваш комментарий получен.",
   "portal.receivedDetail": "Ваш текст передан команде проекта.",
   "portal.whatHappensNext": "Что будет дальше",

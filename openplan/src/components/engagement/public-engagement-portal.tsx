@@ -46,6 +46,7 @@ import { PublicCloseLoop, type PublicCloseLoopEntry } from "./public-close-loop"
 import { countEngagementReview } from "@/lib/engagement/review-counts";
 import { PublicSubscribeForm } from "./public-subscribe-form";
 import { PortalSubmissionForm } from "./portal-submission-form";
+import { UnsentInBrowser } from "./portal-not-sent";
 import { PortalPendingCopyNotice } from "./portal-pending-copy-notice";
 import { PORTAL_SECTIONS_ANCHOR, type PortalContextView } from "@/lib/engagement/portal-search-params";
 
@@ -821,7 +822,8 @@ export function PublicEngagementPortal({
       >
         <div className="public-surface scroll-mt-4" id={PORTAL_SECTIONS_ANCHOR}>
           <div className="public-tab-strip">
-            {acceptingSubmissions ? (
+            {/* Comments can close under a form that is open. It stays, to give the words back. */}
+            {acceptingSubmissions || activeTab === "submit" ? (
               <PortalTabButton
                 active={activeTab === "submit"}
                 icon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -831,7 +833,7 @@ export function PublicEngagementPortal({
                 onClick={() => setActiveTab("submit")}
               />
             ) : null}
-            {hasSurvey ? (
+            {hasSurvey || activeTab === "survey" ? (
               <PortalTabButton
                 active={activeTab === "survey"}
                 icon={<ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -868,7 +870,12 @@ export function PublicEngagementPortal({
           </div>
 
           <div className="mt-5 space-y-5">
-            {activeTab === "submit" && acceptingSubmissions ? (
+            {/* A closed form shows this itself. */}
+            {!previewMode && activeTab !== "survey" && (acceptingSubmissions ? !hasSurvey : activeTab !== "submit") ? (
+              <UnsentInBrowser shareToken={shareToken} translator={translator} surveyOnly={acceptingSubmissions} />
+            ) : null}
+
+            {activeTab === "submit" ? (
               <>
                 {/*
                   THE SAME FORM `/engage/<token>` RENDERS. Until 2026-08-14 this
@@ -904,40 +911,20 @@ export function PublicEngagementPortal({
               </>
             ) : null}
 
-            {activeTab === "submit" && !acceptingSubmissions ? (
-              <div className="public-success-state">
-                <MessageSquare className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
-                <h2 className="mt-4 text-lg font-semibold text-foreground">
-                  {t("page.submissionsClosed")}
-                </h2>
-                <p className="mt-2 text-sm text-muted-foreground">{t("page.publishedFeedbackDetail")}</p>
-              </div>
-            ) : null}
-
-            {activeTab === "survey" && hasSurvey ? (
-              acceptingSubmissions && readFailures.survey ? (
-                <>
-                  <h2 className="public-section-title">{t("survey.title")}</h2>
-                  <p className="text-sm text-muted-foreground">{t("survey.unavailable")}</p>
-                </>
-              ) : acceptingSubmissions ? (
-                <PublicSurveyForm
-                  pageHasLanguageNotice
-                  campaignTitle={campaignTitle.text}
-                  timeZone={timeZone}
-                  configurationVersionId={configurationVersionId}
-                  shareToken={shareToken}
-                  questions={surveyQuestions}
-                  messages={messages}
-                  onSendingChange={setSending}
-                  previewMode={previewMode}
-                />
-              ) : (
-                <div className="public-success-state">
-                  <ClipboardList className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
-                  <h2 className="mt-4 text-lg font-semibold text-foreground">{t("survey.closed")}</h2>
-                </div>
-              )
+            {activeTab === "survey" ? (
+              <PublicSurveyForm
+                acceptingSubmissions={acceptingSubmissions && surveyQuestions.length > 0}
+                unavailable={acceptingSubmissions && Boolean(readFailures.survey)}
+                pageHasLanguageNotice
+                campaignTitle={campaignTitle.text}
+                timeZone={timeZone}
+                configurationVersionId={configurationVersionId}
+                shareToken={shareToken}
+                questions={surveyQuestions}
+                messages={messages}
+                onSendingChange={setSending}
+                previewMode={previewMode}
+              />
             ) : null}
 
             {activeTab === "closeloop" && hasCloseLoop ? (

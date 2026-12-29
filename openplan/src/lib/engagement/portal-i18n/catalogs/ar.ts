@@ -70,6 +70,8 @@ export const AR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "المكان الذي حددته يقع خارج منطقة هذا المشروع.",
   "portal.movePlace": "نقل العلامة",
   "portal.sendWithoutPlace": "إرسال من دون العلامة",
+  "portal.notSent": "لم يُرسل تعليقك",
+  "recovery.clearSaved": "مسح النسخة المحفوظة",
   "portal.received": "شكرًا لك. لقد وصلنا تعليقك.",
   "portal.receivedDetail": "وصل ما كتبته إلى فريق المشروع.",
   "portal.whatHappensNext": "ماذا يحدث بعد ذلك",

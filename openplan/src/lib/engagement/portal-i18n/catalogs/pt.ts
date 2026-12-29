@@ -70,6 +70,8 @@ export const PT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "O local que você marcou está fora da área deste projeto.",
   "portal.movePlace": "Mover a marca",
   "portal.sendWithoutPlace": "Enviar sem a marca",
+  "portal.notSent": "Seu comentário não foi enviado",
+  "recovery.clearSaved": "Apagar a cópia salva",
   "portal.received": "Obrigado. Recebemos seu comentário.",
   "portal.receivedDetail": "O que você escreveu foi enviado à equipe do projeto.",
   "portal.whatHappensNext": "Próximos passos",

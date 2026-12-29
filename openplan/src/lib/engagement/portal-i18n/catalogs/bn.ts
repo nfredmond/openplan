@@ -70,6 +70,8 @@ export const BN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "আপনি যে জায়গাটি চিহ্নিত করেছেন তা এই প্রকল্পের এলাকার বাইরে।",
   "portal.movePlace": "চিহ্নটি সরিয়ে অন্য জায়গায় দিন",
   "portal.sendWithoutPlace": "চিহ্ন ছাড়াই পাঠান",
+  "portal.notSent": "আপনার মন্তব্য পাঠানো হয়নি",
+  "recovery.clearSaved": "সংরক্ষিত কপি মুছুন",
   "portal.received": "ধন্যবাদ। আপনার মন্তব্য আমরা পেয়েছি।",
   "portal.receivedDetail": "আপনার লেখা প্রকল্প দলের কাছে পৌঁছেছে।",
   "portal.whatHappensNext": "এরপর কী হবে",

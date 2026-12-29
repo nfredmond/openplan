@@ -70,6 +70,8 @@ export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "Kote ou make a deyò zòn pwojè sa a.",
   "portal.movePlace": "Deplase mak la",
   "portal.sendWithoutPlace": "Voye san mak la",
+  "portal.notSent": "Kòmantè ou a pa t voye",
+  "recovery.clearSaved": "Efase kopi ki anrejistre a",
   "portal.received": "Mèsi. Nou resevwa kòmantè ou.",
   "portal.receivedDetail": "Sa ou ekri a rive bò kote ekip pwojè a.",
   "portal.whatHappensNext": "Sa k ap pase apre",

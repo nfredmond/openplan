@@ -10,7 +10,7 @@ import {
   readSurveyDraftPayload,
   surveyDraftResumeTokenSchema,
 } from "@/lib/engagement/survey-drafts";
-import { loadSurveyDraftByTokenHash, loadSurveyWording } from "@/lib/engagement/survey-responses";
+import { loadSurveyDraftByTokenHash } from "@/lib/engagement/survey-responses";
 
 /**
  * REOPEN A PART-FINISHED SURVEY.
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (!parsed.success) return NextResponse.json({ error: "Invalid resume request" }, { status: 400 });
 
     const supabase = createServiceRoleClient();
-    const campaignResult = await loadOpenSurveyCampaign(supabase, parsedParams.data.shareToken);
+    const campaignResult = await loadOpenSurveyCampaign(supabase, parsedParams.data.shareToken, { evenWhenClosed: true });
     if (!campaignResult.ok) {
       return NextResponse.json({ error: campaignResult.error }, { status: campaignResult.status });
     }
@@ -69,21 +69,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     const answers = readSurveyDraftPayload(read.draft.answers_json);
-    // The form cannot name a question the survey stopped asking. Without its
-    // words the resident could not tell what their own answer was about.
-    const { wording, error: wordingError } = await loadSurveyWording(
-      supabase,
-      campaignResult.campaign.id,
-      answers.map((answer) => answer.questionId)
-    );
-    if (wordingError) {
-      audit.error("survey_draft_wording_read_failed", { campaignId: campaignResult.campaign.id, message: wordingError.message });
-      return NextResponse.json({ error: "We could not check for saved answers right now." }, { status: 500 });
-    }
-
+    // Only the resident's copy can name an earlier question. Its current row may be private.
     return NextResponse.json({
       answers,
-      wording,
       savedAt: read.draft.updated_at,
       expiresAt: read.draft.expires_at,
       retentionDays: SURVEY_DRAFT_RETENTION_DAYS,

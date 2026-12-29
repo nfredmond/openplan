@@ -178,6 +178,9 @@ export const EN_PORTAL_MESSAGES = {
   "portal.placeOutside": "The place you marked is outside the area for this project.",
   "portal.movePlace": "Move the mark",
   "portal.sendWithoutPlace": "Send without the mark",
+  // Heads a resident's own words on a page that no longer takes comments, with the button that removes them from the browser.
+  "portal.notSent": "Your comment was not sent",
+  "recovery.clearSaved": "Clear the saved copy",
   "portal.received": "Thank you. We have your comment.",
   "portal.receivedDetail": "What you wrote has gone to the project team.",
   "portal.whatHappensNext": "What happens next",
@@ -693,6 +696,8 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "El lugar que marcó está fuera del área de este proyecto.",
   "portal.movePlace": "Mover la marca",
   "portal.sendWithoutPlace": "Enviar sin la marca",
+  "portal.notSent": "Su comentario no se envió",
+  "recovery.clearSaved": "Borrar la copia guardada",
   "portal.received": "Gracias. Recibimos su comentario.",
   "portal.receivedDetail": "Lo que escribió ha llegado al equipo del proyecto.",
   "portal.whatHappensNext": "Qué ocurre después",

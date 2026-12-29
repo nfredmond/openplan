@@ -70,6 +70,8 @@ export const KO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "표시한 위치가 이 프로젝트의 구역 밖에 있습니다.",
   "portal.movePlace": "표시 옮기기",
   "portal.sendWithoutPlace": "표시 없이 보내기",
+  "portal.notSent": "의견이 전송되지 않았습니다",
+  "recovery.clearSaved": "저장된 사본 지우기",
   "portal.received": "감사합니다. 의견이 접수되었습니다.",
   "portal.receivedDetail": "작성하신 내용이 프로젝트 팀에 전달되었습니다.",
   "portal.whatHappensNext": "다음 절차",

@@ -70,6 +70,8 @@ export const SO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "Meesha aad calaamadeysay waxay ka baxsan tahay aagga mashruucan.",
   "portal.movePlace": "Wareeji calaamadda",
   "portal.sendWithoutPlace": "Dir calaamad la'aan",
+  "portal.notSent": "Faalladaada lama dirin",
+  "recovery.clearSaved": "Tirtir nuqulka la keydiyey",
   "portal.received": "Mahadsanid. Faalladaada waa na soo gaartay.",
   "portal.receivedDetail": "Waxa aad qortay waxaa loo gudbiyay kooxda mashruuca.",
   "portal.whatHappensNext": "Waxa xiga",

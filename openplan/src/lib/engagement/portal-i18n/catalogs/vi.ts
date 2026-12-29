@@ -70,6 +70,8 @@ export const VI_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "Địa điểm quý vị đánh dấu nằm ngoài khu vực của dự án này.",
   "portal.movePlace": "Dời dấu",
   "portal.sendWithoutPlace": "Gửi không kèm dấu",
+  "portal.notSent": "Ý kiến của quý vị chưa được gửi",
+  "recovery.clearSaved": "Xóa bản đã lưu",
   "portal.received": "Cảm ơn quý vị. Chúng tôi đã nhận được ý kiến.",
   "portal.receivedDetail": "Nội dung quý vị viết đã được chuyển đến nhóm dự án.",
   "portal.whatHappensNext": "Bước tiếp theo",

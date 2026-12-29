@@ -408,6 +408,17 @@ describe("PublicSurveyForm", () => {
     await screen.findByText("Thank you. Your survey response has been received.");
   });
 
+  it("includes the full ID once in an intermediate receipt without changing the original answer or inventing a time", async () => {
+    const receiptId = "12345678-abcd-4000-a000-123456789012";
+    const receiptWords = "Mi calle\n\nMás árboles";
+    localStorage.setItem("openplan.survey.answers.token12345678", JSON.stringify({
+      version: 1, answers: {}, submittedBy: "", receiptId, receiptWords,
+    }));
+    render(<PublicSurveyForm campaignTitle="Later title" shareToken="token12345678" questions={await englishQuestions()} messages={EN_BUNDLE} />);
+    const download = await screen.findByRole("link", { name: "Save receipt" });
+    expect(decodeURIComponent(download.getAttribute("href")!.split(",")[1])).toBe(EN_BUNDLE.messages["recovery.receipt"] + " " + receiptId + "\n\n" + receiptWords);
+  });
+
   it("refreshes a changed survey in place, keeping words and omitting deleted questions", async () => {
     const send = vi.spyOn(global, "fetch").mockResolvedValueOnce(new Response("{}", { status: 409 })).mockResolvedValue(mockOkResponse());
     const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");

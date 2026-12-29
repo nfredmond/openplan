@@ -70,6 +70,8 @@ export const PL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "Zaznaczone miejsce leży poza obszarem tego projektu.",
   "portal.movePlace": "Przenieś znacznik",
   "portal.sendWithoutPlace": "Wyślij bez znacznika",
+  "portal.notSent": "Twój komentarz nie został wysłany",
+  "recovery.clearSaved": "Usuń zapisaną kopię",
   "portal.received": "Dziękujemy. Otrzymaliśmy komentarz.",
   "portal.receivedDetail": "Wpis został przekazany zespołowi projektu.",
   "portal.whatHappensNext": "Co dalej",

@@ -1,4 +1,5 @@
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 /**
  * THE MAP'S ONE LINK OPENS WHAT ITS LABEL NAMES.
  *
@@ -17,7 +18,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
  * of the address is only checked to name an element that exists.
  */
 import type { ComponentProps } from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resolvePortalLocale } from "@/lib/engagement/portal-i18n/locales";
 import { buildPortalMessageBundle } from "@/lib/engagement/portal-i18n/messages";
@@ -64,6 +65,8 @@ afterAll(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  refresh.mockReset();
   window.localStorage.clear();
 });
 
@@ -115,7 +118,7 @@ const TEAM_RESPONSE: NonNullable<PortalProps["closeLoopEntries"]>[number] = {
   categoryLabelText: null,
 };
 
-function renderPortal(overrides: Partial<PortalProps> = {}) {
+function portal(overrides: Partial<PortalProps> = {}) {
   const props: PortalProps = {
     campaignTitle: { text: "Main Street" },
     mapFraming: resolvePortalMapFraming({}),
@@ -128,7 +131,11 @@ function renderPortal(overrides: Partial<PortalProps> = {}) {
     messages: EN_MESSAGES,
     ...overrides,
   };
-  return render(<PublicEngagementPortal {...props} />);
+  return <PublicEngagementPortal {...props} />;
+}
+
+function renderPortal(overrides: Partial<PortalProps> = {}) {
+  return render(portal(overrides));
 }
 
 const tab = (label: string) => screen.queryByRole("button", { name: new RegExp(`^${label}`) });
@@ -159,6 +166,36 @@ describe("the link on the map", () => {
 });
 
 describe("the page behind the link", () => {
+  it("returns unsent answers after a refusal and a reload with comments closed", async () => {
+    const send = vi.spyOn(global, "fetch").mockResolvedValue(Response.json({ error: "Closed" }, { status: 403 }));
+    const props = { initialView: "survey" as const, surveyQuestions: [SURVEY_QUESTION] };
+    const view = renderPortal(props);
+    fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "Stop sign" } });
+    fireEvent.click(screen.getByRole("button", { name: /Submit survey/ }));
+    expect(await screen.findByText("Survey closed")).toBeInTheDocument();
+    view.unmount();
+    renderPortal({ ...props, acceptingSubmissions: false });
+    expect(await screen.findByRole("list", { name: words["survey.notSent"] })).toHaveTextContent("Stop sign");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the last answer for copying after the only question disappears with storage blocked", async () => {
+    const send = vi.spyOn(global, "fetch").mockResolvedValue(Response.json({ error: "Changed" }, { status: 409 }));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Blocked"); });
+    const view = renderPortal({ initialView: "survey", surveyQuestions: [SURVEY_QUESTION] });
+    fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "Fix the crossing" } });
+    fireEvent.click(screen.getByRole("button", { name: /Submit survey/ }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    view.rerender(portal({ initialView: "survey", surveyQuestions: [] }));
+    expect(await screen.findByRole("list", { name: words["survey.notSent"] })).toHaveTextContent("What would make this street safer?Fix the crossing");
+    expect(screen.getByRole("button", { name: "Copy" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Submit survey/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear the saved copy" }));
+    await waitFor(() => expect(screen.queryByText("Fix the crossing")).toBeNull());
+    expect(send).toHaveBeenCalledOnce();
+  });
+
   it("opens on the survey for a resident who pressed Take the survey", () => {
     const door = renderShell({ survey: true, comments: true, closeLoop: false });
     const href = door.getAttribute("href") ?? "";

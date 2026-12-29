@@ -70,6 +70,8 @@ export const TL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "Nasa labas ng lugar ng proyektong ito ang minarkahan ninyo.",
   "portal.movePlace": "Ilipat ang marka",
   "portal.sendWithoutPlace": "Ipadala nang walang marka",
+  "portal.notSent": "Hindi naipadala ang iyong komento",
+  "recovery.clearSaved": "Burahin ang naka-save na kopya",
   "portal.received": "Salamat po. Natanggap namin ang inyong komento.",
   "portal.receivedDetail": "Naipadala na sa project team ang isinulat ninyo.",
   "portal.whatHappensNext": "Ano ang susunod",

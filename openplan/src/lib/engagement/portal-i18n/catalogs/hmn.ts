@@ -70,6 +70,8 @@ export const HMN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "Qhov chaw koj cim nyob sab nraum thaj chaw ntawm qhov project no.",
   "portal.movePlace": "Txav qhov cim",
   "portal.sendWithoutPlace": "Xa yam tsis muaj qhov cim",
+  "portal.notSent": "Koj cov lus tawm tswv yim tsis tau xa mus",
+  "recovery.clearSaved": "Tshem daim qauv uas khaws tseg",
   "portal.received": "Ua tsaug. Peb tau txais koj lub tswv yim lawm.",
   "portal.receivedDetail": "Yam koj sau tau xa mus rau pab neeg ua txoj haujlwm lawm.",
   "portal.whatHappensNext": "Yuav muaj dab tsi tom ntej",

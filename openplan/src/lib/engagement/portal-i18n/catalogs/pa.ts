@@ -70,6 +70,8 @@ export const PA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "ਤੁਹਾਡੀ ਨਿਸ਼ਾਨ ਲਗਾਈ ਥਾਂ ਇਸ ਪ੍ਰੋਜੈਕਟ ਦੇ ਖੇਤਰ ਤੋਂ ਬਾਹਰ ਹੈ।",
   "portal.movePlace": "ਨਿਸ਼ਾਨ ਦੀ ਥਾਂ ਬਦਲੋ",
   "portal.sendWithoutPlace": "ਨਿਸ਼ਾਨ ਤੋਂ ਬਿਨਾਂ ਭੇਜੋ",
+  "portal.notSent": "ਤੁਹਾਡੀ ਟਿੱਪਣੀ ਨਹੀਂ ਭੇਜੀ ਗਈ",
+  "recovery.clearSaved": "ਸੰਭਾਲੀ ਹੋਈ ਕਾਪੀ ਮਿਟਾਓ",
   "portal.received": "ਧੰਨਵਾਦ। ਤੁਹਾਡੀ ਟਿੱਪਣੀ ਸਾਨੂੰ ਮਿਲ ਗਈ ਹੈ।",
   "portal.receivedDetail": "ਤੁਹਾਡੀ ਲਿਖਤ ਪ੍ਰੋਜੈਕਟ ਟੀਮ ਕੋਲ ਪਹੁੰਚ ਗਈ ਹੈ।",
   "portal.whatHappensNext": "ਅੱਗੇ ਕੀ ਹੋਵੇਗਾ",

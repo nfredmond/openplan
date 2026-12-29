@@ -70,6 +70,8 @@ export const FA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "مکانی که علامت زدید بیرون از محدودهٔ این پروژه است.",
   "portal.movePlace": "جابه‌جا کردن علامت",
   "portal.sendWithoutPlace": "ارسال بدون علامت",
+  "portal.notSent": "نظر شما ارسال نشد",
+  "recovery.clearSaved": "پاک کردن نسخهٔ ذخیره‌شده",
   "portal.received": "سپاسگزاریم. نظر شما به دست ما رسید.",
   "portal.receivedDetail": "نوشتهٔ شما برای گروه پروژه ارسال شد.",
   "portal.whatHappensNext": "مرحلهٔ بعد چیست",

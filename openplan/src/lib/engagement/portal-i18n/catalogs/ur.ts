@@ -70,6 +70,8 @@ export const UR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeOutside": "آپ نے جس جگہ پر نشان لگایا ہے وہ اس منصوبے کے علاقے سے باہر ہے۔",
   "portal.movePlace": "نشان کی جگہ بدلیں",
   "portal.sendWithoutPlace": "نشان کے بغیر بھیجیں",
+  "portal.notSent": "آپ کا تبصرہ نہیں بھیجا گیا",
+  "recovery.clearSaved": "محفوظ شدہ نقل مٹائیں",
   "portal.received": "شکریہ۔ آپ کا تبصرہ ہمیں موصول ہو گیا ہے۔",
   "portal.receivedDetail": "آپ کی تحریر پروجیکٹ ٹیم کو پہنچ گئی ہے۔",
   "portal.whatHappensNext": "آگے کیا ہوگا",
