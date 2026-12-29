@@ -429,6 +429,23 @@ describe("assistant response builders", () => {
     expect(response.findings).toContain("Confidence in this run: medium.");
   });
 
+  it("keeps the saved corridor lines and limits separate in the opening and the brief", () => {
+    const context: RunAssistantContext = {
+      kind: "run", workspace: { id: "ws", name: "Test workspace", role: "member" }, baselineRun: null,
+      run: {
+        id: "run", title: "Main Street", createdAt: "2026-08-24T20:00:00Z", queryText: null, metrics: {},
+        summary: "Length: 1.25 miles.\n\nAccessibility: unavailable., Safety: withheld..\nNo bands have been validated.",
+      },
+    };
+    for (const facts of [buildAssistantPreview(context).facts, buildAssistantResponse(context, "run-brief").findings]) {
+      expect(facts.slice(0, 3)).toEqual([
+        "Length: 1.25 miles.", "Accessibility: unavailable. Safety: withheld.", "No bands have been validated.",
+      ]);
+      expect(facts).toContain("No confidence level was recorded.");
+      expect(facts).toContain("No baseline is attached.");
+    }
+  });
+
   it("does not expose a score the shared presentation decision withheld", () => {
     const context: RunAssistantContext = {
       kind: "run",

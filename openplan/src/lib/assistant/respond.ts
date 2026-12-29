@@ -232,25 +232,20 @@ function describeReadFailures(context: ContextWithReadFailures): string | null {
   );
 }
 
-function withPreviewReadFailureDisclosure(
-  context: ContextWithReadFailures,
-  preview: AssistantPreview
-): AssistantPreview {
-  const disclosure = describeReadFailures(context);
-  return disclosure ? { ...preview, facts: [disclosure, ...preview.facts] } : preview;
+// A saved title, warning or score explanation may already end a sentence.
+// Only repair joins at word boundaries, leaving numbers and link targets intact.
+function replyText(text: string): string {
+  return text.replace(/(?<![.?!])([.?!])[.,]+(?=\s|$)/g, "$1");
 }
 
-function withResponseReadFailureDisclosure(
-  context: ContextWithReadFailures,
-  response: AssistantResponse
-): AssistantResponse {
-  const disclosure = describeReadFailures(context);
-  if (!disclosure) return response;
-
-  return {
-    ...response,
-    findings: [disclosure, ...response.findings],
-  };
+function replyLines(items: (string | null)[], summary?: string): string[] {
+  const lines = new Set<string>();
+  for (const item of items) {
+    if (!item) continue;
+    const line = replyText(item.trim());
+    if (line && line !== summary) lines.add(line);
+  }
+  return [...lines];
 }
 
 function metricLabel(metrics: Record<string, unknown>, key: string): string {
@@ -1294,7 +1289,7 @@ function runFacts(context: RunAssistantContext): string[] {
   const { run, baselineRun } = context;
   const baselineFailure = readFailure(context, ASSISTANT_READ_SUBJECTS.baselineRun);
   return [
-    run.summary,
+    ...(run.summary?.split(/\r?\n/) ?? []),
     asString(run.metrics.confidence) ? `Confidence: ${String(run.metrics.confidence)}.` : "No confidence level was recorded.",
     baselineFailure
       ? unknownBecauseUnread(baselineFailure, "the baseline for this run")
@@ -1357,7 +1352,12 @@ export function buildAssistantPreview(records: AssistantContext): AssistantPrevi
     }
   })();
 
-  return withPreviewReadFailureDisclosure(context, preview);
+  const summary = replyText(preview.summary);
+  return {
+    ...preview,
+    summary,
+    facts: replyLines([describeReadFailures(context), ...preview.facts], summary),
+  };
 }
 
 function buildWorkspaceResponse(context: WorkspaceAssistantContext, workflowId: string): AssistantResponse {
@@ -2583,8 +2583,14 @@ export function buildAssistantResponse(
 
   // The disclosure is applied OUTSIDE the local-console pass so it stays the
   // first finding a planner and a model both see, whatever the console added.
-  return withResponseReadFailureDisclosure(
-    context,
-    applyLocalConsoleStateToResponse(response, localConsoleState)
-  );
+  const reply = applyLocalConsoleStateToResponse(response, localConsoleState);
+  const summary = replyText(reply.summary);
+  return {
+    ...reply,
+    summary,
+    findings: replyLines([describeReadFailures(context), ...reply.findings], summary),
+    nextSteps: replyLines(reply.nextSteps),
+    evidence: replyLines(reply.evidence),
+    ...(reply.caution ? { caution: replyText(reply.caution) } : {}),
+  };
 }
