@@ -36,6 +36,9 @@ const fromMock = vi.fn((table: string) => {
     // Paged read: `.in()` chains on to `.order().order().range()`.
     return { select: () => ({ in: () => pagedChain() }) };
   }
+  if (table === "workspaces") {
+    return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { time_zone: "America/Los_Angeles" }, error: null }) }) }) };
+  }
   if (table === "engagement_categories") {
     return { select: () => ({ in: () => Promise.resolve({ data: [], error: null }) }) };
   }
@@ -135,7 +138,7 @@ describe("EngagementPage portal status chips", () => {
 
     expect(campaignSelectMock).toHaveBeenCalledTimes(1);
     const selectColumns = String(campaignSelectMock.mock.calls[0][0]);
-    for (const column of ["share_token", "allow_public_submissions", "submissions_closed_at", "status"]) {
+    for (const column of ["share_token", "allow_public_submissions", "submissions_closed_at", "participation_starts_at", "participation_ends_at", "status"]) {
       expect(selectColumns).toContain(column);
     }
     // Scoping assertion: the campaigns read must filter to the ACTIVE
@@ -159,6 +162,20 @@ describe("EngagementPage portal status chips", () => {
     expect(screen.getByText(/Portal · Live/)).toBeInTheDocument();
     expect(screen.getByText(/Portal · Staged/)).toBeInTheDocument();
     expect(screen.getByText(/Portal · Private/)).toBeInTheDocument();
+  });
+
+  it("says a campaign past its end date is closed to comments, on the workspace's day", async () => {
+    campaignsOrderMock.mockResolvedValueOnce({
+      data: [campaignRow({ participation_ends_at: "2026-10-11T02:30:00+00:00" })],
+      error: null,
+    });
+
+    await renderPage();
+
+    expect(screen.getByText(/Portal · Live/).closest("[title]")).toHaveAttribute(
+      "title",
+      "Comments are closed because the participation period ended on October 10, 2026 at 19:30 (America/Los_Angeles)."
+    );
   });
 
   it("does not label a closed campaign's saved link as live", async () => {

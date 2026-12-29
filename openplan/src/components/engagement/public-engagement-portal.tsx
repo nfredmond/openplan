@@ -271,6 +271,7 @@ export function PublicEngagementPortal({
   surveyQuestions = [],
   closeLoopEntries = [],
   emailUpdatesAvailable = false,
+  timeZone = "UTC",
   mapFraming: framing,
   contextLayers = null,
   locale,
@@ -316,6 +317,8 @@ export function PublicEngagementPortal({
   surveyQuestions?: PortalSurveyQuestion[];
   closeLoopEntries?: PublicCloseLoopEntry[];
   emailUpdatesAvailable?: boolean;
+  /** The agency's calendar zone, for dates. Absent means UTC. */
+  timeZone?: string;
   /**
    * Where this map opens and why, resolved server-side by
    * `loadPublicPortalBundle` — the campaign's own area, then the linked
@@ -609,7 +612,7 @@ export function PublicEngagementPortal({
               {/* The participant's locale, not the server's: most of the
                   languages this portal carries read 3/7/2026 as a different day
                   than en-US does. */}
-              <span>{formatPortalDate(item.createdAt, bcp47)}</span>
+              <span>{formatPortalDate(item.createdAt, bcp47, timeZone)}</span>
               {/*
                 A resident's own name, alone. "by X" would need a sentence the
                 catalog does not carry yet, and a bare name in a meta row is
@@ -876,6 +879,7 @@ export function PublicEngagementPortal({
                   acceptingSubmissions={acceptingSubmissions}
                   categories={categories}
                   demographicsEnabled={demographicsEnabled}
+                  timeZone={timeZone}
                   translator={translator}
                   place={{ source: "inline", mapFraming: framing, contextLayers }}
                   parentItemId={replyTarget?.id ?? null}

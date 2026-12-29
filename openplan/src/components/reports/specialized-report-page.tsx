@@ -81,6 +81,6 @@ export async function loadSpecializedReportPage(client: Client, report: Report &
   if (report.metadata_json?.safetyComparisonV2 !== undefined || query.safetyComparison === "1") {
     return <SafetyCandidateComparisonEditor reportId={report.id} ingestId={typeof query.safetyIngestId === "string" ? query.safetyIngestId : undefined} />;
   }
-  if (report.land_use_plan_id) return <LandUsePlanReportPage report={report} />;
+  if (report.land_use_plan_id) return <LandUsePlanReportPage report={report} compareActions={query.compareActions} />;
   return loadEngagementReviewReportPage(client, report, userId);
 }

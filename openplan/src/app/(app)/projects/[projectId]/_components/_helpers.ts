@@ -5,17 +5,9 @@ import type { RecentRun } from "./_types";
 import { formatMoney } from "@/lib/money/format";
 import { calendarDayOf, formatShortMoment } from "@/lib/time/workspace-calendar";
 
-export type Tone = "info" | "success" | "warning" | "danger" | "neutral";
+export { recordCodeLabel } from "@/lib/projects/project-record-fields";
 
-export function titleize(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
+export type Tone = "info" | "success" | "warning" | "danger" | "neutral";
 
 /**
  * A recorded time on the workspace's clock, with its zone named. The zone is

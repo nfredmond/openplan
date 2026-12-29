@@ -82,6 +82,7 @@ export function PublicMapFeedPanel({
   onSupport,
   hasVoted,
   previewMode,
+  timeZone,
   translator,
 }: {
   open: boolean;
@@ -106,6 +107,8 @@ export function PublicMapFeedPanel({
   onSupport: (itemId: string) => void;
   hasVoted: (itemId: string) => boolean;
   previewMode: boolean;
+  /** The agency's calendar zone, for dates. */
+  timeZone: string;
   translator: PortalTranslator;
 }) {
   const { t, bcp47 } = translator;
@@ -246,7 +249,7 @@ export function PublicMapFeedPanel({
                 style={{ backgroundColor: selected.color ?? UNCATEGORIZED_MAP_COLOR }}
               />
               {topicName(selected)}
-              {selected.createdAt ? <span>{formatPortalDate(selected.createdAt, bcp47)}</span> : null}
+              {selected.createdAt ? <span>{formatPortalDate(selected.createdAt, bcp47, timeZone)}</span> : null}
               {selected.submittedBy ? <span>{selected.submittedBy}</span> : null}
             </p>
             {/* A resident's own words: no `lang`, because nobody recorded which language they wrote in. */}
@@ -318,7 +321,7 @@ export function PublicMapFeedPanel({
                   {selected.replies.map((reply) => (
                     <li key={reply.id} className="border-s-2 border-border ps-3">
                       <p className="text-xs text-muted-foreground">
-                        {formatPortalDate(reply.createdAt, bcp47)}
+                        {formatPortalDate(reply.createdAt, bcp47, timeZone)}
                         {reply.submittedBy ? ` · ${reply.submittedBy}` : ""}
                       </p>
                       <p className="mt-0.5 whitespace-pre-wrap text-sm text-foreground">{reply.body}</p>
@@ -436,7 +439,7 @@ export function PublicMapFeedPanel({
                         <span className="line-clamp-2 text-sm font-medium text-foreground">{headline(item)}</span>
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                           {topicName(item)}
-                          {item.createdAt ? <span>{formatPortalDate(item.createdAt, bcp47)}</span> : null}
+                          {item.createdAt ? <span>{formatPortalDate(item.createdAt, bcp47, timeZone)}</span> : null}
                           {item.votesCount ? (
                             <span className="tabular-nums">▲ {formatPortalNumber(item.votesCount, bcp47)}</span>
                           ) : null}
