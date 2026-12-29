@@ -2253,10 +2253,11 @@ export function SafetyWorkspace({
              the one the product can actually keep: it will name the source, or
              name the gap. */
           <p className="text-muted-foreground">
+            {editorMustRetrieve ? "Choose a study area above to see its saved crashes." : <>
             Choose a study area above to retrieve reported crashes for it. What is available depends
             on where you are: OpenPlan names the source that covers your study area, says what that
             source does and does not record, and tells you plainly when nothing covers it, rather
-            than showing an empty map.
+            than showing an empty map.</>}
           </p>
         )}
       </section>
@@ -2411,16 +2412,17 @@ export function SafetyWorkspace({
               studyAreaLabel={place?.label ?? null}
               liveFeatures={liveRead ? visibleFeatures : null}
               liveRead={liveRead}
-              // No study area is the button's own message. No response is not
+              // No study area is the button's own message, unless the reader
+              // cannot retrieve. No response is not
               // a count of zero. The route looks only for a finished retrieval
               // of exactly this area, so with none on screen a larger or
               // unfinished one may still hold crashes here. The note then names
               // the next step and claims nothing about storage.
               disabledReason={
                 liveRead ? (liveRead.collection.features.length > 0 && visibleFeatures.length === 0 ? NOTHING_MATCHES : null) :
-                !bbox ? null :
+                !bbox ? (editorMustRetrieve ? "Choose a study area first." : null) :
                 !response ? "Nothing to export until crashes load." :
-                !ingest && response.matchedCount === 0 ? "Retrieve crashes for this area first." :
+                !ingest && response.matchedCount === 0 ? (editorMustRetrieve ? "An editor must retrieve crashes for this area first." : "Retrieve crashes for this area first.") :
                 ingest?.status === "no_coverage" ? "No source covers this area, so there is nothing to export." :
                 response.custodyWarning ? response.custodyWarning :
                 response.matchedCount > 0 ? null :

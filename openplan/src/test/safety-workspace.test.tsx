@@ -951,6 +951,15 @@ describe("SafetyWorkspace coverage disclosure", () => {
     expect(screen.queryByText("Ask an editor to retrieve and save the crashes.")).toBeNull();
   });
 
+  it("tells a read-only member to choose an area for its saved crashes, never to retrieve them", async () => {
+    vi.stubGlobal("fetch", routedFetch() as unknown as typeof fetch);
+    render(<SafetyWorkspace canWriteReports={false} workspaceId="ws-1" latestIngest={null} />);
+    expect(screen.getByText("Choose a study area above to see its saved crashes.")).toBeInTheDocument();
+    const sidebar = screen.getByTestId("safety-sidebar");
+    expect(sidebar).toHaveTextContent("Choose a study area first.");
+    expect(document.body.textContent).not.toMatch(/to retrieve reported crashes|retrieve crashes first|Retrieve crashes/);
+  });
+
   // KI-2026-11-02-025: the window was fixed at four years.
   describe("how many years are retrieved", () => {
     const postedYears = (fetchMock: ReturnType<typeof routedFetch>) => {
