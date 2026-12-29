@@ -1,4 +1,4 @@
-import { comparableFundingText } from "@/lib/grants/award-handoff";
+import { comparableFundingText, COMPARISON_BASIS_NOT_ESTABLISHED } from "@/lib/grants/award-handoff";
 import type { AttemptInstrument } from "@/lib/models/attempt-instrument-read";
 import { formatProjectEstimate } from "@/lib/projects/estimated-cost";
 import type { GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
@@ -1111,6 +1111,19 @@ function engagementHandoffMarkup(data: EngagementMarkupContext): string {
   </div>`;
 }
 
+/**
+ * Which award terms produced the recorded ceilings. The cover gives the
+ * amounts without ids. A funder checks them against these references.
+ */
+function awardTermsMarkup(snapshot: ProjectFundingSnapshot | null): string {
+  const versions = snapshot?.comparableFunding?.versions;
+  if (!versions) return "";
+  return `<h3>Award terms</h3>
+    <p>${versions.length
+      ? `Recorded award ceilings come from these terms: ${versions.map(version => `award ${esc(version.awardId)}, terms version ${esc(version.revisionId)}`).join("; ")}.`
+      : "No award has current terms on record."}</p>`;
+}
+
 function fundingSnapshotMarkup(snapshot: ProjectFundingSnapshot | null): string {
   if (!snapshot) {
     return "";
@@ -1120,7 +1133,7 @@ function fundingSnapshotMarkup(snapshot: ProjectFundingSnapshot | null): string 
     const facts = snapshot.comparableFunding;
     return `<div class="warning-box"><strong>Funding posture at generation</strong>
       <p>Recorded award ceilings: ${esc(comparableFundingText(facts))}. Match: ${esc(comparableFundingText(facts, "match"))}.
-      Target coverage and spending authorization remain unassessed.</p><p>${esc(snapshot.reason)}</p></div>`;
+      ${COMPARISON_BASIS_NOT_ESTABLISHED} Target coverage and spending authorization remain unassessed.</p></div>`;
   }
   return `<div class="warning-box" style="margin-top: 18px;">
     <strong>Funding posture at generation</strong>
@@ -2446,6 +2459,7 @@ function projectReportHtml(input: ReportGenerationData): string {
     recordsAppendixMarkup([
       evidenceChainMarkup(evidenceChainSummary),
       jurisdictionReadinessMarkup(data.jurisdictionReadiness),
+      awardTermsMarkup(data.projectFundingSnapshot),
       stageGateProvenanceMarkup(data),
       projectRecordsProvenanceMarkup(data),
     ]),

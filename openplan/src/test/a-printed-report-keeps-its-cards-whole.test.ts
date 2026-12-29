@@ -28,7 +28,8 @@ function statusReport(kind: "project_status" | "board_packet" = "project_status"
         state: "exact", currency: "USD", ceiling: "1472000.03", match: "10000.02",
         versions: [{ awardId: "internal-award-id", revisionId: "internal-revision-id" }],
       } : undefined,
-      label: "Partially funded", pipelineLabel: "Gap remains", reimbursementLabel: "Reimbursement in flight", reason: "One award.",
+      label: "Partially funded", pipelineLabel: "Gap remains", reimbursementLabel: "Reimbursement in flight",
+      reason: kind === "board_packet" ? "Use the exact version/currency snapshot." : "One award.",
       awardCount: 1, pursuedOpportunityCount: 0, committedFundingAmount: 1472000, fundingNeedAmount: 1840000,
       unfundedAfterLikelyAmount: 368000, remainingFundingGap: 368000, uninvoicedAwardAmount: 0, latestSourceUpdatedAt: null,
     } as unknown as ReportGenerationData["projectFundingSnapshot"],
@@ -66,6 +67,15 @@ describe("a printed project status report", () => {
     expect(cover).toContain("10000.02 USD");
     expect(cover).toContain("spending authorization remain unassessed");
     expect(cover).not.toMatch(/internal-award-id|internal-revision-id/);
+    // The saved reason tells staff which screen to use. The file states the limit instead.
+    expect(cover).toContain("The target currency and cost basis are not established.");
+    expect(doc.body.textContent).not.toContain("Use the exact version");
+    // A funder can still tell which award terms produced the amount.
+    expect(doc.querySelector("#records-appendix")?.textContent).toContain("award internal-award-id, terms version internal-revision-id");
+  });
+
+  it("prints no award terms note when the report has no terms-based ceiling", () => {
+    expect(statusReport().querySelector("#records-appendix")?.textContent).not.toContain("Award terms");
   });
 
   it("keeps each card and list entry on one page", () => {

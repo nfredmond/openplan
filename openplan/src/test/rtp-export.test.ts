@@ -19,6 +19,10 @@ describe("buildRtpExportHtml", () => {
     const html=render(JSON.parse(JSON.stringify(snapshot)));
     expect(html).not.toContain("awardId");
     expect(html).not.toContain("revisionId");
+    // The saved reason tells staff which totals to use. The plan states the limit instead.
+    expect(snapshot.reason).toContain("Use exact version");
+    expect(html).not.toContain("Use exact version");
+    expect(html).toContain("The target currency and cost basis are not established.");
     expect(html).toContain('<strong>0.03 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
     expect(html).toContain('<strong>Unassessed</strong><br/><span class="muted">uncovered after likely dollars</span>');
     const zero=buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[{...award,awarded_amount:'0.00'}]}]});
