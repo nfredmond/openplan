@@ -1247,7 +1247,7 @@ export function describeFundingSnapshot(
     isPositiveAmount(summary.unfundedAfterLikelyAmount)
       ? `${fundingGapText(formatCurrency(summary.unfundedAfterLikelyAmount), summary)} uncovered, ${GAP_LEAVES_OUT}`
       : isPositiveAmount(summary.remainingFundingGap)
-        ? `${formatCurrency(summary.remainingFundingGap)} current gap`
+        ? `${formatCurrency(summary.remainingFundingGap)} current gap, ${GAP_LEAVES_OUT}`
         : !summary.hasTargetNeed
           ? null
           : summary.unfundedAfterLikelyAmount !== null || summary.remainingFundingGap !== null

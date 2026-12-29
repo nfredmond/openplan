@@ -220,14 +220,14 @@ describe("project and program funding operations", () => {
       };
       const certain = shown();
       expect(certain).toMatch(/grants being pursued, not counting local match: \$500,000\./);
-      expect(certain).toContain("Close the $500,000 funding gap");
+      expect(certain).toContain("Close the $500,000 funding gap, not counting local match");
       expect(certain).toContain(" do not cover ");
       expect(certain).not.toMatch(/at most|no amount/i);
 
       Object.assign(context.fundingSummary, { gapAtMost: true, pursuedWithoutAmountCount: 1 });
       const possible = shown();
       expect(possible).toContain("grants being pursued, not counting local match: at most $500,000 (no amount on 1 pursued call).");
-      expect(possible).toContain("Close a funding gap of at most $500,000");
+      expect(possible).toContain("Close a funding gap of at most $500,000, not counting local match");
       expect(possible).toContain("after awards and grants being pursued. No amount on 1 pursued call.");
       expect(possible).toContain(" may not cover ");
       expect(possible).toContain("Gap at most $500,000");

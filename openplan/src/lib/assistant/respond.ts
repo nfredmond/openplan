@@ -578,8 +578,8 @@ function fundingStep(context: FundingRecordContext): NextStep | null {
   if (funding.gapAmount !== null && funding.gapAmount > 0) {
     return {
       title: funding.gapAtMost
-        ? `Close a funding gap of at most ${formatCurrency(funding.gapAmount)}`
-        : `Close the ${formatCurrency(funding.gapAmount)} funding gap`,
+        ? `Close a funding gap of at most ${formatCurrency(funding.gapAmount)}, ${GAP_LEAVES_OUT}`
+        : `Close the ${formatCurrency(funding.gapAmount)} funding gap, ${GAP_LEAVES_OUT}`,
       detail: `This is what is left after awards and grants being pursued.${funding.pursuedWithoutAmountCount ? ` ${noAmountNote(funding.pursuedWithoutAmountCount)}.` : ""}`,
       href: opportunities,
     };

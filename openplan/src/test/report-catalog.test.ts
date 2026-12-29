@@ -373,6 +373,9 @@ describe("getReportPacketFreshness", () => {
       headline: "2 awards · $650,000 committed · $50,000 uncovered, not counting local match",
       detail: "Partially funded · Gap remains · Reimbursement in flight · 2 pursued opportunities · 1 closing soon · 1 award risk flag",
     });
+    // Likely grants cover the rest, so the gap named is the one after awards alone.
+    expect(describeFundingSnapshot({ ...snapshot!, unfundedAfterLikelyAmount: 0 })?.headline)
+      .toBe("2 awards · $650,000 committed · $350,000 current gap, not counting local match");
   });
 
   it("includes modeling evidence posture when report artifacts have claim decisions", () => {
