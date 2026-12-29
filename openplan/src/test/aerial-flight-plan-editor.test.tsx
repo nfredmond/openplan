@@ -42,6 +42,15 @@ vi.mock("mapbox-gl", () => ({
   NavigationControl: mapboxMocks.NavigationControl,
 }));
 
+// The area editor needs a live map. These tests only need its one hand-off.
+vi.mock("@/components/aerial/mission-aoi-editor", () => ({
+  MissionAoiEditor: ({ onApply }: { onApply: (area: unknown) => void }) => (
+    <button type="button" onClick={() => onApply({ type: "Polygon", coordinates: [[[1, 2], [2, 2], [2, 3], [1, 2]]] })}>
+      Use this boundary
+    </button>
+  ),
+}));
+
 import { FlightPlanEditor } from "@/components/aerial/flight-plan-editor";
 
 const MISSION_ID = "22222222-2222-4222-8222-222222222222";
@@ -323,6 +332,70 @@ describe("Repeat visit draft", () => {
     await draft.findByText(/settings were not saved/i);
     expect(draft.queryByRole("button", { name: "Create planned visit" })).toBeNull();
     expect(draft.getByRole("link")).toHaveAttribute("href", `/aerial/missions/${newId}?tab=plan`);
+  });
+
+  it("leaves settings the earlier mission never recorded blank and unsent", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+      flightPlan: { ...row, boundary_margin_m: null, speed_m_s: null, gimbal_pitch_deg: null },
+    }));
+    render(<FlightPlanEditor {...props} missionTitle="Repeat visit: Site" />);
+    fireEvent.click(await screen.findByRole("button", launcher));
+    const draft = within(screen.getByRole("dialog"));
+    expect(draft.getByLabelText("Visit name")).toHaveValue("Repeat visit: Site");
+    for (const label of [/Boundary margin/, /Ground speed/, /Gimbal pitch/]) {
+      expect(draft.getByLabelText(label)).toHaveValue(null);
+    }
+    // A margin somebody typed is still checked.
+    fireEvent.change(draft.getByLabelText(/Boundary margin/), { target: { value: "-3" } });
+    fireEvent.click(draft.getByRole("button", { name: "Create planned visit" }));
+    await draft.findByText(/Check speed, margin/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.change(draft.getByLabelText(/Boundary margin/), { target: { value: "" } });
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ missionId: newId, settingsSaved: true }));
+    fireEvent.click(draft.getByRole("button", { name: "Create planned visit" }));
+    await draft.findByRole("link", { name: /Open.*visit/ });
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body)).repeat.settings).toEqual({
+      cameraKey: row.camera_key, altitudeAglM: 85, frontOverlapPct: 83, sideOverlapPct: 71, crossGrid: true,
+    });
+  });
+
+  it("moves focus to the boundary button after a new boundary is applied, and sends that boundary", async () => {
+    loadSaved();
+    render(<FlightPlanEditor {...props} />);
+    fireEvent.click(await screen.findByRole("button", launcher));
+    const draft = within(screen.getByRole("dialog"));
+    fireEvent.click(draft.getByRole("button", { name: "Change boundary" }));
+    const use = draft.getByRole("button", { name: "Use this boundary" });
+    use.focus();
+    fireEvent.click(use);
+    expect(draft.getByRole("button", { name: "Change boundary" })).toHaveFocus();
+    expect(draft.getByText("3 boundary points")).toBeInTheDocument();
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ missionId: newId, settingsSaved: true }));
+    fireEvent.click(draft.getByRole("button", { name: "Create planned visit" }));
+    await draft.findByRole("link", { name: /Open.*visit/ });
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body)).repeat.aoiGeojson.coordinates)
+      .toEqual([[[1, 2], [2, 2], [2, 3], [1, 2]]]);
+  });
+
+  it("keeps focus on the create button through a refused save and sends a double press once", async () => {
+    loadSaved();
+    render(<FlightPlanEditor {...props} />);
+    fireEvent.click(await screen.findByRole("button", launcher));
+    const draft = within(screen.getByRole("dialog"));
+    const create = draft.getByRole("button", { name: "Create planned visit" });
+    const pending = Promise.withResolvers<Response>();
+    vi.mocked(fetch).mockReturnValueOnce(pending.promise);
+    create.focus();
+    fireEvent.click(create);
+    expect(create).toHaveTextContent("Creating…");
+    expect(create).toBeEnabled();
+    expect(create).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(create);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    pending.resolve(Response.json({ error: "Try again." }, { status: 500 }));
+    await draft.findByText(/Try again/);
+    expect(create).toHaveFocus();
+    expect(create).toHaveAttribute("aria-disabled", "false");
   });
 
   it("has no repeat action until settings exist under a linked project", async () => {

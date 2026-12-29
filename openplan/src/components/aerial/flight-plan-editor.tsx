@@ -125,10 +125,12 @@ export function FlightPlanEditor({
   const hasAoi = isAoiPolygonGeoJson(aoiGeojson);
   const [savedRow, setSavedRow] = useState<FlightPlanRow | null>(null);
   const [planningRepeat, setPlanningRepeat] = useState(false);
-  const [title, setTitle] = useState(() => `Repeat visit: ${missionTitle ?? ""}`.slice(0, 200));
+  const [title, setTitle] = useState(() =>
+    `${missionTitle?.startsWith("Repeat visit: ") ? "" : "Repeat visit: "}${missionTitle ?? ""}`.slice(0, 200));
   const [created, setCreated] = useState<{ missionId: string; settingsSaved: boolean } | null>(null);
   const sourceRow = repeat?.row;
   const visitLink = useRef<HTMLAnchorElement>(null);
+  const boundaryButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (created) visitLink.current?.focus();
   }, [created]);
@@ -279,7 +281,8 @@ export function FlightPlanEditor({
           setGimbalText(gimbal !== null ? String(gimbal) : "");
           setCrossGrid(row.cross_grid);
           const margin = asNumber(row.boundary_margin_m);
-          setMarginText(margin !== null ? String(margin) : "0");
+          // A margin nobody recorded stays blank. "0" is only the new-plan start.
+          setMarginText(margin !== null ? String(margin) : "");
           if (sourceRow) {
             setLoadState("ready");
             return;
@@ -490,6 +493,7 @@ export function FlightPlanEditor({
   };
 
   const save = async () => {
+    if (saving) return;
     setSaveError(null);
     setSavedMessage(null);
     if (!camera) {
@@ -545,7 +549,7 @@ export function FlightPlanEditor({
     try {
       if (repeat) {
         if (!title.trim()) throw new Error("Enter a name for this visit.");
-        if (!gimbalUsable || marginValue === null || (speedText && speedValue === null) ||
+        if (!gimbalUsable || (marginText && marginValue === null) || (speedText && speedValue === null) ||
             frontValue < 40 || frontValue > 95 || sideValue < 40 || sideValue > 95) {
           throw new Error("Check speed, margin and camera angle. Both overlaps must be between 40% and 95%.");
         }
@@ -654,10 +658,15 @@ export function FlightPlanEditor({
           {editingArea ? (
             <MissionAoiEditor
               initialPolygon={aoiGeojson}
-              onApply={(area) => { setDraftArea(area); setEditingArea(false); }}
+              onApply={(area) => {
+                setDraftArea(area);
+                setEditingArea(false);
+                // The area editor and its focused button are about to leave the page.
+                boundaryButton.current?.focus();
+              }}
             />
           ) : null}
-          <Button type="button" variant="outline" disabled={saving} onClick={() => setEditingArea(!editingArea)}>
+          <Button ref={boundaryButton} type="button" variant="outline" disabled={saving} onClick={() => setEditingArea(!editingArea)}>
             {editingArea ? "Keep previous boundary" : "Change boundary"}
           </Button>
         </>
@@ -1041,7 +1050,10 @@ export function FlightPlanEditor({
               <a ref={visitLink} href={`/aerial/missions/${created.missionId}?tab=plan`}>Open new visit</a>
             </Button>
           ) : (
-            <Button type="button" onClick={save} disabled={saving || editingArea || loadState !== "ready"}>
+            // A disabled button drops keyboard focus, so a refused save would lose
+            // the planner's place. save() ignores presses while one is running.
+            <Button type="button" onClick={save} aria-disabled={saving} className="aria-disabled:opacity-50"
+              disabled={editingArea || loadState !== "ready"}>
               {saving ? "Creating…" : "Create planned visit"}
             </Button>
           )}
