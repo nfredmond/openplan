@@ -829,9 +829,7 @@ export function buildRtpPublicReviewSummary({
       "Check this cycle's packet records separately: this document did not examine them, so it states nothing about whether a current RTP packet exists."
     );
   } else if (!hasPacketArtifact) {
-    actionItems.push(
-      finished ? "Create and generate a current RTP packet." : "Create and generate a current RTP packet before board or public review begins."
-    );
+    actionItems.push("Create and generate a current RTP packet.");
   }
   if (waitingCommentCount > 0) {
     actionItems.push(`Review ${waitingCommentCount} waiting public comment${waitingCommentCount === 1 ? "" : "s"} before finalizing the packet.`);
