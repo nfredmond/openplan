@@ -52,14 +52,14 @@ function buildReportSummary({
   uncategorizedItemsNeedingCategory: number;
 }) {
   return [
-    `Engagement handoff packet for ${campaignTitle}.`,
+    `Engagement report for ${campaignTitle}.`,
     summary?.trim() || null,
     `${readyForHandoffCount} approved and categorized items are ready for planning review.`,
     actionableCount > 0
-      ? `${actionableCount} items still need moderation attention.`
-      : "No items are currently blocked in the moderation queue.",
+      ? `${actionableCount} item${actionableCount === 1 ? " still needs" : "s still need"} review.`
+      : "No items are waiting for review.",
     uncategorizedItemsNeedingCategory > 0
-      ? `${uncategorizedItemsNeedingCategory} items still need category assignment before downstream reporting is complete.`
+      ? `${uncategorizedItemsNeedingCategory} item${uncategorizedItemsNeedingCategory === 1 ? " still needs" : "s still need"} a category.`
       : "Every item a report can include has a category.",
   ]
     .filter(Boolean)
@@ -77,7 +77,7 @@ function buildSnapshotPreview({
   actionableCount: number;
   uncategorizedItems: number;
 }) {
-  return `${readyForHandoffCount} ready for handoff • ${totalItems} total items • ${actionableCount} actionable review • ${uncategorizedItems} uncategorized`;
+  return `${readyForHandoffCount} ready for a report • ${totalItems} total items • ${actionableCount} to review • ${uncategorizedItems} uncategorized`;
 }
 
 export function EngagementReportCreateButton({
@@ -171,7 +171,7 @@ export function EngagementReportCreateButton({
         body: JSON.stringify({
           ...target,
           reportType: "project_status",
-          title: `${campaign.title} Engagement Handoff Packet`,
+          title: `${campaign.title} Engagement Report`,
           summary: buildReportSummary({
             campaignTitle: campaign.title,
             summary: campaign.summary,
@@ -203,8 +203,8 @@ export function EngagementReportCreateButton({
         <p className="font-semibold text-foreground">What this creates</p>
         <p className="mt-1">
           {projectId
-            ? "A project status packet with a frozen engagement handoff snapshot tied to this campaign."
-            : "A campaign-targeted status packet with a frozen engagement handoff snapshot. This campaign has no linked project, so the report targets the campaign directly."}
+            ? "A project status report that keeps a copy of this campaign's counts as they are now."
+            : "A status report on this campaign that keeps a copy of its counts as they are now. This campaign has no linked project."}
         </p>
         <p className="mt-1">
           {buildSnapshotPreview({

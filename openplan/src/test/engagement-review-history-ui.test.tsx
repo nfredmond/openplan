@@ -8,9 +8,9 @@ beforeEach(()=>{
 describe("decision-history scope at report preparation and retrieval",()=>{
  it("shows the broader private history scope before queueing and removes it for public selection",async()=>{
   render(<EngagementReviewFiles campaignId="synthetic-consultation"/>);
-  await screen.findByLabelText("Disclosure scope");
+  await screen.findByLabelText("Who it is for");
   expect(screen.getByText(/Internal files also retain the entire consultation decision history/)).toBeVisible();
-  fireEvent.change(screen.getByLabelText("Disclosure scope"),{target:{value:"public"}});
+  fireEvent.change(screen.getByLabelText("Who it is for"),{target:{value:"public"}});
   expect(screen.queryByText(/Internal files also retain the entire consultation decision history/)).not.toBeInTheDocument();
   expect(screen.getByLabelText("Review status")).toHaveValue("approved");
  });
@@ -25,6 +25,6 @@ describe("decision-history scope at report preparation and retrieval",()=>{
   render(<EngagementReviewFiles campaignId="synthetic-consultation" reportId="old"/>);
   expect(await screen.findByText(/This earlier saved format does not contain decision history/)).toBeVisible();
   expect(screen.queryByText(/Includes the entire consultation decision history/)).not.toBeInTheDocument();
-  expect(screen.queryByLabelText("Disclosure scope")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Who it is for")).not.toBeInTheDocument();
  });
 });

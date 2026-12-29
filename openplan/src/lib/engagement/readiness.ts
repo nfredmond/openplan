@@ -60,7 +60,7 @@ type EngagementPublicReviewCopyGuardInput = {
 };
 
 export type EngagementPublicReviewCopyGuard = {
-  label: "Staff handoff only" | "Public-review draft" | "Closeout review";
+  label: "Staff use only" | "Draft" | "Final staff review";
   tone: "info" | "warning" | "neutral";
   summary: string;
   guardrails: string[];
@@ -75,47 +75,47 @@ export function getEngagementPublicReviewCopyGuard(
   const hasAppendixCandidates = input.appendixReadyCount > 0;
 
   const guardrails = [
-    "Describe this as a planner review aid, not an official-record certification.",
-    "Do not state or imply public-records handling, legal notice, or noticing sufficiency has been automated.",
-    "Keep public comments, internal notes, meeting/email items, and duplicate-review holds visibly separated before publication.",
-    "A planner or authorized agency reviewer must approve any public-review artifact before release.",
+    "This is a review aid for staff. It does not certify an official record.",
+    "Do not say or imply that OpenPlan handles public records, legal notice or noticing requirements.",
+    "Keep public comments, staff notes, meeting and email items, and possible duplicates separate.",
+    "A planner or authorized agency reviewer must approve anything before it is published.",
   ];
 
   if (publicPortalOpen) {
     return {
-      label: "Public-review draft",
+      label: "Draft",
       tone: "warning",
       summary:
-        "Public submissions are still open. Treat any appendix, matrix, or report section as a working draft for staff review.",
+        "Public submissions are still open. Treat any appendix, comment table or report section as a working draft for staff review.",
       guardrails,
       nextCopyAction:
         input.actionableCount > 0
-          ? `Resolve ${input.actionableCount} pending or flagged moderation item${input.actionableCount === 1 ? "" : "s"} before using public-review copy externally.`
-          : "Use draft-language copy until the intake window is closed and a planner confirms the publication posture.",
+          ? `Review ${input.actionableCount} pending or flagged item${input.actionableCount === 1 ? "" : "s"} before sharing anything outside the agency.`
+          : "Mark anything you share as a draft until submissions close and a planner approves it.",
     };
   }
 
   if (closed && hasAppendixCandidates) {
     return {
-      label: "Closeout review",
+      label: "Final staff review",
       tone: "info",
       summary:
-        "The campaign has appendix candidates and a closeout posture, but staff still owns final publication, record, and noticing determinations.",
+        "Submissions are closed and some comments can go in an appendix. Staff still decide what to publish, what goes in the record and what notice is required.",
       guardrails,
       nextCopyAction:
-        "Review the appendix-ready comments, duplicate holds, and source split before exporting board-packet or public-review language.",
+        "Check the appendix comments, possible duplicates and comment sources before sharing anything with a board or the public.",
     };
   }
 
   return {
-    label: "Staff handoff only",
+    label: "Staff use only",
     tone: "neutral",
     summary:
-      "Use this campaign internally until staff confirms the public-review artifact, source split, and handoff language are appropriate.",
+      "Keep reports on this campaign inside the agency until staff approve them for the public.",
     guardrails,
     nextCopyAction: hasAppendixCandidates
-      ? "Confirm the campaign closeout/publication posture before describing appendix-ready comments as public-review material."
-      : "Approve and categorize public comments before drafting a public-review appendix or comment matrix.",
+      ? "Close the campaign and check the approved comments before sharing them for public review."
+      : "Approve and categorize public comments before drafting an appendix or comment table.",
   };
 }
 
@@ -140,8 +140,8 @@ export function getEngagementHandoffReadiness(
       label: "Linked project",
       passed: projectLinked,
       detail: projectLinked
-        ? "Campaign is tied to a planning project for traceable downstream reporting."
-        : "Link a project before treating this campaign as a planning handoff packet.",
+        ? "This campaign is linked to a project."
+        : "Link the project this campaign supports.",
     },
     {
       id: "categories",
@@ -149,8 +149,8 @@ export function getEngagementHandoffReadiness(
       passed: categoryCount > 0,
       detail:
         categoryCount > 0
-          ? `${categoryCount} categor${categoryCount === 1 ? "y" : "ies"} available for classification.`
-          : "Define at least one category so intake does not remain a flat unstructured queue.",
+          ? `${categoryCount} categor${categoryCount === 1 ? "y" : "ies"} to sort items into.`
+          : "Add at least one category to sort items into.",
     },
     {
       id: "categorization",
@@ -158,19 +158,19 @@ export function getEngagementHandoffReadiness(
       passed: counts.totalItems === 0 || counts.uncategorizedItemsNeedingCategory === 0,
       detail:
         counts.totalItems === 0
-          ? "No intake items have been submitted yet; categorization is not blocking setup review."
+          ? "Nothing has been submitted yet."
           : counts.uncategorizedItemsNeedingCategory === 0
             ? "Every item a report can include has a category. Withheld items need none."
-            : `${counts.uncategorizedItemsNeedingCategory} item${counts.uncategorizedItemsNeedingCategory === 1 ? " still needs" : "s still need"} a category before final matrix handoff.`,
+            : `${counts.uncategorizedItemsNeedingCategory} item${counts.uncategorizedItemsNeedingCategory === 1 ? " still needs" : "s still need"} a category.`,
     },
     {
       id: "review_queue",
-      label: "Review queue resolved",
+      label: "Items reviewed",
       passed: counts.moderationQueue.actionableCount === 0,
       detail:
         counts.moderationQueue.actionableCount === 0
-          ? "No pending or flagged items remain in the active moderation queue."
-          : `${counts.moderationQueue.actionableCount} pending or flagged item${counts.moderationQueue.actionableCount === 1 ? " still needs" : "s still need"} operator review.`,
+          ? "No pending or flagged items are left."
+          : `${counts.moderationQueue.actionableCount} pending or flagged item${counts.moderationQueue.actionableCount === 1 ? " still needs" : "s still need"} staff review.`,
     },
     {
       id: "duplicate_review",
@@ -184,46 +184,46 @@ export function getEngagementHandoffReadiness(
     },
     {
       id: "approved_items",
-      label: "Approved categorized items present",
+      label: "Approved items with a category",
       passed: counts.moderationQueue.readyForHandoffCount > 0,
       detail:
         counts.moderationQueue.readyForHandoffCount > 0
-          ? `${counts.moderationQueue.readyForHandoffCount} approved item${counts.moderationQueue.readyForHandoffCount === 1 ? " is" : "s are"} ready for report inclusion.`
-          : "Approve and categorize at least one item before calling the campaign handoff-ready.",
+          ? `${counts.moderationQueue.readyForHandoffCount} approved item${counts.moderationQueue.readyForHandoffCount === 1 ? "" : "s"} with a category can go in a report.`
+          : "Approve and categorize at least one item.",
     },
     {
       id: "source_posture",
-      label: "Public/private source posture visible",
+      label: "Public comments and staff notes kept separate",
       passed:
         counts.moderationQueue.readyForHandoffCount > 0 &&
         appendixReadiness.publicApprovedCategorizedCount + appendixReadiness.nonPublicApprovedCategorizedCount ===
           counts.moderationQueue.readyForHandoffCount,
       detail:
         counts.moderationQueue.readyForHandoffCount > 0
-          ? `${appendixReadiness.publicApprovedCategorizedCount} public comment${appendixReadiness.publicApprovedCategorizedCount === 1 ? "" : "s"} and ${appendixReadiness.nonPublicApprovedCategorizedCount} internal/meeting/email item${appendixReadiness.nonPublicApprovedCategorizedCount === 1 ? "" : "s"} are separated for staff review.`
-          : "Approve categorized items before staff can separate public comments from internal notes for handoff.",
+          ? `${appendixReadiness.publicApprovedCategorizedCount} public comment${appendixReadiness.publicApprovedCategorizedCount === 1 ? "" : "s"} and ${appendixReadiness.nonPublicApprovedCategorizedCount} staff, meeting or email item${appendixReadiness.nonPublicApprovedCategorizedCount === 1 ? "" : "s"}, counted separately.`
+          : "Approve items with a category to count public comments and staff notes separately.",
     },
     {
       id: "report_appendix",
-      label: "Report appendix candidates",
+      label: "Comments for the report appendix",
       passed: appendixReadiness.appendixReadyCount > 0,
       detail:
         appendixReadiness.appendixReadyCount > 0
-          ? `${appendixReadiness.appendixReadyCount} approved public comment${appendixReadiness.appendixReadyCount === 1 ? " is" : "s are"} appendix-ready after category and duplicate checks.`
+          ? `${appendixReadiness.appendixReadyCount} approved public comment${appendixReadiness.appendixReadyCount === 1 ? "" : "s"} can go in the appendix.`
           : appendixReadiness.nonPublicApprovedCategorizedCount > 0
-            ? "Approved non-public notes are available, but no approved public comments are ready for appendix use yet."
-            : "Approve at least one categorized public comment before building the public-comment appendix.",
+            ? "Staff notes are approved, but no public comment is ready for the appendix yet."
+            : "Approve and categorize at least one public comment.",
     },
     {
       id: "campaign_status",
-      label: "Campaign status supports handoff",
+      label: "Campaign active or closed",
       passed: campaignStatus === "active" || campaignStatus === "closed",
       detail:
         campaignStatus === "closed"
-          ? "Closed is the strongest closeout posture for planning handoff."
+          ? "The campaign is closed."
           : campaignStatus === "active"
-            ? "Active campaigns can hand off, though closed is the cleanest final posture."
-            : `Current status is ${campaignStatus}. Move the campaign to Active or Closed before final handoff.`,
+            ? "The campaign is active. Close it when you stop taking comments."
+            : `Current status is ${campaignStatus}. Change it to Active or Closed.`,
     },
   ];
 
@@ -244,26 +244,26 @@ export function getEngagementHandoffReadiness(
         ? "warning"
         : "neutral";
 
-  let nextAction = "Campaign is in a credible handoff posture for planning review.";
+  let nextAction = "This campaign is ready for a handoff report.";
 
   if (!projectLinked) {
-    nextAction = "Link the campaign to the correct project so report creation and planning traceability stay intact.";
+    nextAction = "Link the campaign to the project it supports.";
   } else if (categoryCount === 0) {
-    nextAction = "Add at least one category so incoming items can be classified before handoff.";
+    nextAction = "Add at least one category to sort items into.";
   } else if (counts.uncategorizedItemsNeedingCategory > 0) {
-    nextAction = `Categorize the ${counts.uncategorizedItemsNeedingCategory} uncategorized item${counts.uncategorizedItemsNeedingCategory === 1 ? "" : "s"} before final report matrix handoff.`;
+    nextAction = `Categorize the ${counts.uncategorizedItemsNeedingCategory} uncategorized item${counts.uncategorizedItemsNeedingCategory === 1 ? "" : "s"}.`;
   } else if (counts.moderationQueue.actionableCount > 0) {
-    nextAction = `Resolve the ${counts.moderationQueue.actionableCount} pending or flagged moderation item${counts.moderationQueue.actionableCount === 1 ? "" : "s"} before calling this packet ready.`;
+    nextAction = `Review the ${counts.moderationQueue.actionableCount} pending or flagged item${counts.moderationQueue.actionableCount === 1 ? "" : "s"}.`;
   } else if (appendixReadiness.duplicateReviewCount > 0) {
     nextAction = `Review the ${appendixReadiness.duplicateReviewCount} comment${appendixReadiness.duplicateReviewCount === 1 ? "" : "s"} with the same text as another before using comments in a report.`;
   } else if (counts.moderationQueue.readyForHandoffCount === 0) {
-    nextAction = "Approve and categorize at least one item so the handoff packet includes review-ready signal, not just setup state.";
+    nextAction = "Approve and categorize at least one item so the report has something to include.";
   } else if (appendixReadiness.appendixReadyCount === 0) {
-    nextAction = "Separate at least one approved public comment from internal or meeting notes before building the public-comment appendix.";
+    nextAction = "Approve and categorize at least one public comment so the appendix has something to include.";
   } else if (!(campaignStatus === "active" || campaignStatus === "closed")) {
-    nextAction = "Move the campaign into Active or Closed status before final handoff.";
+    nextAction = "Change the campaign status to Active or Closed.";
   } else if (campaignStatus === "active") {
-    nextAction = "Handoff is viable now; close the campaign when intake is complete for the cleanest final packet posture.";
+    nextAction = "You can create a report now. Close the campaign when you stop taking comments.";
   }
 
   return {
