@@ -774,7 +774,6 @@ describe("a role that can only view the survey", () => {
 
     // Still readable.
     expect(screen.getByText("Bus")).toBeTruthy();
-    expect(screen.getByText(/can view this survey but not change it/)).toBeTruthy();
     // Nothing to press.
     for (const name of [/^Move /, /^Rename /, /^Archive/, /^Restore/, /^Delete/, "Save", "Unpublish", "Add", /add question/i]) {
       expect(screen.queryAllByRole("button", { name })).toEqual([]);

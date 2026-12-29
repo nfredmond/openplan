@@ -988,9 +988,7 @@ export function EngagementSurveyBuilder({
             <p className="text-xs text-muted-foreground">After adding, open the question to configure its options.</p>
           ) : null}
         </form>
-      ) : (
-        <p className="mt-4 text-sm text-muted-foreground">You can view this survey but not change it.</p>
-      )}
+      ) : null}
     </article>
   );
 }

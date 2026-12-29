@@ -685,11 +685,7 @@ export function CampaignTranslationsPanel({
         ) : null}
       </div>
 
-      {!canWrite ? (
-        <p className="mt-4 text-sm text-muted-foreground">
-          Your workspace role can read this campaign&rsquo;s translations but not change them.
-        </p>
-      ) : !translationsReadable ? (
+      {!canWrite ? null : !translationsReadable ? (
         <p className="mt-4 rounded-[0.5rem] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-foreground">
           Editing is off because this campaign&rsquo;s existing translations could not be read. Saving from
           empty boxes could overwrite wording a colleague already published and this page cannot see.

@@ -1075,7 +1075,7 @@ describe("EngagementCampaignDetailPage", () => {
       expect(screen.getByText("Proposed alignment")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /add layer/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /show to participants/i })).not.toBeInTheDocument();
-      expect(screen.getByText(/map layers but not change them/i)).toBeInTheDocument();
+      expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
     });
 
     it("offers a viewer no survey control the question routes would refuse", async () => {
@@ -1092,7 +1092,7 @@ describe("EngagementCampaignDetailPage", () => {
       );
       expect(screen.getByText("Survey and form questions")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /add question/i })).not.toBeInTheDocument();
-      expect(screen.getByText(/can view this survey but not change it/i)).toBeInTheDocument();
+      expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
     });
 
     it("says the layer list could not be read instead of showing a campaign with none", async () => {
@@ -1225,7 +1225,7 @@ describe("EngagementCampaignDetailPage", () => {
         PORTAL_LOCALES.length - 1
       );
       expect(screen.queryByRole("button", { name: /save as our wording/i })).not.toBeInTheDocument();
-      expect(screen.getByText(/translations but not change them/i)).toBeInTheDocument();
+      expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
     });
 
     it("says coverage is unknown rather than zero when the translations cannot be read", async () => {
@@ -2308,7 +2308,9 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage({ tab: "setup" });
 
       expect(screen.queryAllByTestId("campaign-publish-flow")).toHaveLength(offered ? 1 : 0);
-      expect(screen.queryAllByText("Survey and form questions")).toHaveLength(offered ? 1 : 0);
+      // A viewer reads the questions and cannot add one.
+      expect(screen.getByText("Survey and form questions")).toBeInTheDocument();
+      expect(screen.queryAllByRole("button", { name: "Add question" })).toHaveLength(offered ? 1 : 0);
       expect(screen.queryAllByText("Offline comments")).toHaveLength(offered ? 1 : 0);
       expect(screen.queryAllByTestId("engagement-campaign-controls")).toHaveLength(offered ? 1 : 0);
       expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(offered ? 0 : 1);
