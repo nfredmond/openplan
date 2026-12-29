@@ -64,7 +64,11 @@ export default function TermsPage() {
         {
           id: "operator",
           title: "Site operator",
-          content: <p>{operator.name} operates this installation of OpenPlan.{operator.contact || " Direct questions about these terms to the operator."}</p>,
+          content: operator.customized ? (
+            <p>{operator.name} operates this installation of OpenPlan.{operator.contact || " Direct questions about these terms to the operator."}</p>
+          ) : (
+            <p>Nat Ford Planning operates this installation of OpenPlan. Direct questions about these terms to the operator.</p>
+          ),
         },
       ]}
     >
