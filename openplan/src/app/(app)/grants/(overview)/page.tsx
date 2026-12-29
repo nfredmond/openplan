@@ -70,6 +70,7 @@ import {
   describeProjectGrantModelingReadiness,
 } from "@/lib/grants/modeling-evidence";
 import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type { createClient } from "@/lib/supabase/server";
 
 import {
@@ -163,26 +164,30 @@ async function loadProjectCrashEvidence(
   supabase: Awaited<ReturnType<typeof createClient>>,
   workspaceId: string
 ) {
-  const projectCrashIngestResult = await supabase
-    .from("safety_crash_ingests")
-    .select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION)
-    .eq("workspace_id", workspaceId)
-    .eq("status", "ready")
-    .not("project_id", "is", null)
-    .order("created_at", { ascending: false });
-  const projectCrashIngests = projectCrashIngestResult.error
-    ? []
-    : ((projectCrashIngestResult.data ?? []) as unknown as Array<Record<string, unknown>>).flatMap((row) => {
-        const ingest = readSafetyCrashEvidenceIngest(row);
-        return ingest ? [ingest] : [];
-      });
+  // An older project may first appear beyond the gateway's row cap.
+  const projectCrashIngestResult = await readEveryPageAsResult<Record<string, unknown>>(
+    (from, to) => supabase.from("safety_crash_ingests")
+      .select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION, { count: "exact" })
+      .eq("workspace_id", workspaceId)
+      .eq("status", "ready")
+      .not("project_id", "is", null)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to),
+    "The crash history could not be read in full.",
+    { exactCount: true }
+  );
+  const projectCrashIngests = (projectCrashIngestResult.data ?? []).flatMap((row) => {
+    const ingest = readSafetyCrashEvidenceIngest(row);
+    return ingest ? [ingest] : [];
+  });
   const latestCrashIngestByProjectId = latestReadyIngestByProject(projectCrashIngests);
   const crashEvidenceByIngestId = await loadSafetyCrashEvidence(
     supabase as unknown as SafetyCrashEvidenceSupabaseLike,
     workspaceId,
     Array.from(latestCrashIngestByProjectId.values())
   );
-  return { latestCrashIngestByProjectId, crashEvidenceByIngestId };
+  return { latestCrashIngestByProjectId, crashEvidenceByIngestId, crashReadError: projectCrashIngestResult.error };
 }
 
 export default async function GrantsPage({
@@ -232,7 +237,7 @@ export default async function GrantsPage({
     operationsSummary,
     calendar,
     packetLoad,
-    { latestCrashIngestByProjectId, crashEvidenceByIngestId },
+    { latestCrashIngestByProjectId, crashEvidenceByIngestId, crashReadError },
   ] = await Promise.all([
     supabase
       .from("funding_opportunities")
@@ -358,6 +363,7 @@ export default async function GrantsPage({
   reads.check("project funding profiles", projectFundingProfilesRead);
   reads.check("benefit-cost screenings", projectBcaScreeningsRead);
   reads.check("linked engagement campaigns", engagementCampaignsRead);
+  reads.check("project crash history", { error: crashReadError });
 
   const projectsData = projectsRead.data;
   const programsData = programsRead.data;

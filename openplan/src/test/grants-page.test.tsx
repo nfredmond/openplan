@@ -82,8 +82,12 @@ const engagementCampaignsNotMock = vi.fn(() => ({ neq: engagementCampaignsNeqMoc
 const engagementCampaignsEqMock = vi.fn(() => ({ not: engagementCampaignsNotMock }));
 const engagementCampaignsSelectMock = vi.fn(() => ({ eq: engagementCampaignsEqMock }));
 
-// Crash-evidence chain: .eq(workspace).eq(status).not(project_id, is, null).order(...)
-const safetyIngestsOrderMock = vi.fn(async () => ({ data: [], error: null }));
+const crashCounts = vi.fn(async () => ({ data: [], error: null }));
+const safetyPage = vi.fn();
+const safetyTie = vi.fn(() => ({ range: safetyPage }));
+const safetyIngestsOrderMock = vi.fn(() => ({
+  order: safetyTie,
+}));
 const safetyIngestsNotMock = vi.fn(() => ({ order: safetyIngestsOrderMock }));
 const safetyIngestsEqStatusMock = vi.fn(() => ({ not: safetyIngestsNotMock }));
 const safetyIngestsEqMock = vi.fn(() => ({ eq: safetyIngestsEqStatusMock }));
@@ -344,6 +348,7 @@ async function seedCalendarCallers() {
 
 describe("GrantsPage", () => {
   beforeEach(() => {
+    safetyPage.mockReset().mockResolvedValue({ data: [], error: null });
     packetEvidencePatch.mockReset();
     vi.clearAllMocks();
     draftResult.mockReset().mockResolvedValue({ data: null, error: null });
@@ -622,6 +627,7 @@ describe("GrantsPage", () => {
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
       from: fromMock,
+      rpc: crashCounts,
     });
   });
 
@@ -1559,6 +1565,34 @@ it("sums Uninvoiced award by award and shows an over-claim as its own figure (KI
   expect(card("Claimed above awards").querySelector(".module-summary-value")?.textContent).toBe("$241,300.00");
   expect(card("Claimed above awards").textContent).toContain("on 1 award.");
   expect(screen.getByText("Uninvoiced $95,000.00")).toBeInTheDocument();
+});
+
+it("includes a project beyond 1,000 acquisitions and counts only the newest valid row per project", async () => {
+  const acquisition = { project_id: "p1", status: "ready", created_at: "2026-01-01" };
+  const history = Array.from({ length: 1000 }, (_, i) => ({ ...acquisition, id: String(1000 - i) }));
+  history.push({ ...acquisition, project_id: "p2", id: "earlier", created_at: "2025-01-01" });
+  safetyPage.mockImplementation((from: number, to: number) => Promise.resolve({
+    data: history.slice(from, to + 1), count: history.length, error: null,
+  }));
+  await renderPage({});
+  expect(safetyPage).toHaveBeenCalledTimes(3);
+  expect(crashCounts).toHaveBeenCalledWith("safety_crash_evidence_counts", {
+    p_workspace_id: "workspace-1", p_ingest_ids: ["1000", "earlier"],
+  });
+});
+
+it("pages every ready project crash acquisition and discloses a failed later page", async () => {
+  safetyPage.mockResolvedValueOnce({ data: Array(500).fill({}), count: 1001, error: null })
+    .mockResolvedValueOnce({ data: Array(500).fill({}), count: 1001, error: null })
+    .mockResolvedValueOnce({ data: null, error: { message: "crash history timeout" } });
+  await renderPage({});
+  expect(safetyPage.mock.calls).toEqual([[0, 499], [500, 999], [1000, 1499]]);
+  expect(safetyTie).toHaveBeenCalledWith("id", { ascending: false });
+  expect(safetyIngestsEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+  expect(safetyIngestsEqStatusMock).toHaveBeenCalledWith("status", "ready");
+  expect(safetyIngestsNotMock).toHaveBeenCalledWith("project_id", "is", null);
+  expect(crashCounts).not.toHaveBeenCalled();
+  expect(screen.getByText(/crash history timeout/)).toBeInTheDocument();
 });
 
 it("starts the packet and crash record reads with the main batch, not after it", async () => {
