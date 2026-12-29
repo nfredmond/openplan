@@ -11,7 +11,7 @@ import { ProjectRecordComposer } from "@/components/projects/project-record-comp
 import { isBudgetClear, readBudgetClear } from "@/lib/projects/budget-history";
 import { ProjectBudgetEditor } from "@/components/projects/project-budget-editor";
 import { ProjectEstimatedCostEditor } from "@/components/projects/project-estimated-cost-editor";
-import { buildStageGateRunOptions, readStageGateRuns } from "./_components/_stage-gate-runs";
+import { buildStageGateRunOptions, readStageGateRuns, withCitedRuns } from "./_components/_stage-gate-runs";
 import { summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records";
 import { buildGrantDecisionModelingSupport, describeProjectGrantModelingReadiness } from "@/lib/grants/modeling-evidence";
 import { buildAerialProjectPosture, describeAerialProjectPosture } from "@/lib/aerial/public";
@@ -420,12 +420,12 @@ export default async function ProjectDetailPage({
             .in("scenario_set_id", scenarioSetIds)
         : { data: [], error: null };
     },
-    stageGateBoard: () => stageGateBinding
-      ? loadProjectStageGateBoard(supabase as unknown as StageGateDecisionQuerySupabaseLike, {
+    stageGateBoard: async () => stageGateBinding
+      ? withCitedRuns(supabase, project.workspace_id, await loadProjectStageGateBoard(supabase as unknown as StageGateDecisionQuerySupabaseLike, {
           workspaceId: project.workspace_id,
           projectId: project.id,
           templateId: stageGateBinding.templateId,
-        })
+        }))
       : null,
     engagementItemsResult: () => {
       const engagementCampaignIds = idsOf(engagementCampaignRead.result, "id");
@@ -565,6 +565,8 @@ export default async function ProjectDetailPage({
 
   const recentGateDecisions = stageGateBoard?.decisions ?? [];
   const stageGateSummary = stageGateBoard?.summary ?? null;
+  const citedRuns = stageGateBoard?.citedRuns.data;
+  reads.check("the runs gate decisions cite", stageGateBoard?.citedRuns);
 
   // The two dated control lanes. Projections, caps and the pending-vs-failed
   // distinction all live in the loader — see _record-lanes.ts.
@@ -1269,6 +1271,7 @@ export default async function ProjectDetailPage({
           stageGateSummary={stageGateSummary}
           reviewUnavailableReason={reviewUnavailableReason}
           stageGateRunOptions={stageGateRunOptions}
+          citedRuns={citedRuns}
           canRecordDecision={Boolean(stageGateBinding) && canAccessWorkspaceAction("stage_gates.decisions.write", projectRole)}
           identity={{
             id: project.id,
@@ -1439,7 +1442,7 @@ export default async function ProjectDetailPage({
             assigneeRoster={assigneeRoster}
           />
 
-          <ProjectActivityTimeline timeZone={timeZone} timelineItems={timelineItems} deliverableReadState={deliverableReadState} />
+          <ProjectActivityTimeline timeZone={timeZone} timelineItems={timelineItems} citedRuns={citedRuns} deliverableReadState={deliverableReadState} />
       </PageTabPanel>
     </section>
   );

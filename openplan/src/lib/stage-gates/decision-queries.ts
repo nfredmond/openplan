@@ -9,7 +9,7 @@ export type StageGateDecisionQuerySupabaseLike = Pick<SupabaseClient, "from">;
 
 /** Scope columns are selected so a misrouted response cannot become a finding. */
 export const PROJECT_STAGE_GATE_DECISION_COLUMNS =
-  "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts";
+  "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts, run_id, model_run_id, county_run_id";
 
 /** Classify the original reader error before presenting a sanitized message. */
 export function looksLikePendingStageGateProjectScope(

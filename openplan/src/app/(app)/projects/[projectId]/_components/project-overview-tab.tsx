@@ -37,6 +37,7 @@ export function ProjectOverviewTab({
   stageGateSummary,
   reviewUnavailableReason,
   stageGateRunOptions,
+  citedRuns,
   canRecordDecision,
   identity,
   canWriteIdentity,
@@ -52,6 +53,7 @@ export function ProjectOverviewTab({
   stageGateSummary: ComponentProps<typeof ProjectStageGateBoard>["stageGateSummary"] | null;
   reviewUnavailableReason: string | null;
   stageGateRunOptions: ComponentProps<typeof ProjectStageGateBoard>["runOptions"];
+  citedRuns: ComponentProps<typeof ProjectStageGateBoard>["citedRuns"];
   canRecordDecision: boolean;
   identity: ComponentProps<typeof ProjectIdentityEditor>["project"];
   canWriteIdentity: boolean;
@@ -103,6 +105,7 @@ export function ProjectOverviewTab({
           projectId={project.id}
           canRecordDecision={canRecordDecision}
           runOptions={stageGateRunOptions}
+          citedRuns={citedRuns}
           timeZone={timeZone}
         />
       ) : (

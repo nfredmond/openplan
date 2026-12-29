@@ -1,8 +1,10 @@
 import { ShieldCheck } from "lucide-react";
 
+import { CitedRunLine } from "@/components/projects/cited-run-line";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StateBlock } from "@/components/ui/state-block";
 import { StageGateDecisionRecorder, type StageGateRunOptions } from "@/components/projects/stage-gate-decision-recorder";
+import type { CitedRuns } from "@/lib/stage-gates/project-runs";
 import { projectReviewLabels } from "@/lib/stage-gates/template-registry";
 import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 import type { ProjectStageGateSummary, StageGateWorkflowState } from "@/lib/stage-gates/summary";
@@ -29,6 +31,7 @@ export function ProjectStageGateBoard({
   projectId,
   canRecordDecision,
   runOptions,
+  citedRuns,
   timeZone,
 }: {
   stageGateSummary: ProjectStageGateSummary;
@@ -38,6 +41,8 @@ export function ProjectStageGateBoard({
   canRecordDecision: boolean;
   /** Runs loaded by the page, available as decision citations. */
   runOptions?: StageGateRunOptions;
+  /** The runs recorded decisions cite, for the ones this person may open. */
+  citedRuns?: CitedRuns;
   /** The workspace's time zone. Every time here is printed on its clock. */
   timeZone: string;
 }) {
@@ -134,6 +139,7 @@ export function ProjectStageGateBoard({
                     Latest decision · {gate.decidedAt ? formatRecordStamp(gate.decidedAt, timeZone) : "Date unavailable"}
                   </p>
                   <p className="module-record-summary">{gate.rationale}</p>
+                  <CitedRunLine citation={gate.citedRun} runs={citedRuns} />
                 </>
               ) : null}
 
@@ -150,6 +156,7 @@ export function ProjectStageGateBoard({
                   Gate {gate.sequence} evidence · {gate.requiredEvidenceCount} required
                 </summary>
                 <div className="mt-2 space-y-3">
+                  <CitedRunLine citation={gate.citedRun} runs={citedRuns} />
                   <p>Template requirements. This preview does not establish that evidence has been submitted or accepted.</p>
                   <p>
                     {[

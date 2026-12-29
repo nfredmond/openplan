@@ -14,6 +14,7 @@ import {
   type ProjectRecordLaneSupabaseLike,
 } from "@/app/(app)/projects/[projectId]/_components/_record-lanes";
 import { buildProjectTimelineItems } from "@/app/(app)/projects/[projectId]/_components/_timeline";
+import { ProjectActivityTimeline } from "@/app/(app)/projects/[projectId]/_components/project-activity-timeline";
 import { ProjectDeliveryBoard } from "@/app/(app)/projects/[projectId]/_components/project-delivery-board";
 import { ProjectRiskAndDecisionLog } from "@/app/(app)/projects/[projectId]/_components/project-risk-decision-log";
 import { atLeast } from "@/app/(app)/projects/[projectId]/_components/record-rows";
@@ -378,5 +379,16 @@ describe("project record lists", () => {
       ["Environmental clearance", "Stage gate · PASS", "Cleared."],
       ["Gate decision", "Stage gate · PASS", "Cleared."],
     ]);
+  });
+
+  it("links the run a gate decision cites from the activity timeline", () => {
+    const none = { milestones: [], submittals: [], projectInvoices: [], deliverables: [], risks: [], issues: [], decisions: [], meetings: [], recentRuns: [], citedModelRuns: [], citedCountyRuns: [] };
+    const gate = { id: "d1", gate_id: "G03", decision: "PASS", rationale: "Cleared.", decided_at: "2026-12-01T18:00:00Z", county_run_id: "c1" };
+    render(<ProjectActivityTimeline
+      timeZone="UTC"
+      timelineItems={buildProjectTimelineItems({ ...none, recentGateDecisions: [gate] })}
+      citedRuns={{ c1: { title: "County check", href: "/county-runs/c1" } }}
+    />);
+    expect(screen.getByRole("link", { name: "County check" })).toHaveAttribute("href", "/county-runs/c1");
   });
 });

@@ -641,6 +641,10 @@ const citableRunsMock = vi.fn(async (_client: unknown, _project: { id: string; w
 vi.mock("@/lib/stage-gates/project-runs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/stage-gates/project-runs")>()),
   readCitableProjectRuns: (...args: Parameters<typeof citableRunsMock>) => citableRunsMock(...args),
+  readCitedRuns: async (_client: unknown, workspaceId: string, cited: Array<{ kind: string; id: string } | null>) => ({
+    data: Object.fromEntries(cited.flatMap((run) => (run ? [[run.id, { title: `${workspaceId} ${run.kind}`, href: "/run" }]] : []))),
+    error: null,
+  }),
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
@@ -716,7 +720,8 @@ vi.mock("@/lib/invoicing/invoice-records", async () => {
   };
 });
 
-vi.mock("@/lib/stage-gates/summary", () => ({
+vi.mock("@/lib/stage-gates/summary", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/stage-gates/summary")>()),
   buildProjectStageGateSummary: (...args: unknown[]) => buildProjectStageGateSummaryMock(...args),
 }));
 
@@ -730,6 +735,7 @@ vi.mock("@/lib/operations/workspace-summary", async () => {
 });
 
 import ProjectDetailPage from "@/app/(app)/projects/[projectId]/page";
+import { ProjectActivityTimeline } from "@/app/(app)/projects/[projectId]/_components/project-activity-timeline";
 import { ProjectOverviewTab } from "@/app/(app)/projects/[projectId]/_components/project-overview-tab";
 import { ProjectDeliveryBoard } from "@/app/(app)/projects/[projectId]/_components/project-delivery-board";
 import { ProjectEstimatedCostEditor } from "@/components/projects/project-estimated-cost-editor";
@@ -1523,6 +1529,18 @@ describe("ProjectDetailPage", () => {
     expect(screen.queryByRole("heading", { name: "Jurisdiction support" })).toBeNull();
   });
 
+  it("hands the runs that gate decisions cite to the review and to the activity feed", async () => {
+    const decision = {
+      id: "decision-1", workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001", gate_id: "G01",
+      decision: "PASS", rationale: "Counts agree.", decided_at: "2026-12-29T00:00:00Z", missing_artifacts: null, county_run_id: "county-1",
+    };
+    stageGateLimitMock.mockResolvedValue({ data: [decision], error: null, count: 1 });
+    const page = await ProjectDetailPage({ params: Promise.resolve({ projectId: decision.project_id }) });
+    const citedRuns = { "county-1": { title: "workspace-1 countyRunId", href: "/run" } };
+    expect(pagePropsFor(page, ProjectOverviewTab).citedRuns).toEqual(citedRuns);
+    expect(pagePropsFor(page, ProjectActivityTimeline).citedRuns).toEqual(citedRuns);
+  });
+
   it("links to every overview section and keeps technical identifiers out of view", async () => {
     await renderPage("overview");
     const nav = within(screen.getByRole("navigation", { name: "On this overview" }));
@@ -1546,7 +1564,7 @@ describe("ProjectDetailPage", () => {
     expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringContaining("stage_gate_template_selection"));
     expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringContaining("home_subdivision_code"));
     expect(stageGateSelectMock).toHaveBeenCalledWith(
-      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" }
+      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts, run_id, model_run_id, county_run_id", { count: "exact" }
     );
     expect(stageGateEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
     expect(stageGateEqProjectMock).toHaveBeenCalledWith("project_id", "70000000-0000-4000-8000-000000000001");
