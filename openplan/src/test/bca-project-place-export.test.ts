@@ -43,7 +43,7 @@ it("keeps legacy exports unbound and does not invent a live read for standalone 
   const zip = await JSZip.loadAsync(await exportBcaPackage(legacy, {}, review));
   expect(JSON.parse(await zip.file("analysis.json")!.async("string"))).toEqual(legacy);
   expect(JSON.parse(await zip.file("project-place.json")!.async("string"))).toMatchObject({ status: "unbound", retained: null });
-  expect(await zip.file("method-and-review.md")!.async("string")).toContain("saved before places were recorded");
+  expect(await zip.file("method-and-review.md")!.async("string")).toContain("saved without a project place");
   const doc = reviewBcaProjectPlace(legacy, bcaProjectPlace());
   expect(bcaMemo(doc)).toContain("current-unavailable");
   expect(bcaMemo(doc)).toContain("No live project read");

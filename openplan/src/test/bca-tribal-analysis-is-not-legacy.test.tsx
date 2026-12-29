@@ -49,18 +49,18 @@ describe("a new analysis on a tribal-area project, and on a project whose place 
     expect(read.status).toBe("available");
     render(<BcaWorkbench {...props} projectPlace={read} />);
     expect(screen.queryByText("This analysis has no place.")).toBeNull();
-    expect(screen.queryByText(/before places were recorded/)).toBeNull();
+    expect(screen.queryByText(/saved without a project place/)).toBeNull();
     expect(screen.queryByText(/cannot yet record/)).toBeNull();
   });
 
   it("says the analysis has no place, not that the analysis is legacy, and keeps the reason beside it", () => {
     render(<BcaWorkbench {...props} projectPlace={UNREAD_PLACE} />);
     expect(screen.getByText("This analysis has no place.")).toBeVisible();
-    expect(screen.queryByText(/before places were recorded/)).toBeNull();
+    expect(screen.queryByText(/saved without a project place/)).toBeNull();
     expect(screen.getByRole("alert").textContent).toContain(UNREAD_PLACE.message);
   });
 
-  it("says an older analysis was saved before places were recorded when the project place can be read", () => {
+  it("says an older analysis was saved without a project place when the project place can be read", () => {
     render(<BcaWorkbench {...props} projectPlace={{ status: "available", snapshot: bcaProjectPlace() }}
       latestSaved={{ status: "found", id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", createdAt: "2026-10-19T00:00:00Z", document: newBcaDocument(bcaProjectId) }} />);
     expect(screen.getByText("This analysis was saved without a project place.")).toBeVisible();
@@ -71,6 +71,6 @@ describe("a new analysis on a tribal-area project, and on a project whose place 
     const zip = await JSZip.loadAsync(await exportBcaPackage(doc, {}, bcaPlaceReview(doc, UNREAD_PLACE)));
     const memo = await zip.file("method-and-review.md")!.async("string");
     expect(memo).toContain("This analysis has no place.");
-    expect(memo).not.toContain("before places were recorded");
+    expect(memo).not.toContain("saved without a project place");
   });
 });

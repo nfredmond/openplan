@@ -96,7 +96,7 @@ it("loads legacy history without binding it and requires explicit review for a s
   fireEvent.click(screen.getByRole("button", { name: "Load this version" }));
   expect(screen.getByLabelText("Affected area and users (analyst narrative)")).toHaveValue(legacy.geography);
   expect(screen.getByRole("button", { name: "Save a version" })).toBeDisabled();
-  expect(screen.getByText(/saved before places were recorded/)).toBeVisible();
+  expect(screen.getByText(/saved without a project place/)).toBeVisible();
   await waitFor(() => expect(JSON.parse(sessionStorage.getItem(key)!).document).toEqual(legacy));
   fireEvent.click(screen.getByRole("button", { name: "Use the current project place" }));
   await waitFor(() => expect(JSON.parse(sessionStorage.getItem(key)!).document.schemaVersion).toBe(2));
