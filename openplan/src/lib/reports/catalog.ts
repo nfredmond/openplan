@@ -633,7 +633,8 @@ export function rtpSectionTitle(sectionKey: string, savedTitle?: string | null):
   );
 }
 
-export function formatReportTypeLabel(reportType: string | null | undefined): string {
+export function formatReportTypeLabel(reportType: string | null | undefined, campaignId?: string | null): string {
+  if (campaignId && reportType === "project_status") return "Engagement report";
   if (reportType === "land_use_plan_packet") return "Land Use Plan Packet";
   if (reportType === "land_use_plan_implementation_report") return "Land Use Plan Implementation Report";
   return (

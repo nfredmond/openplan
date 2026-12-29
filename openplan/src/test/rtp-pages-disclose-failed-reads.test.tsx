@@ -832,6 +832,8 @@ describe("the map and the comment-response record are reachable on the cycle pag
   it("renders the comment-response record", async () => {
     await renderDetail("comments");
     expect(screen.getByText("Public comments and responses")).toBeInTheDocument();
+    expect(screen.getByText("Counts approved comments sorted by topic.")).toBeInTheDocument();
+    expect(screen.queryByText("Sorted by topic and ready for the packet.")).toBeNull();
   });
 
   it("prints the next steps in the page's own text colour, not the dark card's", async () => {

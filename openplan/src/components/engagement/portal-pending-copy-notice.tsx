@@ -38,7 +38,7 @@ import type { PortalTranslator } from "@/lib/engagement/portal-i18n/translator";
  * IT MAY SAY SO SLIGHTLY MORE OFTEN THAN IT MUST — a closed Spanish campaign with
  * no survey and no demographics has no English on screen and still gets the
  * sentence. That direction is deliberate: the sentence is true of the surface
- * either way ("anything not yet translated is shown in English"), and the cost of
+ * either way ("anything not yet translated is shown in its original language"), and the cost of
  * the other direction is a resident told nothing about English they are actually
  * reading.
  *

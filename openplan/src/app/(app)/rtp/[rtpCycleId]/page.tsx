@@ -1212,7 +1212,9 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                 <p className="mt-1 text-xs text-muted-foreground">
                   {commentCountsUnavailable
                     ? "Public comments could not be read, so this is not a count of zero."
-                    : "Sorted by topic and ready for the packet."}
+                    : engagementSummary.ready > 0
+                      ? "Sorted by topic and ready for the packet."
+                      : "Counts approved comments sorted by topic."}
                   {!commentCountsUnavailable && engagementSummary.held > 0 ? ` Staff or private notes: ${engagementSummary.held}.` : null}
                 </p>
               </div>

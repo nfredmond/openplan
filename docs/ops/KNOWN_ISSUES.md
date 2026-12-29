@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 113 open and 184 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 111 open and 185 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -252,7 +252,6 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-038 | Low | Open | Where many neighboring places fail or hold over 4,000 roads each, the healthy places around them can take many Safety views to finish. The page counts the crashes that wait. | Look roads up in the background instead of during a page view. |
 | KI-2026-12-29-039 | Low | Open | A saved safety stream shows a newer road edition or crash count only after the planner counts again. A changed plan shows at once. | Compare the stored count with the current data when the Evidence tab opens. |
 | KL-2026-12-29-011 | Limit | Accepted | A safety stream saved before December 29, 2026 is listed as one to check, because it does not say which plan and roads were counted. A plan that treated a half-mile square touching 180 degrees shows it as unresolved until the countermeasures are saved again. | Stays: old records are not rewritten. |
-| KI-2026-12-29-052 | Low | Open | On a site with no map key, the Safety Layers tab says no agency layers exist, because it reads the list only once a map is drawn. | Read the list without the map, or say the layers need one. |
 
 ## Engagement
 
@@ -280,8 +279,9 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-037 | Low | Open | The survey builder checks the size of each question's answer, not the whole survey. Several very long required questions, such as two required rankings of 300 options each, can together be too long to send. | Check the whole survey's size before it is published. |
 | KL-2026-12-29-012 | Limit | Accepted | Comparing comments with crashes at 1,000 m takes about 4 seconds in a city with 500,000 crashes. The page offers up to 500 m; a larger distance can only be typed in the address. | Stays: the choices offered are fast. |
 | KI-2026-12-29-047 | Low | Open | Two browser tabs open on the same public comment or survey share one unfinished draft. If both save the survey to the site, the last save replaces the earlier one. If one tab sends while the other is still saving, the sent answers can come back as an unsent draft. | Have the site check which version a save started from. |
-| KI-2026-12-29-048 | Low | Open | The receipt a resident saves after a survey lists question and answer ids instead of their words, and leaves out the name they gave. | Write the questions, the chosen answers and the name into the file. |
-| KI-2026-12-29-049 | Low | Open | On the public page, pressing Reply or Cancel reply by keyboard drops focus to the top of the page. The same happens to staff after Mark read in My Work, Add section in an application and Add line in a plan. | Move focus to the form, the new row or the next item. |
+| KI-2026-12-29-049 | Low | Open | After Mark read in My Work, Add section in an application or Add line in a plan, keyboard focus drops to the top of the page. | Move focus to the form, the new row or the next item. |
+| KL-2026-12-29-014 | Limit | Accepted | A survey receipt kept in the browser before December 29, 2026 lacks the original questions and option words. The downloaded file shows an ellipsis where they are missing. | Stays: the words were not kept. New receipts have them. |
+| KI-2026-12-29-053 | Low | Open | If staff archive every question of a survey, or the page cannot read the survey again after it changed, while someone is answering, the form leaves the page. Their answers stay in the browser's saved copy, but a browser that blocks storage loses them. | Keep the form and its text on the page until the resident leaves. |
 
 ## Data hub and Documents
 
@@ -299,7 +299,6 @@ Rows are grouped by the module a user meets them in.
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
 | KI-2026-10-12-026 | Medium | Accepted | Every map can draw without a Mapbox key when the operator sets an open map style address. With neither, maps do not draw (KI-2026-11-16-037). Place search and the background picker still need a key. | Stays: key-free search needs another geocoding service. |
-| KI-2026-12-29-051 | Medium | Open | On a phone or a window narrower than 1,101 px, the map backdrop has no legend and no layer switches, even after Read the map. On a phone, open coverage notes cover the page title until they are closed. | Let Read the map open the legend and the layer switches, and keep the notes inside the map strip. |
 
 ## Aerial imagery
 

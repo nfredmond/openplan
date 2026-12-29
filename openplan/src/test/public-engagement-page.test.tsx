@@ -235,6 +235,7 @@ const fromMock = vi.fn((table: string) => {
 
 vi.mock("next/navigation", () => ({
   notFound: () => notFoundMock(),
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -798,7 +799,10 @@ describe("PublicEngagementPage", () => {
     await renderPage({ lang: "es" });
 
     expect(screen.getByText("Downtown listening campaign")).toBeInTheDocument();
-    expect(screen.getAllByText(/no ha publicado este texto en Español/).length).toBeGreaterThanOrEqual(1);
+    const header = within(screen.getByTestId("portal-context-header"));
+    expect(header.getAllByText("Sin traducir").length).toBeGreaterThan(0);
+    expect(header.queryByText(/no ha publicado este texto en Español/)).toBeNull();
+    expect(screen.getAllByText(/Esta página solo está disponible parcialmente/)).toHaveLength(1);
   });
 
   it("never presents a failed translation lookup as an untranslated campaign", async () => {

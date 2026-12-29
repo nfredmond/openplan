@@ -1402,6 +1402,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       modelRunsLimitMock.mockResolvedValueOnce({ data: [pickerOption], error: null });
       savedEvidencePageMocks.agreement.mockResolvedValue({ evidence: [], selections: [] });
       await renderReport("packet");
+      if (campaign) expect(screen.getByText("Engagement report")).toBeInTheDocument();
       // A report with no project has no project jurisdiction baseline to have lost.
       if (scope === "no project" || campaign) expect(document.body).not.toHaveTextContent(/historically untracked|historical packet did not track/i);
       expect(modelRunsSelectMock).toHaveBeenCalledWith("id, workspace_id, project_id, run_title, engine_key, status, created_at");

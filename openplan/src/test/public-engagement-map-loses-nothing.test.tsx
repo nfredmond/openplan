@@ -1,3 +1,4 @@
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 /**
  * MOVING A CAPABILITY IS NOT LOSING IT — provided something checks that the move
  * landed.

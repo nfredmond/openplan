@@ -554,8 +554,8 @@ vi.mock("@/components/engagement/engagement-review-files", () => ({
 }));
 
 vi.mock("@/components/engagement/engagement-report-create-button", () => ({
-  EngagementReportCreateButton: ({ existingReportGuidance, coveredProjects }: { existingReportGuidance?: { recommendedReportTitle?: string } | null; coveredProjects?: Array<{ id: string; name: string }> }) => (
-    <div data-testid="engagement-report-create-button">
+  EngagementReportCreateButton: ({ existingReportGuidance, coveredProjects, surveyWaitingCount }: { surveyWaitingCount?: number | null; existingReportGuidance?: { recommendedReportTitle?: string } | null; coveredProjects?: Array<{ id: string; name: string }> }) => (
+    <div data-testid="engagement-report-create-button" data-waiting={surveyWaitingCount}>
       {existingReportGuidance?.recommendedReportTitle ?? "no-guidance"}
       <span data-testid="report-targets">{JSON.stringify(coveredProjects)}</span>
     </div>
@@ -1248,10 +1248,20 @@ describe("EngagementCampaignDetailPage", () => {
     });
   });
 
-  it("surfaces campaign-linked packet freshness guidance and handoff readiness", async () => {
+  it("marks unfinished handoff checks when no comments have arrived", async () => {
+    itemsOrderMock.mockResolvedValueOnce({ data: [], error: null });
     await renderPage({ tab: "record" });
+    expect(screen.getAllByText("To do").length).toBeGreaterThan(0);
+  });
+
+  it("surfaces campaign-linked packet freshness guidance and handoff readiness", async () => {
+    surveyWaitingStandIn.value = { data: null, count: 2, error: null };
+    await renderPage({ tab: "record" });
+    expect(screen.getByTestId("engagement-report-create-button")).toHaveAttribute("data-waiting", "2");
 
     expect(screen.getByText(/Handoff checks/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Categories defined/)).toHaveLength(1);
+    expect(screen.getAllByText("Done").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Nearly ready/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/close the campaign when you stop taking comments/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Linked reports" })).toBeInTheDocument();
