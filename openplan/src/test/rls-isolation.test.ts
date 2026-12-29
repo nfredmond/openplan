@@ -1370,6 +1370,16 @@ const WORKSPACE_RLS_PROBES: WorkspaceRlsProbe[] = [
     }),
   },
   {
+    // Its only column is the decision's id, so that decision borrows the project's.
+    table: "project_budget_clears",
+    select: "decision_id",
+    expectedMemberReadable: true,
+    scope: { column: "decision_id", value: (context) => context.projectBId },
+    build: ({ projectBId }) => ({ decision_id: projectBId }),
+    seedSql: ({ projectBId }) =>
+      `WITH decision AS (INSERT INTO project_decisions(id,project_id,title,rationale,status) VALUES('${projectBId}','${projectBId}','RLS budget clear','RLS synthetic','approved') RETURNING id) INSERT INTO project_budget_clears(decision_id) SELECT id FROM decision`,
+  },
+  {
     /**
      * The one table here whose read policy is about a PERSON and not only about
      * a workspace: `recipient_user_id = auth.uid() AND <member>`
@@ -1745,7 +1755,7 @@ describe("workspace RLS isolation inventory", () => {
   it("covers every direct workspace-scoped table in the paid-access audit set", () => {
     const tables = WORKSPACE_RLS_PROBES.map((probe) => probe.table).sort();
 
-    expect(tables).toHaveLength(95);
+    expect(tables).toHaveLength(96);
     expect(new Set(tables).size).toBe(tables.length);
     expect(tables).toEqual([
       "aerial_evidence_packages",
@@ -1805,6 +1815,7 @@ describe("workspace RLS isolation inventory", () => {
       "network_packages",
       "plans",
       "programs",
+      "project_budget_clears",
       "project_corridors",
       "project_decision_package_decisions",
       "project_decision_package_submissions",
