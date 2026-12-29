@@ -245,6 +245,19 @@ describe("a run says what it did not measure", () => {
     expect(presentRunMetrics(counted)).toMatchObject({ totalFatalCrashes: 0, totalFatalities: 0 });
   });
 
+  it("keeps a zero crash count when the run's own flags say a whole read came back", () => {
+    // No crash record, but the run recorded that a source answered in full: its
+    // source row says Live, so its zero is a count and the two rules agree.
+    const flagged = { totalFatalCrashes: 0, totalInjuryCrashes: null, dataQuality: { crashDataAvailable: true, crashDataComplete: true } };
+    expect(crashEvidenceState(flagged)).toBe("measured");
+    expect(buildSourceTransparency(flagged).find((item) => item.key === "crashes")?.status).toBe("Live");
+    expect(withMeasuredFigures(flagged).totalFatalCrashes).toBe(0);
+    expect(absentFigureLabel(flagged, "totalInjuryCrashes")).toBe("Not measured");
+    // Without the flags nothing says a source answered.
+    expect(withMeasuredFigures({ totalFatalCrashes: 0 }).totalFatalCrashes).toBeNull();
+    expect(withMeasuredFigures({ totalFatalCrashes: 0, dataQuality: { crashDataAvailable: false } }).totalFatalCrashes).toBeNull();
+  });
+
   it("does not call jobs estimated when there was nothing to estimate them from", () => {
     // Runs saved before October 17, 2026 hold 0 jobs, not a blank.
     for (const totalJobs of [null, 0]) {

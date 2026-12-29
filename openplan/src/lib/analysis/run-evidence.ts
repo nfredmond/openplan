@@ -94,8 +94,9 @@ function asRecord(value: unknown): Metrics | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Metrics) : null;
 }
 
-function hasCrashRecord(metrics: Metrics | null | undefined): boolean {
-  return Boolean(asRecord(metrics?.sourceSnapshots)?.crashes);
+/** Older runs can document a complete read through quality flags alone. */
+function crashReadNotRecorded(metrics: Metrics | null | undefined): boolean {
+  return !asRecord(metrics?.sourceSnapshots)?.crashes && crashEvidenceState(metrics) !== "measured";
 }
 
 function nulled(record: Metrics, keys: readonly string[]): Metrics {
@@ -121,7 +122,7 @@ export function withMeasuredFigures<T extends Metrics>(metrics: T): T {
   const crashes = crashEvidenceState(metrics);
   if (crashes === "unavailable" || crashes === "withheld") unmeasured.push(...CRASH_FIGURES);
   // Runs saved before crash records hold a 0 whether or not a source answered.
-  if (!hasCrashRecord(metrics)) unmeasured.push(...CRASH_FIGURES.filter((key) => metrics[key] === 0));
+  if (crashReadNotRecorded(metrics)) unmeasured.push(...CRASH_FIGURES.filter((key) => metrics[key] === 0));
   if (crashes === "unavailable") unmeasured.push(...CRASH_RECORD_TOTALS);
   if (transitEvidenceState(metrics) === "unavailable") unmeasured.push(...TRANSIT_FIGURES);
   const jobsMissing = jobsEvidenceState(metrics) === "unavailable";
@@ -173,7 +174,7 @@ export function absentFigureLabel(
   if (!CRASH_FIGURES.includes(key)) return "Not measured";
   const crashes = crashEvidenceState(metrics);
   if (crashes === "withheld") return "Withheld";
-  return crashes === "unavailable" || hasCrashRecord(metrics) ? "Not measured" : "Not recorded";
+  return crashes === "unavailable" || !crashReadNotRecorded(metrics) ? "Not measured" : "Not recorded";
 }
 
 /** Older runs saved "not flagged" for a tract whose figures were missing. */
