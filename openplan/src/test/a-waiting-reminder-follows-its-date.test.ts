@@ -112,6 +112,9 @@ describe("an application reminder already waiting", () => {
     const blind = await swept([], {}, { zone: null });
     expect(blind.sent).toEqual([]);
     expect(blind.result.applicationRemindersLeftForNextSweep).toBe(1);
+    // Nothing is owed for a closing already told, so nothing waits.
+    const alreadyTold = await swept([byLocalDay], {}, { zone: null });
+    expect([alreadyTold.result.applicationRemindersLeftForNextSweep, alreadyTold.result.notificationsAlreadyPresent]).toEqual([0, 1]);
     const unread = await swept([], {}, { errors: { work_notifications: down } });
     expect(unread.result.perSource.grant_application_due).toMatchObject({ failed: true, candidates: 0, message: "connection reset" });
     expect(unread.db.reminderWriteCalls).toEqual([]);

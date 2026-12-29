@@ -1672,14 +1672,15 @@ export async function sweepWorkDeadlines(
       return (candidate.dueDay ?? candidate.due_on) <= addDays(calendars.todayFor(candidate.workspace_id), advanceDays);
     });
     if (source.kind === "grant_application_due") {
-      const readable = filtered.filter((candidate) => calendars.calendarFor(candidate.workspace_id));
-      applicationsLeft = filtered.length - readable.length;
-      const told = await loadToldApplications(client, readable, rows, calendars.calendarFor);
+      const told = await loadToldApplications(client, filtered, rows, calendars.calendarFor);
       if (told.error) {
         outcome.failed = true;
         outcome.message = told.error;
       }
-      filtered = told.error ? [] : readable.filter((candidate) => !told.candidates.has(candidate));
+      const owed = filtered.filter((candidate) => !told.candidates.has(candidate));
+      const readable = owed.filter((candidate) => calendars.calendarFor(candidate.workspace_id));
+      applicationsLeft = owed.length - readable.length;
+      filtered = told.error ? [] : readable;
       applicationsAlreadyTold = told.candidates.size;
     }
     outcome.candidates = filtered.length;
