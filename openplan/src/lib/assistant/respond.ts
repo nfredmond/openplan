@@ -29,7 +29,7 @@ import {
   resolveRtpPacketWorkPostureFromFreshnessLabel,
 } from "@/lib/assistant/rtp-packet-posture";
 import { buildMetricDeltas } from "@/lib/analysis/compare";
-import { replyLink } from "@/lib/assistant/reply-links";
+import { replyLink, withoutRecordLinks } from "@/lib/assistant/reply-links";
 import { buildInvoicingHref } from "@/lib/invoicing/triage-links";
 import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
 import { describeFundingDeadlines, FUNDING_CLOSING_SOON_WINDOW_DAYS, fundingDaysUntil } from "@/lib/operations/funding-decision-status";
@@ -229,7 +229,7 @@ function describeReadFailures(context: ContextWithReadFailures): string | null {
 
   return (
     `OpenPlan could not read ${listed}. Treat ${labels.length === 1 ? "it" : "them"} as unknown, not zero, and try again. ` +
-    `The database reported: ${failures.map((failure) => `${failure.label}: ${failure.message}`).join("; ")}.`
+    `Reason: ${failures.map((failure) => `${failure.label}: ${failure.message}`).join("; ")}.`
   );
 }
 
@@ -289,7 +289,7 @@ function workspaceWaitingLine(context: WorkspaceAssistantContext): string {
     ? readNotice
       ? "OpenPlan could not read every record, so it cannot say whether anything needs attention."
       : "Reimbursements need a check."
-    : "No work is waiting in this workspace.";
+    : "OpenPlan has no suggested next step right now.";
 }
 
 /** Each kind of open funding work that is not empty, most urgent first. */
@@ -648,6 +648,13 @@ function projectNextStep(context: ProjectAssistantContext): NextStep {
   }
   const funding = fundingStep(context);
   if (funding) return funding;
+  if (!context.stageGateSummary.decisionsRead.readable) {
+    return {
+      title: "Check the stage gates",
+      detail: describeAbsentStageGateHold(context.stageGateSummary, ""),
+      href: `${base}#project-governance`,
+    };
+  }
 
   const controlFailure = readFailure(
     context,
@@ -672,7 +679,7 @@ function projectNextStep(context: ProjectAssistantContext): NextStep {
       href: `${base}#${risks > 0 ? "project-risks" : "project-issues"}`,
     };
   }
-  const nextGate = context.stageGateSummary.decisionsRead.readable ? context.stageGateSummary.nextGate : null;
+  const { nextGate } = context.stageGateSummary;
   return nextGate
     ? { title: `Prepare for ${nextGate.name}`, detail: "This is the next stage gate.", href: `${base}#project-governance` }
     : { title: "Open the project", detail: "No holds, funding deadlines, risks or issues are on record.", href: base };
@@ -1305,7 +1312,8 @@ function buildRunPreview(context: RunAssistantContext): AssistantPreview {
   };
 }
 
-export function buildAssistantPreview(context: AssistantContext): AssistantPreview {
+export function buildAssistantPreview(records: AssistantContext): AssistantPreview {
+  const context = withoutRecordLinks(records);
   const preview = (() => {
     switch (context.kind) {
       case "project":
@@ -2530,11 +2538,11 @@ function buildModuleLaneResponse(context: WorkspaceAssistantContext, workflowId:
 }
 
 export function buildAssistantResponse(
-  context: AssistantContext,
+  records: AssistantContext,
   workflowId: string,
-  question?: string | null,
   localConsoleState?: AssistantLocalConsoleState | null
 ): AssistantResponse {
+  const context = withoutRecordLinks(records);
   const response = (() => {
     switch (context.kind) {
     case "project":

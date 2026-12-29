@@ -349,7 +349,6 @@ export type AssistantQuickLink = {
   reason?: string;
   approval?: "safe" | "review" | "approval_required";
   auditEvent?: string;
-  auditNote?: string;
   workflowId?: string;
   prompt?: string;
   promptLabel?: string;
@@ -1010,10 +1009,13 @@ function includesAny(text: string, terms: string[]): boolean {
   return terms.some((term) => new RegExp(`\\b${term}`).test(text));
 }
 
-// Whole forms of "fund", so "fundamental" is not a funding question.
+// Whole forms of "fund", so "fundamental" is not a funding question. "Match" and
+// "grant" are also everyday verbs, so each counts only where it names money.
 const FUNDING_TERMS = [
   "funding", "funds", "funded", "funder", "fund\\b", "unfunded", "underfunded",
-  "grant", "award", "match", "reimburs", "invoic",
+  "grants?\\b(?! (me|us|him|her|them|a|an|the|my|our|access|permission)\\b)",
+  "(local|cash|in-kind|non-federal|required) match", "match (requirement|amount|rate|share)", "matching (fund|share|requirement)",
+  "award", "reimburs", "invoic",
 ];
 
 export function resolveAssistantWorkflowId(

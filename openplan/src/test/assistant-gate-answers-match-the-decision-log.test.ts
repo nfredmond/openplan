@@ -148,6 +148,18 @@ describe("an unreadable gate log is not answered as a clean gate board", () => {
     expect(brief.evidence?.join(" ")).toContain("unknown");
   });
 
+  it("makes checking the gates the next step instead of saying there are no holds", () => {
+    const { operatorCue } = buildAssistantPreview(buildProjectContext(unreadable));
+    expect(operatorCue?.title).toBe("Check the stage gates");
+    expect(operatorCue?.detail).toContain("Whether any stage gate is on hold is unknown");
+    expect(operatorCue?.detail).toContain(PROJECT_STAGE_GATE_DECISIONS_UNAVAILABLE);
+    const brief = buildAssistantResponse(buildProjectContext(unreadable), "project-brief");
+    expect(brief.nextSteps.join(" ")).toContain("Check the stage gates: open [Corridor safety package](/projects/22222222-2222-4222-8222-222222222222#project-governance).");
+
+    // Read, with nothing on hold: the plain fallback still applies.
+    expect(buildAssistantPreview(buildProjectContext({})).operatorCue?.title).toBe("Open the project");
+  });
+
   it("does not put 'No hold gate' on the preview tile", () => {
     const preview = buildAssistantPreview(buildProjectContext(unreadable));
     const blockedGateStat = preview.stats?.find((stat) => stat.label === "Blocked gate");

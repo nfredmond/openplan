@@ -207,7 +207,6 @@ describe("/api/assistant", () => {
         workspace: expect.objectContaining({ id: WORKSPACE_ID }),
       }),
       "workspace-overview",
-      "What should move next?",
       null
     );
     expect(await response.json()).toMatchObject({

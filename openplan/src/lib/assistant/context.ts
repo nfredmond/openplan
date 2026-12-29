@@ -1612,9 +1612,8 @@ async function loadWorkspaceContext(
 // ── Module-lane summaries ──────────────────────────────────────────────────
 //
 // Each loader below reads ONLY what its serialization speaks: counts, one lead
-// record, one caveat. The row caps mirror the module's own page (8 recent
-// ingests, 8 refresh jobs, 200-row list caps) so the copilot and the page
-// count the same world. Every read runs on the caller's own session client —
+// record, one caveat. Crash imports and data updates read the 8 most recent,
+// as their pages do. Every other list is counted in full. Every read runs on the caller's own session client —
 // RLS applies — and every failure is disclosed under a named subject while the
 // failed sub-summary goes `null`, never zero.
 

@@ -171,7 +171,6 @@ export function isFundingDecisionDueSoon(
   facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState" | "decisionDueAt">,
   now: Date
 ): boolean {
-  if (!isFundingDecisionOutstanding(facts) || isDeadlinePast(facts.decisionDueAt, now)) return false;
-  const days = fundingDaysUntil(facts.decisionDueAt, now);
-  return days !== null && days <= FUNDING_CLOSING_SOON_WINDOW_DAYS;
+  if (!facts.decisionDueAt || !isFundingDecisionOutstanding(facts) || isDeadlinePast(facts.decisionDueAt, now)) return false;
+  return new Date(facts.decisionDueAt).getTime() - now.getTime() <= FUNDING_CLOSING_SOON_WINDOW_DAYS * 86400000;
 }

@@ -3,7 +3,7 @@ import {
   type FundingOpportunityStatus,
   type FundingOpportunityDecision,
 } from "@/lib/programs/catalog";
-import { isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
+import { isFundingDecisionDueSoon, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import {
   type ProjectGrantModelingEvidence,
   compareProjectGrantModelingEvidenceForQueue,
@@ -457,13 +457,15 @@ export function isDecisionSoon(value: string | null | undefined) {
 export function opportunityDecisionTiming(
   opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "decision_due_at">
 ): "soon" | "overdue" | null {
-  const outstanding = isFundingDecisionOutstanding({
+  const facts = {
     opportunityStatus: opportunity.opportunity_status,
     decisionState: opportunity.decision_state,
-  });
-  if (!outstanding) return null;
-  if (isDeadlinePast(opportunity.decision_due_at, new Date())) return "overdue";
-  return isDecisionSoon(opportunity.decision_due_at) ? "soon" : null;
+    decisionDueAt: opportunity.decision_due_at,
+  };
+  const now = new Date();
+  if (!isFundingDecisionOutstanding(facts)) return null;
+  if (isDeadlinePast(facts.decisionDueAt, now)) return "overdue";
+  return isFundingDecisionDueSoon(facts, now) ? "soon" : null;
 }
 
 export function getOpportunityPriority(opportunity: {

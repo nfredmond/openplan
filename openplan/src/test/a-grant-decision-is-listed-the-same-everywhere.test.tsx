@@ -8,7 +8,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: 
 import { GrantsOpportunityRegistryCard } from "@/components/grants/grants-opportunity-registry-card";
 import { comingUpFromMyWork } from "@/lib/dashboard/coming-up";
 import { GRANT_DEADLINE_FIELDS } from "@/lib/grants/deadline-edit";
-import { DECISION_FILTERS, formatFilterLabel, normalizeDecisionFilter } from "@/lib/grants/page-helpers";
+import { DECISION_FILTERS, formatFilterLabel, normalizeDecisionFilter, opportunityDecisionTiming } from "@/lib/grants/page-helpers";
+import { isFundingDecisionDueSoon } from "@/lib/operations/funding-decision-status";
 import { describeDeadlineChange } from "@/lib/notifications/deadline-change-notice";
 import { sweepWorkDeadlines, type WorkSweepClient } from "@/lib/notifications/work";
 import { FUNDING_OPPORTUNITY_DECISION_OPTIONS } from "@/lib/programs/catalog";
@@ -107,6 +108,17 @@ describe("a grant decision date", () => {
 });
 
 describe("the grants decision filter", () => {
+  it.each([[14, true], [14.25, false], [0.1, true]])("calls a decision %s days ahead soon on the badge and in Planner Agent alike: %s", (days, soon) => {
+    vi.useFakeTimers({ now: NOW });
+    try {
+      const row = { opportunity_status: "open", decision_state: "monitor", decision_due_at: inDays(days) } as const;
+      expect(opportunityDecisionTiming(row)).toBe(soon ? "soon" : null);
+      expect(isFundingDecisionDueSoon({ opportunityStatus: "open", decisionState: "monitor", decisionDueAt: row.decision_due_at }, NOW)).toBe(soon);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("offers every decision a grant can hold, by its own name", () => {
     expect(DECISION_FILTERS.slice(1).sort()).toEqual(FUNDING_OPPORTUNITY_DECISION_OPTIONS.map((option) => option.value).sort());
     expect(DECISION_FILTERS.map(formatFilterLabel)).toEqual(["All", "Monitor", "Pursue", "Under review", "Awarded", "Denied", "Skip"]);

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
   ASSISTANT_READ_SUBJECTS,
@@ -107,6 +110,28 @@ const run: RunAssistantContext = {
   run: { id: "run-1", title: "Crosswalk screen", summary: null, createdAt: NOW, queryText: null, metrics: { overallScore: 60 } },
 };
 
+const INTERNAL_WORDS = /\b(operator|posture|queue|lane|surface|copilot|anchor|follow-through|workflow|grounded|provenance)\b/i;
+
+/** The words written for a suggested action's label, status and reason, on every branch. */
+function writtenCardText(source: string): string[] {
+  const texts: string[] = [];
+  const collect = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node)) texts.push(node.text);
+    else if (ts.isTemplateExpression(node)) {
+      texts.push([node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join("X"));
+      node.templateSpans.forEach((span) => collect(span.expression));
+    } else if (ts.isConditionalExpression(node)) [node.whenTrue, node.whenFalse].forEach(collect);
+    else if (!ts.isPropertyAccessExpression(node)) ts.forEachChild(node, collect);
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && node.expression.getText() === "quickLink") collect(node.arguments[1]);
+    if (ts.isPropertyAssignment(node) && ["label", "statusLabel", "reason"].includes(node.name.getText())) collect(node.initializer);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile("operations.ts", source, ts.ScriptTarget.Latest, true));
+  return texts;
+}
+
 /** Everything a planner reads in the drawer, without the links' addresses. */
 function spoken(context: AssistantContext): string {
   const preview = buildAssistantPreview(context);
@@ -183,12 +208,31 @@ describe("the words in the built-in replies", () => {
     ["model with no runs", model({ recentModelRuns: [] })], ["report", report()], ["run", run],
   ])("says no internal word, bare web path, dash or empty count: %s", (_name, context) => {
     const text = spoken(context);
-    expect(text).not.toMatch(/\b(operator|posture|queue|lane|surface|copilot|anchor|follow-through|workflow|grounded|provenance)\b/i);
+    expect(text).not.toMatch(INTERNAL_WORDS);
     expect(text).not.toMatch(/(^|\s)\/[a-z]+/m);
     expect(text).not.toMatch(/(^|[\s:])0 [a-z]/m);
     // The first-run guide quotes the model page's own engine text, so its punctuation is not checked here.
     if (!text.includes("Engine, ")) expect(text).not.toContain("\u2014");
     expect(text).not.toMatch(/undefined|null|\bNaN\b|\w_\w/);
+  });
+
+  it("keeps every suggested action's label, status and reason short and plain", () => {
+    const texts = writtenCardText(readFileSync(path.join(process.cwd(), "src/lib/assistant/operations.ts"), "utf8"));
+    expect(texts.length).toBeGreaterThan(150);
+    expect(texts).toContain("This RTP cycle has no board packet. This creates one and its first file.");
+    const problems = texts.filter((text) =>
+      INTERNAL_WORDS.test(text) || /\b(triage|honest|truthful|assistant|artifact|custody|register|route)\b|execute action|\u2014/i.test(text) || text.length > 200);
+    expect(problems).toEqual([]);
+  });
+
+  it("does not turn a link typed into a record into a link in the reply", () => {
+    const typed = plan();
+    const context = plan({ plan: { ...typed.plan, title: "See [terms](/typed-link)", summary: "See [terms](/typed-link)." } });
+    const replies = getAssistantActions("plan").map((action) => buildAssistantResponse(context, action.id));
+    for (const shown of [buildAssistantPreview(context), replies]) {
+      expect(JSON.stringify(shown)).toContain("[terms] (/typed-link)");
+      expect(JSON.stringify(shown)).not.toContain("](/typed-link)");
+    }
   });
 
   it("links every next step to a page", () => {

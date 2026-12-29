@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
     }
 
     const workflowId = resolveAssistantWorkflowId(context.kind, parsed.data.workflowId, parsed.data.question);
-    const response = buildAssistantResponse(context, workflowId, parsed.data.question, parsed.data.localConsoleState ?? null);
+    const response = buildAssistantResponse(context, workflowId, parsed.data.localConsoleState ?? null);
     // A typed question names no workflow. It got the closest summary, not an answer, and the reply says so.
     if (parsed.data.question && !parsed.data.workflowId) response.note = TYPED_QUESTION_NOTE;
 

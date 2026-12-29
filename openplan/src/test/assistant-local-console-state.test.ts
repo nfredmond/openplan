@@ -12,7 +12,6 @@ const localConsoleState: AssistantLocalConsoleState = {
   shapedCount: 3,
   snoozedCount: 1,
   returningSoonCount: 1,
-  viewMode: "triage",
   filter: "act_now",
 };
 

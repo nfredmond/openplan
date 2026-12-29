@@ -529,7 +529,7 @@ describe("AppCopilot", () => {
       workflowId: "workspace-funding", label: "Funding", title: "Funding for Foothill COG",
       summary: "1 project has awards not fully invoiced.", note: "No AI read this question.",
       findings: ["Finish the work in [Main Street](/projects/p1#project-invoices)."],
-      nextSteps: ["Open /reports/r1 to check the packet."], evidence: [],
+      nextSteps: ["Open [the report](/reports/r1) to check the packet."], evidence: [],
       quickLinks: ["One", "Two", "Three", "Four"].map((name) => ({ id: name, label: `Open page ${name}`, href: `/grants?view=${name}` })),
     };
     const answerWith = (response: unknown) => {

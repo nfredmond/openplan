@@ -428,7 +428,6 @@ function buildLocalConsoleStateSnapshot(
     shapedCount,
     snoozedCount,
     returningSoonCount,
-    viewMode: "full",
     filter,
   };
 }
