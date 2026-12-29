@@ -83,9 +83,9 @@ const COVER_LABELS = ["PROJECT", "WORKSPACE", "FUNDER / AGENCY", "EXPECTED AWARD
 const PLACE_LINE = "Study place: Trinity County, CA (county, GEOID 06105)";
 const APPLICANT_LINE = "Applicant not entered in OpenPlan";
 
-/** The question the third job's journey asks, and the title the product stores for it. */
+/** The question the third job's journey asks, and the title stored for it before titles were cut at a word. */
 const RUN_QUESTION = "Demonstration by an automated OpenPlan proof run: what crash history involves people walking and bicycling in this study area?";
-const STORED_RUN_TITLE = buildRunTitle(RUN_QUESTION);
+const STORED_RUN_TITLE = "Demonstration by an automated OpenPlan proof run: what cr...";
 
 /**
  * The 2027 template's ten sections, final, each ending in a word found
@@ -367,8 +367,6 @@ describe.runIf(PDF_TOOLS)("the ATP application PDF the product builds from the 2
 
   it("prints the run's title cut at a word, with three dots, under Appendices A and E", () => {
     const everything = printed.pages.join("\n");
-    // The product stored the question cut mid-word.
-    expect(STORED_RUN_TITLE).toBe("Demonstration by an automated OpenPlan proof run: what cr...");
     const line = "Run title: Demonstration by an automated OpenPlan proof run: what...";
     for (const heading of ["Appendix A. ATP screening packet", "Appendix E. Disadvantaged-community and equity inputs"]) {
       const page = printed.pages[pageOfLine(printed, heading) - 1];
@@ -415,7 +413,10 @@ describe("the application document's words, with no browser", () => {
   });
 
   it("cuts a stored run title back to a whole word and never adds a fourth dot", () => {
-    expect(atpRunTitleLine(STORED_RUN_TITLE)).toBe("Run title: Demonstration by an automated OpenPlan proof run: what...");
+    const line = "Run title: Demonstration by an automated OpenPlan proof run: what...";
+    expect(atpRunTitleLine(STORED_RUN_TITLE)).toBe(line);
+    // A title stored now is already cut at a word and loses nothing more.
+    expect(atpRunTitleLine(buildRunTitle(RUN_QUESTION))).toBe(line);
     // A short title prints whole, as before.
     expect(atpRunTitleLine("Main Street ATP screen")).toBe("Run title: Main Street ATP screen.");
     // A question shorter than the cut keeps its own mark and gets no period after it.

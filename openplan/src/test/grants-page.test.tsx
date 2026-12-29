@@ -1711,8 +1711,6 @@ it("does not say a funding need was saved when only the local match was", async 
   expect(notice).not.toHaveTextContent("Funding need saved");
 });
 
-});
-
 it("lists every project still short of its funding need in the Funding gaps tab, largest first", async () => {
   projectsOrderMock.mockResolvedValue({
     data: [
@@ -1781,4 +1779,6 @@ it("does not say there is no gap when the funding needs could not be read", asyn
   const section = document.getElementById("grants-funding-gaps")!;
   expect(section).toHaveTextContent("Funding needs could not be loaded, so gaps are not shown.");
   expect(section).not.toHaveTextContent(/No project/);
+});
+
 });

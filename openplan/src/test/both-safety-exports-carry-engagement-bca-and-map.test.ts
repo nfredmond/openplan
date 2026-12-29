@@ -520,13 +520,12 @@ function wordsOffPage(file: string): string[] {
 
 /**
  * Words past the right edge of a section's text column, footer excluded. The
- * report prints on Letter with a 48 px PDF margin, 24 px main padding, a 1 px
- * section border and 24 px section padding: 97 CSS px, or 72.75 pt, from the
- * page edge. The application's print layout has no main side padding since
+ * report prints on Letter with a 48 px PDF margin, a 1 px section border and
+ * 12 px section padding: 61 CSS px, or 45.75 pt, from the page edge. The application's print layout has no main side padding since
  * KI-2026-11-16-104, so its column ends 73 CSS px, or 54.75 pt, from the
  * page edge. A word past it runs into or over the card's border.
  */
-const REPORT_CARD_INSET_PT = 72.75;
+const REPORT_CARD_INSET_PT = 45.75;
 const APPLICATION_CARD_INSET_PT = 54.75;
 function wordsPastCard(file: string, insetPt: number): string[] {
   const xml = execFileSync(tool("pdftotext"), ["-bbox", file, "-"]).toString();

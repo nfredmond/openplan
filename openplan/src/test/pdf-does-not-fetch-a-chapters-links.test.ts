@@ -73,14 +73,18 @@ describe("which requests the PDF page may make", () => {
     setContent: async () => {}, $$eval: async () => {}, pdf: async () => new Uint8Array(),
   };
 
+  let print: typeof renderHtmlToPdf;
   beforeAll(async () => {
     vi.resetModules();
     vi.doMock("puppeteer-core", () => ({ default: { launch: async () => ({ newPage: async () => page, close: async () => {} }) } }));
-    const { renderHtmlToPdf: print } = await import("@/lib/reports/pdf");
-    await print("<p>x</p>");
+    ({ renderHtmlToPdf: print } = await import("@/lib/reports/pdf"));
   });
   afterAll(() => { vi.doUnmock("puppeteer-core"); vi.resetModules(); });
-  beforeEach(() => fetchPublicUrl.mockReset());
+  // A page of its own for each test: the picture limit counts per page.
+  beforeEach(async () => {
+    fetchPublicUrl.mockReset();
+    await print("<p>x</p>");
+  });
 
   async function ask(url: string, type = "image") {
     const outcome = await new Promise<string | { contentType: string }>((resolve) => handler({
