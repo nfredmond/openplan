@@ -139,13 +139,28 @@ export function presentedSummaryText(run: { summary_text?: string | null; metric
 }
 
 /**
+ * Each form a summary line uses for a missing figure: "Vehicle Access: Not
+ * measured", "Median household income: not measured", "5% walk, bike not
+ * measured", "Jobs per resident not measured", "Crash data is not available".
+ * The opening line's tract and population counts repeat the Demographics line.
+ */
+const UNMEASURED_FIGURE =
+  /(?<=^|[.:,] )([a-z][^:.,(\n]*?)(?<!\b(?:was|were))(?: \([^\n]*?\))?(?::? not (?:measured|determined)|: N\/A| is not available for this study area)\b/gi;
+
+/**
  * A presented summary for a list: the scores, then what was not measured. Text
  * of any other shape is returned whole, without its blank lines.
  */
 export function shortRunSummary(text: string): string {
   const scores = /^OpenPlan (screening scores: [^.\n]*\.)(?: (Overall: \d+\/100))?/m.exec(text);
   if (!scores) return text.replace(/\n{2,}/g, "\n");
-  const missing = [...text.matchAll(/(?:^|\. )([A-Z][^:.(\n]*?)(?: \([^\n]*?\))?: not (?:measured|determined)\b/gim)].map((match) => match[1]);
+  const lines = text.split("\n").filter((line) => !line.startsWith("Corridor Analysis Summary"));
+  const missing = lines.flatMap((line) =>
+    [...line.matchAll(UNMEASURED_FIGURE)].map(([, label]) =>
+      // "transit" alone would read as transit access.
+      line.startsWith("Commute Mode Share: ") && label !== "Commute Mode Share" ? `${label} commute share` : label
+    )
+  );
   return [
     `${scores[1][0].toUpperCase()}${scores[1].slice(1)}${scores[2] ? ` ${scores[2]}.` : ""}`,
     missing.length > 0 ? `Not measured: ${[...new Set(missing)].join(", ")}.` : null,
