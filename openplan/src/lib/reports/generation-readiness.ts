@@ -338,7 +338,7 @@ export function buildReportGenerationReadiness(input: {
     } : input.guidedComparison?.selected ? {
       id: "comparison_context" as const, label: "Selected guided comparison", status: "unknown" as const,
       statusLabel: "Saved binding checked; live evidence unassessed",
-      detail: "The saved snapshot binds four separate worker outputs. This page does not recheck live artifact bytes or custody. Analysis Studio attachments are not required.",
+      detail: "The saved snapshot binds four separate worker outputs. This page does not recheck live artifact bytes or custody. Corridor Analysis attachments are not required.",
       nextAction: "Review the retained assumptions and scientific caveats. Save and generation verify the exact files and custody before accepting the comparison.",
     } : comparisonContextCheck(input.comparisonAggregate),
     fundingCheck(fundingProfileScan, fundingSnapshotIncomplete),

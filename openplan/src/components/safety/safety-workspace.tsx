@@ -1599,7 +1599,7 @@ export function SafetyWorkspace({
                 after the retrieval attaches nothing. */}
             <div className="module-intro-actions mt-3">
               {projects.length > 0 && (
-                <form action="/safety" method="get" className="min-w-0 flex-1">
+                <form action="/safety" method="get" className="min-w-0 basis-full">
                   <label className="flex min-w-0 flex-col gap-1 text-xs">
                   <span className="text-muted-foreground">Project context (optional)</span>
                   <select
@@ -1610,7 +1610,7 @@ export function SafetyWorkspace({
                       event.currentTarget.form?.requestSubmit();
                     }}
                     disabled={ingesting}
-                    className="rounded-md border px-2 py-2 text-sm"
+                    className="w-full min-w-0 rounded-md border px-2 py-2 text-sm"
                     aria-label="Project for this crash import"
                   >
                     <option value="">No project</option>

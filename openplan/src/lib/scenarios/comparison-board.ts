@@ -1,5 +1,5 @@
 import { accessibilityLeftOutNote } from "@/lib/analysis/census-score-inputs";
-import { compareCrashCoverage, buildMetricDeltas, describeMovement, formatDelta, type MetricDelta } from "@/lib/analysis/compare";
+import { buildMetricComparison, studyAreaRefusal, describeMovement, formatDelta, type MetricDelta } from "@/lib/analysis/compare";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
 import { buildScenarioStudioHref } from "@/lib/scenarios/catalog";
 import {
@@ -9,12 +9,14 @@ import {
 
 export type ScenarioComparisonBoardRun = {
   id: string;
+  corridor_geojson?: unknown;
   title: string;
   metrics: Record<string, unknown> | null;
 };
 
 export type ScenarioComparisonBoardModelRun = {
   id: string;
+  corridor_geojson?: unknown;
   run_title: string;
   engine_key: string;
   status: string;
@@ -166,6 +168,7 @@ export function modelRunComparisonMetrics(
 
 type ResolvedEntryEvidence = {
   runId: string;
+  area: unknown;
   runTitle: string;
   metrics: Record<string, unknown>;
   source: ScenarioComparisonBoardEvidenceSource;
@@ -184,6 +187,7 @@ function resolveEntryEvidence(entry: ScenarioComparisonBoardEntry): ResolvedEntr
     if (metrics) {
       return {
         runId: modelRun.id,
+        area: modelRun.corridor_geojson,
         runTitle: modelRun.run_title,
         metrics,
         source: "model_run",
@@ -196,6 +200,7 @@ function resolveEntryEvidence(entry: ScenarioComparisonBoardEntry): ResolvedEntr
   if (entry.attached_run_id && entry.attachedRun?.metrics) {
     return {
       runId: entry.attached_run_id,
+      area: entry.attachedRun.corridor_geojson,
       runTitle: entry.attachedRun.title ?? "Attached run",
       metrics: entry.attachedRun.metrics,
       source: "analysis_run",
@@ -240,19 +245,16 @@ export function buildScenarioComparisonBoard({
         Boolean(item.evidence && item.evidence.runId !== baselineRunId)
     )
     .map(({ entry, evidence }) => {
-      const deltas = buildMetricDeltas(evidence.metrics, baselineEvidence.metrics);
-      const coverage = compareCrashCoverage(evidence.metrics, baselineEvidence.metrics);
+      const { deltas, refusal, crashCoverage: coverage } = buildMetricComparison(
+        evidence.metrics, baselineEvidence.metrics, studyAreaRefusal(evidence.area, baselineEvidence.area)
+      );
       const leftOutNotes = ([["Alternative", evidence], ["Baseline", baselineEvidence]] as const).flatMap(([side, { metrics }]) => {
         const note = accessibilityLeftOutNote(metrics);
         return note ? [`${side}: ${note}`] : [];
       });
       const movement = describeMovement(deltas);
       const changedMetricCount = movement.changed;
-      const notComparedReason = movement.compared > 0
-        ? null
-        : deltas.reduce((text, { incomparableReason }) =>
-            incomparableReason && !text.includes(incomparableReason) ? `${text} ${incomparableReason}`.trim() : text, "")
-          || "These two runs have no figure in common.";
+      const notComparedReason = movement.compared > 0 ? null : refusal ?? "These two runs have no figure in common.";
       const headlineMetrics = deltas.slice(0, 4).map((metric) => ({
         key: metric.key,
         label: metric.label,

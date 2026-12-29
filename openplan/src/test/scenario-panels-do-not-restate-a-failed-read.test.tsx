@@ -209,6 +209,75 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     cleanup();
   });
 
+  it("does not count distinct attachments without a comparable figure as ready", async () => {
+    setTable("scenario_entries", { data: [
+      { ...ALTERNATIVE_ENTRY_ROW, id: "base", entry_type: "baseline", attached_run_id: "a" },
+      { ...ALTERNATIVE_ENTRY_ROW, attached_run_id: "b" },
+    ], error: null });
+    setTable("runs", { data: ["a", "b"].map(id => ({ id, title: id, metrics: { equityScore: 5 } })), error: null });
+    await renderDetailPage("alternatives");
+    expect(screen.queryAllByText(/Ready to compare|from this ready comparison/i)).toHaveLength(0);
+    expect(screen.getAllByText(/Cannot tell whether the study areas match/).length).toBeGreaterThan(0);
+  });
+
+  const attachedPair = (column: "attached_run_id" | "attached_model_run_id") => [
+    { ...ALTERNATIVE_ENTRY_ROW, id: "base", label: "Existing", entry_type: "baseline", [column]: "a" },
+    { ...ALTERNATIVE_ENTRY_ROW, id: "alt", [column]: "b" },
+  ];
+
+  it.each([
+    ["runs", "attached_run_id"],
+    ["model_runs", "attached_model_run_id"],
+  ] as const)("does not report a failed %s read as runs without results", async (table, column) => {
+    setTable("scenario_entries", { data: attachedPair(column), error: null });
+    setTable(table, { data: null, error: { message: `permission denied for table ${table}` } });
+    await renderDetailPage("alternatives");
+    expect(screen.queryByText(/do not both have Corridor Analysis scores|No comparison|0 of 1 alternative/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No run attached|Run Not attached|run: Missing/, { selector: "p, span" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("The attached runs could not be read. Reload to try again.")).toHaveLength(2);
+    expect(screen.getByText("Some attached runs could not be read, so readiness is unknown.")).toBeInTheDocument();
+    expect(screen.getByText("Some attached runs could not be read, so blockers are unknown.")).toBeInTheDocument();
+    expect(screen.getAllByText("—")).toHaveLength(2);
+    cleanup();
+    await renderDetailPage("overview");
+    expect(screen.getByText(/some attached runs could not be read/)).toBeInTheDocument();
+    expect(screen.queryByText(/0\/1 alternative/)).not.toBeInTheDocument();
+  });
+
+  it("agrees with the Comparisons tab when both sides have trip generation runs", async () => {
+    const modelRun = (id: string, entry: string | null, engine_key = "ite_trip_generation") => ({
+      id, scenario_entry_id: entry, model_id: "m", run_title: `Run ${id}`, engine_key, status: "succeeded",
+      result_summary_json: { project_daily_trip_ends: 10 },
+    });
+    setTable("scenario_entries", { data: attachedPair("attached_model_run_id"), error: null });
+    setTable("model_runs", { data: [modelRun("a", "base"), modelRun("b", "alt")], error: null });
+    await renderDetailPage("comparisons");
+    expect(screen.getByText("Trip-generation comparison ready")).toBeInTheDocument();
+    cleanup();
+    await renderDetailPage("alternatives");
+    expect(screen.getAllByText("Both have a completed trip generation run. Compare them under Comparisons and reports.")).toHaveLength(2);
+    expect(screen.getByText("1 of 1 alternative can be compared.")).toBeInTheDocument();
+    expect(screen.getByText("Baseline run: Run a · Alternative run: Run b")).toBeInTheDocument();
+    expect(screen.queryByText(/No comparison|do not both have|from this ready comparison/)).not.toBeInTheDocument();
+    cleanup();
+
+    // Launched outside this set: the other tab offers nothing, so neither does this one.
+    setTable("model_runs", { data: [modelRun("a", null), modelRun("b", null)], error: null });
+    await renderDetailPage("alternatives");
+    expect(screen.getAllByText(/These runs do not both have Corridor Analysis scores to compare\.$/)).toHaveLength(3);
+    expect(screen.getByText("0 of 1 alternative can be compared.")).toBeInTheDocument();
+  });
+
+  it("points assignment model runs to the four-run comparison when the set has one", async () => {
+    setTable("scenario_entries", { data: attachedPair("attached_model_run_id"), error: null });
+    setTable("model_runs", { data: ["a", "b"].map((id) => ({
+      id, scenario_entry_id: null, run_title: id, engine_key: "aequilibrae", status: "succeeded", result_summary_json: {},
+    })), error: null });
+    setTable("models", { data: [{ id: "m", title: "Model", config_json: { guidedProjectComparison: {} } }], error: null });
+    await renderDetailPage("alternatives");
+    expect(screen.getAllByText(/do not both have Corridor Analysis scores to compare\. Use the four-run comparison under Comparisons and reports\.$/).length).toBeGreaterThan(0);
+  });
+
   it("lists named assumptions on the entry card and counts the rest without printing them", async () => {
     setTable("scenario_entries", { data: [{ ...ALTERNATIVE_ENTRY_ROW,
       assumptions_json: { solver: "private", baseYear: 2020, costYear: 2025, horizonYear: 2045, transitService: "Hourly" },
@@ -266,7 +335,7 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     expect(screen.getByText(summary)).not.toHaveClass("line-clamp-3");
     expect(screen.getByText("Recorded (4)").parentElement?.textContent).toBe(assumptions);
     // Opening the evidence is not a write.
-    expect(screen.queryAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Review in Studio"]);
+    expect(screen.queryAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Open Corridor Analysis"]);
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Edit scenario set" })).not.toBeInTheDocument();
     cleanup();
@@ -313,6 +382,7 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     expect(screen.getByText(/No baseline registered yet/i)).toBeInTheDocument();
     expect(screen.getByText(/No alternatives yet\. Register one/i)).toBeInTheDocument();
     expect(screen.getByText(/No alternatives are registered yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/Add a baseline and an alternative/)).toBeInTheDocument();
     expect(screen.getByText(/^Missing baseline$/)).toBeInTheDocument();
     expect(screen.queryByText(/whether a baseline is registered is unknown/i)).not.toBeInTheDocument();
 

@@ -20,7 +20,9 @@ export type ScenarioComparisonStatus =
   | "missing-both-runs"
   | "missing-baseline-run"
   | "missing-candidate-run"
-  | "same-run";
+  | "same-run"
+  | "unknown"
+  | "no-comparable-figures";
 
 export type ScenarioComparisonReadiness = {
   status: ScenarioComparisonStatus;
@@ -116,7 +118,15 @@ export function getScenarioComparisonReadiness({
   baselineEntryId,
   baselineRunId,
   candidateRunId,
+  refusal,
+  readyReason,
+  unreadable = false,
 }: {
+  refusal?: string | null;
+  /** Where to compare a pair that has results other than corridor scores. */
+  readyReason?: string | null;
+  /** The attached runs could not be read, so nothing is known about their results. */
+  unreadable?: boolean;
   baselineEntryId?: string | null | undefined;
   baselineRunId: string | null | undefined;
   candidateRunId: string | null | undefined;
@@ -201,12 +211,28 @@ export function getScenarioComparisonReadiness({
     };
   }
 
+  if (unreadable) {
+    return {
+      status: "unknown", ready: false, tone: "warning",
+      label: "Unknown", reason: "The attached runs could not be read. Reload to try again.", evidenceReady: false,
+      baselineEntryPresent, baselineRunPresent, candidateRunPresent, sameRunAttached,
+    };
+  }
+
+  if (refusal) {
+    return {
+      status: "no-comparable-figures", ready: false, tone: "warning",
+      label: "No comparison", reason: refusal, evidenceReady: false,
+      baselineEntryPresent, baselineRunPresent, candidateRunPresent, sameRunAttached,
+    };
+  }
+
   return {
     status: "ready",
     ready: true,
     tone: "success",
     label: "Ready to compare",
-    reason: "Baseline and alternative both have attached runs.",
+    reason: readyReason ?? "Baseline and alternative both have attached runs.",
     evidenceReady: true,
     baselineEntryPresent,
     baselineRunPresent,
@@ -215,20 +241,30 @@ export function getScenarioComparisonReadiness({
   };
 }
 
+/** A pair can have distinct attachments but no comparable result. */
+export function comparisonRefusalFor(board: { entryId: string; notComparedReason: string | null }[]) {
+  const refusals = new Map(board.map(card => [card.entryId, card.notComparedReason]));
+  return (entry: { id: string }) =>
+    refusals.has(entry.id) ? refusals.get(entry.id) : "These runs do not both have Corridor Analysis scores to compare.";
+}
+
 export function buildScenarioComparisonSummary({
   baselineEntryId,
   baselineRunId,
   candidateRunIds,
+  refusals,
 }: {
+  refusals?: (string | null | undefined)[];
   baselineEntryId?: string | null | undefined;
   baselineRunId: string | null | undefined;
   candidateRunIds: Array<string | null | undefined>;
 }): ScenarioComparisonSummary {
-  const readiness = candidateRunIds.map((candidateRunId) =>
+  const readiness = candidateRunIds.map((candidateRunId, index) =>
     getScenarioComparisonReadiness({
       baselineEntryId,
       baselineRunId,
       candidateRunId,
+      refusal: refusals?.[index],
     })
   );
   const readyAlternatives = readiness.filter((item) => item.ready).length;

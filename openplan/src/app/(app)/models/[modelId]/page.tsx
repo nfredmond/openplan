@@ -1,3 +1,4 @@
+import { countPlanningFields, planningFields } from "@/lib/scenarios/comparison-source-context";
 import { loadModelRowForRequest } from "./_components/model-row-for-request";
 import { readModelAttemptOutputs, currentCompletedModelOutputs, filterCompletedAttemptRows } from "@/lib/models/attempt-output-read";
 import { inWords } from "@/lib/text/words";
@@ -748,7 +749,7 @@ export default async function ModelDetailPage({
     label: entry.label,
     entryType: entry.entry_type,
     status: entry.status,
-    assumptionCount: Object.keys(entry.assumptions_json ?? {}).length,
+    assumptionCount: countPlanningFields(planningFields(entry.assumptions_json)),
   }));
   /**
    * Which study area this model's run form opens with.
@@ -904,7 +905,7 @@ export default async function ModelDetailPage({
           <StateBlock
             tone="warning"
             title="No validated screening run on file"
-            description="Modeling outputs in this workspace are prototype-only until a county run passes the current validation rules. Any numbers produced here should not be used for outward modeling claims."
+            description="Results are preliminary until a county run passes validation. Do not cite these figures as evidence of model accuracy."
             action={
               <Link
                 href="/county-runs"

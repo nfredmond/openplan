@@ -2,7 +2,8 @@ import { federalJustice40NarrativeLine, proxyEquityNarrativeLine } from "@/lib/d
 import { notDeterminedJustice40 } from "@/lib/data-sources/equity-designation/types";
 import { resolveEstimatedDomains } from "./estimated-source";
 import { presentRunGeojson, presentRunMetrics, unmeasuredCensusFigures, withMeasuredFigures } from "./run-evidence";
-import { scoreValueForPresentation } from "./score-presentation";
+import { NOT_MEASURED_METHOD, NOT_RECORDED_METHOD } from "@/lib/data-sources/transit/method";
+import { readableScoreReason, scoreValueForPresentation } from "./score-presentation";
 
 /** Jobs an older run "estimated" from a population nobody read. */
 const JOBS_FROM_NOBODY = /(Employment:\**) ~0 jobs in the corridor area \(0 jobs per resident\)\. Source: acs-estimate\./g;
@@ -33,6 +34,13 @@ export function plainRunText(text: string): string {
     .replace(/[ \t]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+/** Sentences an older run garbled, in today's words. */
+function readableRunText(text: string): string {
+  return readableScoreReason(text)
+    .replace(/Not (measured|recorded) cannot say how often service calls at a stop, so the accessibility score's transit term is stop density alone\./g,
+      (_, state) => state === "measured" ? NOT_MEASURED_METHOD.detail : NOT_RECORDED_METHOD.detail);
 }
 
 // Match readings in either order ("0% walk", "Walk: 0%"). Thresholds
@@ -84,8 +92,13 @@ function statesUnjudgedCount(text: string, count: number): boolean {
 }
 
 /** Apply the same saved-prose disclosure in reports and their evidence view. */
-export function presentRunSummary(summary: string | null, metrics: Record<string, unknown> | null | undefined) {
-  const text = plainRunText(summary ?? "");
+export function presentRunSummary(
+  summary: string | null,
+  metrics: Record<string, unknown> | null | undefined,
+  savedWording = false
+) {
+  const plain = plainRunText(summary ?? "");
+  const text = savedWording ? plain : readableRunText(plain);
   const conflicts: string[] = [];
   for (const [key, label] of [
     ["overallScore", "Overall"],
@@ -131,10 +144,13 @@ export function presentRunSummary(summary: string | null, metrics: Record<string
   };
 }
 
-/** A saved run's summary for a list, a prompt or a report. Null when the run has none. */
-export function presentedSummaryText(run: { summary_text?: string | null; metrics?: unknown }): string | null {
+/**
+ * A saved run's summary for a list, a prompt or a report. Null when the run has none.
+ * `savedWording` keeps garbled sentences for text that is checked against an earlier copy.
+ */
+export function presentedSummaryText(run: { summary_text?: string | null; metrics?: unknown }, savedWording = false): string | null {
   return run.summary_text?.trim()
-    ? presentRunSummary(run.summary_text, run.metrics as Record<string, unknown> | null | undefined).text
+    ? presentRunSummary(run.summary_text, run.metrics as Record<string, unknown> | null | undefined, savedWording).text
     : null;
 }
 

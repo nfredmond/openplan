@@ -77,8 +77,8 @@ function TripGenerationFields({ idPrefix, program, onChange }: {
             </div>
             <div className="grid items-end gap-3 sm:grid-cols-3">
               <NumberField id={`${idPrefix}-use-${index}`} label={unit ? `Quantity (${unit})` : "Quantity"} value={item.quantity} onChange={(quantity) => set({ quantity })} />
-              <NumberField id={`${idPrefix}-internal-${index}`} label="Internal capture share" max={1} value={item.internalCaptureShare} onChange={(internalCaptureShare) => set({ internalCaptureShare })} />
-              <NumberField id={`${idPrefix}-passby-${index}`} label="Pass-by share" max={1} value={item.passByShare} onChange={(passByShare) => set({ passByShare })} />
+              <NumberField id={`${idPrefix}-internal-${index}`} label="Internal capture share (0 to 1)" max={1} value={item.internalCaptureShare} onChange={(internalCaptureShare) => set({ internalCaptureShare })} />
+              <NumberField id={`${idPrefix}-passby-${index}`} label="Pass-by share (0 to 1)" max={1} value={item.passByShare} onChange={(passByShare) => set({ passByShare })} />
             </div>
           </div>
         );

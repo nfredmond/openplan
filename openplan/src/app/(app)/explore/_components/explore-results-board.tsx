@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import type { Run } from "@/components/runs/RunHistory";
 import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { runNarrativeSource } from "@/lib/analysis/source-transparency";
-import { buildMetricDeltas, compareCrashCoverage, describeMovement } from "@/lib/analysis/compare";
+import { buildMetricComparison, studyAreaRefusal, compareCrashCoverage, describeMovement } from "@/lib/analysis/compare";
 import { resolveTransitMethod, transitFrequencyHalfNote } from "@/lib/data-sources/transit/method";
 import { FREQUENT_SERVICE_HEADWAY_MINUTES } from "@/lib/gtfs/service-levels";
 import {
@@ -143,6 +143,7 @@ type ExploreResultsBoardProps = {
   onClearComparison: () => void;
   onError: (message: string) => void;
   projectId?: string | null;
+  nextStep?: string;
 };
 
 export function ExploreResultsBoard({
@@ -153,14 +154,17 @@ export function ExploreResultsBoard({
   onClearComparison,
   onError,
   projectId = null,
+  nextStep,
 }: ExploreResultsBoardProps) {
   const stamp = useRecordStamp();
-  const comparisonDeltas = useMemo(() => {
+  const { deltas: comparisonDeltas, refusal, crashCoverage } = useMemo(() => {
     if (!analysisResult || !comparisonRun?.metrics) {
-      return [];
+      return { deltas: [], refusal: null, crashCoverage: compareCrashCoverage({}, {}) };
     }
 
-    return buildMetricDeltas(analysisResult.metrics, comparisonRun.metrics);
+    const shape = analysisResult.corridor_geojson ??
+      analysisResult.geojson.features.find(feature => feature.properties?.kind === "analysis_corridor")?.geometry;
+    return buildMetricComparison(analysisResult.metrics, comparisonRun.metrics, studyAreaRefusal(shape, comparisonRun.corridor_geojson));
   }, [analysisResult, comparisonRun]);
 
   const comparisonMapViewState = useMemo(
@@ -183,8 +187,6 @@ export function ExploreResultsBoard({
     [baselineMapViewSummary, currentMapViewSummary]
   );
 
-  const crashCoverage = useMemo(() => compareCrashCoverage(analysisResult?.metrics ?? {}, comparisonRun?.metrics ?? {}),
-    [analysisResult?.metrics, comparisonRun?.metrics]);
   const comparisonExportRows = useMemo(() => {
     const metricRows = comparisonDeltas.map((delta) => ({
       rowType: "metric_delta",
@@ -429,7 +431,7 @@ export function ExploreResultsBoard({
   }, [analysisResult, sourceSnapshots, sourceTransparency, transitMethod]);
 
   if (!analysisResult) {
-    return <ExploreEmptyResultBoard projectId={projectId} />;
+    return <ExploreEmptyResultBoard projectId={projectId} nextStep={nextStep} />;
   }
 
   const exportMetrics = () => {
@@ -463,7 +465,7 @@ export function ExploreResultsBoard({
 
   const exportComparisonCsv = () => {
     if (!comparisonRun?.metrics) {
-      onError("Load a baseline run before exporting a comparison artifact.");
+      onError("Select a baseline to export the comparison.");
       return;
     }
 
@@ -479,7 +481,7 @@ export function ExploreResultsBoard({
 
   const exportComparisonJson = () => {
     if (!comparisonRun?.metrics) {
-      onError("Load a baseline run before exporting a comparison artifact.");
+      onError("Select a baseline to export the comparison.");
       return;
     }
 
@@ -542,7 +544,7 @@ export function ExploreResultsBoard({
       note: [
         accessibilityTile.measured
           ? withCensusInputCaveat(
-              "Transit reach, service availability, and jobs-access posture.",
+              "Transit service and access to jobs.",
               censusScoreInputs
             )
           : scorePresentation?.accessibility.withheldReason ?? "Accessibility was withheld because required evidence is unavailable.",
@@ -604,16 +606,11 @@ export function ExploreResultsBoard({
   const comparisonMapView = describeMapViewMatch(mapViewComparisonRows);
   const comparisonHeadlineDeltas = comparisonDeltas.filter((delta) => COMPARISON_HEADLINE_KEYS.has(delta.key));
   const comparisonSupportingDeltas = comparisonDeltas.filter((delta) => !COMPARISON_HEADLINE_KEYS.has(delta.key));
-  // A refusal is a property of the PAIR of runs, not of the metric. The first
-  // incomparable metric is the overall score, which carries every reason that
-  // applies (transit method, census area), so its sentence leads the card.
-  const comparisonIncomparableDeltas = comparisonDeltas.filter((delta) => delta.incomparable);
-  const comparisonIncomparableReason = comparisonIncomparableDeltas[0]?.incomparableReason ?? null;
   const comparisonNarrativeLead = getComparisonNarrativeLead(
     comparisonMovement,
     describeMovement(comparisonHeadlineDeltas),
     comparisonMapView,
-    comparisonIncomparableReason
+    refusal
   );
   const prioritizedMapViewComparisonRows = prioritizeMapComparisonRows(mapViewComparisonRows);
   const currentRunTitle = analysisResult.title ?? buildRunTitle(queryText);
@@ -678,7 +675,6 @@ export function ExploreResultsBoard({
 
         {comparisonRun?.metrics ? (
           <ExploreRunComparisonCard
-            analysisResult={analysisResult}
             comparisonRun={comparisonRun}
             crashCoverage={crashCoverage}
             comparisonMovement={comparisonMovement}
@@ -707,6 +703,7 @@ export function ExploreResultsBoard({
       <ExploreGeospatialBriefing
         planningSignals={planningSignals}
         geospatialSourceCards={geospatialSourceCards}
+        censusAvailable={analysisResult.metrics.dataQuality?.censusAvailable}
         sourceSnapshots={sourceSnapshots}
       />
 

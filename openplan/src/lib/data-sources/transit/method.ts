@@ -410,6 +410,8 @@ export function transitComparabilityRefusal(
  * state a share HERE, and only the first keeps the whole term as density.
  */
 export function transitFrequencyHalfNote(method: TransitAccessMethod): string {
+  if (method.id === "not-measured") return NOT_MEASURED_METHOD.detail;
+  if (method.id === "not-recorded") return NOT_RECORDED_METHOD.detail;
   if (method.frequencyTermApplied) {
     return (
       "Share of ALL the stops counted above whose median peak headway on a representative service day meets " +

@@ -267,7 +267,7 @@ export function buildModelReadiness({
       ready: isSupplied(assumptionsSummary),
       detail: isSupplied(assumptionsSummary)
         ? "Assumptions summary captured."
-        : "Summarize the principal assumptions, policy knobs, or calibration basis.",
+        : "Describe key assumptions, policies or calibration data.",
     },
     {
       key: "inputs",
@@ -277,8 +277,8 @@ export function buildModelReadiness({
         inputDatasetCount > 0
           ? `${inputDatasetCount} linked dataset${inputDatasetCount === 1 ? "" : "s"} support the input stack.`
           : isSupplied(inputSummary)
-            ? "Input posture described in metadata."
-            : "Link Data Hub datasets or describe the input snapshot posture.",
+            ? "Inputs described."
+            : "Link datasets in Data Hub or describe the inputs.",
     },
     {
       key: "outputs",
@@ -288,7 +288,7 @@ export function buildModelReadiness({
         outputReportCount > 0 || outputRunCount > 0
           ? `${outputRunCount} recorded run${outputRunCount === 1 ? "" : "s"} and ${outputReportCount} linked report${outputReportCount === 1 ? "" : "s"} trace current outputs.`
           : isSupplied(outputSummary)
-            ? "Output posture described in metadata."
+            ? "Results described."
             : "Link a run, report, or explicit output note so downstream review can be traced.",
     },
     {

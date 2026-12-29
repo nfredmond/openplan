@@ -10,6 +10,7 @@ import type { GeospatialSourceCard, PlanningSignal } from "./explore-results-typ
 type ExploreGeospatialBriefingProps = {
   planningSignals: PlanningSignal[];
   geospatialSourceCards: GeospatialSourceCard[];
+  censusAvailable?: boolean;
   sourceSnapshots: AnalysisResult["metrics"]["sourceSnapshots"];
 };
 
@@ -17,6 +18,7 @@ export function ExploreGeospatialBriefing({
   planningSignals,
   geospatialSourceCards,
   sourceSnapshots,
+  censusAvailable,
 }: ExploreGeospatialBriefingProps) {
   const stamp = useRecordStamp();
   return (
@@ -89,9 +91,9 @@ export function ExploreGeospatialBriefing({
                 <p className="mt-1 text-xs text-muted-foreground">
                   {sourceSnapshots?.census?.retrievalUrl ?? "Census retrieval URL not captured for this run."}
                 </p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Fetched: {sourceSnapshots?.census?.fetchedAt ? stamp(sourceSnapshots.census.fetchedAt) : "Unknown"}
-                </p>
+                {censusAvailable && sourceSnapshots?.census?.fetchedAt ? (
+                  <p className="mt-2 text-xs text-muted-foreground">Fetched: {stamp(sourceSnapshots.census.fetchedAt)}</p>
+                ) : null}
               </div>
               <div className="rounded-[0.5rem] border border-border/80 bg-card p-3.5">
                 <p className="text-sm font-medium text-foreground">Crash data</p>

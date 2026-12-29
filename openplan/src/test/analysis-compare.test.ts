@@ -45,22 +45,26 @@ describe("analysis comparison utilities", () => {
     // A crash whose death count is blank may have been fatal, so four fatal
     // crashes on each side is not evidence that nothing changed.
     const open = { unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 6 };
+    expect(reason(open, { source: "fars", yearsQueried: [2022], severityCompleteness: "fatal_only" }).fatalReason)
+      .toBe("The runs use different crash sources. The runs cover different crash years. The crash sources cover different severities. This run: 6 crashes have no severity and could be fatal.");
     expect(reason(open, open)).toEqual({
-      reason: "Crash counts not compared. Both runs: 6 crashes have no severity and could be fatal.",
-      fatalReason: "Crash counts not compared. Both runs: 6 crashes have no severity and could be fatal.",
+      reason: "Both runs: 6 crashes have no severity and could be fatal.",
+      fatalReason: "Both runs: 6 crashes have no severity and could be fatal.",
       current: "State records · 2021, 2022 · all severities · 6 crashes have no severity and could be fatal",
       baseline: "State records · 2021, 2022 · all severities · 6 crashes have no severity and could be fatal",
     });
     expect(reason({ unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 2 }, {}).fatalReason)
-      .toBe("Crash counts not compared. This run: 6 crashes have no severity, 2 could be fatal.");
+      .toBe("This run: 6 crashes have no severity, 2 could be fatal.");
     // A run from before the split was recorded makes no claim about deaths, and still compares nothing.
     const older = reason({ unclassifiedCrashes: 6 }, { unclassifiedCrashes: 6 });
-    expect(older.reason).toBe("Crash counts not compared. Both runs: 6 crashes have no severity.");
+    expect(older.reason).toBe("Both runs: 6 crashes have no severity.");
     expect(older.fatalReason).toBe(older.reason);
     expect(reason({ unclassifiedCrashes: 1, unclassifiedPossiblyFatal: 1 }, { publishedThrough: "2022-09-30" }).reason)
-      .toBe("Crash counts not compared. This run: 1 crash has no severity and could be fatal. Baseline: crash records stop at 2022-09-30.");
-    expect(reason({}, { truncated: true }).reason).toBe("Crash counts not compared. Baseline: not every crash record was read.");
-    expect(reason({}, { yearsQueried: [2020, 2022] }).reason).toBe("Crash counts not compared. Baseline: crash year 2021 is missing.");
+      .toBe("This run: 1 crash has no severity and could be fatal. Baseline: crash records stop at 2022-09-30.");
+    expect(reason({}, { truncated: true }).reason).toBe("Baseline: not every crash record was read.");
+    expect(reason({}, { yearsQueried: [2020, 2022] }).reason).toBe("The runs cover different crash years. Baseline: crash year 2021 is missing.");
+    expect(reason({ ...open, truncated: true, publishedThrough: "2022-09-30" }, {}).reason)
+      .toBe("This run: not every crash record was read. This run: crash records stop at 2022-09-30. This run: 6 crashes have no severity and could be fatal.");
     expect(reason({ unclassifiedCrashes: 0 }, {}).reason).toBeNull();
   });
 
@@ -74,7 +78,7 @@ describe("analysis comparison utilities", () => {
     expect(row(rows, "totalFatalCrashes")).toMatchObject({ delta: 1, incomparable: false });
     for (const key of ["safetyScore", "overallScore"]) {
       expect(row(rows, key)).toMatchObject({
-        delta: null, incomparableReason: "Safety score not compared. Both runs: 6 crashes have no severity.",
+        delta: null, incomparableReason: "Both runs: 6 crashes have no severity.",
       });
     }
     // Any other gap still refuses the fatal count.
@@ -91,7 +95,7 @@ describe("analysis comparison utilities", () => {
     });
     expect(row({ totalFatalCrashes: 3 })).toMatchObject({ baseline: 3, baselineLabel: "3", delta: null, incomparable: true });
     expect(row({ totalFatalCrashes: 3, sourceSnapshots: { crashes: { source: "fars-estimate" } } })?.incomparableReason)
-      .toBe("Crash figures not compared: the baseline estimated its crash figures from area and the other run does not say it did.");
+      .toBe("The runs use different crash sources. The baseline estimated its crash figures from area. Baseline: crash severities covered not recorded.");
   });
 
   it("computes numeric deltas for known metrics", () => {
@@ -304,7 +308,7 @@ describe("analysis comparison utilities", () => {
     );
 
     const overall = deltas.find((d) => d.key === "overallScore")!.incomparableReason;
-    expect(overall).toMatch(/^Measured differently: /);
+    expect(overall).toMatch(/^Both runs: no crash source recorded\. Measured differently: /);
     expect(overall).toMatch(/Different census areas: this run counted tracts centered inside the corridor, the baseline counted every tract the corridor touches\./);
     // The equity score reads no transit figure, so it carries the census reason alone.
     expect(deltas.find((d) => d.key === "equityScore")!.incomparableReason).toMatch(/^Different census areas: /);

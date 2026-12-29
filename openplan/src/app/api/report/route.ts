@@ -342,8 +342,12 @@ function buildHtml(
     .footer { border-top: 1px solid #e5e7eb; margin-top: 32px; padding-top: 12px; font-size: 11px; color: #9ca3af; text-align: center; }
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
     @media print {
-      body { padding: 0; }
-      .scores-grid { break-inside: avoid; }
+      body { padding: 0; overflow-wrap: anywhere; }
+      h1, h2 { break-after: avoid; page-break-after: avoid; break-inside: avoid; }
+      h2 + * { break-before: avoid; page-break-before: avoid; }
+      .header, .scores-grid, tr { break-inside: avoid; }
+      .summary-box, p { orphans: 3; widows: 3; }
+      .header .logo { float: none; }
     }
   </style>
 </head>

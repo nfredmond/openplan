@@ -33,6 +33,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
   const [attachedRunId, setAttachedRunId] = useState("");
   const [assumptions, setAssumptions] = useState(() => assumptionDraft({}));
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const canCreateBaseline = !hasBaseline;
@@ -44,6 +45,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setSaved(false);
     setIsSubmitting(true);
 
     try {
@@ -65,6 +67,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
         throw new Error(payload.error || "Failed to create scenario entry");
       }
 
+      setSaved(true);
       router.refresh();
       if (entryType === "baseline") {
         setEntryType("alternative");
@@ -92,7 +95,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
         </span>
       </div>
 
-      <form className="mt-5" onSubmit={handleSubmit}><fieldset disabled={isSubmitting} className="min-w-0 space-y-4">
+      <form className="mt-5" onSubmit={handleSubmit} onChange={() => setSaved(false)}><fieldset disabled={isSubmitting} className="min-w-0 space-y-4">
         <div className="grid gap-4 md:grid-cols-[0.9fr_1.1fr]">
           <div className="space-y-1.5">
             <label htmlFor="scenario-entry-type" className="text-sm font-medium">
@@ -178,9 +181,10 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
           </p>
         </div>
 
-        <ScenarioAssumptionFields idPrefix="scenario-entry-assumptions" draft={assumptions} onChange={setAssumptions} />
+        <ScenarioAssumptionFields idPrefix="scenario-entry-assumptions" draft={assumptions} onChange={(draft) => { setError(null); setSaved(false); setAssumptions(draft); }} />
 
         <InlineFormError role="alert" error={error} />
+        {saved ? <p role="status" className="text-sm text-muted-foreground">Saved.</p> : null}
 
         <Button type="submit" size="lg" disabled={isSubmitting}>
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}

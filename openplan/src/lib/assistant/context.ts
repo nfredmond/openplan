@@ -59,7 +59,7 @@ import {
   buildScenarioComparisonBoard,
 } from "@/lib/scenarios/comparison-board";
 import {
-  buildScenarioComparisonSummary,
+  buildScenarioComparisonSummary, comparisonRefusalFor,
   buildScenarioLinkedReports,
 } from "@/lib/scenarios/catalog";
 import { extractEngagementCampaignId } from "@/lib/reports/engagement";
@@ -1147,12 +1147,14 @@ export type RunAssistantContext = {
     summary: string | null;
     createdAt: string;
     queryText: string | null;
+    corridor_geojson?: unknown;
     metrics: Record<string, unknown>;
   };
   baselineRun: {
     id: string;
     title: string;
     createdAt: string;
+    corridor_geojson?: unknown;
     metrics: Record<string, unknown>;
   } | null;
   /** Reads that failed while this context loaded — see `AssistantContextReadFailure`. */
@@ -1533,7 +1535,7 @@ async function loadWorkspaceContext(
   const runDetailsResult = runIds.length
     ? await supabase
         .from("runs")
-        .select("id, title, summary_text, created_at, query_text, metrics")
+        .select("id, title, summary_text, created_at, query_text, metrics, corridor_geojson")
         .eq("workspace_id", workspace.id)
         .in("id", runIds)
     : { data: [], error: null };
@@ -1549,6 +1551,7 @@ async function loadWorkspaceContext(
     summary_text: string | null;
     created_at: string;
     query_text: string | null;
+    corridor_geojson: unknown;
     metrics: Record<string, unknown> | null;
   }>;
   const runMap = new Map(typedRunDetails.map((run) => [run.id, run]));
@@ -1559,6 +1562,7 @@ async function loadWorkspaceContext(
         id: currentRunRecord.id,
         title: currentRunRecord.title,
         summary: presentedSummaryText(currentRunRecord),
+        corridor_geojson: currentRunRecord.corridor_geojson,
         createdAt: currentRunRecord.created_at,
         queryText: currentRunRecord.query_text ?? null,
         metrics:
@@ -1571,6 +1575,7 @@ async function loadWorkspaceContext(
     ? {
         id: baselineRunRecord.id,
         title: baselineRunRecord.title,
+        corridor_geojson: baselineRunRecord.corridor_geojson,
         createdAt: baselineRunRecord.created_at,
         metrics:
           baselineRunRecord.metrics && typeof baselineRunRecord.metrics === "object"
@@ -3561,7 +3566,7 @@ async function loadScenarioContext(
     .map((entry: any) => entry.attached_run_id)
     .filter((value: unknown): value is string => Boolean(value));
   const attachedRunsResult = runIds.length
-    ? await supabase.from("runs").select("id, title, summary_text, metrics, created_at").in("id", runIds)
+    ? await supabase.from("runs").select("id, title, summary_text, metrics, corridor_geojson, created_at").in("id", runIds)
     : { data: [], error: null };
   reads.check(ASSISTANT_READ_SUBJECTS.attachedRuns, attachedRunsResult);
 
@@ -3583,17 +3588,19 @@ async function loadScenarioContext(
     null;
   const alternativeEntries = entries.filter((entry) => entry.entry_type === "alternative");
 
-  const comparisonSummary = buildScenarioComparisonSummary({
-    baselineEntryId: baselineEntry?.id,
-    baselineRunId: baselineEntry?.attached_run_id ?? null,
-    candidateRunIds: alternativeEntries.map((entry) => entry.attached_run_id),
-  });
-
   const comparisonBoard = buildScenarioComparisonBoard({
     scenarioSetId: scenarioSet.id,
     baselineEntry,
     alternativeEntries,
   });
+  const comparisonRefusal = comparisonRefusalFor(comparisonBoard);
+  const comparisonSummary = buildScenarioComparisonSummary({
+    baselineEntryId: baselineEntry?.id,
+    baselineRunId: baselineEntry?.attached_run_id ?? null,
+    refusals: alternativeEntries.map(comparisonRefusal),
+    candidateRunIds: alternativeEntries.map((entry) => entry.attached_run_id),
+  });
+
 
   const linkedReports = buildScenarioLinkedReports({
     reports: (reportsData ?? []) as Array<{
@@ -3988,7 +3995,7 @@ async function loadRunContext(
   const reads = new ReadFailureLog();
   const runResult = await supabase
     .from("runs")
-    .select("id, workspace_id, title, summary_text, created_at, query_text, metrics")
+    .select("id, workspace_id, title, summary_text, created_at, query_text, metrics, corridor_geojson")
     .eq("id", runId)
     .maybeSingle();
 
@@ -4006,7 +4013,7 @@ async function loadRunContext(
   const baselineRunResult = baselineRunId
     ? await supabase
         .from("runs")
-        .select("id, title, created_at, metrics")
+        .select("id, title, created_at, metrics, corridor_geojson")
         .eq("workspace_id", run.workspace_id)
         .eq("id", baselineRunId)
         .maybeSingle()
@@ -4024,6 +4031,7 @@ async function loadRunContext(
       id: run.id,
       title: run.title,
       summary: presentedSummaryText(run),
+      corridor_geojson: run.corridor_geojson,
       createdAt: run.created_at,
       queryText: run.query_text,
       metrics: run.metrics && typeof run.metrics === "object" ? presentRunMetrics(run.metrics as Record<string, unknown>) : {},
@@ -4032,6 +4040,7 @@ async function loadRunContext(
       ? {
           id: baselineRun.id,
           title: baselineRun.title,
+          corridor_geojson: baselineRun.corridor_geojson,
           createdAt: baselineRun.created_at,
           metrics:
             baselineRun.metrics && typeof baselineRun.metrics === "object"

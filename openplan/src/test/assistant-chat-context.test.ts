@@ -1,3 +1,4 @@
+import { area } from "./fixtures/comparison-area";
 import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
 
@@ -220,12 +221,14 @@ function buildRunContext(): RunAssistantContext {
       summary: "Screening-grade corridor scan.",
       createdAt: "2026-07-02T08:00:00.000Z",
       queryText: "Elm Street between 1st and 9th",
+      corridor_geojson: area,
       metrics: { population: 5000, jobs: 1200, crashes: 14 },
     },
     baselineRun: {
       id: "run-0",
       title: "Baseline corridor scan",
       createdAt: "2026-06-01T08:00:00.000Z",
+      corridor_geojson: area,
       metrics: { population: 4800, jobs: 1100 },
     },
   };
@@ -347,7 +350,7 @@ describe("buildAssistantChatContextLines", () => {
 
     expect(joined).toContain('Analysis run: "Elm St corridor scan" (created 2026-07-02)');
     expect(joined).toContain("query: Elm Street between 1st and 9th");
-    expect(joined).toContain("Crash counts not compared. Both runs: no crash source recorded.");
+    expect(joined).toContain("Both runs: no crash source recorded.");
     expect(joined).not.toContain('"crashes":14');
     expect(joined).toContain('Run metrics: {"population":5000,"jobs":1200}');
     expect(joined).toContain('Baseline run: "Baseline corridor scan", metrics {"population":4800,"jobs":1100}');
@@ -364,13 +367,27 @@ describe("buildAssistantChatContextLines", () => {
     expect(joined).toContain('"crashes":14');
   });
 
+  it("keeps the open run's own figures and drops the baseline's when the boundaries differ", () => {
+    const square = (x: number) => ({ type: "Polygon", coordinates: [[[x, 0], [x + 1, 0], [x + 1, 1], [x, 1], [x, 0]]] });
+    const context = buildRunContext();
+    context.run.summary = "Transit reaches most homes.";
+    context.run.corridor_geojson = square(0);
+    context.baselineRun!.corridor_geojson = square(5);
+    const joined = buildAssistantChatContextLines(context).join("\n");
+    expect(joined).toContain("The study areas differ. The baseline's figures are left out.");
+    expect(joined).toContain("Run summary: Transit reaches most homes.");
+    expect(joined).toMatch(/Run metrics: \{[^}]*"population":5000/);
+    expect(joined).toMatch(/Baseline run: "Baseline corridor scan"$/m);
+    expect(joined).not.toContain("4800");
+  });
+
   it("keeps the fatal counts it says it compared when only the safety score is refused", () => {
     const context = buildRunContext();
     const sourceSnapshots = { crashes: { ...crashes, unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 0 } };
     context.run.metrics = { totalFatalCrashes: 5, safetyScore: 70, sourceSnapshots };
     context.baselineRun!.metrics = { totalFatalCrashes: 4, safetyScore: 60, sourceSnapshots };
     const joined = buildAssistantChatContextLines(context).join("\n");
-    expect(joined).toContain("Safety score not compared. Both runs: 6 crashes have no severity.");
+    expect(joined).toContain("Both runs: 6 crashes have no severity.");
     expect(joined).toContain("Fatal Crashes 1");
     expect(joined).toContain('Run metrics: {"totalFatalCrashes":5}');
   });

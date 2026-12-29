@@ -315,8 +315,8 @@ async function main() {
     notes.push(`Verified source analysis run output persisted as ${sourceRun.title}.`);
 
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByText('Backed by analysis run', { exact: false }).waitFor({ timeout: 20000 });
-    await page.getByText(ids.sourceAnalysisRunId, { exact: false }).first().waitFor({ timeout: 20000 });
+    await page.getByText('Linked to Corridor Analysis.', { exact: true }).first().waitFor({ timeout: 20000 });
+    await page.locator(`a[href="/explore?runId=${ids.sourceAnalysisRunId}#analysis-run-history"]`).first().waitFor({ timeout: 20000 });
     await screenshot('local-analysis-report-linkage-02-model-history');
 
     await page.goto(`${baseUrl}/explore?runId=${ids.sourceAnalysisRunId}#analysis-run-history`, { waitUntil: 'networkidle' });

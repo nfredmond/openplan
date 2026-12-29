@@ -136,18 +136,21 @@ export function useExploreStudyArea({
     [projectPlace, projectName, homeGeography]
   );
 
-  // What was last put on screen. It outlives a change of project, so the area
-  // keeps its attribution, and its place identity goes with the run.
   const [applied, setApplied] = useState<InheritedStudyArea | null>(null);
-  const handledRef = useRef(new Set<string>());
+  // Clearing a boundary must stick until the planner changes projects. A
+  // workspace default may fill the initial view, never a project switch.
+  const handledRef = useRef<string | null>(null);
   const handledKey = candidate.origin === "project" ? project?.id ?? "" : "workspace";
 
   useEffect(() => {
     const geometry = candidate.geometry;
-    const handled = handledRef.current;
-    if (!geometry || handled.has(handledKey) || (handledKey === "workspace" && handled.size > 0)) return;
-
-    handled.add(handledKey);
+    if (handledRef.current === handledKey) return;
+    if (handledKey === "workspace" && handledRef.current !== null) {
+      handledRef.current = handledKey;
+      return;
+    }
+    if (!geometry) return;
+    handledRef.current = handledKey;
     if (corridorGeojson) return;
     setApplied(candidate);
     setCorridorGeojson((current) => current ?? geometry);

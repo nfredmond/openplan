@@ -198,6 +198,10 @@ export type PlanningFields = {
   other: Map<string, string>;
 };
 
+export function countPlanningFields(fields: PlanningFields) {
+  return fields.listed.size + fields.other.size;
+}
+
 /** A name a planner typed ("Toll per mile", "2045 population"), not a key a program wrote (tollPerMile, toll_per_mile). */
 export const isTypedName = (key: string) => /\s/.test(key) || !/_|^[a-z][\w.]*$/.test(key);
 
@@ -224,7 +228,9 @@ export function planningFields(input: ScenarioComparisonAssumptionInput): Planni
     const unitText = valueText(unit);
     // "12 × 1,000 sq ft" keeps the quantity apart from a unit that starts with a number.
     const suffix = !unitText ? "" : unitText === "%" ? "%" : (/^\d/.test(unitText) ? " × " : " ") + displayText(unitText);
-    listed.set(key, { label, value: displayText(text) + suffix, raw: `${text} ${unitText ?? ""}` });
+    const shown = typeof raw === "number" && Math.abs(raw) >= 10000 && Number.isSafeInteger(raw)
+      ? raw.toLocaleString("en-US") : displayText(text);
+    listed.set(key, { label, value: shown + suffix, raw: `${text} ${unitText ?? ""}` });
   };
   function collect(record: Record<string, unknown>, path: string, prefix: string, handled: string[]) {
     const unitKey = isRecorded(record.quantity) || isRecorded(record.value)

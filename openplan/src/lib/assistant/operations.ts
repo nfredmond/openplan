@@ -552,7 +552,7 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
     context.currentRun
       ? quickLink(
           "workspace-analysis",
-          context.baselineRun ? "Open Analysis Studio compare" : "Open Analysis Studio",
+          context.baselineRun ? "Compare in Corridor Analysis" : "Open Corridor Analysis",
           buildAnalysisHref(context.currentRun.id, context.baselineRun?.id ?? null),
           {
             targetKind: "analysis_studio",
@@ -1994,7 +1994,7 @@ function buildRunOperations(context: RunAssistantContext): AssistantQuickLink[] 
     ),
     quickLink(
       "run-analysis",
-      context.baselineRun ? "Open Analysis Studio compare" : "Open Analysis Studio",
+      context.baselineRun ? "Compare in Corridor Analysis" : "Open Corridor Analysis",
       buildAnalysisHref(context.run.id, context.baselineRun?.id ?? null),
       {
         targetKind: "analysis_studio",

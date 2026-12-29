@@ -516,6 +516,7 @@ export function ModelRunEvidencePanel({
   const [behavioralComparison, setBehavioralComparison] = useState<BehavioralDemandComparison | null>(null);
   const [crossEngineBlock, setCrossEngineBlock] = useState<CrossEngineComparisonBlock | null>(null);
 
+  const worksheet = engineKey === "ite_trip_generation";
   const canInspect = runStatus === "succeeded";
   /**
    * THE SAME BOUNDARY THE ROUTE ENFORCES, rather than a third opinion about it.
@@ -888,7 +889,7 @@ export function ModelRunEvidencePanel({
                   {claimStatus === "screening_grade" ? (
                     <StatusBadge tone="neutral">Uncalibrated by default</StatusBadge>
                   ) : null}
-                  {transitDisplay ? (
+                  {!worksheet && transitDisplay ? (
                     <StatusBadge tone={transitDisplay.tone}>{transitDisplay.label}</StatusBadge>
                   ) : null}
                 </div>
@@ -912,12 +913,14 @@ export function ModelRunEvidencePanel({
                     <dt className="text-amber-900/70 dark:text-amber-200/70">Engine version</dt>
                     <dd className="text-right font-medium">{evidence.provenance.engine_version || "—"}</dd>
                   </div>
-                  <div className="flex items-start justify-between gap-3">
-                    <dt className="text-amber-900/70 dark:text-amber-200/70">Zones</dt>
-                    <dd className="text-right font-medium">
-                      {evidence.inputs.zone_count !== null ? evidence.inputs.zone_count.toLocaleString("en-US") : "—"}
-                    </dd>
-                  </div>
+                  {!worksheet ? (
+                    <div className="flex items-start justify-between gap-3">
+                      <dt className="text-amber-900/70 dark:text-amber-200/70">Zones</dt>
+                      <dd className="text-right font-medium">
+                        {evidence.inputs.zone_count !== null ? evidence.inputs.zone_count.toLocaleString("en-US") : "—"}
+                      </dd>
+                    </div>
+                  ) : null}
                   <div className="flex items-start justify-between gap-3">
                     <dt className="text-amber-900/70 dark:text-amber-200/70">Run window</dt>
                     <dd className="text-right font-medium">
@@ -929,19 +932,21 @@ export function ModelRunEvidencePanel({
                         : ""}
                     </dd>
                   </div>
-                  <div className="flex items-start justify-between gap-3">
-                    <dt className="text-amber-900/70 dark:text-amber-200/70">Corridor hash</dt>
-                    <dd className="text-right font-mono font-medium">
-                      {shortDigest(evidence.assumptions.corridor_geojson_hash) || "—"}
-                    </dd>
-                  </div>
+                  {!worksheet ? (
+                    <div className="flex items-start justify-between gap-3">
+                      <dt className="text-amber-900/70 dark:text-amber-200/70">Corridor hash</dt>
+                      <dd className="text-right font-mono font-medium">
+                        {shortDigest(evidence.assumptions.corridor_geojson_hash) || "—"}
+                      </dd>
+                    </div>
+                  ) : null}
                 </dl>
 
                 {/* Which feed, from when. The badge above says whether transit was
                     modeled; this names the evidence behind that answer — and when
                     there was no feed, states the coverage limit as a fact instead
                     of leaving a 0% transit share to read as a measurement. */}
-                {transitDisplay || transitSelection ? (
+                {!worksheet && (transitDisplay || transitSelection) ? (
                   <div
                     className="mt-3 rounded-[14px] border border-amber-300/50 bg-amber-100/40 px-3 py-2.5 dark:border-amber-900/50 dark:bg-amber-950/30"
                     data-testid="evidence-transit-provenance"
@@ -1206,6 +1211,9 @@ export function ModelRunEvidencePanel({
                 </Button>
               </div>
 
+              {worksheet ? (
+                <p className="text-sm text-muted-foreground">{runMode.caveatSummary}</p>
+              ) : isWorkerExecutedRunMode(engineKey) ? (
               <div
                 className="rounded-[0.5rem] border border-border/65 bg-background/80 p-4"
                 data-testid="model-run-credibility-evidence"
@@ -1349,6 +1357,7 @@ export function ModelRunEvidencePanel({
                   </p>
                 </div>
               </div>
+              ) : null}
 
               {highlights.length > 0 ? (
                 <div className="module-summary-grid cols-4 mt-1">
@@ -1391,9 +1400,9 @@ export function ModelRunEvidencePanel({
                     </div>
                   </dl>
 
-                  {evidence.inputs.query_text ? (
+                  {!worksheet && evidence.inputs.query_text ? (
                     <div className="mt-4 rounded-[0.5rem] border border-border/60 bg-background/90 p-3">
-                      <p className="text-xs font-semibold text-muted-foreground">Query text</p>
+                      <p className="text-xs font-semibold text-muted-foreground">Analysis question</p>
                       <p className="mt-2 text-sm text-foreground">{evidence.inputs.query_text}</p>
                     </div>
                   ) : null}

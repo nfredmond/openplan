@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
+import { presentedSummaryText } from "@/lib/analysis/run-summary-presentation";
 import { BCA_NARRATIVE_CAVEAT } from "@/lib/bca/parameters";
 import { ENGAGEMENT_NARRATIVE_CAVEAT } from "@/lib/grants/engagement-evidence";
 import { KB_NARRATIVE_CAVEAT } from "@/lib/grants/kb-evidence";
@@ -187,6 +188,15 @@ describe("accepted report narratives outlive copy edits", () => {
       SECTIONS.map((section) => [section, factsHash(buildReportSectionFacts(fixture(), section))])
     );
     expect(current).toEqual(HASH_AT_AED8DD948);
+  });
+
+  it("keeps the saved wording of a run summary that screens now show repaired", () => {
+    const saved = "Not measured cannot say how often service calls at a stop, so the accessibility score's transit term is stop density alone. " +
+      "The composite is withheld because Safety is withheld because no crash source answered.";
+    const input = fixture();
+    input.runs = [{ ...input.runs[0], summary_text: saved }];
+    expect(JSON.stringify(buildReportSectionFacts(input, "run_summaries"))).toContain(saved);
+    expect(presentedSummaryText(input.runs[0])).not.toMatch(/cannot say how often|withheld because Safety/);
   });
 
   it.each([

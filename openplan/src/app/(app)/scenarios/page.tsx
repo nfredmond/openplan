@@ -412,7 +412,7 @@ title="Scenario sets unavailable"
                   title: scenarioSet.title,
                   kicker: entriesUnreadable
                     ? `${titleize(scenarioSet.status)} · alternatives unreadable`
-                    : `${titleize(scenarioSet.status)} · ${scenarioSet.counts.alternativeCount} alternatives`,
+                    : `${titleize(scenarioSet.status)} · ${scenarioSet.counts.alternativeCount} alternative${scenarioSet.counts.alternativeCount === 1 ? "" : "s"}`,
                   avatarChar: scenarioSet.title[0],
                   meta: [
                     ...(scenarioSet.project?.name ? [{ label: "project", value: scenarioSet.project.name }] : []),
@@ -464,7 +464,7 @@ title="Scenario sets unavailable"
 
                 <p className="mt-1.5 text-label text-muted-foreground">
                   {scenarioSet.project?.name ?? "No project"} ·{" "}
-                  {entriesUnreadable ? "alternatives unreadable" : `${scenarioSet.counts.alternativeCount} alternatives`} · {scenarioSet.planning_question ? "Planning question captured" : "Planning question pending"} · Updated {formatWorkspaceRecordTime(scenarioSet.updated_at, workspaceCalendar)}
+                  {entriesUnreadable ? "alternatives unreadable" : `${scenarioSet.counts.alternativeCount} alternative${scenarioSet.counts.alternativeCount === 1 ? "" : "s"}`} · {scenarioSet.planning_question ? "Planning question captured" : "Planning question pending"} · Updated {formatWorkspaceRecordTime(scenarioSet.updated_at, workspaceCalendar)}
                 </p>
               </CartographicSelectionLink>
             ))}
