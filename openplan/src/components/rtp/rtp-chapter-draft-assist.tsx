@@ -291,7 +291,7 @@ export function RtpChapterDraftAssist({
               className="rounded-xl border-l-2 border-[color:var(--copper)] bg-[color:var(--copper)]/8 px-4 py-3 text-sm"
             >
               <p className="font-semibold text-foreground">
-                Costs and revenue not compared yet
+                Plan balance not determined
               </p>
               <p className="mt-1.5 leading-6 text-foreground/85">
                 Remove any sentence that says or implies the plan is fiscally constrained or that
