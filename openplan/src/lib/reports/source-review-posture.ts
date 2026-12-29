@@ -92,6 +92,7 @@ export function describeReportSourceReviewPosture({
   packetMetadataUnavailable = false,
   evidenceSummary,
   evidenceChainApplies = true,
+  partialComparison = false,
   driftSummary,
   guidedComparison,
 }: {
@@ -100,6 +101,7 @@ export function describeReportSourceReviewPosture({
   evidenceSummary?: ReportEvidenceSummary;
   /** False for a report type that records no project evidence chain. */
   evidenceChainApplies?: boolean;
+  partialComparison?: boolean;
   driftSummary?: ReportDriftSummary;
   guidedComparison?: { liveEvidenceStatus?: "unassessed"; problem: string | null };
 }): ReportSourceReviewPosture {
@@ -163,7 +165,7 @@ export function describeReportSourceReviewPosture({
     return {
       state: "needs-review",
       label: "Changed source context",
-      headline: `${changedCount} source ${changedCount === 1 ? "area needs" : "areas need"} review`,
+      headline: partialComparison ? "Open the report for the full comparison." : `${changedCount} source ${changedCount === 1 ? "area needs" : "areas need"} review`,
       detail:
         "The packet still has linked evidence, but live source context has changed since generation. Review the changed source areas and regenerate before relying on this packet outside supervised draft review.",
       changedSourceText,

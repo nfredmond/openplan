@@ -347,6 +347,7 @@ export default async function ReportsPage({
         packetMetadataUnavailable,
         evidenceSummary: evidenceChainDigest,
         evidenceChainApplies: reportRecordsProjectEvidence(report),
+        partialComparison: reportRecordsProjectEvidence(report),
         driftSummary: sourceReviewDriftSummary,
         guidedComparison,
       });
@@ -1026,11 +1027,7 @@ export default async function ReportsPage({
                         ? "Checked sources match"
                         : report.sourceReviewPosture.label}
                     </StatusBadge>
-                    <span className="text-foreground/90">
-                      {report.project_id && report.sourceReviewDriftSummary.changedCount > 0
-                        ? "Open the report for the full comparison."
-                        : report.sourceReviewPosture.headline}
-                    </span>
+                    <span className="text-foreground/90">{report.sourceReviewPosture.headline}</span>
                     {report.project_id && report.fundingSnapshot ? (
                       <span className="text-muted-foreground">Funding is compared in the report.</span>
                     ) : null}
