@@ -30,8 +30,9 @@ describe("the review times in the plan details form", () => {
     fireEvent.change(screen.getByLabelText("Public review closes (America/Denver)"), { target: { value: "2026-06-15T23:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({
-      adoptionTargetDate: "2026-10-01",
+    // The two review times are checked against each other, so they go together.
+    // Nothing else was changed, so nothing else is named.
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
       publicReviewOpenAt: "2026-05-01T15:00:00.000Z",
       publicReviewCloseAt: "2026-06-16T05:00:00.000Z",
     });

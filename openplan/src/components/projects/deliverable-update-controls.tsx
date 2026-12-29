@@ -111,10 +111,6 @@ export function DeliverableUpdateControls({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           recordType: "deliverable",
-          // The route's deliverable branch requires a status. This re-asserts
-          // the status the server last rendered rather than inventing one, so
-          // saving a budget never silently advances or reverts the lane.
-          status: currentStatus,
           ...(budgetEdited ? { budgetAmount: parsedBudget.value } : {}),
           ...(percentEdited ? { percentComplete: parsedPercent.value } : {}),
         }),

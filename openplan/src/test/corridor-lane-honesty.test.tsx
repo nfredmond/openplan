@@ -322,6 +322,10 @@ describe("census measurement coverage (real summarizer, real boundary)", () => {
       race: false,
       poverty: false,
       commuteMode: false,
+      transitCommute: false,
+      walkCommute: false,
+      bikeCommute: false,
+      wfhCommute: false,
       vehicleAccess: false,
       income: false,
     });
@@ -360,6 +364,14 @@ describe("unmeasured census figures are uncitable (real grounding fact builder)"
     expect(ids).not.toContain("m_totalPopulation");
     expect(ids).not.toContain("m_pctTransit");
     expect(ids).not.toContain("m_pctZeroVehicle");
+  });
+
+  it("keeps a count of flagged tracts with the limits on that count in one fact", () => {
+    const sentence = "0 of 5 tracts flagged, 1 could not be judged.";
+    expect(buildInterpretationFacts({ disadvantagedTracts: 0, proxyUnjudgedTracts: 1,
+      burdenedLowIncomeTracts: 0 }, sentence)).toEqual([
+      { fact_id: "s_1", claim_text: sentence },
+    ]);
   });
 
   it("still offers a measured zero as a citable fact", () => {

@@ -191,11 +191,9 @@ export function compareCrashCoverage(currentMetrics: MetricsRecord, baselineMetr
 
 export type CrashCoverageComparison = ReturnType<typeof compareCrashCoverage>;
 
-/** A value and how it reads. A crash count of 0 with no crash record beside it was never shown to be a count. */
+/** A value and how it reads. */
 function readMetric(metrics: MetricsRecord, key: string): { value: number | null; label: string } {
   const value = asNumber(metrics[key]);
-  const snapshots = metrics.sourceSnapshots as MetricsRecord | null | undefined;
-  if (key === "totalFatalCrashes" && value === 0 && !snapshots?.crashes) return { value: null, label: "Not recorded" };
   return { value, label: value === null ? absentFigureLabel(metrics, key) : `${value}` };
 }
 

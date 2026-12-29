@@ -9,13 +9,21 @@
  */
 import { resolveCensusScoreInputCoverage } from "./census-score-inputs";
 import { scoreValueForPresentation } from "./score-presentation";
+import type { CensusMeasuredUniverses } from "@/lib/data-sources/census";
 import { proxyFlagIsKnown } from "@/lib/data-sources/equity";
 import { crashEvidenceState, JOBS_NOT_ESTIMATED_NOTE, jobsEvidenceState, transitEvidenceState } from "./estimated-source";
 
 type Metrics = Record<string, unknown>;
 
 /** The five census tables the income and burden proxy reads. */
-const PROXY_TABLES = ["income", "poverty", "race", "vehicleAccess", "commuteMode"];
+const PROXY_TABLES = ["income", "poverty", "race", "vehicleAccess", "commuteMode", "transitCommute"] as const;
+
+/** Whether the proxy's tract counts may be shown: every table it reads gave figures somewhere in the corridor. */
+export function proxyCountsMeasured(tables: CensusMeasuredUniverses): boolean {
+  return PROXY_TABLES.every((table) => tables[table] !== false);
+}
+
+const WALK_BIKE_TABLES = ["commuteMode", "walkCommute", "bikeCommute", "vehicleAccess"];
 
 /** The census tables each figure needs. Without one of them the figure was not measured. */
 const CENSUS_FIGURES: Record<string, readonly string[]> = {
@@ -24,19 +32,19 @@ const CENSUS_FIGURES: Record<string, readonly string[]> = {
   medianIncome: ["income"],
   pctMinority: ["race"],
   pctBelowPoverty: ["poverty"],
-  pctTransit: ["commuteMode"],
-  pctWalk: ["commuteMode"],
-  pctBike: ["commuteMode"],
-  pctWfh: ["commuteMode"],
+  pctTransit: ["commuteMode", "transitCommute"],
+  pctWalk: ["commuteMode", "walkCommute"],
+  pctBike: ["commuteMode", "bikeCommute"],
+  pctWfh: ["commuteMode", "wfhCommute"],
   pctZeroVehicle: ["vehicleAccess"],
-  walkBikeAccessTier: ["commuteMode", "vehicleAccess"],
-  walkBikeAccessScoreBoost: ["commuteMode", "vehicleAccess"],
-  walkBikeAccessRationale: ["commuteMode", "vehicleAccess"],
+  walkBikeAccessTier: WALK_BIKE_TABLES,
+  walkBikeAccessScoreBoost: WALK_BIKE_TABLES,
+  walkBikeAccessRationale: WALK_BIKE_TABLES,
   lowIncomeTracts: ["income"],
   highPovertyTracts: ["poverty"],
   highMinorityTracts: ["race"],
   lowVehicleAccessTracts: ["vehicleAccess"],
-  highTransitDependencyTracts: ["commuteMode"],
+  highTransitDependencyTracts: ["commuteMode", "transitCommute"],
   disadvantagedTracts: PROXY_TABLES,
   pctDisadvantaged: PROXY_TABLES,
   burdenedLowIncomeTracts: PROXY_TABLES,
@@ -86,20 +94,33 @@ function asRecord(value: unknown): Metrics | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Metrics) : null;
 }
 
+/** Older runs can document a complete read through quality flags alone. */
+function crashReadNotRecorded(metrics: Metrics | null | undefined): boolean {
+  return !asRecord(metrics?.sourceSnapshots)?.crashes && crashEvidenceState(metrics) !== "measured";
+}
+
 function nulled(record: Metrics, keys: readonly string[]): Metrics {
   return Object.fromEntries(keys.filter((key) => key in record).map((key) => [key, null]));
 }
 
-/** The run's metrics with every figure it did not measure set to null. The input is not changed. */
-export function withMeasuredFigures<T extends Metrics>(metrics: T): T {
+/** Also covers a missing key in an older run whose prose still gives the figure. */
+export function unmeasuredCensusFigures(metrics: Metrics): string[] {
   const censusMissing = resolveCensusScoreInputCoverage(metrics).measured === false;
   const tables = asRecord(metrics.censusMeasuredUniverses) ?? {};
-  const unmeasured = Object.keys(CENSUS_FIGURES).filter(
+  return Object.keys(CENSUS_FIGURES).filter(
     (key) => censusMissing || CENSUS_FIGURES[key].some((table) => tables[table] === false)
   );
+}
+
+/** The run's metrics with every figure it did not measure set to null. The input is not changed. */
+export function withMeasuredFigures<T extends Metrics>(metrics: T): T {
+  const unmeasured = unmeasuredCensusFigures(metrics);
+  const censusMissing = unmeasured.includes("tractCount");
 
   const crashes = crashEvidenceState(metrics);
   if (crashes === "unavailable" || crashes === "withheld") unmeasured.push(...CRASH_FIGURES);
+  // Runs saved before crash records hold a 0 whether or not a source answered.
+  if (crashReadNotRecorded(metrics)) unmeasured.push(...CRASH_FIGURES.filter((key) => metrics[key] === 0));
   if (crashes === "unavailable") unmeasured.push(...CRASH_RECORD_TOTALS);
   if (transitEvidenceState(metrics) === "unavailable") unmeasured.push(...TRANSIT_FIGURES);
   const jobsMissing = jobsEvidenceState(metrics) === "unavailable";
@@ -137,11 +158,20 @@ export function presentRunMetrics<T extends Metrics>(metrics: T): T {
   return presented as T;
 }
 
-/** What to print where a figure or score is absent: "Withheld" is a decision, "Not measured" is a missing read. */
-export function absentFigureLabel(metrics: Metrics | null | undefined, key: string): "Withheld" | "Not measured" {
-  return key.endsWith("Score") || (CRASH_FIGURES.includes(key) && crashEvidenceState(metrics) === "withheld")
-    ? "Withheld"
-    : "Not measured";
+/**
+ * What to print where a figure or score is absent: "Withheld" is a decision,
+ * "Not measured" is a missing read, and "Not recorded" is a crash count from a
+ * run that kept no crash record to say whether one was read.
+ */
+export function absentFigureLabel(
+  metrics: Metrics | null | undefined,
+  key: string
+): "Withheld" | "Not measured" | "Not recorded" {
+  if (key.endsWith("Score")) return "Withheld";
+  if (!CRASH_FIGURES.includes(key)) return "Not measured";
+  const crashes = crashEvidenceState(metrics);
+  if (crashes === "withheld") return "Withheld";
+  return crashes === "unavailable" || !crashReadNotRecorded(metrics) ? "Not measured" : "Not recorded";
 }
 
 /** Older runs saved "not flagged" for a tract whose figures were missing. */

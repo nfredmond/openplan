@@ -225,6 +225,7 @@ export const FA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "در حال حاضر نتوانستیم شما را ثبت‌نام کنیم. لطفاً دوباره امتحان کنید.",
   "portal.cancelReply": "لغو پاسخ",
   "portal.removePhoto": "حذف عکس",
+  "portal.photoKept": "عکس قبلی شما هنوز پیوست است.",
   "portal.shareAnother": "ارسال پاسخی دیگر",
   "portal.sortBy": "مرتب‌سازی بر اساس",
   "survey.title": "نظرسنجی",

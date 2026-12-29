@@ -25,9 +25,11 @@ const validateCampaignCategoryAccessMock = vi.fn();
 
 const questionReadMaybeSingle = vi.fn();
 const questionUpdateSingle = vi.fn();
-const questionUpdateMock = vi.fn(() => ({
-  eq: () => ({ eq: () => ({ select: () => ({ single: questionUpdateSingle }) }) }),
-}));
+const questionUpdateSelect = vi.fn((columns: string) => {
+  void columns;
+  return { single: questionUpdateSingle };
+});
+const questionUpdateMock = vi.fn(() => ({ eq: () => ({ eq: () => ({ select: questionUpdateSelect }) }) }));
 const questionDeleteResolve = vi.fn();
 const questionDeleteMock = vi.fn(() => ({ eq: () => ({ eq: questionDeleteResolve }) }));
 const optionsListResolve = vi.fn();
@@ -225,6 +227,8 @@ describe("PATCH /api/engagement/campaigns/[campaignId]/survey/questions/[questio
 
     expect(response.status).toBe(200);
     expect(questionUpdateMock).toHaveBeenCalled();
+    // The builder replaces its copy with this row, so a draft must come back marked as one.
+    expect(questionUpdateSelect.mock.calls[0][0].split(", ")).toContain("status");
   });
 
   it("still 404s when the read SUCCEEDED and this campaign has no such question", async () => {

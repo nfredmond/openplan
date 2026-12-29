@@ -1,5 +1,5 @@
 import { fetchJsonWithRetry } from "./http";
-import { evaluateProxyDisadvantage, proxyFlagIsKnown } from "./equity";
+import { evaluateProxyDisadvantage } from "./equity";
 import { TIGER_ACS_TRACT_LAYER, type CensusTractOverlayAvailability } from "./census";
 
 export type CensusTractOverlayMetrics = {
@@ -92,21 +92,10 @@ export async function fetchTractOverlayFeatures(
     // were the "same thresholds as screenEquity". They agreed by luck, not by
     // construction: nothing failed if one moved. It now calls the one evaluator,
     // so the shading on the map and the count on the scorecard cannot disagree.
-    const {
-      disadvantaged: isDisadvantaged,
-      zeroVehiclePct,
-      transitCommutePct,
-    } = evaluateProxyDisadvantage(tract);
-
-    // Current ACS reads retain suppression and denominator availability.
-    // Older inputs without that provenance retain their recorded values.
-    const available = tract.overlayAvailability;
-    const shares = {
-      pctMinority: available?.pctMinority === false ? null : tract.pctMinority,
-      pctBelowPoverty: available?.pctBelowPoverty === false ? null : tract.pctBelowPoverty,
-      zeroVehiclePct: available?.zeroVehiclePct === false ? null : zeroVehiclePct,
-      transitCommutePct: available?.transitCommutePct === false ? null : transitCommutePct,
-    };
+    // Shares and flag come back null where the ACS gave no count for them.
+    // Older inputs without that record keep their values.
+    const { disadvantaged, pctMinority, pctBelowPoverty, zeroVehiclePct, transitCommutePct } =
+      evaluateProxyDisadvantage(tract);
 
     overlays.push({
       type: "Feature",
@@ -117,8 +106,11 @@ export async function fetchTractOverlayFeatures(
         name: String(feature.properties?.NAME ?? feature.properties?.BASENAME ?? geoid),
         population: tract.population,
         medianIncome: tract.medianIncome,
-        ...shares,
-        isDisadvantaged: isDisadvantaged ? 1 : proxyFlagIsKnown(tract.medianIncome, Object.values(shares)) ? 0 : null,
+        pctMinority,
+        pctBelowPoverty,
+        zeroVehiclePct,
+        transitCommutePct,
+        isDisadvantaged: disadvantaged === null ? null : Number(disadvantaged),
       },
     });
   }

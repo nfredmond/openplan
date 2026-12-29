@@ -202,7 +202,8 @@ describe("Appendix E prints each proxy count with its total and its rule", () =>
   });
 
   it("does not count a tract with no reported median as low-income, as the line says", () => {
-    expect(evaluateProxyDisadvantage(tract("06000000300", null, 60))).toMatchObject({ lowIncome: false, disadvantaged: false });
+    // Not counted, and not said to be clear of the proxy either: the flag is unknown.
+    expect(evaluateProxyDisadvantage(tract("06000000300", null, 60))).toMatchObject({ lowIncome: false, disadvantaged: null });
   });
 
   it("separates missing medians from reported incomes above and below the line", () => {
@@ -224,6 +225,11 @@ describe("Appendix E prints each proxy count with its total and its rule", () =>
     expect(fact(equityOf(recordsFor(metrics)), LOW_INCOME_LABEL)).toContain(
       "Tracts without a reported median household income: Not recorded."
     );
+  });
+
+  it("prints unknown proxy flags with the count even when every tract has an income", () => {
+    const records = recordsFor({ ...retrieved(5, 0, 1), tractsWithoutReportedMedian: 0, proxyUnjudgedTracts: 1 });
+    expect(fact(equityOf(records), FLAGGED_LABEL)).toContain("0 of 5 tracts, 1 could not be judged.");
   });
 
   it("writes 1 tract and 2 tracts", () => {

@@ -180,6 +180,7 @@ describe("the operator can see and change which RTP the campaign feeds", () => {
     expect(await screen.findByText(/RTP cycles in this workspace could not be read/i)).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Regional Transportation Plan/ })).not.toBeInTheDocument();
 
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Renamed campaign" } });
     await save();
     await waitFor(() => expect(patchBodies).toHaveLength(1));
     expect(patchBodies[0]).not.toHaveProperty("rtpCycleId");

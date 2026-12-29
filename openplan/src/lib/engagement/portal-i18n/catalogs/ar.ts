@@ -225,6 +225,7 @@ export const AR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "تعذّر تسجيلك الآن. يُرجى المحاولة مرة أخرى.",
   "portal.cancelReply": "إلغاء الرد",
   "portal.removePhoto": "إزالة الصورة",
+  "portal.photoKept": "صورتك السابقة ما زالت مرفقة.",
   "portal.shareAnother": "مشاركة رد آخر",
   "portal.sortBy": "الترتيب حسب",
   "survey.title": "الاستبيان",

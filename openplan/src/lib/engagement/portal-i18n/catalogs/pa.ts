@@ -225,6 +225,7 @@ export const PA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "ਅਸੀਂ ਹੁਣੇ ਤੁਹਾਨੂੰ ਸਾਈਨ ਅੱਪ ਨਹੀਂ ਕਰ ਸਕੇ। ਕਿਰਪਾ ਕਰਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
   "portal.cancelReply": "ਜਵਾਬ ਰੱਦ ਕਰੋ",
   "portal.removePhoto": "ਫ਼ੋਟੋ ਹਟਾਓ",
+  "portal.photoKept": "ਤੁਹਾਡੀ ਪਹਿਲਾਂ ਵਾਲੀ ਫ਼ੋਟੋ ਅਜੇ ਵੀ ਨੱਥੀ ਹੈ।",
   "portal.shareAnother": "ਇੱਕ ਹੋਰ ਜਵਾਬ ਸਾਂਝਾ ਕਰੋ",
   "portal.sortBy": "ਇਸ ਅਨੁਸਾਰ ਕ੍ਰਮਬੱਧ ਕਰੋ",
   "survey.title": "ਸਰਵੇਖਣ",

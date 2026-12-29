@@ -225,6 +225,7 @@ export const RU_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "Сейчас не удалось оформить подписку. Попробуйте ещё раз.",
   "portal.cancelReply": "Отменить ответ",
   "portal.removePhoto": "Удалить фото",
+  "portal.photoKept": "Ваша прежняя фотография по-прежнему прикреплена.",
   "portal.shareAnother": "Отправить ещё один ответ",
   "portal.sortBy": "Сортировать",
   "survey.title": "Опрос",

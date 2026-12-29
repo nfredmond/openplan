@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { changedFields } from "@/lib/api/changed-fields";
 import { AssigneePicker } from "@/components/workspaces/assignee-picker";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -382,6 +383,14 @@ async function patchJson(url: string, body: Record<string, unknown>, fallback: s
   }
 }
 
+/** A person's details as the save sends them. An emptied text clears the field. */
+const staffDetails = (person: Pick<StaffRow, "name" | "title" | "defaultLaborCategory" | "userId">) => ({
+  name: person.name.trim(),
+  title: person.title?.trim() || null,
+  defaultLaborCategory: person.defaultLaborCategory?.trim() || null,
+  userId: person.userId ?? null,
+});
+
 /**
  * One staff row, with the two changes a firm actually makes: correcting how the
  * person is recorded, and retiring them. Retiring is a status change rather than
@@ -403,11 +412,27 @@ function StaffRowEditor({
   const [title, setTitle] = useState(member.title ?? "");
   const [category, setCategory] = useState(member.defaultLaborCategory ?? "");
   const [userId, setUserId] = useState<string | null>(member.userId ?? null);
+  // The person as they stood when the form opened.
+  const [opened, setOpened] = useState(member);
   const [busy, setBusy] = useState<"save" | "active" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  function openForm() {
+    setError(null);
+    setName(member.name);
+    setUserId(member.userId ?? null);
+    setTitle(member.title ?? "");
+    setCategory(member.defaultLaborCategory ?? "");
+    setOpened(member);
+    setOpen(true);
+  }
+
   async function run(kind: "save" | "active", body: Record<string, unknown>) {
     setError(null);
+    if (Object.keys(body).length === 0) {
+      setOpen(false);
+      return;
+    }
     setBusy(kind);
     try {
       await patchJson(`/api/invoicing/staff/${member.id}`, { workspaceId, ...body }, "Could not save this staff record.");
@@ -436,7 +461,7 @@ function StaffRowEditor({
           </StatusBadge>
           {canWrite && !open ? (
             <>
-              <button type="button" className="openplan-inline-label" onClick={() => setOpen(true)}>
+              <button type="button" className="openplan-inline-label" onClick={openForm}>
                 Edit
               </button>
               <button
@@ -475,13 +500,12 @@ function StaffRowEditor({
               type="button"
               size="sm"
               disabled={busy === "save" || name.trim() === ""}
+              // Only what was changed here, so an older page does not undo a colleague's edit.
               onClick={() =>
-                void run("save", {
-                  name: name.trim(),
-                  userId,
-                  title: title.trim() === "" ? null : title.trim(),
-                  defaultLaborCategory: category.trim() === "" ? null : category.trim(),
-                })
+                void run(
+                  "save",
+                  changedFields(staffDetails(opened), staffDetails({ name, title, defaultLaborCategory: category, userId }))
+                )
               }
             >
               {busy === "save" ? (
@@ -499,10 +523,6 @@ function StaffRowEditor({
               onClick={() => {
                 setOpen(false);
                 setError(null);
-                setName(member.name);
-                setUserId(member.userId ?? null);
-                setTitle(member.title ?? "");
-                setCategory(member.defaultLaborCategory ?? "");
               }}
             >
               Cancel
@@ -548,11 +568,14 @@ function RateTableRowEditor({
       hourlyRate: String(entry.hourlyRate),
     }))
   );
+  // The table as it stood when the form opened.
+  const [opened, setOpened] = useState(table);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function reset() {
-    setOpen(false);
+  function openForm() {
+    setOpen(true);
+    setOpened(table);
     setError(null);
     setName(table.name);
     setEngagementId(table.engagementId ?? "");
@@ -570,17 +593,32 @@ function RateTableRowEditor({
     setError(null);
     setBusy(true);
     try {
-      await patchJson(
-        `/api/invoicing/rate-tables/${table.id}`,
+      // Only what was changed here, so an older page does not undo a colleague's
+      // edit. The price list is one field, sent whole when any price changed.
+      const changes = changedFields(
         {
-          workspaceId,
+          name: opened.name.trim(),
+          engagementId: opened.engagementId || null,
+          effectiveDate: opened.effectiveDate || null,
+          entries: opened.entries.map((entry) => ({
+            laborCategory: entry.laborCategory.trim(),
+            hourlyRate: Number(entry.hourlyRate),
+          })),
+        },
+        {
           name: name.trim(),
-          engagementId: engagementId === "" ? null : engagementId,
+          engagementId: engagementId || null,
           effectiveDate: effectiveDate || null,
           entries: rateEntries(drafts),
-        },
-        "Could not save this rate table."
+        }
       );
+      if (Object.keys(changes).length > 0) {
+        await patchJson(
+          `/api/invoicing/rate-tables/${table.id}`,
+          { workspaceId, ...changes },
+          "Could not save this rate table."
+        );
+      }
       setOpen(false);
       router.refresh();
     } catch (cause) {
@@ -604,7 +642,7 @@ function RateTableRowEditor({
             {table.engagementId ? `Engagement: ${table.engagementTitle ?? "Unknown"}` : "Workspace default"}
           </StatusBadge>
           {canWrite && !open ? (
-            <button type="button" className="openplan-inline-label" onClick={() => setOpen(true)}>
+            <button type="button" className="openplan-inline-label" onClick={openForm}>
               Reprice
             </button>
           ) : null}
@@ -682,7 +720,7 @@ function RateTableRowEditor({
             </div>
           ))}
           <p className="text-xs text-muted-foreground">
-            Saving replaces this table&rsquo;s whole price list with the categories shown here.
+            Changing a price replaces this table&rsquo;s whole price list with the categories shown here.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <button
@@ -707,7 +745,12 @@ function RateTableRowEditor({
                 "Save rate table"
               )}
             </Button>
-            <button type="button" className="openplan-inline-label openplan-inline-label-muted" onClick={reset}>
+            <button type="button" className="openplan-inline-label openplan-inline-label-muted"
+              onClick={() => {
+                setOpen(false);
+                setError(null);
+              }}
+            >
               Cancel
             </button>
           </div>

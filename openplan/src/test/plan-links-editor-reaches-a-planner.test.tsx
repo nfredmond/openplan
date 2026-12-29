@@ -553,9 +553,7 @@ describe("plan links reach a planner", () => {
     submitPlanForm();
     await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());
 
-    expect(patchBodies[0]).toMatchObject({ title: "Countywide ATP, second draft" });
-    expect(patchBodies[0]).not.toHaveProperty("addLinks");
-    expect(patchBodies[0]).not.toHaveProperty("removeLinks");
+    expect(patchBodies[0]).toEqual({ title: "Countywide ATP, second draft" });
     expect(store.plan_links).toContain(colleaguesLink);
     expect(store.plan_links).toHaveLength(3);
 
@@ -568,10 +566,10 @@ describe("plan links reach a planner", () => {
     expect(patchBodies[1].removeLinks).toEqual([{ linkType: "scenario_set", linkedId: SCENARIO_ID }]);
     expect(store.plan_links).toContain(colleaguesLink);
 
-    // A third save has nothing left to change, so it names no link again.
+    // A third save has nothing left to change, so it sends nothing.
     submitPlanForm();
-    await waitFor(() => expect(patchBodies).toHaveLength(3));
-    expect(patchBodies[2]).not.toHaveProperty("removeLinks");
+    expect(await screen.findByText("No changes to save.")).toBeInTheDocument();
+    expect(patchBodies).toHaveLength(2);
   });
 
   it("sends no link change when the stored link set could not be read, so saving cannot delete them", async () => {
@@ -588,6 +586,7 @@ describe("plan links reach a planner", () => {
     // A failed read is not an answer: no picker claims the plan has no links.
     expect(document.querySelector("#plan-control-links-report")).toBeNull();
 
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Countywide ATP, second draft" } });
     submitPlanForm();
 
     await waitFor(() => expect(patchBodies).toHaveLength(1));
@@ -627,6 +626,7 @@ describe("plan links reach a planner", () => {
     expect(selectFor("Linked reports").options).toHaveLength(200);
     expect(screen.getByText(/showing the 200 most recently updated/i)).toBeInTheDocument();
 
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Countywide ATP, second draft" } });
     submitPlanForm();
 
     await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());
@@ -740,6 +740,7 @@ describe("plan links reach a planner", () => {
     expect(document.querySelector("#plan-control-links-report")).toBeNull();
     expect(screen.getByText(/this list could not be read/i)).toBeInTheDocument();
 
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Countywide ATP, second draft" } });
     submitPlanForm();
 
     await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { grantDeadlineDraft, grantDeadlinePatch } from "@/lib/grants/deadline-edit";
+import {
+  closingChangeBreaksOrder,
+  enteredOpening,
+  formatDeadline,
+  fundingOpening,
+  grantDeadlineDraft,
+  grantDeadlinePatch,
+} from "@/lib/grants/deadline-edit";
+import { isTrackedGrantsGovListing, toFundingOpportunityDraft } from "@/lib/grants/grants-gov";
+import { instantFromWallClock } from "@/lib/time/workspace-calendar";
 
 const recorded = {
   opensAt: null as string | null,
@@ -69,7 +78,8 @@ describe("deliberate recorded deadline edits", () => {
   // grants.gov publishes days, kept as midnight and 23:59:59 UTC. Read on the
   // workspace's clock, a May 1 opening filled the field with April 30 at 17:00.
   it.each(["America/Los_Angeles", "Pacific/Guam", "UTC"])("keeps a published day on its own day in %s and leaves it alone", (zone) => {
-    const listing = { opensAt: "2027-05-01T00:00:00+00:00", closesAt: "2027-06-30T23:59:59+00:00", decisionDueAt: null };
+    const opensAt = fundingOpening({ opens_at: "2027-05-01T00:00:00+00:00", summary: "grants.gov opportunity FTA-1 (posted)." });
+    const listing = { opensAt, closesAt: "2027-06-30T23:59:59+00:00", decisionDueAt: null };
     const draft = grantDeadlineDraft(listing, zone);
     expect(draft).toEqual({ opensAt: "2027-05-01T00:00", closesAt: "2027-06-30T23:59", decisionDueAt: "" });
     expect(grantDeadlinePatch(listing, draft, zone)).toEqual({});
@@ -80,5 +90,79 @@ describe("deliberate recorded deadline edits", () => {
     expect(Object.keys(grantDeadlinePatch(listing, { ...draft, opensAt: "2027-06-30T20:00" }, zone))).toEqual(["opensAt"]);
     expect(() => grantDeadlinePatch(listing, { ...draft, closesAt: "2027-04-30T18:00" }, zone)).toThrow(order);
     expect(() => grantDeadlinePatch(listing, { ...draft, opensAt: "2027-07-01T00:00" }, zone)).toThrow(order);
+  });
+});
+
+const ZONES = ["Pacific/Honolulu", "America/Los_Angeles", "America/New_York", "UTC", "Pacific/Guam", "Asia/Tokyo"];
+
+/** The local hour that is midnight UTC on January 5, 2027, the instant a listing's January 5 is stored as. */
+const MIDNIGHT_UTC_LOCAL: Record<string, string> = {
+  "Pacific/Honolulu": "2027-01-04T14:00",
+  "America/Los_Angeles": "2027-01-04T16:00",
+  "America/New_York": "2027-01-04T19:00",
+  UTC: "2027-01-05T00:00",
+  "Pacific/Guam": "2027-01-05T10:00",
+  "Asia/Tokyo": "2027-01-05T09:00",
+};
+
+describe.each(ZONES)("a date typed by a person and a day read from a listing, in %s", (zone) => {
+  const local = MIDNIGHT_UTC_LOCAL[zone];
+  const day = Number(local.slice(8, 10));
+  const typedText = `January ${day}, 2027 at ${local.slice(11)} (${zone})`;
+  const listing = toFundingOpportunityDraft({
+    id: "1", number: "FTA-2027-001", title: "Bus grants", agencyCode: null, agencyName: null, status: "posted",
+    openDate: "2027-01-05", closeDate: "2027-02-10", cfdaList: [], detailUrl: "https://www.grants.gov/1",
+  });
+  const listingRow = { opens_at: listing.opensAt!, cadence_label: listing.cadenceLabel, summary: listing.summary };
+
+  it("keeps every typed date on the day and minute it was typed", () => {
+    const instant = instantFromWallClock(local, zone)!;
+    expect(instant).toBe("2027-01-05T00:00:00.000Z");
+    const row = { opens_at: instant, summary: "Entered by hand" };
+    const saved = { opensAt: fundingOpening(row), closesAt: instant, decisionDueAt: instant };
+    expect(grantDeadlineDraft(saved, zone)).toEqual({ opensAt: local, closesAt: local, decisionDueAt: local });
+    expect(formatDeadline(saved.opensAt, "opens", zone)).toBe(typedText);
+    expect(formatDeadline(saved.closesAt, "closes", zone)).toBe(typedText);
+    expect(formatDeadline(saved.decisionDueAt, "decision", zone)).toBe(typedText);
+
+    // A closing one hour after the typed opening is in order, and one minute before it is not.
+    const plus = (minutes: number) => new Date(Date.parse(instant) + minutes * 60_000).toISOString();
+    expect(closingChangeBreaksOrder(saved, { closesAt: plus(60) }, zone)).toBe(false);
+    expect(closingChangeBreaksOrder(saved, { closesAt: plus(-1) }, zone)).toBe(true);
+  });
+
+  it("keeps a typed 23:59 closing and decision as the times they are", () => {
+    const instant = instantFromWallClock("2027-01-04T23:59", zone)!;
+    expect(formatDeadline(instant, "closes", zone)).toBe(`January 4, 2027 at 23:59 (${zone})`);
+    expect(grantDeadlineDraft({ opensAt: null, closesAt: instant, decisionDueAt: instant }, zone))
+      .toMatchObject({ closesAt: "2027-01-04T23:59", decisionDueAt: "2027-01-04T23:59" });
+  });
+
+  it("keeps a listing's days as days", () => {
+    const opensAt = fundingOpening(listingRow);
+    expect(formatDeadline(opensAt, "opens", zone)).toBe("Jan 5, 2027");
+    expect(formatDeadline(listing.closesAt, "closes", zone)).toBe("Feb 10, 2027 (deadline time per NOFO)");
+    const saved = { opensAt, closesAt: listing.closesAt!, decisionDueAt: null };
+    expect(grantDeadlineDraft(saved, zone)).toMatchObject({ opensAt: "2027-01-05T00:00", closesAt: "2027-02-10T23:59" });
+    expect(grantDeadlinePatch(saved, grantDeadlineDraft(saved, zone), zone)).toEqual({});
+    expect(closingChangeBreaksOrder(saved, { closesAt: instantFromWallClock("2027-01-05T00:30", zone) }, zone)).toBe(false);
+    expect(closingChangeBreaksOrder(saved, { closesAt: instantFromWallClock("2027-01-04T23:30", zone) }, zone)).toBe(true);
+  });
+
+  it("keeps an opening typed over a listing's day", () => {
+    const stored = enteredOpening(listingRow, instantFromWallClock(local, zone));
+    const reread = fundingOpening({ ...listingRow, opens_at: stored });
+    expect(formatDeadline(reread, "opens", zone)).toBe(typedText);
+    expect(grantDeadlineDraft({ opensAt: reread, closesAt: null, decisionDueAt: null }, zone).opensAt).toBe(local);
+  });
+});
+
+describe("whether a record names its grants.gov listing", () => {
+  it("reads either of the two texts tracking writes, and the older dash", () => {
+    const summary = "grants.gov opportunity FTA-2027-001 (posted). Verify it.";
+    expect(isTrackedGrantsGovListing({ cadence_label: "Annual", summary })).toBe(true);
+    expect(isTrackedGrantsGovListing({ cadence_label: "grants.gov forecasted \u2014 verify current timing in the NOFO.", summary: null })).toBe(true);
+    expect(isTrackedGrantsGovListing({ cadence_label: "Annual", summary: "See grants.gov opportunity FTA-2027-001 (posted)." })).toBe(false);
+    expect(isTrackedGrantsGovListing({ cadence_label: "grants.gov cycle, yearly", summary: null })).toBe(false);
   });
 });

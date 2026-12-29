@@ -10,7 +10,7 @@ import { saveFailedResponse } from "@/lib/http/write-outcome";
 const TIME_ENTRY_SELECT =
   "id, workspace_id, staff_id, engagement_id, deliverable_id, entry_date, hours, notes, billable, work_program_id, labor_category, billed_line_item_id, created_by, created_at, updated_at";
 
-// Leave room for a lookahead row without exceeding one line’s 500 source IDs.
+// One invoice line accepts 500 source IDs. The exact count tells us whether more remain.
 const TIME_ENTRY_LIST_LIMIT = 500;
 
 const listTimeEntriesQuerySchema = z.object({
@@ -85,7 +85,7 @@ export async function GET(request: NextRequest) {
     const { workspaceId, engagementId, staffId, unbilled, periodStart, periodEnd } = parsed.data;
     function scopedEntries(countOnly = false) {
       const table = supabase.from("invoicing_time_entries");
-      let query = (countOnly ? table.select("id", { count: "exact", head: true }) : table.select(TIME_ENTRY_SELECT))
+      let query = (countOnly ? table.select("id", { count: "exact", head: true }) : table.select(TIME_ENTRY_SELECT, { count: "exact" }))
         .eq("workspace_id", workspaceId);
       if (engagementId) query = query.eq("engagement_id", engagementId);
       if (staffId) query = query.eq("staff_id", staffId);
@@ -95,12 +95,12 @@ export async function GET(request: NextRequest) {
 
     let query = scopedEntries();
     if (periodStart && periodEnd) query = query.gte("entry_date", periodStart).lte("entry_date", periodEnd);
-    const [{ data, error }, older, later] = await Promise.all([
-      query.order("entry_date", { ascending: false }).order("id", { ascending: true }).limit(TIME_ENTRY_LIST_LIMIT + 1),
+    const [{ data, error, count }, older, later] = await Promise.all([
+      query.order("entry_date", { ascending: false }).order("id", { ascending: true }).limit(TIME_ENTRY_LIST_LIMIT),
       unbilled && periodStart ? scopedEntries(true).lt("entry_date", periodStart) : null,
       unbilled && periodEnd ? scopedEntries(true).gt("entry_date", periodEnd) : null,
     ]);
-    if (error || !data || [older, later].some((read) => read && (read.error || read.count == null))) {
+    if (error || !data || count == null || data.length < Math.min(count, TIME_ENTRY_LIST_LIMIT) || [older, later].some((read) => read && (read.error || read.count == null))) {
       audit.error("invoicing_time_entries_list_failed", {
         message: error?.message ?? older?.error?.message ?? later?.error?.message ?? "Incomplete read",
         workspaceId,
@@ -110,7 +110,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       timeEntries: data.slice(0, TIME_ENTRY_LIST_LIMIT),
-      hasMore: data.length > TIME_ENTRY_LIST_LIMIT,
+      hasMore: count > TIME_ENTRY_LIST_LIMIT,
       olderCount: older?.count,
       laterCount: later?.count,
     });

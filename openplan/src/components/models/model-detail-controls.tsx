@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { changedFields } from "@/lib/api/changed-fields";
 import { changedLinks } from "@/lib/api/link-changes";
 import { MODEL_FAMILY_OPTIONS, MODEL_STATUS_OPTIONS } from "@/lib/models/catalog";
 
@@ -77,6 +78,17 @@ function fromLocalDateTimeValue(value: string): string | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
+function parseConfigJson(text: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text || "{}");
+  } catch (error) {
+    throw new Error(error instanceof Error ? error.message : "Config JSON is invalid");
+  }
+  if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") throw new Error("Config JSON must be an object");
+  return parsed as Record<string, unknown>;
+}
+
 export function ModelDetailControls({
   model,
   projects,
@@ -122,8 +134,27 @@ export function ModelDetailControls({
     project_record: linkedProjectIds,
   };
   const [savedLinks, setSavedLinks] = useState(links);
+  const details = {
+    title,
+    projectId: projectId || null,
+    scenarioSetId: scenarioSetId || null,
+    modelFamily,
+    status,
+    configVersion: configVersion.trim() || null,
+    ownerLabel: ownerLabel.trim() || null,
+    horizonLabel: horizonLabel.trim() || null,
+    summary: summary.trim() || null,
+    assumptionsSummary: assumptionsSummary.trim() || null,
+    inputSummary: inputSummary.trim() || null,
+    outputSummary: outputSummary.trim() || null,
+    configJson: configJsonText,
+    lastValidatedAt,
+    lastRunRecordedAt,
+  };
+  const [savedDetails, setSavedDetails] = useState(details);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!scenarioSetId) return;
@@ -159,43 +190,29 @@ export function ModelDetailControls({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setMessage(null);
     setIsSaving(true);
 
     try {
-      let parsedConfigJson: Record<string, unknown>;
-      try {
-        const parsed = JSON.parse(configJsonText || "{}");
-        if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") {
-          throw new Error("Config JSON must be an object");
-        }
-        parsedConfigJson = parsed as Record<string, unknown>;
-      } catch (parseError) {
-        throw new Error(parseError instanceof Error ? parseError.message : "Config JSON is invalid");
+      // Only what was changed here is sent. Anything a colleague saved since this
+      // page loaded stays, and so does a date's stored time to the second.
+      const { configJson, lastValidatedAt: validated, lastRunRecordedAt: ran, ...changed } = changedFields(savedDetails, details);
+      const changes = {
+        ...changed,
+        ...(configJson !== undefined ? { configJson: parseConfigJson(configJson) } : {}),
+        ...(validated !== undefined ? { lastValidatedAt: fromLocalDateTimeValue(validated) } : {}),
+        ...(ran !== undefined ? { lastRunRecordedAt: fromLocalDateTimeValue(ran) } : {}),
+        ...changedLinks(savedLinks, links),
+      };
+      if (Object.keys(changes).length === 0) {
+        setMessage("No changes to save.");
+        return;
       }
 
       const response = await fetch(`/api/models/${model.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          title,
-          projectId: projectId || null,
-          scenarioSetId: scenarioSetId || null,
-          modelFamily,
-          status,
-          configVersion: configVersion.trim() ? configVersion.trim() : null,
-          ownerLabel: ownerLabel.trim() ? ownerLabel.trim() : null,
-          horizonLabel: horizonLabel.trim() ? horizonLabel.trim() : null,
-          summary: summary.trim() ? summary.trim() : null,
-          assumptionsSummary: assumptionsSummary.trim() ? assumptionsSummary.trim() : null,
-          inputSummary: inputSummary.trim() ? inputSummary.trim() : null,
-          outputSummary: outputSummary.trim() ? outputSummary.trim() : null,
-          configJson: parsedConfigJson,
-          lastValidatedAt: fromLocalDateTimeValue(lastValidatedAt),
-          lastRunRecordedAt: fromLocalDateTimeValue(lastRunRecordedAt),
-          // Only the links changed here are sent, so one a colleague added or
-          // removed since this page loaded stays as stored.
-          ...changedLinks(savedLinks, links),
-        }),
+        body: JSON.stringify(changes),
       });
 
       const payload = (await response.json()) as { error?: string };
@@ -204,6 +221,8 @@ export function ModelDetailControls({
       }
 
       setSavedLinks(links);
+      setSavedDetails(details);
+      setMessage("Saved.");
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to update model");
@@ -595,6 +614,10 @@ export function ModelDetailControls({
             {error}
           </p>
         ) : null}
+
+        <p role="status" className="text-sm text-foreground empty:hidden">
+          {message}
+        </p>
 
         <Button type="submit" disabled={isSaving} className="w-full sm:w-auto">
           {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}

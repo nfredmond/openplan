@@ -4,6 +4,8 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { normalizeContractCommand } from "./calculation";
+import { currentSettlementEvents } from "./closeout";
+import { currentActuals } from "./reconciliation";
 import { contractCommandSchema, type ContractCommand, type ContractState } from "./schema";
 import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import { refuseFutureDate } from "@/lib/time/refuse-future-date";
@@ -28,15 +30,21 @@ export async function contractAccess(engagementId: string) {
  if (result.error) return { response: reportingError(result.error), refusedReader: contractReadRefusedReader(result.error) };
  return { user, client, service, state: result.data };
 }
-/** The date a command gives money as paid, when that date is being entered now. A date already saved is not checked again. */
+/**
+ * The date a command gives money as paid, when that date starts counting now. Only the current version of
+ * money already counted as the same kind on the same date is left unchecked: an excluded event, an earlier
+ * version or another kind was never counted on that date, so bringing it in is a new payment date.
+ */
 function enteredPaymentDate(command: ContractCommand, state: ContractState): string | null {
  if (command.kind === "settlement") {
   const { eventId, kind, state: eventState, date } = command.content;
-  const kept = state.closeout?.settlements.some(saved => saved.content.eventId === eventId && saved.content.date === date);
-  return (kind === "payment" || kind === "refund") && eventState === "recorded" && !kept ? date : null;
+  if ((kind !== "payment" && kind !== "refund") || eventState !== "recorded") return null;
+  const counted = currentSettlementEvents(state.closeout?.settlements ?? []).some(saved => saved.content.eventId === eventId && saved.content.kind === kind && saved.content.date === date);
+  return counted ? null : date;
  }
  if (command.kind !== "actual" || command.category !== "payment" || command.status === "excluded") return null;
- return state.actuals.some(saved => saved.entry_id === command.entryId && saved.command.entryDate === command.entryDate) ? null : command.entryDate;
+ const counted = currentActuals(state.actuals).some(saved => saved.entry_id === command.entryId && saved.command.category === "payment" && saved.command.status === "approved" && saved.command.entryDate === command.entryDate);
+ return counted ? null : command.entryDate;
 }
 /**
  * Refuse a payment dated after the workspace's day. The calendar is read with the service client, as the

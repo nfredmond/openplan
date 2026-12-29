@@ -139,8 +139,9 @@ describe("FundingOpportunityDecisionControls", () => {
     expect(screen.getByRole("link", { name: "Record the award" })).toHaveAttribute("href", AWARD_HREF);
 
     // The planner has since closed the call. Saving notes must not mark it awarded again.
+    fireEvent.change(screen.getByLabelText("Fit notes"), { target: { value: "Award letter filed." } });
     await saveDecision("awarded");
-    expect(body(1)).not.toHaveProperty("status");
+    expect(body(1)).toEqual({ fitNotes: "Award letter filed." });
 
     // Undoing the decision leaves the status alone and says where to change it.
     await saveDecision("denied");

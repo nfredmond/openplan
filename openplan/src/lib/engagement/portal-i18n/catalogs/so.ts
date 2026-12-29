@@ -225,6 +225,7 @@ export const SO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "Hadda kuma diiwaan gelin karin. Fadlan mar kale isku day.",
   "portal.cancelReply": "Jooji jawaabta",
   "portal.removePhoto": "Ka saar sawirka",
+  "portal.photoKept": "Sawirkaagii hore weli wuu ku lifaaqan yahay.",
   "portal.shareAnother": "Wadaag jawaab kale",
   "portal.sortBy": "U kala sooc",
   "survey.title": "Sahan",

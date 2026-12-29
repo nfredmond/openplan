@@ -225,6 +225,7 @@ export const KM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "យើងមិនអាចចុះឈ្មោះលោកអ្នកបាននៅពេលនេះទេ។ សូមព្យាយាមម្តងទៀត។",
   "portal.cancelReply": "បោះបង់ការឆ្លើយតប",
   "portal.removePhoto": "លុបរូបថត",
+  "portal.photoKept": "រូបថតពីមុនរបស់លោកអ្នកនៅតែភ្ជាប់ដដែល។",
   "portal.shareAnother": "ចែករំលែកចម្លើយមួយទៀត",
   "portal.sortBy": "តម្រៀបតាម",
   "survey.title": "ការស្ទង់មតិ",

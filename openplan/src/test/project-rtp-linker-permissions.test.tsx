@@ -268,6 +268,18 @@ describe("ProjectRtpLinker plan editing access", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("sends only the rating that was changed, and shows a colleague's once saved", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ link: { priority_scores: { vmt_reduction: 3 } } }), { status: 200 }));
+    render(<ProjectRtpLinker {...PROPS} existingLinks={[{ ...LINK, priorityScores: { safety: 2, vmt_reduction: 1 } }]} canWrite />);
+    openScoring();
+    fireEvent.change(screen.getByLabelText("Rate: Improves safety"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save priority scores" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toEqual({ linkId: LINK.id, priorityScores: { safety: 0 } });
+    expect(screen.getByLabelText("Rate: Reduces VMT")).toHaveValue("3");
+    expect(screen.getByRole("button", { name: "Save priority scores" })).toBeDisabled();
+  });
+
   it("allows a writer to save cost, basis year and plan period", async () => {
     render(<ProjectRtpLinker {...PROPS} canWrite />);
     fireEvent.click(screen.getByRole("button", { name: "Edit cost" }));
@@ -279,7 +291,7 @@ describe("ProjectRtpLinker plan editing access", () => {
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/projects/project-1/rtp-links", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ linkId: LINK.id, estimatedCost: 1500000, costBasisYear: 2027, horizonBandId: "band-1" }),
+      body: JSON.stringify({ linkId: LINK.id, estimatedCost: 1500000, costBasisYear: 2027 }),
     });
   });
 

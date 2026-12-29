@@ -6,6 +6,7 @@ import { Loader2, Save, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { changedFields } from "@/lib/api/changed-fields";
 import { changedLinks, LINK_OWNERS } from "@/lib/api/link-changes";
 import {
   formatPlanLinkTypeLabel,
@@ -92,8 +93,19 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
   const [projectId, setProjectId] = useState(plan.project_id ?? "");
   const [geographyLabel, setGeographyLabel] = useState(plan.geography_label ?? "");
   const [horizonYear, setHorizonYear] = useState(plan.horizon_year ? String(plan.horizon_year) : "");
+  const details = {
+    title,
+    summary: summary.trim() || null,
+    status,
+    planType,
+    projectId: projectId || null,
+    geographyLabel: geographyLabel.trim() || null,
+    horizonYear: horizonYear ? Number(horizonYear) : null,
+  };
+  const [savedDetails, setSavedDetails] = useState(details);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
   const [linkEditor, setLinkEditor] = useState<LinkEditorState>({ status: "loading" });
   const [selectedLinkIds, setSelectedLinkIds] = useState<Record<string, string[]>>({});
 
@@ -169,12 +181,13 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setMessage(null);
     setIsSaving(true);
 
     try {
-      // Only the links changed here are sent, so one a colleague added or
-      // removed since this page loaded stays as stored. Nothing is sent for
-      // links the editor could not read.
+      // Only what was changed here is sent, so anything a colleague saved since
+      // this page loaded stays as stored. Nothing is sent for links the editor
+      // could not read.
       const linkChanges = linkEditor.status === "ready" ? changedLinks(savedLinks.byType, selectedLinkIds) : {};
 
       // Refuse here rather than save the details and have the route refuse the links.
@@ -190,19 +203,16 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
         return;
       }
 
+      const changes = { ...changedFields(savedDetails, details), ...linkChanges };
+      if (Object.keys(changes).length === 0) {
+        setMessage("No changes to save.");
+        return;
+      }
+
       const response = await fetch(`/api/plans/${plan.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          title,
-          summary: summary.trim() ? summary.trim() : null,
-          status,
-          planType,
-          projectId: projectId || null,
-          geographyLabel: geographyLabel.trim() ? geographyLabel.trim() : null,
-          horizonYear: horizonYear ? Number(horizonYear) : null,
-          ...linkChanges,
-        }),
+        body: JSON.stringify(changes),
       });
 
       const payload = (await response.json()) as { error?: string };
@@ -224,6 +234,8 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
             }
           : current
       );
+      setSavedDetails(details);
+      setMessage("Saved.");
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to update plan");
@@ -450,6 +462,10 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
             {error}
           </p>
         ) : null}
+
+        <p role="status" className="text-sm text-foreground empty:hidden">
+          {message}
+        </p>
 
         <Button type="submit" disabled={isSaving}>
           {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
