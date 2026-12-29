@@ -401,7 +401,7 @@ async function main() {
     await page.getByRole('heading', { name: 'Missions', exact: true }).waitFor({ timeout: 30000 });
     await page.getByText(missionTitle, { exact: false }).first().waitFor({ timeout: 30000 });
     await page.getByRole('region', { name: 'Aerial imagery layers' }).waitFor({ timeout: 30000 });
-    await page.getByText(/No map-ready aerial preview yet/i).waitFor({ timeout: 30000 });
+    await page.getByText(/No finished imagery to show on the map yet/i).waitFor({ timeout: 30000 });
     await screenshot('local-aerial-evidence-smoke-01-aerial-list');
     notes.push('Asserted /aerial renders the mission list and the normal-path aerial layer panel.');
 
