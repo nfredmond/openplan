@@ -22,6 +22,13 @@ vi.mock("@/components/invoicing/invoice-record-composer", () => ({
 
 afterEach(cleanup);
 
+it("keeps the calculation beside Uninvoiced behind a disclosure", () => {
+  render(<GrantsAwardsReimbursementSection {...props()} />);
+  const rules = screen.getByText("How this is calculated").closest("details");
+  expect(rules?.open).toBe(false);
+  expect(rules?.textContent).toContain("Released balances");
+});
+
 const project = { id: "project-1", name: "Pine Ridge synthetic reimbursement" };
 function award(overrides: Partial<FundingAwardRow> = {}): FundingAwardRow {
   return {
