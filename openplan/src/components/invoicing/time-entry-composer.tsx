@@ -99,7 +99,7 @@ export function TimeEntryComposer({
   }
 
   return (
-    <form className="space-y-3 border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit} {...clearSuccessOnEdit(() => { setMessage(null); })}>
+    <form className="border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit} {...clearSuccessOnEdit(() => { setMessage(null); })}><fieldset disabled={isSaving} className="min-w-0 space-y-3">
       <p className="text-xs font-semibold text-muted-foreground">Time entry</p>
 
       <div className="grid gap-3 md:grid-cols-3">
@@ -232,7 +232,7 @@ export function TimeEntryComposer({
         </p>
       ) : null}
 
-      <Button type="submit" disabled={isSaving}>
+      <Button type="submit">
         {isSaving ? (
           <span className="inline-flex items-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -242,6 +242,6 @@ export function TimeEntryComposer({
           "Log time entry"
         )}
       </Button>
-    </form>
+    </fieldset></form>
   );
 }

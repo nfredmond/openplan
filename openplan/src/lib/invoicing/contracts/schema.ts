@@ -43,7 +43,9 @@ export const contractCommandSchema = z.discriminatedUnion("kind", [
  contractActualSchema,
  z.object({ kind: z.literal("rate"), requestId: id, rateId: id, staffId: id, basis: z.enum(["cost", "billing"]), startsOn: date, endsOn: date, hourlyRate: decimal, sourceReference: text.min(1) }).strict().superRefine(endsAfterStart),
  z.object({ kind: z.literal("estimate"), ...base, taskId: id, asOf: date, hours: quantity.nullable(), cost: amount, basis: text.min(1), progress: z.number().min(0).max(100).nullable(), progressNote: text }).strict(),
- z.object({ kind: z.literal("bill"), requestId: id, invoiceNumber: text.min(1).max(120), invoiceDate: date, dueDate: date.nullable(), retentionPercent: quantity, entryIds: z.array(id).min(1).max(500) }).strict(),
+ z.object({ kind: z.literal("bill"), requestId: id, invoiceNumber: text.min(1).max(120), invoiceDate: date, dueDate: date.nullable(), retentionPercent: quantity, entryIds: z.array(id).min(1).max(500),
+  /** What the planner confirmed: the baseline, the version of each entry in the same order, and their total. A page opened before this was asked for sends none and is refused. */
+  reviewed: z.object({ baselineId: optionalId, versionIds: z.array(id).max(500), total: decimal }).strict().optional() }).strict(),
  z.object({ kind: z.literal("snapshot"), requestId: id, title: text.min(1).max(300), asOf: date, sourceCutoff: z.string().datetime({ offset: true }), coverageComplete: z.boolean(), coverageEvidence: text.min(1) }).strict(),
 ]);
 export type ContractCommand = z.infer<typeof contractCommandSchema>;

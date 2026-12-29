@@ -2,9 +2,9 @@ import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { deliveryFixture } from "./fixtures/contract-delivery";
-const mocks=vi.hoisted(()=>({rpc:vi.fn(),getUser:vi.fn(),workspace:vi.fn()}));
+const mocks=vi.hoisted(()=>({rpc:vi.fn(),getUser:vi.fn(),workspace:vi.fn(),savedCommand:vi.fn()}));
 vi.mock("server-only",()=>({}));
-vi.mock("@/lib/supabase/server",()=>({createClient:async()=>({auth:{getUser:mocks.getUser}}),createServiceRoleClient:()=>({rpc:mocks.rpc,from:()=>({select:()=>({eq:(_column:string,id:string)=>({maybeSingle:async()=>mocks.workspace(id)})})})})}));
+vi.mock("@/lib/supabase/server",()=>({createClient:async()=>({auth:{getUser:mocks.getUser}}),createServiceRoleClient:()=>({rpc:mocks.rpc,from:(table:string)=>({select:()=>{const asked:string[]=[];const query={eq:(_column:string,id:string)=>{asked.push(id);return query;},maybeSingle:async()=>table==="contract_commands"?mocks.savedCommand(...asked):mocks.workspace(...asked)};return query;}})})}));
 import {contractCommandSchema} from "@/lib/invoicing/contracts/schema";
 import type {CloseoutCommand} from "@/lib/invoicing/contracts/closeout-schema";
 import { sendRecoverableSave } from "@/lib/http/recoverable-save";
@@ -56,6 +56,52 @@ describe("server calculated closeout and settlement",()=>{
    expect(mocks.rpc.mock.calls.filter(([name])=>name==="record_contract_command").map(([,args])=>args.p_command.requestId)).toEqual([command.requestId]);
    expect(localStorage.getItem(key)).toBeNull();
   }finally{vi.unstubAllGlobals();localStorage.clear();}
+ });
+ /** Two approved entries, 1.50 hours at 10.01 and a 22.99 expense, and the bill a planner confirmed for them. */
+ function billing(){
+  const f=context(),labor=randomUUID(),expense=randomUUID();
+  const entry=(entry_id:string,category:"labor"|"expense",version=1)=>({id:randomUUID(),entry_id,version,amount:"22.99",hours:"1.50",allocations:[],time_entry_id:null,spend_entry_id:null,created_at:"",
+   command:{kind:"actual" as const,requestId:randomUUID(),entryId:entry_id,expectedVersion:version-1,sourceKey:category,sourceReference:"Synthetic",entryDate:"2026-09-08",category,status:"approved" as const,description:"Synthetic",staffId:f.staff,hours:"1.50",amount:null,valuationBasis:"recorded" as const,rateId:null,billable:true,timeEntryId:null,spendEntryId:null,owpVersionId:null,invoiceId:null,allocations:[],correctionNote:"",openingStart:null,openingEnd:null,openingBasis:"",reconciliationNote:""}});
+  f.state.actuals=[entry(labor,"labor"),entry(expense,"expense")];
+  f.state.rates=[{id:randomUUID(),staff_id:f.staff,basis:"billing",starts_on:"2026-09-01",ends_on:"2026-10-01",hourly_rate:"10.01",source_reference:"Synthetic"}];
+  mocks.savedCommand.mockReturnValue({data:null,error:null});
+  const bill={kind:"bill",requestId:randomUUID(),invoiceNumber:"SYNTH-02",invoiceDate:"2026-09-10",dueDate:null as string|null,retentionPercent:"0.00",entryIds:[labor,expense],reviewed:{baselineId:f.state.baselines[0].id,versionIds:f.state.actuals.map(a=>a.id),total:"38.01"}};
+  return {...f,bill,entry,labor,expense,save:(patch:object={})=>saveContractCommand(request(),f.state.engagement.id,{...bill,...patch}),writes:()=>mocks.rpc.mock.calls.filter(([name])=>name==="record_contract_command")};
+ }
+ it("bills the entries and total the planner confirmed, whatever else changed on the contract",async()=>{
+  const f=billing();
+  f.state.actuals.push(f.entry(randomUUID(),"expense"));f.state.actuals[0].command.description="Synthetic, reworded in place";
+  f.state.baselines.push({...f.state.baselines[0],id:randomUUID(),version:2,state:"proposed"});
+  expect((await f.save()).status).toBe(200);
+  expect(f.writes()).toHaveLength(1);expect(f.writes()[0][1].p_command).toEqual(f.bill);
+ });
+ it.each<[string,(f:ReturnType<typeof billing>)=>void,string?]>([
+  ["an entry was corrected, even at the same amount",f=>{f.state.actuals.push(f.entry(f.expense,"expense",2));}],
+  ["an entry was excluded",f=>{f.state.actuals[1].command.status="excluded" as never;}],
+  ["an entry was billed elsewhere",f=>{f.state.billingSources=[{id:randomUUID(),entry_id:f.expense,actual_version_id:randomUUID(),invoice_id:randomUUID(),billing_rate_id:null,lines:[]}];}],
+  ["the billing rate moved by a cent",f=>{f.state.rates[0].hourly_rate="10.02";}],
+  ["the billing rate is gone",f=>{f.state.rates=[];}],
+  ["a new baseline was approved",f=>{f.state.baselines.push({...f.state.baselines[0],id:randomUUID(),version:2});},"The baseline changed since you opened this. Check the new total."],
+ ])("does not bill when %s",async(_name,change,error="An entry changed since you opened this. Check the new total.")=>{
+  const f=billing();change(f);
+  const refused=await f.save();
+  expect(refused.status).toBe(409);expect(await refused.json()).toEqual({error});expect(f.writes()).toEqual([]);
+ });
+ it("does not bill from a page that sent no total, or a total its entries do not add up to",async()=>{
+  const f=billing(),old=await f.save({reviewed:undefined});
+  expect(old.status).toBe(409);expect((await old.json()).error).toBe("This page is out of date. Reload it and check the total.");
+  expect((await f.save({reviewed:{...f.bill.reviewed,total:"38.00"}})).status).toBe(409);
+  expect(f.writes()).toEqual([]);
+ });
+ it("lets the database answer again for a bill it already saved, and stays unsure when it cannot tell",async()=>{
+  // Once saved, its entries are on an invoice, so they no longer match what was confirmed.
+  const f=billing();f.state.billingSources=[{id:randomUUID(),entry_id:f.labor,actual_version_id:randomUUID(),invoice_id:randomUUID(),billing_rate_id:null,lines:[]}];
+  mocks.savedCommand.mockReturnValueOnce({data:null,error:{message:"unavailable"}});
+  expect((await f.save()).status).toBe(503);expect(f.writes()).toEqual([]);
+  mocks.savedCommand.mockReturnValueOnce({data:{request_id:f.bill.requestId},error:null});
+  expect((await f.save()).status).toBe(200);
+  expect(mocks.savedCommand).toHaveBeenLastCalledWith(f.state.engagement.id,f.bill.requestId);
+  expect(f.writes()[0][1].p_command).toEqual(f.bill);
  });
  describe("payment and due dates",()=>{
   const writes=()=>mocks.rpc.mock.calls.filter(([name])=>name==="record_contract_command");
@@ -117,7 +163,7 @@ describe("server calculated closeout and settlement",()=>{
    expect((await send(dayInAuckland)).status).toBe(200);expect(imported()).toHaveLength(1);
   });
   it("refuses a contract invoice due before it is dated",async()=>{
-   const f=context(),bill={kind:"bill",requestId:randomUUID(),invoiceNumber:"SYNTH-02",invoiceDate:"2026-12-10",dueDate:"2026-12-01",retentionPercent:"0.00",entryIds:[randomUUID()]};
+   const f=billing(),bill={...f.bill,invoiceDate:"2026-12-10",dueDate:"2026-12-01"};
    const refused=await saveContractCommand(request(),f.state.engagement.id,bill);expect(refused.status).toBe(422);expect((await refused.json()).error).toBe("The due date cannot be before the invoice date.");expect(writes()).toEqual([]);
    for(const dueDate of ["2026-12-10",null])expect((await saveContractCommand(request(),f.state.engagement.id,{...bill,dueDate})).status).toBe(200);
   });

@@ -202,7 +202,7 @@ export function StaffAndRatesPanel({
         )}
 
         {canWrite && staffOpen ? (
-          <form className="space-y-2 border-t border-border/50 pt-3" ref={staffFocus.formRef} onSubmit={handleCreateStaff}>
+          <form className="border-t border-border/50 pt-3" ref={staffFocus.formRef} onSubmit={handleCreateStaff}><fieldset disabled={saving === "staff"} className="min-w-0 space-y-2">
             <div className="grid gap-2 md:grid-cols-3">
               <Input
                 aria-label="Staff name"
@@ -227,7 +227,7 @@ export function StaffAndRatesPanel({
             <p className="text-sm text-muted-foreground">Link a team account so this person can enter their own draft OWP time. No client contract is required.</p>
             <AssigneePicker workspaceId={workspaceId} value={staffUserId} onChange={setStaffUserId} label="Staff workspace account" disabled={saving === "staff"}/>
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" size="sm" disabled={saving === "staff"}>
+              <Button type="submit" size="sm">
                 {saving === "staff" ? (
                   <span className="inline-flex items-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -245,7 +245,7 @@ export function StaffAndRatesPanel({
                 Cancel
               </button>
             </div>
-          </form>
+          </fieldset></form>
         ) : null}
       </div>
 
@@ -279,7 +279,7 @@ export function StaffAndRatesPanel({
         )}
 
         {canWrite && tableOpen ? (
-          <form className="space-y-2 border-t border-border/50 pt-3" ref={tableFocus.formRef} onSubmit={handleCreateRateTable}>
+          <form className="border-t border-border/50 pt-3" ref={tableFocus.formRef} onSubmit={handleCreateRateTable}><fieldset disabled={saving === "table"} className="min-w-0 space-y-2">
             <div className="grid gap-2 md:grid-cols-2">
               <Input
                 aria-label="Rate table name"
@@ -353,7 +353,7 @@ export function StaffAndRatesPanel({
               >
                 Add category
               </button>
-              <Button type="submit" size="sm" disabled={saving === "table"}>
+              <Button type="submit" size="sm">
                 {saving === "table" ? (
                   <span className="inline-flex items-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -371,7 +371,7 @@ export function StaffAndRatesPanel({
                 Cancel
               </button>
             </div>
-          </form>
+          </fieldset></form>
         ) : null}
       </div>
 
