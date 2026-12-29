@@ -1233,11 +1233,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               </div>
             </div>
 
-            <div className="module-operator-list">
+            <ul className="space-y-1 text-sm text-foreground">
               {publicReviewSummary.actionItems.filter((item) => item !== publicReviewSummary.detail).map((item) => (
-                <div key={item} className="module-operator-item">{item}</div>
+                <li key={item}>{item}</li>
               ))}
-            </div>
+            </ul>
           </div>
         </article>
 

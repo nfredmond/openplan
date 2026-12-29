@@ -753,6 +753,13 @@ describe("the map and the comment-response record are reachable on the cycle pag
     expect(screen.getByText("Public comments and responses")).toBeInTheDocument();
   });
 
+  it("prints the next steps in the page's own text colour, not the dark card's", async () => {
+    await renderDetail("comments");
+    const step = screen.getByText("Create a campaign for comments on the whole plan.");
+    expect(step.closest(".text-foreground")).not.toBeNull();
+    expect(step.closest(".module-operator-item")).toBeNull();
+  });
+
   it("does NOT report an empty comment record when the consultations could not be read", async () => {
     tableResults.engagement_campaigns = { data: null, error: { message: "permission denied" } };
 
