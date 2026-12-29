@@ -106,13 +106,12 @@ export function JurisdictionReadinessPanel({
               {report.sources.map((source) => (
                 <li key={source.id} className="min-w-0">
                   <span className="block break-all text-foreground">{source.path}</span>
-                  <code className="block break-all font-mono text-label">sha256:{source.sha256}</code>
                 </li>
               ))}
             </ul>
           ) : (
             <p className="mt-2 text-sm text-muted-foreground">
-              No evidence-backed claim is registered for this cell.
+              No sources recorded for this place.
             </p>
           )}
         </div>
@@ -139,14 +138,11 @@ export function JurisdictionReadinessPanel({
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4 text-xs text-muted-foreground">
         <div className="min-w-0">
           <span className="block">Registry {report.registryVersion}</span>
-          {report.registrySha256 ? (
-            <code className="mt-1 block break-all font-mono text-label">sha256:{report.registrySha256}</code>
-          ) : null}
         </div>
         {downloadHref ? (
           <a className="inline-flex items-center gap-1.5 font-medium text-foreground hover:underline" href={downloadHref}>
             <Download className="h-3.5 w-3.5" />
-            Download exact local support JSON
+            Download local support (JSON)
           </a>
         ) : null}
       </div>
