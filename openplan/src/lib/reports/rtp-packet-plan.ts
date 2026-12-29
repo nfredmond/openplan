@@ -124,6 +124,7 @@ type RtpPlanRows = Record<"plan" | "chapters" | "projects" | "campaigns" | "peri
 export type RtpLivePlan = {
   rows: RtpPlanRows;
   facts?: PacketRecord;
+  /** What a new file would print. Empty when every section is turned off. */
   sectionKeys: string[] | null;
   preset: ReturnType<typeof getRtpPacketPresetAlignment> | null;
   readiness: RtpCycleReadinessSummary | null;
@@ -132,7 +133,7 @@ export type RtpLivePlan = {
   campaignCounts: { wholePlan: number; oneChapter: number } | null;
   comments: { pending: number; approved: number; ready: number } | null;
   funding: PortfolioFundingSnapshot | null;
-  /** The same records, with a pursued call still counted after its award, as files without a plan record counted it. */
+  /** The same records counted as files without a plan record could: a pursued call beside its award, and reimbursement by its totals alone. */
   fundingAsFirstCounted?: PortfolioFundingSnapshot | null;
 };
 
@@ -190,6 +191,7 @@ export function compareRtpPacketWithPlan(input: {
     items.push(detail === null ? { label, status: "unchanged", detail: same } : { label, status: "updated", detail });
 
   if (!keys || !live.sectionKeys) unchecked.add("Sections");
+  else if (!live.sectionKeys.length) compared("Sections", "Every section is turned off.");
   else {
     const now = resolvePrintedSections(resolveEnabledSectionKeys(live.sectionKeys)).map(({ key }) => key);
     compared("Sections", now.join() === printed.join() ? null : "The sections or their order changed.", "Same sections as the saved file.");
@@ -301,8 +303,9 @@ function compareLabel(label: string, savedVerdict: unknown, live: string | null 
 
 /**
  * Old packets only support a comparison of amounts actually recorded on both sides.
- * A file with no plan record can predate two rules: it did not mark a gap as "at
- * most", and it counted a pursued call again after its award was recorded.
+ * A file with no plan record can predate three rules: it did not mark a gap as "at
+ * most", it counted a pursued call again after its award was recorded, and its
+ * reimbursement status left out closeouts, retention and excess claims.
  */
 function compareFunding(stored: Record<string, unknown> | null, plan: RtpLivePlan, sameRules: boolean): RtpPacketChange | null {
   const saved = readSavedPortfolioFunding(stored);
@@ -327,6 +330,16 @@ function compareFunding(stored: Record<string, unknown> | null, plan: RtpLivePla
       const after = comparableFundingText(live.comparableFunding, field);
       if (before !== after) changes.push((field === "ceiling" ? "Recorded award ceilings: " : "Recorded match: ") + before + " to " + after + ".");
     }
+  }
+  const reimbursement = text(stored.reimbursementLabel);
+  // The first rule still gives the saved status and totals. Only a closeout can hide behind that, and closing an award saves it.
+  const sameReimbursement = first && reimbursement === first.reimbursementLabel
+    && (["paidReimbursementAmount", "outstandingReimbursementAmount", "uninvoicedAwardAmount"] as const).every((key) => saved[key] === first[key])
+    && (saved.latestSourceUpdatedAt === live.latestSourceUpdatedAt || ["Review reimbursement exceptions", "Reimbursement availability unassessed"].includes(live.reimbursementLabel));
+  if (!sameReimbursement && reimbursement && reimbursement !== live.reimbursementLabel) {
+    changes.push("Reimbursement status: " + reimbursement + " to " + live.reimbursementLabel + ".");
+  } else if (!sameReimbursement && reimbursement && text(stored.reimbursementReason) && stored.reimbursementReason !== live.reimbursementReason) {
+    changes.push("The reason for the reimbursement status changed.");
   }
   if (!sameGap && savedNumber(stored.gapProjectCount) !== null && (saved.gapProjectCount !== live.gapProjectCount || limit(saved) !== limit(live))) {
     const describe = (v: PortfolioFundingSnapshot) =>

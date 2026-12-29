@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
-import { getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
+import { buildPortfolioFundingSnapshot, portfolioReimbursementAsFirstCounted } from "@/lib/projects/funding";
+import { getRtpPacketPresetAlignment, rtpPacketSectionKeys } from "@/lib/reports/catalog";
 import { buildRtpPacketPlanRecord, commentRevision, readPacketRecord, reportFacts, savedSections, type PacketKey, type RtpLivePlan } from "./rtp-packet-plan";
 import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary } from "@/lib/rtp/catalog";
 import {
@@ -249,8 +249,10 @@ export async function loadRtpLivePlans(
       }] : []), capturedAt: null,
     });
     const snapshot = fund((project) => awards.get(project) ?? []);
-    const firstCounted = targets.some((t) => t.cycle.id === id && t.source && t.source.planRecord === undefined)
+    const oldGap = targets.some((t) => t.cycle.id === id && t.source && t.source.planRecord === undefined)
       ? fund((project) => (awards.get(project) ?? []).map((award) => ({ ...award, funding_opportunity_id: null }))) : null;
+    const firstCounted = oldGap && { ...oldGap, ...portfolioReimbursementAsFirstCounted(projects.flatMap(({ project }) =>
+      project ? [{ awards: awards.get(project.id) ?? [], invoices: invoices.get(project.id) ?? [] }] : [])) };
     const unavailable: PacketKey[] = [];
     if (!workspace) unavailable.push("cycle_overview", "adoption_readiness", "appendix_references", "portfolio_posture", "traffic_modeling");
     if (chapters.error || links.error || campaigns.error) unavailable.push("counts");
@@ -288,16 +290,15 @@ export async function loadRtpLivePlans(
       }),
     };
     for (const target of targets.filter((t) => t.cycle.id === id)) {
-      const reportSections = sections.data?.filter((s) => s.report_id === target.reportId);
-      const sectionKeys = reportSections?.filter((s) => s.enabled).map((s) => s.section_key) ?? null;
+      const choices = sections.data?.filter((s) => s.report_id === target.reportId)
+        .map((s) => ({ sectionKey: s.section_key, enabled: s.enabled, sortOrder: s.sort_order }));
       const model = target.modelId ? models.get(target.modelId) : null;
       plans.set(target.reportId, {
-        rows, sectionKeys,
+        rows, sectionKeys: choices ? rtpPacketSectionKeys(choices) ?? [] : null,
         facts: facts && reportFacts(facts, cycle, target.title,
           model && !model.error ? modelingEvidenceMarkup(model.items, calendar) : null,
           model?.error ? [...unavailable, "traffic_modeling"] : unavailable),
-        preset: reportSections ? getRtpPacketPresetAlignment({ cycleStatus: cycle.status,
-          sections: reportSections.map((s) => ({ sectionKey: s.section_key, enabled: s.enabled, sortOrder: s.sort_order })) }) : null,
+        preset: choices ? getRtpPacketPresetAlignment({ cycleStatus: cycle.status, sections: choices }) : null,
         readiness, workflow: buildRtpCycleWorkflowSummary({ status: cycle.status, readiness }),
         publicReview, campaignCounts: campaigns.error ? null : { wholePlan, oneChapter }, comments: counts, funding: snapshot, fundingAsFirstCounted: firstCounted,
       });

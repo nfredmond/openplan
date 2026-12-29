@@ -152,7 +152,6 @@ export function RtpReportDetail({
     comments: { pending: number; ready: number } | null;
   };
 }) {
-  const enabledSections = sections.filter((section) => section.enabled).length;
   const latestArtifactGeneratedAt = artifacts[0]?.generated_at ?? report.generated_at;
   const grantsFollowThrough = resolveRtpFundingFollowThrough(
     currentContext.fundingSnapshot ?? generationContext.fundingSnapshot
@@ -250,7 +249,7 @@ export function RtpReportDetail({
             </p>
             <div className="module-operator-list">
               <div className="module-operator-item">Workspace: {workspace?.name ?? "Unknown workspace"}</div>
-              <div className="module-operator-item">Sections: {currentContext.enabledSectionKeys === null ? "Unavailable" : enabledSections}</div>
+              <div className="module-operator-item">Sections: {currentContext.enabledSectionKeys === null ? "Unavailable" : currentContext.enabledSectionKeys.length}</div>
               <div className="module-operator-item">Files: {artifactsUnreadable ? "Unavailable" : artifacts.length}</div>
             </div>
           </article>
@@ -529,7 +528,7 @@ export function RtpReportDetail({
             {currentContext.enabledSectionKeys === null ? (
               <p>Saved report sections could not be read. Reload this page to try again.</p>
             ) : sections.length === 0 ? (
-              <EmptyState title="No sections configured" description="This packet record has no sections yet." compact />
+              <EmptyState title="No sections configured" description="This packet prints the whole plan." compact />
             ) : canWrite ? (
               <RtpReportSectionControls
                 reportId={report.id}
