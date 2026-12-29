@@ -73,6 +73,6 @@ describe("the visible acquisition and export share custody", () => {
     state.unavailable = true;
     const body = await (await GET(request())).json();
     expect(body.severityTotals).toBeNull();
-    expect(body.custodyWarning).toContain("No crash count has been established");
+    expect(body.custodyWarning).toBe("No retrieved crashes are available here. No crash count has been established.");
   });
 });

@@ -82,9 +82,9 @@ describe("a deployment can name itself", () => {
   });
 
   it("is rendered on the dashboard, not merely available to it", () => {
-    // The reachability check. `DeploymentHealthPanel` returns null when nothing
-    // is wrong, so a healthy instance would show no version at all if this line
-    // lived there — and a healthy instance is the common case, not the rare one.
+    // The reachability check. `DeploymentHealthPanel` is shown only to owners
+    // and admins, so every other member would see no version if this line lived
+    // there.
     const dashboard = readFileSync(path.join(APP, "src/app/(app)/dashboard/page.tsx"), "utf8");
 
     expect(dashboard).toContain("BuildIdentityLine");

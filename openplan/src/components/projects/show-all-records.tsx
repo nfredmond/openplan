@@ -4,7 +4,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 
 /**
- * The rest of a project record list, closed until asked for.
+ * The rest of a list, closed until asked for. Open, its control reads
+ * "Show fewer".
  *
  * The rows are in the page, so a link to one still has somewhere to land: this
  * opens itself when the URL fragment names a row inside it, on arrival and on
@@ -53,7 +54,8 @@ export function ShowAllRecords({ label, children }: { label: string; children: R
     <details ref={detailsRef} className="group mt-3">
       <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 text-sm font-medium text-foreground [&::-webkit-details-marker]:hidden">
         <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground transition group-open:rotate-90" />
-        {label}
+        <span className="group-open:hidden">{label}</span>
+        <span className="hidden group-open:inline">Show fewer</span>
       </summary>
       <div className="mt-3">{children}</div>
     </details>

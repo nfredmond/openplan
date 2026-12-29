@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from "node:util";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { loadLandUsePlanAccess, loadWorkingVersion } from "@/lib/land-use-plans/api";
 import { hashFrozenRecord } from "@/lib/land-use-plans/versioning";
@@ -94,14 +96,18 @@ export async function GET(request: NextRequest, context: Context) {
     : "Plan descriptor is not installed" }, { status: 409 });
 
   const versionId = activeVersion.id;
-  const [nodes, relationships, designations, actions, reviews, decisions, reports, consultations, processRecords, reviewReleases, layers, layerVersions, documents, campaigns, projects, programs] = await Promise.all([
+  const [nodes, relationships, designations, actions, reviews, decisions, reports, consultations, processRecords, reviewReleases, layers, layerVersions, documents, campaigns, projects, programs, calendar] = await Promise.all([
     access.supabase.from("land_use_plan_content_nodes").select("id, parent_node_id, node_kind, requirement_key, title, body, sort_order, evidence_document_id, evidence_url").eq("version_id", versionId).order("sort_order"),
     access.supabase.from("land_use_plan_relationships").select("id, related_plan_id, related_plan_label, relationship_kind, notes").eq("version_id", versionId),
     access.supabase.from("land_use_plan_designations").select("id, layer_id, layer_version_id, designation_set_label, legend_metadata, public_field_keys, legend_field, map_note, land_use_plan_designation_policy_links(policy_node_id)").eq("version_id", versionId),
     access.supabase.from("land_use_plan_implementation_actions").select("id, content_node_id, title, description, responsible_party, assignee_user_id, due_on, status, project_id, program_id, evidence_document_id").eq("version_id", versionId).order("due_on"),
     access.supabase.from("land_use_plan_review_events").select("id, event_kind, occurred_on, decision_body, engagement_campaign_id, evidence_document_id, notes, created_at").eq("version_id", versionId).order("occurred_on"),
     access.supabase.from("land_use_plan_decisions").select("id, version_id, version_content_hash, review_release_id, adoption_manifest_hash, decision_kind, decision_body, instrument_type, instrument_identifier, vote, decided_on, effective_on, supporting_document_id, created_at").eq("plan_id", access.plan.id).order("decided_on", { ascending: false }),
-    access.supabase.from("land_use_plan_implementation_reports").select("id, adopted_version_id, reporting_period_start, reporting_period_end, summary, content_hash, report_id, generated_at").eq("plan_id", access.plan.id).order("reporting_period_end", { ascending: false }),
+    readEveryPageAsResult((from, to) => access.supabase.from("land_use_plan_implementation_reports")
+      .select("id, adopted_version_id, reporting_period_start, reporting_period_end, summary, content_hash, report_id, generated_at")
+      .eq("plan_id", access.plan.id).eq("workspace_id", access.plan.workspace_id)
+      .order("reporting_period_end", { ascending: false }).order("generated_at", { ascending: false }).order("id").range(from, to),
+    "Could not load all implementation reports"),
     access.supabase.from("land_use_plan_consultation_records").select("id, status, evidence_document_id, confidential_notes, contains_sensitive_locations, updated_at").eq("version_id", versionId),
     access.supabase.from("land_use_plan_process_records").select("id, process_key, status, due_on, completed_on, evidence_document_id, notes").eq("version_id", versionId).order("due_on"),
     access.supabase.from("land_use_plan_review_releases").select("id, version_id, version_content_hash, round_number, share_token, review_method, review_open_on, review_close_on, engagement_campaign_id, status, outcome_hash, closed_at, withdrawal_reason").eq("plan_id", access.plan.id).order("round_number", { ascending: false }),
@@ -111,6 +117,7 @@ export async function GET(request: NextRequest, context: Context) {
     access.supabase.from("engagement_campaigns").select("id, title, status").eq("workspace_id", access.plan.workspace_id).order("title"),
     access.supabase.from("projects").select("id, name, status").eq("workspace_id", access.plan.workspace_id).order("name"),
     access.supabase.from("programs").select("id, title, status").eq("workspace_id", access.plan.workspace_id).order("title"),
+    loadWorkspaceCalendar(access.supabase, access.plan.workspace_id),
   ]);
   const results = { nodes, relationships, designations, actions, reviews, decisions, reports, consultations, processRecords, reviewReleases, layers, layerVersions, documents, campaigns, projects, programs };
   const failed = Object.entries(results).find(([, result]) => result.error);
@@ -126,6 +133,7 @@ export async function GET(request: NextRequest, context: Context) {
     isHistoricalVersion: activeVersion.id !== currentVersion?.id,
     versions: versions ?? [],
     activeVersion,
+    calendar: { timeZone: calendar.timeZone },
     ...Object.fromEntries(Object.entries(results).map(([key, result]) => [key, result.data ?? []])),
   });
 }

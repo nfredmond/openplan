@@ -1,7 +1,8 @@
 import type { SafetyComparisonRecord } from "@/lib/safety/candidate-comparison";
 import { SAFETY_V2_NOFO_REFUSAL, describeSafetyComparisonSource } from "@/lib/safety/candidate-comparison";
 import { formatProjectEstimate } from "@/lib/projects/estimated-cost";
-const escape = (value: unknown) => String(value ?? "Unknown").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+import { escOr } from "@/lib/export/html-escape";
+const escape = (value: unknown) => escOr(value, "Unknown");
 function fact(value: { state: string; reason?: string; value?: string; unit?: string | null; source?: string; locator?: string; retainedQuotation?: string; sourceUrl?: string | null; sourceDate?: string | null; retrievedAt?: string | null; spatialTemporalScope?: string; retentionBasis?: string }) {
   return value.state === "unknown" ? `Unknown: ${escape(value.reason)}` : `${escape(value.value)} ${escape(value.unit ?? "")}<br>Source: ${escape(value.source)}; ${escape(value.locator)}<br>Source date: ${escape(value.sourceDate)}; retrieved: ${escape(value.retrievedAt)}<br>Scope: ${escape(value.spatialTemporalScope)}; retention: ${escape(value.retentionBasis)}<br>Retained quotation: ${escape(value.retainedQuotation)}${value.sourceUrl ? `<br>${escape(value.sourceUrl)}` : ""}`;
 }

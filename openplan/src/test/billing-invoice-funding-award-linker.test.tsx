@@ -133,7 +133,7 @@ describe("InvoiceFundingAwardLinker", () => {
     save.focus();
     fireEvent.click(save);
     const conflict = await screen.findByRole("alert");
-    expect(conflict).toHaveFocus();
+    await waitFor(() => expect(conflict).toHaveFocus());
     expect(conflict).toHaveTextContent("This link has changed.");
     expect(conflict).toHaveAccessibleDescription("Reload the invoice and review the saved link before trying again.");
     const suggestion = screen.getByRole("button", { name: "Use suggested award" });

@@ -30,6 +30,31 @@ describe("GTFS dependent equity reads", () => {
   view.rerender(<TitleViServiceEquityPanel workspaceId={workspace} today="2026-10-10" feedVersionRevision='{"read":"second","versionIds":["unchanged-version"]}' />);
   await act(async () => { await Promise.resolve(); }); expect(pending).toHaveLength(2);
  });
+ it("retries an unavailable comparison without showing a stale download", async () => {
+  render(<TitleViServiceEquityPanel workspaceId={workspace} today="2026-10-10" />);
+  await waitFor(() => expect(pending).toHaveLength(1));
+  await resolve(0, "Could not identify the feeds", 503);
+  expect(screen.queryByText("Loading service equity…")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retry comparison" }));
+  await waitFor(() => expect(pending).toHaveLength(2));
+  await resolve(1, "No Sunday service");
+  expect(screen.getByText("No Sunday service")).toBeInTheDocument();
+ });
+ it("keeps a policy read failure apart from the comparison", async () => {
+  const load = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation((path, init) => path.includes("/policy?") ? Promise.resolve(response({}, 503)) : load(path, init));
+  render(<TitleViServiceEquityPanel workspaceId={workspace} today="2026-10-10" />);
+  await screen.findByText("Could not read the adopted Title VI policy.");
+  expect(screen.getByText("Loading service equity…")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Retry comparison" })).toBeNull();
+  await waitFor(() => expect(pending).toHaveLength(1));
+  await resolve(0, "Could not identify the feeds", 503);
+  fireEvent.click(screen.getByRole("button", { name: "Retry comparison" }));
+  await waitFor(() => expect(pending).toHaveLength(2));
+  expect(screen.queryByText("Could not identify the feeds")).toBeNull();
+  expect(screen.getByText("Could not read the adopted Title VI policy.")).toBeInTheDocument();
+ });
  it("does not start a deferred equity read after the panel closes", async () => {
   const view = render(<TitleViServiceEquityPanel workspaceId={workspace} today="2026-10-10" feedVersionRevision="initial" />);
   view.unmount(); await act(async () => { await Promise.resolve(); });

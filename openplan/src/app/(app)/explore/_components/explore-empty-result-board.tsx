@@ -29,7 +29,7 @@ export function ExploreEmptyResultBoard({ projectId = null }: { projectId?: stri
       </div>
       <div className="analysis-studio-inline-meta">
         <p className="analysis-studio-inline-meta-label">Next step</p>
-        <p className="analysis-studio-inline-meta-value">Set the study area, enter the planning question, and run the study to populate this board.</p>
+        <p className="analysis-studio-inline-meta-value">Set the study area, write the question, then run the analysis.</p>
       </div>
     </section>
   );
