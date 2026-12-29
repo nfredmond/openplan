@@ -20,7 +20,9 @@ export async function ContractCashPosition({workspaceId,clientId,details=false}:
  for(const p of positions){
   if(unknownCurrency.includes(p))continue;
   const total=totals.get(p.currency)??{open:BigInt(0),cash:BigInt(0),retention:BigInt(0),disputed:BigInt(0),overpaid:BigInt(0),aging:buckets.map(()=>BigInt(0)),unassessedDue:0};
-  const split=splitBalance(p),due=split.due===null?null:cents(split.due);total.open+=cents(split.open);total.overpaid+=cents(split.overpaid??"0");total.cash+=cents(p.payments)-cents(p.refunds);total.retention+=cents(p.retention);total.disputed+=cents(p.disputed);
+  const split=splitBalance(p),due=split.due===null?null:cents(split.due);total.open+=cents(split.open);total.overpaid+=cents(split.overpaid??"0");total.cash+=cents(p.payments)-cents(p.refunds);
+  // A client who has paid more than the invoice has paid what it held back too.
+  if(!split.overpaid){total.retention+=cents(p.retention);total.disputed+=cents(p.disputed);}
   if(due===null)total.unassessedDue++;
   if(due!==null&&due>BigInt(0)){const days=p.dueOn?Math.floor((Date.parse(today)-Date.parse(p.dueOn))/86400000):null;const bucket=days===null||!Number.isFinite(days)?5:!isDeadlinePast(p.dueOn,now,calendar)?0:days<=30?1:days<=60?2:days<=90?3:4;total.aging[bucket]+=due;}
   totals.set(p.currency,total);warnings+=p.warnings.length;

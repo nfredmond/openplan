@@ -175,6 +175,7 @@ describe("validateSurveyAnswer — budget", () => {
       return result.ok ? null : result.message;
     };
     expect(said({}, 120)).toBe("$120 is $20 more than the total of $100.");
+    expect(said({}, 200.5)).toBe("$200.50 is $100.50 more than the total of $100.");
     expect(said({ unit: "percent" }, 101)).toBe("101% is 1% more than the total of 100%.");
     expect(said({ unit: "points" }, 101)).toBe("101 points is 1 point more than the total of 100 points.");
     expect(said({ must_allocate_all: true }, 50)).toBe("Allocate the full $100.");

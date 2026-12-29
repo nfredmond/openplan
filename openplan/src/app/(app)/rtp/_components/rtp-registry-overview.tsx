@@ -67,7 +67,7 @@ export function RtpRegistryOverview({
             {
               label: "Linked projects",
               value: linkedProjectCount,
-              note: `${fundedProjectCount} funded, ${likelyCoveredProjectCount} likely, ${gapCountText({ unfundedProjectCount, gapCountAtMost, needNotSetProjectCount })}`,
+              note: `${fundedProjectCount} funded, ${likelyCoveredProjectCount} likely, ${gapCountText({ linkedProjectCount, fundedProjectCount, likelyCoveredProjectCount, unfundedProjectCount, gapCountAtMost, needNotSetProjectCount })}`,
             },
             {
               label: "Reimbursement outstanding",

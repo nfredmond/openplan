@@ -238,6 +238,13 @@ describe("useExploreRunHistory", () => {
     vi.unstubAllGlobals();
   });
 
+  it("keeps the name of the result card in the address, which the card reads once the run is on the page", async () => {
+    window.history.replaceState(null, "", "/explore#analysis-run-result");
+    renderHook(() => useExploreRunHistory(buildHookProps()));
+    await waitFor(() => expect(navigationMocks.replace).toHaveBeenCalledWith("/explore?runId=run-current#analysis-run-result", { scroll: false }));
+    window.history.replaceState(null, "", "/");
+  });
+
   /** Answers each by-id read from `stored`; any other request fails the test. */
   function stubStoredRuns(stored: Record<string, Run>) {
     const fetchMock = vi.fn(async (url: string) => {

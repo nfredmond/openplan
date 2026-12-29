@@ -152,7 +152,7 @@ export const surveyVisibilityConditionSchema = z
   .refine(
     (c) =>
       CONDITION_OPERATORS_NEEDING_VALUE.includes(c.operator) ? c.value !== undefined : c.value === undefined,
-    { message: "This condition needs a value to compare against, and only comparison conditions may carry one." }
+    { message: "Choose the answer this question waits for." }
   )
   .refine((c) => !CONDITION_OPERATORS_NEEDING_NUMBER.includes(c.operator) || typeof c.value === "number", {
     message: "A greater-than / less-than condition compares numbers.",
@@ -317,9 +317,10 @@ export const budgetConfigSchema = questionConfig({
   per_option_min: z.number().nonnegative().optional(),
   per_option_max: z.number().positive().optional(),
 });
-/** An amount as a refusal states it: "$1,250", "40%" or "15 points". */
+/** An amount as a refusal states it: "$1,250", "$200.50", "40%" or "15 points". */
 function budgetAmountWords(amount: number, unit: "usd" | "points" | "percent"): string {
-  const number = amount.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const cents = unit === "usd" && Math.round(amount * 100) % 100 !== 0;
+  const number = amount.toLocaleString("en-US", { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: 2 });
   if (unit === "usd") return `$${number}`;
   if (unit === "percent") return `${number}%`;
   return `${number} ${number === "1" ? "point" : "points"}`;

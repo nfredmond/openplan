@@ -44,14 +44,14 @@ describe("the regional plan overview", () => {
       publicReviewOpenAt: cycle.public_review_open_at,
       publicReviewCloseAt: cycle.public_review_close_at,
     });
-    const overview = (gapCountAtMost: boolean) => (
+    const overview = (gapCountAtMost: boolean, projectLinkCount = 9) => (
       <RtpCycleOverviewSummary
         chaptersState="ok"
         chapterCount={7}
         chapterReadyForReviewCount={2}
         chapterCompleteCount={4}
         projectLinksState="ok"
-        projectLinkCount={9}
+        projectLinkCount={projectLinkCount}
         fundingReadFailed={false}
         fundedProjectCount={0}
         likelyCoveredProjectCount={0}
@@ -70,6 +70,9 @@ describe("the regional plan overview", () => {
     expect(container).toHaveTextContent("0 more likely covered, at most 2 with a gap, 7 with no funding need set.");
     rerender(overview(false));
     expect(container).toHaveTextContent("0 more likely covered, 2 with a gap, 7 with no funding need set.");
+    // A project whose award cannot be compared is in none of the other groups.
+    rerender(overview(false, 10));
+    expect(container).toHaveTextContent("0 more likely covered, 2 with a gap, 7 with no funding need set, 1 not assessed.");
     expect(container.textContent).not.toMatch(INTERNAL_WORDS);
   });
 
