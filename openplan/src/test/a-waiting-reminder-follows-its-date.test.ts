@@ -89,6 +89,13 @@ describe("a project reminder already waiting", () => {
     // No known calendar: January 4 lasts until noon UTC on the 5th, as the sweep and My Work count it.
     expect(await draft("2027-01-05T01:00:00Z", null)).toHaveLength(1);
     expect(await draft("2027-01-05T13:00:00Z", null)).toEqual([]);
+    // A workspace that has set no time zone reads the same as one whose calendar is missing.
+    const unset = async (now: string) => {
+      vi.setSystemTime(new Date(now));
+      const read = await loadWorkNotifications(new FakeWorkDb({ tables: { work_notifications: [told], billing_invoice_records: [{ id: "record", status: "draft", due_date: "2027-01-04" }], workspaces: [{ id: WS, time_zone: null }] } }), ME);
+      return read.ok && read.rows.length;
+    };
+    expect([await unset("2027-01-05T03:00:00Z"), await unset("2027-01-05T13:00:00Z")]).toEqual([1, 0]);
     // Known calendars end the day at their own midnight.
     expect(await draft("2027-01-05T07:00:00Z", ZONE)).toHaveLength(1);
     expect(await draft("2027-01-05T09:00:00Z", ZONE)).toEqual([]);
