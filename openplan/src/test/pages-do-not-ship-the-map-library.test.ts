@@ -16,7 +16,7 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { posixRelative } from "./helpers/posix-path";
-import { resolveImport, SRC, staticImports } from "./helpers/static-imports";
+import { browserImports, resolveImport, SRC, staticImports } from "./helpers/static-imports";
 
 /** Pages whose first screen is a map. Take one off when its map stops importing the library. */
 const MAP_FIRST_PAGES = [
@@ -53,6 +53,19 @@ function routeFiles(dir: string): string[] {
 }
 
 describe("the map library stays out of pages that do not open on a map", () => {
+  // Check both doors to each portal component, even if a route file moves.
+  it.each([
+    ["(portal)/engage/[shareToken]", "public-map-shell"],
+    ["(embed)/embed/[shareToken]", "public-map-shell"],
+    ["(app)/engagement/[campaignId]/preview", "public-map-shell"],
+    ["(portal)/engage/[shareToken]/about", "public-engagement-portal"],
+    ["(app)/engagement/[campaignId]/preview/about", "public-engagement-portal"],
+  ])("%s opens the shared page without a map library", (route, component) => {
+    const entry = path.join(SRC, "app", route, "page.tsx");
+    expect(browserImports([entry])).toContain(`components/engagement/${component}.tsx`);
+    expect(reachesMapbox(entry)).toBe(false);
+  });
+
   it("is imported directly only by the map-first pages", { timeout: 60_000 }, () => {
     const carrying = routeFiles(path.join(SRC, "app"))
       .filter(reachesMapbox)
