@@ -504,6 +504,21 @@ describe("RtpPage", () => {
     expect(screen.getByText("Could not be loaded")).toBeInTheDocument();
   });
 
+  it("adds reimbursements across projects to the cent, with no stray remainder", async () => {
+    const amounts = [87436.59, 16882.96, 1528.75, 0.7];
+    rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft")], error: null });
+    projectRtpLinksInMock.mockResolvedValue({ data: amounts.map((_, i) => (
+      { id: `link-${i}`, project_id: `project-${i}`, rtp_cycle_id: "a", portfolio_role: "constrained" })), error: null });
+    fundingAwardsInMock.mockResolvedValue({ data: amounts.map((awarded_amount, i) => (
+      { id: `award-${i}`, project_id: `project-${i}`, awarded_amount, match_amount: 0, risk_flag: "none", obligation_due_at: null })), error: null });
+    billingInvoicesInMock.mockResolvedValue({ data: amounts.map((amount, i) => (
+      { id: `invoice-${i}`, project_id: `project-${i}`, funding_award_id: `award-${i}`, status: "submitted", amount, retention_percent: 0, retention_amount: 0, net_amount: amount, due_date: null })), error: null });
+
+    await renderPage();
+    const figures = within(document.querySelector('[aria-label="Regional plan figures"]') as HTMLElement);
+    expect(figures.getByText("$105,849")).toBeInTheDocument();
+  });
+
   it("counts a project and its invoices once when two plans link it", async () => {
     rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft"), plan("b", "Two", "adopted")], error: null });
     projectRtpLinksInMock.mockResolvedValue({ data: [

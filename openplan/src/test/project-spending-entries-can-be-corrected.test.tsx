@@ -145,6 +145,28 @@ describe("the project's spending entries", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("marks the amount wrong, says why beside it and moves the keyboard there", () => {
+    renderPanel([]);
+    const amount = screen.getByLabelText("Amount");
+    fireEvent.change(amount, { target: { value: "-5" } });
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Traffic counts" } });
+    const record = screen.getByRole("button", { name: "Record spend" });
+    record.focus();
+    fireEvent.click(record);
+
+    expect(amount).toHaveFocus();
+    expect(amount).toBeInvalid();
+    expect(amount).toHaveAccessibleDescription("The amount cannot be less than zero.");
+    expect(amount.parentElement).toContainElement(screen.getByRole("alert"));
+    expect(amount).toHaveValue("-5");
+
+    // The mark goes once the person starts on it.
+    fireEvent.input(amount, { target: { value: "5" } });
+    expect(amount).toBeValid();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("keeps the typed correction and says why when the entry belongs to another record", async () => {
     fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: "This entry is already part of a contract or work program. Correct it there." }) });
     renderPanel([COUNTS]);

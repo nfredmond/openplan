@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SynthesisContextOutputReader } from "./synthesis-context-output-reader";
@@ -25,6 +26,7 @@ export function SynthesisThematicContextChoice(props: Props) {
 
 function Choice({ userId, workspaceId, campaignId, sourceId, sourceSha256, requestId, requestIntentSha256, actorId,
   targetRecordId, thematicSha256, label, saved, onAccessLost, onSaved }: Props) {
+  const stamp = useRecordStamp();
   const scope = useMemo(() => ({ workspaceId, campaignId, sourceId, sourceSha256, requestId, requestIntentSha256, actorId }),
     [workspaceId, campaignId, sourceId, sourceSha256, requestId, requestIntentSha256, actorId]);
   const recoveryScope = useMemo(() => ({ userId, workspaceId, campaignId, requestId, targetRecordId }), [userId, workspaceId, campaignId, requestId, targetRecordId]);
@@ -148,7 +150,7 @@ function Choice({ userId, workspaceId, campaignId, sourceId, sourceSha256, reque
       {entries?.length === 0 ? <p className="text-sm">No eligible context appears in the loaded history. Check older history if available, or combine this contribution from its parent results first.</p> : null}
       <ul className="space-y-2">{entries?.map(entry => <li key={entry.requestId}>
         <Button type="button" variant="outline" disabled={busy} className="text-left" onClick={() => void inspect(entry)}>
-          Inspect context {entry.requestId.slice(0, 8)} saved {new Date(entry.createdAt).toLocaleString("en-US")}
+          Inspect context {entry.requestId.slice(0, 8)} saved {stamp(entry.createdAt)}
         </Button>
         {entry.cancelled ? <p className="text-sm">This context request was cancelled. Earlier completed output may still be inspected.</p> : null}
       </li>)}</ul>

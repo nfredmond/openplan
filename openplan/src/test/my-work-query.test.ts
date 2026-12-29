@@ -232,14 +232,15 @@ describe("my work — the union read", () => {
       block: "undated", dueOn: null, isOverdue: false, badge: { label: "Returned for revision", tone: "warning" },
     })]);
 
-    // A date after the day it was sent is the day to resubmit by, listed once.
-    packet.due_date = "2026-08-20";
+    // Sent before its due date, it met that date: open work, never overdue. The
+    // row says what the packet is, for whom and under which award.
+    Object.assign(packet, {
+      due_date: "2026-08-09", submittal_type: "ps_e", agency_label: "State DOT",
+      funding_award_id: db.funding_awards.find((row) => row.title === "Construction award")!.id,
+    });
     expect(await read()).toEqual([expect.objectContaining({
-      block: "deadlines", dueOn: "2026-08-20", isOverdue: false, detail: "Resubmit by Aug 20, 2026",
-    })]);
-    packet.due_date = "2026-08-09";
-    expect(await read()).toEqual([expect.objectContaining({
-      block: "deadlines", dueOn: "2026-08-09", isOverdue: true, badge: { label: "Resubmittal overdue", tone: "danger" },
+      block: "undated", dueOn: null, isOverdue: false, badge: { label: "Returned for revision", tone: "warning" },
+      detail: "PS&E · for State DOT · award Construction award · due date Aug 9, 2026",
     })]);
   });
 
@@ -394,6 +395,25 @@ describe("my work — the union read", () => {
     expect(invoice?.href).toBe(`/projects/${P1}#project-invoice-inv-open`);
     // Settled invoices are not open work.
     expect(idsOf(result.items)).not.toContain("inv-paid");
+  });
+
+  it("lists a draft invoice as open work for its agency, not a late payment", async () => {
+    const db = buildDb();
+    const invoice = db.billing_invoice_records.find((row) => row.id === "inv-open")!;
+    const read = async () => (await load({ db })).result.items.find((item) => item.id === "inv-open");
+
+    expect(await read()).toMatchObject({ isOverdue: true, detail: "Submitted to Grant administrator · Submitted · due Aug 8, 2026" });
+    invoice.status = "draft";
+    expect(await read()).toMatchObject({
+      block: "undated", dueOn: null, isOverdue: false,
+      badge: { label: "Draft invoice", tone: "neutral" },
+      detail: "For Grant administrator · due date Aug 8, 2026",
+    });
+    invoice.due_date = "2026-08-20";
+    expect(await read()).toMatchObject({
+      block: "workspace_deadlines", dueOn: "2026-08-20", isOverdue: false,
+      detail: "For Grant administrator · Draft · due Aug 20, 2026",
+    });
   });
 
   it("renders the columns it asks the database for", async () => {

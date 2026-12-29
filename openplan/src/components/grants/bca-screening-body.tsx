@@ -74,7 +74,8 @@ function isFaithfullyLoadable(inputs: BcaAnalysisInputs): boolean {
  * Presentational core of the benefit-cost screening panel on /grants.
  * All computation happens client-side through the pure lib — nothing is
  * persisted, and no value is estimated: the capital prefill is the project's
- * recorded funding need, and every other input is operator-supplied.
+ * saved estimated cost, and every other input is operator-supplied. The funding
+ * need is never used: it leaves out local match, which would raise the ratio.
  * Unparseable or contradictory inputs block the run with a named message
  * instead of being silently dropped or coerced.
  */
@@ -90,8 +91,10 @@ export type BcaScreeningSavedSummary = {
 export type BcaScreeningProjectOption = {
   id: string;
   name: string;
-  /** Cost-proxy prefill from project_funding_profiles; NUMERIC arrives as string. */
-  fundingNeedAmount: number | string | null;
+  /** The project's saved estimated cost in US dollars, as the database's exact text. */
+  estimatedCostAmount: string | null;
+  /** The price year saved with that estimate. */
+  estimatedCostYear?: number | null;
   latestScreening?: BcaScreeningSavedSummary | null;
   /**
    * Latest ready project-linked crash acquisition, offered as an operator
@@ -168,11 +171,9 @@ export function BcaScreeningBody({ projects, canSave }: BcaScreeningBodyProps) {
     setSelectedProjectId(projectId);
     setSaveNotice(null);
     const project = projects.find((entry) => entry.id === projectId) ?? null;
-    const need = String(project?.fundingNeedAmount ?? "");
-    const parsed = readTypedAmount(need, "capital cost");
-    // Always reset so a project without a recorded need never inherits the
+    // Always reset so a project without a saved estimate never inherits the
     // previous project's prefill (the memo would misattribute the cost).
-    setCapitalCostInput(parsed.ok && parsed.value === 0 ? "" : need);
+    setCapitalCostInput(project?.estimatedCostAmount ?? "");
     // Crash-evidence provenance never survives a project switch — the id names
     // one project's acquisition and must not be attributed to another.
     setCrashEvidenceIngestId(null);
@@ -609,8 +610,9 @@ export function BcaScreeningBody({ projects, canSave }: BcaScreeningBodyProps) {
 
       {selectedProject ? (
         <p className="text-xs text-muted-foreground">
-          Capital cost is prefilled from the project&apos;s recorded funding need. Replace it with
-          the full project cost estimate if that differs. OpenPlan does not estimate costs.
+          {selectedProject.estimatedCostAmount
+            ? `Capital cost starts from the project's estimated cost${selectedProject.estimatedCostYear ? `, in ${selectedProject.estimatedCostYear} prices` : ""}.`
+            : "This project has no estimated cost in US dollars. Enter its full cost, including local match."}
         </p>
       ) : null}
 

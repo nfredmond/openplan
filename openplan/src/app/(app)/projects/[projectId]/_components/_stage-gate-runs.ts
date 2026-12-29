@@ -1,0 +1,36 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { StageGateRunOptions } from "@/components/projects/stage-gate-decision-recorder";
+import { readCitableProjectRuns, type CitableProjectRun } from "@/lib/stage-gates/project-runs";
+import { calendarDayOf } from "@/lib/time/workspace-calendar";
+import type { ReadFailureLog } from "@/lib/ui/read-failures";
+import { laneRows } from "./_read-lanes";
+
+type Reads = Awaited<ReturnType<typeof readStageGateRuns>>;
+
+/** The model runs, then the analysis runs, that a gate decision on this project may cite. */
+export function readStageGateRuns(supabase: Pick<SupabaseClient, "from">, project: { id: string; workspace_id: string }) {
+  return Promise.all([
+    readCitableProjectRuns(supabase, project, "modelRunId"),
+    readCitableProjectRuns(supabase, project, "runId"),
+  ]);
+}
+
+/**
+ * Those runs, reshaped for the stage-gate decision recorder's picker. County
+ * validation runs are not loaded, so that kind keeps its id field. Each run
+ * carries the day it was made on the workspace's calendar.
+ */
+export function buildStageGateRunOptions(reads: ReadFailureLog, [modelRuns, analysisRuns]: Reads, timeZone: string): StageGateRunOptions {
+  const options = (label: string, result: Reads[number]) =>
+    (laneRows(reads, label, result) as CitableProjectRun[]).map((run) => ({
+      id: run.id,
+      title: run.title,
+      status: run.status,
+      createdAt: calendarDayOf(run.created_at, timeZone),
+    }));
+  return {
+    modelRunId: options("the model runs this project can cite", modelRuns),
+    runId: options("the analysis runs this project can cite", analysisRuns),
+  };
+}

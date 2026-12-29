@@ -27,13 +27,13 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { parseOptionalAmount } from "@/lib/money/optional-amount";
+import { decimalUnitsAtScale, moneyFromCents, parseExactDecimal } from "@/lib/money/optional-amount";
 import {
   formatRtpPortfolioRoleLabel,
   rtpPortfolioRoleTone,
 } from "@/lib/rtp/catalog";
 import { priorityAssessmentLabel, priorityTierTone, type RtpPriorityTier } from "@/lib/rtp/priority-scoring";
-import { fundingGapText, projectFundingStackTone } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, fundingGapText, projectFundingStackTone } from "@/lib/projects/funding";
 import { formatMoney } from "@/lib/money/format";
 
 type FundingPipelineStatus = Parameters<typeof projectFundingStackTone>[0];
@@ -79,7 +79,7 @@ type Group = {
   bandYears: string | null;
   role: string;
   entries: RtpProgrammeListEntry[];
-  pricedTotal: number;
+  pricedCents: bigint;
   unpricedCount: number;
 };
 
@@ -105,14 +105,16 @@ function buildGroups(
         bandYears: band ? `${band.startYear}–${band.endYear}` : null,
         role: entry.portfolioRole,
         entries: [],
-        pricedTotal: 0,
+        pricedCents: BigInt(0),
         unpricedCount: 0,
       } satisfies Group);
 
-    group.entries.push(entry);
-    const cost = parseOptionalAmount(entry.estimatedCost);
-    if (cost === null) group.unpricedCount += 1;
-    else group.pricedTotal += cost;
+    // Add the stored decimal digits before formatting, even for totals above the safe integer range.
+    const amount = parseExactDecimal(entry.estimatedCost);
+    const cents = amount && !amount.negative ? decimalUnitsAtScale(amount, 2, false) : null;
+    group.entries.push(cents === null ? { ...entry, estimatedCost: null } : entry);
+    if (cents === null) group.unpricedCount += 1;
+    else group.pricedCents += cents;
 
     groups.set(key, group);
   }
@@ -134,7 +136,7 @@ function buildGroups(
 function subtotalLine(group: Group): string {
   if (group.entries.length === 0) return "No projects";
   if (group.unpricedCount === 0) {
-    return `${formatMoney(group.pricedTotal, { precision: "whole" })} across ${group.entries.length} project${group.entries.length === 1 ? "" : "s"}`;
+    return `${formatMoney(moneyFromCents(group.pricedCents), { precision: "auto" })} across ${group.entries.length} project${group.entries.length === 1 ? "" : "s"}`;
   }
   if (group.unpricedCount === group.entries.length) {
     // Never "$0" — that is the misreading this whole lane guards against.
@@ -142,7 +144,7 @@ function subtotalLine(group: Group): string {
   }
   // The plural belongs to the TOTAL and the verb agrees with the count:
   // "1 of 2 projects has", "2 of 3 projects have".
-  return `${formatMoney(group.pricedTotal, { precision: "whole" })} so far, ${group.unpricedCount} of ${group.entries.length} projects ${group.unpricedCount === 1 ? "has" : "have"} no cost recorded`;
+  return `${formatMoney(moneyFromCents(group.pricedCents), { precision: "auto" })} so far, ${group.unpricedCount} of ${group.entries.length} projects ${group.unpricedCount === 1 ? "has" : "have"} no cost recorded`;
 }
 
 export function RtpProgrammeLists({
@@ -209,7 +211,7 @@ export function RtpProgrammeLists({
       ) : (
         <div className="space-y-4">
           {groups.map((group) => (
-            <section key={group.key} className="rounded-[0.5rem] border border-border/60">
+            <section key={group.key} className="[overflow-wrap:anywhere] rounded-[0.5rem] border border-border/60">
               <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/50 px-4 py-2.5">
                 <div>
                   <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold tracking-tight">
@@ -227,7 +229,7 @@ export function RtpProgrammeLists({
 
               <ul className="divide-y divide-border/40">
                 {group.entries.map((entry) => {
-                  const cost = parseOptionalAmount(entry.estimatedCost);
+                  const cost = entry.estimatedCost;
                   return (
                     <li key={entry.id} className="px-4 py-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -256,7 +258,7 @@ export function RtpProgrammeLists({
                             </span>
                           ) : (
                             <>
-                              {formatMoney(cost, { precision: "whole" })}
+                              {formatMoney(cost, { precision: "auto" })}
                               {entry.costBasisYear ? (
                                 <span className="ml-1 text-xs text-muted-foreground">
                                   ({entry.costBasisYear} dollars)
@@ -294,7 +296,7 @@ export function RtpProgrammeLists({
                               reader who merges them will think the plan is funded.
                             */}
                             <span className="text-label text-muted-foreground">
-                              {entry.funding.comparableFunding ? comparableFundingDisclosure(entry.funding.comparableFunding) : <>Project funding: {formatMoney(entry.funding.committedFundingAmount, { precision: "whole", absent:"Unassessed" })} committed{entry.funding.hasTargetNeed ? <> ·{" "}{fundingGapText(formatMoney(entry.funding.unfundedAfterLikelyAmount, { precision: "whole", absent:"Unassessed" }), entry.funding)} still to raise</> : null}</>}
+                              {entry.funding.comparableFunding ? comparableFundingDisclosure(entry.funding.comparableFunding) : <>Project funding: {formatMoney(entry.funding.committedFundingAmount, { precision: "auto", absent: "Unassessed" })} committed{entry.funding.hasTargetNeed ? <> ·{" "}{fundingGapText(formatMoney(entry.funding.unfundedAfterLikelyAmount, { precision: "auto", absent: "Unassessed" }), entry.funding)} still to raise, {GAP_LEAVES_OUT}</> : null}</>}
                             </span>
                           </>
                         )}

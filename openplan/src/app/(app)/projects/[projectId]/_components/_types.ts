@@ -68,6 +68,8 @@ export type TimelineItem = {
   type: string;
   title: string;
   description: string;
+  /** Where the whole run is, when the description is a short form of its summary. */
+  runHref?: string;
   at: string | null;
   /** The moment stands for a day somebody named, so its time of day is not shown. */
   dayOnly?: boolean;

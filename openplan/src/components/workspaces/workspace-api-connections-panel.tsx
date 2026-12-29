@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +14,6 @@ import {
 type Draft = { label: string; endpoint: string; models: string; authMode: "api_key" | "none"; apiKey: string; timeout: string };
 type Pending = { method: "PUT" | "DELETE"; body: string; connectionId: string; revisionId: string };
 const emptyDraft = (): Draft => ({ label: "", endpoint: "", models: "", authMode: "api_key", apiKey: "", timeout: "120" });
-const dateLabel = (value: string) => new Date(value).toLocaleString("en-US");
 
 // A workspace change remounts the state, clearing credentials and pending writes.
 export function WorkspaceApiConnectionsPanel(props: { workspaceId: string; canManage: boolean }) {
@@ -21,6 +21,7 @@ export function WorkspaceApiConnectionsPanel(props: { workspaceId: string; canMa
 }
 
 function ApiConnections({ workspaceId, canManage }: { workspaceId: string; canManage: boolean }) {
+  const stamp = useRecordStamp();
   const { confirm, confirmDialog } = useConfirmDialog();
   const [connections, setConnections] = useState<ApiListedConnection[]>([]);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
@@ -157,7 +158,7 @@ function ApiConnections({ workspaceId, canManage }: { workspaceId: string; canMa
     <div className="space-y-4">
       {connections.map(connection => <article key={connection.id} className="border-t pt-4 min-w-0">
         <h3 className="font-semibold break-words">{connection.current_revision?.configuration.label ?? "Configuration unavailable"}</h3>
-        <p className="text-sm">{connection.revoked_at ? `Revoked ${dateLabel(connection.revoked_at)}` : "Configured · compatibility untested"}</p>
+        <p className="text-sm">{connection.revoked_at ? `Revoked ${stamp(connection.revoked_at)}` : "Configured · compatibility untested"}</p>
         {connection.current_revision && <><p className="mt-1 break-all text-sm">{connection.current_revision.configuration.endpoint}</p>
           <p className="break-words text-sm">Models: {connection.current_revision.configuration.modelIds.join(", ")}</p>
           <p className="text-sm text-muted-foreground">{connection.current_revision.configuration.authMode === "none" ? "No API key" : "API key stored"} · {connection.current_revision.configuration.timeoutSeconds} second timeout</p></>}
@@ -175,7 +176,7 @@ function ApiConnections({ workspaceId, canManage }: { workspaceId: string; canMa
       <h3 className="font-semibold">History for {history.connection.current_revision?.configuration.label}</h3>
       <p className="text-sm text-muted-foreground">{history.revisions.length} of {history.total} revisions shown. Keys are excluded.</p>
       <ol className="mt-3 space-y-4">{history.revisions.map(revision => <li key={revision.id} className="text-sm">
-        <p className="font-medium">{revision.configuration.label} · {dateLabel(revision.created_at)}</p>
+        <p className="font-medium">{revision.configuration.label} · {stamp(revision.created_at)}</p>
         <p className="break-all">{revision.configuration.endpoint}</p><p className="break-words">Models: {revision.configuration.modelIds.join(", ")}</p>
         <p>{revision.configuration.authMode === "none" ? "No API key" : "API key"} · {revision.configuration.timeoutSeconds} second timeout</p>
         <details><summary className="cursor-pointer">Revision evidence</summary><p className="break-all">Revision: {revision.id}</p><p className="break-all">Previous: {revision.previous_revision_id ?? "Original"}</p><p className="break-all">Configured by: {revision.configured_by}</p><p className="break-all">Configuration SHA-256: {revision.configuration_hash}</p></details>

@@ -3,10 +3,10 @@
 import type { Run } from "@/components/runs/RunHistory";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { type ComparisonMovement, type CrashCoverageComparison, deltaTone, formatDelta } from "@/lib/analysis/compare";
 import { type StatusTone, toneFromDelta } from "@/lib/ui/status";
-import { formatRunTimestamp } from "./_helpers";
 import type { AnalysisResult } from "./_types";
 import type {
   ComparisonDelta,
@@ -63,6 +63,7 @@ export function ExploreRunComparisonCard({
   onExportComparisonCsv,
   onExportComparisonJson,
 }: ExploreRunComparisonCardProps) {
+  const stamp = useRecordStamp();
   const movementTone = comparisonMovement.changed > 0 ? "info" : "neutral";
   const likeForLike = comparisonMovement.compared === comparisonMovement.total && comparisonMapView.tone === "success";
   return (
@@ -84,7 +85,7 @@ export function ExploreRunComparisonCard({
           <div className="analysis-run-identity-panel is-baseline">
             <p className="analysis-run-identity-eyebrow">Baseline run</p>
             <p className="analysis-run-identity-title">{comparisonRun.title}</p>
-            <p className="analysis-run-identity-meta">{formatRunTimestamp(comparisonRun.created_at)}</p>
+            <p className="analysis-run-identity-meta">{stamp(comparisonRun.created_at)}</p>
             <p className="analysis-run-identity-record">{comparisonRun.id}</p>
             <div className="analysis-run-identity-chip-row">
               <span className="analysis-run-identity-chip">Narrative: {baselineRunNarrativeLabel}</span>
@@ -172,7 +173,7 @@ export function ExploreRunComparisonCard({
                     </div>
                     <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Captured</p>
-                      <p className="analysis-run-pair-field-value">{formatRunTimestamp(comparisonRun.created_at)}</p>
+                      <p className="analysis-run-pair-field-value">{stamp(comparisonRun.created_at)}</p>
                     </div>
                     <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Narrative</p>
@@ -227,7 +228,7 @@ export function ExploreRunComparisonCard({
                   <p className="analysis-run-history-handoff-card-label">Baseline run</p>
                   <p className="analysis-run-history-handoff-card-title">{comparisonRun.title}</p>
                   <p className="analysis-run-history-handoff-card-copy">
-                    Pinned baseline · {formatRunTimestamp(comparisonRun.created_at)}. Replace or clear this row to change the baseline.
+                    Pinned baseline · {stamp(comparisonRun.created_at)}. Replace or clear this row to change the baseline.
                   </p>
                 </div>
               </div>

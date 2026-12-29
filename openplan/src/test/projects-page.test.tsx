@@ -84,7 +84,7 @@ const portfolioImportsEqMock = vi.fn(() => ({ order: portfolioImportsOrderMock }
 const portfolioImportsSelectMock = vi.fn(() => ({ eq: portfolioImportsEqMock }));
 
 /**
- * The portfolio table's six batched lanes (2026-08-11) read five further
+ * The portfolio table's batched lanes (2026-08-11) read six further
  * tables, plus a second, narrower projection of `projects` for the stated
  * budget. This file's assertions are about the reports, so those lanes answer
  * empty here — `project-portfolio.test.ts` is where their rows and filters are
@@ -95,6 +95,7 @@ const PORTFOLIO_LANE_TABLES = [
   "project_deliverables",
   "active_project_milestones",
   "active_project_submittals",
+  "billing_invoice_records",
   "project_spend_entries",
   "client_invoices",
 ];

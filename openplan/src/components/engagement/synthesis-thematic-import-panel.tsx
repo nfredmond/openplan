@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readSynthesisHistory } from "@/lib/engagement/synthesis-history-read";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ const statusText = { inputs_not_sealed: "The complete input set is not sealed.",
 
 /** Import replaces draft wording and groups at one exact parent. It never grants approval or starts a provider. */
 export function SynthesisThematicImportPanel({ scope: suppliedScope, snapshot, revision, disabled, memory, onAccessLost, onSaved, onPendingChange }: Props) {
+  const stamp = useRecordStamp();
   const { userId, workspaceId, campaignId, sourceId, sourceSha256, reviewId, preparationSha256 } = suppliedScope;
   const scope = useMemo(() => ({ userId, workspaceId, campaignId, sourceId, sourceSha256, reviewId, preparationSha256 }),
     [userId, workspaceId, campaignId, sourceId, sourceSha256, reviewId, preparationSha256]);
@@ -123,7 +125,7 @@ export function SynthesisThematicImportPanel({ scope: suppliedScope, snapshot, r
     {listing ? <p role="status">Reading saved proposal requests.</p> : null}
     {page?.entries.length === 0 ? <p>No thematic requests are saved for this source. Staff can continue their review without a machine proposal.</p> : null}
     <ul className="space-y-2">{page?.entries.map(row => <li key={row.requestId} className="rounded border p-3 space-y-2">
-      <p>Requested {new Date(row.createdAt).toLocaleString("en-US")}. {row.cancelled ? "Cancelled; retained history remains readable." : "Inspect retained outputs to determine whether a complete proposal is available."}</p>
+      <p>Requested {stamp(row.createdAt)}. {row.cancelled ? "Cancelled; retained history remains readable." : "Inspect retained outputs to determine whether a complete proposal is available."}</p>
       <Button type="button" variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal" disabled={Boolean(draft) || busy || blocked || reading}
         onClick={() => void inspect(row.requestId)}>Inspect proposal {row.requestId.slice(0, 8)}</Button>
     </li>)}</ul>

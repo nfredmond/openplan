@@ -1,3 +1,4 @@
+import { formatWorkspaceRecordTime } from "@/lib/time/workspace-calendar";
 import type { ComponentProps } from "react";
 import type { ReportDetailControls } from "@/components/reports/report-detail-controls";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
@@ -6,7 +7,7 @@ import { titleize } from "@/lib/reports/catalog";
 type ReportSavedEvidenceProps = Pick<ComponentProps<typeof ReportDetailControls>,
   "modelRunOptions" | "citedModelRunIds" | "agreementEvidence" | "agreementCorridorSelections"
   | "guidedComparison" | "aerialOrthoCatalog" | "aerialOrthoSelections"
-  | "safetyIngestOptions" | "safetyIngestSelections" | "evidenceSummary" | "fundingSummary"> & {
+  | "safetyIngestOptions" | "safetyIngestSelections" | "evidenceSummary" | "fundingSummary" | "calendar"> & {
   citedModelRunDetails?: ComponentProps<typeof ReportDetailControls>["modelRunOptions"];
   citationLinksUnreadable?: boolean;
 };
@@ -30,7 +31,7 @@ export function ReportSavedEvidence({
   modelRunOptions = [], citedModelRunIds = [], citedModelRunDetails = [], citationLinksUnreadable = false,
   agreementEvidence = [], agreementCorridorSelections = [],
   guidedComparison, aerialOrthoCatalog, aerialOrthoSelections = [],
-  safetyIngestOptions = [], safetyIngestSelections = [], evidenceSummary, fundingSummary,
+  safetyIngestOptions = [], safetyIngestSelections = [], evidenceSummary, fundingSummary, calendar = null,
 }: ReportSavedEvidenceProps) {
   const runOf = (id: string) => modelRunOptions.find((candidate) => candidate.id === id)
     ?? citedModelRunDetails.find((detail) => detail.id === id);
@@ -92,7 +93,7 @@ export function ReportSavedEvidence({
       {aerialOrthoSelections.length > 0 ? <ul>{tellApart(aerialOrthoSelections, ({ custodyId }) => custodyId, ({ custodyId }) => {
         const layer = aerialOrthoCatalog?.layers.find((candidate) => candidate.custodyId === custodyId);
         return layer ? [layer.missionTitle,
-          layer.collectedAt ? `Captured ${new Date(layer.collectedAt).toLocaleDateString("en-US")}` : "Capture date not recorded",
+          layer.collectedAt ? `Captured ${formatWorkspaceRecordTime(layer.collectedAt, calendar)}` : "Capture date not recorded",
           layer.pixelSizeM ? `${layer.pixelSizeM.toLocaleString("en-US")} m/pixel` : "Resolution not recorded",
         ].join(" · ") : "Selected image details unavailable";
       }).map(({ item, text }) => <li key={item.custodyId}>{text}</li>)}</ul> : <p>No aerial image is selected in the saved report.</p>}
@@ -105,7 +106,7 @@ export function ReportSavedEvidence({
       {safetyIngestSelections.length > 0 ? <ul>{tellApart(safetyIngestSelections, ({ ingestId }) => ingestId, ({ ingestId }) => {
         const option = safetyIngestOptions.find((candidate) => candidate.id === ingestId);
         return option
-          ? `${option.sourceLabel} · ${option.crashCount.toLocaleString("en-US")} reported · ${option.geocodedCount.toLocaleString("en-US")} mappable · ${new Date(option.createdAt).toLocaleDateString("en-US")}`
+          ? `${option.sourceLabel} · ${option.crashCount.toLocaleString("en-US")} reported · ${option.geocodedCount.toLocaleString("en-US")} mappable · ${formatWorkspaceRecordTime(option.createdAt, calendar)}`
           : "Selected acquisition details unavailable";
       }).map(({ item, text }) => <li key={item.ingestId}>{text}</li>)}</ul> : <p>No crash acquisition is selected in the saved report.</p>}
       <p>The generated report freezes only the selected acquisition and discloses its mappable count and limits.</p>

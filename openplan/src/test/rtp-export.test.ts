@@ -25,9 +25,9 @@ describe("buildRtpExportHtml", () => {
     expect(html).not.toContain("Use exact version");
     expect(html).toContain("The target currency and cost basis are not established.");
     expect(html).toContain('<strong>0.03 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
-    expect(html).toContain('<strong>Unassessed</strong><br/><span class="muted">uncovered after likely dollars</span>');
+    expect(html).toContain('<strong>Unassessed</strong><br/><span class="muted">uncovered after likely dollars, not counting local match</span>');
     const unset=buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[]},{profile:null,awards:[]}]});
-    expect(render(unset)).toContain('uncovered after likely dollars, not counting 1 project with no funding need set</span>');
+    expect(render(unset)).toContain('uncovered after likely dollars, not counting local match or 1 project with no funding need set</span>');
     const call=(amount:number|null)=>render(buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[],opportunities:[{decision_state:'pursue',expected_award_amount:amount}]}]}));
     expect(call(40)).toContain('<strong>$60</strong><br/><span class="muted">uncovered');
     expect(call(null)).toContain('<strong>At most $100</strong><br/><span class="muted">uncovered');

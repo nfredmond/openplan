@@ -1170,7 +1170,7 @@ describe("program award coverage across projects", () => {
       fundingNeedAmount: 2500, gapAmount: 1000, awardsOnPrimaryProject: true, reimbursementPacketCount: 0, uninvoicedAwardAmount: 400,
     });
     const response = buildAssistantResponse(context, "program-funding");
-    expect(response.findings.join(" ")).toContain("Still uncovered after this program's awards and grants being pursued: $1,000.");
+    expect(response.findings.join(" ")).toContain("Still uncovered after this program's awards and grants being pursued, not counting local match: $1,000.");
     expect(buildAssistantChatContextLines(context).join(" ")).toContain("Check other project funding separately.");
     expect(response.evidence).toContain("Primary project reimbursement packets: 0");
     expect(response.quickLinks?.find((link) => link.id === "program-create-reimbursement-record")?.executeAction)

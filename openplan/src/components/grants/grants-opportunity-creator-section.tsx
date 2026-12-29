@@ -1,5 +1,5 @@
 import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
-import { fundingGapText, type FundingAmountsLeftOut } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, fundingGapText, type FundingAmountsLeftOut } from "@/lib/projects/funding";
 import { formatCurrency } from "@/lib/grants/award-currency";
 import type { ProgramOption, ProjectOption } from "@/lib/grants/page-helpers";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -78,7 +78,7 @@ export function GrantsOpportunityCreatorSection({
           <p className="font-semibold">Selected</p>
           {fundingOpportunityCreatorMode === "gap" && focusedFundingGapProject ? (
             <p className="mt-1 text-xs font-medium">
-              Remaining gap {fundingGapText(formatCurrency(focusedFundingGapProject.summary.unfundedAfterLikelyAmount), focusedFundingGapProject.summary)}
+              Remaining gap {fundingGapText(formatCurrency(focusedFundingGapProject.summary.unfundedAfterLikelyAmount), focusedFundingGapProject.summary)}, {GAP_LEAVES_OUT}
               {focusedFundingGapProject.summary.likelyFundingAmount > 0
                 ? ` · Pursued ${focusedFundingGapProject.summary.pursuedWithoutAmountCount ? "at least " : ""}${formatCurrency(focusedFundingGapProject.summary.likelyFundingAmount)}`
                 : ""}

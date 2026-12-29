@@ -1,6 +1,6 @@
 import { currentModelResultRows } from "@/lib/models/attempt-output-read";
 import { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
-import { presentedSummaryText } from "@/lib/analysis/run-summary-presentation";
+import { presentedSummaryText, shortRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { notFound, redirect } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
@@ -11,7 +11,7 @@ import { ProjectRecordComposer } from "@/components/projects/project-record-comp
 import { isBudgetClear, readBudgetClear } from "@/lib/projects/budget-history";
 import { ProjectBudgetEditor } from "@/components/projects/project-budget-editor";
 import { ProjectEstimatedCostEditor } from "@/components/projects/project-estimated-cost-editor";
-import { buildStageGateRunOptions, type StageGateEvidenceRunRow } from "./_components/_helpers";
+import { buildStageGateRunOptions, readStageGateRuns } from "./_components/_stage-gate-runs";
 import { summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records";
 import { buildGrantDecisionModelingSupport, describeProjectGrantModelingReadiness } from "@/lib/grants/modeling-evidence";
 import { buildAerialProjectPosture, describeAerialProjectPosture } from "@/lib/aerial/public";
@@ -34,7 +34,7 @@ import {
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { loadReportRunCitationLinksForReports, resolveCitedRuns } from "@/lib/reports/run-citations";
-import { RTP_EVIDENCE_KPI_NAMES, loadRtpEvidenceRunDisclosures, summarizeRtpModelingEvidence, type RtpEvidenceSupabaseLike, type RtpModelingEvidenceKpiRow } from "@/lib/rtp/modeling-evidence";
+import { RTP_EVIDENCE_KPI_NAMES, loadRtpEvidenceRunDisclosures, summarizeRtpModelingEvidence, type RtpEvidenceRunRow, type RtpEvidenceSupabaseLike, type RtpModelingEvidenceKpiRow } from "@/lib/rtp/modeling-evidence";
 import { COVERAGE_STATE_COPY } from "@/lib/safety/client-types";
 import { POSTGREST_NO_ROWS_MATCHED } from "@/lib/http/write-outcome";
 import { StateBlock } from "@/components/ui/state-block";
@@ -220,7 +220,7 @@ export default async function ProjectDetailPage({
   // another read's rows stays below, after the rows it needs. A loader that
   // reports its own failures gets its own log (see _page-reads.ts).
   const {
-    projectMembershipResult, workspaceRead, calendarRead, projectCorridorResult, projectRtpLinkResult, availableRunsResult,
+    projectMembershipResult, workspaceRead, calendarRead, projectCorridorResult, projectRtpLinkResult, availableRunsResult, stageGateRunsResult,
     documentsLane, projectRunsResult, projectModelRunsResult, projectReportResult, scenarioSetsResult, scheduleLaneRead, budgetInputs,
     assigneeRosterRead, recordLaneRead, engagementCampaignRead, invoiceResult, projectFundingProfileResult, fundingAwardsResult,
     fundingOpportunitiesResult, datasetLinksResult, crashRead, aerialEvidence, aerialCached, contractRows,
@@ -243,12 +243,14 @@ export default async function ProjectDetailPage({
       .eq("project_id", project.id)
       .order("created_at", { ascending: true }),
     projectRtpLinkResult: () => readProjectRtpCycles(supabase, project),
-    // The workspace's succeeded runs, for the evidence-run picker.
+    // The workspace's succeeded runs, for the regional plan's evidence-run picker.
     availableRunsResult: () => supabase
       .from("model_runs")
-      .select("id, run_title, engine_key, status, created_at")
+      .select("id, run_title, engine_key, status")
       .eq("workspace_id", project.workspace_id)
       .eq("status", "succeeded").order("created_at", { ascending: false }).limit(50),
+    // A gate decision may cite only this project's own runs.
+    stageGateRunsResult: () => readStageGateRuns(supabase, project),
     // The documents lane: the posture header's exact KB head-count (null on any
     // failed read, never zero) plus the project's slice of the Document Library,
     // with per-source read outcomes, and the estimate's exact linked source.
@@ -364,10 +366,9 @@ export default async function ProjectDetailPage({
 
   // RTP "why" engine: attributed modeling evidence. The VMT/GHG KPIs of any run
   // already attached to an RTP entry (the run is always named alongside its numbers).
-  const evidenceRunIds = Array.from(
-    new Set(projectRtpLinkRows.map((link) => link.evidence_model_run_id).filter((id): id is string => Boolean(id)))
-  );
-  const availableRunRows = laneRows(reads, "model runs available as evidence", availableRunsResult) as StageGateEvidenceRunRow[];
+  const evidenceRunIds = [...new Set(projectRtpLinkRows.flatMap((link) => link.evidence_model_run_id || []))];
+  const availableRunRows = laneRows(reads, "model runs available as evidence", availableRunsResult) as RtpEvidenceRunRow[];
+  const stageGateRunOptions = buildStageGateRunOptions(reads, stageGateRunsResult, timeZone);
 
   // THE READS THAT NEED ROWS FROM THE ONES ABOVE, TOGETHER AS WELL. Same rule:
   // raw results here, each checked below in the page's own order.
@@ -524,7 +525,7 @@ export default async function ProjectDetailPage({
   const projectRunLane = laneOutcome(reads, "analysis runs attributed to this project", projectRunsResult);
   const recentRuns = (projectRunLane.rows as Array<RecentRun & { metrics?: unknown }>).map(({ metrics, ...run }) => ({
     ...run,
-    summary_text: presentedSummaryText({ summary_text: run.summary_text, metrics }),
+    summary_text: shortRunSummary(presentedSummaryText({ summary_text: run.summary_text, metrics }) ?? "") || null,
   }));
 
   // Worker model runs attributed to this project — counted for the spine
@@ -757,7 +758,7 @@ export default async function ProjectDetailPage({
     ) ?? null;
   const firstOverdueSubmittal =
     prioritizedSubmittals.find(
-      (submittal) => isDeadlinePast(submittalDeadline(submittal, timeZone), now, workspaceCalendar)
+      (submittal) => isDeadlinePast(submittalDeadline(submittal), now, workspaceCalendar)
     ) ?? null;
   const firstOverdueInvoice =
     prioritizedProjectInvoices.find(
@@ -1273,7 +1274,7 @@ export default async function ProjectDetailPage({
           spineRollup={projectSpineReadiness}
           stageGateSummary={stageGateSummary}
           reviewUnavailableReason={reviewUnavailableReason}
-          stageGateRunOptions={buildStageGateRunOptions(availableRunRows, recentRuns, timeZone)}
+          stageGateRunOptions={stageGateRunOptions}
           canRecordDecision={Boolean(stageGateBinding) && canAccessWorkspaceAction("stage_gates.decisions.write", projectRole)}
           identity={{
             id: project.id,

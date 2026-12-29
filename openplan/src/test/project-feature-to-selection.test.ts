@@ -60,9 +60,9 @@ describe("projectFeatureToSelection", () => {
     expect(selection!.title).toBe("NCTC 2045 RTP (proof-of-capability)");
     expect(selection!.kicker).toBe("Project");
     expect(selection!.meta).toEqual([
-      { label: "status", value: "active" },
-      { label: "phase", value: "analysis" },
-      { label: "type", value: "regional_transportation_plan" },
+      { label: "status", value: "Active" },
+      { label: "phase", value: "Analysis" },
+      { label: "type", value: "Regional transportation plan" },
     ]);
   });
 
@@ -82,8 +82,8 @@ describe("projectFeatureToSelection", () => {
       { navigate },
     );
     expect(selection!.meta).toEqual([
-      { label: "status", value: "active" },
-      { label: "phase", value: "analysis" },
+      { label: "status", value: "Active" },
+      { label: "phase", value: "Analysis" },
     ]);
   });
 

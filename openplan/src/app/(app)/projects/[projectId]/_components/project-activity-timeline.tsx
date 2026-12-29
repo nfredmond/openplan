@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { FileClock } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
@@ -50,7 +51,8 @@ export function ProjectActivityTimeline({ timelineItems, timeZone, deliverableRe
                     <h3 className="module-record-title">{item.title}</h3>
                     <p className="module-record-stamp">{item.dayOnly ? formatWorkDeadlineDate(item.at, timeZone) : fmtDateTime(item.at, timeZone)}</p>
                   </div>
-                  <p className="module-record-summary">{item.description}</p>
+                  <p className={item.runHref ? "module-record-summary line-clamp-3 whitespace-pre-line" : "module-record-summary"}>{item.description}</p>
+                  {item.runHref ? <Link href={item.runHref} className="text-sm font-semibold underline">Open full run</Link> : null}
                 </div>
               </div>
             </div>

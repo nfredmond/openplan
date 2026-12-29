@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, FileStack, FolderKanban, Target } from "lucide-react";
+import { counted } from "@/lib/text/words";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
 import { ProjectRtpLinker } from "@/components/projects/project-rtp-linker";
 import type { ResolvedRtpPriorityCriterion } from "@/lib/rtp/priority-frameworks";
@@ -122,6 +123,9 @@ type ProjectPostureHeaderProps = {
   timeZone: string;
 };
 
+/** What the delivery checks found, as the header line says it. Nothing open says nothing. */
+const CONTROL_HEALTH_TEXT = { attention: " · Needs attention", active: " · Work under way", stable: "" } as const;
+
 export function ProjectPostureHeader({
   project,
   workspaceName,
@@ -152,7 +156,7 @@ export function ProjectPostureHeader({
           <span className="module-record-chip"><span>Type</span><strong>{projectPlanTypeLabel(project.plan_type)}</strong></span>
         </div>
         <p className="text-label text-muted-foreground">
-          {projectPhaseText(project.delivery_phase)} · Delivery {recordCodeLabel(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at, timeZone)}
+          {projectPhaseText(project.delivery_phase)} phase{CONTROL_HEALTH_TEXT[projectControlsSummary.controlHealth]}{rtpReadable && linkedRtpCycleCount > 0 ? ` · In ${counted(linkedRtpCycleCount, "RTP cycle")}` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at, timeZone)}
         </p>
         {/*
           No heading here. The project's name is the PAGE's `h1`, rendered

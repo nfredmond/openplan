@@ -171,7 +171,8 @@ export function ProjectEvidenceAndActivity({
                         </h3>
                         <p className="module-record-stamp">{fmtDateTime(run.created_at, timeZone)}</p>
                       </div>
-                      <p className="module-record-summary">{run.summary_text || "Run created with no summary yet."}</p>
+                      <p className="module-record-summary line-clamp-3 whitespace-pre-line">{run.summary_text || "Run created with no summary yet."}</p>
+                      <Link href={`/explore?runId=${run.id}`} className="text-sm font-semibold underline">Open full run</Link>
                     </div>
                   </div>
                 </div>

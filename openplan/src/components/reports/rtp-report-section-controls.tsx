@@ -199,12 +199,9 @@ export function RtpReportSectionControls({
                   onChange={() => toggleSection(index)}
                   disabled={isSaving}
                 />
-                {section.enabled ? "Enabled" : "Disabled"}
+                <span className="[overflow-wrap:anywhere]">{section.title}</span>
               </label>
-              <span className="text-xs text-muted-foreground">Sort {index}</span>
             </div>
-            <p className="text-sm font-semibold tracking-tight">{section.title}</p>
-            <p className="text-xs text-muted-foreground">{section.sectionKey}</p>
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
