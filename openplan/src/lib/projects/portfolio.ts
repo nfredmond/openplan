@@ -195,8 +195,8 @@ function buildDeadlineColumn(
     candidates.push({ kind: "milestone", title: row.title ?? "(untitled milestone)", dueOn: row.target_date });
   }
   for (const row of inputs.submittals.byProjectId.get(projectId) ?? []) {
-    // A sent packet is with its reviewer, so its due date is no longer this agency's.
-    const dueOn = submittalDeadline(row, calendar.timeZone);
+    // A sent or returned packet has no date this agency owes.
+    const dueOn = submittalDeadline(row);
     if (!dueOn) continue;
     candidates.push({ kind: "submittal", title: row.title ?? "(untitled submittal)", dueOn });
   }

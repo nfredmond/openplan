@@ -759,7 +759,7 @@ export default async function ProjectDetailPage({
     ) ?? null;
   const firstOverdueSubmittal =
     prioritizedSubmittals.find(
-      (submittal) => isDeadlinePast(submittalDeadline(submittal, timeZone), now, workspaceCalendar)
+      (submittal) => isDeadlinePast(submittalDeadline(submittal), now, workspaceCalendar)
     ) ?? null;
   const firstOverdueInvoice =
     prioritizedProjectInvoices.find(

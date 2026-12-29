@@ -232,14 +232,15 @@ describe("my work — the union read", () => {
       block: "undated", dueOn: null, isOverdue: false, badge: { label: "Returned for revision", tone: "warning" },
     })]);
 
-    // A date after the day it was sent is the day to resubmit by, listed once.
-    packet.due_date = "2026-08-20";
+    // Sent before its due date, it met that date: open work, never overdue. The
+    // row says what the packet is, for whom and under which award.
+    Object.assign(packet, {
+      due_date: "2026-08-09", submittal_type: "ps_e", agency_label: "State DOT",
+      funding_award_id: db.funding_awards.find((row) => row.title === "Construction award")!.id,
+    });
     expect(await read()).toEqual([expect.objectContaining({
-      block: "deadlines", dueOn: "2026-08-20", isOverdue: false, detail: "Resubmit by Aug 20, 2026",
-    })]);
-    packet.due_date = "2026-08-09";
-    expect(await read()).toEqual([expect.objectContaining({
-      block: "deadlines", dueOn: "2026-08-09", isOverdue: true, badge: { label: "Resubmittal overdue", tone: "danger" },
+      block: "undated", dueOn: null, isOverdue: false, badge: { label: "Returned for revision", tone: "warning" },
+      detail: "PS&E · for State DOT · award Construction award · due date Aug 9, 2026",
     })]);
   });
 

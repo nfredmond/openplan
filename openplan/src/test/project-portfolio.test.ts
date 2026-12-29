@@ -407,7 +407,7 @@ describe("the next-deadline column", () => {
   it.each(["submitted", "revise_and_resubmit"])("does not count a %s submittal as next due or overdue", async (status) => {
     const db = buildDb();
     // Due before NOW. Sent, it is with the reviewer; in draft it is late.
-    db.active_project_submittals.push({ id: "s-sent", project_id: P2, title: "Sent packet", status, due_date: "2026-07-20", submitted_at: "2026-07-20T19:00:00.000Z" });
+    db.active_project_submittals.push({ id: "s-sent", project_id: P2, title: "Sent packet", status, due_date: "2026-07-20" });
     const sent = (await summarize(db)).summary.rows.find((row) => row.id === P2);
     expect(sent?.deadlines.overdueCount).toBe(0);
     expect(sent?.deadlines.next).toMatchObject({ kind: "submittal", title: "Authorization packet", dueOn: "2026-08-18" });
@@ -417,13 +417,6 @@ describe("the next-deadline column", () => {
     expect(draft?.deadlines.overdueCount).toBe(1);
     expect(draft?.deadlines.next).toMatchObject({ title: "Sent packet", isOverdue: true });
     expect(draft?.deadlines.openDatedCount).toBe((sent?.deadlines.openDatedCount ?? 0) + 1);
-  });
-
-  it("counts a returned submittal's date to resubmit by", async () => {
-    const db = buildDb();
-    db.active_project_submittals.push({ id: "s-back", project_id: P2, title: "Returned packet", status: "revise_and_resubmit", due_date: "2026-07-20", submitted_at: "2026-07-01T19:00:00.000Z" });
-    const row = (await summarize(db)).summary.rows.find((entry) => entry.id === P2);
-    expect(row?.deadlines).toMatchObject({ overdueCount: 1, next: { title: "Returned packet", dueOn: "2026-07-20", isOverdue: true } });
   });
 
   it("is unavailable rather than zero when ANY of its three lanes failed", async () => {

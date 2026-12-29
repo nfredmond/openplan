@@ -119,7 +119,6 @@ import {
   isInvoiceOverdue,
   SETTLED_INVOICE_STATUSES,
   SUBMITTAL_STATUSES_NOT_OURS,
-  submittalDeadline,
 } from "@/lib/work/deadlines";
 import {
   isOnRoster,
@@ -599,20 +598,16 @@ const milestonesSource: SweepSource = {
 const submittalsSource: SweepSource = {
   kind: "submittal_due",
   table: "active_project_submittals",
-  select: "id, project_id, title, due_date, status, submitted_at, agency_label, assignee_user_id, projects!inner(id, name, workspace_id)",
+  select: "id, project_id, title, due_date, agency_label, assignee_user_id, projects!inner(id, name, workspace_id)",
   dateColumn: "due_date",
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
-  // A sent packet is with its reviewer: no first reminder and no overdue one.
+  // A sent or returned packet has no date this agency owes, so no reminder.
   staticFilters: [{ kind: "notIn", column: "status", values: SUBMITTAL_STATUSES_NOT_OURS }],
   toCandidates: (rows, now, _context, _todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       const { workspaceId, projectName } = projectContext(row);
-      // A returned packet is reminded only of a date to resubmit by.
-      const dueOn = workDeadlineDueOn(submittalDeadline(
-        { status: asString(row.status), due_date: asString(row.due_date), submitted_at: asString(row.submitted_at) },
-        zoneOf(calendarFor(workspaceId ?? ""))
-      ));
+      const dueOn = workDeadlineDueOn(asString(row.due_date));
       const recipient = asString(row.assignee_user_id);
       if (!workspaceId || !dueOn || !recipient) return [];
       const isOverdue = isDeadlinePast(asString(row.due_date), now, calendarFor(workspaceId));
