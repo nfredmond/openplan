@@ -26,10 +26,7 @@ import {
  *
  * A SERVER COMPONENT ON PURPOSE. The href of every trigger is knowable during
  * rendering — the page already has `searchParams` — so nothing here needs
- * `usePathname`/`useSearchParams`. Keeping the strip on the server also keeps
- * it out of the way of the page tests, which render these server components
- * directly against a narrow `next/navigation` mock; a hook the mock does not
- * export takes the whole page down rather than the one control that used it.
+ * `usePathname`/`useSearchParams`.
  */
 export function PageTabNav<Key extends string>({
   tabs,

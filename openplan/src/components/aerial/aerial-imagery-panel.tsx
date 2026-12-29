@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, MapPin, Trash2, Upload } from "lucide-react";
 
@@ -49,6 +50,7 @@ export function AerialImageryPanel({
   missionId: string;
   canWrite: boolean;
 }) {
+  const stamp = useRecordStamp();
   const { confirm, confirmDialog } = useConfirmDialog();
   const [rows, setRows] = useState<AerialImageryRow[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -296,7 +298,7 @@ export function AerialImageryPanel({
                     )}
                     {" · "}
                     {row.captured_at
-                      ? new Date(row.captured_at).toLocaleString("en-US")
+                      ? stamp(row.captured_at)
                       : "no capture time with a named timezone recorded"}
                     {row.camera_make || row.camera_model
                       ? ` · ${[row.camera_make, row.camera_model].filter(Boolean).join(" ")}`

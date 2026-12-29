@@ -79,6 +79,7 @@ function portfolioInputs(): ProjectPortfolioInputs {
     deliverables: lane(),
     milestones: lane([{ id: "m-1", project_id: P1, title: "Permit", status: "in_progress", target_date: DAY }]),
     submittals: lane(),
+    projectInvoices: lane(),
     spendEntries: lane(),
     billedLines: lane(),
     deliverableBudgetColumnsPending: false,

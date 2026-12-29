@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, ReceiptText } from "lucide-react";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import type { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,26 +55,25 @@ export function ProjectSpendEntryForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const refusal = useFieldRefusal((field: "amount" | "description" | "entry-date") => `${fieldId}-${field}`);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setMessage(null);
+    refusal.clear();
 
     // Fractions of a cent would be rounded by the ledger, so they are refused here.
     const entered = readTypedAmount(amount, "amount");
     if (!entered.ok || entered.value === null) {
-      setError(entered.ok ? "Enter an amount." : entered.message);
-      return;
+      return refusal.refuse("amount", entered.ok ? "Enter an amount." : entered.message);
     }
     const parsedAmount = entered.value;
     if (!description.trim()) {
-      setError("Enter a description.");
-      return;
+      return refusal.refuse("description", "Enter a description.");
     }
     if (entry && !entryDate) {
-      setError("Enter the date of this entry.");
-      return;
+      return refusal.refuse("entry-date", "Enter the date of this entry.");
     }
     const correction = {
       ...(parsedAmount !== Number(initial.amount) ? { amount: parsedAmount } : {}),
@@ -137,11 +137,13 @@ export function ProjectSpendEntryForm({
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor={`${fieldId}-amount`} className="text-label font-semibold text-muted-foreground">Amount</label>
-          <Input id={`${fieldId}-amount`} value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="1250.00" required />
+          <Input id={`${fieldId}-amount`} value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="1250.00" required {...refusal.propsFor("amount")} />
+          {refusal.noteFor("amount")}
         </div>
         <div className="space-y-1.5">
           <label htmlFor={`${fieldId}-entry-date`} className="text-label font-semibold text-muted-foreground">Entry date</label>
-          <Input id={`${fieldId}-entry-date`} type="date" value={entryDate} onChange={(event) => setEntryDate(event.target.value)} />
+          <Input id={`${fieldId}-entry-date`} type="date" value={entryDate} onChange={(event) => setEntryDate(event.target.value)} {...refusal.propsFor("entry-date")} />
+          {refusal.noteFor("entry-date")}
         </div>
       </div>
 
@@ -154,7 +156,9 @@ export function ProjectSpendEntryForm({
           placeholder="Traffic counts subconsultant, June progress"
           maxLength={2000}
           required
+          {...refusal.propsFor("description")}
         />
+        {refusal.noteFor("description")}
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">

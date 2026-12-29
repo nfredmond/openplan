@@ -19,6 +19,7 @@ import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { changedFields } from "@/lib/api/changed-fields";
@@ -70,17 +71,18 @@ export function RtpLinkCostEditor({
   });
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const refusal = useFieldRefusal((field: "cost") => `rtp-${field}-${linkId}`);
 
   const band = bands.find((option) => option.id === initialHorizonBandId) ?? null;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    refusal.clear();
 
     const cost = readTypedAmount(estimatedCost, "programmed cost");
     if (!cost.ok) {
-      setError(cost.message);
-      return;
+      return refusal.refuse("cost", cost.message);
     }
 
     const typed = {
@@ -167,7 +169,9 @@ export function RtpLinkCostEditor({
             inputMode="decimal"
             value={estimatedCost}
             onChange={(event) => setEstimatedCost(event.target.value)}
+            {...refusal.propsFor("cost")}
           />
+          {refusal.noteFor("cost")}
           <p className="text-label text-muted-foreground">Leave blank if the cost is not known yet.</p>
         </div>
         <div className="space-y-1">

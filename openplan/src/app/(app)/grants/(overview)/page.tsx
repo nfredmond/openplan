@@ -2,6 +2,7 @@ import { loadReportPacketFreshness, packetEvidenceUnavailable } from "@/lib/repo
 import { formatMoney } from "@/lib/money/format";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { redirect } from "next/navigation";
+import { GrantsFundingGapsSection } from "@/components/grants/grants-funding-gaps-section";
 import { GrantsFundingNeedEditorSection } from "@/components/grants/grants-funding-need-editor-section";
 import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
 import { GrantsOpportunityCreatorSection } from "@/components/grants/grants-opportunity-creator-section";
@@ -248,7 +249,7 @@ export default async function GrantsPage({
       .order("updated_at", { ascending: false }),
     supabase
       .from("projects")
-      .select("id, name")
+      .select("id, name, estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year")
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),
     supabase
@@ -360,7 +361,7 @@ export default async function GrantsPage({
   const fundingAwardsData: unknown = awardResult.data;
   const projectsReadFailed = reads.check("this workspace's projects", projectsRead);
   reads.check("this workspace's programs", programsRead);
-  reads.check("project funding profiles", projectFundingProfilesRead);
+  const fundingNeedsUnread = reads.check("project funding profiles", projectFundingProfilesRead);
   reads.check("benefit-cost screenings", projectBcaScreeningsRead);
   reads.check("linked engagement campaigns", engagementCampaignsRead);
 
@@ -488,7 +489,9 @@ export default async function GrantsPage({
     return {
       id: project.id,
       name: project.name,
-      fundingNeedAmount: projectFundingProfileByProjectId.get(project.id)?.funding_need_amount ?? null,
+      // The screen works in dollars, so an estimate in another currency is not offered.
+      estimatedCostAmount: project.estimated_cost_currency === "USD" ? project.estimated_cost_amount ?? null : null,
+      estimatedCostYear: project.estimated_cost_basis_year ?? null,
       latestScreening: latest
         ? {
             createdAt: latest.createdAt,
@@ -628,7 +631,7 @@ export default async function GrantsPage({
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item))
     .sort((left, right) => right.fundingNeedAmount - left.fundingNeedAmount);
-  const fundingGapProjects = projectOptions
+  const projectFundingSummaries = projectOptions
     .map((project) => {
       const awards = fundingAwardsByProjectId.get(project.id) ?? [];
       const opportunities = opportunitiesByProjectId.get(project.id) ?? [];
@@ -639,9 +642,6 @@ export default async function GrantsPage({
         opportunities,
         linkedInvoices
       );
-      if (!summary.hasTargetNeed || summary.unfundedAfterLikelyAmount <= 0 || opportunities.length === 0) {
-        return null;
-      }
       return {
         project,
         awards,
@@ -649,9 +649,16 @@ export default async function GrantsPage({
         linkedInvoices,
         summary,
       };
-    })
-    .filter((item): item is NonNullable<typeof item> => Boolean(item))
+    });
+  const unfundedProjects = projectFundingSummaries
+    .filter(({ summary }) => summary.hasTargetNeed && summary.unfundedAfterLikelyAmount > 0)
     .sort((left, right) => right.summary.unfundedAfterLikelyAmount - left.summary.unfundedAfterLikelyAmount);
+  const hasFundingNeed = (projectId: string) =>
+    Number(projectFundingProfileByProjectId.get(projectId)?.funding_need_amount ?? 0) > 0;
+  const unassessedFundingProjects = projectFundingSummaries.filter(
+    ({ project, summary }) => summary.comparableFunding && hasFundingNeed(project.id)
+  );
+  const fundingGapProjects = unfundedProjects.filter(({ opportunities }) => opportunities.length > 0);
   const canStartReimbursement = (item: (typeof fundingProjectStacks)[number]) =>
     item.summary.reimbursementStatus === "not_started" && item.awards.some((award) => award.spending_status !== "fully_spent");
   const leadReimbursementStack =
@@ -905,6 +912,12 @@ export default async function GrantsPage({
               linkLabel="Open project funding"
             />
           ) : null}
+          <GrantsFundingGapsSection
+            gaps={unfundedProjects}
+            notAssessed={unassessedFundingProjects}
+            needsRecorded={projectOptions.some((project) => hasFundingNeed(project.id))}
+            needsUnread={fundingNeedsUnread || projectsReadFailed}
+          />
           {canWritePrograms && fundingNeedEditorProject ? (
             <GrantsFundingNeedEditorSection
               fundingNeedEditorProject={fundingNeedEditorProject}

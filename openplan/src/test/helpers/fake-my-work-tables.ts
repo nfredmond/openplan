@@ -104,6 +104,7 @@ const CHILD_RELATIONS: Record<string, Record<string, { fk: string }>> = {
   funding_awards: { project_milestones: { fk: "funding_award_id" } },
   model_runs: { model_run_stages: { fk: "run_id" } },
   reports: { report_artifacts: { fk: "report_id" } },
+  scenario_sets: { scenario_entries: { fk: "scenario_set_id" } },
 };
 
 /** PostgREST's `max_rows` on this deployment: a longer answer is cut, with no error. */
@@ -192,7 +193,8 @@ function projectRow(
           ? JSON.stringify((value as Row)[key]) ?? null : null;
         continue;
       }
-      out[node.name] = row[node.name];
+      const [name, column = name] = node.name.split(":");
+      out[name] = row[column];
       continue;
     }
     if (nulledEmbeds.has(node.name)) {
@@ -271,6 +273,8 @@ function evaluateOrClause(clause: string, row: Row): boolean {
   }
   const isNullMatch = /^([a-z_]+)\.is\.null$/.exec(clause.trim());
   if (isNullMatch) return row[isNullMatch[1]] === null || row[isNullMatch[1]] === undefined;
+  const oneOf = /^([a-z_]+)\.(?:eq\.([^(]+)|in\.\(([^)]*)\))$/.exec(clause.trim());
+  if (oneOf) return (oneOf[2] ?? oneOf[3]).split(",").includes(String(row[oneOf[1]]));
   const notInMatch = /^([a-z_]+)\.not\.in\.\(([^)]*)\)$/.exec(clause.trim());
   if (notInMatch) {
     const value = row[notInMatch[1]];

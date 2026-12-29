@@ -36,14 +36,14 @@ describe("the Funding scan reads a met obligation", () => {
     expect(obligationLane({ ...overdueAward, obligation_completed_on: "2026-03-15" })).toMatchObject({
       status: "ready",
       statusLabel: "Obligated",
-      detail: "Obligated on 2026-03-15.",
+      detail: "Obligated on Mar 15, 2026.",
     });
   });
 
   it("reads the award's obligated-on date when both dates are set and differ (review 95)", () => {
     expect(obligationLane({ ...overdueAward, obligated_on: "2026-03-10", obligation_completed_on: "2026-03-15" })).toMatchObject({
       status: "ready",
-      detail: "Obligated on 2026-03-10.",
+      detail: "Obligated on Mar 10, 2026.",
     });
   });
 
@@ -51,7 +51,7 @@ describe("the Funding scan reads a met obligation", () => {
     expect(obligationLane({ ...overdueAward, obligated_on: "2026-03-10" })).toMatchObject({
       status: "ready",
       statusLabel: "Obligated",
-      detail: "Obligated on 2026-03-10.",
+      detail: "Obligated on Mar 10, 2026.",
     });
   });
 

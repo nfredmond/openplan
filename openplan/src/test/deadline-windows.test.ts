@@ -240,16 +240,16 @@ describe("My Work date windows for sources that may be undated", () => {
     });
     const db = { ...mixedDb(), projects: [{ id: "project-a", name: "Main Street", workspace_id: WS_A }], project_submittals: [
       packet("met-past", "2026-10-01", "2026-10-01"), packet("met-today", BOUNDARY, BOUNDARY), packet("no-date", null, "2026-10-01"),
-      packet("resubmit-late", "2026-10-05", "2026-10-01"), packet("resubmit-soon", "2026-10-20", "2026-10-01"),
+      packet("early-past", "2026-10-05", "2026-10-01"), packet("early-ahead", "2026-10-20", "2026-10-01"),
     ] };
     const base = { workspaceId: WS_A, userId: ME, scope: "all_projects" as const, roster: ROSTER, limitPerSource: 20, now: NOW, calendar: NO_ZONE };
     const backlog = await loadMyWork(createFakeSupabase(db).client, { ...base, dueBefore: BOUNDARY });
     const upcoming = await loadMyWork(createFakeSupabase(db).client, { ...base, dueOnOrAfter: BOUNDARY, dueOnOrBefore: UNTIL, datedOnly: true });
     const items = [...backlog.items, ...upcoming.items].filter((item) => item.sourceId === "returned_submittals");
-    expect(needsYouFromMyWork(items).map((item) => item.title).sort()).toEqual(["met-past", "met-today", "no-date"]);
-    expect(comingUpFromMyWork(items, "UTC").map((item) => [item.title, item.kind, item.overdue]).sort()).toEqual([
-      ["resubmit-late", "submittal", true], ["resubmit-soon", "submittal", false],
-    ]);
+    // Each was sent on or before its due date, so none is overdue or coming up.
+    expect(needsYouFromMyWork(items).map((item) => item.title).sort()).toEqual(["early-ahead", "early-past", "met-past", "met-today", "no-date"]);
+    expect(items.some((item) => item.isOverdue || item.dueOn)).toBe(false);
+    expect(comingUpFromMyWork(items, "UTC")).toEqual([]);
   });
 
   it("reads a dated contract task or review in the window its date falls in, with its due date", async () => {

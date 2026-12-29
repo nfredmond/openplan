@@ -116,14 +116,18 @@ function AssigneeRow({
   workspaceId: pickerWorkspaceId,
   value,
   onChange,
+  besideOwner = true,
 }: {
   id: string;
   workspaceId: string;
   value: string | null;
   onChange: (next: string | null) => void;
+  /** Whether this form also asks for an owner by name. A submittal does not. */
+  besideOwner?: boolean;
 }) {
   return (
     <div className="space-y-1.5">
+      <label htmlFor={id} className="text-compact font-semibold">Assign it to someone</label>
       <AssigneePicker
         id={id}
         label="Assign it to someone"
@@ -132,7 +136,7 @@ function AssigneeRow({
         onChange={onChange}
       />
       <p className="text-compact text-muted-foreground">
-        Someone on your team in this workspace. Optional, and separate from the owner name above.
+        Optional. Someone on your team in this workspace{besideOwner ? ", separate from the owner name above" : ""}.
       </p>
     </div>
   );
@@ -441,10 +445,10 @@ export function ProjectRecordComposer({
     {
       id: "where",
       title: "Review status and dates",
-      hint: "All optional. Review cycle 1 means this is the first time it has gone out.",
+      hint: "All optional.",
       fields: [
         { name: "submittalStatus", label: "a status" },
-        { name: "submittalReviewCycle", label: "a review cycle" },
+        { name: "submittalReviewCycle", label: "a review round" },
         { name: "submittalAssignee", label: "a teammate" },
         { name: "submittalDueDate", label: "a due date" },
         { name: "submittalSubmittedAt", label: "the date it went out" },
@@ -472,6 +476,7 @@ export function ProjectRecordComposer({
             </GuidedFlowRow>
           </div>
           <AssigneeRow
+            besideOwner={false}
             {...flow.fieldProps("submittalAssignee")}
             workspaceId={workspaceId}
             value={flow.values.submittalAssignee}

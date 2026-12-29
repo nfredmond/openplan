@@ -103,6 +103,35 @@ describe("the week-ahead sheet's lists", () => {
     expect(sheet.blocked[0].due).toBeNull();
   });
 
+  it("lists each group by day, whatever kind of work it is, and says what kind of date each is", async () => {
+    const db = withWindowRows();
+    const call = (id: string, title: string, fields: Record<string, unknown>) => ({
+      id, workspace_id: WS_A, project_id: P1, title, opportunity_status: "open", decision_state: "pursue", agency_name: null,
+      closes_at: null, decision_due_at: null, has_source_backed_issuance: false, ...fields,
+    });
+    db.funding_opportunities.push(
+      call("f-old", "Oldest call", { closes_at: "2026-01-05T18:00:00+00:00" }),
+      call("f-questions", "Sidewalk proposal", { pursuit_kind: "proposal", questions_due_at: "2026-08-19T18:00:00+00:00", closes_at: "2026-08-24T18:00:00+00:00" })
+    );
+    const { sheet } = await sheetFor({ db, scope: "all_projects" });
+    for (const rows of [sheet.overdue, sheet.dueSoon]) {
+      const days = rows.map((row) => Date.parse(row.due as string));
+      expect(days.length).toBeGreaterThan(2);
+      expect(days).toEqual([...days].sort((left, right) => left - right));
+    }
+    expect(sheet.overdue[0]).toMatchObject({ title: "Oldest call", about: "Application due" });
+    expect(sheet.dueSoon.filter((row) => row.title === "Sidewalk proposal").map((row) => row.about)).toEqual(["Questions due", "Application due"]);
+  });
+
+  it("gives the reason beside a blocked project, and says what a comment is", async () => {
+    const { result, sheet } = await sheetFor();
+    const hold = result.items.find((item) => item.block === "blocked_projects");
+    expect(hold?.detail).toBeTruthy();
+    expect(sheet.blocked[0].about).toBe(hold?.detail);
+    const comment = result.items.find((item) => item.sourceId === "engagement_moderation");
+    expect(sheet.reviews.find((row) => row.title === comment?.title)?.about).toBe(`${comment?.badge.label} · ${comment?.detail}`);
+  });
+
   it("places a call closing at 8 p.m. Pacific on its Pacific day", async () => {
     const db = buildDb();
     db.funding_opportunities.push({
@@ -185,6 +214,9 @@ describe("the printed sheet", () => {
   it("prints the workspace, the day, the view and the four lists as tables", async () => {
     const { paper } = await renderSheet({ db: withWindowRows() });
     expect(paper.textContent).toContain("River Valley Council · Aug 11, 2026 · Assigned to me");
+    expect(within(paper).getByRole("heading", { level: 1 }).textContent).toBe("Next 14 days");
+    const blocked = within(paper).getByRole("heading", { name: "Blocked projects" }).parentElement as HTMLElement;
+    expect(within(blocked).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Project", "Reason"]);
     expect(within(paper).getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
       "Overdue",
       "Due in the next 14 days",
@@ -192,10 +224,11 @@ describe("the printed sheet", () => {
       "Pending reviews and decisions",
     ]);
     const dueSoon = within(paper).getByRole("heading", { name: "Due in the next 14 days" }).parentElement as HTMLElement;
-    expect(within(dueSoon).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Item", "Project", "Who", "Due"]);
+    expect(within(dueSoon).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Item", "Date for", "Project", "Who", "Due"]);
     const row = within(dueSoon).getByText("Due in ten days").closest("tr") as HTMLElement;
     expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
       "Due in ten days",
+      "Deliverable",
       "Corridor Rehabilitation",
       expect.stringContaining("@"),
       "Aug 21, 2026",
@@ -271,7 +304,7 @@ describe("the printed sheet", () => {
 describe("the sheet's print rules", () => {
   const css = readFileSync(path.join(process.cwd(), "src", "app", "globals.css"), "utf8");
   const [screenRules, printRules = ""] = css
-    .slice(css.indexOf("My Work week-ahead sheet"), css.indexOf(":root {"))
+    .slice(css.indexOf("My Work print sheet"), css.indexOf(":root {"))
     .split("@media print");
 
   it("hides the sheet on screen, and on paper hides everything else under the body", () => {

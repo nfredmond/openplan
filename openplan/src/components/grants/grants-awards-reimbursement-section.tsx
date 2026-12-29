@@ -1,3 +1,4 @@
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { comparableAwardFunding, comparableFundingText } from "@/lib/grants/award-handoff";
@@ -73,7 +74,7 @@ function obligationLabel(
     return `Next obligation ${nextObligationAward.title} · ${formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar)}`;
   }
   if (summary.obligationMetCount === awards.length && summary.latestObligationMetOn) {
-    return `${awards.length === 1 ? "Obligated" : "All obligated, latest"} on ${summary.latestObligationMetOn}`;
+    return `${awards.length === 1 ? "Obligated" : "All obligated, latest"} on ${formatWorkDeadlineDate(summary.latestObligationMetOn)}`;
   }
   return "Next obligation date not recorded";
 }

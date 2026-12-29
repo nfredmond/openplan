@@ -48,7 +48,7 @@ const PROJECT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const WORKSPACE_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const AWARD_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
-function awardRow(expenditureDeadlineAt: string | null | undefined) {
+function awardRow(expenditureDeadlineAt: string | null | undefined, obligatedOn: string | null = null) {
   return {
     id: AWARD_ID,
     project_id: PROJECT_ID,
@@ -60,7 +60,7 @@ function awardRow(expenditureDeadlineAt: string | null | undefined) {
     match_posture: "secured",
     obligation_due_at: "2027-01-31T00:00:00.000Z",
     expenditure_deadline_at: expenditureDeadlineAt,
-    obligated_on: null,
+    obligated_on: obligatedOn,
     spending_status: "active",
     risk_flag: "none",
     notes: null,
@@ -75,10 +75,11 @@ function awardRow(expenditureDeadlineAt: string | null | undefined) {
 
 function renderPanel(options: {
   expenditureDeadlineAt: string | null | undefined;
+  obligatedOn?: string | null;
   canWriteAwards?: boolean;
   fundingOpportunities?: ComponentProps<typeof ProjectFundingPanel>["fundingOpportunities"];
 }) {
-  const awards = [awardRow(options.expenditureDeadlineAt)];
+  const awards = [awardRow(options.expenditureDeadlineAt, options.obligatedOn)];
 
   return render(
     <ProjectFundingPanel calendar={null} timeZone="UTC"
@@ -133,7 +134,14 @@ describe("the lapse date is reachable from the project funding lane", () => {
     renderPanel({ expenditureDeadlineAt: "2027-06-30T00:00:00.000Z" });
 
     expect(screen.getByText(/Funds must be spent by/)).toBeInTheDocument();
-    expect(screen.getByText("2027-06-30")).toBeInTheDocument();
+    expect(screen.getByText("Jun 30, 2027")).toBeInTheDocument();
+  });
+
+  it("writes every date on the award in one style", () => {
+    const { container } = renderPanel({ expenditureDeadlineAt: "2027-06-30T00:00:00.000Z", obligatedOn: "2026-04-10" });
+
+    expect(screen.getByText("Apr 10, 2026")).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 
   it("says plainly that an award without one gets no reminder", () => {
@@ -186,7 +194,7 @@ describe("the lapse date is reachable from the project funding lane", () => {
     renderPanel({ expenditureDeadlineAt: "2027-06-30T00:00:00.000Z", canWriteAwards: false });
 
     // The date is still shown — reading it is not a write.
-    expect(screen.getByText("2027-06-30")).toBeInTheDocument();
+    expect(screen.getByText("Jun 30, 2027")).toBeInTheDocument();
     expect(screen.queryByLabelText("Award lapse date")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Award conditions" })).toBeInTheDocument();
   });

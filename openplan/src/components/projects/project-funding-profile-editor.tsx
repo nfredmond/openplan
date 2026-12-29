@@ -122,7 +122,8 @@ export function ProjectFundingProfileEditor({
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor="project-funding-need-amount" className="text-label font-semibold text-muted-foreground">Funding need</label>
-          <Input id="project-funding-need-amount" value={fundingNeedAmount} onChange={(event) => { setFundingNeedAmount(event.target.value); setRefused((current) => ({ ...current, need: false })); }} inputMode="decimal" placeholder="2500000" aria-invalid={refused.need || undefined} />
+          <Input id="project-funding-need-amount" value={fundingNeedAmount} onChange={(event) => { setFundingNeedAmount(event.target.value); setRefused((current) => ({ ...current, need: false })); }} inputMode="decimal" placeholder="2500000" aria-invalid={refused.need || undefined} aria-describedby="project-funding-need-hint" />
+          <p id="project-funding-need-hint" className="text-xs text-muted-foreground">What awards must cover. Leave out local match.</p>
         </div>
         <div className="space-y-1.5">
           <label htmlFor="project-local-match-need-amount" className="text-label font-semibold text-muted-foreground">Local match need</label>

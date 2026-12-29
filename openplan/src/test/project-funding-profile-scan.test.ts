@@ -6,6 +6,20 @@ import {
 } from "@/lib/projects/funding";
 
 describe("project funding profile scan", () => {
+  it("keeps secured match out of the gap, and says so beside the covered match", () => {
+    const summary = buildProjectFundingStackSummary(
+      { funding_need_amount: 1_840_000, local_match_need_amount: 368_000 },
+      [{ awarded_amount: 1_472_000, match_amount: 368_000, risk_flag: "none" }]
+    );
+    const lanes = buildProjectFundingProfileScan({ summary }).lanes;
+    expect(lanes.find((lane) => lane.id === "funding_target")).toMatchObject({
+      amount: 368_000,
+      amountLabel: "still unfunded, not counting local match",
+      nextAction: expect.stringContaining("Resolve the remaining $368,000 funding gap (not counting local match)"),
+    });
+    expect(lanes.find((lane) => lane.id === "local_match")).toMatchObject({ statusLabel: "Match covered" });
+  });
+
   it("surfaces target, match, obligation, reimbursement, closeout, and evidence lanes", () => {
     const summary = buildProjectFundingStackSummary(
       { funding_need_amount: 2_000_000, local_match_need_amount: 400_000 },

@@ -1,4 +1,5 @@
 "use client";
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { inWords } from "@/lib/text/words";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ const groupLabel = (group: SynthesisPreparationGroup) => group.label ?? contextL
 
 /** Inspect original captured text and definitions, never current campaign labels. */
 export function SynthesisSourceInspection({ snapshot, sha256 }: { snapshot: SynthesisSourceSnapshot; sha256: string }) {
+  const stamp = useRecordStamp();
   const [search, setSearch] = useState(""), [page, setPage] = useState(0);
   const [groupId, setGroupId] = useState("");
   const preparation = useMemo(() => prepareSynthesisSource(snapshot, sha256), [snapshot, sha256]);
@@ -40,7 +42,7 @@ export function SynthesisSourceInspection({ snapshot, sha256 }: { snapshot: Synt
   const filtered = useMemo(() => rows.filter(row => (!members || members.has(row.id)) && `${row.kind} ${row.title ?? ""} ${row.label} ${row.text} ${JSON.stringify(row.retained)}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())), [rows, search, members]);
   return <article className="rounded border p-4 space-y-4" aria-label="Saved source inspection">
     <h3 className="font-semibold">Saved source: {snapshot.campaign.title}</h3>
-    <p>{new Date(snapshot.capturedAt).toLocaleString("en-US")} · Private staff copy</p>
+    <p>{stamp(snapshot.capturedAt)} · Private staff copy</p>
     <p>{snapshot.counts.items} of {snapshot.counts.campaignItems} comments received; {snapshot.counts.sessions} of {snapshot.counts.campaignSessions} survey responses; {snapshot.counts.answers} of {snapshot.counts.campaignAnswers} answers retained.</p>
     <p className="text-sm">Scope: {snapshot.selection.statuses.join(", ")}. Comments {snapshot.selection.includeItems ? "included" : "excluded"}; surveys {snapshot.selection.includeSurveys ? "included" : "excluded"}. These counts describe contributions, not distinct people or representative support.</p>
     <p className="break-words text-xs">Category IDs: {snapshot.selection.categoryIds.join(", ") || "all"}. Received from {snapshot.selection.from ?? "no start"} to {snapshot.selection.to ?? "no end"}, end exclusive.</p>

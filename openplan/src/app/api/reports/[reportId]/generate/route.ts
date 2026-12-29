@@ -61,7 +61,7 @@ import {
   isRunCapLookupError,
   RUN_WEIGHTS,
 } from "@/lib/config/run-cap";
-import { buildSourceTransparency } from "@/lib/analysis/source-transparency";
+import { buildSourceTransparency, runNarrativeSource } from "@/lib/analysis/source-transparency";
 import { evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
 import {
   buildRtpCycleExportInput,
@@ -2114,7 +2114,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const runAudit = linkedRuns.map((run) => ({
       runId: run.id,
       gate: evaluateReportArtifactGate(run),
-      transparency: buildSourceTransparency(run.metrics ?? {}, typeof run.ai_interpretation === "string" ? "ai" : "fallback"),
+      transparency: buildSourceTransparency(run.metrics ?? {}, runNarrativeSource(run.metrics, run.ai_interpretation)),
     }));
     const linkedRunContext = linkedRuns.map((run) => ({
       id: run.id,

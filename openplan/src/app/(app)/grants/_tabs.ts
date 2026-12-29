@@ -52,6 +52,7 @@ export const GRANTS_TABS: readonly PageTabDefinition<GrantsTabKey>[] = [
     key: "gaps",
     label: "Funding gaps",
     anchors: [
+      "grants-funding-gaps",
       "grants-gap-resolution-lane",
       "grants-funding-need-editor",
       "grants-opportunity-creator",

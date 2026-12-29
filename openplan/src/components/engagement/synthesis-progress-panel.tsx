@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { readSynthesisHistory } from "@/lib/engagement/synthesis-history-read";
@@ -33,6 +34,7 @@ export function SynthesisProgressPanel(props: Props) {
 }
 
 function Progress({ userId, workspaceId, campaignId, requestId, actorId, sourceId, sourceSha256, requestIntentSha256, stage, onAccessLost }: Props) {
+  const stamp = useRecordStamp();
   const scope = useMemo(() => ({ workspaceId, campaignId, requestId, actorId, sourceId, sourceSha256, requestIntentSha256, stage }),
     [workspaceId, campaignId, requestId, actorId, sourceId, sourceSha256, requestIntentSha256, stage]);
   const [expanded, setExpanded] = useState(false), [busy, setBusy] = useState(false);
@@ -81,7 +83,7 @@ function Progress({ userId, workspaceId, campaignId, requestId, actorId, sourceI
       {summary && outcome ? <>
         <h4 className="font-semibold">{outcome.title}</h4>
         <p className="max-w-prose text-sm">{outcome.next}</p>
-        <p className="text-sm text-muted-foreground">Checked <time dateTime={summary.checkedAt}>{new Date(summary.checkedAt).toLocaleString("en-US")}</time>. This is a saved snapshot, not a live worker connection.</p>
+        <p className="text-sm text-muted-foreground">Checked <time dateTime={summary.checkedAt}>{stamp(summary.checkedAt)}</time>. This is a saved snapshot, not a live worker connection.</p>
         {summary.cancelled ? <p className="text-sm">Cancellation is saved. Earlier results remain available; cancellation does not prove that a call already sent stopped.</p> : null}
         {summary.taskCount === null ? <p className="text-sm">The complete task count is not available until preparation finishes.</p> : <>
           <p className="text-sm">{summary.taskCount.toLocaleString("en-US")} tasks accounted for in this saved selection.</p>

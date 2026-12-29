@@ -1,5 +1,5 @@
 import { describeRecordAssignee, type ProjectAssigneeRoster } from "@/components/projects/record-assignee";
-import { addDays } from "@/lib/dashboard/coming-up";
+import { addDays, dueKindLabel } from "@/lib/dashboard/coming-up";
 import { calendarDayNote, calendarDayOf, type LoadedWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
@@ -7,7 +7,7 @@ import { cappedSourceLabels } from "./query";
 import { MY_WORK_DATED_BLOCKS, type MyWorkItem, type MyWorkResult } from "./types";
 
 /**
- * The printed week-ahead sheet, built from the queue My Work already read.
+ * The printed My Work sheet, built from the queue My Work already read.
  *
  * Days are the workspace's. A due date is placed on its calendar day there.
  * "Overdue" is what My Work already decided for the item, so the sheet and the
@@ -25,6 +25,8 @@ const WEEK_AHEAD_DAYS = 14;
 export type WeekAheadRow = {
   key: string;
   title: string;
+  /** What kind of date this is ("Questions due"). In the undated lists, what the item waits on and why. */
+  about: string;
   project: string | null;
   /** The assignee as the page shows it, then the owner where one is recorded. */
   who: string | null;
@@ -58,9 +60,10 @@ export function buildWeekAhead(
   const zoneNote = !calendar.readError && calendar.source === "utc_fallback" ? " (UTC)" : calendarDayNote(calendar);
   const until = addDays(today, WEEK_AHEAD_DAYS);
 
-  const row = (item: MyWorkItem): WeekAheadRow => ({
+  const row = (item: MyWorkItem, about: string): WeekAheadRow => ({
     key: `${item.sourceId}:${item.id}`,
     title: item.title,
+    about,
     project: item.projectName,
     who:
       [describeRecordAssignee(roster, item.assigneeUserId)?.text, item.ownerLabel ? `Owner: ${item.ownerLabel}` : null]
@@ -69,20 +72,25 @@ export function buildWeekAhead(
     due: formatWorkDeadlineDate(item.dueOn, timeZone),
   });
 
-  const dated = work.items.flatMap((item) => {
-    const day = MY_WORK_DATED_BLOCKS.includes(item.block) ? calendarDayOf(item.dueOn, timeZone) : null;
-    return day ? [{ item, day }] : [];
-  });
+  // The queue lists project work first and shared deadlines after it. Paper has one list by day.
+  const dated = work.items
+    .flatMap((item) => {
+      const day = MY_WORK_DATED_BLOCKS.includes(item.block) ? calendarDayOf(item.dueOn, timeZone) : null;
+      return day ? [{ item, day, row: row(item, dueKindLabel(item)) }] : [];
+    })
+    .sort((left, right) => left.day.localeCompare(right.day) || left.item.title.localeCompare(right.item.title));
+  const undated = (block: MyWorkItem["block"], about: (item: MyWorkItem) => string) =>
+    work.items.filter((item) => item.block === block).map((item) => row(item, about(item)));
   // The sheet has no undated list, so sources that feed only that one are left out.
   const capped = cappedSourceLabels(work, (source) => source.block !== "undated" || "dueColumn" in source);
 
   return {
     today: `${formatWorkDeadlineDate(today, timeZone) ?? today}${zoneNote}`,
     days: WEEK_AHEAD_DAYS,
-    overdue: dated.filter(({ item }) => item.isOverdue).map(({ item }) => row(item)),
-    dueSoon: dated.filter(({ item, day }) => !item.isOverdue && day <= until).map(({ item }) => row(item)),
-    blocked: work.items.filter((item) => item.block === "blocked_projects").map(row),
-    reviews: work.items.filter((item) => item.block === "needs_review").map(row),
+    overdue: dated.filter(({ item }) => item.isOverdue).map((entry) => entry.row),
+    dueSoon: dated.filter(({ item, day }) => !item.isOverdue && day <= until).map((entry) => entry.row),
+    blocked: undated("blocked_projects", (item) => item.detail ?? item.badge.label),
+    reviews: undated("needs_review", (item) => [item.badge.label, item.detail].filter(Boolean).join(" · ")),
     mayBeMissing:
       capped.length > 0
         ? `There may be more than this sheet lists. It stops at ${work.limitPerSource} of each of these: ${capped.join(", ")}.`

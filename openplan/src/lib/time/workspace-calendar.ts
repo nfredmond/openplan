@@ -296,9 +296,10 @@ export function formatHandoutDay(value: string | null | undefined, calendar: Wor
  * required and always named: the server's own clock printed a 2 p.m. meeting
  * as 10 p.m. A workspace with no zone says UTC. A date-only value is the day
  * alone. A missing value is "Unknown", and a value with no readable instant is
- * printed as stored.
+ * printed as stored. `seconds` is for a page that re-reads itself, where two
+ * reads can fall in the same minute.
  */
-export function formatRecordStamp(value: string | null | undefined, timeZone: string): string {
+export function formatRecordStamp(value: string | null | undefined, timeZone: string, { seconds = false } = {}): string {
   if (!value) return "Unknown";
   const text = String(value).trim();
   const parsed = new Date(text);
@@ -315,6 +316,7 @@ export function formatRecordStamp(value: string | null | undefined, timeZone: st
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    second: seconds ? "2-digit" : undefined,
     timeZoneName: "short",
   });
 }
