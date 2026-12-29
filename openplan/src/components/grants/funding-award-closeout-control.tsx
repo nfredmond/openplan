@@ -267,7 +267,7 @@ function FundingAwardClosureProvenance({
       <p className="mt-1.5 text-xs text-muted-foreground">
         {basisWasLoaded
           ? describeFundingAwardClosureBasis(award.closureBasis)
-          : "This view did not load how this award was closed, so it cannot tell an earned close-out from one recorded on import. The award record itself is where that is stored."}
+          : "This view did not load how this award was closed, so it cannot tell an earned close-out from one recorded as already closed. The award record itself is where that is stored."}
       </p>
       {award.closureNote ? (
         <p className="mt-1.5 text-xs">

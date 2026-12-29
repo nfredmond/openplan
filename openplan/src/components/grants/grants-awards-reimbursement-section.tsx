@@ -215,7 +215,7 @@ export function GrantsAwardsReimbursementSection({
         <div className="module-summary-card">
           <p className="module-summary-label">Uninvoiced</p>
           <p className="module-summary-value text-base leading-tight">{formatCurrency(displayedUninvoiced)}</p>
-          <p className="module-summary-detail">Open award ceilings less gross claims, summed award by award. Released balances are excluded. A rejected claim is not counted as requested; any replacement still depends on the award&apos;s open status and terms. Imported or unverified closures leave availability unassessed.</p>
+          <p className="module-summary-detail">Open award ceilings less gross claims, summed award by award. Released balances are excluded. A rejected claim is not counted as requested; any replacement still depends on the award&apos;s open status and terms. Awards recorded as already closed, or with no closure basis, leave it unassessed.</p>
         </div>
         {overClaimedAwardAmount > 0 ? (
           <div className="module-summary-card">

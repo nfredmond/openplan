@@ -1279,7 +1279,7 @@ describe("GrantsPage", () => {
       expect(awardColumns, `the funding_awards select must name ${column}`).toContain(column);
     }
 
-    expect(screen.getByText("Recorded as closed on import")).toBeInTheDocument();
+    expect(screen.getByText("Recorded as already closed")).toBeInTheDocument();
     expect(screen.getByText(/No invoice coverage was checked/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Closed in the agency ledger years before this workspace existed\./i)

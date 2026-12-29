@@ -689,7 +689,7 @@ describe("the daily deadline sweep", () => {
 
   it.each([
     ["earned_coverage", "Closed out on invoice coverage"],
-    ["recorded_on_import", "Recorded as closed on import"],
+    ["recorded_on_import", "Recorded as already closed"],
     ["unrecorded_legacy", "Closure basis not recorded"],
   ])("retains %s obligation review without declaring compliance", async (basis, label) => {
     const { db, tables } = makeDbWithFixtures();

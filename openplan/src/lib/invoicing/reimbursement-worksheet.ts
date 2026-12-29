@@ -180,7 +180,7 @@ export type WorksheetAwardClosure = {
 const CLOSURE_BASIS_LABELS: Record<string, string> = {
   earned_coverage: "Closed on paid coverage",
   reconciled_with_balance: "Closed with balance released",
-  recorded_on_import: "Recorded as closed on import",
+  recorded_on_import: "Recorded as already closed",
   unrecorded_legacy: "Closed, basis not recorded",
 };
 

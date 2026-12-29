@@ -250,7 +250,7 @@ export async function POST(request: NextRequest) {
         {
           error: "Conflicting spending-status intents",
           details:
-            "This request both sets a spending status and records the award as closed on import. Send " +
+            "This request both sets a spending status and records the award as already closed. Send " +
             "one or the other, so the record states what was actually decided.",
         },
         { status: 400 }
@@ -477,7 +477,7 @@ export async function POST(request: NextRequest) {
           ? {
               details:
                 "Created and recorded as closed on your statement. No invoice coverage was checked and " +
-                "no close-out milestone was filed, and this award will read as an imported closure " +
+                "no close-out milestone was filed, and this award reads \"Recorded as already closed\" " +
                 "wherever it is shown.",
             }
           : {}),
