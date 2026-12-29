@@ -22,6 +22,7 @@ import { LocationDisplayMap } from "./location-display-map";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { inspectHiddenCharacters } from "@/lib/engagement/hidden-character-inspection";
 import { EngagementTextInspection } from "./engagement-text-inspection";
+import { useFocusReturn } from "@/lib/ui/use-focus-return";
 
 type CategoryOption = {
   id: string;
@@ -125,6 +126,8 @@ function ItemRow({
   const [definition, setDefinition] = useState<CampaignDefinition | null>(null);
   const [history, setHistory] = useState<EarlierCopy[] | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [recordDetails, returnFocus] = useFocusReturn<HTMLDivElement>();
   const [removeGeometry, setRemoveGeometry] = useState(false);
   const [removePhoto, setRemovePhoto] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -137,15 +140,25 @@ function ItemRow({
   );
 
   async function loadHistory() {
+    const unread = "History could not be loaded. Try again.";
     setHistoryError(null);
+    setIsLoadingHistory(true);
     try {
       const response = await fetch(`/api/engagement/campaigns/${item.campaign_id}/items/${item.id}/history`);
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error);
-      setHistory(payload.history);
-      setDefinition(payload.definition);
-    } catch (cause) {
-      setHistoryError((cause instanceof Error && cause.message) || "History could not be loaded. Try again.");
+      if (response.ok) {
+        setHistory(payload.history);
+        setDefinition(payload.definition);
+      } else {
+        setHistoryError(payload.error || unread);
+      }
+    } catch {
+      // No answer, or one that is not ours. The browser's own wording helps nobody.
+      setHistoryError(unread);
+    } finally {
+      setIsLoadingHistory(false);
+      // The copies when they loaded, the button when they did not.
+      returnFocus("history");
     }
   }
 
@@ -252,14 +265,18 @@ function ItemRow({
               <summary className="cursor-pointer py-1 text-muted-foreground">
                 Record details{hiddenCharacters > 0 ? `, ${hiddenCharacters} hidden character${hiddenCharacters === 1 ? "" : "s"}` : ""}
               </summary>
-              <div className="mt-2 space-y-3 break-words">
+              <div ref={recordDetails} className="mt-2 space-y-3 break-words">
                 <p className="break-all text-xs">Comment {item.id}</p>
                 {item.title !== null ? <EngagementTextInspection text={item.title} label="Saved comment title" /> : null}
                 <EngagementTextInspection text={item.body} label="Saved comment body" />
                 {history ? (
-                  <CommentHistory item={item} definition={definition} history={history} />
+                  <div data-focus-key="history" tabIndex={-1}>
+                    <CommentHistory item={item} definition={definition} history={history} />
+                  </div>
                 ) : (
-                  <Button type="button" variant="outline" size="sm" onClick={() => void loadHistory()}>Show the original and earlier copies</Button>
+                  <Button type="button" variant="outline" size="sm" data-focus-key="history" disabled={isLoadingHistory} onClick={() => void loadHistory()}>
+                    {isLoadingHistory ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Show the original and earlier copies
+                  </Button>
                 )}
                 {historyError ? <p role="alert" className="text-destructive">{historyError}</p> : null}
               </div>

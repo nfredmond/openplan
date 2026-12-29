@@ -93,12 +93,46 @@ describe("record details", () => {
     expect(screen.getByText("Instructions when it arrived: Mark a crossing.")).toBeTruthy();
   });
 
-  it("says when the earlier copies could not be loaded", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("")));
+  const historyButton = () => screen.getByRole("button", { name: "Show the original and earlier copies", hidden: true }) as HTMLButtonElement;
+
+  it.each([
+    ["no answer", () => Promise.reject(new TypeError("Failed to fetch")), "History could not be loaded. Try again."],
+    ["a page that is not ours", async () => new Response("<html>", { status: 502 }), "History could not be loaded. Try again."],
+    ["a refusal from the server", async () => Response.json({ error: "Staff access unavailable" }, { status: 403 }), "Staff access unavailable"],
+  ])("says the earlier copies could not be loaded after %s", async (_case, answer, message) => {
+    vi.stubGlobal("fetch", vi.fn(answer));
     render(<EngagementItemRegistry items={[item]} categories={[]} counts={counts} />);
-    fireEvent.click(screen.getByText("Show the original and earlier copies"));
-    expect((await screen.findByRole("alert")).textContent).toBe("History could not be loaded. Try again.");
+    fireEvent.click(historyButton());
+    expect((await screen.findByRole("alert")).textContent).toBe(message);
     expect(screen.queryByText(/Earlier copies/)).toBeNull();
+  });
+
+  it("reads the copies once per press, and keeps the keyboard there", async () => {
+    const releases: Array<(answer: Response) => void> = [];
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => releases.push(resolve)));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<EngagementItemRegistry items={[item]} categories={[]} counts={counts} />);
+    screen.getByText(/^Record details/).closest("details")!.open = true;
+
+    historyButton().focus();
+    fireEvent.click(historyButton());
+    expect(historyButton().disabled).toBe(true);
+    fireEvent.click(historyButton());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // A browser drops focus from a button that is turned off. jsdom does not.
+    const elsewhere = document.body.appendChild(document.createElement("button"));
+    elsewhere.focus();
+    elsewhere.remove();
+    releases[0](Response.json({ error: "Contribution could not be read" }, { status: 503 }));
+    await screen.findByRole("alert");
+    expect(document.activeElement).toBe(historyButton());
+
+    fireEvent.click(historyButton());
+    releases[1](Response.json(history));
+    const copies = await screen.findByText("Earlier copies: 1");
+    expect(document.activeElement?.contains(copies)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
   });
 });
 
