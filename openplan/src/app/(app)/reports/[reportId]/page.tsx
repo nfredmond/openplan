@@ -1030,6 +1030,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
         detail: "Generate the first packet before treating this report as release-review evidence for grants or packet signoff.",
       };
   const generationReadiness = buildReportGenerationReadiness({
+    timeZone: calendar?.timeZone,
     hasGeneratedArtifact: Boolean(latestArtifact?.generated_at ?? report.generated_at), sourceContext,
     driftedSourceCount: sourceReviewSummary.changedCount, sourceReviewSummary, unassessedSourceCount: unassessedItems.length,
     comparisonAggregate: currentReportComparisonAggregate,

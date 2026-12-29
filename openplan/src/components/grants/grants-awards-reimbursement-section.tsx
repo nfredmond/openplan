@@ -16,6 +16,7 @@ import {
   type ReimbursementProfileBinding,
 } from "@/lib/invoicing/reimbursement-profile-binding";
 import {
+  CLOSED_AWARD_REVIEW,
   projectFundingReimbursementTone,
   type ProjectFundingReimbursementStatus,
 } from "@/lib/projects/funding";
@@ -40,6 +41,7 @@ type ProjectFundingStack = {
     reimbursementReason: string;
     awardRiskCount: number;
     nextObligationAt: string | null;
+    obligationReviewCount?: number;
     obligationMetCount?: number;
     latestObligationMetOn?: string | null;
     committedFundingAmount: number;
@@ -73,6 +75,7 @@ function obligationLabel(
     return `Next obligation ${nextObligationAward.title} · ${formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar)}${inConditions ? ". Check the award conditions for other dates" : ""}`;
   }
   if (inConditions) return "Check obligation dates in the award conditions";
+  if (summary.obligationReviewCount) return `${CLOSED_AWARD_REVIEW.label}. ${CLOSED_AWARD_REVIEW.detail}`;
   if (summary.obligationMetCount === awards.length && summary.latestObligationMetOn) {
     return `${awards.length === 1 ? "Obligated" : "All obligated, latest"} on ${formatWorkDeadlineDate(summary.latestObligationMetOn)}`;
   }
@@ -223,7 +226,12 @@ export function GrantsAwardsReimbursementSection({
           <p className="module-summary-label">Uninvoiced</p>
           <p className="module-summary-value text-base leading-tight">{uninvoiced ? formatCurrencyTotals(uninvoiced.totals) : formatCurrency(displayedUninvoiced)}</p>
           {uninvoiced?.leftOut.map((item) => <p key={item.reason} className="module-summary-detail">{awardsLeftOutText(item)}</p>)}
-          <p className="module-summary-detail">Open award ceilings less gross claims, summed award by award. Released balances are excluded. A rejected claim is not counted as requested; any replacement still depends on the award&apos;s open status and terms. Awards recorded as already closed, or with no closure basis, leave it unassessed.</p>
+          <p className="module-summary-detail">Open awards less gross claims.</p>
+          <details className="module-summary-detail">
+            <summary className="cursor-pointer">How this is calculated</summary>
+            We subtract gross claims from each award limit, then add the balances. Released balances and rejected claims are excluded.
+            Check the award is open and its terms allow a replacement claim. We cannot assess awards already closed when entered or missing a reason for closure.
+          </details>
         </div>
         {overClaimedAwardAmount > 0 ? (
           <div className="module-summary-card">
@@ -241,7 +249,7 @@ export function GrantsAwardsReimbursementSection({
         </div>
       </div>
 
-      <div className="module-inline-list">
+      <div className="module-inline-list mt-4">
         <span className="module-inline-item"><strong>{reimbursementNotStartedCount}</strong> not started</span>
         <span className="module-inline-item"><strong>{reimbursementActiveCount}</strong> active reimbursement</span>
         <span className="module-inline-item"><strong>{reimbursementPaidCount}</strong> fully reimbursed</span>

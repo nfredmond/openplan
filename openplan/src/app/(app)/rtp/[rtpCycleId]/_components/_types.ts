@@ -96,19 +96,6 @@ export type RtpPacketReportRow = {
   updated_at: string;
 };
 
-export type EngagementItemSummaryRow = {
-  id: string;
-  campaign_id: string;
-  category_id: string | null;
-  status: string | null;
-  source_type: string | null;
-  latitude: number | null;
-  longitude: number | null;
-  moderation_notes: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-};
-
 export type ModelingClaimDecisionDefaultRow = {
   county_run_id: string | null;
 };

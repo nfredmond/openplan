@@ -552,6 +552,7 @@ describe("workspace operations summary", () => {
     expect(summary.counts.projectFundingReimbursementStartProjects).toBe(1);
     expect(summary.counts.projectFundingReimbursementActiveProjects).toBe(0);
     expect(summary.nextCommand?.key).toBe("start-project-reimbursement-packets");
+    expect(summary.nextCommand?.detail).toContain("1 project has awards with nothing claimed yet.");
     expect(summary.nextCommand?.targetProjectId).toBe("project-gap");
     expect(summary.nextCommand?.href).toBe("/projects/project-gap#project-submittals");
   });

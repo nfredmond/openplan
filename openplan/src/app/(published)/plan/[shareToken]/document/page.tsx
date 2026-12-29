@@ -319,6 +319,15 @@ function describePublicReviewWindow({
         ? "The agency has recorded this plan as being in public review, but the review dates on record have passed. These two facts disagree. Contact the agency before relying on either."
         : null;
 
+  if (status === "draft" && state === "open") {
+    return {
+      state: "not_yet_open",
+      headline: "This plan is still a draft",
+      detail: "The planned review dates have started, but the agency has not opened public review.",
+      conflict: null,
+    };
+  }
+
   if (state === "not_scheduled") {
     return {
       state,

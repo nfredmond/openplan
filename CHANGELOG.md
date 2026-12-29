@@ -112,6 +112,11 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - Award conditions save when the award has reimbursement requests.
 - Clearing a project budget and recording the decision save together. Renaming the decision no longer hides that the budget was cleared.
 - A submittal can name only an award on its own project.
+- A closed award no longer appears as an upcoming obligation. When its record does not show when funds were obligated, Funding, Grants and reports ask you to check it instead of saying the date is missing.
+- Reimbursement requests show the current milestone count for awards with recorded terms.
+- Funding deadlines count days on the workspace calendar, including when clocks change.
+- A recorded funding need stays visible when the remaining gap cannot be worked out.
+- My Work shows the latest change to each grant date you have not read, and drops notices for grants you stop pursuing.
 
 **Plans**
 
@@ -124,6 +129,11 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - Cost lines, planning periods, measures and billing clients confirm the save and keep your keyboard place. Escape closes one of these forms only when nothing you typed would be lost.
 - A draft plan lists only the steps it still needs. Plan exports list blank facts once and keep a heading with what follows it.
 - The Title VI form, results and download say whether each threshold is a relative percent or percentage points.
+- Regional plan pages, packets and chapter drafts count public comments only, not staff or private notes.
+- Owners and editors can set a plan's base year and yearly inflation on the Financial tab.
+- Plans, project pages and reports show award and match amounts as money, by currency, without record codes. Totals that cannot be worked out say Not assessed, and an empty period says Not recorded.
+- A draft plan no longer says public review is open, and an adopted plan says when its packet is current.
+- A board copy with times in UTC says so once on the cover.
 
 **Getting around**
 

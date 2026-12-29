@@ -30,7 +30,7 @@ import {
 import { loadKnowledgeBaseExcerpts } from "@/lib/knowledge-base/retrieval";
 import { loadCountyRunModelingEvidence } from "@/lib/models/evidence-backbone";
 import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
-import { summarizeEngagementItems } from "@/lib/engagement/summary";
+import { countPlanComments, PUBLIC_COMMENT_FIELDS, type CountedComment } from "@/lib/rtp/comment-response";
 import { factsHash, parseStoredDraft } from "@/lib/reports/narrative-drafts";
 import type { ReportModelingEvidence } from "@/lib/reports/modeling-evidence";
 import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, planReviewNow } from "@/lib/rtp/catalog";
@@ -215,20 +215,6 @@ async function resolveChapterAccess(
   return { response: null, chapter, userId: user.id };
 }
 
-/** The engagement-comment columns this chapter's evidence needs. */
-type EngagementItemEvidenceRow = {
-  id: string;
-  campaign_id: string;
-  category_id: string | null;
-  status: string | null;
-  source_type: string | null;
-  latitude: number | null;
-  longitude: number | null;
-  moderation_notes: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-};
-
 export async function POST(request: NextRequest, context: RouteContext) {
   const audit = createApiAuditLogger("rtp_cycles.chapters.draft", request);
   const startedAt = Date.now();
@@ -389,24 +375,22 @@ export async function POST(request: NextRequest, context: RouteContext) {
       // rather than drafting from a prefix. That chokepoint already exists; this
       // only has to speak its language.
       const engagementItemsRead = campaignIds.length
-        ? await readEveryPage<EngagementItemEvidenceRow>(
+        ? await readEveryPage<CountedComment>(
             (from, toInclusive) =>
               supabase
                 .from("engagement_items")
-                .select(
-                  "id, campaign_id, category_id, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at"
-                )
+                .select(PUBLIC_COMMENT_FIELDS)
                 .in("campaign_id", campaignIds)
                 .order("created_at", { ascending: true })
                 // The tiebreak makes the order total; comments arriving in the
                 // same second otherwise have no defined order between requests.
                 .order("id", { ascending: true })
                 .range(from, toInclusive) as PromiseLike<{
-                data: EngagementItemEvidenceRow[] | null;
+                data: CountedComment[] | null;
                 error: { message: string } | null;
               }>
           )
-        : { rows: [] as EngagementItemEvidenceRow[], complete: true, error: null };
+        : { rows: [] as CountedComment[], complete: true, error: null };
 
       const engagementItemsResult = engagementItemsRead.complete
         ? { data: engagementItemsRead.rows, error: null }
@@ -424,7 +408,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
       ]);
       if (engagementFailure) return engagementFailure;
 
-      const engagementCounts = summarizeEngagementItems([], engagementItemsResult.data ?? []);
+      // The count the plan page and the packet print. Staff and private notes are not the public's comments.
+      const engagementItems = engagementItemsResult.data ?? [];
+      const engagementCounts = countPlanComments(engagementItems);
       const cycleLevelCampaignCount = campaigns.filter((campaign) => !campaign.rtp_cycle_chapter_id).length;
 
       // Modeling evidence via the same per-run loader the RTP packet path uses.
@@ -563,10 +549,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
                 campaignCount: campaigns.length,
                 cycleLevelCampaignCount,
                 chapterLevelCampaignCount: campaigns.length - cycleLevelCampaignCount,
-                totalItems: engagementCounts.totalItems,
-                approvedCount: engagementCounts.moderationQueue.approvedCount,
-                readyForHandoffCount: engagementCounts.moderationQueue.readyForHandoffCount,
-                pendingCount: engagementCounts.moderationQueue.pendingCount,
+                totalItems: engagementItems.length - engagementCounts.held,
+                approvedCount: engagementCounts.approved,
+                readyForHandoffCount: engagementCounts.ready,
+                pendingCount: engagementCounts.pending,
               }
             : null,
         modelingEvidence,

@@ -12,6 +12,12 @@ The rules for the register are in that file.
 
 ## Closed by the December 29, 2026 database work
 
+- KI-2026-12-29-049: Reply and Cancel reply, Mark read and Add section now move the keyboard to the form, the next reminder or the new section. Add line already returned to its button and has a test. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-049 | Low | Open | After Mark read in My Work, Add section in an application or Add line in a plan, keyboard focus drops to the top of the page. | Move focus to the form, the new row or the next item. |
+
 - KI-2026-12-29-048: The receipt now lists the questions in survey order, the chosen answers in words and any name the resident gave. Proof: public-survey-form.test.tsx. The row as it stood:
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |

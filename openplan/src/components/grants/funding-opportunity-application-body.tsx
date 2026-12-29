@@ -212,6 +212,7 @@ export function FundingOpportunityApplicationBody({
 
   // A blank application holds no rows until its first section is saved.
   const [startedBlank, setStartedBlank] = useState(false);
+  const [addedSectionId, setAddedSectionId] = useState<string | null>(null);
   const [newSectionTitle, setNewSectionTitle] = useState("");
   const [newSectionGuidance, setNewSectionGuidance] = useState("");
   const [newSectionAiDrafting, setNewSectionAiDrafting] = useState(true);
@@ -441,7 +442,9 @@ export function FundingOpportunityApplicationBody({
         throw new Error(typeof payload.error === "string" ? payload.error : "Failed to add section");
       }
       const parsed = parseApplicationSectionRow(payload.section);
-      if (parsed) setSections((current) => [...current, parsed]);
+      if (!parsed) throw new Error("The new section could not be read. Reload the application to check it.");
+      setAddedSectionId(parsed.id);
+      setSections((current) => [...current, parsed]);
       setNewSectionTitle("");
       setNewSectionGuidance("");
       setNewSectionAiDrafting(true);
@@ -717,6 +720,7 @@ export function FundingOpportunityApplicationBody({
                 section={section}
                 index={index}
                 sectionCount={sections.length}
+                justAdded={addedSectionId === section.id}
                 isExpanded={expandedSectionId === section.id}
                 latestDraft={latestDrafts[section.id] ?? null}
                 onToggle={() =>
@@ -952,6 +956,7 @@ export function FundingOpportunityApplicationBody({
 }
 
 function SectionRowView({
+  justAdded,
   section,
   index,
   sectionCount,
@@ -975,6 +980,7 @@ function SectionRowView({
   sectionCount: number;
   isExpanded: boolean;
   latestDraft: ApplicationSectionDraftView | null;
+  justAdded: boolean;
   onToggle: () => void;
   onMove: (direction: -1 | 1) => void;
   onPatch: (
@@ -1003,6 +1009,7 @@ function SectionRowView({
           <button
             type="button"
             className="flex items-center gap-2 text-left font-semibold text-foreground"
+            autoFocus={justAdded}
             onClick={onToggle}
             aria-expanded={isExpanded}
           >

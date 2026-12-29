@@ -286,7 +286,7 @@ export function GrantsGovLiveSection({
             </p>
             <div className="mt-2 divide-y divide-border/60 rounded-2xl border border-border/60 bg-background/70">
               {loadState.opportunities.map((opportunity) => {
-                const window = describeGrantsGovWindow(opportunity, renderedNow);
+                const window = describeGrantsGovWindow(opportunity, renderedNow, calendar?.timeZone);
                 // Compare the same truncated title that actually gets stored,
                 // so >160-char titles still read as tracked after a reload.
                 const isTracked =

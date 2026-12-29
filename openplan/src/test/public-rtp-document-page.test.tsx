@@ -996,6 +996,15 @@ describe("public RTP document page: a resident can send a comment while review i
     Object.assign(tableData.rtp_cycles as Record<string, unknown>, fields);
   }
 
+  it("does not invite comments on a draft during its planned review dates", async () => {
+    setCycle({ status: "draft" });
+    tableData.engagement_campaigns = [campaign()];
+    await renderPage();
+    expect(screen.queryByText("Public review is open")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Send a comment" })).toBeNull();
+    expect(screen.getByText("This plan is still a draft")).toBeTruthy();
+  });
+
   it("links the live campaign's page from the open review box", async () => {
     tableData.engagement_campaigns = [campaign()];
 
