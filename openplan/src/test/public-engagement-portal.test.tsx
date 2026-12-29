@@ -550,6 +550,11 @@ describe("PublicEngagementPortal", () => {
     const banner = screen.getByTestId("portal-replying-to");
     expect(banner).toHaveTextContent(EN.messages.messages["portal.replyingTo"]);
     expect(banner).toHaveTextContent("Crosswalk request");
+    expect(banner).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: EN.messages.messages["portal.cancelReply"] }));
+    expect(screen.getByRole("heading", { name: new RegExp(EN.messages.messages["portal.stepWhereTitle"]) })).toHaveFocus();
+    openTab("portal.tab.feedback");
+    fireEvent.click(screen.getAllByRole("button", { name: EN.messages.messages["portal.reply"] })[0]);
 
     writeComment("Agreed — the signal is far too short for anyone with a walker.");
     openStep("send");

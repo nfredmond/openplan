@@ -532,7 +532,6 @@ export function PublicEngagementPortal({
   function startReply(item: ApprovedItem) {
     setReplyTarget({ id: item.id, label: replyPreviewLabel(item) });
     setActiveTab("submit");
-    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   const sortedItems = useMemo(() => {
