@@ -26,6 +26,20 @@ export const repeatSettingsSchema = z.object(flightSettingsShape).strict()
   .refine(hasVerticalIntent)
   .refine((data) => Boolean(getCamera(data.cameraKey)));
 
+/**
+ * PUT replaces the plan's parameters wholesale — omitting an optional field
+ * clears it. `.strict()` is load-bearing, not style: a payload carrying fields
+ * beyond the plan's own (a decoy `status`, a `workspaceId` override) is
+ * refused outright rather than silently stripped, so what a planner saved is
+ * exactly what they sent and nothing more.
+ *
+ * `generatedPlan` is the grid snapshot: present-as-object saves it (with a
+ * server-computed timestamp and parameter fingerprint), present-as-null clears
+ * it, absent leaves the stored snapshot untouched — which is what makes a
+ * later parameter edit DETECTABLY stale instead of quietly wrong.
+ * A saved snapshot must carry the `paramsHash` it was generated from, and the
+ * route refuses it unless that equals the fingerprint of what is being saved.
+ */
 export const putFlightPlanSchema = z
   .object({
     ...flightSettingsShape,

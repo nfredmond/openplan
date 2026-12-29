@@ -51,18 +51,6 @@ const FLIGHT_PLAN_COLUMNS =
   "boundary_margin_m, corridor_width_m, crew_pilot_name, rth_altitude_m, notes, " +
   "generated_plan, generated_at, generated_with, updated_by, created_at, updated_at";
 
-/**
- * PUT replaces the plan's parameters wholesale — omitting an optional field
- * clears it. `.strict()` is load-bearing, not style: a payload carrying fields
- * beyond the plan's own (a decoy `status`, a `workspaceId` override) is
- * refused outright rather than silently stripped, so what a planner saved is
- * exactly what they sent and nothing more.
- *
- * `generatedPlan` is the grid snapshot: present-as-object saves it (with a
- * server-computed timestamp and parameter fingerprint), present-as-null clears
- * it, absent leaves the stored snapshot untouched — which is what makes a
- * later parameter edit DETECTABLY stale instead of quietly wrong.
- */
 type RouteContext = { params: Promise<{ missionId: string }> };
 
 type FlightPlanRow = {
