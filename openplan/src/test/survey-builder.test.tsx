@@ -474,6 +474,107 @@ describe("answer options can be fixed without losing their answers", () => {
     expect(labels()).toEqual(["Rename Bus", "Rename Bike"]);
   });
 
+  describe("keeps the keyboard in the list", () => {
+    /** The accessible name of whatever has the focus. */
+    const focused = () => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName;
+    /**
+     * Press a button the way a browser does: it takes focus, and loses it to
+     * the page when the write turns it off. jsdom leaves focus on a disabled
+     * button, so the drop is done here.
+     */
+    async function press(name: string, fetchMock: ReturnType<typeof vi.fn>, release: () => void) {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+      button.blur();
+      expect(document.activeElement).toBe(document.body);
+      release();
+    }
+
+    it("returns focus to the Move button just used, and to the row's other one at the end", async () => {
+      const first = held();
+      const fetchMock = vi.fn().mockReturnValueOnce(first.response).mockImplementation(async () => ok({ option: {} }));
+      vi.stubGlobal("fetch", fetchMock);
+      open([option("o1", "Bus", 0), option("o2", "Bike", 1), option("o3", "Walk", 2)]);
+
+      await press("Move Walk up", fetchMock, () => first.release(ok({ option: {} })));
+      await waitFor(() => expect(labels()).toEqual(["Rename Bus", "Rename Walk", "Rename Bike"]));
+      expect(focused()).toBe("Move Walk up");
+
+      // Walk reaches the top, where Move up is off.
+      fireEvent.click(screen.getByRole("button", { name: "Move Walk up" }));
+      (document.activeElement as HTMLElement).blur();
+      await waitFor(() => expect(labels()).toEqual(["Rename Walk", "Rename Bus", "Rename Bike"]));
+      expect(focused()).toBe("Move Walk down");
+    });
+
+    it("returns focus after a move that was refused", async () => {
+      const first = held();
+      const fetchMock = vi.fn().mockReturnValueOnce(first.response).mockResolvedValue(ok({ options: [option("o1", "Bus", 0), option("o2", "Bike", 1)] }));
+      vi.stubGlobal("fetch", fetchMock);
+      open([option("o1", "Bus", 0), option("o2", "Bike", 1)]);
+
+      await press("Move Bike up", fetchMock, () =>
+        first.release(new Response(JSON.stringify({ error: "Failed to update survey option" }), { status: 500 }))
+      );
+      await screen.findByRole("alert");
+      expect(focused()).toBe("Move Bike up");
+    });
+
+    it("leaves focus alone when the person has moved on", async () => {
+      const first = held();
+      const fetchMock = vi.fn().mockReturnValueOnce(first.response).mockImplementation(async () => ok({ option: {} }));
+      vi.stubGlobal("fetch", fetchMock);
+      open([option("o1", "Bus", 0), option("o2", "Bike", 1)]);
+
+      await press("Move Bike up", fetchMock, () => {
+        screen.getByLabelText("New option label").focus();
+        first.release(ok({ option: {} }));
+      });
+      await waitFor(() => expect(labels()).toEqual(["Rename Bike", "Rename Bus"]));
+      expect(focused()).toBe("New option label");
+    });
+
+    it("returns to the row's Rename button after a rename or a cancel, and to the name when it is refused", async () => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ error: "No" }), { status: 400 }))
+        .mockResolvedValueOnce(ok({ option: option("o1", "Coach", 0) }));
+      vi.stubGlobal("fetch", fetchMock);
+      open([option("o1", "Bus", 0)]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Rename Bus" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(focused()).toBe("Rename Bus");
+
+      fireEvent.click(screen.getByRole("button", { name: "Rename Bus" }));
+      fireEvent.change(screen.getByLabelText("Option label"), { target: { value: "Coach" } });
+      fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+      (document.activeElement as HTMLElement).blur();
+      await screen.findByRole("alert");
+      expect(focused()).toBe("Option label");
+
+      fireEvent.submit(screen.getByLabelText("Option label").closest("form")!);
+      await screen.findByRole("button", { name: "Rename Coach" });
+      expect(focused()).toBe("Rename Coach");
+    });
+
+    it("goes to the next option's Delete button after a delete", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(ok({ ok: true })));
+      open([option("o1", "Bus", 0), option("o2", "Bike", 1)]);
+
+      screen.getByRole("button", { name: "Delete Bus" }).focus();
+      fireEvent.click(screen.getByRole("button", { name: "Delete Bus" }));
+      await screen.findByRole("alertdialog");
+      fireEvent.click(screen.getByRole("button", { name: "Delete option" }));
+
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Rename Bus" })).toBeNull());
+      expect(focused()).toBe("Delete Bike");
+    });
+  });
+
   it("gives the option name the whole line on a phone, with the buttons under it", () => {
     // Layout is not computed here. This pins the three classes the phone
     // layout rests on: a full-width name below 640 px, and a name that may
@@ -536,6 +637,34 @@ describe("questions can be moved up and down", () => {
     // The ends of the list have nowhere to go.
     expect((screen.getByRole("button", { name: "Move question 1 up" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Move question 3 down" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("keeps focus on the question that moved", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => ok()));
+    render(
+      <EngagementSurveyBuilder
+        canWrite
+        campaignId="c1"
+        categories={[]}
+        initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 1), question(ID.third, "Third", 2)]}
+      />
+    );
+    const press = (name: string) => {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+      // The browser drops focus when the write turns the button off.
+      button.blur();
+    };
+
+    press("Move question 1 down");
+    await waitFor(() => expect(order()).toEqual(["Second", "First", "Third"]));
+    // First is now question 2.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move question 2 down" }));
+
+    press("Move question 2 down");
+    await waitFor(() => expect(order()).toEqual(["Second", "Third", "First"]));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move question 3 up" }));
   });
 
   it("gives every question a fresh position, last first, when two share one", async () => {
