@@ -2938,7 +2938,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       meetingCount: 10,
       projectRecordsSnapshot: { meetings: { count: 10, latestTitle: "Meeting 9", latestAt: "2026-03-20T17:00:00.000Z" } },
     } });
-    const doc = new DOMParser().parseFromString(metadata.htmlContent, "text/html");
+    const doc = new DOMParser().parseFromString(String(metadata?.htmlContent), "text/html");
     const appendix = doc.querySelector("#records-appendix")?.textContent?.replace(/\s+/g, " ");
     expect(appendix).toContain("Meetings: 10.");
     expect(appendix).toContain("Project records: 10.");
