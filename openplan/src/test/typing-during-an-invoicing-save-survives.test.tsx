@@ -108,6 +108,25 @@ describe("a new settlement entry", () => {
     return { answer: (async (state, content) => { await wait; return saved(state, content); }) as Answer, go };
   }
 
+  it("reports a repeated save only when the latest settlement matches", async () => {
+    pay((state, content) => {
+      saved(state, content);
+      return Response.json({ error: "Version changed" }, { status: 409 });
+    });
+    await waitFor(() => expect(box("Amount")).toHaveValue(""));
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+  });
+
+  it("keeps a conflicting payment open without claiming it was saved", async () => {
+    pay((state, content) => {
+      saved(state, { ...content, amount: "19.99" });
+      return Response.json({ error: "Version changed" }, { status: 409 });
+    });
+    await screen.findByText(MOVED);
+    expect(box("Amount")).toHaveValue("20.00");
+    expect(screen.queryByText("Saved.")).toBeNull();
+  });
+
   it("empties once saved, and the next one is a new payment", async () => {
     const sent = pay(saved, saved);
     await waitFor(() => expect(box("Amount")).toHaveValue(""));

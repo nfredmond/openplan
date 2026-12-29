@@ -21,7 +21,7 @@ import { AccountingReconciliation } from "./accounting-reconciliation";
 import { DeliveryManagement } from "./delivery-management";
 import { SettlementManagement, AcceptanceManagement, CloseoutManagement } from "./settlement-closeout";
 import { CalculationJobs } from "./calculation-jobs";
-import { EntryOwner,Field,LastSavedDraft,RecordedAt,actualName,dropRetainedDraft,inputClass,savedDraft } from "./fields";
+import { EntryOwner,Field,LastSavedDraft,RecordedAt,actualName,dropRetainedDraft,inputClass,sameContent,savedDraft } from "./fields";
 import { TechnicalDetails } from "@/components/programs/work-program/display";
 import { MasterTermsPanel } from "./master-terms";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
@@ -62,12 +62,20 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
    const retry=!!pending;setPending(null);setNotOwner(null);
    if(result.outcome==="refused"){
     let {body}=result;
-    if(retry)await reload().catch(()=>{});
-    else if(result.conflict&&command.kind==="settlement"){
-     // Keep the open form mounted. It compares what was typed to the latest saved event of the same transaction.
+    if(result.conflict&&command.kind==="settlement"){
+     // A lost reply can lead to a second attempt. Only confirm the same transaction and contents.
      const fresh=await reload().catch(()=>null);
-     if(fresh?.closeout?.settlements.some(v=>v.content.eventId===command.content.eventId&&v.version>command.expectedVersion&&(command.expectedVersion>0||v.content.sourceKey===command.content.sourceKey)))return false;
+     const latest=fresh?.closeout?.settlements.filter(v=>v.content.eventId===command.content.eventId).sort((a,b)=>b.version-a.version)[0];
+     if(latest&&latest.version>command.expectedVersion){
+      if(sameContent(latest.content,command.content)){
+       if(retry)tellAtTop("Saved.");else refusal.say("Saved.",tellAtTop);
+       return false;
+      }
+      // Keep the open form mounted for its comparison with the newer version.
+      if(!retry&&(command.expectedVersion>0||latest.content.sourceKey===command.content.sourceKey))return false;
+     }
     }
+    else if(retry)await reload().catch(()=>{});
     // The form keeps what was chosen, and its total is worked out from the entries just read.
     else if(result.conflict&&command.kind==="bill"&&!await reload().catch(()=>null))body={error:`${body.error} The current entries could not be read, so reload the page first.`};
     if(retry||!refusal.refuse({...body,field:body.field&&boxName(body.field)}))tellAtTop(body.error??"This was not saved. Try again.");
