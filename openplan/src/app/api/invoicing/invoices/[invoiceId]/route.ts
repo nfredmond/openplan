@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { refuseOutOfScopeAgentRequest } from "@/lib/assistant/agent-request-scope";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -31,16 +32,16 @@ const deleteDraftQuerySchema = z.object({
 });
 
 const INVOICE_SELECT_LEGACY =
-  "id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at";
+  `id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, ${REQUEST_RECEIPT_COLUMNS}`;
 
 // Keep both projections literal so the schema guard checks every selected
 // column. Older rows still use caltrans_posture before the profile backfill.
 const INVOICE_SELECT =
-  "id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, rejection_reason, resubmits_invoice_id, paid_date, over_ceiling_note";
+  `id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, rejection_reason, resubmits_invoice_id, paid_date, over_ceiling_note, ${REQUEST_RECEIPT_COLUMNS}`;
 
 // Read before a change, and read again when the change matched nothing.
 const INVOICE_REVIEW_SELECT =
-  "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at";
+  `id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at, ${REQUEST_RECEIPT_COLUMNS}`;
 
 const REQUEST_CHANGED = "This request changed. Reload and try again.";
 
@@ -481,7 +482,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (!ceilingAward.latest_handoff_revision_id) {
         const awardInvoices = await supabase
           .from("billing_invoice_records")
-          .select("id, status, amount", { count: "exact" })
+          .select(`id, status, amount, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
           .eq("funding_award_id", effectiveFundingAwardId)
           .limit(1000);
         if (awardInvoices.error || !awardInvoices.data || awardInvoices.count !== awardInvoices.data.length) {
@@ -754,7 +755,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       .eq("workspace_id", workspaceId)
       .eq("status", "draft")
       .eq("updated_at", updatedAt)
-      .select("id, project_id, funding_award_id, invoice_number, amount, retention_amount, net_amount, invoice_date, period_start, period_end, resubmits_invoice_id, created_at")
+      .select(`id, project_id, funding_award_id, invoice_number, amount, retention_amount, net_amount, invoice_date, period_start, period_end, resubmits_invoice_id, created_at, ${REQUEST_RECEIPT_COLUMNS}`)
       .maybeSingle();
     if (error?.code === "23514") {
       audit.warn("billing_invoice_delete_refused", { invoiceId, workspaceId, message: error.message });

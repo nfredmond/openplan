@@ -515,6 +515,18 @@ describe("module lane loaders", () => {
     });
   });
 
+  it("shows an open request with a deposit in both the answer and model context", async () => {
+    const supabase = createRecordingSupabase({ workspaceId: "ws-open", responses: {
+      billing_invoice_records: { data: [{ id: "partial", status: "approved_for_payment", amount: "100.00",
+        request_receipts: [{ id: "deposit", kind: "payment", amount: "19.99", disallowed: "1.01" }] }], error: null },
+      client_invoices: { data: [], error: null },
+    } });
+    const context = await loadLane("invoicing", supabase, "ws-open");
+    const answer = buildAssistantResponse(context, "invoicing-reimbursements").summary;
+    expect(answer).toContain("Received so far $19.99. Still due $79.00.");
+    expect(buildAssistantChatContextLines(context).join(" ")).toContain("$19.99 received so far, $79.00 still due");
+  });
+
   it("invoicing: gives each currency its own total, in the answer and to the model", async () => {
     const award = { funding_award_id: "award-1", funding_awards: { id: "award-1", latest_handoff_revision_id: "terms-1", current_handoff_revision_id: "terms-1" } };
     const terms = { ...award, status: "submitted", retention_amount: "0.00", award_handoff_revision_id: "terms-1" };

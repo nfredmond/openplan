@@ -66,7 +66,7 @@ describe("FundingAwardCloseoutPanel", () => {
       json: async () => ({
         code: "retention_held",
         error: "Close-out is blocked by held retention on paid requests",
-        details: "$40.00 remains held on paid requests. The gross claim already includes this money. OpenPlan cannot yet record a later retention payment. Keep the award open. Do not remove retention or create another claim for it.",
+        details: "$40.00 remains held on paid requests. The gross claim already includes this money. Record released retention on the original request. Keep the award open. Do not remove retention or create another claim for it.",
         retentionHeld: 40,
         coverage: { awardedAmount: 1000, paidAmount: 360, outstandingAmount: 640, retentionHeld: 40 },
       }),
@@ -82,7 +82,7 @@ describe("FundingAwardCloseoutPanel", () => {
     expect(screen.getByRole("alert")).toHaveClass("text-foreground");
     expect(text).toContain("$40.00 remains held on paid requests");
     expect(text).toContain("paid requests. $40.00 remains held");
-    expect(text).toContain("OpenPlan cannot yet record a later retention payment");
+    expect(text).toContain("Record released retention on the original request");
     expect(text).toContain("Do not remove retention or create another claim for it.");
     expect(text).not.toContain("coverage is short");
     expect(text).not.toContain("$640.00 is still short");

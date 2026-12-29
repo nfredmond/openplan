@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { CURRENT_TERMS_SELECT, assertCompleteFundingRead, comparableFundingDisclosure } from "@/lib/grants/award-handoff";
 import { counted } from "@/lib/text/words";
 /**
@@ -355,7 +356,7 @@ export async function assembleOpportunityEvidence(
         .eq("project_id", opportunity.project_id),
       client
         .from("billing_invoice_records")
-        .select("id, funding_award_id, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",{count:"exact"})
+        .select(`id, funding_award_id, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`,{count:"exact"})
         .eq("project_id", opportunity.project_id),
       client
         .from("reports")

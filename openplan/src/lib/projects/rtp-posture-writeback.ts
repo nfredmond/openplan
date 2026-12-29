@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { isWriteFailure, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { CURRENT_TERMS_SELECT, assessedFundingNumber } from "@/lib/grants/award-handoff";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -120,7 +121,7 @@ export async function rebuildProjectRtpPosture({
 
   const invoicesResult = await supabase
     .from("billing_invoice_records")
-    .select("status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, funding_award_id", {count:"exact"})
+    .select(`status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, funding_award_id, ${REQUEST_RECEIPT_COLUMNS}`, {count:"exact"})
     .eq("workspace_id", workspaceId)
     .eq("project_id", projectId);
 

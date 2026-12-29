@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 vi.mock("server-only", () => ({}));
 import { describe, expect, it, vi } from "vitest";
 
@@ -38,11 +39,22 @@ describe("ordinary award close-out coverage", () => {
     expect(result).toMatchObject({ outcome: "evaluated", earned: false, reconcilable: false, coverage: { retentionHeld: held } });
   });
 
+  it.each([["100", "0", true, 1000], ["80", "20", false, 980]] as const)(
+    "closes with the right basis when the funder releases %s and denies %s", async (amount, disallowed, earned, paidAmount) => {
+      const db = read([{ status: "paid", amount: 1000, retention_amount: 100, request_receipts: [{
+        id: "release", kind: "retention", day: "2025-04-15", amount, disallowed, reference: null,
+        note: "Checked", corrects: null, withdrawn: false, reason: null, recorded_at: "", line: 1,
+      }] }]);
+      expect(await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award }))
+        .toMatchObject({ outcome: "evaluated", earned, reconcilable: !earned, coverage: { paidAmount, retentionHeld: 0 } });
+    }
+  );
+
   it("requires every money and status field with an exact count and both scope predicates", async () => {
     const db = read([]);
     await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award });
     expect(db.select).toHaveBeenCalledWith(
-      "status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date", { count: "exact" }
+      `status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" }
     );
     expect(db.firstEq).toHaveBeenCalledWith("workspace_id", award.workspace_id);
     expect(db.secondEq).toHaveBeenCalledWith("funding_award_id", award.id);

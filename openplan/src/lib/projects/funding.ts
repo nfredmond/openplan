@@ -476,7 +476,7 @@ export function buildProjectFundingStackSummary(
       // A missing closure record cannot establish full or partial coverage.
       reimbursementLabel = "Closure needs verification";
       reimbursementReason = "Payments are recorded on open awards. Check the closure records before assessing the project balance.";
-    } else if (open.paidCount > 0 && balances.retentionHeld === 0 && balances.overClaimedAmount === 0 && uninvoicedAwardAmount === 0) {
+    } else if (open.paidCount > 0 && open.paidNetAmount >= open.claimedGrossAmount && balances.retentionHeld === 0 && balances.overClaimedAmount === 0 && uninvoicedAwardAmount === 0) {
       reimbursementStatus = "paid";
       reimbursementLabel = "Awarded dollars reimbursed";
       reimbursementReason = balances.hasClosedAwards
@@ -485,7 +485,7 @@ export function buildProjectFundingStackSummary(
     } else if (open.paidCount > 0) {
       reimbursementStatus = "partially_paid";
       reimbursementLabel = "Partially reimbursed";
-      reimbursementReason = balances.hasClosedAwards || balances.overClaimedAmount > 0 || balances.retentionHeld > 0
+      reimbursementReason = balances.hasClosedAwards || balances.overClaimedAmount > 0 || balances.retentionHeld > 0 || open.paidNetAmount < open.claimedGrossAmount
         ? "Review payments and the remaining balance on each open award."
         : "Some linked award invoices are already paid, but additional committed award dollars remain uninvoiced or unpaid.";
     } else {

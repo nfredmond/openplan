@@ -1,0 +1,500 @@
+create table public.request_receipts (
+  id uuid primary key default gen_random_uuid(),
+  invoice_id uuid not null references public.billing_invoice_records(id) on delete cascade,
+  line integer not null check (line > 0),
+  kind text not null check (kind in ('payment','retention')),
+  day date not null,
+  amount numeric(14,2) not null check (amount >= 0),
+  disallowed numeric(14,2) not null default 0 check (disallowed >= 0),
+  reference text check (length(btrim(reference)) between 1 and 200),
+  note text check (length(btrim(note)) between 1 and 1000),
+  request_id uuid not null,
+  request_hash text not null,
+  recorded_by uuid not null,
+  recorded_at timestamptz not null default now(),
+  corrects uuid unique references public.request_receipts(id),
+  withdrawn boolean not null default false,
+  reason text,
+  check (corrects is null or coalesce(length(btrim(reason)),0) between 1 and 500),
+  check (not withdrawn or corrects is not null),
+  unique (invoice_id, request_id, line),
+  check (amount + disallowed > 0),
+  check (disallowed = 0 or note is not null)
+);
+alter table public.request_receipts enable row level security;
+revoke all on public.request_receipts from public, anon, authenticated, service_role;
+grant select on public.request_receipts to authenticated, service_role;
+create policy request_receipts_read on public.request_receipts for select to authenticated
+  using (exists (select from public.billing_invoice_records i where i.id = invoice_id));
+
+create function public.request_receipt_totals(p_invoice uuid)
+returns table(payments integer, paid numeric, disallowed numeric, last_day date, released numeric, release_cut numeric)
+language sql stable security definer set search_path='' as $$
+  select (count(*) filter (where r.kind='payment'))::integer,
+         coalesce(sum(r.amount) filter (where r.kind='payment'),0),
+         coalesce(sum(r.disallowed) filter (where r.kind='payment'),0),
+         max(r.day) filter (where r.kind='payment' and r.amount>0),
+         coalesce(sum(r.amount) filter (where r.kind='retention'),0),
+         coalesce(sum(r.disallowed) filter (where r.kind='retention'),0)
+    from public.request_receipts r
+   where r.invoice_id=p_invoice and not r.withdrawn
+     and not exists (select from public.request_receipts n where n.corrects=r.id)
+$$;
+revoke all on function public.request_receipt_totals(uuid) from public, anon, authenticated;
+grant execute on function public.request_receipt_totals(uuid) to service_role;   -- the close-out command runs as service_role
+
+-- p_entry: {"rows":[{kind,day,amount,disallowed,reference,note,corrects,withdrawn,reason}]}. Totals are checked after all rows are written.
+create function public.record_request_receipts(p_invoice uuid, p_seen timestamptz, p_request uuid, p_entry jsonb)
+returns timestamptz language plpgsql security definer set search_path='' as $$
+declare i public.billing_invoice_records; o public.request_receipts; r public.request_receipts; t record; e jsonb;
+  had_payments boolean;
+  today date; h text := encode(sha256(convert_to(p_entry::text,'UTF8')),'hex'); saved text; n integer := 0; net numeric; stamp timestamptz;
+begin
+  perform pg_advisory_xact_lock(713,1);
+  if current_setting('transaction_isolation') <> 'read committed' then
+    raise exception 'Recording deposits requires read committed' using errcode='25000'; end if;
+  select * into i from public.billing_invoice_records where id=p_invoice for update;
+  if not found then raise exception 'Record not found' using errcode='PT404'; end if;
+  today := public.record_writer(i.workspace_id, true);
+  if p_request is null or p_entry is null then raise exception 'Check the deposit' using errcode='22023'; end if;
+  select request_hash,recorded_at into saved,stamp from public.request_receipts where invoice_id=i.id and request_id=p_request limit 1;
+  if found then
+    if saved <> h then raise exception 'This save was already used for different deposits' using errcode='PT409'; end if;
+    return stamp;
+  end if;
+  if i.updated_at is distinct from p_seen then
+    raise exception 'This request changed since you opened it. Reload and try again' using errcode='PT409'; end if;
+  if i.award_handoff_revision_id is not null then
+    raise exception 'Deposits cannot be recorded on a request under award conditions yet' using errcode='22023'; end if;
+  if i.currency_code is not null and i.currency_code <> 'USD' then
+    raise exception 'Record deposits on requests in US dollars' using errcode='22023'; end if;
+  if i.status not in ('approved_for_payment','paid') then
+    raise exception 'Record a payment after the funder approves the request' using errcode='22023'; end if;
+  if exists (select from public.funding_awards a where a.id=i.funding_award_id and a.spending_status='fully_spent'
+             and a.closure_basis in ('earned_coverage','reconciled_with_balance')) then
+    raise exception 'Reopen the award first' using errcode='22023'; end if;
+  if jsonb_typeof(p_entry->'rows') is distinct from 'array' then raise exception 'List the payments' using errcode='22023'; end if;
+  if jsonb_array_length(p_entry->'rows') not between 1 and 50 then raise exception 'Record 1 to 50 payments at a time' using errcode='22023'; end if;
+
+  select payments > 0 into had_payments from public.request_receipt_totals(i.id);
+  for e in select value from jsonb_array_elements(p_entry->'rows') loop
+    n := n + 1; r := null; o := null;
+    if e->>'corrects' is not null then
+      select * into o from public.request_receipts where id=(e->>'corrects')::uuid and invoice_id=i.id;
+      if not found then raise exception 'That payment is not on this request' using errcode='22023'; end if;
+      if o.withdrawn or exists (select from public.request_receipts x where x.corrects=o.id) then
+        raise exception 'That payment was already changed. Reload and try again' using errcode='PT409'; end if;
+    end if;
+    if o.id is not null and coalesce(length(btrim(e->>'reason')),0) not between 1 and 500 then
+      raise exception 'Give a reason for the change' using errcode='22023'; end if;
+    if coalesce((e->>'withdrawn')::boolean,false) then
+      if o.id is null then raise exception 'Choose a deposit to withdraw' using errcode='22023'; end if;
+      r := o; r.withdrawn := true;
+    else
+      if coalesce(e->>'kind','') not in ('payment','retention') or (o.id is not null and o.kind <> e->>'kind')
+        or jsonb_typeof(e->'amount') is distinct from 'string'
+        or (e ? 'disallowed' and jsonb_typeof(e->'disallowed') <> 'string') then
+        raise exception 'Check the deposit type and amounts' using errcode='22023'; end if;
+      r.kind := e->>'kind'; r.day := public.record_day(e->>'day', today);
+      r.amount := public.record_money(e->>'amount'); r.disallowed := public.record_money(coalesce(e->>'disallowed','0'));
+      r.reference := nullif(btrim(e->>'reference'),''); r.note := nullif(btrim(e->>'note'),''); r.withdrawn := false;
+      if r.amount + r.disallowed = 0 then raise exception 'Enter an amount' using errcode='22023'; end if;
+      if length(r.reference)>200 or length(r.note)>1000 then
+        raise exception 'Use up to 200 characters for the reference and 1,000 for the note' using errcode='22023'; end if;
+      if r.disallowed > 0 and r.note is null then
+        raise exception 'Say why % was not paid', r.disallowed using errcode='22023'; end if;
+    end if;
+    insert into public.request_receipts(invoice_id,line,kind,day,amount,disallowed,reference,note,corrects,withdrawn,reason,request_id,request_hash,recorded_by)
+    values (i.id,n,r.kind,r.day,r.amount,r.disallowed,r.reference,r.note,o.id,r.withdrawn,
+            case when o.id is not null then btrim(e->>'reason') end,p_request,h,auth.uid());
+  end loop;
+
+  if exists (select from public.request_receipts x where x.invoice_id=i.id and not x.withdrawn and x.reference is not null
+              and not exists (select from public.request_receipts y where y.corrects=x.id)
+              group by x.kind, x.day, x.amount, lower(x.reference) having count(*) > 1) then
+    raise exception 'This payment is already recorded on this request' using errcode='22023'; end if;
+  if exists (select from public.request_receipts x where x.invoice_id=i.id and not x.withdrawn and x.kind='payment' and x.day < i.invoice_date
+              and not exists (select from public.request_receipts y where y.corrects=x.id)) then
+    raise exception 'A payment cannot come before the invoice date' using errcode='22023'; end if;
+  select * into t from public.request_receipt_totals(i.id);
+  net := public.reimbursement_request_net(i.amount, i.retention_amount, i.retention_percent);
+  if t.paid + t.disallowed > net then
+    raise exception 'These payments and disallowed amounts total %, more than the % due', t.paid+t.disallowed, net using errcode='22023'; end if;
+  if t.released + t.release_cut > 0 and i.status <> 'paid' then
+    raise exception 'Record released retention after the request is paid' using errcode='22023'; end if;
+  if t.released + t.release_cut > i.amount - net then
+    raise exception 'Only % of retention was held on this request', i.amount-net using errcode='22023'; end if;
+  if exists (select from public.request_receipts x where x.invoice_id=i.id and x.kind='retention' and not x.withdrawn
+              and x.day < coalesce(t.last_day, i.paid_date, i.invoice_date)
+              and not exists (select from public.request_receipts y where y.corrects=x.id)) then
+    raise exception 'Retention cannot be released before the request was paid' using errcode='22023'; end if;
+  -- An empty payment history means the old one-step payment. Withdrawing
+  -- the last line must never turn a short payment into a full one.
+  if i.status='paid' and t.payments=0 and had_payments then
+    raise exception 'Replace the paid deposit in the same save' using errcode='22023'; end if;
+  if i.status='paid' and t.payments > 0 and not had_payments then
+    raise exception 'This request already has a one-step payment' using errcode='22023'; end if;
+  if i.status='paid' and t.payments > 0 and t.paid + t.disallowed <> net then
+    raise exception 'This request is paid. Its payments and disallowed amounts must total %', net using errcode='22023'; end if;
+  if t.payments > 0 and t.paid + t.disallowed = net and t.paid = 0 then
+    raise exception 'Nothing was paid. Reject the request instead' using errcode='22023'; end if;
+
+  if t.payments > 0 and t.paid + t.disallowed = net then
+    update public.billing_invoice_records set status='paid', paid_date=t.last_day, updated_at=now() where id=i.id returning updated_at into stamp;
+  else
+    update public.billing_invoice_records set updated_at=now() where id=i.id returning updated_at into stamp;
+  end if;
+  return stamp;
+exception when invalid_text_representation then
+  raise exception 'Check the deposit details' using errcode='22023';
+end $$;
+revoke all on function public.record_request_receipts(uuid,timestamptz,uuid,jsonb) from public, anon, service_role;
+grant execute on function public.record_request_receipts(uuid,timestamptz,uuid,jsonb) to authenticated;
+
+create function public.guard_request_receipts() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare t record;
+begin
+  if not exists (select from public.request_receipts where invoice_id=old.id) then return new; end if;
+  if (new.workspace_id,new.currency_code) is distinct from (old.workspace_id,old.currency_code) then
+    raise exception 'Keep the workspace and currency of the recorded deposits' using errcode='23514'; end if;
+  if new.invoice_date is distinct from old.invoice_date and exists (
+    select from public.request_receipts x where x.invoice_id=new.id and not x.withdrawn and x.day < new.invoice_date
+    and not exists (select from public.request_receipts y where y.corrects=x.id)) then
+    raise exception 'The invoice date cannot follow a deposit' using errcode='23514'; end if;
+  select * into t from public.request_receipt_totals(new.id);
+  if new.status='paid' and t.payments > 0 and (new.paid_date is distinct from t.last_day
+     or t.paid+t.disallowed <> public.reimbursement_request_net(new.amount,new.retention_amount,new.retention_percent)) then
+    raise exception 'Record the rest of the payment, with its date, on this request' using errcode='23514'; end if;
+  if new.status='rejected' and t.payments > 0 then
+    raise exception 'Withdraw the deposit entries before rejecting this request' using errcode='23514'; end if;
+  return new;
+end $$;
+revoke all on function public.guard_request_receipts() from public, anon, authenticated, service_role;
+create trigger request_receipts_guard before update of status, paid_date, invoice_date, workspace_id, currency_code on public.billing_invoice_records
+  for each row execute function public.guard_request_receipts();
+
+-- Preserve 20261215000300 except for the deposit adjustment.
+CREATE OR REPLACE FUNCTION public.guard_reimbursement_request_status() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  replaced public.billing_invoice_records;
+  old_rank integer;
+  new_rank integer;
+  payment_zone text;
+  ranks constant jsonb := '{"draft":0,"internal_review":1,"submitted":2,"approved_for_payment":3,"paid":4}';
+BEGIN
+  -- Validate new dates and edits without blocking an unrelated clerical
+  -- change or the rejection of a request with incomplete historical data.
+  IF TG_OP = 'INSERT' OR ROW(NEW.invoice_date, NEW.period_start, NEW.period_end, NEW.due_date)
+      IS DISTINCT FROM ROW(OLD.invoice_date, OLD.period_start, OLD.period_end, OLD.due_date) THEN
+    IF NEW.period_start > NEW.period_end THEN
+      RAISE EXCEPTION 'The billing period cannot end before it starts' USING ERRCODE = '23514';
+    END IF;
+    IF EXISTS (SELECT FROM unnest(ARRAY[NEW.invoice_date, NEW.period_start, NEW.period_end, NEW.due_date]) AS d(value)
+               WHERE d.value NOT BETWEEN DATE '0001-01-01' AND DATE '9999-12-31') THEN
+      RAISE EXCEPTION 'Use a valid calendar date for each request date' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.status = 'paid' AND NEW.invoice_date > NEW.paid_date THEN
+      RAISE EXCEPTION 'The invoice date cannot follow payment' USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status IS DISTINCT FROM 'draft' THEN
+      RAISE EXCEPTION 'A reimbursement request is created as a draft' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.resubmits_invoice_id IS NOT NULL THEN
+      SELECT * INTO replaced FROM public.billing_invoice_records WHERE id = NEW.resubmits_invoice_id;
+      IF replaced.id IS NULL OR replaced.workspace_id <> NEW.workspace_id
+         OR replaced.funding_award_id IS NULL OR replaced.funding_award_id IS DISTINCT FROM NEW.funding_award_id THEN
+        RAISE EXCEPTION 'A resubmission names a request on the same award in this workspace' USING ERRCODE = '23514';
+      END IF;
+      IF replaced.status <> 'rejected' THEN
+        RAISE EXCEPTION 'Only a rejected request can be resubmitted' USING ERRCODE = '23514';
+      END IF;
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF NEW.resubmits_invoice_id IS DISTINCT FROM OLD.resubmits_invoice_id THEN
+    RAISE EXCEPTION 'The request a resubmission replaces is set when it is created' USING ERRCODE = '23514';
+  END IF;
+
+  IF OLD.status <> 'draft'
+     AND ROW(NEW.amount, NEW.retention_percent, NEW.retention_amount, NEW.net_amount)
+         IS DISTINCT FROM ROW(OLD.amount, OLD.retention_percent, OLD.retention_amount, OLD.net_amount) THEN
+    RAISE EXCEPTION 'A % request''s amount and retention are fixed once it leaves draft', OLD.status USING ERRCODE = '23514';
+  END IF;
+
+  -- A resubmission and the request it replaces stay on one award. The
+  -- award's ON DELETE SET NULL may still clear the link when the award is
+  -- deleted.
+  IF NEW.funding_award_id IS DISTINCT FROM OLD.funding_award_id
+     AND NOT (NEW.funding_award_id IS NULL AND NOT EXISTS (SELECT FROM public.funding_awards f WHERE f.id = OLD.funding_award_id))
+     AND (OLD.resubmits_invoice_id IS NOT NULL
+          OR EXISTS (SELECT FROM public.billing_invoice_records r WHERE r.resubmits_invoice_id = OLD.id)) THEN
+    RAISE EXCEPTION 'A resubmission and the request it replaces stay on one award' USING ERRCODE = '23514';
+  END IF;
+
+  IF NEW.status IS DISTINCT FROM OLD.status THEN
+    IF OLD.status IN ('paid', 'rejected') THEN
+      RAISE EXCEPTION 'A % request is final; it cannot move to %', OLD.status, NEW.status USING ERRCODE = '23514';
+    END IF;
+    IF NEW.status = 'rejected' THEN
+      IF OLD.status NOT IN ('submitted', 'approved_for_payment') THEN
+        RAISE EXCEPTION 'Only a submitted or approved request can be marked rejected' USING ERRCODE = '23514';
+      END IF;
+      IF NEW.rejection_reason IS NULL OR length(btrim(NEW.rejection_reason)) = 0 THEN
+        RAISE EXCEPTION 'Marking a request rejected needs the reason' USING ERRCODE = '23514';
+      END IF;
+    ELSIF NEW.status = 'paid' THEN
+      IF OLD.status <> 'approved_for_payment' THEN
+        RAISE EXCEPTION 'A request is marked paid only after it is approved for payment' USING ERRCODE = '23514';
+      END IF;
+      IF NEW.paid_date IS NULL THEN
+        RAISE EXCEPTION 'Marking a request paid needs the payment date' USING ERRCODE = '23514';
+      END IF;
+      IF NOT isfinite(NEW.paid_date) OR NEW.paid_date < DATE '0001-01-01'
+          OR NOT isfinite(NEW.invoice_date) OR NEW.invoice_date < DATE '0001-01-01'
+          OR NEW.paid_date < NEW.invoice_date THEN
+        RAISE EXCEPTION 'Check the invoice and payment dates. Payment cannot precede the invoice' USING ERRCODE = '23514';
+      END IF;
+      payment_zone := public.reimbursement_workspace_zone(NEW.workspace_id);
+      IF NEW.paid_date > (clock_timestamp() AT TIME ZONE payment_zone)::date THEN
+        RAISE EXCEPTION 'The payment date cannot be in the future' USING ERRCODE = '23514';
+      END IF;
+    ELSE
+      old_rank := (ranks ->> OLD.status)::integer;
+      new_rank := (ranks ->> NEW.status)::integer;
+      IF old_rank IS NULL OR new_rank IS NULL OR new_rank <= old_rank THEN
+        RAISE EXCEPTION 'A request moves forward only; it cannot move from % to %', OLD.status, NEW.status USING ERRCODE = '23514';
+      END IF;
+    END IF;
+  END IF;
+
+  IF NEW.paid_date IS DISTINCT FROM OLD.paid_date AND NOT (NEW.status = 'paid' AND OLD.status <> 'paid')
+     AND NOT (OLD.status = 'paid' AND NEW.status = 'paid'
+              AND EXISTS (SELECT FROM public.request_receipt_totals(NEW.id) t WHERE t.last_day = NEW.paid_date)) THEN
+    RAISE EXCEPTION 'The payment date is recorded only when a request is marked paid' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.rejection_reason IS DISTINCT FROM OLD.rejection_reason AND NOT (NEW.status = 'rejected' AND OLD.status <> 'rejected') THEN
+    RAISE EXCEPTION 'The rejection reason is recorded only when a request is marked rejected' USING ERRCODE = '23514';
+  END IF;
+
+  RETURN NEW;
+END $$;
+
+-- Preserve 20261215000300 except for the deposit adjustment.
+CREATE OR REPLACE FUNCTION public.funding_award_closeout_command(
+  p_actor uuid,
+  p_award uuid,
+  p_event text,
+  p_note text,
+  p_calendar_date date,
+  p_reopen_spending_status text DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  a public.funding_awards;
+  note text := nullif(btrim(coalesce(p_note, '')), '');
+  paid numeric := 0;
+  open_count integer := 0;
+  open_statuses jsonb;
+  released numeric;
+  basis jsonb;
+  milestone_filed boolean := false;
+  stamp timestamptz;
+  closure_zone text;
+  closure_day date;
+BEGIN
+  IF current_user NOT IN ('service_role', 'postgres') OR p_actor IS NULL THEN
+    RAISE EXCEPTION 'Server actor required' USING ERRCODE = '42501';
+  END IF;
+  IF p_event IS NULL OR p_event NOT IN ('earned_coverage', 'reconciled_with_balance', 'recorded_on_import', 'reopen') THEN
+    RAISE EXCEPTION 'Unknown close-out event' USING ERRCODE = '22023';
+  END IF;
+  IF p_calendar_date IS NULL OR NOT isfinite(p_calendar_date)
+     OR (p_event IN ('reopen', 'recorded_on_import') AND
+         p_calendar_date NOT BETWEEN (now() AT TIME ZONE 'UTC')::date - 1 AND (now() AT TIME ZONE 'UTC')::date + 1) THEN
+    RAISE EXCEPTION 'Close-out date must be the workspace''s current calendar day' USING ERRCODE = '22023';
+  END IF;
+  IF p_reopen_spending_status IS NOT NULL AND p_event <> 'reopen' THEN
+    RAISE EXCEPTION 'Reopen destination belongs only to reopen' USING ERRCODE = '22023';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(713, 1);
+  SELECT * INTO a FROM public.funding_awards WHERE id = p_award;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Funding award not found' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM FROM public.workspace_members
+   WHERE workspace_id = a.workspace_id AND user_id = p_actor AND role IN ('owner', 'admin')
+   FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Current award administrator required' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO STRICT a FROM public.funding_awards WHERE id = p_award FOR UPDATE;
+  IF a.latest_handoff_revision_id IS NOT NULL THEN
+    RAISE EXCEPTION 'This award has award conditions; close or reopen it through the version-bound close-out' USING ERRCODE = 'PT409';
+  END IF;
+
+  PERFORM FROM public.billing_invoice_records WHERE funding_award_id = a.id ORDER BY id FOR UPDATE;
+  SELECT
+    coalesce(sum(public.reimbursement_request_net(i.amount, i.retention_amount, i.retention_percent) - t.disallowed + t.released) FILTER (WHERE i.status = 'paid'), 0),
+    count(*) FILTER (WHERE i.status IN ('draft', 'internal_review', 'submitted', 'approved_for_payment'))
+  INTO paid, open_count
+  FROM public.billing_invoice_records i CROSS JOIN LATERAL public.request_receipt_totals(i.id) t WHERE i.funding_award_id = a.id;
+  SELECT coalesce(jsonb_object_agg(s.status, s.n), '{}'::jsonb) INTO open_statuses
+  FROM (SELECT i.status, count(*) AS n FROM public.billing_invoice_records i
+         WHERE i.funding_award_id = a.id AND i.status IN ('draft', 'internal_review', 'submitted', 'approved_for_payment')
+         GROUP BY i.status) s;
+
+  basis := jsonb_build_object(
+    'previousClosure', jsonb_build_object('basis', a.closure_basis, 'closedAt', a.closed_at, 'note', a.closure_note),
+    'expectedCurrent', NULL,
+    'note', note,
+    'ceiling', a.awarded_amount::text,
+    'paid', paid::text,
+    'openRequests', open_count
+  );
+
+  IF p_event = 'reopen' THEN
+    IF a.spending_status <> 'fully_spent' THEN
+      RAISE EXCEPTION 'This award is not closed' USING ERRCODE = 'PT409';
+    END IF;
+    IF note IS NULL THEN
+      RAISE EXCEPTION 'Reopening needs a written reason' USING ERRCODE = '22023';
+    END IF;
+    IF coalesce(p_reopen_spending_status, '') NOT IN ('not_started', 'active', 'delayed') THEN
+      RAISE EXCEPTION 'Reopen destination must be not_started, active or delayed' USING ERRCODE = '22023';
+    END IF;
+    basis := basis || jsonb_build_object('reopenSpendingStatus', p_reopen_spending_status);
+  ELSE
+    IF a.spending_status = 'fully_spent' THEN
+      RETURN jsonb_build_object('status', 'already_closed', 'awardId', a.id, 'closureBasis', a.closure_basis,
+        'paid', paid::text, 'ceiling', a.awarded_amount::text);
+    END IF;
+    IF open_count > 0 THEN
+      RAISE EXCEPTION 'Close-out needs every linked request paid or rejected; % still open', open_count
+        USING ERRCODE = '22023', DETAIL = open_statuses::text;
+    END IF;
+    IF p_event = 'earned_coverage' THEN
+      IF a.awarded_amount <= 0 THEN
+        RAISE EXCEPTION 'Paid coverage is unassessed: record a positive award ceiling first' USING ERRCODE = '22023';
+      END IF;
+      IF paid < a.awarded_amount THEN
+        RAISE EXCEPTION 'Paid requests are below the award ceiling' USING ERRCODE = '22023';
+      END IF;
+      IF paid > a.awarded_amount AND note IS NULL THEN
+        RAISE EXCEPTION 'Paid requests exceed the award ceiling; state the basis (for example, an amendment) in the close-out note' USING ERRCODE = '22023';
+      END IF;
+    ELSIF p_event = 'reconciled_with_balance' THEN
+      IF a.awarded_amount <= 0 THEN
+        RAISE EXCEPTION 'A reconciled close-out needs a positive award ceiling' USING ERRCODE = '22023';
+      END IF;
+      IF paid >= a.awarded_amount THEN
+        RAISE EXCEPTION 'Paid requests reach the ceiling; use the earned close-out' USING ERRCODE = '22023';
+      END IF;
+      IF note IS NULL THEN
+        RAISE EXCEPTION 'A reconciled close-out needs a written note' USING ERRCODE = '22023';
+      END IF;
+      released := a.awarded_amount - paid;
+      basis := basis || jsonb_build_object('released', released::text);
+    ELSE
+      IF note IS NULL THEN
+        RAISE EXCEPTION 'A closure recorded on import needs a written basis' USING ERRCODE = '22023';
+      END IF;
+    END IF;
+  END IF;
+
+  IF p_event IN ('earned_coverage', 'reconciled_with_balance') THEN
+    closure_zone := public.reimbursement_workspace_zone(a.workspace_id);
+    stamp := clock_timestamp();
+    closure_day := (stamp AT TIME ZONE closure_zone)::date;
+    IF p_calendar_date IS DISTINCT FROM closure_day THEN
+      RAISE EXCEPTION 'The workspace day changed. Review the closeout again' USING ERRCODE = 'PT409';
+    END IF;
+    PERFORM public.check_award_payment_dates(a.id, closure_day);
+  ELSE
+    stamp := clock_timestamp();
+  END IF;
+  PERFORM set_config('openplan.award_closure_command', a.id::text, true);
+
+  IF p_event = 'reopen' THEN
+    UPDATE public.funding_awards
+       SET spending_status = p_reopen_spending_status, closure_basis = NULL, closed_at = NULL, closed_by = NULL,
+           closure_note = NULL, closure_released_amount = NULL,
+           reopened_at = stamp, reopened_by = p_actor, reopen_reason = note
+     WHERE id = a.id;
+  ELSE
+    UPDATE public.funding_awards
+       SET spending_status = 'fully_spent', closure_basis = p_event, closed_at = stamp, closed_by = p_actor,
+           closure_note = note, closure_released_amount = released
+     WHERE id = a.id;
+    -- An award closed, reopened and closed again keeps the milestone from its
+    -- first close-out, as recordEarnedFundingAwardCloseout always did. An
+    -- imported closure files none: nobody performed that sign-off here.
+    IF p_event IN ('earned_coverage', 'reconciled_with_balance')
+       AND NOT EXISTS (SELECT FROM public.project_milestones
+                        WHERE project_id = a.project_id AND funding_award_id = a.id AND milestone_type = 'closeout') THEN
+      INSERT INTO public.project_milestones(project_id, funding_award_id, title, summary, milestone_type, phase_code,
+                                            status, target_date, actual_date, created_by)
+      VALUES (a.project_id, a.id, 'Closeout: ' || a.title,
+              coalesce(note, 'Close-out on paid requests covering the award ceiling.'),
+              'closeout', 'closeout', 'complete', closure_day, closure_day, p_actor);
+      milestone_filed := true;
+    END IF;
+  END IF;
+
+  -- Invalidate the cached posture in the transaction; the route rebuilds it.
+  UPDATE public.projects SET rtp_posture = NULL, rtp_posture_updated_at = NULL WHERE id = a.project_id;
+
+  RETURN jsonb_build_object(
+    'status', CASE WHEN p_event = 'reopen' THEN 'reopened' ELSE 'closed' END,
+    'awardId', a.id,
+    'closureBasis', CASE WHEN p_event = 'reopen' THEN NULL ELSE p_event END,
+    'priorClosureBasis', a.closure_basis,
+    'closedAt', CASE WHEN p_event = 'reopen' THEN NULL ELSE stamp END,
+    'reopenedAt', CASE WHEN p_event = 'reopen' THEN stamp END,
+    'spendingStatus', CASE WHEN p_event = 'reopen' THEN p_reopen_spending_status ELSE 'fully_spent' END,
+    'ceiling', a.awarded_amount::text,
+    'paid', paid::text,
+    'released', released::text,
+    'basis', basis,
+    'milestoneFiled', milestone_filed
+  );
+END $$;
+
+-- Preserve 20261212022752 except for the deposit adjustment.
+CREATE OR REPLACE FUNCTION public.guard_financial_closeout_retention() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+DECLARE
+  held numeric;
+BEGIN
+  IF NEW.spending_status = 'fully_spent'
+     AND (TG_OP = 'INSERT' OR OLD.spending_status IS DISTINCT FROM 'fully_spent')
+     AND NEW.closure_basis IN ('earned_coverage', 'reconciled_with_balance') THEN
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+      RAISE EXCEPTION 'Award close-out requires a read committed transaction' USING ERRCODE = '25000';
+    END IF;
+    SELECT coalesce(sum(i.amount - CASE WHEN i.award_handoff_revision_id IS NOT NULL THEN i.net_amount
+                       ELSE public.reimbursement_request_net(i.amount, i.retention_amount, i.retention_percent) END
+                       - t.released - t.release_cut), 0)
+      INTO held
+      FROM public.billing_invoice_records i CROSS JOIN LATERAL public.request_receipt_totals(i.id) t
+     WHERE i.funding_award_id = NEW.id AND i.status = 'paid';
+    IF held > 0 THEN
+      RAISE EXCEPTION 'Paid requests still show % in held retention. Keep the award open.', held
+        USING ERRCODE = '22023';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;

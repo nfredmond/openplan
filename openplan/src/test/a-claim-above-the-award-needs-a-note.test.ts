@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { sortedSelectColumns } from "./helpers/sorted-select-columns";
@@ -22,7 +23,7 @@ const AWARD_ID = "77777777-7777-4777-8777-777777777777";
 const INVOICE_ID = "99999999-9999-4999-8999-999999999999";
 
 const review = { awardId: AWARD_ID, requestId: INVOICE_ID, gross: 15000, ceiling: 100000, claimedAfter: 105000 };
-const legacyColumns = "id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at";
+const legacyColumns = `id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, ${REQUEST_RECEIPT_COLUMNS}`;
 const invoiceColumns = `${legacyColumns}, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, rejection_reason, resubmits_invoice_id, paid_date, over_ceiling_note`;
 
 const createClientMock = vi.fn();
@@ -159,8 +160,8 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(body.overCeiling).toEqual({ ceiling: 100000, claimedBefore: 90000, claimedAfter: 105000, excess: 5000 });
     expect(updateMock).not.toHaveBeenCalled();
     expect(awardRead).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id");
-    expect(invoiceRead).toHaveBeenCalledWith("id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at");
-    expect(awardInvoicesSelectMock).toHaveBeenCalledWith("id, status, amount", { count: "exact" }, "funding_award_id");
+    expect(invoiceRead).toHaveBeenCalledWith(`id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at, ${REQUEST_RECEIPT_COLUMNS}`);
+    expect(awardInvoicesSelectMock).toHaveBeenCalledWith(`id, status, amount, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" }, "funding_award_id");
   });
 
   it("allows a move that lands exactly on the ceiling (drafts and rejected requests count in none of it)", async () => {

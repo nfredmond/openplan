@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 /**
  * The four reads the dashboard's figures need, and nothing else.
  *
@@ -172,7 +173,7 @@ export async function loadDashboardChartRows(
       (from, toInclusive) =>
         supabase
           .from("billing_invoice_records")
-          .select("funding_award_id, amount, status, currency_code, award_handoff_revision_id, handoff_applicable_revision_id")
+          .select(`funding_award_id, amount, status, currency_code, award_handoff_revision_id, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`)
           .eq("workspace_id", workspaceId)
           .order("id", { ascending: true })
           .range(from, toInclusive),

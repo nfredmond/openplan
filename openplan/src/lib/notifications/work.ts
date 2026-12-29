@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded, unsettledObligationFilter } from "@/lib/projects/award-obligation";
 import { SUBMITTAL_AWARD_SELECT, submittalAwardRescinded } from "@/lib/projects/submittal-award";
 /**
@@ -862,7 +863,7 @@ const awardObligationsSource: SweepSource = {
  * means is "we could not tell".
  */
 const AWARD_LEDGER_INVOICE_COLUMNS =
-  "funding_award_id, status, amount, retention_percent, retention_amount";
+  `funding_award_id, status, amount, retention_percent, retention_amount, ${REQUEST_RECEIPT_COLUMNS}`;
 
 async function loadAwardDrawdownLedgers(
   client: WorkSweepClient,

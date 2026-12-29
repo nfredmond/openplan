@@ -1,3 +1,6 @@
+import { RequestDeposits } from "@/components/invoicing/request-deposits";
+import { costMoney } from "@/lib/invoicing/request-costs";
+import { REQUEST_RECEIPT_COLUMNS, currentReceipts, depositReferenceTotals } from "@/lib/invoicing/invoice-records";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { MILESTONE_AWARD_SELECT, withAwardObligation } from "@/lib/projects/award-obligation";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
@@ -79,10 +82,12 @@ import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
  * behavior is unchanged from the pre-split register body.
  */
 export async function ReimbursementLane({
+  owner,
   workspaceId,
   canWriteInvoices,
   resolvedParams,
 }: {
+  owner?: string;
   workspaceId: string;
   canWriteInvoices: boolean;
   resolvedParams: Record<string, string | string[] | undefined>;
@@ -98,7 +103,7 @@ export async function ReimbursementLane({
   // caltrans_posture stays selected as the legacy read fallback for rows that
   // predate the reimbursement-profile backfill (20260727000009).
   const invoiceRegisterSelectLegacy =
-    "id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, original_terms:funding_award_handoff_revisions!award_handoff_revision_id(sequence), applicable_terms:funding_award_handoff_revisions!handoff_applicable_revision_id(sequence), supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, updated_at, funding_awards(id, title)";
+    `id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, original_terms:funding_award_handoff_revisions!award_handoff_revision_id(sequence), applicable_terms:funding_award_handoff_revisions!handoff_applicable_revision_id(sequence), supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, updated_at, funding_awards(id, title), ${REQUEST_RECEIPT_COLUMNS}`;
   const invoiceRegisterSelect = invoiceRegisterSelectLegacy.replace(
     "caltrans_posture,",
     "caltrans_posture, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, paid_date, rejection_reason, resubmits_invoice_id,"
@@ -214,6 +219,7 @@ export async function ReimbursementLane({
         ...invoice,
         fundingAward: normalizeJoin(invoice.funding_awards),
       }));
+  const referenceTotals = depositReferenceTotals(invoiceRecords);
   const substantiationAwardIds = workspaceFundingAwards.map((award) => award.id);
   const substantiationAwardProjectIds = Array.from(
     new Set(
@@ -451,6 +457,8 @@ export async function ReimbursementLane({
                 ))}
               </div>
             ))}
+            {invoiceRecords.some(invoice => invoice.status === "approved_for_payment" && invoice.request_receipts?.length) &&
+              <p className="text-sm sm:col-span-3">On open requests · Received so far {registerFigures(invoiceRecords, "received", workspaceFundingAwards).join(" and ")} · Still due {registerFigures(invoiceRecords, "due", workspaceFundingAwards).join(" and ")}</p>}
             {/* In the same block as the figures: the award journey reads all four from it. */}
             <p className="text-sm text-muted-foreground sm:col-span-3">
               {requestCount(invoiceSummary.totalCount)}. Not counted: {invoiceSummary.draftCount} draft and {invoiceSummary.rejectedCount} rejected
@@ -646,7 +654,7 @@ export async function ReimbursementLane({
 
         {invoiceRegisterPending ? (
           <p className="text-sm">
-            Invoices need a database update on this installation. Ask whoever runs OpenPlan here to apply it.
+            Requests and deposits could not be loaded. Invoices need a database update on this installation. Ask whoever runs OpenPlan here to apply it.
           </p>
         ) : invoiceRegisterUnreadable ? (
           // NOT "no invoice records recorded yet". The register read failed, so
@@ -675,6 +683,7 @@ export async function ReimbursementLane({
             {filteredInvoiceRecords.map((invoice) => {
               const riskState = billingRowRiskState(invoice, calendar);
               const isFocusedRow = activeFocusedInvoiceId === invoice.id;
+              const receipts = currentReceipts(invoice.request_receipts ?? []);
               const isJustRelinkedRow = activeRelinkedInvoiceId === invoice.id;
               const exactMatchFundingAward = resolveExactBillingInvoiceAwardMatch(invoice, registerScopedInvoiceRecords, workspaceFundingAwards);
               const awardSubstantiationSummary = invoice.funding_award_id
@@ -831,6 +840,13 @@ export async function ReimbursementLane({
                     </div>
                   ) : null}
 
+                  {!invoice.award_handoff_revision_id && (!invoice.currency_code || invoice.currency_code === "USD") && (invoice.status === "approved_for_payment" || invoice.status === "paid" || Boolean(invoice.request_receipts?.length)) &&
+                    <RequestDeposits
+                      calendar={workspaceCalendar} invoice={invoice}
+                      owner={canWriteInvoices && invoice.status !== "rejected" ? owner : undefined}
+                      totals={Object.fromEntries(receipts.flatMap(row => row.reference
+                        ? [[row.id, costMoney(referenceTotals.get(row.reference.toLowerCase())!)]] : []))}
+                    />}
                   <RequestCosts calendar={workspaceCalendar} updatedAt={invoice.updated_at} invoiceId={invoice.id} canWrite={canWriteInvoices} />
                   {invoice.over_ceiling_note ? (
                     <p className="mt-3 whitespace-pre-wrap break-words text-xs text-muted-foreground"><strong>Over-ceiling explanation:</strong> {invoice.over_ceiling_note}</p>
@@ -851,7 +867,7 @@ export async function ReimbursementLane({
                       workspaceId={workspaceId}
                       workspaceCalendar={workspaceCalendar}
                       currentStatus={invoice.status}
-                      canWrite={canWriteInvoices}
+                      canWrite={canWriteInvoices && !receipts.length}
                       canResubmit={canResubmit(invoice)}
                     />
                     <InvoiceRequestEditor workspaceId={workspaceId} request={invoice} canWrite={canWriteInvoices} />

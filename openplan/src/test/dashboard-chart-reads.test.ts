@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { describe, expect, it } from "vitest";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 
@@ -140,7 +141,7 @@ describe("the dashboard's chart reads", () => {
     expect(invoices?.eq).toContainEqual(["workspace_id", "workspace-1"]);
     // Every column the drawdown builder reads. A missing one is a runtime
     // undefined that silently becomes "not drawn".
-    expect(invoices?.select).toBe("funding_award_id, amount, status, currency_code, award_handoff_revision_id, handoff_applicable_revision_id");
+    expect(invoices?.select).toBe(`funding_award_id, amount, status, currency_code, award_handoff_revision_id, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`);
   });
 
   it("hands a failed read back as failed, not as an empty list", async () => {

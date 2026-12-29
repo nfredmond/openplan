@@ -257,6 +257,21 @@ function renderFixture(
   });
 }
 
+it("prints current deposits, short payments and released retention without changing the original claim", () => {
+  const receipt = { id: "payment", kind: "payment" as const, amount: "980.00", disallowed: "20", day: "2026-01-20",
+    reference: "<check>", note: "Outside scope", withdrawn: false, corrects: null, recorded_at: "", reason: null, line: 1 };
+  const ledger = fixtureLedger({ invoices: [{ ...FIXTURE_INVOICES[0], amount: 1100, retention_amount: 100,
+    request_receipts: [receipt, { ...receipt, id: "retention", kind: "retention", amount: "80", disallowed: "5" }] }] });
+  const html = renderFixture({ ledger, period: null });
+  expect(ledger).toMatchObject({ claimedGrossToDate: 1100, paidToDate: 1060, retentionHeld: 15 });
+  expect(html).toContain("Not paid by the funder $20.00");
+  expect(html).toContain("Released retention");
+  expect(html).toContain("Still held $15.00");
+  expect(html).toContain("&lt;check&gt;");
+  expect(html).not.toContain("<check>");
+  expect(renderFixture({ period: null })).toContain("No deposit detail recorded");
+});
+
 it("distinguishes unassessed award cost applicability from a failed cost read", () => {
   const html = renderFixture({ costs: { ok: false, pending: false, unassessed: true, message: "Not bound" } });
   expect(html).toContain("costs are not linked to this award&#39;s terms version and currency");
@@ -470,7 +485,7 @@ describe("the worksheet prints the ledger's figures and computes none of its own
     expect(released).toContain("$60,000.00");
     expect(closed).not.toContain("Remaining against recorded award ceiling");
     expect(closed).not.toContain("Check the award terms for spending authority.");
-    expect(open).toContain("OpenPlan does not record later retention payments or release dates.");
+    expect(open).toContain("Paid totals include released retention and exclude amounts the funder did not pay.");
     expect(open).not.toMatch(/inventing one|funder&#39;s promise/);
   });
 
@@ -733,8 +748,8 @@ describe("the packet's honesty furniture", () => {
   it("renders every disclosure the ledger's partition needs", () => {
     const html = renderFixture();
     expect(html).toContain("Only requests marked paid count toward payments. Approval alone does not confirm payment.");
-    expect(html).toContain("Retention on paid requests counts as withheld. On unpaid requests it is proposed.");
-    expect(html).toContain("OpenPlan does not record later retention payments or release dates.");
+    expect(html).toContain("Retention on paid requests excludes amounts released or denied. On unpaid requests it is proposed.");
+    expect(html).toContain("Paid totals include released retention and exclude amounts the funder did not pay.");
     expect(html).toContain("Claimed totals include invoices under internal review and those submitted, approved for payment or paid.");
   });
 

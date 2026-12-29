@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FundingAwardLike, FundingInvoiceLike, FundingOpportunityLike } from "@/lib/projects/funding";
 import { readEveryPageAsResult, readEveryPageByIds, type PagedReadPage } from "@/lib/supabase/paged-read";
@@ -152,7 +153,7 @@ export async function readPlanFunding(
       (ids, from, to) =>
         supabase
           .from("billing_invoice_records")
-          .select("project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id", { count: "exact" })
+          .select(`project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),

@@ -281,6 +281,7 @@ export function exactInvoiceAmounts(amount: ExactMoneyAmount, percent: ExactMone
 }
 
 export type ManagedInvoice = {
+  request_receipts?: import("@/lib/invoicing/invoice-records").RequestReceipt[];
   invoice_number?: string | null; invoice_date?: string | null; due_date?: string | null; paid_date?: string | null;
   rejection_reason?: string | null; resubmits_invoice_id?: string | null;
   id?: string | null; funding_award_id?: string | null; award_handoff_revision_id?: string | null;

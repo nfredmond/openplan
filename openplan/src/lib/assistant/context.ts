@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { loadProjectStageGateBoard, type StageGateDecisionQuerySupabaseLike } from "@/lib/stage-gates/decision-queries";
@@ -387,6 +388,7 @@ export type InvoicingAssistantLaneSummary = {
     paid: number;
     rejected: number;
     /** Submitted or approved for payment, one total for each currency, with the requests in none of them. */
+    deposits?: { received: ReturnType<typeof requestTotals>; due: ReturnType<typeof requestTotals> };
     outstandingNet: { totals: Array<{ amount: ExactMoneyAmount; currency: string }>; leftOut: AwardsLeftOut[] };
   } | null;
   /** Client receivables — a consultancy invoicing its own clients. */
@@ -543,7 +545,7 @@ export const MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS =
 export const MODULE_LANE_FUNDING_AWARD_COLUMNS =
   `id, title, awarded_amount, match_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
 export const MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS =
-  "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, due_date, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id)";
+  `id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, due_date, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id), ${REQUEST_RECEIPT_COLUMNS}`;
 export const MODULE_LANE_CLIENT_INVOICE_COLUMNS = "id, status, total_amount, currency_code, due_date";
 export const MODULE_LANE_ENGAGEMENT_CAMPAIGN_COLUMNS =
   "id, title, status, allow_public_submissions, submissions_closed_at, updated_at";
@@ -1811,6 +1813,10 @@ async function loadInvoicingLaneSummary(
           approvedForPayment: countReimbursement("approved_for_payment"),
           paid: countReimbursement("paid"),
           rejected: countReimbursement("rejected"),
+          ...(waiting.some(row => row.request_receipts?.length) ? { deposits: {
+            received: requestTotals(waiting, "received", waiting.flatMap(row => row.funding_awards ?? [])),
+            due: requestTotals(waiting, "due", waiting.flatMap(row => row.funding_awards ?? [])),
+          } } : {}),
           outstandingNet: requestTotals(waiting, "outstanding", waiting.flatMap((row) => row.funding_awards ?? [])),
         },
     receivables: receivableFailed
@@ -2394,7 +2400,7 @@ async function loadProjectContext(
       .eq("project_id", project.id),
     supabase
       .from("billing_invoice_records")
-      .select("id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount", { count: "exact" })
+      .select(`id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
       .eq("project_id", project.id),
     supabase.from("project_submittals").select("id").eq("project_id", project.id).eq("submittal_type", "reimbursement"),
     assistantPackets(readPackets, workspace.id, reads, ASSISTANT_READ_SUBJECTS.linkedReports),
@@ -3209,7 +3215,7 @@ async function readProgramInvoices(supabase: SupabaseLike, workspaceId: string, 
     const batch = awardIds.slice(start, start + batchSize);
     const result: ProgramFundingRead = await supabase
       .from("billing_invoice_records")
-      .select("id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount", { count: "exact" })
+      .select(`id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
       .eq("workspace_id", workspaceId)
       .in("funding_award_id", batch);
     const read = checkedFundingRead(result);

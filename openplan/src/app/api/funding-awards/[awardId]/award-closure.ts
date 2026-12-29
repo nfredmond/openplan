@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
 
@@ -6,7 +7,7 @@ import {
   type FundingAwardCloseoutEvent,
 } from "@/lib/grants/award-handoff-server";
 import {
-  computeInvoiceRetentionWithheld,
+  requestRetentionHeld,
   parseCurrencyAmount,
   summarizeBillingInvoiceRecords,
   type BillingInvoiceSummary,
@@ -138,12 +139,12 @@ export type FundingAwardCloseoutCoverage = {
   invoiceStatusBreakdown: CloseoutInvoiceCoverageBreakdown;
 };
 
-/** Held retention is claimed money, and this increment has no settlement action. */
+/** Held retention is claimed money, until the funder settles it. */
 export function fundingAwardRetentionRefusal(coverage: FundingAwardCloseoutCoverage) {
   return {
     code: "retention_held",
     error: "Close-out is blocked by held retention on paid requests",
-    details: `${formatCurrency(coverage.retentionHeld)} remains held on paid requests. The gross claim already includes this money. OpenPlan cannot yet record a later retention payment. Keep the award open. Do not remove retention or create another claim for it.`,
+    details: `${formatCurrency(coverage.retentionHeld)} remains held on paid requests. The gross claim already includes this money. Record released retention on the original request. Keep the award open. Do not remove retention or create another claim for it.`,
     retentionHeld: coverage.retentionHeld,
     coverage,
   };
@@ -232,7 +233,7 @@ export async function evaluateFundingAwardCloseoutCoverage({
 }): Promise<FundingAwardCoverageEvaluation> {
   const { data: invoiceRows, error: invoiceError, count } = await supabase
     .from("billing_invoice_records")
-    .select("status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date", { count: "exact" })
+    .select(`status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
     .eq("workspace_id", award.workspace_id)
     .eq("funding_award_id", award.id);
 
@@ -285,7 +286,7 @@ export async function evaluateFundingAwardCloseoutCoverage({
     // Follow the ledger's precedence and clamp legacy retention to gross.
     const held = Math.min(
       Math.max(0, parseCurrencyAmount(invoice.amount)),
-      computeInvoiceRetentionWithheld(invoice.amount, invoice.retention_amount, invoice.retention_percent)
+      requestRetentionHeld(invoice)
     );
     return total + moneyCents(held);
   }, BigInt(0));

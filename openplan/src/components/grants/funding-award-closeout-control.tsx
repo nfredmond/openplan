@@ -638,7 +638,7 @@ function FundingAwardCloseoutRow({
             </li>
             <li>
               Keep the award open while the funder holds back part of a paid request.
-              OpenPlan cannot yet track the payment of that retention.
+              {!award.currentRevisionId && "Record released retention on the original request."}
             </li>
           </ul>
 
