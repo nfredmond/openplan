@@ -1,3 +1,7 @@
+import { chapterPacket } from "./helpers/rtp-chapter-packet";
+import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
+import { createPacketReader } from "@/lib/assistant/packet-reader";
+vi.mock("server-only", () => ({}));
 import { pagingFake } from "./helpers/paging-fake";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import { describe, expect, it, vi } from "vitest";
@@ -88,6 +92,7 @@ function createSupabaseStub() {
   const emptyOrdered = async () => ({ data: [] });
 
   const artifactOrder = async () => ({
+    count: 4,
     data: [
       {
         id: "artifact-1",
@@ -184,7 +189,7 @@ function createSupabaseStub() {
             return {
               eq() {
                 return {
-                  order: artifactOrder,
+                  order: () => ({ order: () => ({ limit: artifactOrder }) }),
                 };
               },
             };
@@ -337,7 +342,6 @@ function createRtpCycleSupabaseStub() {
     },
   });
 
-  const eqArray = async (data: unknown[]) => ({ data, error: null });
   const paged = (data: unknown[]) => pagingFake(() => ({ data, error: null }), { serverCap: 1000 }).chain;
   const packetReports = paged([
     {
@@ -380,17 +384,7 @@ function createRtpCycleSupabaseStub() {
         };
       }
 
-      if (table === "rtp_cycle_chapters") {
-        return {
-          select() {
-            return {
-              eq() {
-                return eqArray([{ id: "chapter-1", status: "ready_for_review" }]);
-              },
-            };
-          },
-        };
-      }
+      if (table === "rtp_cycle_chapters") return paged([{ id: "chapter-1", status: "ready_for_review" }]);
 
       if (table === "project_rtp_cycle_links") {
         return paged([{ id: "link-1" }]);
@@ -639,7 +633,50 @@ function createProgramSupabaseStub(funding?: {
   };
 }
 
+function packetReader(state: "current" | "edited" | "unknown" | "program" = "current") {
+  const updated_at = "2026-03-28T17:45:00.000Z";
+  const report = {
+    id: "report-1", title: state === "program" ? "Downtown Delivery Packet" : "2027 RTP Packet",
+    workspace_id: "workspace-1", report_type: "board_packet", rtp_cycle_id: "cycle-1",
+    project_id: null, updated_at, latest_artifact_kind: "html", generated_at: null,
+  };
+  const cycle = { id: "cycle-1", title: "2027 RTP", workspace_id: "workspace-1", status: "draft", updated_at };
+  const db: Db = { reports: [report], rtp_cycles: [cycle] };
+  const chapter = { id: "chapter", rtp_cycle_id: cycle.id, status: "complete", title: "Goals", content_markdown: "First", updated_at };
+  const source = { reportOrigin: "rtp_cycle_packet", rtpCycleId: cycle.id, ...chapterPacket(db, report, [chapter]) };
+  db.rtp_cycle_chapters = [state === "edited"
+    ? { ...chapter, content_markdown: "Second", updated_at: "2026-03-29T17:45:00.000Z" } : chapter];
+  db.report_artifacts = [{ id: "artifact-1", report_id: report.id, generated_at: "2026-03-28T18:00:00.000Z", metadata_json: {
+    generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: updated_at },
+    sourceContext: source,
+  } }];
+  const fake = createFakeSupabase(db, state === "unknown" ? { rtp_cycle_chapters: "offline" } : {});
+  return { read: createPacketReader(fake.client), queries: fake.queries };
+}
+
 describe("loadAssistantContext", () => {
+  it.each(["edited", "unknown"] as const)("shares one check across regional views and never recommends release for %s sources", async (state) => {
+    const { read, queries } = packetReader(state);
+    const expected = state === "edited" ? "Refresh recommended" : "Source evidence unassessed";
+    const target = { workspaceId: "workspace-1", runId: null, baselineRunId: null };
+    const [registry, cycle, report] = await Promise.all([
+      loadAssistantContext(createRtpRegistrySupabaseStub(), "user-1", { ...target, kind: "rtp_registry", id: null }, read),
+      loadAssistantContext(createRtpCycleSupabaseStub(), "user-1", { ...target, kind: "rtp_cycle", id: "cycle-1" }, read),
+      loadAssistantContext(createSupabaseStub(), "user-1", { ...target, kind: "report", id: "report-1" }, read),
+    ]);
+    expect(queries.filter((q) => q.table === "reports")).toHaveLength(1);
+    expect(registry).toMatchObject({ recommendedCycle: { packetFreshnessLabel: expected } });
+    expect(cycle).toMatchObject({ packetSummary: { recommendedReport: { packetFreshness: { label: expected } } } });
+    expect(report).toMatchObject({ report: { packetFreshness: { label: expected } } });
+    for (const context of [registry!, cycle!, report!]) {
+      expect(buildAssistantOperations(context).map((op) => op.workflowId)).not.toContain("rtp-packet-release");
+      expect(buildAssistantOperations(context).map((op) => op.workflowId)).not.toContain("rtp-registry-release");
+      expect(buildAssistantPreview(context).operatorCue?.title).not.toMatch(/release/i);
+      if (state === "unknown") expect(buildAssistantOperations(context).map((op) => op.executeAction?.kind))
+        .not.toEqual(expect.arrayContaining(["generate_report_artifact"]));
+    }
+  });
+
   it("prefers the latest artifact timestamp for report assistant preview posture", async () => {
     const context = await loadAssistantContext(createSupabaseStub(), "user-1", {
       kind: "report",
@@ -647,7 +684,7 @@ describe("loadAssistantContext", () => {
       workspaceId: null,
       runId: null,
       baselineRunId: null,
-    });
+    }, packetReader().read);
 
     expect(context).not.toBeNull();
     expect(context?.kind).toBe("rtp_packet_report");
@@ -656,6 +693,8 @@ describe("loadAssistantContext", () => {
       throw new Error("Expected report context");
     }
 
+    expect(context.artifactCount).toBe(4);
+    expect(context.sourceContext).not.toHaveProperty("planRecord");
     expect(context.report.generatedAt).toBe("2026-03-28T18:00:00.000Z");
     expect(context.latestArtifact?.generatedAt).toBe("2026-03-28T18:00:00.000Z");
     // This packet has no project. That is not a project that failed to load.
@@ -675,7 +714,7 @@ describe("loadAssistantContext", () => {
       workspaceId: "workspace-1",
       runId: null,
       baselineRunId: null,
-    });
+    }, packetReader().read);
 
     expect(context).not.toBeNull();
     expect(context?.kind).toBe("rtp_registry");
@@ -702,7 +741,7 @@ describe("loadAssistantContext", () => {
       workspaceId: "workspace-1",
       runId: null,
       baselineRunId: null,
-    });
+    }, packetReader().read);
 
     expect(context).not.toBeNull();
     expect(context?.kind).toBe("rtp_cycle");
@@ -779,13 +818,12 @@ describe("loadAssistantContext", () => {
   });
 
   it("prefers latest artifact timing in program packet posture", async () => {
-    const context = await loadAssistantContext(createProgramSupabaseStub(), "user-1", {
-      kind: "program",
-      id: "program-1",
-      workspaceId: "workspace-1",
-      runId: null,
-      baselineRunId: null,
-    });
+    const stub = createProgramSupabaseStub();
+    const context = await loadAssistantContext({ from: (table: string) => table === "program_links"
+      ? { select: () => ({ eq: async () => ({ data: [{ link_type: "report", linked_id: "report-1" }], error: null }) }) }
+      : stub.from(table) }, "user-1", {
+      kind: "program", id: "program-1", workspaceId: "workspace-1", runId: null, baselineRunId: null,
+    }, packetReader("program").read);
 
     expect(context).not.toBeNull();
     expect(context?.kind).toBe("program");

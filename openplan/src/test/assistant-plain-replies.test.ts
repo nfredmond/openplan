@@ -80,6 +80,7 @@ function report(overrides: Partial<ReportAssistantContext> = {}): ReportAssistan
     kind: "report", workspace, project: null, engagementCampaign: null, rtpCycle: null, sourceContext: null,
     report: {
       id: "report-1", title: "Corridor report", summary: null, status: "generated", reportType: "analysis_summary",
+      packetFreshness: { label: "Packet current", tone: "success", detail: "The latest file is current." },
       rtpCycleId: null, generatedAt: NOW, latestArtifactKind: "pdf", updatedAt: NOW,
     },
     sectionCount: 4, enabledSections: 3, artifactCount: 1,

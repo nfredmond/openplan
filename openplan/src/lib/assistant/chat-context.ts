@@ -473,7 +473,7 @@ export function buildAssistantChatContextLines(
         `RTP registry: ${context.counts.cycles} cycles (${context.counts.draftCycles} draft, ${context.counts.publicReviewCycles} in public review, ${context.counts.adoptedCycles} adopted, ${context.counts.archivedCycles} archived)`
       );
       lines.push(
-        `RTP packet posture: ${context.counts.packetReports} packet reports · ${context.counts.noPacketCount} cycles without packets · ${context.counts.refreshRecommendedCount} refresh recommended`
+        `RTP packet posture: ${context.counts.packetReports} packet reports · ${context.counts.noPacketCount} cycles without packets · ${context.counts.refreshRecommendedCount} refresh recommended · ${context.counts.unassessedCount ?? 0} unverified`
       );
       if (context.recommendedCycle) {
         lines.push(
@@ -496,7 +496,7 @@ export function buildAssistantChatContextLines(
         `Cycle counts: ${context.counts.chapters} chapters (${context.counts.readyForReviewChapters} ready for review, ${context.counts.completeChapters} complete) · ${context.counts.linkedProjects} linked projects · ${context.counts.engagementCampaigns} engagement campaigns · ${context.counts.packetReports} packet reports`
       );
       lines.push(
-        `Packet posture: ${context.packetSummary.linkedReportCount} linked reports · ${context.packetSummary.noPacketCount} without packets · ${context.packetSummary.refreshRecommendedCount} refresh recommended`
+        `Packet posture: ${context.packetSummary.linkedReportCount} linked reports · ${context.packetSummary.noPacketCount} without packets · ${context.packetSummary.refreshRecommendedCount} refresh recommended · ${context.packetSummary.unassessedCount ?? 0} unverified`
       );
       lines.push(...operationsSummaryLines(context.operationsSummary));
       break;
@@ -573,6 +573,7 @@ export function buildAssistantChatContextLines(
       lines.push(
         `Report: "${context.report.title}", status ${context.report.status}, type ${context.report.reportType}, ${context.enabledSections}/${context.sectionCount} sections enabled, ${context.artifactCount} artifacts${context.latestArtifact ? `, latest artifact ${context.latestArtifact.artifactKind} generated ${day(context.latestArtifact.generatedAt)}` : ", no artifact generated yet"}`
       );
+      lines.push(`Packet check: ${context.report.packetFreshness?.label ?? "Unverified"}. ${context.report.packetFreshness?.detail ?? "Check the sources before release."}`);
       if (context.report.summary) lines.push(`Report summary: ${context.report.summary}`);
       if (context.project) lines.push(`Linked project: "${context.project.name}"`);
       if (context.rtpCycle) lines.push(`Linked RTP cycle: "${context.rtpCycle.title}" (status ${context.rtpCycle.status})`);
