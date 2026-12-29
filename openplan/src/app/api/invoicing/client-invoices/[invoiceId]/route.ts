@@ -496,13 +496,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ invoice: current, lineItems: replacedLineRows });
     }
 
-    let write = supabase.from("client_invoices").update(update).eq("id", invoice.id);
-    if (parsed.data.status === "sent" && !invoice.due_date && parsed.data.dueDate !== undefined) {
-      write = write.eq("status", "draft").is("due_date", null);
-    }
-    const { data: updated, error: updateError } = await write
-      .select(CLIENT_INVOICE_SELECT)
-      .single();
+    const choosingDueDate = parsed.data.status === "sent" && !invoice.due_date && parsed.data.dueDate !== undefined;
+    const { data: updated, error: updateError } = choosingDueDate
+      ? await supabase.from("client_invoices").update(update).eq("id", invoice.id)
+          .eq("status", "draft").is("due_date", null).select(CLIENT_INVOICE_SELECT).single()
+      : await supabase.from("client_invoices").update(update).eq("id", invoice.id)
+          .select(CLIENT_INVOICE_SELECT).single();
 
     if (isWriteFailure(updateError)) {
       audit.error("client_invoice_update_failed", {
