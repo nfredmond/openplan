@@ -4376,6 +4376,16 @@
     page-break-after: avoid;
   }
 
+  .published-reading h2 + p {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .published-reading h2 + p + * {
+    break-before: avoid;
+    page-break-before: avoid;
+  }
+
   .published-reading :is(p, li) {
     orphans: 3;
     widows: 3;

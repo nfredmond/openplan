@@ -16,6 +16,11 @@ it("gives the Safety project selector its own row", () => {
   expect(source("components/safety/safety-workspace.tsx")).toMatch(/action="\/safety" method="get" className="[^"]*basis-full/);
 });
 
+it("keeps print headings and the financial introduction with the following content", () => {
+  expect(source("app/api/report/route.ts")).toMatch(/@media print[\s\S]*?h1, h2 \{[^}]*break-after: avoid/);
+  expect(css).toMatch(/\.published-reading h2 \+ p[^{}]*\{[^}]*break-after: avoid/);
+});
+
 it("states the limit for unmeasured transit without claiming stop density was measured", () => {
   expect(transitFrequencyHalfNote(NOT_MEASURED_METHOD)).toContain("No transit source answered");
   expect(plainRunText("Not measured cannot say how often service calls at a stop, so the accessibility score's transit term is stop density alone."))
