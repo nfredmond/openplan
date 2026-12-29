@@ -14,6 +14,8 @@ import {
   describeProjectGrantModelingReadiness,
 } from "@/lib/grants/modeling-evidence";
 import type { ProjectControlsSummary } from "@/lib/projects/controls";
+import { projectPlanTypeLabel } from "@/lib/projects/project-record-fields";
+import { projectPhaseText, projectStatusText } from "@/lib/projects/status-report";
 import { projectReviewLabels } from "@/lib/stage-gates/template-registry";
 import {
   describeStageGateBinding,
@@ -190,11 +192,11 @@ export function ProjectPostureHeader({
       <header className="module-header-grid">
         <article className="module-intro-card">
           <div className="module-intro-kicker">
-            <StatusBadge tone={toneForStatus(project.status)}>{titleize(project.status)}</StatusBadge>
-            <span className="module-record-chip"><span>Type</span><strong>{titleize(project.plan_type)}</strong></span>
+            <StatusBadge tone={toneForStatus(project.status)}>{projectStatusText(project.status)}</StatusBadge>
+            <span className="module-record-chip"><span>Type</span><strong>{projectPlanTypeLabel(project.plan_type)}</strong></span>
           </div>
           <p className="text-label text-muted-foreground">
-            {titleize(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at, timeZone)}
+            {projectPhaseText(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at, timeZone)}
           </p>
           {/*
             No heading here. The project's name is the PAGE's `h1`, rendered
@@ -407,7 +409,7 @@ export function ProjectPostureHeader({
             <p className="module-summary-detail">{singleReport ? "Checks whether this report needs an update or review." : "Recent reports needing refresh, evidence review or a release check."}</p>
           </div>
           <div className="module-summary-card">
-            <p className="module-summary-label">Evidence-backed</p>
+            <p className="module-summary-label">With evidence</p>
             <p className="module-summary-value">{reportListReadable && !reportEvidenceReadUnavailable ? evidenceBackedReportCount : "Unavailable"}</p>
             <p className="module-summary-detail">{singleReport ? "Checks for evidence in the saved source summary." : "Recent reports with linked evidence in the saved source summary."}</p>
           </div>
@@ -417,7 +419,7 @@ export function ProjectPostureHeader({
             <p className="module-summary-detail">Checks for source changes since the last review.</p>
           </div>
           <div className="module-summary-card">
-            <p className="module-summary-label">Governance holds</p>
+            <p className="module-summary-label">Awaiting sign-off</p>
             <p className="module-summary-value">{reportListReadable && !reportEvidenceReadUnavailable ? governanceHoldReportCount : "Unavailable"}</p>
             <p className="module-summary-detail">{singleReport ? "Checks for a hold on this report." : "Recent reports held back by a review check that did not pass."}</p>
           </div>

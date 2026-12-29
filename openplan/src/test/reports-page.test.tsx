@@ -558,10 +558,10 @@ describe("ReportsPage", () => {
     expect(screen.getByText("Retained packet evidence is unavailable")).toBeInTheDocument();
     expect(screen.queryByText("No evidence chain captured")).toBeNull();
     expect(screen.queryByText(/Regenerate it before citing|No funding snapshot on the latest packet/)).toBeNull();
-    expect(screen.getByText("Governance holds").closest(".figure-row-item")).toHaveTextContent("Not available");
+    expect(screen.getAllByText("Awaiting sign-off").find((label) => label.closest(".figure-row-item"))?.closest(".figure-row-item")).toHaveTextContent("Not available");
     expect(screen.getByRole("link", { name: /^All reports\s*1$/ })).toBeInTheDocument();
-    for (const label of ["Evidence-backed", "Comparison-backed", "Governance hold", "No evidence attached"]) {
-      expect(screen.getByText(label).closest("a")).toHaveTextContent("Unavailable");
+    for (const label of ["With evidence", "With comparisons", "Awaiting sign-off", "No evidence attached"]) {
+      expect(screen.getAllByText(label).find((entry) => entry.closest("a"))?.closest("a")).toHaveTextContent("Unavailable");
     }
   });
 
@@ -579,7 +579,7 @@ describe("ReportsPage", () => {
     ] });
     render(await ReportsPage({ searchParams: Promise.resolve({ posture: "no-evidence" }) }));
     expect(screen.getByRole("link", { name: /^All reports\s*3$/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /^Evidence-backed\s*1 known$/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^With evidence\s*1 known$/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^No evidence attached\s*1 known$/ })).toBeInTheDocument();
     expect(screen.getByText(/Evidence filters omit reports/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Empty" })).toBeInTheDocument();
@@ -595,7 +595,7 @@ describe("ReportsPage", () => {
     expect(screen.getByText("No evidence chain captured")).toBeInTheDocument();
     expect(screen.getByText(/Regenerate it before citing/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^No evidence attached\s*1$/ })).toBeInTheDocument();
-    expect(screen.getByText("Governance holds").closest(".figure-row-item")?.querySelector("[data-figure]")).toHaveTextContent(/^0$/);
+    expect(screen.getAllByText("Awaiting sign-off").find((label) => label.closest(".figure-row-item"))?.closest(".figure-row-item")?.querySelector("[data-figure]")).toHaveTextContent(/^0$/);
   });
 
   it("does not tell a new campaign packet to regenerate, call it historical, or call its comments unchanged", async () => {

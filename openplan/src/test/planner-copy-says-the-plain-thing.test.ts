@@ -217,7 +217,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   durable: 0,
   entity: 0,
   geometry: 9,
-  "governance hold": 1,
+  "governance hold": 0,
   ingest: 6,
   input: 30,
   intake: 2,
@@ -239,7 +239,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 209,
+  record: 208,
   registry: 6,
   resolve: 2,
   scaffold: 3,
