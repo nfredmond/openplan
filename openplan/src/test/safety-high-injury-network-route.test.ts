@@ -109,10 +109,17 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-vi.mock("@/lib/safety/us-road-context-adapter", () => ({
-  loadUsTigerRoadContext: (...args: unknown[]) => state.loadRoads(...args),
-  loadUsTigerRoadLinesNearCrashes: async (points: unknown) => ({ status: "read", ...await state.loadRoads(points) }),
-}));
+vi.mock("@/lib/safety/us-road-context-adapter", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/safety/us-road-context-adapter")>();
+  return {
+    ...actual,
+    // Every box asked about is answered, with the fixture's roads.
+    loadUsTigerRoadLinesNearCrashes: async (points: Array<{ longitude: number; latitude: number }>) => ({
+      status: "read", ...await state.loadRoads(points), pending: 0,
+      cells: [...new Map(points.flatMap((point) => actual.roadLookupCell(point) ?? []).map((cell) => [cell.key, cell])).values()],
+    }),
+  };
+});
 import { SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION } from "@/lib/safety/crash-evidence";
 import * as sourceRegistry from "@/lib/safety/sources/registry";
 import { ccrsAdapter } from "@/lib/safety/sources/ccrs";
@@ -168,17 +175,24 @@ describe("the crash route's high-injury network", () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(state.queries.find(({ table }) => table === "safety_crash_ingests")?.projection).toBe(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION);
+    // The concentration first, then the crashes being ranked.
     expect(state.loadRoads).toHaveBeenCalledWith([
-      expect.objectContaining({ longitude: -121.061, latitude: 39.219 }),
-      expect.objectContaining({ longitude: -121.061, latitude: 39.2195 }),
+      expect.objectContaining({ rank: 1, longitude: -121.061, latitude: 39.219 }),
+      expect.objectContaining({ id: "c1", longitude: -121.061, latitude: 39.219 }),
+      expect.objectContaining({ id: "c2", longitude: -121.061, latitude: 39.2195 }),
     ]);
+    expect(state.loadRoads).toHaveBeenCalledOnce();
     expect(body.highInjuryNetwork.method).toBe(cacheState === "saved" ? "road_segments" : "grid_cells");
     expect(body.ksiConcentrations[0].roadIdentity.name).toBe("Source Road");
     expect(body.roadContextCoverageLimit).toContain("150 meters");
-    expect(state.cacheWrite).toHaveBeenCalledWith([expect.objectContaining({
-      workspace_id: WORKSPACE_ID, project_id: PROJECT_ID, country_code: "US",
-      source_id: "us-census-tiger-line-cache", source_vintage: "2025-01-01", source_feature_id: "tiger-road",
-    })], { onConflict: "workspace_id,project_id,source_id,source_vintage,source_feature_id" });
+    // The lines and the record of where was looked up go in one write.
+    const scope = { workspace_id: WORKSPACE_ID, project_id: PROJECT_ID, country_code: "US",
+      source_id: "us-census-tiger-line-cache", source_vintage: "2025-01-01" };
+    expect(state.cacheWrite).toHaveBeenCalledWith([
+      expect.objectContaining({ ...scope, source_feature_id: "tiger-road", road_name: "Source Road" }),
+      expect.objectContaining({ ...scope, source_feature_id: expect.stringMatching(/^looked-up-/), road_name: "",
+        geometry_geojson: { type: "MultiPoint", coordinates: [[expect.closeTo(-121.062, 6), expect.closeTo(39.219, 6)]] } }),
+    ], { onConflict: "workspace_id,project_id,source_id,source_vintage,source_feature_id" });
   });
 
   it.each([null, "unknown", "foreign-source"])("ignores a forged US hint for source %s", async (sourceId) => {

@@ -14,19 +14,23 @@
  * the road service answers with no road at all.
  *
  * Blind category: the live TIGERweb service (field names, record limits,
- * vintage wording) and native database writes. The simulated cache and
- * service supply one named line through each crash, so a crash far from every
- * road is not exercised here.
+ * vintage wording) and native database writes. The simulated service supplies
+ * one named line through each crash, except a crash named "far", which has no
+ * named road near it. A successful cache write is kept, so a later visit in
+ * the same test reads back what an earlier one stored.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
+  describeHighInjuryNetworkCoverage,
   describeHighInjuryNetworkTie,
   highInjuryNetworkMeasureLabel,
   type HighInjuryNetworkSegment,
 } from "@/lib/safety/high-injury-network";
+import { ROAD_LINE_QUERY_LOCATION_LIMIT } from "@/lib/safety/us-road-context-adapter";
 
 type Crash = { id: string; longitude: number; latitude: number; severity: string };
+type StoredRow = { project_id: string; road_name: string; source_feature_id: string; source_vintage: string; geometry_geojson: { type: string; coordinates: unknown } };
 type Place = { name: string; bbox: [number, number, number, number]; crashes: Crash[]; roadName: (crash: Crash) => string };
 
 const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
@@ -63,9 +67,12 @@ const state = vi.hoisted(() => ({
     crashes: Array<{ id: string; longitude: number; latitude: number; severity: string }>;
     roadName: (crash: { id: string; longitude: number; latitude: number; severity: string }) => string;
   },
-  provider: "named" as "named" | "empty" | "one_failure",
+  provider: "named" as "named" | "empty" | "one_failure" | "down",
+  vintage: "January 1, 2025",
+  concentrations: [] as Record<string, unknown>[],
   cacheWrite: vi.fn(),
   tigerQueries: 0,
+  /** The project's stored road rows. A successful write lands here, so a later visit reads it back. */
   cached: [] as Record<string, unknown>[],
 }));
 
@@ -82,8 +89,8 @@ vi.mock("@/lib/supabase/server", () => ({
   } }),
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: "member" } } }) },
-    // No two of these crashes are within 150 m, so no concentration exists.
-    rpc: async () => ({ data: [], error: null }),
+    // No two of the fixture crashes are within 150 m, so a concentration is set by the test that needs one.
+    rpc: async (name: string) => ({ data: name === "safety_ksi_concentrations_for_ingests" ? state.concentrations : [], error: null }),
     from: (table: string) => ({
       select: (projection: string) => {
         const filters: Array<[string, unknown]> = [];
@@ -141,18 +148,19 @@ function tigerweb(input: string | URL | Request, init?: RequestInit): Promise<Re
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
   const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
   if (url.pathname.endsWith("/2") && url.searchParams.get("f") === "pjson") {
-    return json({ description: "Roads as of January 1, 2025." });
+    return json({ description: `Roads as of ${state.vintage}.` });
   }
   const layer = Number(/MapServer\/(\d+)\/query$/.exec(url.pathname)?.[1]);
   state.tigerQueries += 1;
-  if (state.provider === "one_failure" && state.tigerQueries === 2) return json({ error: "busy" }, 503);
+  if (state.provider === "down" || (state.provider === "one_failure" && state.tigerQueries === 2)) return json({ error: "busy" }, 503);
   if (state.provider === "empty" || layer !== 0) return json({ type: "FeatureCollection", features: [] });
   const params = init?.body ? new URLSearchParams(String(init.body)) : url.searchParams;
   const geometry = params.get("geometry") ?? "";
   const boxes: number[][] = params.get("geometryType") === "esriGeometryPolygon"
     ? JSON.parse(geometry).rings.map((ring: number[][]) => [...ring[0], ...ring[2]])
     : [geometry.split(",").map(Number)];
-  const inside = state.place.crashes.filter((crash) => boxes.some(([minLon, minLat, maxLon, maxLat]) =>
+  // A crash named "far" has no named road anywhere near it.
+  const inside = state.place.crashes.filter((crash) => !crash.id.startsWith("far") && boxes.some(([minLon, minLat, maxLon, maxLat]) =>
     crash.longitude >= minLon && crash.longitude <= maxLon && crash.latitude >= minLat && crash.latitude <= maxLat));
   return json({
     type: "FeatureCollection",
@@ -164,7 +172,7 @@ function tigerweb(input: string | URL | Request, init?: RequestInit): Promise<Re
   });
 }
 
-async function network(place: Place) {
+async function visit(place: Place) {
   state.place = place;
   const [minLon, minLat, maxLon, maxLat] = place.bbox;
   const response = await GET(new NextRequest(
@@ -172,14 +180,23 @@ async function network(place: Place) {
     + `&minLon=${minLon}&minLat=${minLat}&maxLon=${maxLon}&maxLat=${maxLat}`,
   ));
   expect(response.status).toBe(200);
-  return (await response.json()).highInjuryNetwork;
+  return await response.json();
+}
+
+async function network(place: Place) {
+  return (await visit(place)).highInjuryNetwork;
 }
 
 beforeEach(() => {
   state.provider = "named";
+  state.vintage = "January 1, 2025";
+  state.concentrations = [];
   state.tigerQueries = 0;
   state.cached = [];
-  state.cacheWrite.mockReset().mockResolvedValue({ error: null });
+  state.cacheWrite.mockReset().mockImplementation(async (rows: Record<string, unknown>[]) => {
+    state.cached.push(...rows.map((row, index) => ({ ...row, id: `row-${state.cached.length + index}` })));
+    return { error: null };
+  });
   vi.stubGlobal("fetch", vi.fn(tigerweb));
 });
 afterEach(() => {
@@ -192,6 +209,7 @@ describe.each([NEVADA_COUNTY, CROSS_STATE_TRIBAL_AREA])("$name", (place) => {
     const hin = await network(place);
     expect(hin).toMatchObject({ status: "computed", basis: "fatal_only", method: "road_segments" });
     expect(hin.crashesPlaced).toBe(place.crashes.length);
+    expect(hin.crashesNotLookedUp).toBeUndefined();
     expect(highInjuryNetworkMeasureLabel(hin.basis, hin.method)).toBe("Fatal crashes per mile (fatal crashes only)");
     const names = new Set(place.crashes.map(place.roadName));
     for (const segment of hin.segments as HighInjuryNetworkSegment[]) {
@@ -200,17 +218,24 @@ describe.each([NEVADA_COUNTY, CROSS_STATE_TRIBAL_AREA])("$name", (place) => {
       expect(segment.roadSource).toBe("U.S. Census TIGER/Line roads 2025-01-01");
       expect(segment.seriousInjuryCrashCount).toBeNull();
     }
-    // Every line it ranked on was frozen in the project cache first.
+    // Every line it ranked on was frozen in the project cache first, in one
+    // write with the record of which boxes were looked up.
     expect(state.cacheWrite).toHaveBeenCalledTimes(1);
-    const stored = state.cacheWrite.mock.calls[0][0] as Array<{ project_id: string; road_name: string; source_feature_id: string }>;
-    expect(stored).toHaveLength(place.crashes.length);
-    expect(new Set(stored.map((row) => row.road_name))).toEqual(names);
+    const stored = state.cacheWrite.mock.calls[0][0] as StoredRow[];
+    const lines = stored.filter((row) => row.road_name);
+    expect(lines).toHaveLength(place.crashes.length);
+    expect(new Set(lines.map((row) => row.road_name))).toEqual(names);
     expect(stored.every((row) => row.project_id === PROJECT_ID)).toBe(true);
+    const lookedUp = stored.filter((row) => !row.road_name);
+    expect(lookedUp).toHaveLength(1);
+    expect(lookedUp[0].source_feature_id).toMatch(/^looked-up-/);
+    expect(lookedUp[0].geometry_geojson).toMatchObject({ type: "MultiPoint" });
+    expect((lookedUp[0].geometry_geojson.coordinates as unknown[]).length).toBe(place.crashes.length);
   });
 });
 
 describe("a place where the road service returns nothing", () => {
-  it("keeps the grid, labels nothing as a road, and says the squares tie", async () => {
+  it("keeps the grid, labels nothing as a road, says the squares tie, and does not ask again", async () => {
     state.provider = "empty";
     const hin = await network(CROSS_STATE_TRIBAL_AREA);
     expect(hin).toMatchObject({ status: "computed", basis: "fatal_only", method: "grid_cells", roadSources: [], roadMilesReviewed: null });
@@ -222,7 +247,12 @@ describe("a place where the road service returns nothing", () => {
       expect(segment.geometry.type).toBe("Polygon");
     }
     expect(describeHighInjuryNetworkTie(hin.segments)).toBe("All 3 listed squares are tied at rank 1, so this list is not a ranking.");
-    expect(state.cacheWrite).not.toHaveBeenCalled();
+    // No road is stored, only the record that these boxes were looked up.
+    expect(state.cacheWrite).toHaveBeenCalledOnce();
+    expect((state.cacheWrite.mock.calls[0][0] as StoredRow[]).map((row) => row.road_name)).toEqual([""]);
+    state.tigerQueries = 0;
+    expect(await network(CROSS_STATE_TRIBAL_AREA)).toMatchObject({ method: "grid_cells" });
+    expect(state.tigerQueries).toBe(0);
   });
 
   it("keeps the grid and stores nothing when one road query fails", async () => {
@@ -247,20 +277,129 @@ it("places 150 fatal locations with at most nine layer requests", async () => {
   expect(state.tigerQueries).toBeLessThanOrEqual(9);
 });
 
-it("extends a prior pull and reads roads past row 1,000 on the next visit", async () => {
-  const place = NEVADA_COUNTY;
-  await network({ ...place, crashes: place.crashes.slice(0, 1) });
-  const first = state.cacheWrite.mock.calls[0][0][0];
-  state.cached = Array.from({ length: 1000 }, (_, i) => ({ ...first, id: String(i) }));
-  state.provider = "one_failure";
-  state.tigerQueries = 0;
-  expect(await network(place)).toMatchObject({ status: "unavailable", reason: "road_read_failed" });
-  expect(state.cacheWrite).toHaveBeenCalledOnce();
-  state.provider = "named";
-  expect(await network(place)).toMatchObject({ method: "road_segments", crashesPlaced: 12 });
-  expect(state.cacheWrite.mock.calls[1][0]).toHaveLength(11);
-  state.cached.push(...state.cacheWrite.mock.calls[1][0].map((r: object, i: number) => ({ ...r, id: String(1000 + i) })));
-  state.tigerQueries = 0;
-  expect(await network(place)).toMatchObject({ method: "road_segments", crashesPlaced: 12 });
-  expect(state.tigerQueries).toBe(0);
+/**
+ * A crash far from every named road can never be placed. Its box was looked
+ * up, so it must not send the page back to the Census service on every view,
+ * and a service that is down must not take a working ranking away.
+ */
+describe("a ranking whose roads are already stored", () => {
+  const [onRoadA, onRoadB, later] = NEVADA_COUNTY.crashes;
+  const farFromRoads = { id: "far-00", longitude: -114.3, latitude: 38.2, severity: "fatal" };
+  const first = { ...NEVADA_COUNTY, crashes: [onRoadA, onRoadB, farFromRoads] };
+
+  it("stays as it was while the road service is down, without asking it", async () => {
+    expect(await network(first)).toMatchObject({ method: "road_segments", crashesConsidered: 3, crashesPlaced: 2 });
+    state.provider = "down";
+    state.tigerQueries = 0;
+    const hin = await network(first);
+    expect(hin).toMatchObject({ status: "computed", method: "road_segments", crashesConsidered: 3, crashesPlaced: 2 });
+    expect(hin.crashesNotLookedUp).toBeUndefined();
+    expect(state.tigerQueries).toBe(0);
+    expect(describeHighInjuryNetworkCoverage(hin)).toContain("1 is not on this list because no stored road line is near it.");
+    expect(describeHighInjuryNetworkCoverage(hin)).not.toContain("not looked up yet");
+  });
+
+  it("ranks a wider pull on the stored roads, says what was not looked up, and finishes on a later visit", async () => {
+    await network(first);
+    // Rows a later visit can only reach by reading past the first 1,000.
+    const line = state.cached.find((row) => row.road_name)!;
+    state.cached.push(...Array.from({ length: 1000 }, (_, i) => ({ ...line, id: `copy-${i}` })));
+    const wider = { ...first, crashes: [...first.crashes, later] };
+
+    state.provider = "down";
+    const partial = await network(wider);
+    expect(partial).toMatchObject({ status: "computed", method: "road_segments", crashesConsidered: 4, crashesPlaced: 2, crashesNotLookedUp: 1 });
+    expect(describeHighInjuryNetworkCoverage(partial)).toContain(
+      "Roads near 1 crash are not looked up yet. This list may miss it or count it on a nearby road. Try again later.",
+    );
+    expect(state.cacheWrite).toHaveBeenCalledOnce();
+
+    state.provider = "named";
+    const complete = await network(wider);
+    expect(complete).toMatchObject({ method: "road_segments", crashesPlaced: 3 });
+    expect(complete.crashesNotLookedUp).toBeUndefined();
+    // Only the new road and the new box were written.
+    expect((state.cacheWrite.mock.calls[1][0] as StoredRow[]).map((row) => row.road_name)).toEqual([NEVADA_COUNTY.roadName(later), ""]);
+    state.tigerQueries = 0;
+    expect(await network(wider)).toMatchObject({ method: "road_segments", crashesPlaced: 3 });
+    expect(state.tigerQueries).toBe(0);
+  });
+});
+
+it("gives the same roads and counts whichever pull was opened first", async () => {
+  // Two later crashes sit on their own road, 33 m from the first pull's road
+  // and one lookup box along it.
+  const onA = { id: "a-00", longitude: -114.6, latitude: 37.62, severity: "fatal" };
+  const onB = ["b-00", "b-01"].map((id) => ({ id, longitude: -114.596, latitude: 37.6203, severity: "fatal" }));
+  const place = { ...NEVADA_COUNTY, crashes: [onA, ...onB], roadName: (crash: Crash) => (crash.id.startsWith("a") ? "A St" : "B Ave") };
+  const summary = (hin: { segments: HighInjuryNetworkSegment[]; crashesPlaced: number }) => ({
+    placed: hin.crashesPlaced,
+    segments: hin.segments.map(({ id, label, crashCount, rank }) => ({ id, label, crashCount, rank })),
+  });
+
+  const fresh = summary(await network(place));
+  expect(fresh.segments.map(({ label, crashCount }) => [label, crashCount])).toEqual([["B Ave", 2], ["A St", 1]]);
+
+  state.cached = [];
+  await network({ ...place, crashes: [onA] });
+  expect(summary(await network(place))).toEqual(fresh);
+});
+
+it("keeps a stored road as it was frozen when a newer Census vintage returns it again", async () => {
+  // The second crash's lookup box also holds the first crash's road.
+  const stored = { id: "a-00", longitude: -114.599, latitude: 37.62, severity: "fatal" };
+  const added = { id: "c-00", longitude: -114.596, latitude: 37.6212, severity: "fatal" };
+  const place = { ...NEVADA_COUNTY, roadName: (crash: Crash) => (crash.id.startsWith("a") ? "A St" : "C St") };
+  const before = await network({ ...place, crashes: [stored] });
+
+  state.vintage = "January 1, 2026";
+  const after = await network({ ...place, crashes: [stored, added] });
+  expect((state.cacheWrite.mock.calls[1][0] as StoredRow[]).map((row) => [row.road_name, row.source_vintage]))
+    .toEqual([["C St", "2026-01-01"], ["", "2026-01-01"]]);
+  // Two roads of one length: not three, and the saved segment keeps its id and its crash.
+  expect(after.roadMilesReviewed).toBeCloseTo(2 * before.roadMilesReviewed, 3);
+  expect(after.segments.find((segment: HighInjuryNetworkSegment) => segment.label === "A St"))
+    .toMatchObject({ id: before.segments[0].id, crashCount: 1, roadSource: "U.S. Census TIGER/Line roads 2025-01-01" });
+  expect(after.crashesPlaced).toBe(2);
+});
+
+describe("a place with more crash locations than one pass looks up", () => {
+  const spread = crashes("wide", Array.from({ length: 600 }, (_, i) => [-115.9 + (i % 30) * 0.05, 36.9 + Math.floor(i / 30) * 0.05]));
+  const place = { ...NEVADA_COUNTY, crashes: spread, roadName: (crash: Crash) => `Road ${crash.id}` };
+
+  it("names the concentrations first, ranks what it looked up, and says what is left", async () => {
+    // The concentration sits where the last crash is, far down the list.
+    const last = spread.at(-1)!;
+    state.concentrations = [{ rank: 1, longitude: last.longitude, latitude: last.latitude,
+      crash_count: 2, fatal_crash_count: 2, serious_injury_crash_count: 0, radius_meters: 150 }];
+    const body = await visit(place);
+    expect(body.ksiConcentrations[0].roadIdentity).toMatchObject({ status: "matched", name: `Road ${last.id}` });
+    expect(body.highInjuryNetwork).toMatchObject({
+      method: "road_segments", crashesConsidered: 600,
+      crashesPlaced: ROAD_LINE_QUERY_LOCATION_LIMIT, crashesNotLookedUp: 600 - ROAD_LINE_QUERY_LOCATION_LIMIT,
+    });
+    expect(body.roadContextCoverageLimit).toContain("Road names are incomplete.");
+    // Each later visit looks up more, until nothing is left.
+    await visit(place);
+    const done = await visit(place);
+    expect(done.highInjuryNetwork).toMatchObject({ crashesPlaced: 600 });
+    expect(done.highInjuryNetwork.crashesNotLookedUp).toBeUndefined();
+  });
+});
+
+it("sends only the road lines the page draws, however many are stored", async () => {
+  const place = { ...NEVADA_COUNTY, crashes: NEVADA_COUNTY.crashes.slice(0, 2) };
+  await network(place);
+  const line = state.cached.find((row) => row.road_name)!;
+  // Ten thousand more stored lines, all far from anything listed.
+  state.cached.push(...Array.from({ length: 10_000 }, (_, i) => ({
+    ...line, id: `far-${i}`, source_feature_id: `far-${i}`, road_name: `Far Road ${i}`,
+    geometry_geojson: { type: "LineString", coordinates: [[-100 - i * 0.001, 45], [-100 - i * 0.001, 45.01]] },
+  })));
+  const body = await visit(place);
+  expect(body.highInjuryNetwork).toMatchObject({ method: "road_segments", crashesPlaced: 2 });
+  // All 10,002 lines were read and reviewed; only the two listed roads travel.
+  expect(body.highInjuryNetwork.roadMilesReviewed).toBeGreaterThan(6000);
+  expect(body.roadContext.map((road: { name: string }) => road.name).sort()).toEqual(place.crashes.map(place.roadName).sort());
+  expect(JSON.stringify(body).length).toBeLessThan(100_000);
 });

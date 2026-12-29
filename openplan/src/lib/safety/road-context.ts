@@ -185,3 +185,46 @@ export function matchSafetyRoadIdentity(
     distanceMeters: Math.round(nearest.distanceMeters),
   };
 }
+
+/** About 330 meters north to south, the reach of one road lookup box. */
+const DRAWING_MARGIN_DEGREES = 0.003;
+/** Positions a drawing may carry. About 1.5 MB of road lines as JSON. */
+export const DRAWN_ROAD_POSITION_LIMIT = 40_000;
+
+/**
+ * The road lines a drawing needs: those passing within a small margin of any
+ * of the places (a point, a line or a ring, as positions). A project can hold
+ * every road of a county, far more than a reply or a printed page can carry,
+ * so the answer also stops at a fixed number of positions.
+ */
+export function roadsNear(
+  roads: readonly SafetyRoadContextFeature[],
+  places: ReadonlyArray<ReadonlyArray<readonly [number, number]>>,
+  positionLimit: number = DRAWN_ROAD_POSITION_LIMIT,
+): SafetyRoadContextFeature[] {
+  const boxes = places.flatMap((place) => {
+    if (!place.length) return [];
+    const lons = place.map(([lon]) => lon);
+    const lats = place.map(([, lat]) => lat);
+    return [[
+      Math.min(...lons) - DRAWING_MARGIN_DEGREES, Math.min(...lats) - DRAWING_MARGIN_DEGREES,
+      Math.max(...lons) + DRAWING_MARGIN_DEGREES, Math.max(...lats) + DRAWING_MARGIN_DEGREES,
+    ]];
+  });
+  const near: SafetyRoadContextFeature[] = [];
+  let positions = 0;
+  for (const road of roads) {
+    const line = road.geometry.coordinates;
+    const passes = line.some(([lon, lat], index) => {
+      const [previousLon, previousLat] = line[Math.max(0, index - 1)];
+      return boxes.some(([minLon, minLat, maxLon, maxLat]) =>
+        Math.max(lon, previousLon) >= minLon && Math.min(lon, previousLon) <= maxLon
+        && Math.max(lat, previousLat) >= minLat && Math.min(lat, previousLat) <= maxLat);
+    });
+    if (!passes) continue;
+    positions += line.length;
+    if (positions > positionLimit) break;
+    near.push(road);
+  }
+  return near;
+}

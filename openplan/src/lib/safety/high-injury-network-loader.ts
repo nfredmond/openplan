@@ -2,7 +2,6 @@ import type { CrashSeverity } from "./sources/types";
 import { isCrashSeverity } from "./vocabulary";
 import {
   computeHighInjuryNetwork,
-  placeHighInjuryNetworkCrashes,
   highInjuryNetworkBasis,
   highInjuryNetworkSeverities,
   type HighInjuryNetwork,
@@ -142,8 +141,10 @@ export async function loadHighInjuryNetworkCrashes(
  * Load and rank in one step for a route. Every failure becomes an explicit
  * unavailable state with its reason; none becomes an empty list.
  *
- * Ask for missing lines only. A failed extension cannot turn a previously
- * stored subset into a ranking for a larger area. With no lines use the grid.
+ * `loadRoads` may look up and freeze roads near the crashes being ranked. It
+ * answers with every line to rank on and how many crashes sit where roads were
+ * never looked up in full. Those still rank on the lines there are, and the
+ * count is said beside the ranking. With no lines at all the grid is used.
  */
 export async function buildHighInjuryNetworkForIngest(
   supabase: HighInjuryNetworkSupabaseLike,
@@ -157,7 +158,10 @@ export async function buildHighInjuryNetworkForIngest(
     yearFrom?: number;
     yearTo?: number;
     roads: readonly SafetyRoadContextFeature[] | null;
-    loadRoads?: (crashes: readonly HighInjuryNetworkCrash[]) => Promise<readonly SafetyRoadContextFeature[] | null>;
+    loadRoads?: (crashes: readonly HighInjuryNetworkCrash[]) => Promise<{
+      roads: readonly SafetyRoadContextFeature[];
+      notLookedUp: number;
+    }>;
     /** Known roads that may name grid squares. They never rank. */
     namingRoads?: readonly SafetyRoadContextFeature[];
   },
@@ -181,14 +185,11 @@ export async function buildHighInjuryNetworkForIngest(
   if (read.status === "too_many") return { status: "unavailable", reason: "too_many_crashes", basis };
 
   let roads: readonly SafetyRoadContextFeature[] = input.roads;
+  let crashesNotLookedUp = 0;
   if (input.loadRoads && read.crashes.length) {
-    const placed = roads.length ? placeHighInjuryNetworkCrashes({ crashes: read.crashes, basis, roads }) : null;
-    const missing = read.crashes.filter((crash) => !placed?.has(crash.id));
-    if (missing.length) {
-      const additions = await input.loadRoads(missing).catch(() => null);
-      if (additions === null && roads.length) return { status: "unavailable", reason: "road_read_failed", basis };
-      if (additions?.length) roads = [...roads, ...additions];
-    }
+    const extended = await input.loadRoads(read.crashes).catch(() => null);
+    roads = extended?.roads ?? roads;
+    crashesNotLookedUp = extended ? extended.notLookedUp : read.crashes.length;
   }
 
   return computeHighInjuryNetwork({
@@ -198,5 +199,6 @@ export async function buildHighInjuryNetworkForIngest(
     roads,
     years,
     namingRoads: input.namingRoads,
+    crashesNotLookedUp,
   });
 }

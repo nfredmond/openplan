@@ -89,6 +89,11 @@ export type HighInjuryNetwork =
       crashesConsidered: number;
       /** Of those, how many landed on a road piece or grid square. */
       crashesPlaced: number;
+      /**
+       * Crashes where nearby roads were never looked up in full, so they may be
+       * missing from the list or counted on a nearby road. Absent when none.
+       */
+      crashesNotLookedUp?: number;
       /** Pieces or squares holding at least one crash, before the list limit. */
       segmentsWithCrashes: number;
       /** Total stored road length reviewed. Null for the grid method. */
@@ -590,6 +595,7 @@ export function computeHighInjuryNetwork(input: {
   years: readonly number[];
   parameters?: HighInjuryNetworkParameters;
   namingRoads?: readonly SafetyRoadContextFeature[];
+  crashesNotLookedUp?: number;
 }): HighInjuryNetwork {
   const parameters = input.parameters ?? HIGH_INJURY_NETWORK_PARAMETERS;
   if (input.roads === null) {
@@ -631,6 +637,7 @@ export function computeHighInjuryNetwork(input: {
     segments,
     crashesConsidered: Math.max(input.crashesConsidered, input.crashes.length),
     crashesPlaced: built.placed,
+    ...(input.crashesNotLookedUp ? { crashesNotLookedUp: input.crashesNotLookedUp } : {}),
     segmentsWithCrashes: ranked.length,
     roadMilesReviewed: built.roadMilesReviewed,
     listedMiles: method === "road_segments"
@@ -685,6 +692,11 @@ export function describeHighInjuryNetworkCoverage(network: Extract<HighInjuryNet
     : network.method === "road_segments"
       ? ` Road names are incomplete. ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because no stored road line is near ${notPlaced === 1 ? "it" : "them"}.`
       : ` ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because ${notPlaced === 1 ? "its coordinates" : "their coordinates"} could not be used.`;
+  const notLookedUp = network.method === "road_segments" ? network.crashesNotLookedUp ?? 0 : 0;
+  const those = notLookedUp === 1 ? "it" : "them";
+  const notLookedUpSentence = notLookedUp <= 0
+    ? ""
+    : ` Roads near ${notLookedUp.toLocaleString("en-US")} ${notLookedUp === 1 ? "crash" : "crashes"} are not looked up yet. This list may miss ${those} or count ${those} on a nearby road. Try again later.`;
   const listed = network.segments.length;
   const listedNoun = network.method === "road_segments"
     ? (listed === 1 ? "piece holds" : "pieces hold")
@@ -692,7 +704,7 @@ export function describeHighInjuryNetworkCoverage(network: Extract<HighInjuryNet
   const listedSentence = listed > 0
     ? ` The ${listed} listed ${listedNoun} ${network.listedCrashes.toLocaleString("en-US")} of them${network.listedMiles === null ? "" : ` on ${network.listedMiles.toFixed(1)} miles`}.`
     : "";
-  return placedSentence + notPlacedSentence + listedSentence + periodCaveat;
+  return placedSentence + notLookedUpSentence + notPlacedSentence + listedSentence + periodCaveat;
 }
 
 /**

@@ -24,12 +24,8 @@ import {
 } from "@/lib/safety/ksi-concentrations";
 import { CRASH_KSI_SEVERITIES } from "@/lib/safety/vocabulary";
 import type { SafetyKsiConcentration, SafetyKsiEquityTract } from "@/lib/safety/client-types";
-import {
-  matchSafetyRoadIdentity,
-  type SafetyRoadContextFeature,
-} from "@/lib/safety/road-context";
-import { loadNetworkRoads, readProjectRoads, storeRoadLines } from "@/lib/safety/network-roads";
-import { loadUsTigerRoadContext, roadContextForFrozenPacket } from "@/lib/safety/us-road-context-adapter";
+import { matchSafetyRoadIdentity, roadsNear } from "@/lib/safety/road-context";
+import { pointsNotLookedUp, projectRoadLookup, readProjectRoadEvidence } from "@/lib/safety/network-roads";
 import { retainedCrashRoadProvider } from "@/lib/safety/road-provider";
 import { readReportSafetyIngestSelections } from "@/lib/reports/safety-evidence-selection";
 import {
@@ -2445,18 +2441,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     const savedSafetyActionPlan = readReportSafetyActionPlan(report.metadata_json);
-    const roadWriter = {
-      workspaceId: report.workspace_id, projectId: projectRow.id,
-      service: () => createServiceRoleClient(), warn: audit.warn,
-    };
-    let safetyRoadContext: SafetyRoadContextFeature[] | null = await readProjectRoads(supabase, roadWriter);
-    // With a plan, match concentrations after the network has frozen its lines.
-    if (!savedSafetyActionPlan && safetyRoadContext?.length === 0 && safetyKsiConcentrations?.length
-      && safetyRoadProvider === "us-census-tiger-line") {
-      const { roads } = await loadUsTigerRoadContext(safetyKsiConcentrations);
-      const stored = await storeRoadLines(roadWriter, roads);
-      safetyRoadContext = roadContextForFrozenPacket(roads, !stored);
-    }
+    const roadScope = { workspaceId: report.workspace_id, projectId: projectRow.id };
+    const storedRoads = await readProjectRoadEvidence(supabase, roadScope);
+    // One Census pass per report, and only lines frozen with the project are
+    // used, so a slow or failing road service cannot hold the report up twice.
+    const roadLookup = projectRoadLookup(
+      { ...roadScope, service: () => createServiceRoleClient(), warn: audit.warn },
+      storedRoads,
+    );
+    const concentrationPoints = safetyRoadProvider === "us-census-tiger-line" ? safetyKsiConcentrations ?? [] : [];
     /**
      * The safety action plan draft, only when a planner saved one. It must use
      * the acquisition this report cites; a plan saved against another one is
@@ -2485,11 +2478,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
                 severityCompleteness: planEvidence.severityCompleteness,
                 bbox: planBounds,
                 years: planEvidence.years,
-                roads: safetyRoadContext,
-                loadRoads: fetchPlanRoads ? async (crashes) => {
-                  const additions = await loadNetworkRoads(roadWriter, crashes);
-                  if (additions && safetyRoadContext) safetyRoadContext = [...safetyRoadContext, ...additions];
-                  return additions;
+                roads: storedRoads?.roads ?? null,
+                loadRoads: fetchPlanRoads && storedRoads ? async (crashes) => {
+                  const evidence = await roadLookup.extend(crashes, concentrationPoints) ?? storedRoads;
+                  return { roads: evidence.roads, notLookedUp: pointsNotLookedUp(evidence, crashes) };
                 } : undefined,
               }
             )
@@ -2515,7 +2507,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           projectName: typeof projectRow.name === "string" && projectRow.name.trim() ? projectRow.name : null,
           networkMap: buildSafetyPlanNetworkMap({
             network,
-            roads: safetyRoadContext,
+            roads: roadLookup.evidence()?.roads ?? null,
             projectGeometry: planStudyArea.success ? planStudyArea.data : null,
           }),
           network,
@@ -2536,6 +2528,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }
     }
 
+    // Roads near the concentrations, unless the plan's lookup already covered
+    // them. This also runs when the plan is stale or its lookup did not run.
+    const safetyRoadContext = (await roadLookup.extend([], concentrationPoints))?.roads ?? null;
     if (safetyKsiConcentrations) {
       safetyKsiConcentrations = safetyKsiConcentrations.map((concentration) => ({
         ...concentration,
@@ -2566,7 +2561,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
       sections: sectionsResult.data ?? [],
       safetyEvidence,
       safetyKsiConcentrations,
-      safetyRoadContext,
+      // Only the lines the concentration map draws, so the stored page stays small.
+      safetyRoadContext: safetyRoadContext && roadsNear(
+        safetyRoadContext,
+        (safetyKsiConcentrations ?? []).map((item) => [[item.longitude, item.latitude] as [number, number]])
+      ),
       safetyKsiEquityTracts,
       safetyKsiEquityDemographicSource: { label: "U.S. Census ACS 5-year", vintage: ACS_YEAR },
       safetyActionPlan,

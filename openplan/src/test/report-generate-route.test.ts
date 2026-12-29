@@ -43,12 +43,16 @@ vi.mock("@/lib/workspaces/storage-quota", async (importOriginal) => ({
 }));
 
 const networkRoadsMock = vi.hoisted(() => vi.fn());
-const tigerRoadsMock = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/safety/us-road-context-adapter", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/safety/us-road-context-adapter")>()),
-  loadUsTigerRoadLinesNearCrashes: networkRoadsMock,
-  loadUsTigerRoadContext: (...args: unknown[]) => tigerRoadsMock(...args),
-}));
+/** The Census road service answering every box asked about, with these lines. */
+const roadServiceAnswers = vi.hoisted(() => ({ with: (_roads: unknown[]) => {} }));
+vi.mock("@/lib/safety/us-road-context-adapter", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/safety/us-road-context-adapter")>();
+  roadServiceAnswers.with = (roads) => networkRoadsMock.mockImplementation(async (points: Array<{ longitude: number; latitude: number }>) => ({
+    status: "read", roads, sourceVintage: "2025-01-01", pending: 0,
+    cells: [...new Map(points.flatMap((point) => actual.roadLookupCell(point) ?? []).map((cell) => [cell.key, cell])).values()],
+  }));
+  return { ...actual, loadUsTigerRoadLinesNearCrashes: networkRoadsMock };
+});
 const safetyRoadReadMock = vi.fn();
 const safetyRoadWriteMock = vi.fn();
 const safetyRoadSelectMock = vi.fn((_projection: string) => ({ eq: () => ({ eq: () => ({ order: () => ({ range: safetyRoadReadMock }) }) }) }));
@@ -764,7 +768,6 @@ describe("POST /api/reports/[reportId]/generate", () => {
     safetyRoadReadMock.mockReset().mockResolvedValue({ data: [], error: null });
     safetyRoadWriteMock.mockReset().mockResolvedValue({ error: null });
     networkRoadsMock.mockReset().mockResolvedValue({ status: "failed" });
-    tigerRoadsMock.mockReset().mockResolvedValue({ roads: [], coverageLimit: "No source road fixture", sourceVintage: null });
     engagementItemsPaging.reset();
     executionInsertMock.mockReset().mockResolvedValue({ error: null });
 
@@ -1600,11 +1603,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
     safetyIngestOrderMock.mockResolvedValueOnce({ data: [acquisition], error: null });
     rpcMock.mockImplementation(async (name: string) => ({ data: name === "safety_crash_evidence_counts"
       ? [{ ingest_id: acquisition.id, dimension: "severity", value: "fatal", record_count: crashRows.length }] : [], error: null }));
-    networkRoadsMock.mockResolvedValue({ status: "read", roads: [{
+    roadServiceAnswers.with([{
       id: "tiger-0-1-0", name: "Report Road", vintage: "2025-01-01",
       sourceId: "us-census-tiger-line-cache", sourceLabel: "U.S. Census TIGER/Line roads",
       geometry: { type: "LineString", coordinates: [[-115.01, 37], [-114.99, 37]] },
-    }] });
+    }]);
     const effects: string[] = [];
     const persisted: Array<{ artifact: { id: string; report_id: string; generated_at: string; metadata_json: Record<string, unknown> }; reportUpdatedAt: string; projectUpdatedAt: string; persistence: SafetyPlanPersistence }> = [];
     const service = createServiceRoleClientMock.getMockImplementation()!();
@@ -2202,10 +2205,20 @@ describe("POST /api/reports/[reportId]/generate", () => {
     ["unknown source", "unknown", false, false, false, false, false],
     ["missing source", null, false, false, false, false, false],
     ["missing selection", "ccrs-ca", false, false, true, false, false],
+    // A plan saved against another acquisition prints only its stale notice.
+    // The concentrations still get their roads.
+    ["stale saved plan", "ccrs-ca", false, false, false, true, true],
+    // Roads stored for another part of the project do not stand in for a lookup here.
+    ["roads stored elsewhere", "ccrs-ca", false, false, false, true, true],
+    // Roads here already looked up and stored: the service is not asked, even when it is down.
+    ["roads already looked up", "ccrs-ca", false, false, false, false, true],
   ])("selects retained road evidence for an imported packet: %s", async (label, sourceId, cacheFailure, roadReadFailure, missingSelection, fetchExpected, roadExpected) => {
     reportNamesCountyRun({ metadata_json: { safetyIngestSelections: [
       { ingestId: missingSelection ? "missing" : "ingest-roads" },
-    ] } });
+    ], ...(label === "stale saved plan" ? { safetyActionPlan: {
+      ingestId: "99999999-9999-4999-8999-999999999999",
+      attachments: [{ segmentId: "road:0000abcd:0", segmentLabel: "Main Street", countermeasureIds: ["lighting"] }],
+    } } : {}) } });
     sectionsOrderMock.mockResolvedValueOnce({ data: [{ id: "section-safety", section_key: "project_safety_evidence",
       title: "Reported collisions", enabled: true, sort_order: 0, config_json: {} }], error: null });
     safetyIngestOrderMock.mockResolvedValueOnce({ data: [{ id: "ingest-roads", source_id: sourceId,
@@ -2217,10 +2230,21 @@ describe("POST /api/reports/[reportId]/generate", () => {
     safetyRoadReadMock.mockResolvedValue({ data: roadReadFailure ? null : [], error: roadReadFailure ? { message: "read failed" } : null });
     safetyRoadWriteMock.mockResolvedValue({ error: cacheFailure ? { message: "write failed" } : null });
     if (label === "cache throws") safetyRoadWriteMock.mockRejectedValueOnce(new Error("write failed"));
-    tigerRoadsMock.mockResolvedValue({ roads: [{ id: "tiger-road", name: "Source Road",
+    const storedLine = (id: string, name: string, lon: number) => ({ id, road_name: name, source_id: "us-census-tiger-line-cache",
+      source_vintage: "2025-01-01", source_feature_id: id, geometry_geojson: { type: "LineString", coordinates: [[lon, 39.218], [lon, 39.220]] } });
+    const storedRows = (rows: unknown[]) => safetyRoadReadMock.mockImplementation(async (from: number) => ({ data: from === 0 ? rows : [], error: null }));
+    if (label === "roads stored elsewhere") storedRows([storedLine("row-far", "Far Road", -120.5)]);
+    if (label === "roads already looked up") {
+      storedRows([storedLine("row-near", "Source Road", -121.061), {
+        ...storedLine("row-box", "", 0), source_feature_id: "looked-up-1",
+        geometry_geojson: { type: "MultiPoint", coordinates: [[-121.061, 39.219]] },
+      }]);
+    }
+    roadServiceAnswers.with([{ id: "tiger-road", name: "Source Road",
       sourceId: "us-census-tiger-line-cache", sourceLabel: "U.S. Census TIGER/Line roads", vintage: "2025-01-01",
       geometry: { type: "LineString", coordinates: [[-121.061, 39.218], [-121.061, 39.220]] },
-    }], coverageLimit: "Nearest source line within 150 meters", sourceVintage: "2025-01-01" });
+    }]);
+    if (label === "roads already looked up") networkRoadsMock.mockReset().mockResolvedValue({ status: "failed" });
     rpcMock.mockImplementation((name: string) => Promise.resolve({ data:
       name === "safety_ksi_concentrations_for_ingests" ? [{ rank: 1, longitude: -121.061, latitude: 39.219,
         crash_count: 4, fatal_crash_count: 1, serious_injury_crash_count: 3, radius_meters: 150 }]
@@ -2233,19 +2257,25 @@ describe("POST /api/reports/[reportId]/generate", () => {
     }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
     expect(response.status).toBe(200);
     expect(safetyIngestSelectMock).toHaveBeenCalledWith(expect.stringContaining("source_id"));
-    expect(safetyRoadSelectMock).toHaveBeenCalledWith("id, road_name, geometry_geojson, source_id, source_vintage, cached_at");
-    expect(tigerRoadsMock).toHaveBeenCalledTimes(fetchExpected ? 1 : 0);
+    expect(safetyRoadSelectMock).toHaveBeenCalledWith("id, road_name, geometry_geojson, source_id, source_vintage, source_feature_id, cached_at");
+    expect(networkRoadsMock).toHaveBeenCalledTimes(fetchExpected ? 1 : 0);
     expect(safetyRoadWriteMock).toHaveBeenCalledTimes(fetchExpected ? 1 : 0);
     if (fetchExpected) {
-      expect(tigerRoadsMock).toHaveBeenCalledWith([expect.objectContaining({ longitude: -121.061, latitude: 39.219 })]);
-      expect(safetyRoadWriteMock).toHaveBeenCalledWith([expect.objectContaining({
-        workspace_id: "33333333-3333-4333-8333-333333333333", project_id: "44444444-4444-4444-8444-444444444444",
-        country_code: "US", source_id: "us-census-tiger-line-cache", source_vintage: "2025-01-01", source_feature_id: "tiger-road",
-      })], { onConflict: "workspace_id,project_id,source_id,source_vintage,source_feature_id" });
+      expect(networkRoadsMock).toHaveBeenCalledWith([expect.objectContaining({ longitude: -121.061, latitude: 39.219 })]);
+      // The report's own workspace and project, and nothing else, on every row.
+      const scope = { workspace_id: "33333333-3333-4333-8333-333333333333", project_id: "44444444-4444-4444-8444-444444444444",
+        country_code: "US", source_id: "us-census-tiger-line-cache", source_vintage: "2025-01-01" };
+      expect(safetyRoadWriteMock).toHaveBeenCalledWith([
+        expect.objectContaining({ ...scope, source_feature_id: "tiger-road" }),
+        expect.objectContaining({ ...scope, source_feature_id: expect.stringMatching(/^looked-up-/), road_name: "" }),
+      ], { onConflict: "workspace_id,project_id,source_id,source_vintage,source_feature_id" });
     }
     const html = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent;
     if (roadExpected) expect(html).toContain("Source Road");
     else expect(html).not.toContain("Source Road");
+    if (label === "stale saved plan") expect(html).toContain("used a different crash acquisition");
+    // The concentration map draws the roads near the concentrations only.
+    if (label === "roads stored elsewhere") expect(String(html).match(/stroke="#52636f"/g)).toHaveLength(1);
   });
 
   it("carries project-linked KSI concentration ranks into the generated packet", async () => {

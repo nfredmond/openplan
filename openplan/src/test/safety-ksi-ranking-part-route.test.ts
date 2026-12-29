@@ -32,8 +32,9 @@ vi.mock("@/lib/observability/audit", () => ({
 vi.mock("@/lib/workspaces/membership", () => ({
   checkWorkspaceMembership: async () => ({ ok: true, role: "member" }),
 }));
-vi.mock("@/lib/safety/us-road-context-adapter", () => ({
-  loadUsTigerRoadContext: async () => ({ roads: [], coverageLimit: "No source roads near the ranked points." }),
+vi.mock("@/lib/safety/us-road-context-adapter", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/safety/us-road-context-adapter")>()),
+  loadUsTigerRoadLinesNearCrashes: async () => ({ status: "failed" }),
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createServiceRoleClient: () => {

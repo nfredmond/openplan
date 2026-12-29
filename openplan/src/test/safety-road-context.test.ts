@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   matchSafetyRoadIdentity,
   readCachedUsRoadContext,
+  roadsNear,
 } from "@/lib/safety/road-context";
 import { renderSafetyStreetContextSvg } from "@/lib/safety/street-context-svg";
 
@@ -81,5 +82,26 @@ describe("cached US road context", () => {
     expect(svg).toContain(">N</text>");
     expect(svg).toMatch(/(?:m|km)<\/text>/);
     expect(svg).not.toMatch(/mapbox|tile|<image|href=/i);
+  });
+});
+
+describe("the road lines a drawing carries", () => {
+  const road = (id: string, coordinates: [number, number][]) =>
+    readCachedUsRoadContext([{ ...TIGER_ROW, id, geometry_geojson: { type: "LineString", coordinates } }])[0];
+  const near = road("near", [[-121.061, 39.218], [-121.061, 39.222]]);
+  // A long straight road with no vertex near the place still passes it.
+  const through = road("through", [[-121.2, 39.22], [-120.9, 39.22]]);
+  const far = road("far", [[-120.5, 39.218], [-120.5, 39.222]]);
+
+  it("keeps lines passing near a place and leaves the rest out", () => {
+    expect(roadsNear([far, near, through], [[[-121.061, 39.22]]]).map((line) => line.id)).toEqual(["near", "through"]);
+    expect(roadsNear([far, near, through], [])).toEqual([]);
+    // A record of where roads were looked up has no name and no line, so it is never a road.
+    expect(readCachedUsRoadContext([{ ...TIGER_ROW, name: "", geometry_geojson: { type: "MultiPoint", coordinates: [[-121.061, 39.22]] } }])).toEqual([]);
+  });
+
+  it("stops at its position limit however many lines are near", () => {
+    const many = Array.from({ length: 10_000 }, (_, index) => road(`road-${index}`, [[-121.061, 39.218], [-121.061, 39.222]]));
+    expect(roadsNear(many, [[[-121.061, 39.22]]], 100)).toHaveLength(50);
   });
 });

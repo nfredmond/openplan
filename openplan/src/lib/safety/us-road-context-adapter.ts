@@ -21,20 +21,6 @@ type TigerGeoJsonResponse = {
   error?: { message?: unknown };
 };
 
-export type UsRoadContextLoad = {
-  roads: SafetyRoadContextFeature[];
-  coverageLimit: string;
-  sourceVintage: string | null;
-};
-
-/** A downstream packet may use source roads only after its project cache write succeeds. */
-export function roadContextForFrozenPacket(
-  roads: SafetyRoadContextFeature[],
-  cacheError: unknown,
-): SafetyRoadContextFeature[] {
-  return cacheError ? [] : roads;
-}
-
 function fetchOptions(): RequestInit & { next: { revalidate: number } } {
   return {
     signal: AbortSignal.timeout(8_000),
@@ -112,57 +98,35 @@ function queryUrl(longitude: number, latitude: number, layerId: number): URL {
 }
 
 /**
- * Load named roads only from the official US Census service, with its published
- * vintage. Next's fetch cache retains each small source response for 30 days;
- * a failed or undated source produces no road identity rather than a guess.
+ * Named roads come only from the official US Census service, with its
+ * published vintage. Next's fetch cache keeps each answer for 30 days. A
+ * failed or undated source gives no road identity, never a guess.
  */
-export async function loadUsTigerRoadContext(
-  points: readonly { longitude: number; latitude: number }[],
-  fetcher: FetchLike = fetch,
-): Promise<UsRoadContextLoad> {
-  const usablePoints = Array.from(new Map(
-    points
-      .filter((point) => Number.isFinite(point.longitude) && Number.isFinite(point.latitude))
-      .map((point) => [`${point.longitude.toFixed(5)},${point.latitude.toFixed(5)}`, point]),
-  ).values()).slice(0, 10);
-  if (usablePoints.length === 0) {
-    return {
-      roads: [],
-      coverageLimit: "No KSI concentration coordinates were available for a road match.",
-      sourceVintage: null,
-    };
-  }
-
-  const load = await loadUsTigerRoadLinesNearCrashes(usablePoints, fetcher);
-  if (load.status !== "read") {
-    return {
-      roads: [],
-      coverageLimit: "Census roads could not be read in full. Locations are shown by coordinates.",
-      sourceVintage: null,
-    };
-  }
-  return {
-    roads: load.roads,
-    coverageLimit: load.roads.length
-      ? "Road names show the nearest named Census road within 150 meters. Some roads may be missing."
-      : "The Census service returned no named roads near these concentrations. Locations are shown by coordinates.",
-    sourceVintage: load.sourceVintage,
-  };
-}
-
-// One pass is at most 12 seconds, 42 layer requests and three at a time.
-export const ROAD_LINE_QUERY_LOCATION_LIMIT = 512;
+// One pass is at most 12 seconds and 42 requests, three at a time.
+export const ROAD_LINE_QUERY_LOCATION_LIMIT = 256;
 const MAX_REQUESTS = 42;
 const PAGE_SIZE = 500;
 const MAX_LINES = 10_000;
+const PASS_MILLISECONDS = 12_000;
 
+/**
+ * `cells` are the boxes answered in full, so their surroundings never need
+ * asking again. `pending` counts the boxes this pass did not finish.
+ */
 export type UsRoadLinesNearCrashes =
-  | { status: "read"; roads: SafetyRoadContextFeature[]; sourceVintage: string }
-  | { status: "too_many_locations"; locations: number }
-  | { status: "too_many_lines" }
+  | { status: "read"; roads: SafetyRoadContextFeature[]; sourceVintage: string; cells: RoadLookupCell[]; pending: number }
   | { status: "failed" };
 
-type Cell = { longitude: number; latitude: number };
+export type RoadLookupCell = { key: string; longitude: number; latitude: number };
+type Cell = RoadLookupCell;
+
+/** The lookup box a point falls in. Each box reaches at least 0.0015 degrees past any point in it. */
+export function roadLookupCell(point: { longitude: number; latitude: number }): Cell | null {
+  if (!Number.isFinite(point.longitude) || !Number.isFinite(point.latitude)) return null;
+  const column = Math.round(point.longitude / POINT_BUFFER_DEGREES);
+  const row = Math.round(point.latitude / POINT_BUFFER_DEGREES);
+  return { key: `${column}:${row}`, longitude: column * POINT_BUFFER_DEGREES, latitude: row * POINT_BUFFER_DEGREES };
+}
 
 /** Disjoint clockwise outer rings. Touching boxes go in separate requests. */
 function groupCells(cells: Cell[]) {
@@ -181,80 +145,96 @@ function ring({ longitude: x, latitude: y }: Cell) {
   return [[x-d, y-d], [x-d, y+d], [x+d, y+d], [x+d, y-d], [x-d, y-d]];
 }
 
-/** Page every layer or discard the entire answer. Never rank a truncated page. */
+/**
+ * Named roads near the points, asked in the order given, so put the places
+ * that matter most first. Boxes are answered a group at a time. A group counts
+ * only when every layer and page of it was read, so a slow or failing service
+ * leaves fewer boxes answered, never a box with roads missing.
+ */
 export async function loadUsTigerRoadLinesNearCrashes(
   points: readonly { longitude: number; latitude: number }[],
   fetcher: FetchLike = fetch,
+  passMilliseconds: number = PASS_MILLISECONDS,
 ): Promise<UsRoadLinesNearCrashes> {
   const cells = Array.from(new Map(
-    points
-      .filter((point) => Number.isFinite(point.longitude) && Number.isFinite(point.latitude))
-      .map((point) => {
-        const column = Math.round(point.longitude / POINT_BUFFER_DEGREES);
-        const row = Math.round(point.latitude / POINT_BUFFER_DEGREES);
-        return [`${column}:${row}`, { longitude: column * POINT_BUFFER_DEGREES, latitude: row * POINT_BUFFER_DEGREES }] as const;
-      }),
+    points.flatMap((point) => {
+      const cell = roadLookupCell(point);
+      return cell ? [[cell.key, cell] as const] : [];
+    }),
   ).values());
   if (cells.length === 0) return { status: "failed" };
-  if (cells.length > ROAD_LINE_QUERY_LOCATION_LIMIT) return { status: "too_many_locations", locations: cells.length };
 
-  const groups = groupCells(cells);
-  if (groups.length * ROAD_LAYER_IDS.length > MAX_REQUESTS) return { status: "too_many_locations", locations: cells.length };
-  const deadline = AbortSignal.timeout(12_000);
+  const deadline = AbortSignal.timeout(passMilliseconds);
   const stop = new AbortController();
   const options = () => {
     const init = fetchOptions();
     return { ...init, signal: AbortSignal.any([deadline, stop.signal, init.signal!]) };
   };
+  let requests = 0;
+  /** One layer of one group, every page, or null when any part is missing. */
+  const readLayer = async (group: Cell[], layerId: number, vintage: string) => {
+    const lines: SafetyRoadContextFeature[] = [];
+    const seen = new Set<unknown>();
+    const ask = async (edit: (params: URLSearchParams) => void) => {
+      if (++requests > MAX_REQUESTS) return null;
+      const url = queryUrl(group[0].longitude, group[0].latitude, layerId);
+      url.searchParams.set("orderByFields", "OBJECTID");
+      edit(url.searchParams);
+      const init: RequestInit = options();
+      if (group.length > 1) {
+        url.searchParams.set("geometryType", "esriGeometryPolygon");
+        url.searchParams.set("geometry", JSON.stringify({ rings: group.map(ring) }));
+        init.method = "POST";
+        init.body = new URLSearchParams(url.search);
+        url.search = "";
+      }
+      const response = await fetcher(url, init);
+      return response.ok ? await response.json() as TigerGeoJsonResponse & { count?: unknown } : null;
+    };
+    for (let pages = 1; ; pages += 1) {
+      const payload = await ask((params) => params.set("resultOffset", String(seen.size)));
+      const page = payload?.features;
+      if (!payload || payload.error || !Array.isArray(page)) return null;
+      const more = payload.exceededTransferLimit || payload.properties?.exceededTransferLimit;
+      if (!page.length && more) return null;
+      for (const feature of page) {
+        const id = feature.properties?.OID ?? feature.properties?.OBJECTID;
+        if (id == null || seen.has(id)) return null;
+        seen.add(id);
+      }
+      lines.push(...roadFeatures(payload, layerId, vintage));
+      if (more || page.length >= PAGE_SIZE) continue;
+      if (pages === 1) return lines;
+      // The service does not return pages in one order, so pages alone cannot
+      // show that nothing was skipped. Its own count has to agree.
+      const total = await ask((params) => {
+        for (const name of ["orderByFields", "outFields", "outSR", "resultRecordCount"]) params.delete(name);
+        params.set("returnGeometry", "false");
+        params.set("returnCountOnly", "true");
+        params.set("f", "json");
+      });
+      return total?.count === seen.size ? lines : null;
+    }
+  };
+
   try {
     const metadataResponse = await fetcher(`${TIGERWEB_ROOT}/2?f=pjson`, options());
     if (!metadataResponse.ok) return { status: "failed" };
     const vintage = readVintage(await metadataResponse.json());
     if (!vintage) return { status: "failed" };
 
-    let requests = 0;
     const roads = new Map<string, SafetyRoadContextFeature>();
-    for (const group of groups) {
-      const answers = await Promise.all(ROAD_LAYER_IDS.map(async (layerId) => {
-        let offset = 0;
-        const seen = new Set<unknown>();
-        while (!deadline.aborted && !stop.signal.aborted) {
-          if (++requests > MAX_REQUESTS) return "too_many_lines";
-          const url = queryUrl(group[0].longitude, group[0].latitude, layerId);
-          url.searchParams.set("orderByFields", "OBJECTID");
-          url.searchParams.set("resultOffset", String(offset));
-          const init: RequestInit = options();
-          if (group.length > 1) {
-            url.searchParams.set("geometryType", "esriGeometryPolygon");
-            url.searchParams.set("geometry", JSON.stringify({ rings: group.map(ring) }));
-            init.method = "POST";
-            init.body = new URLSearchParams(url.search);
-            url.search = "";
-          }
-          const response = await fetcher(url, init);
-          if (!response.ok) return "failed";
-          const payload = await response.json() as TigerGeoJsonResponse;
-          const page = payload.features;
-          if (payload.error || !Array.isArray(page)) return "failed";
-          const more = payload.exceededTransferLimit || payload.properties?.exceededTransferLimit;
-          if (!page.length) return more ? "failed" : "read";
-          for (const feature of page) {
-            const id = feature.properties?.OID ?? feature.properties?.OBJECTID;
-            if (id == null) return "failed";
-            if (seen.has(id)) return "too_many_lines";
-            seen.add(id);
-          }
-          for (const road of roadFeatures(payload, layerId, vintage)) roads.set(road.id, road);
-          if (roads.size > MAX_LINES) return "too_many_lines";
-          if (!more && page.length < PAGE_SIZE) return "read";
-          offset += page.length;
-        }
-        return "failed";
-      }));
-      if (answers.includes("failed")) return { status: "failed" };
-      if (answers.includes("too_many_lines")) return { status: "too_many_lines" };
+    const answered: Cell[] = [];
+    for (const group of groupCells(cells.slice(0, ROAD_LINE_QUERY_LOCATION_LIMIT))) {
+      const layers = await Promise.all(ROAD_LAYER_IDS.map((layerId) => readLayer(group, layerId, vintage).catch(() => null)));
+      if (layers.includes(null)) break;
+      const lines = layers.flatMap((layer) => layer ?? []);
+      if (new Set([...roads.keys(), ...lines.map((line) => line.id)]).size > MAX_LINES) break;
+      for (const line of lines) roads.set(line.id, line);
+      answered.push(...group);
     }
-    return { status: "read", roads: [...roads.values()], sourceVintage: vintage };
+    if (!answered.length) return { status: "failed" };
+    return { status: "read", roads: [...roads.values()], sourceVintage: vintage, cells: answered, pending: cells.length - answered.length };
   } catch {
     return { status: "failed" };
   } finally {
