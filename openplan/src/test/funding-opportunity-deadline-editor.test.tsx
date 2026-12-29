@@ -307,7 +307,7 @@ describe("normal-user recorded deadline editor", () => {
       expected_award_amount: null, opens_at: null, closes_at: props.closesAt, decision_due_at: props.decisionDueAt,
       fit_notes: null, readiness_notes: null, decision_rationale: null, decided_at: null, summary: null,
       created_at: "2026-10-18T00:00:00Z", updated_at: "2026-10-18T00:00:00Z", programs: null, projects: null, program: null, project: null,
-    }} activeFocusedOpportunityId={null} projectGrantModelingEvidence={null} calendar={calendar} />);
+    }} activeFocusedOpportunityId={null} projectGrantModelingEvidence={null} projectLinkOptions={[]} calendar={calendar} />);
     await open();
     // The card and the editor's saved line print the date on one clock, and the box edits it there.
     expect(screen.getByText(/^Closes\s+October 19, 2026 at 23:53 /)).toBeInTheDocument();

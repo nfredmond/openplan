@@ -990,8 +990,10 @@ describe("GrantsPage", () => {
     // The focus ring marks the row; no badge repeats it.
     expect(awardRow).toHaveClass("ring-2");
     expect(within(awardRow).queryByText("Selected workspace priority")).toBeNull();
-    const decision = fundingOpportunityDecisionControlsMock.mock.calls.at(-1)![0] as { awardHref: string | null };
-    expect(Boolean(decision.awardHref)).toBe(offered);
+    // A viewer gets no decision form at all (walk defect 240), so no award link inside one.
+    const decision = fundingOpportunityDecisionControlsMock.mock.calls.at(-1)?.[0] as { awardHref: string | null } | undefined;
+    expect(fundingOpportunityDecisionControlsMock.mock.calls.length > 0).toBe(offered);
+    expect(Boolean(decision?.awardHref)).toBe(offered);
   });
 
   // The form posts to a route that refuses a viewer, who used to fill it in first.
