@@ -135,7 +135,7 @@ export async function readEveryPage<Row, Err = { message: string }>(
       if (start === pageStart) return { rows: [], complete: false, error: null };
       pageStart = start;
     }
-    rows.push(...batch);
+    for (const row of batch) rows.push(row);
 
     if (options.exactCount && typeof count === "number") {
       if (total !== undefined && total !== count) return { rows: [], complete: false, error: null };
@@ -198,7 +198,10 @@ export async function readFirstListed<Row, Err extends { message?: string | null
     const { data, error, count } = await fetchPage(from, from + size - 1);
     if (error) return { data: null, error };
     const batch = data ?? [];
-    kept.push(...batch.filter(listed));
+    for (const row of batch) {
+      if (listed(row)) kept.push(row);
+      if (kept.length === limit) break;
+    }
     if (kept.length >= limit || batch.length === 0 || from + batch.length === count) {
       return { data: kept.slice(0, limit), error: null };
     }
