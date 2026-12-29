@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -102,6 +102,21 @@ export function WorkspaceSwitcher({
   const [error, setError] = useState<string | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
+  const switchingTo = useRef<string | null>(null);
+
+  // A workspace change replaces the entire keyed frame, including this button.
+  // Hand focus to its replacement only if the planner is still on it at removal.
+  useLayoutEffect(() => {
+    const trigger = triggerRef.current;
+    return () => {
+      const target = switchingTo.current;
+      if (!target || !trigger || document.activeElement !== trigger) return;
+      queueMicrotask(() => {
+        const next = document.querySelector<HTMLButtonElement>("[data-workspace-switcher]");
+        if (document.activeElement === document.body && next?.dataset.workspaceSwitcher === target) next.focus();
+      });
+    };
+  }, []);
 
   if (workspaces.length <= 1) {
     return <span className="block truncate text-sm font-semibold text-foreground">{currentWorkspaceName}</span>;
@@ -126,6 +141,7 @@ export function WorkspaceSwitcher({
     setError(null);
     try {
       await chooseWorkspace(workspaceId);
+      switchingTo.current = workspaceId;
       close();
       // The selection lives in a server cookie; refresh so every server
       // component re-resolves against the new active workspace.
@@ -156,6 +172,7 @@ export function WorkspaceSwitcher({
         type="button"
         onClick={() => setOpen((value) => !value)}
         ref={triggerRef}
+        data-workspace-switcher={currentWorkspaceId}
         aria-controls={listId}
         aria-expanded={open}
         className="inline-flex min-h-10 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-sm font-semibold text-foreground transition hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
