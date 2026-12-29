@@ -81,12 +81,13 @@ vi.mock("@/lib/supabase/server", () => ({
   createServiceRoleClient: () => ({ serviceRole: true }),
 }));
 
-vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: async () => ({
+vi.mock("@/lib/workspaces/current", () => {
+  const loadWorkspaceContext = async () => ({
     membership: { workspace_id: WORKSPACE_ID, role: "member" },
     workspace: { id: WORKSPACE_ID, name: "Regional Agency" },
-  }),
-}));
+  });
+  return { loadWorkspaceContext, loadCurrentWorkspaceMembership: loadWorkspaceContext };
+});
 
 vi.mock("@/lib/aerial/queries", () => ({
   loadAerialPostureInputsForProjects: async () => ({ missions: [], packages: [] }),

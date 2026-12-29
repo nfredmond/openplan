@@ -69,8 +69,3 @@ export const INTEGRATION_PROVIDERS: readonly IntegrationProviderDescriptor[] = [
 export function integrationProvider(id: string): IntegrationProviderDescriptor | null {
   return INTEGRATION_PROVIDERS.find((provider) => provider.id === id) ?? null;
 }
-
-/** Providers whose stored workspace keys actually apply at runtime. */
-export function workspaceConfigurableProviders(): IntegrationProviderDescriptor[] {
-  return INTEGRATION_PROVIDERS.filter((provider) => provider.workspaceConfigurable);
-}

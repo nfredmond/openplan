@@ -302,7 +302,11 @@ describe("/api/plans", () => {
         planType: "atp",
         geographyLabel: "Downtown",
         horizonYear: 2035,
-        links: [{ linkType: "scenario_set", linkedId: SCENARIO_ID }],
+        links: [
+          { linkType: "report", linkedId: REPORT_ID, label: "  Adopted packet " },
+          { linkType: "scenario_set", linkedId: SCENARIO_ID },
+          { linkType: "report", linkedId: REPORT_ID, label: "Repeat" },
+        ],
       })
     );
 
@@ -321,6 +325,13 @@ describe("/api/plans", () => {
       })
     );
     expect(planLinksInsertMock).toHaveBeenCalledWith([
+      {
+        plan_id: PLAN_CREATED_ID,
+        link_type: "report",
+        linked_id: REPORT_ID,
+        label: "Adopted packet",
+        created_by: "22222222-2222-4222-8222-222222222222",
+      },
       {
         plan_id: PLAN_CREATED_ID,
         link_type: "scenario_set",

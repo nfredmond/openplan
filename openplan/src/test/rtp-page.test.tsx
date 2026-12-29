@@ -1,3 +1,4 @@
+import { chapterPacket } from "./helpers/rtp-chapter-packet";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { pagingFake } from "./helpers/paging-fake";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -14,7 +15,7 @@ vi.mock("server-only", () => ({}));
 let planTables: Db = {};
 let planReadErrors: Record<string, string> = {};
 /** What each packet's file recorded beyond which plan it came from. */
-let savedPacketContext: Record<string, unknown> = {};
+let savedChapters: Db[string] = [];
 // The real shared rule, over the same plans, links and packets the page lists.
 vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
@@ -30,10 +31,18 @@ vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
         ? [{ id: `file-${row.id}`, report_id: row.id, generated_at: row.generated_at, metadata_json: {
           generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: row.updated_at },
           sourceContext: { reportOrigin: "rtp_cycle_packet", rtpCycleId: row.rtp_cycle_id,
-            rtpCycleUpdatedAt: cycles.find((cycle) => cycle.id === row.rtp_cycle_id)?.updated_at, ...savedPacketContext },
+            rtpCycleUpdatedAt: cycles.find((cycle) => cycle.id === row.rtp_cycle_id)?.updated_at,  },
         } }] : []),
       ...planTables,
     };
+    for (const artifact of db.report_artifacts) {
+      const report = reports.find((row: Record<string, unknown>) => row.id === artifact.report_id)!;
+      if (!cycles.some((c) => c.id === (report as Record<string, unknown>).rtp_cycle_id)) continue;
+      Object.assign((artifact.metadata_json as { sourceContext: object }).sourceContext, chapterPacket(db, report, savedChapters));
+    }
+    const sections = await reportSectionsInMock();
+    if (sections?.data?.length) db.report_sections = sections.data;
+    if (sections?.error) planReadErrors.report_sections = sections.error.message;
     return actual.loadReportPacketFreshness(createFakeSupabase(db, planReadErrors).client, options);
   } };
 });
@@ -210,7 +219,7 @@ describe("RtpPage", () => {
     vi.clearAllMocks();
     planTables = {};
     planReadErrors = {};
-    savedPacketContext = {};
+    savedChapters = [];
 
     authGetUserMock.mockResolvedValue({
       data: {
@@ -693,6 +702,7 @@ describe("RtpPage", () => {
       id: "chapter-7", rtp_cycle_id: "rtp-1", title: "Adoption package", section_type: "compliance", status: "in_progress",
       summary: null, content_markdown: "New text.", sort_order: 70, updated_at: "2026-04-14T09:00:00.000Z",
     }] };
+    savedChapters = [{ ...planTables.rtp_cycle_chapters[0], content_markdown: "Old text.", updated_at: "2026-04-14T05:00:00.000Z" }];
     const changed = await renderPage();
     expect(screen.getByText(/^Out of date\. Made April 14, 2026/)).toBeInTheDocument();
     changed.unmount();

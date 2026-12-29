@@ -210,7 +210,8 @@ describe("/api/assistant/chat", () => {
     expect(loadAssistantContextMock).toHaveBeenCalledWith(
       expect.anything(),
       USER_ID,
-      expect.objectContaining({ kind, workspaceId: WORKSPACE_ID })
+      expect.objectContaining({ kind, workspaceId: WORKSPACE_ID }),
+      expect.any(Function)
     );
     expect(streamTextMock).toHaveBeenCalledTimes(1);
   });
@@ -271,12 +272,14 @@ describe("/api/assistant/chat", () => {
     expect(loadAssistantContextMock).toHaveBeenCalledWith(
       expect.anything(),
       USER_ID,
-      expect.objectContaining({ kind: "workspace", workspaceId: WORKSPACE_ID })
+      expect.objectContaining({ kind: "workspace", workspaceId: WORKSPACE_ID }),
+      expect.any(Function)
     );
 
     // Tools are built from the user-session client with the loaded context and
     // the per-request budget — never a service client.
     expect(buildAssistantChatToolsMock).toHaveBeenCalledTimes(1);
+    expect(buildAssistantChatToolsMock.mock.calls[0][0].readPackets).toBe(loadAssistantContextMock.mock.calls[0][3]);
     const toolsArgs = buildAssistantChatToolsMock.mock.calls[0][0] as {
       userId: string;
       budget: unknown;

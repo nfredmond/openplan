@@ -1,3 +1,4 @@
+import { singleParam } from "@/lib/http/search-params";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -34,12 +35,6 @@ export const metadata = moduleMetadata("Model validation");
  * workspace home, disclosed as such.
  */
 type CountyRunsPageSearchParams = Promise<{ projectId?: string | string[] }>;
-
-/** First value of a repeatable query parameter, trimmed, or null. */
-function singleParam(value: string | string[] | undefined): string | null {
-  const first = Array.isArray(value) ? value[0] : value;
-  return first?.trim() || null;
-}
 
 type ProjectPlaceRowWithIdentity = Parameters<typeof placeOfRecordFromProject>[0] & {
   id: string;

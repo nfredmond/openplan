@@ -26,6 +26,7 @@ import { useFocusReturn } from "@/lib/ui/use-focus-return";
 import { changedFields } from "@/lib/api/changed-fields";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
 import {
+  APPLICATION_ATTACHMENT_STATUS_LABELS,
   APPLICATION_SECTION_STATUS_LABELS,
   attachmentRequirementLabel,
   parseApplicationAttachmentRow,
@@ -101,13 +102,6 @@ const SECTION_STATUS_TONES: Record<
   drafting: "info",
   operator_review: "warning",
   final: "success",
-};
-
-const ATTACHMENT_STATUS_LABELS: Record<ApplicationAttachmentStatus, string> = {
-  missing: "Missing",
-  in_progress: "In progress",
-  attached: "Attached",
-  not_applicable: "Not applicable",
 };
 
 const ATTACHMENT_STATUS_TONES: Record<
@@ -1627,7 +1621,7 @@ function AttachmentRowView({
             {requirementLabel}
           </StatusBadge>
           <StatusBadge tone={ATTACHMENT_STATUS_TONES[attachment.status]}>
-            {ATTACHMENT_STATUS_LABELS[attachment.status]}
+            {APPLICATION_ATTACHMENT_STATUS_LABELS[attachment.status]}
           </StatusBadge>
         </div>
       </div>
@@ -1643,9 +1637,9 @@ function AttachmentRowView({
           value={attachment.status}
           onChange={(event) => onPatch({ status: event.target.value })}
         >
-          {(Object.keys(ATTACHMENT_STATUS_LABELS) as ApplicationAttachmentStatus[]).map((status) => (
+          {(Object.keys(APPLICATION_ATTACHMENT_STATUS_LABELS) as ApplicationAttachmentStatus[]).map((status) => (
             <option key={status} value={status}>
-              {ATTACHMENT_STATUS_LABELS[status]}
+              {APPLICATION_ATTACHMENT_STATUS_LABELS[status]}
             </option>
           ))}
         </select>

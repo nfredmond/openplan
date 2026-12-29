@@ -35,8 +35,6 @@ export type DrawState = {
   areaClosed: boolean;
 };
 
-export const EMPTY_DRAW_STATE: DrawState = { mode: "point", vertices: [], areaClosed: false };
-
 /**
  * The geometry a draw state currently amounts to, or null when it is not yet a
  * shape. A polygon repeats its first coordinate to close the ring, which is what

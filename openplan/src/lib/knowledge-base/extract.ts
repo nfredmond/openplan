@@ -16,6 +16,7 @@
  * try to bundle their internals.
  */
 
+import { normalizePageText } from "./normalize-page-text";
 import mammoth from "mammoth";
 import { parse as parseCsv } from "csv-parse/sync";
 import { extractText, getDocumentProxy } from "unpdf";
@@ -186,35 +187,10 @@ export function resolveStoredSourceKind(
   return STORED_EXTENSION_RESOLUTION[ext] ?? null;
 }
 
-/**
- * Drop C0 control characters except tab / newline / carriage-return. NUL in
- * particular MUST go — Postgres text columns reject it and would fail the chunk
- * insert. Done by char code (no control-char regex) so it stays lint-clean.
- */
-function stripControlChars(input: string): string {
-  let out = "";
-  for (const ch of input) {
-    const code = ch.charCodeAt(0);
-    if (code >= 32 || code === 9 || code === 10 || code === 13) {
-      out += ch;
-    }
-  }
-  return out;
-}
-
-function normalizeWhitespace(input: string): string {
-  return stripControlChars(input)
-    .replace(/\r\n?/g, "\n")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .replace(/[ \t]{2,}/g, " ")
-    .trim();
-}
-
 /** Join pages, compute counts, and enforce the "must have real text" boundary. */
 function assembleExtracted(pages: ExtractedPage[], pageCount: number): ExtractedDocument {
   const kept = pages
-    .map((p) => ({ page: p.page, text: normalizeWhitespace(p.text) }))
+    .map((p) => ({ page: p.page, text: normalizePageText(p.text) }))
     .filter((p) => p.text.length > 0);
 
   const text = kept.map((p) => p.text).join("\n\n");

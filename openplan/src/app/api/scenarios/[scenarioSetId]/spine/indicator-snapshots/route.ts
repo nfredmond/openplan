@@ -6,7 +6,7 @@ import {
   markScenarioLinkedReportsBasisStale,
   type ScenarioReportWritebackSupabaseLike,
 } from "@/lib/reports/scenario-writeback";
-import { loadScenarioSetAccess, looksLikePendingScenarioSpineSchema } from "@/lib/scenarios/api";
+import { loadScenarioEntry, loadScenarioSetAccess, looksLikePendingScenarioSpineSchema } from "@/lib/scenarios/api";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 
 const paramsSchema = z.object({
@@ -28,23 +28,6 @@ const createIndicatorSnapshotSchema = z.object({
 type RouteContext = {
   params: Promise<{ scenarioSetId: string }>;
 };
-
-async function loadScenarioEntry(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  scenarioSetId: string,
-  scenarioEntryId: string | undefined
-) {
-  if (!scenarioEntryId) return { entry: null, error: null };
-
-  const { data, error } = await supabase
-    .from("scenario_entries")
-    .select("id, scenario_set_id, entry_type")
-    .eq("id", scenarioEntryId)
-    .eq("scenario_set_id", scenarioSetId)
-    .maybeSingle();
-
-  return { entry: data, error };
-}
 
 export async function POST(request: NextRequest, context: RouteContext) {
   const audit = createApiAuditLogger("scenarios.spine.indicator_snapshots.create", request);
