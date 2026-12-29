@@ -30,6 +30,7 @@ const authGetUserMock = vi.fn();
 
 const campaignsOrderMock = vi.fn();
 const projectsOrderMock = vi.fn();
+const coverageMock = vi.fn();
 const itemsInMock = vi.fn();
 
 /**
@@ -49,7 +50,7 @@ function itemsPaging(terminal: (...args: unknown[]) => unknown, args: unknown[])
     return { data: (result?.data ?? []).slice(from, toInclusive + 1), count: result?.data?.length, error: null };
   };
   chain.then = (resolve: (v: unknown) => unknown, reject?: (r: unknown) => unknown) =>
-    fixture.then(resolve, reject);
+    fixture.then(result => resolve({ ...result, data: result?.data?.slice(0, 1000) }), reject);
   return { chain };
 }
 
@@ -61,12 +62,10 @@ const fromMock = vi.fn((table: string) => {
     return { select: () => ({ eq: () => ({ order: (...args: unknown[]) => itemsPaging(campaignsOrderMock, args).chain }) }) };
   }
   if (table === "engagement_campaign_projects") {
-    return { select: () => ({ eq: () => itemsPaging(() => ({
-      data: ["joined", "joined", "hidden"].map((campaign_id) => ({ campaign_id })), error: null,
-    }), []).chain }) };
+    return { select: () => ({ eq: (...args: unknown[]) => itemsPaging(coverageMock, args).chain }) };
   }
   if (table === "projects") {
-    return { select: () => ({ eq: () => ({ order: projectsOrderMock }) }) };
+    return { select: () => ({ eq: () => ({ order: (...args: unknown[]) => itemsPaging(projectsOrderMock, args).chain }) }) };
   }
   if (table === "engagement_items") {
     // The catalogue's comment read PAGES now, so `.in()` is no longer the
@@ -159,6 +158,9 @@ describe("the engagement catalog discloses a failed read", () => {
     });
 
     campaignsOrderMock.mockResolvedValue({ data: [], error: null });
+    coverageMock.mockReset().mockResolvedValue({
+      data: ["joined", "joined", "hidden"].map((campaign_id) => ({ campaign_id })), error: null,
+    });
     projectsOrderMock.mockResolvedValue({ data: [], error: null });
     itemsInMock.mockResolvedValue({ data: [], error: null });
     categoriesInMock.mockResolvedValue({ data: [], error: null });
@@ -222,6 +224,27 @@ describe("the engagement catalog discloses a failed read", () => {
     expect(message).toBeInTheDocument();
     expect(message.closest("details")).not.toBeNull();
     expect(screen.getByText(/Comment and category totals could not be read/i)).toBeInTheDocument();
+  });
+
+  it("includes a secondary campaign and a project beyond the first thousand", async () => {
+    const ids = Array.from({ length: 1001 }, (_, i) => String(i).padStart(4, "0"));
+    projectsOrderMock.mockResolvedValue({ data: ids.map(id => ({ id, name: `Project ${id}` })), error: null });
+    coverageMock.mockResolvedValue({ data: ids.map(campaign_id => ({ campaign_id })), error: null });
+    campaignsOrderMock.mockResolvedValue({ data: [campaignRow({ id: "1000" })], error: null });
+    await renderPage({ projectId: "1000" });
+    expect(screen.getByText(/Showing only campaigns linked to Project 1000/)).toBeVisible();
+    expect(screen.getByText("Downtown listening")).toBeVisible();
+    expect(screen.getByText("Active (1)")).toBeVisible();
+    expect(coverageMock.mock.calls).toEqual(Array(3).fill(["project_id", "1000"]));
+    expect(projectsOrderMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("discloses a failed second coverage page and withholds partial counts", async () => {
+    coverageMock.mockResolvedValueOnce({ data: Array(501).fill({ campaign_id: "joined" }), error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: "coverage timeout" } });
+    await renderPage({ projectId: "p" });
+    expect(screen.getByText(/coverage timeout/)).toBeInTheDocument();
+    expect(screen.queryByText("All (0)")).toBeNull();
   });
 
   it("reads children only for visible lead and linked campaigns while counting every status", async () => {
