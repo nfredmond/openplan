@@ -29,11 +29,11 @@ it("exports server-read place comparison without changing retained inputs or acc
   const zip = await JSZip.loadAsync(await response.arrayBuffer());
   expect(JSON.parse(await zip.file("analysis.json")!.async("string"))).toEqual(doc);
   expect(JSON.parse(await zip.file("project-place.json")!.async("string"))).toMatchObject({
-    status: "changed-since-review", retained: bcaProjectPlace(), current: { status: "available", snapshot: {
+    status: "matched-at-read", retained: bcaProjectPlace(), current: { status: "available", snapshot: {
       projectUpdatedAt: "2026-10-19T01:02:03.123457+00:00",
     } },
   });
-  expect(mocks.pdf.mock.calls[0][0]).toContain("changed-since-review");
+  expect(mocks.pdf.mock.calls[0][0]).toContain("matched-at-read");
   expect((await POST(request({ ...doc, total: 999 }), context)).status).toBe(400);
 });
 it("exports a legacy analysis honestly even when current context is unreadable", async () => {

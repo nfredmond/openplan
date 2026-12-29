@@ -150,10 +150,13 @@ describe("BCA HTTP custody", () => {
     const doc = document(), before = canonicalBcaJson(doc);
     const prior = query({ data: null, error: null });
     const insertion = query({ data: null, error: { code: "PT409" } });
+    const updated_at = "2026-10-19T01:02:03.123457+00:00";
+    mocks.access.mockResolvedValueOnce({ supabase: { from: mocks.from }, user: { id: user }, project: bcaProjectRow() })
+      .mockResolvedValueOnce({ project: { ...bcaProjectRow(), updated_at } });
     mocks.from.mockReturnValueOnce(prior).mockReturnValueOnce(insertion);
     const response = await POST(request({ id, document: doc }), context);
     expect(response.status).toBe(409);
-    expect((await response.json()).error).toContain("project changed before the database retained");
+    expect(await response.json()).toMatchObject({ projectPlace: { status: "available", snapshot: { ...bcaProjectPlace(), projectUpdatedAt: updated_at } } });
     expect(insertion.insert).toHaveBeenCalledWith(expect.objectContaining({ id, document_json: doc }));
     expect(canonicalBcaJson(doc)).toBe(before);
     expect(mocks.from).toHaveBeenCalledTimes(2);

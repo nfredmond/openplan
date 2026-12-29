@@ -3,7 +3,8 @@
  *
  * The Census Bureau's record for a tribal area lists every state it lies in.
  * One listed state lets the crash source resolver use that state's file, the
- * way it does for a county there. Several listed states, none, or no answer
+ * way it does for a county there. Unless the boundary resolves one state,
+ * several listed states, none, or no answer
  * keep the national fatal-crash file, and the study-area sentence says why.
  * Where a state's file is read inside a tribal area, the same sentence says
  * crash reports on tribal land may be missing from it.
@@ -88,7 +89,9 @@ function sourceIds(states: string[] | null): string[] {
   return crashSourcesForStudyArea({ bbox: BBOX, stateFips: states }, "ingest").candidates.map((adapter) => adapter.id);
 }
 
+afterEach(() => vi.unstubAllGlobals());
 beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Census unavailable")));
   vi.clearAllMocks();
 });
 
@@ -158,11 +161,43 @@ describe("confirmCrashStudyPlace for a picked tribal area", () => {
     expect(second.stateFips).toEqual(["41"]);
   });
 
+  it.each([
+    { answer: ["06"], selected: ["06"] },
+    { answer: ["06", "32"], selected: ["06", "32"] },
+    { answer: [], selected: ["06", "32"] },
+    { answer: ["41"], selected: ["06", "32"] },
+    { answer: ["06"], truncated: true, selected: ["06", "32"] },
+  ])("checks reservation interiors against state boundaries for $answer", async ({ answer, selected, truncated }) => {
+    resolvePlaceBoundaryMock.mockResolvedValue(tribalBoundary("1490R", ["06", "32"]));
+    const read = vi.fn(async (_url: string, _options: RequestInit) => Response.json({
+      exceededTransferLimit: truncated, features: answer.map((STATE) => ({ attributes: { STATE } })),
+    }));
+    vi.stubGlobal("fetch", read);
+    const confirmed = await confirmCrashStudyPlace({ kind: "aiannh", geoid: "1490R" }, BBOX);
+    expect(confirmed.stateFips).toEqual(selected);
+    expect(confirmed.tribalArea?.censusStateFips).toEqual(["06", "32"]);
+    expect(read).toHaveBeenCalledOnce();
+    const body = new URLSearchParams(String(read.mock.calls[0][1].body));
+    expect(body.get("relationParam")).toBe("T********");
+    expect(body.get("spatialRel")).toBe("esriSpatialRelRelation");
+    expect(JSON.parse(body.get("geometry")!).rings).toEqual([[...SQUARE.coordinates[0]].reverse()]);
+    if (selected.length === 1) {
+      expect(confirmed.tribalArea).toMatchObject({ boundaryStateFips: ["06"] });
+      expect(sourceIds(confirmed.stateFips)[0]).toBe(ccrsAdapter.id);
+      const saved = await crashStatesOfSavedTribalArea({ source: "tigerweb", kind: "aiannh", ref: "1490R" }, SQUARE);
+      expect(saved).toEqual(confirmed.tribalArea);
+      const mismatch = await crashStatesOfSavedTribalArea({ source: "tigerweb", kind: "aiannh", ref: "1490R" },
+        { ...SQUARE, coordinates: [[...SQUARE.coordinates[0].slice(1)]] });
+      expect(mismatch).toEqual({ censusStateFips: ["06", "32"] });
+      expect(read).toHaveBeenCalledTimes(2);
+    }
+  });
+
   it("keeps every state of a several-state area", async () => {
     resolvePlaceBoundaryMock.mockResolvedValue(tribalBoundary("2430R", ["04", "35", "49"]));
     const confirmed = await confirmCrashStudyPlace({ kind: "aiannh", geoid: "2430R" }, BBOX);
     expect(confirmed.stateFips).toEqual(["04", "35", "49"]);
-    expect(confirmed.tribalArea).toEqual({ censusStateFips: ["04", "35", "49"] });
+    expect(confirmed.tribalArea).toEqual({ censusStateFips: ["04", "35", "49"], boundaryStateFips: null });
   });
 
   it("has no state when the Census record lists none, and records that it listed none", async () => {
@@ -383,6 +418,21 @@ describe("a crash acquisition for a tribal area", () => {
     }).then((result) => ({ result, service }));
   };
 
+  it("keeps both the Census list and the boundary result with a state-file acquisition", async () => {
+    const service = fakeService();
+    vi.spyOn(ccrsAdapter, "fetch").mockResolvedValue(fetched([record()]));
+    const tribalArea = { censusStateFips: ["06", "32"], boundaryStateFips: ["06"] };
+    await ingestCrashesForStudyArea({
+      service: service as never, workspaceId: "ws-1", bbox: BBOX, stateFips: ["06"], tribalArea,
+      years: [2025], enrichSeriousInjury: false, includeParties: false,
+      boundary: { geometry: SQUARE, source: "project_place" },
+    });
+    const stored = readCrashStudyAreaCoverage(service.updates.at(-1)?.dimension_coverage);
+    expect(stored.tribalArea).toEqual({ ...tribalArea, stateFileUsed: true });
+    expect(describeCrashStudyArea(stored)).toContain("boundary lies in CA");
+    expect(describeCrashStudyArea(stored)).toContain(TRIBAL_AREA_STATE_FILE_SENTENCE);
+  });
+
   it("reads the state's file for one state and stores the missing-reports sentence's facts", async () => {
     const ccrs = vi.spyOn(ccrsAdapter, "fetch").mockResolvedValue(fetched([record()]));
     const fars = vi.spyOn(farsAdapter, "fetch").mockResolvedValue(fetched([]));
@@ -472,6 +522,15 @@ describe("a corridor analysis whose corridor is a tribal area", () => {
   });
   const boundary = { geometry: SQUARE, source: "picked_place" as const };
   const NOW = new Date("2026-07-23T00:00:00Z");
+
+  it("retains the boundary result alongside the wider list on the corridor", async () => {
+    vi.spyOn(ccrsAdapter, "fetch").mockResolvedValue(fetched([record()]));
+    const tribalArea = { censusStateFips: ["06", "32"], boundaryStateFips: ["06"] };
+    const summary = await fetchCrashesForStudyArea({ bbox: BBOX, stateFips: ["06"], boundary, tribalArea }, { now: NOW });
+    expect(summary.studyArea?.tribalArea).toEqual({ ...tribalArea, stateFileUsed: true });
+    expect(summary.narrativeLine).toContain("boundary lies in CA");
+    expect(summary.narrativeLine).toContain(TRIBAL_AREA_STATE_FILE_SENTENCE);
+  });
 
   it("reads the state's file for one state and carries the missing-reports sentence", async () => {
     vi.spyOn(ccrsAdapter, "fetch").mockResolvedValue(fetched([record()]));
