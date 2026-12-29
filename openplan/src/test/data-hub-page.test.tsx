@@ -540,7 +540,7 @@ describe("DataHubPage", () => {
 
     await renderPage();
 
-    expect(screen.getByText(/No transit feed has been ingested for this workspace yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/No transit feed has been added to this workspace yet/)).toBeInTheDocument();
     expect(screen.getByText(/search the public feed catalog/i)).toBeInTheDocument();
     expect(screen.getByText(/upload a GTFS \.zip/i)).toBeInTheDocument();
 
@@ -610,7 +610,7 @@ describe("DataHubPage", () => {
     await renderPage();
 
     expect(screen.getByText(/Mountain Transit/)).toBeInTheDocument();
-    expect(screen.queryByText(/No transit feed has been ingested/i)).toBeNull();
+    expect(screen.queryByText(/No transit feed has been added/)).toBeNull();
   });
 
   /**
@@ -691,7 +691,7 @@ describe("DataHubPage", () => {
     await renderPage();
 
     expect(screen.queryByText(/2025-04-05/)).toBeNull();
-    expect(screen.getByText(/No ingest of this feed has been adopted yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/No version of this feed is in use yet/)).toBeInTheDocument();
   });
 
   it("says nothing about feeds when the registry read failed", async () => {
@@ -702,7 +702,7 @@ describe("DataHubPage", () => {
     expect(screen.getByText(/transit feed registry could not be read/i)).toBeInTheDocument();
     // The `data ?? []` collapse would have reported this workspace as having no
     // feed — a claim about the agency's own data made from a failed question.
-    expect(screen.queryByText(/No transit feed has been ingested/i)).toBeNull();
+    expect(screen.queryByText(/No transit feed has been added/)).toBeNull();
   });
 
   /**
@@ -774,7 +774,7 @@ describe("DataHubPage", () => {
    * THE FAILED-READ-AS-EMPTY-READ DEFECT, ON THE SECOND TABLE.
    *
    * This test used to assert only that no expiry was claimed — which passed
-   * while the card was printing "No ingest of this feed has been adopted yet"
+   * while the card was printing "No version of this feed is in use yet"
    * beside a green "loaded" badge, because the page threaded `readFailed` from
    * the FEED read alone and collapsed the version rows with `data ?? []`. The
    * absent-expiry assertion is kept and the sentence the page actually rendered
@@ -803,8 +803,8 @@ describe("DataHubPage", () => {
     expect(screen.queryByText(/that schedule ENDED/i)).toBeNull();
     expect(screen.getByText(/Mountain Transit/)).toBeInTheDocument();
 
-    expect(screen.getByText(/adopted version of this feed could not be read/i)).toBeInTheDocument();
-    expect(screen.queryByText(/No ingest of this feed has been adopted yet/i)).toBeNull();
+    expect(screen.getByText(/version in use could not be read/)).toBeInTheDocument();
+    expect(screen.queryByText(/No version of this feed is in use yet/)).toBeNull();
 
     /**
      * AND THE BADGE MAY NOT BE GREEN OVER IT.

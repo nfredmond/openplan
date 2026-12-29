@@ -218,7 +218,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   entity: 0,
   geometry: 7,
   "governance hold": 0,
-  ingest: 5,
+  ingest: 2,
   // “Changed inputs” and “Saved run inputs” refer to model inputs, not public comments.
   input: 26,
   intake: 1,
@@ -255,7 +255,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three
   // times: where work waits, what is active, and what the caller can switch.
-  workspace: 93,
+  workspace: 91,
 };
 
 describe("planner copy says the plain thing", () => {

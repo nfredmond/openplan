@@ -90,7 +90,7 @@ describe("planner managed transit panel", () => {
  it("uses retained ZIP, catalog and refresh imports from the existing doors", async () => {
   await panel(); fireEvent.click(screen.getByRole("tab", { name: /Upload/ })); fireEvent.change(screen.getByLabelText("GTFS archive"), { target: { files: [new File([emptyZip], "fixture.zip")] } }); fireEvent.click(screen.getByRole("button", { name: "Upload and read this archive" })); await waitFor(() => expect(posts).toHaveLength(1)); await screen.findByText("Waiting for a worker");
   fireEvent.click(screen.getByRole("button", { name: "Refresh from source" })); await waitFor(() => expect(posts).toHaveLength(2)); await waitFor(() => expect(screen.getAllByText("Waiting for a worker")).toHaveLength(2));
-  fireEvent.click(screen.getByRole("tab", { name: "Search the feed catalog" })); fireEvent.click(screen.getByRole("button", { name: "Use fixture study area" })); fireEvent.click(screen.getByRole("button", { name: "Search the feed catalog for this area" })); fireEvent.click(await screen.findByRole("button", { name: "Ingest this feed" })); await waitFor(() => expect(posts).toHaveLength(3));
+  fireEvent.click(screen.getByRole("tab", { name: "Search the feed catalog" })); fireEvent.click(screen.getByRole("button", { name: "Use fixture study area" })); fireEvent.click(screen.getByRole("button", { name: "Search the feed catalog for this area" })); fireEvent.click(await screen.findByRole("button", { name: "Add this feed" })); await waitFor(() => expect(posts).toHaveLength(3));
   const saved = readGtfsClientRequests(window.localStorage, scope); expect(saved.map(item => item.intent.source)).toEqual(["upload", "refresh", "catalog"]); expect(posts.every((post, index) => new Headers(post.init.headers).get("x-openplan-gtfs-request-id") === saved[index].requestId)).toBe(true); expect(saved[2].intent).toMatchObject({ catalogId: "fixture-feed", area: { minLon: -122, minLat: 37, maxLon: -121.9, maxLat: 37.1 } });
  });
  it("refuses a new feed from a file that is not a ZIP before saving a request", async () => {
@@ -164,13 +164,13 @@ describe("planner managed transit panel", () => {
   retainGtfsClientRequest(window.localStorage, scope, { source: "url", workspaceId: scope.workspaceId, url: "https://example.org/old-actor.zip" }, id(4)); const view = await panel(); expect(await screen.findByText("https://example.org/old-actor.zip")).toBeInTheDocument(); await act(async () => { view.rerender(<GtfsIngestPanel workspaceId={scope.workspaceId} managed={{ enabled: true, scope: { ...scope, actorId: id(99) } }} today="2026-10-10" maxUploadBytes={10000} />); }); expect(await screen.findByText(/This browser has no retained transit requests/)).toBeInTheDocument(); expect(screen.queryByText("https://example.org/old-actor.zip")).toBeNull();
  });
  it("does not convert missing current counts into zero", async () => {
-  current = true; countMode = "missing"; await panel(); const stored = within(screen.getByTestId(`gtfs-feed-${id(5)}`)).getByText(/service-level rows derived from/); expect(stored.textContent).toContain("not recorded"); expect(stored.textContent).not.toMatch(/\b0 (?:route|stop|trip)/);
+  current = true; countMode = "missing"; await panel(); const stored = within(screen.getByTestId(`gtfs-feed-${id(5)}`)).getByText(/stops/); expect(stored.textContent).toBe("Routes not recorded, stops not recorded, trips not recorded");
  });
  it("preserves actually recorded zero counts", async () => {
-  current = true; countMode = "zero"; await panel(); const stored = within(screen.getByTestId(`gtfs-feed-${id(5)}`)).getByText(/service-level rows derived from/); expect(stored.textContent).toContain("0 route and 0 stop"); expect(stored.textContent).not.toContain("not recorded");
+  current = true; countMode = "zero"; await panel(); const stored = within(screen.getByTestId(`gtfs-feed-${id(5)}`)).getByText(/stops/); expect(stored.textContent).toBe("0 routes, 0 stops, 0 trips");
  });
  it("does not convert missing historical counts into zero", async () => {
-  countMode = "missing"; await panel(); fireEvent.click(screen.getByRole("button", { name: "Show every ingest of this feed" })); const history = await screen.findByTestId(`gtfs-feed-history-${id(5)}`); expect(await within(history).findByText(/not recorded route and not recorded stop/)).toBeInTheDocument(); expect(history.textContent).not.toMatch(/\b0 (?:route|stop)/);
+  countMode = "missing"; await panel(); fireEvent.click(screen.getByRole("button", { name: "Import history" })); const history = await screen.findByTestId(`gtfs-feed-history-${id(5)}`); expect(await within(history).findByText(/Routes not recorded, stops not recorded/)).toBeInTheDocument(); expect(history.textContent).not.toMatch(/\b0 (?:route|stop)/);
  });
  it("explains a malformed ZIP in retained progress and version review without library guidance", async () => {
   state = "failed"; failureCode = "not_a_zip"; failureDetail = "Can't find end of central directory. See https://stuk.github.io/jszip/documentation/howto/read_zip.html";
