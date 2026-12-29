@@ -146,6 +146,7 @@ export const ZH_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.addYourInput": "告诉我们您的看法",
   "portal.hideForm": "隐藏",
   "portal.mapMissingTitle": "地图不可用",
+  "portal.mapRetry": "重试",
   "portal.mapMissingBody": "您仍可告诉我们您的看法。请回答下面的问题，并用自己的话描述地点。",
   "portal.layersHeading": "地图上的内容",
   "portal.layersHint": "打开或关闭各项内容。这只会改变您看到的画面。",

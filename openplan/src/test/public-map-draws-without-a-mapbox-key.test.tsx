@@ -11,7 +11,7 @@
  * against OpenFreeMap and against a local extract; see the review note.
  */
 import type { ComponentProps } from "react";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OPEN_MAP_STYLE_ENV, openMapStyleOrigin, resolveOpenMapStyleUrl } from "@/lib/cartographic/open-map-style";
 import { resolvePortalLocale } from "@/lib/engagement/portal-i18n/locales";
@@ -263,6 +263,9 @@ describe("the map with no Mapbox key", () => {
     expect(await screen.findByLabelText("Street or landmark")).toBeInTheDocument();
     expect(screen.queryByText("Tap the map to place your answer.")).toBeNull();
     expect(screen.queryByText(/This map opens on/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(fakeMaps()).toHaveLength(1));
+    expect(screen.getByText(/This map opens on/)).toBeInTheDocument();
     quiet.mockRestore();
   });
 
@@ -281,6 +284,10 @@ describe("the map with no Mapbox key", () => {
     expect(screen.getByText(EN_MESSAGES.messages["portal.stepWhereHelpNoMap"])).toBeInTheDocument();
     // A place saved with the draft is still sent, so it stays named and clearable.
     expect(await screen.findByTestId("portal-location-status")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(fakeMaps()).toHaveLength(1));
+    expect(screen.getByTestId("portal-map-framing")).toBeInTheDocument();
+    expect(screen.getByTestId("portal-location-status")).toBeInTheDocument();
     localStorage.clear();
     quiet.mockRestore();
   });

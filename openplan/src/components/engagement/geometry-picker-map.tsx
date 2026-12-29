@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { MapRetryButton } from "@/components/ui/map-unavailable-notice";
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { cn } from "@/lib/utils";
@@ -116,6 +117,7 @@ export type GeometryPickerWords = {
   pointerHelp: string;
   keyboardHelp: string;
   mapUnavailable: string;
+  mapRetry: string;
 };
 
 export const EN_GEOMETRY_PICKER_WORDS: GeometryPickerWords = {
@@ -147,6 +149,7 @@ export const EN_GEOMETRY_PICKER_WORDS: GeometryPickerWords = {
   pointerHelp: "Tap or click the map to add a point. Right-click removes the last one.",
   keyboardHelp:
     "Use the arrow keys to move the map and the plus and minus keys to zoom. Press Enter to mark the spot in the middle of the map. Press Backspace to undo the last mark. Press C to finish an area. Press Escape to start over.",
+  mapRetry: "Try again",
   mapUnavailable:
     "You can still tell us what you think. Answer the questions below, and describe the place in your own words.",
 };
@@ -187,7 +190,7 @@ export function GeometryPickerMap({
   onGeometryChange,
   geometry = null,
   redrawCount = 0,
-  onUnavailable,
+  onAvailabilityChange,
   initialMode = "point",
   allowedModes = ["point", "line", "area"],
   // Neutral by default. This component is rendered on the PUBLIC, embeddable
@@ -210,8 +213,8 @@ export function GeometryPickerMap({
    * comparison: a half-drawn line is no place yet, so clearing it changes nothing else.
    */
   redrawCount?: number;
-  /** The map could not start in this browser, so instructions beside it no longer apply. */
-  onUnavailable?: () => void;
+  /** Keep the form's directions in sync after a failed start or a successful retry. */
+  onAvailabilityChange?: (available: boolean) => void;
   /** Starting draw mode (default "point" for the engagement submission form). */
   initialMode?: EngagementDrawMode;
   /** Which mode toggles to show; a single mode hides the selector entirely. */
@@ -436,6 +439,7 @@ export function GeometryPickerMap({
 
       mapRef.current = map;
       setBuiltMap(map);
+      onAvailabilityChange?.(true);
 
       return () => {
         stopSizing();
@@ -446,11 +450,11 @@ export function GeometryPickerMap({
       };
     }, () => {
       setCannotStart(true);
-      onUnavailable?.();
+      onAvailabilityChange?.(false);
     });
     // Handlers read state via drawRef, so a single registration is safe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [cannotStart]);
 
   // Sync the preview source with draw state. It waits for the style rather
   // than bailing: a point placed while tiles still streamed used to stay off the
@@ -606,6 +610,7 @@ export function GeometryPickerMap({
         className="w-full rounded-xl border border-dashed border-border bg-secondary text-sm text-foreground p-4 text-center"
       >
         {words.mapUnavailable}
+        {cannotStart ? <MapRetryButton label={words.mapRetry} onRetry={() => setCannotStart(false)} /> : null}
       </div>
     );
   }

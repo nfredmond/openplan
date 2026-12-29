@@ -146,6 +146,7 @@ export const RU_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.addYourInput": "Расскажите, что Вы думаете",
   "portal.hideForm": "Скрыть",
   "portal.mapMissingTitle": "Карта недоступна",
+  "portal.mapRetry": "Повторить попытку",
   "portal.mapMissingBody": "Вы всё равно можете высказать своё мнение. Ответьте на вопросы ниже и опишите место своими словами.",
   "portal.layersHeading": "Что показано на карте",
   "portal.layersHint": "Включайте и выключайте слои. Это меняет только то, что видите Вы.",

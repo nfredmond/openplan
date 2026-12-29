@@ -12,7 +12,7 @@
  * proves MapLibre renders the style or that a layer is visible. No browser run
  * was made for this change.
  */
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ParticipantContextLayer } from "@/lib/engagement/context-layers";
@@ -247,6 +247,8 @@ describe("engagement location map", () => {
     const { LocationDisplayMap } = await import("@/components/engagement/location-display-map");
     render(<LocationDisplayMap items={ITEMS} />);
     const notice = await screen.findByTestId("engagement-map-unavailable");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitForMap();
     expect(notice.textContent).toContain("This browser could not start the map");
     expect(notice.textContent).not.toContain("has no map key set up");
   });

@@ -854,7 +854,7 @@ export function PortalSubmissionForm({
           onGeometryChange={setInlineGeometry}
           geometry={inlineGeometry}
           redrawCount={redrawCount}
-          onUnavailable={() => setInlineMapFailed(true)}
+          onAvailabilityChange={(available) => setInlineMapFailed(!available)}
           contextLayers={place.contextLayers}
           /*
             THE MAP SPEAKS THE RESIDENT'S LANGUAGE. Every sentence this picker

@@ -25,6 +25,14 @@ export const MAP_CANNOT_START_SENTENCE = "This browser could not start the map."
  */
 export type MapUnavailableCause = "not_set_up" | "cannot_start";
 
+export function MapRetryButton({ onRetry, label = "Try again" }: { onRetry: () => void; label?: string }) {
+  return (
+    <button type="button" className="block min-h-11 font-medium text-foreground underline" onClick={onRetry}>
+      {label}
+    </button>
+  );
+}
+
 /**
  * `stillWorks` says what on the page is unaffected, so an empty map is not
  * read as missing data. `children` carries any further planner line a surface

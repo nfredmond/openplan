@@ -146,6 +146,7 @@ export const TL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.addYourInput": "Sabihin sa amin ang inyong opinyon",
   "portal.hideForm": "Itago",
   "portal.mapMissingTitle": "Hindi magamit ang mapa",
+  "portal.mapRetry": "Subukan muli",
   "portal.mapMissingBody": "Maaari pa rin ninyong sabihin sa amin ang inyong opinyon. Sagutin ang mga tanong sa ibaba, at ilarawan ang lugar sa sarili ninyong salita.",
   "portal.layersHeading": "Ano ang nasa mapa",
   "portal.layersHint": "Buksan at isara ang mga item. Ang nakikita lang ninyo ang nagbabago.",
