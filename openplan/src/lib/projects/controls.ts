@@ -19,6 +19,7 @@ import type { StatusTone } from "@/lib/ui/status";
 import {
   formatWorkDeadlineDate,
   isDeadlinePast,
+  isInvoiceOverdue,
   sortByEarliestDate,
   sortDeadlineItems,
   submittalDeadline,
@@ -148,6 +149,7 @@ export function buildProjectControlsSummary(
 ): ProjectControlsSummary {
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
   const isPast = (value: string | null | undefined) => isDeadlinePast(value, now, calendar);
+  const isLateInvoice = (item: ProjectInvoiceControlRecordLike) => isInvoiceOverdue(item.status, item.due_date, now, calendar);
   const milestoneRows = (milestones ?? []).filter((item) => !item.withdrawn);
   const submittalRows = (submittals ?? []).filter((item) => !item.withdrawn);
   const invoiceRows = invoices ?? [];
@@ -193,7 +195,7 @@ export function buildProjectControlsSummary(
   )[0] ?? null;
   const invoiceSummary = summarizeBillingInvoiceRecords(invoices, now, calendar);
   const firstOverdueInvoice = sortByEarliestDate(
-    activeInvoices.filter((item) => isPast(item.due_date) && Boolean(item.due_date)) as Array<ProjectInvoiceControlRecordLike & { due_date: string }>
+    activeInvoices.filter((item) => isLateInvoice(item)) as Array<ProjectInvoiceControlRecordLike & { due_date: string }>
   )[0] ?? null;
   const ourDeadlineItems = sortDeadlineItems([
     ...openMilestones
@@ -228,10 +230,10 @@ export function buildProjectControlsSummary(
         kind: "invoice" as const,
         title: item.invoice_number ? `Invoice ${item.invoice_number}` : "Invoice record",
         deadlineAt: item.due_date,
-        label: isPast(item.due_date) ? "Invoice overdue" : "Invoice due",
+        label: isLateInvoice(item) ? "Invoice overdue" : "Invoice due",
         detail: item.submitted_to ? `Submitted to ${item.submitted_to}` : "",
-        tone: isPast(item.due_date) ? ("danger" as const) : ("warning" as const),
-        isOverdue: isPast(item.due_date),
+        tone: isLateInvoice(item) ? ("danger" as const) : ("warning" as const),
+        isOverdue: isLateInvoice(item),
         targetId: PROJECT_CONTROL_TARGET_IDS.invoice,
         targetRowId: buildProjectControlRowTargetId("invoice", item.id),
       })),

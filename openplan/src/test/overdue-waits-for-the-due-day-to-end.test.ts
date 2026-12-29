@@ -154,6 +154,7 @@ describe("the invoice flag on Grants and Invoicing", () => {
   });
 
   it("leaves settled, undated and instant due dates as they were", () => {
+    expect(isInvoiceOverdue("draft", "2026-10-01", THE_13TH_HAS_ENDED, null)).toBe(false);
     expect(isInvoiceOverdue("paid", "2026-10-01", THE_13TH_HAS_ENDED, null)).toBe(false);
     expect(isInvoiceOverdue("rejected", "2026-10-01", THE_13TH_HAS_ENDED, null)).toBe(false);
     expect(isInvoiceOverdue("submitted", null, THE_13TH_HAS_ENDED, null)).toBe(false);

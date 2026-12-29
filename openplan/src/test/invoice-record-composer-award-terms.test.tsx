@@ -220,7 +220,7 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
       award: { ...terms().award, current_handoff_revision_id: null, latest_handoff_revision_id: null, currency_code: null }, history: [],
     })));
     render(<InvoiceRecordComposer {...props} />);open();
-    expect(await within(dialog()).findByText(/No retained award conditions are recorded/)).toHaveTextContent("cannot tell whether this award covers the request");
+    expect(await within(dialog()).findByText("This award has no recorded terms to check the request against.")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: reviewName })).toBeNull();
   });
 

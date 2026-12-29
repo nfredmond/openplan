@@ -59,7 +59,7 @@ import {
   registerFigures,
   rejectedFigure,
   substantiationReadinessLabel,
-  titleCase,
+  sentenceCase,
   toneForInvoiceStatus,
   toneForSubstantiationReadiness,
   toneForSupportingDocs,
@@ -503,7 +503,7 @@ export async function ReimbursementLane({
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="min-w-0 text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{invoice.invoice_number}</p>
                     <StatusBadge tone={toneForInvoiceStatus(invoice.status)} className="max-w-full whitespace-normal">
-                      {titleCase(invoice.status)}
+                      {sentenceCase(invoice.status)}
                     </StatusBadge>
                     <StatusBadge tone={entry.isLinked ? "neutral" : "warning"}>
                       {entry.isLinked ? "Award-linked" : "Unlinked"}
@@ -632,7 +632,7 @@ export async function ReimbursementLane({
         {!invoiceRegisterUnavailable && filteredInvoiceRecords.length > 0 && (activeProjectFilterId || linkageFilter !== "all" || overdueFilter !== "all") ? (
           <p className="mt-3 text-xs text-muted-foreground">
             {overdueFilter === "overdue"
-              ? `${registerFigures(filteredInvoiceRecords, "unsettled").join(" and ")} net past due.`
+              ? `${registerFigures(filteredInvoiceRecords, "outstanding").join(" and ")} net overdue.`
               : `${registerFigures(filteredInvoiceRecords, "requested").join(" and ")} net requested, ${registerFigures(filteredInvoiceRecords, "outstanding").join(" and ")} outstanding.`}
           </p>
         ) : null}
@@ -714,13 +714,8 @@ export async function ReimbursementLane({
               const rowPostureDescription = rowPostureOptions?.find(
                 (option) => option.postureId === rowPostureId?.trim()
               )?.description;
-              const rowProcessSummary = rowPostureDescription
-                ? `Recorded reimbursement process: ${rowPostureDescription}`
-                : rowPostureId?.trim()
-                  ? `Recorded reimbursement process: ${rowPostureLabel}. Process details are unavailable for this record.`
-                  : "Reimbursement process not recorded.";
-
-              const billingBasisLabel = titleCase(invoice.billing_basis);
+              const rowProcess = rowPostureDescription
+                ?? (rowPostureId?.trim() ? `${rowPostureLabel}. Process details are unavailable for this record.` : null);
 
               return (
                 <li
@@ -729,10 +724,10 @@ export async function ReimbursementLane({
                   className={`scroll-mt-24 border px-4 py-4 ${riskState.rowClassName} ${isFocusedRow ? "ring-2 ring-sky-400/80 ring-offset-2 ring-offset-background shadow-[0_0_0_1px_rgba(56,189,248,0.15)]" : ""}`}
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{titleCase(invoice.status)}</StatusBadge>
-                    <StatusBadge tone="info">{billingBasisLabel.charAt(0) + billingBasisLabel.slice(1).toLowerCase()}</StatusBadge>
+                    <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{sentenceCase(invoice.status)}</StatusBadge>
+                    <StatusBadge tone="info">{sentenceCase(invoice.billing_basis)}</StatusBadge>
                     <StatusBadge tone={toneForSupportingDocs(invoice.supporting_docs_status)}>
-                      Supporting documents: {invoice.supporting_docs_status ? titleCase(invoice.supporting_docs_status).toLowerCase() : "unavailable"}
+                      Supporting documents: {invoice.supporting_docs_status ? sentenceCase(invoice.supporting_docs_status).toLowerCase() : "unavailable"}
                     </StatusBadge>
                     {invoice.funding_award_id ? <StatusBadge tone="neutral" className="max-w-full whitespace-normal [overflow-wrap:anywhere]">Award {invoice.fundingAward?.title ?? "name unavailable"}</StatusBadge> : null}
                     {isFocusedRow ? <StatusBadge tone="info">Focused from triage</StatusBadge> : null}
@@ -784,9 +779,15 @@ export async function ReimbursementLane({
                     </div>
                   ) : null}
 
-                  <p className="mt-3 text-xs text-muted-foreground">
-                    {invoice.notes || rowProcessSummary}
-                  </p>
+                  {invoice.notes ? <p className="mt-3 text-xs text-muted-foreground">{invoice.notes}</p> : null}
+                  {rowProcess ? (
+                    <details className="mt-3 text-xs text-muted-foreground">
+                      <summary className="cursor-pointer">Reimbursement process</summary>
+                      <p className="mt-1">{rowProcess}</p>
+                    </details>
+                  ) : (
+                    <p className="mt-3 text-xs text-muted-foreground">Reimbursement process not recorded.</p>
+                  )}
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border/50 pt-3 text-xs text-muted-foreground">
                     {invoice.period_start || invoice.period_end ? (
                       <span>Period {invoice.period_start ?? "start not recorded"} to {invoice.period_end ?? "end not recorded"}</span>

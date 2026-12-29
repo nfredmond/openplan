@@ -339,7 +339,7 @@ describe("InvoiceRecordComposer", () => {
     openReview();
     expect(await screen.findByRole("alert")).toHaveTextContent(invalidTermsMessage(kind));
     expect(screen.queryByLabelText(/I reviewed this exact current terms version/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/No retained award conditions are recorded/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/This award has no recorded terms/)).not.toBeInTheDocument();
     finishReviewForm();
     expect(await screen.findByText("Load and review award terms before saving.")).toBeInTheDocument();
     expect(fetchMock.mock.calls.filter(([url]) => url === "/api/invoicing/invoices")).toHaveLength(0);
@@ -387,7 +387,7 @@ describe("InvoiceRecordComposer", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<InvoiceRecordComposer {...reviewProps} />);
     openReview();
-    expect(await screen.findByText("No retained award conditions are recorded. OpenPlan cannot tell whether this award covers the request.")).toBeInTheDocument();
+    expect(await screen.findByText("This award has no recorded terms to check the request against.")).toBeInTheDocument();
     expect(screen.queryByLabelText(/I reviewed this exact current terms version/)).not.toBeInTheDocument();
     finishReviewForm();
     await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());
@@ -440,7 +440,7 @@ describe("InvoiceRecordComposer", () => {
     fireEvent.change(screen.getByLabelText("Funding award"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("Funding award"), { target: { value: handoffId(3) } });
     expect(await screen.findByRole("alert")).toHaveTextContent("Retained conditions for this managed award are unavailable.");
-    expect(screen.queryByText(/No retained award conditions are recorded/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/This award has no recorded terms/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/I reviewed this exact current terms version/)).not.toBeInTheDocument();
   });
 

@@ -24,7 +24,7 @@ import {
   insetClass,
   looksLikePendingSchema,
   panelClass,
-  titleCase,
+  sentenceCase,
 } from "./invoicing-page-helpers";
 
 type ClientRow = {
@@ -353,7 +353,7 @@ export async function ReceivablesLane({
                 <li key={client.id} className="border border-border/60 bg-background/70 px-4 py-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <h4 className="text-base font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">{client.name}</h4>
-                    <StatusBadge tone="neutral">{titleCase(client.client_kind)}</StatusBadge>
+                    <StatusBadge tone="neutral">{sentenceCase(client.client_kind)}</StatusBadge>
                     {client.contact_email ? (
                       <span className="text-xs text-muted-foreground">
                         {client.contact_name ? `${client.contact_name} · ` : ""}
@@ -392,10 +392,10 @@ export async function ReceivablesLane({
                               <p className="text-sm font-semibold text-foreground">{engagement.title}</p>
                               {engagement.project_id && <Link className="text-sm underline" href={`/invoicing/engagements/${engagement.id}`}>Manage contract</Link>}
                               <StatusBadge tone="info">
-                                {ENGAGEMENT_KIND_LABELS[engagement.engagement_kind] ?? titleCase(engagement.engagement_kind)}
+                                {ENGAGEMENT_KIND_LABELS[engagement.engagement_kind] ?? sentenceCase(engagement.engagement_kind)}
                               </StatusBadge>
                               <StatusBadge tone={engagement.status === "active" ? "success" : "neutral"}>
-                                {titleCase(engagement.status)}
+                                {sentenceCase(engagement.status)}
                               </StatusBadge>
                               {engagement.reference_code ? (
                                 <span className="text-xs text-muted-foreground">Ref {engagement.reference_code}</span>
@@ -434,7 +434,7 @@ export async function ReceivablesLane({
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
                               <p className="text-sm font-semibold text-foreground">{invoice.invoice_number}</p>
-                              <StatusBadge tone={toneForClientInvoiceStatus(invoice.status)}>{titleCase(invoice.status)}</StatusBadge>
+                              <StatusBadge tone={toneForClientInvoiceStatus(invoice.status)}>{sentenceCase(invoice.status)}</StatusBadge>
                               {invoice.engagement_id ? (
                                 <span className="text-xs text-muted-foreground">
                                   {engagementTitleById.get(invoice.engagement_id) ?? "Engagement"}

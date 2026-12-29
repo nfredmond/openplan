@@ -271,14 +271,18 @@ export function submittalPriority(
   return 2;
 }
 
-/** Unsettled and past its due date, by the shared {@link isDeadlinePast} rule. */
+/**
+ * With the funder or on its way there, and past its due date by the shared
+ * {@link isDeadlinePast} rule. A draft has asked nobody for money yet, so it
+ * is never an overdue request.
+ */
 export function isInvoiceOverdue(
   status: string | null | undefined,
   dueDate: string | null | undefined,
   now: Date,
   calendar: WorkspaceCalendar | null
 ): boolean {
-  return !SETTLED_INVOICE_STATUSES.includes(status ?? "") && isDeadlinePast(dueDate, now, calendar);
+  return status !== "draft" && !SETTLED_INVOICE_STATUSES.includes(status ?? "") && isDeadlinePast(dueDate, now, calendar);
 }
 
 /**
