@@ -1041,13 +1041,19 @@ describe("EngagementCampaignDetailPage", () => {
       expect(loadSurveyComparisonMock).not.toHaveBeenCalled();
     });
 
-    it("says why two linked questions get no table, and that hidden totals are on the cards", async () => {
+    it("captions a table only with what the table shows", async () => {
       await renderPage({ tab: "responses", ...address });
-      expect(screen.getByText(/Small groups are hidden so this table can be shared\. Each answer's own count is on its result card\./)).toBeInTheDocument();
-      cleanup();
+      // The caption travels with a printed or copied table, to a reader with no result cards.
+      const caption = screen.getByRole("table").querySelector("caption")!;
+      expect(caption).toHaveTextContent(/Small groups are hidden\.$/);
+      expect(caption).not.toHaveTextContent(/card/i);
+    });
+
+    it("explains a link even when a third question decides both", async () => {
       loadSurveyComparisonMock.mockResolvedValue({ error: null, comparison: { state: "linked" } });
       await renderPage({ tab: "responses", ...address });
-      expect(screen.getByText(/linked by a rule that shows one only after a certain answer/)).toBeInTheDocument();
+      // True whether one question decides the other or an earlier one decides both.
+      expect(screen.getByText("A show-when rule links these questions, so this table could reveal small groups and is not shown.")).toBeInTheDocument();
       expect(screen.queryByRole("table")).toBeNull();
     });
 

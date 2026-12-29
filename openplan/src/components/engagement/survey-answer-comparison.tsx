@@ -77,7 +77,7 @@ export function SurveyAnswerComparison({
       ) : null}
       {table?.state === "withheld" ? <p className="text-sm">This table would reveal small groups, so it is not shown.</p> : null}
       {table?.state === "linked" ? (
-        <p className="text-sm">These questions are linked by a rule that shows one only after a certain answer, so this table could reveal small groups. It is not shown.</p>
+        <p className="text-sm">A show-when rule links these questions, so this table could reveal small groups and is not shown.</p>
       ) : null}
       {table?.state === "shown" ? (
         <div className="min-w-0 overflow-x-auto" tabIndex={0} role="region" aria-label="Answer comparison">
@@ -86,7 +86,7 @@ export function SurveyAnswerComparison({
               <strong>{row.prompt} × {column.prompt}</strong>
               <span className="block">
                 {table.responses} approved responses to the survey saved {saved(version)}. Percentages are shares of each row.
-                {table.hidden ? " Small groups are hidden so this table can be shared. Each answer's own count is on its result card." : ""}
+                {table.hidden ? " Small groups are hidden." : ""}
               </span>
             </caption>
             <thead>
