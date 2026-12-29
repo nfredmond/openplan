@@ -41,6 +41,7 @@ DECLARE
   saved public.report_deliveries;
   entry public.report_deliveries;
   today date;
+  zone text;
   fingerprint text := encode(sha256(convert_to(p_entry::text, 'UTF8')), 'hex');
 BEGIN
   -- Do not lock reports: generation and report edits can run alongside a save.
@@ -98,7 +99,14 @@ BEGIN
       RAISE EXCEPTION 'Use 1,000 characters or fewer for the note' USING ERRCODE = '22023';
     END IF;
     entry.day := public.record_day(p_entry->>'day', today);
-    IF entry.day < (file.generated_at AT TIME ZONE public.reimbursement_workspace_zone(file.workspace_id))::date THEN
+    -- Without a saved zone or one for its country, a workspace falls back to UTC.
+    -- The file may then have been made on the day before, so use the last zone to
+    -- reach each day rather than refuse a true date.
+    zone := public.reimbursement_workspace_zone(file.workspace_id);
+    IF zone = 'UTC' AND EXISTS (SELECT FROM public.workspaces WHERE id = file.workspace_id AND time_zone IS NULL) THEN
+      zone := 'Etc/GMT+12';
+    END IF;
+    IF entry.day < (file.generated_at AT TIME ZONE zone)::date THEN
       RAISE EXCEPTION 'The file did not exist on that day' USING ERRCODE = '22023';
     END IF;
   END IF;

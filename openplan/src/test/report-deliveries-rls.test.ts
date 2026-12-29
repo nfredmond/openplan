@@ -30,7 +30,7 @@ live("report delivery records", () => {
     args = ["exec", "-i", container, "psql", "-X", "-qAt", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"];
   });
   function sql(input: string) {
-    return execFileSync("docker", args, { input, encoding: "utf8", timeout: 15000, stdio: "pipe" }).trim().split(/\r?\n/);
+    return execFileSync("docker", args, { input, encoding: "utf8", timeout: 45_000, stdio: "pipe" }).trim().split(/\r?\n/);
   }
   function run(input: string) {
     return sql(`BEGIN; ${seed}
@@ -61,6 +61,17 @@ live("report delivery records", () => {
     const invalid = [{ day: "2025-01-31" }, { day: "2025-02-30" }, { day: "2999-01-01" },
       { organization: "   " }, { organization: "x".repeat(201) }, { note: "x".repeat(1001) }, { withdrawn: true }];
     expect(run(invalid.map(change => attempt(call({ ...entry, ...change }))).join("\n"))).toEqual(invalid.map(() => "22023"));
+  });
+
+  // 2025-02-02 01:00Z is the evening of February 1 in the Americas.
+  it.each([
+    ["no zone in a country with several", "time_zone=NULL, home_country_code='US'", ["22023", "allowed", "allowed"]],
+    ["no zone and no country", "time_zone=NULL, home_country_code=NULL", ["22023", "allowed", "allowed"]],
+    ["its country's only zone", "time_zone=NULL, home_country_code='JP'", ["22023", "22023", "allowed"]],
+    ["UTC as its saved zone", "time_zone='UTC'", ["22023", "22023", "allowed"]],
+  ])("allows the evening before only when the workspace has %s", (_, calendar, expected) => {
+    expect(run(`RESET ROLE; UPDATE workspaces SET ${calendar} WHERE id='${workspace}'; ${as(member)}
+      ${["2025-01-31", "2025-02-01", "2025-02-02"].map(day => attempt(call({ ...entry, day }))).join("\n")}`)).toEqual(expected);
   });
 
   it("keeps corrections on the file, requires a reason and closes a withdrawn entry", () => {
@@ -119,7 +130,7 @@ live("report delivery records", () => {
       ROLLBACK TO parents;
       DELETE FROM workspaces WHERE id='${workspace}'; ${count}
     `)).toEqual(["allowed", "0", "2", "0", "0"]);
-  });
+  }, 60_000); // The first workspace deletion on a new database is slow.
 
   it.each(["generation and a report edit", "a retry in another window"])("saves alongside %s", async scenario => {
     // Only this fixture must be visible across connections. Capture the signup
@@ -168,5 +179,5 @@ live("report delivery records", () => {
       await closed;
       sql(`BEGIN; DELETE FROM workspaces WHERE id IN ('${signup}','${workspace}'); DELETE FROM auth.users WHERE id='${member}'; COMMIT;`);
     }
-  }, 30000);
+  }, 90_000);
 });
