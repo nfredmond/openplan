@@ -39,7 +39,8 @@ const workspaceEqMock = vi.fn(() => ({ maybeSingle: workspaceMaybeSingleMock }))
 const workspaceSelectMock = vi.fn(() => ({ eq: workspaceEqMock }));
 
 const runCitationMaybeSingleMock = vi.fn();
-const runCitationEqWorkspaceMock = vi.fn(() => ({ maybeSingle: runCitationMaybeSingleMock }));
+const runCitationProjectMock = vi.fn((_filter: string) => ({ maybeSingle: runCitationMaybeSingleMock }));
+const runCitationEqWorkspaceMock = vi.fn(() => ({ or: runCitationProjectMock }));
 const runCitationEqIdMock = vi.fn(() => ({ eq: runCitationEqWorkspaceMock }));
 const runCitationSelectMock = vi.fn(() => ({ eq: runCitationEqIdMock }));
 
@@ -62,6 +63,12 @@ const fromMock = vi.fn((table: string) => {
 
   if (table === "runs" || table === "model_runs" || table === "county_runs") {
     return { select: runCitationSelectMock };
+  }
+
+  // Which runs belong to a project: a-gate-decision-cites-only-its-own-project.test.ts.
+  if (table === "scenario_sets" || table === "models" || table === "model_links") {
+    const none = { eq: () => none, then: (done: (value: unknown) => void) => done({ data: [], error: null }) };
+    return { select: () => none };
   }
 
   throw new Error(`Unexpected table: ${table}`);
@@ -344,7 +351,7 @@ describe("POST /api/stage-gates/decisions records a human gate decision", () => 
     );
   });
 
-  it("refuses a run citation from another workspace", async () => {
+  it("refuses a run that belongs to another project or workspace", async () => {
     runCitationMaybeSingleMock.mockResolvedValueOnce({ data: null, error: null });
 
     const response = await postDecision(
@@ -352,7 +359,7 @@ describe("POST /api/stage-gates/decisions records a human gate decision", () => 
     );
 
     expect(response.status).toBe(404);
-    expect(await response.json()).toMatchObject({ error: "No such model run" });
+    expect(await response.json()).toMatchObject({ error: "No such model run on this project" });
     expect(decisionInsertMock).not.toHaveBeenCalled();
   });
 
@@ -368,7 +375,7 @@ describe("POST /api/stage-gates/decisions records a human gate decision", () => 
    * A gate decision is the verdict a funder relies on, so the columns the lookup
    * filters on are asserted here rather than simulated.
    */
-  it("looks the cited run up by id AND by workspace, not by id alone", async () => {
+  it("looks the cited run up by id, by workspace and by project, not by id alone", async () => {
     const response = await postDecision(
       jsonRequest(validDecisionBody({ modelRunId: MODEL_RUN_ID }))
     );
@@ -376,6 +383,7 @@ describe("POST /api/stage-gates/decisions records a human gate decision", () => 
     expect(response.status).toBe(201);
     expect(runCitationEqIdMock).toHaveBeenCalledWith("id", MODEL_RUN_ID);
     expect(runCitationEqWorkspaceMock).toHaveBeenCalledWith("workspace_id", WORKSPACE_ID);
+    expect(runCitationProjectMock).toHaveBeenCalledWith(`project_id.eq.${PROJECT_ID}`);
   });
 
   /** The same hole on the project lookup: `404` there is stubbed, not queried. */

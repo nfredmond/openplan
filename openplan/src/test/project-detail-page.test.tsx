@@ -631,6 +631,14 @@ vi.mock("@/lib/supabase/server", () => ({
   createServiceRoleClient: (...args: unknown[]) => createServiceRoleClientMock(...args),
 }));
 
+/** Which runs a project may cite is settled in a-gate-decision-cites-only-its-own-project.test.ts. */
+const citableRunsMock = vi.fn(async (_client: unknown, _project: { id: string; workspace_id: string }, _kind: string) =>
+  ({ data: [] as unknown[], error: null }));
+vi.mock("@/lib/stage-gates/project-runs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/stage-gates/project-runs")>()),
+  readCitableProjectRuns: (...args: Parameters<typeof citableRunsMock>) => citableRunsMock(...args),
+}));
+
 vi.mock("@/lib/workspaces/current", () => ({
   loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
 }));
@@ -1392,20 +1400,19 @@ describe("ProjectDetailPage", () => {
     expect(document.body.textContent).not.toMatch(/\*\*|Do not state or imply/);
   });
 
-  it("asks model_runs for created_at and threads the read's own rows into the stage-gate citation picker", async () => {
-    // A run this page loaded from the database, with a title no component
-    // could invent. If the picker offers it, the page → board → recorder
-    // threading is real, not a fixture the recorder carries itself.
+  it("offers the gate decision this project's own runs, not every run in the workspace", async () => {
     modelRunsLimitMock.mockResolvedValueOnce({
-      data: [
-        {
-          id: "5b6c7d8e-1111-4222-8333-944455566677",
-          run_title: "Harbor sketch 2050",
-          engine_key: "sketch_abm",
-          status: "succeeded",
-          created_at: "2026-06-30T12:00:00.000Z",
-        },
-      ],
+      data: [{ id: "run-bridge", run_title: "Bridge model run", engine_key: "sketch_abm", status: "succeeded" }],
+      error: null,
+    });
+    citableRunsMock.mockClear();
+    citableRunsMock.mockResolvedValueOnce({
+      data: [{
+        id: "5b6c7d8e-1111-4222-8333-944455566677",
+        title: "Harbor sketch 2050",
+        status: "succeeded",
+        created_at: "2026-06-30T12:00:00.000Z",
+      }],
       error: null,
     });
     // One undecided gate, so the recorder renders and can be opened.
@@ -1446,22 +1453,15 @@ describe("ProjectDetailPage", () => {
 
     render(await ProjectDetailPage({ params: Promise.resolve({ projectId: "70000000-0000-4000-8000-000000000001" }) }));
 
-    // Projection first: the picker renders created_at, and the mocked client
-    // returns the fixture whatever columns are asked for — so the .select()
-    // string itself is the artifact under test (same convention as the
-    // geometry_ref assertion above). Only the evidence-picker read names
-    // run_title here; the project-provenance count selects id alone.
-    const pickerSelects = modelRunsSelectMock.mock.calls
-      .map((call) => String(call[0]))
-      .filter((columns) => columns.includes("run_title"));
-    expect(pickerSelects.length).toBeGreaterThan(0);
-    for (const columns of pickerSelects) {
-      expect(columns).toContain("created_at");
-    }
+    expect(citableRunsMock.mock.calls.map(([, project, kind]) => [project.id, kind])).toEqual([
+      ["70000000-0000-4000-8000-000000000001", "modelRunId"],
+      ["70000000-0000-4000-8000-000000000001", "runId"],
+    ]);
 
     fireEvent.click(screen.getAllByRole("button", { name: "Record decision" })[0]);
     fireEvent.change(screen.getByDisplayValue("No run cited"), { target: { value: "modelRunId" } });
     expect(screen.getByRole("option", { name: /Harbor sketch 2050 · succeeded/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Bridge model run/ })).toBeNull();
   });
 
   it("runs each tab from what is opened most to what is set once", async () => {
