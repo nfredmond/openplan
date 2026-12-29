@@ -172,6 +172,7 @@ export function buildProjectTimelineItems({
       type: "run",
       title: item.title,
       description: item.summary_text || "Analysis run created.",
+      runHref: `/explore?runId=${item.id}`,
       at: item.created_at,
       badge: "Analysis run",
       tone: "success" as const,

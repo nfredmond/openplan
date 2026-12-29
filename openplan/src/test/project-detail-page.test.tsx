@@ -1400,6 +1400,40 @@ describe("ProjectDetailPage", () => {
     expect(document.body.textContent).not.toMatch(/\*\*|Do not state or imply/);
   });
 
+  it("shows a run's scores and what was not measured in at most three lines, with a link to the full run", async () => {
+    const key = "Census figures need a Census API key and none is set.";
+    runsLimitMock.mockResolvedValue({
+      data: [{
+        id: "run-long",
+        title: "Harbor corridor",
+        created_at: "2026-12-01T00:00:00.000Z",
+        summary_text: [
+          "Corridor Analysis Summary (census tracts not measured, population: not measured)", "",
+          `Demographics: Not measured. ${key}`, `Commute Mode Share: Not measured. ${key}`,
+          "Employment: ~40 jobs in the corridor area. Source: LODES.",
+          "Safety (2022, 2023, Fatality Analysis Reporting System (FARS)): 21 fatal crashes, 26 fatalities.",
+          "Equity (proxy screening): Not measured. No census tracts were read for this run.", "",
+          "OpenPlan screening scores: Accessibility: withheld, Safety: 65/100, Equity: withheld. Overall: The composite is withheld because required inputs are unavailable. No low, medium, or high bands have been validated.",
+        ].join("\n"),
+        metrics: { safetyScore: 65, totalFatalCrashes: 21, totalFatalities: 26 },
+      }],
+      error: null,
+    });
+    const short =
+      "Screening scores: Accessibility: withheld, Safety: 65/100, Equity: withheld.\n" +
+      "Not measured: Demographics, Commute Mode Share, Equity.";
+    for (const tab of ["evidence", "record"] as const) {
+      await renderPage(tab);
+      const link = screen.getByRole("link", { name: "Open full run" });
+      expect(link).toHaveAttribute("href", "/explore?runId=run-long");
+      const summary = link.previousElementSibling as HTMLElement;
+      expect(summary.textContent).toBe(short);
+      expect(summary).toHaveClass("line-clamp-3");
+      expect(document.body.textContent).not.toContain(key);
+      cleanup();
+    }
+  });
+
   it("offers the gate decision this project's own runs, not every run in the workspace", async () => {
     modelRunsLimitMock.mockResolvedValueOnce({
       data: [{ id: "run-bridge", run_title: "Bridge model run", engine_key: "sketch_abm", status: "succeeded" }],

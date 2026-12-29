@@ -138,6 +138,20 @@ export function presentedSummaryText(run: { summary_text?: string | null; metric
     : null;
 }
 
+/**
+ * A presented summary for a list: the scores, then what was not measured. Text
+ * of any other shape is returned whole, without its blank lines.
+ */
+export function shortRunSummary(text: string): string {
+  const scores = /^OpenPlan (screening scores: [^.\n]*\.)(?: (Overall: \d+\/100))?/m.exec(text);
+  if (!scores) return text.replace(/\n{2,}/g, "\n");
+  const missing = [...text.matchAll(/(?:^|\. )([A-Z][^:.(\n]*?)(?: \([^\n]*?\))?: not (?:measured|determined)\b/gim)].map((match) => match[1]);
+  return [
+    `${scores[1][0].toUpperCase()}${scores[1].slice(1)}${scores[2] ? ` ${scores[2]}.` : ""}`,
+    missing.length > 0 ? `Not measured: ${[...new Set(missing)].join(", ")}.` : null,
+  ].filter(Boolean).join("\n");
+}
+
 /** A new or saved run as the result page may show it. The stored run is not changed. */
 export function presentRunResult<T extends Record<string, unknown>>(run: {
   metrics: T;

@@ -1,6 +1,6 @@
 import { currentModelResultRows } from "@/lib/models/attempt-output-read";
 import { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
-import { presentedSummaryText } from "@/lib/analysis/run-summary-presentation";
+import { presentedSummaryText, shortRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { notFound, redirect } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
@@ -527,7 +527,7 @@ export default async function ProjectDetailPage({
   const projectRunLane = laneOutcome(reads, "analysis runs attributed to this project", projectRunsResult);
   const recentRuns = (projectRunLane.rows as Array<RecentRun & { metrics?: unknown }>).map(({ metrics, ...run }) => ({
     ...run,
-    summary_text: presentedSummaryText({ summary_text: run.summary_text, metrics }),
+    summary_text: shortRunSummary(presentedSummaryText({ summary_text: run.summary_text, metrics }) ?? "") || null,
   }));
 
   // Worker model runs attributed to this project — counted for the spine
