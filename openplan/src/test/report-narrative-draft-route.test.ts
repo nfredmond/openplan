@@ -159,7 +159,7 @@ function installClient(overrides?: {
             {
               id: "run-1",
               title: "Corridor screening",
-              summary_text: "Screening summary text.",
+              summary_text: "**Screening** summary text.",
               metrics: { overallScore: 72, confidence: "medium" },
               created_at: "2026-07-01T00:00:00.000Z",
             },
@@ -690,6 +690,24 @@ describe("/api/reports/[reportId]/narrative-draft", () => {
     ).facts_hash;
 
     expect(withKb).toBe(withoutKb);
+  });
+
+  it("shows the model a run's summary in plain words and hashes it as saved", async () => {
+    installClient({ report: { ...baseReport, report_type: "analysis_summary" } });
+    const response = await postNarrativeDraft(jsonRequest({ sectionKey: "run_summaries" }), routeContext());
+    expect(response.status).toBe(201);
+    const prompt = (generateTextMock.mock.calls[0][0] as { prompt: string }).prompt;
+    expect(prompt).toContain("Saved run summary: Screening summary text.");
+    const row = (draftInsertMock.mock.calls[0] as unknown[])[0] as {
+      facts_hash: string;
+      grounding_json: { facts: Array<{ fact_id: string; claim_text: string }> };
+    };
+    const { factsHash } = await import("@/lib/reports/narrative-drafts");
+    const saved = row.grounding_json.facts.map((fact) => ({
+      ...fact,
+      claim_text: fact.claim_text.replace("Screening summary", "**Screening** summary"),
+    }));
+    expect(row.facts_hash).toBe(factsHash(saved));
   });
 
   it("does not instruct the model about uploaded-document facts it was not given", async () => {
