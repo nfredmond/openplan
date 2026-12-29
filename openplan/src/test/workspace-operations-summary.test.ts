@@ -826,6 +826,8 @@ describe("workspace operations summary", () => {
     expect(closingCommand).toBeDefined();
     expect(closingCommand?.targetOpportunityId).toBe("opp-closing-first");
     expect(closingCommand?.targetOpportunityTitle).toBe("ATP Cycle 8");
+    // One place to start, and nothing to "reopen": these were never closed.
+    expect(closingCommand?.detail).toBe("2 windows close within 14 days. Start with ATP Cycle 8.");
   });
 
   it("surfaces measurable funding gaps after sourcing exists", () => {

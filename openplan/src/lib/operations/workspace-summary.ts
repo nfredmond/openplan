@@ -1977,12 +1977,6 @@ export function buildWorkspaceOperationsSummary({
     (report) => (report.comparisonAggregate?.comparisonSnapshotCount ?? 0) > 0
   );
   const firstClosingOpportunity = closingCalls[0];
-  const firstClosingProgram = firstClosingOpportunity?.programId
-    ? programs.find((program) => program.id === firstClosingOpportunity.programId) ?? null
-    : null;
-  const firstClosingProject = firstClosingOpportunity?.projectId
-    ? projects.find((project) => project.id === firstClosingOpportunity.projectId) ?? null
-    : null;
   const firstOverdueDecisionOpportunity = [...overdueDecisionOpportunities].sort((left, right) => {
     const leftTime = left.decisionDueAt ? new Date(left.decisionDueAt).getTime() : Number.POSITIVE_INFINITY;
     const rightTime = right.decisionDueAt ? new Date(right.decisionDueAt).getTime() : Number.POSITIVE_INFINITY;
@@ -2103,7 +2097,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Advance near-term funding windows",
-      detail: `${describeFundingDeadlines({ closingSoon: closingSoonFundingOpportunities, decisionOnlySoon: closingCalls.filter((call) => !call.closesAt).length, overdueDecision: 0 })}${firstClosingOpportunity?.title ? ` ${firstClosingOpportunity.title} is the first deadline to reopen.` : ""}${firstClosingProgram?.title ? ` Start with ${firstClosingProgram.title}.` : firstClosingProject?.name ? ` Start with ${firstClosingProject.name}.` : ""}`,
+      detail: `${describeFundingDeadlines({ closingSoon: closingSoonFundingOpportunities, decisionOnlySoon: closingCalls.filter((call) => !call.closesAt).length, overdueDecision: 0 })}${firstClosingOpportunity?.title ? ` Start with ${firstClosingOpportunity.title}.` : ""}`,
       href: firstClosingOpportunity?.programId
         ? `/programs/${firstClosingOpportunity.programId}#program-funding-opportunities`
         : firstClosingOpportunity?.projectId
