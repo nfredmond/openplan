@@ -180,6 +180,16 @@ describe("the corridor summary accounts for what it could not classify", () => {
     expect(summary.totalFatalCrashes + (summary.totalInjuryCrashes ?? 0) + summary.unclassifiedCrashes).toBe(3);
   });
 
+  it("counts as possibly fatal only the crashes whose death count is blank", () => {
+    // California: nobody killed and a blank injured count has no severity, and was not fatal.
+    const summary = summarize([
+      record({ externalId: "a", severity: deriveCcrsSeverity("0", null), killedCount: 0, injuredCount: null }),
+      record({ externalId: "b", severity: deriveCcrsSeverity(null, "0"), killedCount: null, injuredCount: 0 }),
+      record({ externalId: "c", severity: deriveCcrsSeverity("", null), killedCount: null, injuredCount: null }),
+    ]);
+    expect([summary.unclassifiedCrashes, summary.unclassifiedPossiblyFatal]).toEqual([3, 2]);
+  });
+
   it("keeps an unclassified crash off the severity-painted map layer", () => {
     // The layer paints a severity. A collision with none to paint would have to
     // be given one of the three colours, which asserts an outcome nobody

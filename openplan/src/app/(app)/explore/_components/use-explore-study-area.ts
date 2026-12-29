@@ -9,6 +9,8 @@ import {
 } from "@/lib/workspaces/home-geography";
 import type { CorridorGeometry, HomeGeographyLoadState } from "./_types";
 
+export type InheritedStudyArea = ResolvedStudyArea & { projectName: string | null };
+
 /**
  * Which area Analysis Studio opens on, and why.
  *
@@ -38,9 +40,11 @@ import type { CorridorGeometry, HomeGeographyLoadState } from "./_types";
  * telling a planner "no home geography is set" when the request simply failed is
  * a confident answer to a question nobody could answer.
  *
- * A PREFILL IS A STARTING POINT. It is applied once, and only into an empty
- * study area, so it can never overwrite an area the planner picked or the
- * corridor of a run they reloaded while the lookup was in flight. That gate is
+ * A PREFILL IS A STARTING POINT. It is applied once, and once more for each
+ * project the planner then chooses, and only into an empty study area, so it can
+ * never overwrite an area the planner picked or the corridor of a run they
+ * reloaded while the lookup was in flight. When an area is already set, the
+ * chosen project's area is offered instead (`offeredArea`). That gate is
  * this hook's job because Explore fetches its geography AFTER the field is on
  * screen; the server-rendered pages seed `useState` instead and need no ref.
  * Nothing here ever invents a place: with neither candidate carrying a boundary
@@ -48,19 +52,28 @@ import type { CorridorGeometry, HomeGeographyLoadState } from "./_types";
  */
 export function useExploreStudyArea({
   workspaceId,
-  projectPlace,
+  project,
+  corridorGeojson,
   setCorridorGeojson,
 }: {
   workspaceId: string;
   /**
-   * The area of record of the project this page was OPENED for, resolved on the
-   * server. Null when no project was named, when it is not in this workspace, or
-   * when its row could not be read — each of which the page discloses in its own
-   * words rather than letting the workspace county stand in silently.
+   * The project this study is for, and its area of record: the one the page was
+   * opened for, read on the server, or the one chosen since. `place` is null
+   * when the project has no area or its row could not be read; the page and the
+   * panel say which.
    */
-  projectPlace: PlaceOfRecord | null;
+  project: { id: string; name: string | null; place: PlaceOfRecord | null } | null;
+  corridorGeojson: CorridorGeometry | null;
   setCorridorGeojson: Dispatch<SetStateAction<CorridorGeometry | null>>;
-}): { studyArea: ResolvedStudyArea; loadState: HomeGeographyLoadState } {
+}): {
+  /** The inherited area on screen, or the one that would be inherited. */
+  studyArea: InheritedStudyArea;
+  /** The chosen project's own area, when a different area is on screen. */
+  offeredArea: InheritedStudyArea | null;
+  applyOfferedArea: () => void;
+  loadState: HomeGeographyLoadState;
+} {
   const [homeGeography, setHomeGeography] = useState<WorkspaceHomeGeography | null>(null);
   const [loadState, setLoadState] = useState<HomeGeographyLoadState>("idle");
 
@@ -110,25 +123,48 @@ export function useExploreStudyArea({
   // arrives later. That ordering is safe precisely BECAUSE the project outranks
   // it: applying a project area immediately can never be overtaken by a lower
   // candidate, and a page with no project area simply waits for the fetch.
-  const studyArea = useMemo(
-    () =>
-      resolveStudyArea({
+  const projectPlace = project?.place ?? null;
+  const projectName = project?.name ?? null;
+  const candidate = useMemo<InheritedStudyArea>(
+    () => ({
+      ...resolveStudyArea({
         project: projectPlace,
         workspaceHome: placeOfRecordFromHomeGeography(homeGeography),
       }),
-    [projectPlace, homeGeography]
+      projectName,
+    }),
+    [projectPlace, projectName, homeGeography]
   );
 
-  const prefillAppliedRef = useRef(false);
+  // What was last put on screen. It outlives a change of project, so the area
+  // keeps its attribution, and its place identity goes with the run.
+  const [applied, setApplied] = useState<InheritedStudyArea | null>(null);
+  const handledRef = useRef(new Set<string>());
+  const handledKey = candidate.origin === "project" ? project?.id ?? "" : "workspace";
 
   useEffect(() => {
-    if (prefillAppliedRef.current) return;
-    const geometry = studyArea.geometry;
-    if (!geometry) return;
+    const geometry = candidate.geometry;
+    const handled = handledRef.current;
+    if (!geometry || handled.has(handledKey) || (handledKey === "workspace" && handled.size > 0)) return;
 
-    prefillAppliedRef.current = true;
+    handled.add(handledKey);
+    if (corridorGeojson) return;
+    setApplied(candidate);
     setCorridorGeojson((current) => current ?? geometry);
-  }, [studyArea, setCorridorGeojson]);
+  }, [candidate, handledKey, corridorGeojson, setCorridorGeojson]);
 
-  return { studyArea, loadState };
+  const corridorText = useMemo(() => (corridorGeojson ? JSON.stringify(corridorGeojson) : ""), [corridorGeojson]);
+
+  const offeredArea = candidate.origin === "project" && candidate.corridorText !== corridorText ? candidate : null;
+
+  return {
+    studyArea: applied && applied.corridorText === corridorText ? applied : candidate,
+    offeredArea,
+    applyOfferedArea: () => {
+      if (!offeredArea) return;
+      setApplied(offeredArea);
+      setCorridorGeojson(offeredArea.geometry);
+    },
+    loadState,
+  };
 }

@@ -38,7 +38,7 @@ export function SafetyPrintableStreetContext({
         <div>
           <h2 className="text-sm font-semibold">Printable street context</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Local vector drawing from frozen project, crash, and registered road lines. No tile service is used.
+            A simple drawing of the project area, crashes and nearby roads, for printing.
           </p>
         </div>
         <Button type="button" size="sm" variant="outline" onClick={() => window.print()}>

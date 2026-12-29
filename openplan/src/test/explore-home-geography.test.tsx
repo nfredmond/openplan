@@ -100,7 +100,8 @@ function Harness({
   const [corridorGeojson, setCorridorGeojson] = useState<CorridorGeometry | null>(initialGeometry);
   const { studyArea, loadState } = useExploreStudyArea({
     workspaceId,
-    projectPlace: place,
+    project: place && { id: "project-1", name: "Example project", place },
+    corridorGeojson,
     setCorridorGeojson,
   });
 

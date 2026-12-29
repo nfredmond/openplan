@@ -126,7 +126,7 @@ function Harness({
         onChange?.(geometry);
         setCorridorGeojson(geometry);
       }}
-      studyArea={studyArea}
+      studyArea={{ ...studyArea, projectName: openedForProject?.name ?? null }}
       homeGeographyLoadState={homeGeographyLoadState}
       openedForProject={openedForProject}
       projectAreaNotice={projectAreaNotice}

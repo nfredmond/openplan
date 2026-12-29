@@ -228,6 +228,8 @@ describe("Iowa in the registry", () => {
     // The fake answers every year with the same recorded crashes.
     expect(summary.severeInjuryCrashes).toBeGreaterThan(0);
     expect(summary.unclassifiedCrashes).toBeGreaterThan(0);
+    // Iowa's code 4 crashes have only unknown injuries. Its fatal crashes are code 1.
+    expect(summary.sourceSnapshot.unclassifiedPossiblyFatal).toBe(0);
     expect(summary.crashDensityBasis).toBe("injury_and_fatal");
   });
 });

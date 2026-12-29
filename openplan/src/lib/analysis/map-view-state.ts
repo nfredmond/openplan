@@ -25,13 +25,13 @@ export type MapViewState = {
 
 export function formatCrashUserFilterLabel(value: CrashUserFilter | undefined): string {
   if (value === "vru") {
-    return "Ped or bike";
+    return "Walking or biking";
   }
   if (value === "pedestrian") {
-    return "Ped only";
+    return "Walking only";
   }
   if (value === "bicycle") {
-    return "Bike only";
+    return "Biking only";
   }
   return "All users";
 }
@@ -108,6 +108,9 @@ export function normalizeMapViewState(value: unknown): Partial<MapViewState> | n
   return Object.keys(state).length > 0 ? state : null;
 }
 
+/** A setting the run never saved. Printing the usual default would state a setting nobody recorded. */
+export const NOT_RECORDED = "Not recorded";
+
 export function summarizeMapViewState(
   value: Partial<MapViewState> | null | undefined
 ): Array<{ label: string; value: string }> {
@@ -118,19 +121,22 @@ export function summarizeMapViewState(
   return [
     {
       label: "Tract theme",
-      value: titleize(value.tractMetric ?? "unknown"),
+      value: value.tractMetric ? titleize(value.tractMetric) : NOT_RECORDED,
     },
     {
       label: "Census tracts",
-      value: value.showTracts === false ? "Hidden" : "Visible",
+      value: value.showTracts === undefined ? NOT_RECORDED : value.showTracts ? "Visible" : "Hidden",
     },
     {
       label: "Crash layer",
-      value: value.showCrashes === false ? "Hidden" : "Visible when available",
+      value: value.showCrashes === undefined ? NOT_RECORDED : value.showCrashes ? "Visible when available" : "Hidden",
     },
     {
       label: "Crash filter",
-      value: `${titleize(value.crashSeverityFilter ?? "all")} · ${formatCrashUserFilterLabel(value.crashUserFilter ?? "all")}`,
+      value:
+        value.crashSeverityFilter && value.crashUserFilter
+          ? `${titleize(value.crashSeverityFilter)} · ${formatCrashUserFilterLabel(value.crashUserFilter)}`
+          : NOT_RECORDED,
     },
     {
       label: "Project overlay",
@@ -141,7 +147,9 @@ export function summarizeMapViewState(
             : value.activeOverlayContext.datasetName
           : typeof value.activeDatasetOverlayId === "string"
             ? "Selected"
-            : "None",
+            : value.activeDatasetOverlayId === undefined
+              ? NOT_RECORDED
+              : "None",
     },
     ...(value.activeOverlayContext
       ? [

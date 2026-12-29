@@ -443,9 +443,9 @@ describe("assistant response builders", () => {
     const legacy = { ...context, baselineRun: { ...context.baselineRun!, metrics: { safetyScore: 61 } } };
     const mismatch = buildAssistantResponse(legacy, "run-compare");
     expect(mismatch.summary).toContain("Safety Score not comparable");
-    expect(mismatch.findings.join(" ")).toMatch(/crash coverage/i);
+    expect(mismatch.findings.join(" ")).toMatch(/no crash source recorded/i);
     const chat = buildAssistantChatContextLines(legacy).join(" ");
-    expect(chat).toMatch(/crash coverage/i);
+    expect(chat).toMatch(/no crash source recorded/i);
     expect(chat).not.toContain("safetyScore");
     expect(chat).toContain("equityScore");
     expect(response.findings).toContain("Confidence in this run: medium.");
