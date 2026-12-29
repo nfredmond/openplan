@@ -69,10 +69,13 @@ function award(matchAmount: string, matchPosture: string) {
   };
 }
 
-function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial", awardsReadFailed = false }: { need: number | null; matchAmount?: string; matchPosture?: string; awardsReadFailed?: boolean }) {
+function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial", awardsReadFailed = false, callsReadFailed = false, calls = [75000] }: { need: number | null; matchAmount?: string; matchPosture?: string; awardsReadFailed?: boolean; callsReadFailed?: boolean; calls?: Array<number | null> }) {
+  const opportunities = calls.map((amount, index) => ({
+    id: `call-${index}`, title: `Call ${index}`, opportunity_status: "open", decision_state: "pursue", expected_award_amount: amount, has_source_backed_issuance: false,
+  }));
   const awards = [award(matchAmount, matchPosture)];
   const profile = need === null ? null : { funding_need_amount: need, local_match_need_amount: 0, notes: null };
-  const summary = buildProjectFundingStackSummary(profile as Loose, awards as Loose, [], []);
+  const summary = buildProjectFundingStackSummary(profile as Loose, awards as Loose, opportunities as Loose, []);
   return render(
     <ProjectFundingPanel calendar={null} timeZone="UTC"
       projectId={PROJECT_ID}
@@ -84,7 +87,8 @@ function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial",
       fundingAwardsReadFailed={awardsReadFailed}
       fundingOpportunitiesPending={false}
       fundingAwards={awards as Loose}
-      fundingOpportunities={[]}
+      fundingOpportunities={opportunities as Loose}
+      fundingOpportunitiesReadFailed={callsReadFailed}
       fundingStackSummary={summary}
       fundingNeedAmount={summary.fundingNeedAmount}
       committedFundingAmount={summary.committedFundingAmount}
@@ -96,7 +100,6 @@ function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial",
       pursueFundingCount={0}
       monitorFundingCount={0}
       skipFundingCount={0}
-      pursuedFundingAmount={75000}
       openFundingCount={0}
       invoiceSummaryByFundingAwardId={new Map([[AWARD_ID, summarizeBillingInvoiceRecords([])]])}
       invoiceRecordsByFundingAwardId={new Map([[AWARD_ID, []]]) as Loose}
@@ -128,7 +131,7 @@ describe("the Funding tab says Not recorded for money nobody entered", () => {
   });
 
   it("prints the need and the gap when a need is saved", () => {
-    renderPanel({ need: 300000 });
+    renderPanel({ need: 300000, calls: [] });
     expect(cardValue("Funding need")).toBe("$300,000.00");
     expect(cardValue("Still unfunded")).toBe("$100,000.00");
   });
@@ -161,6 +164,29 @@ describe("the Funding tab says Not recorded for money nobody entered", () => {
     loaded.unmount();
     renderPanel({ need: 300000, awardsReadFailed: true });
     expect(cardValue("Likely dollars")).toBe("Unknown");
+  });
+
+  it("counts a pursued call with no amount apart, on both cards, and never as $0", () => {
+    const partial = renderPanel({ need: 300000, calls: [75000, null] });
+    for (const label of ["Likely dollars", "Likely pursued"]) expect(cardValue(label)).toBe("$75,000.00");
+    expect(screen.getAllByText("1 of 2 pursued calls with no award yet have an amount.")).toHaveLength(2);
+    partial.unmount();
+
+    const none = renderPanel({ need: 300000, calls: [null] });
+    for (const label of ["Likely dollars", "Likely pursued"]) expect(cardValue(label)).toBe("Not set");
+    expect(screen.getAllByText("0 of 1 pursued calls with no award yet have an amount.")).toHaveLength(2);
+    expect(screen.getByText(/no likely amount set, leaving \$100,000\.00/)).toBeInTheDocument();
+    none.unmount();
+
+    // A typed $0 is an amount.
+    renderPanel({ need: 300000, calls: [0] });
+    expect(cardValue("Likely dollars")).toBe("$0.00");
+  });
+
+  it("does not say there are no pursued calls when the calls did not load", () => {
+    renderPanel({ need: 300000, calls: [], callsReadFailed: true });
+    expect(cardValue("Likely dollars")).toBe("Unknown");
+    expect(screen.queryByText(/No pursued calls/)).toBeNull();
   });
 });
 

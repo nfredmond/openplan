@@ -30,6 +30,7 @@ import {
   fundingAwardRiskFlagTone,
   fundingAwardSpendingStatusTone,
   isFundingAwardMatchZeroOrBlank,
+  summarizePursuedDollars,
 } from "@/lib/programs/catalog";
 import { buildAwardDrawdownLedger, type AwardDrawdownLedger } from "@/lib/invoicing/drawdown-ledger";
 import {
@@ -172,7 +173,6 @@ type ProjectFundingPanelProps = {
   pursueFundingCount: number;
   monitorFundingCount: number;
   skipFundingCount: number;
-  pursuedFundingAmount: number;
   openFundingCount: number;
   invoiceSummaryByFundingAwardId: Map<string, BillingInvoiceSummary>;
   invoiceRecordsByFundingAwardId: Map<string, BillingInvoice[]>;
@@ -227,7 +227,6 @@ export function ProjectFundingPanel({
   pursueFundingCount,
   monitorFundingCount,
   skipFundingCount,
-  pursuedFundingAmount,
   openFundingCount,
   invoiceSummaryByFundingAwardId,
   invoiceRecordsByFundingAwardId,
@@ -249,6 +248,10 @@ export function ProjectFundingPanel({
     : allObligated ? `${awardCount === 1 ? "Obligated" : "All obligated, latest"} on ${latestObligationMetOn}. No obligation deadline is ahead.`
     : obligationMetCount > 0 ? `${obligationMetCount} of ${awardCount} awards obligated. Check the missing obligation date.`
     : "Add obligation dates to your awards and this will warn you before a deadline passes.";
+  // A pursued call with no amount is counted apart, never added as $0.
+  const pursuedDollars = summarizePursuedDollars(fundingOpportunities, fundingAwards);
+  const likelyUnread = fundingAwardsReadFailed ? "The awards for these calls could not be read."
+    : fundingOpportunitiesReadFailed || fundingOpportunitiesPending ? "Funding calls could not be read." : null;
   const usage = fundingStackSummary.reimbursementCoverageRatio;
   const percentOfCeilings = usage === null ? null
     : usage > 0 && usage < 0.01 ? "Less than 1%"
@@ -339,8 +342,8 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely pursued</p>
-              <p className="module-summary-value text-base leading-tight">{fmtCurrency(likelyFundingAmount)}</p>
-              <p className="module-summary-detail">Pursued calls with no award yet.</p>
+              <p className="module-summary-value text-base leading-tight">{likelyUnread ? "Unknown" : pursuedDollars.amount === null ? "Not set" : fmtCurrency(likelyFundingAmount)}</p>
+              <p className="module-summary-detail">{likelyUnread ?? pursuedDollars.note}</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Still unfunded</p>
@@ -371,7 +374,7 @@ export function ProjectFundingPanel({
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
-                  ? `${fmtCurrency(committedFundingAmount)} committed, ${fmtCurrency(likelyFundingAmount)} likely, leaving ${fmtCurrency(remainingFundingGap)} still unfunded against a ${fmtCurrency(fundingNeedAmount)} target need.`
+                  ? `${fmtCurrency(committedFundingAmount)} committed, ${pursuedDollars.amount === null ? "no likely amount set" : `${fmtCurrency(likelyFundingAmount)} likely`}, leaving ${fmtCurrency(remainingFundingGap)} still unfunded against a ${fmtCurrency(fundingNeedAmount)} target need.`
                   : fundingStackSummary.pipelineReason}
               </p>
               {comparisonBackedFundingReport?.comparisonDigest ? (
@@ -671,10 +674,8 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely dollars</p>
-              <p className="module-summary-value text-base leading-tight">{fundingAwardsReadFailed ? "Unknown" : fmtCurrency(pursuedFundingAmount)}</p>
-              <p className="module-summary-detail">
-                {fundingAwardsReadFailed ? "The awards for these calls could not be read." : "Pursued calls with no award yet."}
-              </p>
+              <p className="module-summary-value text-base leading-tight">{likelyUnread ? "Unknown" : pursuedDollars.amount === null ? "Not set" : fmtCurrency(pursuedDollars.amount)}</p>
+              <p className="module-summary-detail">{likelyUnread ?? pursuedDollars.note}</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Skip</p>

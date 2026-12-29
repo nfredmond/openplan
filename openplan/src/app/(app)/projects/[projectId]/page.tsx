@@ -17,7 +17,7 @@ import { loadAerialMissionsAndPackagesForProject, loadAerialProjectPosture } fro
 import { buildProjectBudgetSnapshot, type DeliverableBudgetSummary } from "@/lib/projects/budget";
 import { loadProjectBudgetInputs, projectDeliverableReadState, type ProjectBudgetQuerySupabaseLike } from "@/lib/projects/budget-queries";
 import { buildProjectControlsSummary } from "@/lib/projects/controls";
-import { awardForNextObligation, buildProjectFundingStackSummary, sumLikelyFunding } from "@/lib/projects/funding";
+import { awardForNextObligation, buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildProjectSpineCrosslinkSummary, geographyLaneInput } from "@/lib/projects/project-spine-crosslinks";
 import { buildProjectSpineReadinessRollup } from "@/lib/projects/spine-readiness";
 import {
@@ -762,7 +762,6 @@ export default async function ProjectDetailPage({
   const monitorFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "monitor").length;
   const skipFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "skip").length;
   const openFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.opportunity_status === "open").length;
-  const pursuedFundingAmount = sumLikelyFunding(fundingOpportunities, fundingAwards);
   const linkedRtpCycleCount = existingRtpLinks.length;
   const constrainedRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "constrained").length;
   const illustrativeRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "illustrative").length;
@@ -1322,7 +1321,6 @@ export default async function ProjectDetailPage({
             pursueFundingCount={pursueFundingCount}
             monitorFundingCount={monitorFundingCount}
             skipFundingCount={skipFundingCount}
-            pursuedFundingAmount={pursuedFundingAmount}
             openFundingCount={openFundingCount}
             invoiceSummaryByFundingAwardId={invoiceSummaryByFundingAwardId}
             invoiceRecordsByFundingAwardId={invoiceRecordsByFundingAwardId}

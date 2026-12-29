@@ -199,7 +199,7 @@ export type BillingInvoiceRow = import("@/lib/grants/award-handoff").ManagedInvo
 };
 
 export type FundingOpportunityRow = {
-  has_source_backed_issuance?: boolean;
+  has_source_backed_issuance: boolean;
   id: string;
   program_id: string | null;
   project_id: string | null;
