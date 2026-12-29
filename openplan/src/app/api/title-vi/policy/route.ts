@@ -273,14 +273,16 @@ export async function POST(request: NextRequest) {
     // unique index refuses the undo if another adoption became current.
     const supersededAt = new Date().toISOString();
     const notAdopted = async (event: string, cause: { message: string; code?: string } | null) => {
+      let undo: { rows: number; error: string | null } | null = null;
       if (seenId) {
-        await supabase
+        const putBack = await supabase
           .from("title_vi_policies")
           .update({ superseded_at: null })
           .eq("workspace_id", input.workspaceId)
           .eq("id", seenId)
           .eq("superseded_at", supersededAt)
           .select("id");
+        undo = { rows: putBack.data?.length ?? 0, error: putBack.error?.message ?? null };
       }
       const { result: now } = await readCurrentPolicy(supabase, input.workspaceId);
       const nowId = currentId(now.data);
@@ -296,6 +298,7 @@ export async function POST(request: NextRequest) {
       audit.error(event, {
         workspaceId: input.workspaceId, message: cause?.message ?? "no row returned", code: cause?.code ?? null,
         seenId, currentId: nowId, currentReadFailed: Boolean(now.error),
+        undo,
       });
       return NextResponse.json({ error }, { status: status as number });
     };
