@@ -89,6 +89,15 @@ describe.each(ROUTES)("saving link changes on a $kind", ({ kind, patch }) => {
     expect(linked()).toEqual([MINE]);
   });
 
+  it("answers plainly when the database refuses the project in the details", async () => {
+    db.fail(records, "update", { message: LINKED_RECORD_NOT_FOUND, code: "23503" });
+
+    const response = await save({ projectId: PROJECT, title: "After", addLinks: [report(NEW)] });
+    expect(response.status).toBe(404);
+    expect((await response.json()).error).toBe("A linked record was not found in this workspace.");
+    expect(linked()).toEqual([MINE]);
+  });
+
   it("keeps the link a colleague added, and the one a colleague's older page never saw", async () => {
     // A colleague links a report after this planner's page loaded.
     db.tables[table].push(link(COLLEAGUES));

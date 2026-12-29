@@ -993,7 +993,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           message: saved.result.error?.message,
           code: saved.result.error?.code ?? null,
         });
-        return linkedRecordRefusal(updateError) ?? NextResponse.json({ error: "Failed to update plan. Nothing was saved." }, { status: 500 });
+        return linkedRecordRefusal(saved.result.error) ?? NextResponse.json({ error: "Failed to update plan. Nothing was saved." }, { status: 500 });
       }
       if (writeMatchedNoRows(saved.result)) {
         audit.error("plan_update_matched_no_rows", { planId: plan.id, updatedFields });
