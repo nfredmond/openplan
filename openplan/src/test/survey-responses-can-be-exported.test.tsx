@@ -164,15 +164,13 @@ function responseClient() {
           eq() {
             return builder;
           },
-          // The options read awaits the chain directly (no `.order()`).
-          then(
-            onFulfilled: (r: { data: unknown; error: unknown }) => unknown,
-            onRejected?: (e: unknown) => unknown
-          ) {
-            return Promise.resolve({
-              data: optionError ? null : optionRows,
-              error: optionError,
-            }).then(onFulfilled, onRejected);
+          order() {
+            return builder;
+          },
+          // At most 1,000 rows a request, as the server answers.
+          async range(from: number, toInclusive: number) {
+            if (optionError) return { data: null, error: optionError };
+            return { data: optionRows.slice(from, Math.min(toInclusive + 1, from + 1000)), error: null };
           },
         };
         return builder;
@@ -716,6 +714,14 @@ describe("the answer export is gated and fails closed like the register", () => 
       "survey_export_read_failed",
       expect.objectContaining({ content: "answers", message: "connection reset by peer" })
     );
+  });
+
+  it("names a choice whose option is past the first 1,000", async () => {
+    optionRows = [...Array.from({ length: 1000 }, (_, n) => ({ id: `other-${n}`, label: `Other ${n}` })), { id: "late", label: "Late bus" }];
+    answerRows = [answer({ question_id: "q-ba", question_type: "budget_allocation", answer_json: { allocations: [{ option_id: "late", amount: 60 }] }, answer_text: null })];
+    const text = await (await GET(answersRequest(), context)).text();
+    expect(text).toContain("Late bus");
+    expect(text).not.toContain("(removed option)");
   });
 
   it("500s when the option-label read fails, instead of exporting every choice as '(removed option)'", async () => {

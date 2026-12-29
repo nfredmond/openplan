@@ -33,14 +33,32 @@ const questionUpdateMock = vi.fn(() => ({ eq: () => ({ eq: () => ({ select: ques
 const questionDeleteResolve = vi.fn();
 const questionDeleteMock = vi.fn(() => ({ eq: () => ({ eq: questionDeleteResolve }) }));
 const optionsListResolve = vi.fn();
+/** What the server counts for a head request of the question's active options. */
+const optionCountResolve = vi.fn();
+const optionCountFilters: [string, unknown][] = [];
+const optionCountChain: Record<string, unknown> & { then: PromiseLike<unknown>["then"] } = {
+  eq: (column: string, value: unknown) => {
+    optionCountFilters.push([column, value]);
+    return optionCountChain;
+  },
+  then: (resolve, reject) => Promise.resolve(optionCountResolve()).then(resolve, reject),
+};
+/** One page of a fixture, or its error. */
+async function page(resolve: () => Promise<{ data: unknown[] | null; error: unknown }>, from: number, to: number) {
+  const { data, error } = await resolve();
+  return { data: data?.slice(from, to + 1) ?? null, error };
+}
 // The list is ordered by more than one key, so the double records each key and
 // answers when awaited, however many there are.
 const optionsListOrderMock = vi.fn((key: string) => {
   void key;
   return optionsListChain;
 });
-const optionsListChain: { order: typeof optionsListOrderMock; then: PromiseLike<unknown>["then"] } = {
+const optionsListChain: Record<string, unknown> & { then: PromiseLike<unknown>["then"] } = {
+  eq: () => optionsListChain,
+  in: () => optionsListChain,
   order: optionsListOrderMock,
+  range: (from: number, to: number) => page(optionsListResolve, from, to),
   then: (resolve, reject) => Promise.resolve(optionsListResolve()).then(resolve, reject),
 };
 const optionInsertSingle = vi.fn();
@@ -57,7 +75,7 @@ const optionDeleteMock = vi.fn(() => ({ eq: () => ({ eq: () => ({ eq: optionDele
  * The condition-graph read, which is a DIFFERENT chain on the same table.
  *
  * `readSurveyConditionRefs` runs unmocked here on purpose — it is the seam under
- * test — and it terminates on `.order().order()`, while the question pre-read
+ * test — and it terminates on `.range()`, while the question pre-read
  * terminates on `.maybeSingle()`. Giving each terminal its own vi.fn is what
  * makes "the survey definition failed" a state this harness can actually reach;
  * a client that hands back one fixture for every chain leaves the failure branch
@@ -80,9 +98,10 @@ const mockAudit = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 function questionChain(): Record<string, unknown> {
   const link: Record<string, unknown> = {
     maybeSingle: questionReadMaybeSingle,
-    order: () => ({ order: conditionQuestionsResolve }),
+    range: (from: number, to: number) => page(conditionQuestionsResolve, from, to),
   };
   link.eq = () => link;
+  link.order = () => link;
   return link;
 }
 
@@ -96,7 +115,7 @@ const fromMock = vi.fn((table: string) => {
   }
   if (table === "engagement_survey_question_options") {
     return {
-      select: () => ({ eq: () => ({ eq: () => optionsListChain }) }),
+      select: (_columns: string, options?: { head?: boolean }) => (options?.head ? optionCountChain : optionsListChain),
       insert: optionInsertMock,
       update: optionUpdateMock,
       delete: optionDeleteMock,
@@ -116,6 +135,10 @@ vi.mock("@/lib/engagement/api", () => ({
   validateCampaignCategoryAccess: (...args: unknown[]) => validateCampaignCategoryAccessMock(...args),
 }));
 
+import {
+  GET as listQuestions,
+  POST as createQuestion,
+} from "@/app/api/engagement/campaigns/[campaignId]/survey/questions/route";
 import {
   DELETE as deleteQuestion,
   PATCH as updateQuestion,
@@ -186,6 +209,8 @@ function plainRequest() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  optionCountFilters.length = 0;
+  optionCountResolve.mockResolvedValue({ count: 1, error: null });
 
   createClientMock.mockResolvedValue({
     auth: { getUser: async () => ({ data: { user: { id: "44444444-4444-4444-8444-444444444444" } } }) },
@@ -200,7 +225,7 @@ beforeEach(() => {
   });
 
   questionReadMaybeSingle.mockResolvedValue({
-    data: { id: QUESTION_ID, question_type: "single_choice", prompt: "How do you travel?", sort_order: 0, config_json: {} },
+    data: { id: QUESTION_ID, question_type: "single_choice", prompt: "How do you travel?", sort_order: 0, config_json: {}, is_active: true, status: "published" },
     error: null,
   });
   questionUpdateSingle.mockResolvedValue({
@@ -568,8 +593,17 @@ describe("options/[optionId]: an option a show-when rule names", () => {
     ...DEPENDENT_QUESTION,
     config_json: { visible_when: { question_id: QUESTION_ID, operator: "equals", value: OPTION_ID } },
   };
-  const surveyWithRule = () =>
+  const surveyWithRule = () => {
     conditionQuestionsResolve.mockResolvedValue({ data: [SUBJECT_QUESTION, GATED_ON_OPTION], error: null });
+    // A second option, so losing Bus leaves the question answerable.
+    optionsListResolve.mockResolvedValue({
+      data: [
+        { id: OPTION_ID, question_id: QUESTION_ID, label: "Bus" },
+        { id: CATEGORY_ID, question_id: QUESTION_ID, label: "Bike" },
+      ],
+      error: null,
+    });
+  };
 
   it("refuses to archive it, names the question that waits on it, and writes nothing", async () => {
     surveyWithRule();
@@ -654,12 +688,13 @@ describe("options/[optionId]: an option a show-when rule names", () => {
   it("does not hold a rename, a move or a restore to the rule", async () => {
     surveyWithRule();
 
-    for (const body of [{ label: "Bus or coach" }, { sortOrder: 3 }, { isActive: true }]) {
+    for (const body of [{ label: "Bus or coach" }, { sortOrder: 3 }]) {
       const response = responseOf(await updateOption(optionRequest("PATCH", body), optionCtx));
       expect(response.status).toBe(200);
     }
-    // None of the three reads the survey: they cannot break a rule.
+    // Neither reads the survey: they cannot break a rule.
     expect(conditionQuestionsResolve).not.toHaveBeenCalled();
+    expect(responseOf(await updateOption(optionRequest("PATCH", { isActive: true }), optionCtx)).status).toBe(200);
     expect(optionUpdateMock).toHaveBeenCalledTimes(3);
   });
 
@@ -696,5 +731,18 @@ describe("options/[optionId]: an option a show-when rule names", () => {
 
     expect(optionUpdateMock).not.toHaveBeenCalled();
     expect(archived.status).toBe(500);
+  });
+});
+
+describe("the question list and a new question, when the survey could not be read", () => {
+  it("say so instead of answering with an empty survey", async () => {
+    conditionQuestionsResolve.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+    const campaignCtx = { params: Promise.resolve({ campaignId: CAMPAIGN_ID }) };
+    const listed = await listQuestions(plainRequest(), campaignCtx);
+    expect(listed.status).toBe(500);
+    expect((await listed.json()).questions).toBeUndefined();
+    const added = await createQuestion(jsonRequest({ questionType: "free_text", prompt: "Why?" }, "POST"), campaignCtx);
+    expect(added.status).toBe(500);
+    expect((await added.json()).error).toBe("Failed to load this campaign's survey");
   });
 });

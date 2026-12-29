@@ -232,6 +232,7 @@ export const HY_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "Պարտադիր",
   "survey.optional": "Ըստ ցանկության",
   "survey.closed": "Հարցումը փակ է",
+  "survey.unavailable": "Այս հարցումը հնարավոր չեղավ բեռնել։ Մի քանի րոպեից կրկին փորձեք։",
   "survey.submit": "Ուղարկել պատասխանները",
   "survey.submitting": "Ուղարկվում է…",
   "survey.submitFailed": "Չհաջողվեց ուղարկել հարցման պատասխանները",

@@ -232,6 +232,7 @@ export const KO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "필수",
   "survey.optional": "선택",
   "survey.closed": "설문조사 마감",
+  "survey.unavailable": "이 설문조사를 불러올 수 없습니다. 몇 분 후에 다시 시도해 주세요.",
   "survey.submit": "설문조사 제출",
   "survey.submitting": "제출 중…",
   "survey.submitFailed": "설문조사를 제출하지 못했습니다",

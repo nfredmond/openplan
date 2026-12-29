@@ -232,6 +232,7 @@ export const RU_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "Обязательно",
   "survey.optional": "Необязательно",
   "survey.closed": "Опрос закрыт",
+  "survey.unavailable": "Не удалось загрузить этот опрос. Попробуйте ещё раз через несколько минут.",
   "survey.submit": "Отправить ответы",
   "survey.submitting": "Отправка…",
   "survey.submitFailed": "Не удалось отправить ответы на опрос",

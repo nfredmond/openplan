@@ -232,6 +232,7 @@ export const KM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "ចាំបាច់",
   "survey.optional": "មិនចាំបាច់",
   "survey.closed": "ការស្ទង់មតិបានបិទ",
+  "survey.unavailable": "មិនអាចផ្ទុកការស្ទង់មតិនេះបានទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលពីរបីនាទី។",
   "survey.submit": "ដាក់ស្នើការស្ទង់មតិ",
   "survey.submitting": "កំពុងដាក់ស្នើ…",
   "survey.submitFailed": "ការដាក់ស្នើការស្ទង់មតិបានបរាជ័យ",

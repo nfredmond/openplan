@@ -232,6 +232,7 @@ export const PT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "Obrigatório",
   "survey.optional": "Opcional",
   "survey.closed": "Questionário encerrado",
+  "survey.unavailable": "Não foi possível carregar este questionário. Tente novamente em alguns minutos.",
   "survey.submit": "Enviar questionário",
   "survey.submitting": "Enviando…",
   "survey.submitFailed": "Não foi possível enviar o questionário",

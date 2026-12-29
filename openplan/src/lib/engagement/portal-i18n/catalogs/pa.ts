@@ -232,6 +232,7 @@ export const PA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "ਲੋੜੀਂਦਾ",
   "survey.optional": "ਵਿਕਲਪਿਕ",
   "survey.closed": "ਸਰਵੇਖਣ ਬੰਦ ਹੈ",
+  "survey.unavailable": "ਇਹ ਸਰਵੇਖਣ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਕੁਝ ਮਿੰਟਾਂ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
   "survey.submit": "ਸਰਵੇਖਣ ਜਮ੍ਹਾਂ ਕਰੋ",
   "survey.submitting": "ਜਮ੍ਹਾਂ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ…",
   "survey.submitFailed": "ਸਰਵੇਖਣ ਜਮ੍ਹਾਂ ਨਹੀਂ ਹੋ ਸਕਿਆ",

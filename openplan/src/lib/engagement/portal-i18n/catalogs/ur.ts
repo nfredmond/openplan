@@ -232,6 +232,7 @@ export const UR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "ضروری",
   "survey.optional": "اختیاری",
   "survey.closed": "سروے بند ہے",
+  "survey.unavailable": "یہ سروے لوڈ نہیں ہو سکا۔ چند منٹ بعد دوبارہ کوشش کریں۔",
   "survey.submit": "سروے جمع کرائیں",
   "survey.submitting": "جمع کرایا جا رہا ہے…",
   "survey.submitFailed": "سروے جمع نہیں ہو سکا",
