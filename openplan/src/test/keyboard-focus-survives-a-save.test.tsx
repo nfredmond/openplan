@@ -7,6 +7,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshMock }) 
 
 import { ProjectSpendEntryControls } from "@/components/projects/project-spend-entry-controls";
 import { WorkspaceTimeZonePanel } from "@/components/workspaces/workspace-time-zone-panel";
+import { RtpFinancialLedgerEditor } from "@/components/rtp/rtp-financial-ledger-editor";
+import { RtpHorizonBandEditor } from "@/components/rtp/rtp-horizon-band-editor";
 import { FocusKeeper } from "@/components/ui/focus-keeper";
 import type { ProjectSpendEntryRow } from "@/lib/projects/budget-queries";
 
@@ -203,5 +205,71 @@ describe("keyboard focus through a save", () => {
     // The dialog returned focus before the button was disabled, so it was kept.
     expect(remove).toBeEnabled();
     expect(document.activeElement).toBe(remove);
+  });
+});
+
+describe("the regional plan's money lines and periods", () => {
+  const BANDS = [
+    { id: "near", label: "Near term", startYear: 2026, endYear: 2035, escalationTargetYear: null, costEstimateBasis: "itemized" as const, sortOrder: 0 },
+    { id: "far", label: "Far term", startYear: 2036, endYear: 2050, escalationTargetYear: null, costEstimateBasis: "itemized" as const, sortOrder: 1 },
+  ];
+  const line = (id: string, sourceName: string, horizonBandId = "near") => ({
+    id, horizonBandId, entryKind: "revenue" as const, sourceName, amount: "100.00", amountBasisYear: 2026, notes: null,
+  });
+  const button = (name: string | RegExp) => screen.getByRole("button", { name });
+  const ok = () => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ projectLinksUnassigned: 0 }), { status: 200 })));
+
+  it("returns to the line that was edited, says Saved., and comes back on Escape", async () => {
+    ok();
+    render(<RtpFinancialLedgerEditor rtpCycleId="cycle" bands={BANDS} lines={[line("a", "Sales tax"), line("b", "Gas tax")]} canWrite />);
+    fireEvent.click(button("Edit Gas tax"));
+    expect(document.activeElement?.closest("form")).not.toBeNull();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(button("Edit Gas tax")).toHaveFocus();
+
+    fireEvent.click(button("Edit Gas tax"));
+    fireEvent.change(screen.getByDisplayValue("Gas tax"), { target: { value: "Fuel tax" } });
+    fireEvent.submit(document.querySelector("form")!);
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
+    expect(button("Edit Gas tax")).toHaveFocus();
+    // The next form starts clean.
+    fireEvent.click(button("Edit Sales tax"));
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+  });
+
+  it("moves to the period's name when a line is removed", async () => {
+    ok();
+    render(<RtpFinancialLedgerEditor rtpCycleId="cycle" bands={BANDS} lines={[line("a", "Sales tax", "far")]} canWrite />);
+    fireEvent.click(button("Remove Sales tax"));
+    await confirmDestructiveAction("Remove this line");
+    await waitFor(() => expect(screen.getByText("Far term", { selector: "p" })).toHaveFocus());
+    expect(screen.getByRole("status")).toHaveTextContent("Removed.");
+  });
+
+  it("keeps the typed line and explains a lost connection in plain words", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    render(<RtpFinancialLedgerEditor rtpCycleId="cycle" bands={BANDS} lines={[line("a", "Sales tax")]} canWrite />);
+    fireEvent.click(button("Edit Sales tax"));
+    fireEvent.change(screen.getByDisplayValue("Sales tax"), { target: { value: "Transit tax" } });
+    fireEvent.submit(document.querySelector("form")!);
+    expect(await screen.findByRole("alert")).toHaveTextContent("OpenPlan did not receive a response while trying to save this line.");
+    expect(screen.getByDisplayValue("Transit tax")).toBeInTheDocument();
+  });
+
+  it("returns to the period that was edited, and to the heading when one is removed", async () => {
+    ok();
+    render(<RtpHorizonBandEditor rtpCycleId="cycle" bands={BANDS} canWrite />);
+    const edit = () => screen.getAllByRole("button", { name: /^Edit/ })[1];
+    fireEvent.click(edit());
+    expect(screen.getByDisplayValue("Far term")).toHaveFocus();
+    fireEvent.change(screen.getByDisplayValue("Far term"), { target: { value: "Later" } });
+    fireEvent.submit(document.querySelector("form")!);
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
+    expect(edit()).toHaveFocus();
+
+    fireEvent.click(screen.getAllByRole("button", { name: /^Remove/ })[1]);
+    await confirmDestructiveAction("Remove this period");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Planning periods" })).toHaveFocus());
+    expect(screen.getByText("Period removed.")).toBeInTheDocument();
   });
 });
