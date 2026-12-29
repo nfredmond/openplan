@@ -88,6 +88,7 @@ describe("buildScenarioComparisonBoard", () => {
     expect(cards[0]?.baselineEvidenceSource).toBe("analysis_run");
     expect(cards[0]?.candidateModelRun).toBeNull();
     expect(cards[0]?.changedMetricCount).toBeGreaterThan(0);
+    expect(cards[0]?.movementLabel).toMatch(new RegExp(`^${cards[0]?.changedMetricCount} of ${cards[0]?.comparedMetricCount} `));
     expect(cards[0]?.headlineMetrics[0]?.deltaLabel).toBe("+11");
     // A higher screening score is not "better": no validated bands exist, so a
     // score change carries no success or warning tone.

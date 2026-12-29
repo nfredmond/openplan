@@ -4,8 +4,8 @@ import type { Run } from "@/components/runs/RunHistory";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { type CrashCoverageComparison, deltaTone, formatDelta } from "@/lib/analysis/compare";
-import { toneFromDelta } from "@/lib/ui/status";
+import { type ComparisonMovement, type CrashCoverageComparison, deltaTone, formatDelta } from "@/lib/analysis/compare";
+import { type StatusTone, toneFromDelta } from "@/lib/ui/status";
 import { formatRunTimestamp } from "./_helpers";
 import type { AnalysisResult } from "./_types";
 import type {
@@ -18,15 +18,12 @@ type ExploreRunComparisonCardProps = {
   analysisResult: AnalysisResult;
   comparisonRun: Run;
   crashCoverage: CrashCoverageComparison;
-  comparisonMetricChangeCount: number;
-  comparisonViewDifferenceCount: number;
+  comparisonMovement: ComparisonMovement;
+  comparisonMapView: { label: string; tone: StatusTone };
   comparisonNarrativeLead: ComparisonNarrativeLead;
   comparisonHeadlineDeltas: ComparisonDelta[];
   comparisonSupportingDeltas: ComparisonDelta[];
-  comparisonChangedDeltas: ComparisonDelta[];
   prioritizedMapViewComparisonRows: MapViewComparisonRow[];
-  changedMapViewRows: MapViewComparisonRow[];
-  alignedMapViewRows: MapViewComparisonRow[];
   currentRunTitle: string;
   currentRunTimestampLabel: string;
   currentRunNarrativeLabel: string;
@@ -46,15 +43,12 @@ export function ExploreRunComparisonCard({
   analysisResult,
   comparisonRun,
   crashCoverage,
-  comparisonMetricChangeCount,
-  comparisonViewDifferenceCount,
+  comparisonMovement,
+  comparisonMapView,
   comparisonNarrativeLead,
   comparisonHeadlineDeltas,
   comparisonSupportingDeltas,
-  comparisonChangedDeltas,
   prioritizedMapViewComparisonRows,
-  changedMapViewRows,
-  alignedMapViewRows,
   currentRunTitle,
   currentRunTimestampLabel,
   currentRunNarrativeLabel,
@@ -69,25 +63,16 @@ export function ExploreRunComparisonCard({
   onExportComparisonCsv,
   onExportComparisonJson,
 }: ExploreRunComparisonCardProps) {
-  const partial = [...comparisonHeadlineDeltas, ...comparisonSupportingDeltas].some(row => row.incomparable);
+  const movementTone = comparisonMovement.changed > 0 ? "info" : "neutral";
+  const likeForLike = comparisonMovement.compared === comparisonMovement.total && comparisonMapView.tone === "success";
   return (
     <Card className="analysis-explore-surface analysis-explore-surface-comparison">
       <CardHeader className="gap-3 border-b border-border px-6 py-5">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone="warning">Pinned baseline</StatusBadge>
-          <StatusBadge tone={comparisonMetricChangeCount > 0 ? "info" : "neutral"}>
-            {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts` : "No measured differences"}
-          </StatusBadge>
-          <StatusBadge tone={comparisonViewDifferenceCount > 0 ? "warning" : "success"}>
-            {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} view differences` : "Map view aligned"}
-          </StatusBadge>
-          <StatusBadge tone={comparisonNarrativeLead.tone}>
-            {partial || comparisonViewDifferenceCount > 0
-              ? "Evidence caution"
-              : comparisonMetricChangeCount > 0
-                ? "Like-for-like read"
-                : "Stable comparison"}
-          </StatusBadge>
+          <StatusBadge tone={movementTone}>{comparisonMovement.label}</StatusBadge>
+          <StatusBadge tone={comparisonMapView.tone}>{comparisonMapView.label}</StatusBadge>
+          {likeForLike ? <StatusBadge tone="success">Like for like</StatusBadge> : <StatusBadge tone="warning">Compare with care</StatusBadge>}
         </div>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-2">
@@ -103,7 +88,7 @@ export function ExploreRunComparisonCard({
             <p className="analysis-run-identity-record">{comparisonRun.id}</p>
             <div className="analysis-run-identity-chip-row">
               <span className="analysis-run-identity-chip">{baselineRunNarrativeLabel} narrative</span>
-              <span className="analysis-run-identity-chip">{baselineRunMapContextLabel} map context</span>
+              <span className="analysis-run-identity-chip">Map settings: {baselineRunMapContextLabel}</span>
             </div>
           </div>
         </div>
@@ -151,7 +136,7 @@ export function ExploreRunComparisonCard({
                       <p className="analysis-run-pair-field-value">{currentRunNarrativeLabel}</p>
                     </div>
                     <div className="analysis-run-pair-field">
-                      <p className="analysis-run-pair-field-label">Map context</p>
+                      <p className="analysis-run-pair-field-label">Map settings</p>
                       <p className="analysis-run-pair-field-value">{currentRunMapContextLabel}</p>
                     </div>
                     <div className="analysis-run-pair-field">
@@ -194,7 +179,7 @@ export function ExploreRunComparisonCard({
                       <p className="analysis-run-pair-field-value">{baselineRunNarrativeLabel}</p>
                     </div>
                     <div className="analysis-run-pair-field">
-                      <p className="analysis-run-pair-field-label">Map context</p>
+                      <p className="analysis-run-pair-field-label">Map settings</p>
                       <p className="analysis-run-pair-field-value">{baselineRunMapContextLabel}</p>
                     </div>
                     <div className="analysis-run-pair-field">
@@ -268,14 +253,6 @@ export function ExploreRunComparisonCard({
                 <p className="analysis-comparison-narrative-title">{comparisonNarrativeLead.title}</p>
                 <p className="analysis-comparison-narrative-copy">{comparisonNarrativeLead.detail}</p>
               </div>
-              <div className="analysis-comparison-narrative-badges">
-                <StatusBadge tone={comparisonMetricChangeCount > 0 ? "info" : "neutral"}>
-                  {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} score or count shifts` : "No measured differences"}
-                </StatusBadge>
-                <StatusBadge tone={comparisonViewDifferenceCount > 0 ? "warning" : "success"}>
-                  {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} evidence differences` : "Map views aligned"}
-                </StatusBadge>
-              </div>
             </div>
 
             <div className="analysis-comparison-narrative-section">
@@ -283,9 +260,7 @@ export function ExploreRunComparisonCard({
                 <div>
                   <h3 className="analysis-comparison-section-label">Key metric differences</h3>
                 </div>
-                <StatusBadge tone={comparisonChangedDeltas.length > 0 ? "info" : "neutral"}>
-                  {comparisonChangedDeltas.length > 0 ? `${comparisonChangedDeltas.length} metrics moved` : "No measured differences"}
-                </StatusBadge>
+                <StatusBadge tone={movementTone}>{comparisonMovement.label}</StatusBadge>
               </div>
 
               <div className="analysis-comparison-headline-grid">
@@ -406,85 +381,58 @@ export function ExploreRunComparisonCard({
                 <div>
                   <h3 className="analysis-comparison-section-label">Map layers and coverage</h3>
                   <p className="analysis-comparison-section-copy">
-                    Use these checks to confirm whether both runs were reviewed with the same tract, crash, and overlay context.
+                    Check that both runs were read with the same map layers and filters.
                   </p>
                 </div>
-                <StatusBadge tone={comparisonViewDifferenceCount > 0 ? "warning" : "success"}>
-                  {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} context conflicts` : "All context checks aligned"}
-                </StatusBadge>
+                <StatusBadge tone={comparisonMapView.tone}>{comparisonMapView.label}</StatusBadge>
               </div>
 
-              {prioritizedMapViewComparisonRows.length > 0 ? (
-                <div className="analysis-comparison-evidence-stack">
-                  <div className="analysis-comparison-evidence-group">
-                    <div className="analysis-comparison-evidence-group-head">
-                      <p className="analysis-comparison-evidence-group-label">Differences requiring interpretation</p>
-                      <p className="analysis-comparison-evidence-group-copy">
-                        {changedMapViewRows.length > 0
-                          ? "These differences may explain part of the score change above, or they may show that the two runs were reviewed under different map conditions."
-                          : "No tract, crash, or overlay posture conflicts were detected between current and baseline."}
-                      </p>
-                    </div>
-                    <div className="analysis-comparison-evidence-list">
-                      {changedMapViewRows.length > 0 ? (
-                        changedMapViewRows.map((row) => (
-                          <article key={row.label} className="analysis-comparison-evidence-row is-changed">
-                            <div className="analysis-comparison-evidence-row-head">
-                              <p className="analysis-comparison-evidence-row-label">{row.label}</p>
-                              <StatusBadge tone="warning">Different</StatusBadge>
-                            </div>
-                            <div className="analysis-comparison-evidence-values">
-                              <p>
-                                <span>Current</span>
-                                <strong>{row.current}</strong>
-                              </p>
-                              <p>
-                                <span>Baseline</span>
-                                <strong>{row.baseline}</strong>
-                              </p>
-                            </div>
-                          </article>
-                        ))
-                      ) : (
-                        <div className="analysis-comparison-evidence-empty">
-                          <p>All saved map-context checks are aligned across the active pair.</p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {alignedMapViewRows.length > 0 ? (
-                    <div className="analysis-comparison-evidence-group is-secondary">
+              <div className="analysis-comparison-evidence-stack">
+                {[
+                  { label: "Different", rows: prioritizedMapViewComparisonRows.filter((row) => row.changed) },
+                  { label: "Not compared", rows: prioritizedMapViewComparisonRows.filter((row) => row.changed === null) },
+                  { label: "The same", rows: prioritizedMapViewComparisonRows.filter((row) => row.changed === false) },
+                ].map((group) =>
+                  group.rows.length > 0 ? (
+                    <div key={group.label} className={`analysis-comparison-evidence-group${group.label === "Different" ? "" : " is-secondary"}`}>
                       <div className="analysis-comparison-evidence-group-head">
-                        <p className="analysis-comparison-evidence-group-label">Aligned context checks</p>
-                        <p className="analysis-comparison-evidence-group-copy">
-                          These matching checks support a like-for-like reading of the comparison where the evidence frame stayed constant.
-                        </p>
+                        <p className="analysis-comparison-evidence-group-label">{group.label}</p>
                       </div>
                       <div className="analysis-comparison-evidence-list">
-                        {alignedMapViewRows.map((row) => (
-                          <article key={row.label} className="analysis-comparison-evidence-row is-aligned">
+                        {group.rows.map((row) => (
+                          <article
+                            key={row.label}
+                            className={`analysis-comparison-evidence-row ${row.changed ? "is-changed" : "is-aligned"}`}
+                          >
                             <div className="analysis-comparison-evidence-row-head">
                               <p className="analysis-comparison-evidence-row-label">{row.label}</p>
-                              <StatusBadge tone="neutral">Aligned</StatusBadge>
                             </div>
-                            <div className="analysis-comparison-evidence-values is-single">
-                              <p>
-                                <span>Current / baseline</span>
-                                <strong>{row.current}</strong>
-                              </p>
+                            <div className={`analysis-comparison-evidence-values${row.changed === false ? " is-single" : ""}`}>
+                              {row.changed === false ? (
+                                <p>
+                                  <span>Current / baseline</span>
+                                  <strong>{row.current}</strong>
+                                </p>
+                              ) : (
+                                <>
+                                  <p>
+                                    <span>Current</span>
+                                    <strong>{row.current}</strong>
+                                  </p>
+                                  <p>
+                                    <span>Baseline</span>
+                                    <strong>{row.baseline}</strong>
+                                  </p>
+                                </>
+                              )}
                             </div>
                           </article>
                         ))}
                       </div>
                     </div>
-                  ) : null}
-                </div>
-              ) : (
-                <div className="analysis-comparison-evidence-empty">
-                  <p>No saved map context is attached to the baseline yet, so compare the results with extra caution.</p>
-                </div>
-              )}
+                  ) : null
+                )}
+              </div>
             </div>
 
             <div className="analysis-comparison-actions">

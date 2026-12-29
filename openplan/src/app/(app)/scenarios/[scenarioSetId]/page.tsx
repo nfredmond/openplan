@@ -1011,8 +1011,8 @@ export default async function ScenarioSetDetailPage({
                     <div className="module-record-head">
                       <div className="module-record-main">
                         <div className="module-record-kicker">
-                          <StatusBadge tone="success">Ready to compare</StatusBadge>
-                          <StatusBadge tone="info">{card.changedMetricCount} metrics moved</StatusBadge>
+                          {card.comparedMetricCount > 0 ? <StatusBadge tone="success">Ready to compare</StatusBadge> : null}
+                          <StatusBadge tone={card.changedMetricCount > 0 ? "info" : "neutral"}>{card.movementLabel}</StatusBadge>
                           {card.evidenceSource === "model_run" || card.baselineEvidenceSource === "model_run" ? (
                             <StatusBadge tone="warning">Worker model run evidence (screening)</StatusBadge>
                           ) : null}

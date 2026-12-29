@@ -365,7 +365,7 @@ function comparisonFacts(current: Record<string, unknown>, baseline: Record<stri
     current: facts(current), baseline: facts(baseline), crashesWithheld: coverage.reason !== null,
     note: [
       coverage.reason, "Crash records", coverage.current, "Baseline", coverage.baseline,
-      "Use only these measured differences",
+      rows.some(row => row.delta !== null) ? "Use only these measured differences" : "Nothing in these two runs could be compared",
       ...rows.filter(row => row.delta !== null).map(row => row.label + " " + row.delta),
     ].filter(Boolean).join(" · "),
   };

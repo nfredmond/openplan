@@ -799,6 +799,8 @@ describe("ScenarioSetDetailPage", () => {
         baselineRunId: "run-baseline",
         baselineRunTitle: "Existing conditions run",
         changedMetricCount: 4,
+        comparedMetricCount: 8,
+        movementLabel: "4 of 8 figures changed",
         analysisHref: "/explore?runId=run-alt-1&baselineRunId=run-baseline",
         headlineMetrics: [
           {
@@ -828,12 +830,35 @@ describe("ScenarioSetDetailPage", () => {
 
     await renderPage("comparisons");
 
+    expect(screen.getByText("Ready to compare")).toBeInTheDocument();
+    expect(screen.getByText("4 of 8 figures changed")).toBeInTheDocument();
     expect(screen.getByText(/Caveat and source context/i)).toBeInTheDocument();
     expect(screen.getByText(/Protected bike package compared against Existing conditions/i)).toBeInTheDocument();
     expect(screen.getByText(/No behavioral-onramp KPI rows are read by this board/i)).toBeInTheDocument();
     expect(screen.getByText(/not a validated behavioral forecast/i)).toBeInTheDocument();
     expect(screen.getByText(/ready for a draft comparison packet/i)).toBeInTheDocument();
     expect(screen.queryByText(/overallScore/)).not.toBeInTheDocument();
+  });
+
+  it("does not call a pair ready to compare when nothing in it could be compared", async () => {
+    buildScenarioComparisonBoardMock.mockReturnValueOnce([
+      {
+        entryId: "entry-alt-1",
+        candidateLabel: "Protected bike package",
+        baselineLabel: "Existing conditions",
+        changedMetricCount: 0,
+        comparedMetricCount: 0,
+        movementLabel: "Nothing could be compared",
+        analysisHref: "/explore",
+        headlineMetrics: [],
+        sourceContext: {},
+      },
+    ]);
+
+    await renderPage("comparisons");
+
+    expect(screen.getByText("Nothing could be compared")).toBeInTheDocument();
+    expect(screen.queryByText("Ready to compare")).toBeNull();
   });
 
   /**
@@ -865,6 +890,8 @@ describe("ScenarioSetDetailPage", () => {
         baselineRunId: "run-baseline",
         baselineRunTitle: "Existing conditions run",
         changedMetricCount: 1,
+        comparedMetricCount: 2,
+        movementLabel: "1 of 2 compared figures changed",
         analysisHref: "/explore?runId=run-alt-1&baselineRunId=run-baseline",
         headlineMetrics: [
           {

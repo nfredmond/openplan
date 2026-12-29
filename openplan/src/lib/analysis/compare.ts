@@ -257,6 +257,28 @@ export function buildMetricDeltas(
   });
 }
 
+/**
+ * How many figures could be compared, and how many of those changed.
+ *
+ * A null delta was never compared, so it is counted on neither side. "No
+ * change" beside a pair of runs with nothing to subtract is a finding nobody made.
+ */
+export function describeMovement(deltas: readonly Pick<MetricDelta, "delta">[]) {
+  const compared = deltas.filter((row) => row.delta !== null);
+  const changed = compared.filter((row) => row.delta !== 0).length;
+  const count = compared.length;
+  const figures = `${count < deltas.length ? "compared " : ""}figure${count === 1 ? "" : "s"}`;
+  return {
+    changed,
+    compared: count,
+    total: deltas.length,
+    label: count === 0 ? "Nothing could be compared"
+      : changed > 0 ? `${changed} of ${count} ${figures} changed` : `No change in ${count} ${figures}`,
+  };
+}
+
+export type ComparisonMovement = ReturnType<typeof describeMovement>;
+
 export function formatDelta(delta: number | null): string {
   if (delta === null) return "No comparison";
   if (delta > 0) return `+${delta}`;

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { describeMovement } from "@/lib/analysis/compare";
 import { ExploreCurrentResultCard } from "@/app/(app)/explore/_components/explore-current-result-card";
 import {
   CORRIDOR_DECISION_USE_STATUS,
@@ -59,8 +60,8 @@ function buildProps(overrides: Partial<Props> = {}): Props {
       },
     ],
     sourceReviewCount: 0,
-    comparisonMetricChangeCount: 0,
-    comparisonViewDifferenceCount: 0,
+    comparisonMovement: describeMovement([]),
+    comparisonMapView: { label: "Map settings match", tone: "success" },
     onExportMetrics: vi.fn(),
     onExportGeojson: vi.fn(),
     ...overrides,
@@ -155,8 +156,8 @@ describe("ExploreCurrentResultCard", () => {
       <ExploreCurrentResultCard
         {...buildProps({
           comparisonActive: true,
-          comparisonMetricChangeCount: 3,
-          comparisonViewDifferenceCount: 2,
+          comparisonMovement: describeMovement([{ delta: 2 }, { delta: 0 }, { delta: null }]),
+          comparisonMapView: { label: "2 map settings differ", tone: "warning" },
           onExportMetrics,
           onExportGeojson,
         })}
@@ -164,8 +165,8 @@ describe("ExploreCurrentResultCard", () => {
     );
 
     expect(screen.getByText("Paired with baseline")).toBeInTheDocument();
-    expect(screen.getByText("3 metric shifts pending review")).toBeInTheDocument();
-    expect(screen.getByText("2 view posture differences")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2 compared figures changed")).toBeInTheDocument();
+    expect(screen.getByText("2 map settings differ")).toBeInTheDocument();
     expect(screen.getByText("2 context checks saved")).toBeInTheDocument();
     expect(screen.getByText("Source checks look good")).toBeInTheDocument();
 

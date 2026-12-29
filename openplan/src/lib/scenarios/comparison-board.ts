@@ -1,4 +1,4 @@
-import { compareCrashCoverage, buildMetricDeltas, formatDelta, type MetricDelta } from "@/lib/analysis/compare";
+import { compareCrashCoverage, buildMetricDeltas, describeMovement, formatDelta, type MetricDelta } from "@/lib/analysis/compare";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
 import { buildScenarioStudioHref } from "@/lib/scenarios/catalog";
 import {
@@ -72,6 +72,9 @@ export type ScenarioComparisonBoardCard = {
   candidateModelRun: { engineKey: string; status: string } | null;
   baselineModelRun: { engineKey: string; status: string } | null;
   changedMetricCount: number;
+  /** Zero when no figure has a comparable value in both runs. */
+  comparedMetricCount: number;
+  movementLabel: string;
   analysisHref: string;
   headlineMetrics: ScenarioComparisonBoardMetric[];
   sourceContext: ScenarioComparisonSourceContext;
@@ -230,7 +233,8 @@ export function buildScenarioComparisonBoard({
     .map(({ entry, evidence }) => {
       const deltas = buildMetricDeltas(evidence.metrics, baselineEvidence.metrics);
       const coverage = compareCrashCoverage(evidence.metrics, baselineEvidence.metrics);
-      const changedMetricCount = deltas.filter((metric) => metric.delta !== null && metric.delta !== 0).length;
+      const movement = describeMovement(deltas);
+      const changedMetricCount = movement.changed;
       const headlineMetrics = deltas.slice(0, 4).map((metric) => ({
         key: metric.key,
         label: metric.label,
@@ -258,6 +262,8 @@ export function buildScenarioComparisonBoard({
         candidateModelRun: evidence.modelRun,
         baselineModelRun: baselineEvidence.modelRun,
         changedMetricCount,
+        comparedMetricCount: movement.compared,
+        movementLabel: movement.label,
         // The Studio deep-link only understands Analysis Studio run ids; a
         // model-run-backed card links without run pinning rather than pointing
         // Studio at an id it cannot open.

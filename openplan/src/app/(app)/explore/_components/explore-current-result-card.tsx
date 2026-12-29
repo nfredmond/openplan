@@ -8,8 +8,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
+import type { ComparisonMovement } from "@/lib/analysis/compare";
 import type { DecisionUseDisclosure } from "@/lib/analysis/decision-use";
 import { scoreWithheldReason } from "@/lib/analysis/score-presentation";
+import type { StatusTone } from "@/lib/ui/status";
 import type { AnalysisResult } from "./_types";
 import { withPlanningContext } from "@/lib/projects/planning-context";
 import type {
@@ -33,8 +35,8 @@ type ExploreCurrentResultCardProps = {
   resultStatusBadges: ResultStatusBadge[];
   sourceTransparency: SourceTransparency[];
   sourceReviewCount: number;
-  comparisonMetricChangeCount: number;
-  comparisonViewDifferenceCount: number;
+  comparisonMovement: ComparisonMovement;
+  comparisonMapView: { label: string; tone: StatusTone };
   onExportMetrics: () => void;
   onExportGeojson: () => void;
   projectId?: string | null;
@@ -53,8 +55,8 @@ export function ExploreCurrentResultCard({
   resultStatusBadges,
   sourceTransparency,
   sourceReviewCount,
-  comparisonMetricChangeCount,
-  comparisonViewDifferenceCount,
+  comparisonMovement,
+  comparisonMapView,
   onExportMetrics,
   onExportGeojson,
   projectId = null,
@@ -96,7 +98,7 @@ export function ExploreCurrentResultCard({
             <p className="analysis-run-identity-record">{analysisResult.runId}</p>
             <div className="analysis-run-identity-chip-row">
               <span className="analysis-run-identity-chip">{currentRunNarrativeLabel} narrative</span>
-              <span className="analysis-run-identity-chip">{currentRunMapContextLabel} map context</span>
+              <span className="analysis-run-identity-chip">Map settings: {currentRunMapContextLabel}</span>
             </div>
           </div>
         </div>
@@ -111,12 +113,8 @@ export function ExploreCurrentResultCard({
               </p>
             </div>
             <div className="analysis-run-pair-bridge-badges">
-              <StatusBadge tone={comparisonMetricChangeCount > 0 ? "info" : "neutral"}>
-                {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts pending review` : "No measured differences"}
-              </StatusBadge>
-              <StatusBadge tone={comparisonViewDifferenceCount > 0 ? "warning" : "success"}>
-                {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} view posture differences` : "View posture aligned"}
-              </StatusBadge>
+              <StatusBadge tone={comparisonMovement.changed > 0 ? "info" : "neutral"}>{comparisonMovement.label}</StatusBadge>
+              <StatusBadge tone={comparisonMapView.tone}>{comparisonMapView.label}</StatusBadge>
             </div>
           </div>
         ) : null}
