@@ -39,7 +39,6 @@ import type { PacketAttention, RtpPacketReportRow } from "./_components/_types";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { countPlanCopiedText, groupByProject, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
 import { PUBLIC_COMMENT_CAMPAIGN_COLUMNS, type CampaignRow } from "@/lib/engagement/public-comment-link";
-import { getPublicPortalState } from "@/lib/engagement/public-portal";
 import { planReviewNow } from "@/lib/rtp/catalog";
 import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 
@@ -401,11 +400,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         grantsFollowThrough,
         readiness,
         workflow: buildRtpCycleWorkflowSummary({ status: cycle.status, readiness,
-          reviewNow: planReviewNow({
-            status: cycle.status, openAt: cycle.public_review_open_at, closeAt: cycle.public_review_close_at,
-            calendar: verifiedCalendar(calendar), now, campaigns: campaignsFailed ? null : campaigns.map((row) => row.status),
-            accepting: campaignsFailed ? null : campaigns.some((row) => getPublicPortalState(row, { now }).isAcceptingSubmissions),
-          }),
+          reviewNow: planReviewNow(cycle, { calendar: verifiedCalendar(calendar), now, campaigns: campaignsFailed ? null : campaigns }),
         }),
         modelingCountyRunId: defaultModelingCountyRunId,
         comparisonBackedProjectCount: cycleLinks.filter(

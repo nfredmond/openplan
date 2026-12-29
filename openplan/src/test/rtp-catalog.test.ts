@@ -1,27 +1,75 @@
 import { describe, expect, it } from "vitest";
 import {
   planReviewNow,
+  buildRtpCycleWorkflowSummary,
   buildRtpPublicReviewSummary,
   buildRtpReleaseReviewSummary,
   currentRtpSavedLabel,
   parseStoredRtpPublicReviewSummary,
-  type RtpCampaignState,
 } from "@/lib/rtp/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 
-it("checks both the plan clock and an accepting campaign before inviting comments", () => {
-  const input = { status: "public_review", openAt: "2027-03-02T01:00:00Z", closeAt: "2027-04-01T01:00:00Z",
-    calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" as const },
-    now: new Date("2027-03-10T17:00:00Z"), campaigns: ["active"], accepting: true };
-  expect(planReviewNow(input).label).toBe("Public review open");
-  expect(planReviewNow({ ...input, accepting: false }).label).toBe("No campaign taking comments");
-  expect(planReviewNow({ ...input, campaigns: [], accepting: false }).label).toBe("No campaign linked");
-  expect(planReviewNow({ ...input, campaigns: ["draft"], accepting: false }).label).toBe("Campaign in draft");
-  const future = planReviewNow({ ...input, now: new Date("2027-03-01T00:00:00Z") });
-  expect(future.label).toContain("Public review opens March 1, 2027");
-  expect(future.detail).not.toMatch(/taking comments/);
-  expect(planReviewNow({ ...input, now: new Date("2027-04-01T02:00:00Z") }).label).toBe("Public review closed");
-  expect(planReviewNow({ ...input, campaigns: null, accepting: null }).label).toBe("Campaign status unavailable");
+type Campaigns = Parameters<typeof planReviewNow>[1]["campaigns"];
+/** A campaign residents can answer now. */
+const live = { status: "active", share_token: "reviewlink123", allow_public_submissions: true, submissions_closed_at: null };
+
+describe("planReviewNow", () => {
+  const plan = { status: "public_review", public_review_open_at: "2027-03-02T01:00:00Z", public_review_close_at: "2027-04-01T01:00:00Z" };
+  const during = "2027-03-10T17:00:00Z", before = "2027-01-01T17:00:00Z", after = "2027-04-01T02:00:00Z";
+  const review = (campaigns: Campaigns, now: string, of: Parameters<typeof planReviewNow>[0] = {}) =>
+    planReviewNow({ ...plan, ...of }, { campaigns, now: new Date(now), calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" } });
+
+  it.each<[string, Campaigns, string, string | undefined]>([
+    ["taking comments", [live], "Public review open", "Collect and approve comments."],
+    ["taking comments beside a draft", [{ status: "draft" }, live], "Public review open", "Collect and approve comments."],
+    ["with no public link", [{ status: "active", allow_public_submissions: true }], "No campaign taking comments", "Open a campaign for comments or change the review dates."],
+    ["closed", [{ status: "closed" }], "No campaign taking comments", "Open a campaign for comments or change the review dates."],
+    ["closed to comments", [{ ...live, submissions_closed_at: "2027-03-05T00:00:00Z" }], "No campaign taking comments", "Open a campaign for comments or change the review dates."],
+    ["past its own end date", [{ ...live, participation_ends_at: "2027-03-05T00:00:00Z" }], "No campaign taking comments", "Open a campaign for comments or change the review dates."],
+    ["before its own start date", [{ ...live, participation_starts_at: "2027-03-20T00:00:00Z" }], "No campaign taking comments", "Collect comments when the campaign opens."],
+    ["a draft", [{ status: "draft" }], "Campaign in draft", "Set the campaign to Active."],
+    ["two drafts", [{ status: "draft" }, { status: "draft" }], "Campaign in draft", "Set a campaign to Active."],
+    ["missing", [], "No campaign linked", "Link a campaign to this plan."],
+    ["unread", null, "Review dates are open", undefined],
+  ])("inside the review dates, with a campaign %s", (_state, campaigns, label, task) => {
+    expect(review(campaigns, during)).toMatchObject({ label, actionItems: task ? [task] : [] });
+  });
+
+  it.each<[Campaigns, string, string | undefined]>([
+    [[{ status: "draft" }], "The campaign is still a draft.", "Set the campaign to Active when review opens."],
+    [[{ status: "closed" }], "No campaign is taking comments.", "Open a campaign for comments when review opens."],
+    [[live], "At least one campaign is taking comments.", "Collect and approve comments."],
+    [[], "No campaign is linked to this plan.", "Link a campaign to this plan."],
+    [null, "Campaign status unavailable.", undefined],
+  ])("names the opening date until it comes", (campaigns, detail, task) => {
+    const now = review(campaigns, before);
+    expect(now.label).toBe("Public review opens March 1, 2027 at 17:00 (America/Los_Angeles)");
+    expect(now).toMatchObject({ detail, tone: "info", actionItems: task ? [task] : [] });
+  });
+
+  it("says review closed only when a recorded period has ended, and gives a finished plan no task", () => {
+    for (const status of ["public_review", "adopted", "archived"]) {
+      expect(review([{ status: "draft" }], after, { status })).toMatchObject({
+        label: "Public review closed", detail: "Review ended March 31, 2027 at 18:00 (America/Los_Angeles).", actionItems: [],
+      });
+    }
+    for (const status of ["adopted", "archived"]) {
+      const unscheduled = review([], after, { status, public_review_open_at: null, public_review_close_at: null });
+      expect(unscheduled).toEqual({ label: "No review dates recorded", detail: `This plan is ${status}.`, tone: "neutral", actionItems: [] });
+      expect(review([{ status: "draft" }], during, { status })).toMatchObject({ label: "Review dates have not passed", actionItems: [] });
+    }
+    expect(review([live], during, { public_review_open_at: null, public_review_close_at: null })).toMatchObject({
+      label: "Review dates not set", actionItems: ["Set the opening and closing dates for public review."],
+    });
+  });
+
+  it("keeps the stage label saved packets are compared by, whatever the dates say", () => {
+    const readiness = { ready: true } as Parameters<typeof buildRtpCycleWorkflowSummary>[0]["readiness"];
+    for (const now of [before, during, after]) {
+      const reviewNow = review([live], now);
+      expect(buildRtpCycleWorkflowSummary({ status: "public_review", readiness, reviewNow })).toEqual({ ...reviewNow, stageLabel: "Public review active" });
+    }
+  });
 });
 
 describe("labels saved in older packets", () => {
@@ -124,6 +172,9 @@ describe("buildRtpReleaseReviewSummary", () => {
 });
 
 describe("buildRtpPublicReviewSummary", () => {
+  /** No task of its own, for the cases the review dates do not decide. */
+  const none = { label: "", detail: "", tone: "neutral" as const, actionItems: [] };
+
   it("flags missing public review pieces", () => {
     const summary = buildRtpPublicReviewSummary({
       status: "draft",
@@ -131,7 +182,7 @@ describe("buildRtpPublicReviewSummary", () => {
       publicReviewCloseAt: null,
       cycleLevelCampaignCount: 0,
       chapterCampaignCount: 0,
-      campaigns: [],
+      reviewNow: none,
       packets: { examined: true, recordCount: 0, generatedCount: 0 },
       waitingCommentCount: 0,
       approvedCommentCount: 0,
@@ -144,34 +195,26 @@ describe("buildRtpPublicReviewSummary", () => {
   });
 
   /** A plan in public review with a current packet: the page the board packet's next step is read on. */
-  function reviewWith(campaigns: RtpCampaignState[], comments: { waiting?: number; approved?: number; ready?: number } = {}, status = "public_review") {
+  function reviewWith(campaigns: NonNullable<Campaigns>, comments: { waiting?: number; approved?: number; ready?: number } = {}, status = "public_review", now = "2026-04-10T00:00:00Z") {
+    const plan = { status, public_review_open_at: "2026-04-01", public_review_close_at: "2026-04-30" };
+    const reviewNow = planReviewNow(plan, { campaigns, calendar: null, now: new Date(now) });
     const summary = buildRtpPublicReviewSummary({
-      status, publicReviewOpenAt: "2026-04-01", publicReviewCloseAt: "2026-04-30",
-      cycleLevelCampaignCount: campaigns.length, chapterCampaignCount: 0, campaigns,
+      status, publicReviewOpenAt: plan.public_review_open_at, publicReviewCloseAt: plan.public_review_close_at,
+      cycleLevelCampaignCount: campaigns.length, chapterCampaignCount: 0, reviewNow,
       packets: { examined: true, recordCount: 1, generatedCount: 1 },
       waitingCommentCount: comments.waiting ?? 0, approvedCommentCount: comments.approved ?? 0, readyCommentCount: comments.ready ?? 0,
     });
-    return { summary, release: buildRtpReleaseReviewSummary({ packetFreshnessLabel: PACKET_FRESHNESS_LABELS.CURRENT, publicReviewSummary: summary }) };
+    return { summary, release: buildRtpReleaseReviewSummary({ packetFreshnessLabel: PACKET_FRESHNESS_LABELS.CURRENT, publicReviewSummary: summary, reviewNow }) };
   }
 
   it.each([
-    ["draft", [{ status: "draft" }], "Set the campaign to Active"],
-    ["two drafts", [{ status: "draft" }, { status: "draft" }], "Set a campaign to Active"],
-    ["open", [{ status: "draft" }, { status: "active", submissions_closed_at: null }], "Collect and approve comments"],
-    ["closed", [{ status: "closed" }], "Review the packet for release"],
-    ["active with comments closed", [{ status: "active", submissions_closed_at: "2026-04-20T00:00:00Z" }], "Review the packet for release"],
-    ["active past its end date", [{ status: "active", submissions_closed_at: null, participation_ends_at: "2020-04-20T00:00:00Z" }], "Review the packet for release"],
-    ["active before its end date", [{ status: "active", participation_starts_at: "2020-04-20T00:00:00Z", participation_ends_at: "2999-04-20T00:00:00Z" }], "Collect and approve comments"],
-    ["active before its start date", [{ status: "active", participation_starts_at: "2999-04-20T00:00:00Z" }], "Collect comments when the campaign opens"],
-  ])("gives a next step that fits a campaign that is %s, with no comments", (_state, campaigns, nextStep) => {
-    const { summary, release } = reviewWith(campaigns);
-    expect(summary.actionItems).toEqual([`${nextStep}.`]);
-    expect(release).toMatchObject({
-      label: "No comments ready for the packet",
-      detail: "The packet is current. No comments have been approved yet.",
-      nextActionLabel: nextStep,
-      state: "review-loop-open",
-    });
+    ["before review opens", "2026-01-10T00:00:00Z", "Public review opens April 1, 2026", "Set the campaign to Active when review opens"],
+    ["during review", "2026-04-10T00:00:00Z", "Campaign in draft", "Set the campaign to Active"],
+    ["after review", "2026-05-10T00:00:00Z", "Public review closed", "Review the packet for release"],
+  ])("gives one status and one next step %s, with a draft campaign and no comments", (_when, now, label, nextActionLabel) => {
+    const { summary, release } = reviewWith([{ status: "draft" }], {}, "public_review", now);
+    expect(summary).toMatchObject({ label: "Public review active", actionItems: [`${nextActionLabel}.`] });
+    expect(release).toMatchObject({ label, nextActionLabel, detail: "The packet is current. No comments have been approved yet.", state: "review-loop-open" });
   });
 
   it("asks for a campaign, in whole sentences, when the plan has none", () => {
@@ -191,7 +234,7 @@ describe("buildRtpPublicReviewSummary", () => {
   });
 
   it.each(["adopted", "archived"])("never sends an %s plan back to public review", (status) => {
-    const open = { status: "active" };
+    const open = live;
     for (const [campaigns, comments] of [
       [[{ status: "closed" }], { approved: 5, ready: 5 }],
       [[{ status: "draft" }], {}],
@@ -224,7 +267,7 @@ describe("buildRtpPublicReviewSummary", () => {
   it("does not send a plan to release review before it has a packet", () => {
     expect(buildRtpPublicReviewSummary({
       status: "draft", publicReviewOpenAt: "2026-04-01", publicReviewCloseAt: "2026-04-30",
-      cycleLevelCampaignCount: 1, chapterCampaignCount: 0, campaigns: [{ status: "closed" }],
+      cycleLevelCampaignCount: 1, chapterCampaignCount: 0, reviewNow: none,
       packets: { examined: true, recordCount: 1, generatedCount: 0 },
       waitingCommentCount: 0, approvedCommentCount: 0, readyCommentCount: 0,
     }).actionItems).toEqual(["Create and generate a current RTP packet before board or public review begins."]);
@@ -247,7 +290,7 @@ describe("buildRtpPublicReviewSummary", () => {
       publicReviewCloseAt: "2026-05-20T17:00:00.000Z",
       cycleLevelCampaignCount: 1,
       chapterCampaignCount: 0,
-      campaigns: [{ status: "active" }],
+      reviewNow: none,
       waitingCommentCount: 0,
       approvedCommentCount: 2,
       readyCommentCount: 2,
@@ -281,7 +324,7 @@ describe("buildRtpPublicReviewSummary", () => {
       publicReviewCloseAt: "2026-05-20T17:00:00.000Z",
       cycleLevelCampaignCount: 1,
       chapterCampaignCount: 2,
-      campaigns: [{ status: "active" }, { status: "active" }, { status: "active" }],
+      reviewNow: none,
       packets: { examined: true, recordCount: 1, generatedCount: 1 },
       waitingCommentCount: 3,
       approvedCommentCount: 4,
@@ -300,7 +343,7 @@ describe("buildRtpPublicReviewSummary", () => {
       publicReviewCloseAt: "2026-05-20T17:00:00.000Z",
       cycleLevelCampaignCount: 1,
       chapterCampaignCount: 0,
-      campaigns: [{ status: "active" }],
+      reviewNow: none,
       packets: { examined: true, recordCount: 2, generatedCount: 1 },
       waitingCommentCount: 0,
       approvedCommentCount: 5,

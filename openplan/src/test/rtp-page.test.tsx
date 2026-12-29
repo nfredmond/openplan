@@ -157,6 +157,10 @@ const fromMock = vi.fn((table: string) => {
   if (table === "workspaces") {
     return { select: () => ({ eq: () => ({ maybeSingle: workspaceMaybeSingleMock }) }) };
   }
+  if (table === "engagement_campaigns") {
+    const none = { in: () => none, eq: () => none, order: () => none, range: async () => ({ data: [], error: null }) };
+    return { select: () => none };
+  }
   if (table === "rtp_extraction_candidates") {
     return { select: transcriptionCandidatesSelectMock };
   }

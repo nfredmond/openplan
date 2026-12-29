@@ -10,8 +10,6 @@ import { ReportReadFailureDisclosure, ReportUnreadableShell } from "@/components
 import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { buildProjectFundingSnapshot } from "@/lib/projects/funding";
-import { loadPublicCommentLinks, type PublicCommentLinkSupabaseLike } from "@/lib/engagement/public-comment-link";
-import { publicPlanInvitesComments } from "@/lib/rtp/public-review-window";
 import { planReviewNow, currentRtpSavedLabel } from "@/lib/rtp/catalog";
 import { loadReportPacketFreshness, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
 import { readSavedPortfolioFunding } from "@/lib/reports/rtp-packet-plan";
@@ -445,17 +443,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     const packetEntry = !artifactsUnreadable && selected?.latestArtifact?.id === latestArtifact?.id ? selected : undefined;
     // Null wherever a read failed: "unknown", never a zero.
     const livePlan = packetEntry?.livePlan ?? null;
-    const period = { status: rtpCycle?.status, openAt: rtpCycle?.public_review_open_at,
-      closeAt: rtpCycle?.public_review_close_at, now: new Date() };
-    const portals = rtpCycle && publicPlanInvitesComments(period)
-      ? await loadPublicCommentLinks(supabase as unknown as PublicCommentLinkSupabaseLike, {
-          workspaceId: report.workspace_id, cycleId: report.rtp_cycle_id, now: period.now,
-        }) : null;
-    if (portals) reads.check("where residents can comment on this plan", portals.result);
-    const reviewNow = rtpCycle ? planReviewNow({
-      ...period, calendar, campaigns: livePlan?.rows.campaigns?.map((row) => row.values.status) ?? null,
-      accepting: portals && !portals.result.error ? portals.links.length > 0 : null,
-    }) : null;
+    // The plan's own dates still answer when its campaigns could not be read.
+    const reviewNow = livePlan?.reviewNow ?? (rtpCycle ? planReviewNow(rtpCycle, { calendar, campaigns: null }) : null);
     const rtpComparisonDigest = describeComparisonSnapshotAggregate(
       parseStoredComparisonSnapshotAggregate(latestArtifact?.metadata_json ?? null), calendar
     );

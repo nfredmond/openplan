@@ -291,7 +291,7 @@ describe("RTP quick-create modeling evidence binding", () => {
         updatedAt: "2026-04-24T00:00:00.000Z",
       },
       readiness: { label: "In progress", reason: "", tone: "warning", ready: false, readyCheckCount: 0, totalCheckCount: 0, missingCheckLabels: [], nextSteps: [], checks: [] },
-      workflow: { label: "Setup", detail: "", tone: "warning", actionItems: [] },
+      workflow: { label: "Setup", stageLabel: "Setup", detail: "", tone: "warning", actionItems: [] },
       counts: {
         chapters: 0,
         readyForReviewChapters: 0,

@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildPortfolioFundingSnapshot, portfolioReimbursementAsFirstCounted } from "@/lib/projects/funding";
 import { getRtpPacketPresetAlignment, rtpPacketSectionKeys } from "@/lib/reports/catalog";
 import { buildRtpPacketPlanRecord, commentRevision, readPacketRecord, reportFacts, savedSections, type PacketKey, type RtpLivePlan } from "./rtp-packet-plan";
-import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary } from "@/lib/rtp/catalog";
+import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary, planReviewNow } from "@/lib/rtp/catalog";
 import {
   modelingEvidenceMarkup, normalizeRtpLinkedProjects, resolveEnabledSectionKeys,
   type RtpExportCampaign, type RtpExportChapter, type RtpExportLinkedProject, type RtpExportSectionKey,
@@ -98,8 +98,7 @@ export async function loadRtpLivePlans(
     children<RtpExportChapter>(all, "rtp_cycle_chapters", needs("chapter_digest", "adoption_readiness").length
       ? "id, title, section_type, status, sort_order" : "id, status, sort_order", "sort_order"),
     readPlanProjectLinks<RtpExportLinkedProject & OfPlan>(client, all, projects + ", rtp_cycle_id, updated_at"),
-    children<RtpExportCampaign>(all, "engagement_campaigns", needs(...engagement).length
-      ? RTP_EXPORT_CAMPAIGN_COLUMNS : "id, rtp_cycle_chapter_id", "updated_at"),
+    children<RtpExportCampaign>(all, "engagement_campaigns", RTP_EXPORT_CAMPAIGN_COLUMNS, "updated_at"),
     children<RtpHorizonBandRow>(costed, "rtp_horizon_bands", RTP_HORIZON_BAND_COLUMNS, "sort_order"),
     children<RtpFinancialAssumptionRow>(needs("financial_element"), "rtp_financial_assumptions", RTP_FINANCIAL_ASSUMPTION_COLUMNS, "created_at"),
     readEveryPageByIds<SectionRow>(targets.map((t) => t.reportId), (ids, from, to) => client.from("report_sections")
@@ -205,6 +204,7 @@ export async function loadRtpLivePlans(
   const calendar = workspace ? resolveWorkspaceTimeZone(workspace) : null;
   const priorityCriteria = resolveRtpPriorityFrameworkForWorkspace(parseWorkspaceHomeGeography(workspace)).criteria;
 
+  const now = new Date();
   for (const [id, cycle] of cycles) {
     const ofPlan = <Row extends { rtp_cycle_id: string }>(rows: Row[] | null) => rows?.filter((r) => r.rtp_cycle_id === id) ?? [];
     const keys = wanted.get(id)!;
@@ -237,9 +237,10 @@ export async function loadRtpLivePlans(
       geographyLabel: cycle.geography_label, horizonStartYear: cycle.horizon_start_year, horizonEndYear: cycle.horizon_end_year,
       adoptionTargetDate: cycle.adoption_target_date, publicReviewOpenAt: cycle.public_review_open_at, publicReviewCloseAt: cycle.public_review_close_at,
     });
+    const reviewNow = planReviewNow(cycle, { calendar, now, campaigns: campaigns.error ? null : linked });
     const publicReview = counts && buildRtpPublicReviewSummary({
       status: cycle.status, publicReviewOpenAt: cycle.public_review_open_at, publicReviewCloseAt: cycle.public_review_close_at,
-      cycleLevelCampaignCount: wholePlan, chapterCampaignCount: oneChapter, campaigns: linked,
+      cycleLevelCampaignCount: wholePlan, chapterCampaignCount: oneChapter, reviewNow,
       packets: { examined: true, recordCount: 1, generatedCount: targets.some((t) => t.cycle.id === id && t.generated) ? 1 : 0 },
       waitingCommentCount: counts.pending + counts.flagged, approvedCommentCount: counts.approved, readyCommentCount: counts.ready,
     });
@@ -300,8 +301,8 @@ export async function loadRtpLivePlans(
           model && !model.error ? modelingEvidenceMarkup(model.items, calendar) : null,
           model?.error ? [...unavailable, "traffic_modeling"] : unavailable),
         preset: choices ? getRtpPacketPresetAlignment({ cycleStatus: cycle.status, sections: choices }) : null,
-        readiness, workflow: buildRtpCycleWorkflowSummary({ status: cycle.status, readiness }),
-        publicReview, campaignCounts: campaigns.error ? null : { wholePlan, oneChapter }, comments: counts, funding: snapshot, fundingAsFirstCounted: firstCounted,
+        readiness, workflow: buildRtpCycleWorkflowSummary({ status: cycle.status, readiness, reviewNow }),
+        reviewNow, publicReview, campaignCounts: campaigns.error ? null : { wholePlan, oneChapter }, comments: counts, funding: snapshot, fundingAsFirstCounted: firstCounted,
       });
     }
   }

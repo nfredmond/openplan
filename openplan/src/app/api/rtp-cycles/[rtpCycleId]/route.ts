@@ -9,6 +9,7 @@ import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib
 import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
+  planReviewNow,
   RTP_CYCLE_STATUS_OPTIONS,
 } from "@/lib/rtp/catalog";
 import { checkCyclePairs } from "@/lib/rtp/cycle-pairs";
@@ -259,7 +260,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       cycle: {
         ...updatedCycle,
         readiness,
-        workflow: buildRtpCycleWorkflowSummary({ status: updatedCycle.status, readiness }),
+        workflow: buildRtpCycleWorkflowSummary({ status: updatedCycle.status, readiness, reviewNow: planReviewNow(updatedCycle, { calendar: null, campaigns: null }) }),
       },
       ...acceptance,
     });

@@ -147,7 +147,7 @@ export function RtpReportDetail({
     presetStatusLabel: string | null;
     presetDetail: string | null;
     fundingSnapshot: PortfolioFundingSnapshot | null;
-    reviewNow?: RtpPublicReviewSummary | null;
+    reviewNow: RtpPublicReviewSummary | null;
     publicReview: RtpPublicReviewSummary | null;
     campaignCounts: { wholePlan: number; oneChapter: number } | null;
     comments: { pending: number; flagged: number; ready: number } | null;
@@ -164,11 +164,13 @@ export function RtpReportDetail({
   const savedReviewDetail = generationContext.publicReviewDetail === "Create one whole-cycle engagement campaign so planwide comments land on a single RTP review target."
     ? "No campaign was linked for the whole plan."
     : generationContext.publicReviewDetail;
+  // "Public review active" was saved from the stage alone, and never said that review was open.
+  const stageOnly = (label: string | null) => label === "Public review active";
   const { campaignCounts, reviewNow } = currentContext;
-  const currentReview = reviewNow === undefined ? currentContext.publicReview : reviewNow;
   const releaseReviewSummary = buildRtpReleaseReviewSummary({
     packetFreshnessLabel: packetFreshness.label,
     publicReviewSummary: currentContext.publicReview,
+    reviewNow,
   });
 
   return (
@@ -306,13 +308,15 @@ export function RtpReportDetail({
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Workflow at generation</p>
-                    <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.workflowLabel ?? "Unknown"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{generationContext.workflowDetail ?? "No workflow detail captured."}</p>
+                    <p className="mt-2 text-sm font-semibold text-foreground">{stageOnly(generationContext.workflowLabel) ? formatRtpCycleStatusLabel("public_review") : generationContext.workflowLabel ?? "Unknown"}</p>
+                    {stageOnly(generationContext.workflowLabel) ? null : (
+                      <p className="mt-1 text-xs text-muted-foreground">{generationContext.workflowDetail ?? "No workflow detail captured."}</p>
+                    )}
                   </div>
                 </div>
               ) : null}
               {generationContext.publicReviewLabel ? (
-                <p className="mt-3 text-sm">Review at generation: {generationContext.publicReviewLabel}.
+                <p className="mt-3 text-sm">Review at generation:{stageOnly(generationContext.publicReviewLabel) ? null : ` ${generationContext.publicReviewLabel}.`}
                   {savedReviewDetail && savedReviewDetail !== releaseReviewSummary.detail ? ` ${savedReviewDetail}` : null}
                 </p>
               ) : null}
@@ -358,11 +362,9 @@ export function RtpReportDetail({
             </div>
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
               <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge className="max-w-full whitespace-normal" tone={currentReview?.tone ?? "neutral"}>{currentReview?.label ?? "Review status unknown"}</StatusBadge>
+                <StatusBadge className="max-w-full whitespace-normal" tone={reviewNow?.tone ?? "neutral"}>{reviewNow?.label ?? "Review status unknown"}</StatusBadge>
               </div>
-              {currentReview?.detail !== releaseReviewSummary.detail ? (
-                <p className="mt-3 text-sm text-muted-foreground">{currentReview?.detail ?? "Current review information unavailable."}</p>
-              ) : null}
+              <p className="mt-3 text-sm text-muted-foreground">{reviewNow?.detail ?? "Current review information unavailable."}</p>
               <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Planwide campaigns</p>

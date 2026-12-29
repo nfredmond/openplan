@@ -37,7 +37,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { buildRtpExportHtml, normalizeRtpLinkedProjects, type RtpExportOptions } from "@/lib/rtp/export";
 import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
-import { buildRtpPublicReviewSummary } from "@/lib/rtp/catalog";
+import { buildRtpPublicReviewSummary, planReviewNow } from "@/lib/rtp/catalog";
 
 const APP_ROOT = process.cwd();
 const SHARED_BUILDER_PATH = "src/lib/rtp/export-input.ts";
@@ -474,7 +474,7 @@ describe("a difference between the two RTP documents is rendered, never silent",
         publicReviewCloseAt: "2026-10-15T00:00:00.000Z",
         cycleLevelCampaignCount: 1,
         chapterCampaignCount: 0,
-        campaigns: [{ status: "active" }],
+        reviewNow: planReviewNow({ status: "public_review" }, { calendar: null, campaigns: [{ status: "active" }] }),
         packets: { examined: false },
         waitingCommentCount: 0,
         approvedCommentCount: 1,

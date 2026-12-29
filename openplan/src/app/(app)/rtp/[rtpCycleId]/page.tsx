@@ -210,7 +210,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     readPlanCampaigns<EngagementCampaignRow>(
       supabase,
       cycle,
-      "id, title, summary, status, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
+      "id, title, summary, status, share_token, allow_public_submissions, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
     ),
     readEveryPageAsResult<RtpPacketReportRow>(
       (from, to) =>
@@ -471,10 +471,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     publicReviewOpenAt: cycle.public_review_open_at,
     publicReviewCloseAt: cycle.public_review_close_at,
   });
-  const reviewNow = planReviewNow({
-    status: cycle.status, openAt: cycle.public_review_open_at, closeAt: cycle.public_review_close_at,
-    calendar, now: commentPlaceNow, campaigns: campaignsState === "failed" ? null : engagementCampaigns.map((row) => row.status),
-    accepting: !commentPlaceRead || commentPlaceRead.result.error ? null : commentPlaceRead.links.length > 0,
+  const reviewNow = planReviewNow(cycle, {
+    calendar, now: commentPlaceNow, campaigns: campaignsState === "failed" ? null : engagementCampaigns,
   });
   const workflow = buildRtpCycleWorkflowSummary({ status: cycle.status, readiness, reviewNow });
   const publicReviewSummary = buildRtpPublicReviewSummary({
@@ -483,7 +481,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     publicReviewCloseAt: cycle.public_review_close_at,
     cycleLevelCampaignCount: cycleLevelCampaigns.length,
     chapterCampaignCount: engagementCampaigns.length - cycleLevelCampaigns.length,
-    campaigns: engagementCampaigns,
+    reviewNow,
     // A failed packet read is NOT "no packets": counting it as zero would have
     // this card tell a cycle that already has a generated packet to create one.
     packets: packetRecordsUnavailable

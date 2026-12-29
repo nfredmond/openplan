@@ -33,6 +33,7 @@ import {
 import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
+  planReviewNow,
   RTP_CHAPTER_TEMPLATES,
 } from "@/lib/rtp/catalog";
 import {
@@ -44,6 +45,7 @@ import {
   type RtpFinancialElementSupabaseLike,
 } from "@/lib/rtp/financial-element-queries";
 import { readPlanCampaigns, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
+import type { PublicPortalCampaignLike } from "@/lib/engagement/public-portal";
 import { inBatches, readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { createPacketReader, type PacketReader } from "./packet-reader";
 import { compareRtpPacketPostureForCycle, unknownPacket } from "@/lib/assistant/rtp-packet-posture";
@@ -2996,6 +2998,7 @@ async function loadRtpContext(
     packetReportsResult,
     financialElement,
     defaultModelingCountyRunId,
+    calendar,
   ] = await Promise.all([
     readEveryPageAsResult<{ id: string; status: string }>(
       (from, to) => supabase.from("rtp_cycle_chapters").select("id, status", { count: "exact" })
@@ -3004,7 +3007,9 @@ async function loadRtpContext(
     ),
     // The page's own readers, so the assistant counts and prices the same rows.
     readPlanProjectLinks<RtpAssistantProjectLinkRow>(supabase, [cycle.id], RTP_CYCLE_LINK_ASSISTANT_COLUMNS),
-    readPlanCampaigns<{ id: string }>(supabase, cycle, "id"),
+    readPlanCampaigns<{ id: string } & PublicPortalCampaignLike>(
+      supabase, cycle, "id, status, share_token, allow_public_submissions, submissions_closed_at, participation_starts_at, participation_ends_at"
+    ),
     assistantPackets(readPackets, workspace.id, reads, ASSISTANT_READ_SUBJECTS.packetReports),
     // THE SHARED LOADER, NOT THREE HAND-WRITTEN READS. The cycle page, the
     // export route and the report-generate route all go through this one
@@ -3015,6 +3020,7 @@ async function loadRtpContext(
     // the page's without either side being wrong on its own terms.
     loadRtpFinancialElement(supabase as unknown as RtpFinancialElementSupabaseLike, cycle.id),
     loadDefaultAssignmentModelingCountyRunId(supabase, workspace.id, reads),
+    loadWorkspaceCalendar(supabase, workspace.id),
   ]);
 
   // THE TEMPLATE FALLBACK IS FOR ONE FAILURE ONLY. A deployment without the
@@ -3128,6 +3134,7 @@ async function loadRtpContext(
     workflow: buildRtpCycleWorkflowSummary({
       status: cycle.status,
       readiness,
+      reviewNow: planReviewNow(cycle, { calendar: verifiedCalendar(calendar), campaigns: campaignsResult.error ? null : campaigns }),
     }),
     counts: {
       chapters: chapters.length,

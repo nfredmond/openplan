@@ -23,6 +23,7 @@ vi.mock("@/components/reports/rtp-report-section-controls", () => ({
 import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { compareRtpPacketWithPlan, type RtpLivePlan } from "@/lib/reports/rtp-packet-plan";
+import { buildRtpPublicReviewSummary, planReviewNow } from "@/lib/rtp/catalog";
 
 const CURRENT = { label: PACKET_FRESHNESS_LABELS.CURRENT, tone: "success" as const, detail: "The chapters, costs, projects, dates and counts this packet printed have not changed." };
 const OUT_OF_DATE = { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning" as const, detail: "Changed since this packet was made: Project funding." };
@@ -32,9 +33,11 @@ function livePlan(overrides: Partial<RtpLivePlan>): RtpLivePlan {
   return {
     rows: { plan: [], chapters: [], periods: [], financialLines: [], projects: [], campaigns: [] },
     sectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"], preset: null, readiness: null, workflow: null,
-    publicReview: null, campaignCounts: null, comments: null, funding: null, ...overrides,
+    publicReview: null, reviewNow: null, campaignCounts: null, comments: null, funding: null, ...overrides,
   };
 }
+
+const OPEN_REVIEW = { label: "Public review open", detail: "No closing date is set.", tone: "info" as const, actionItems: ["Collect and approve comments."] };
 
 function buildFundingSnapshot(overrides: Partial<NonNullable<Parameters<typeof RtpReportDetail>[0]["currentContext"]["fundingSnapshot"]>>) {
   return {
@@ -62,6 +65,46 @@ function buildFundingSnapshot(overrides: Partial<NonNullable<Parameters<typeof R
 }
 
 describe("RtpReportDetail", () => {
+  it("shows one review status and one next step before review opens", () => {
+    const plan = { status: "public_review", public_review_open_at: "2099-03-01T00:00:00Z", public_review_close_at: "2099-04-01T00:00:00Z" };
+    const reviewNow = planReviewNow(plan, { calendar: null, campaigns: [{ status: "draft" }] });
+    const publicReview = buildRtpPublicReviewSummary({
+      status: plan.status, publicReviewOpenAt: plan.public_review_open_at, publicReviewCloseAt: plan.public_review_close_at,
+      cycleLevelCampaignCount: 1, chapterCampaignCount: 0, reviewNow, packets: { examined: true, recordCount: 1, generatedCount: 1 },
+      waitingCommentCount: 0, approvedCommentCount: 0, readyCommentCount: 0,
+    });
+    render(
+      <RtpReportDetail
+        calendar={null}
+        report={{ id: "report-1", title: "Synthetic packet", report_type: "board_packet", status: "generated", summary: null, latest_artifact_kind: "html",
+          generated_at: "2026-03-28T18:00:00.000Z", updated_at: "2026-03-28T18:00:00.000Z", rtp_basis_stale: false, rtp_basis_stale_reason: null,
+          rtp_basis_stale_run_id: null, rtp_basis_stale_marked_at: null }}
+        workspace={{ id: "workspace-1", name: "OpenPlan QA", slug: "openplan-qa" }}
+        cycle={{ id: "cycle-1", title: "2027 RTP", status: "public_review", summary: null, geography_label: null, horizon_start_year: 2027,
+          horizon_end_year: 2050, updated_at: "2026-03-28T17:30:00.000Z" }}
+        sections={[]}
+        artifacts={[{ id: "artifact-1", artifact_kind: "html", generated_at: "2026-03-28T18:00:00.000Z" }]}
+        comparisonDigest={null}
+        latestHtml={null}
+        packetFreshness={CURRENT}
+        planChanges={null}
+        generationContext={{
+          generatedAt: "2026-03-28T18:00:00.000Z", enabledSectionKeys: [], readinessLabel: null, readinessReason: null,
+          workflowLabel: "Public review active", workflowDetail: "This plan is in public review.", chapterCount: 0, chapterCompleteCount: 0,
+          chapterReadyForReviewCount: 0, linkedProjectCount: 0, engagementCampaignCount: 1, presetLabel: null, presetStatusLabel: null,
+          presetDetail: null, fundingSnapshot: null, publicReviewLabel: null, publicReviewDetail: null, publicReviewTone: null,
+        }}
+        currentContext={{ enabledSectionKeys: [], cycleUpdatedAt: "2026-03-28T17:30:00.000Z", presetLabel: null, presetStatusLabel: null, presetDetail: null,
+          fundingSnapshot: null, reviewNow, publicReview, campaignCounts: { wholePlan: 1, oneChapter: 0 }, comments: { pending: 0, flagged: 0, ready: 0 } }}
+      />
+    );
+    // The page header and the review card carry the same status.
+    expect(reviewNow.label).toMatch(/^Public review opens /);
+    expect(screen.getAllByText(reviewNow.label).length).toBeGreaterThanOrEqual(2);
+    expect(document.body.textContent?.match(/Next step: [^.]*\./g)).toEqual(["Next step: Set the campaign to Active when review opens."]);
+    expect(document.body).not.toHaveTextContent(/Comments still under review|Close pending comment review|Public review active|in public review\.|No comments ready/);
+  });
+
   it.each([{}, { canWrite: false }, { canWrite: true }, { canWrite: false, permissionsUnavailable: true }])(
     "isolates packet HTML and prefers the latest artifact timestamp for freshness with permissions %j", (permissions) => {
     const html = "<style>.grid { grid-template-columns: repeat(2, 1fr); }</style><p>Synthetic packet preview</p><script>window.packetScriptRan = true</script>";
@@ -148,6 +191,7 @@ describe("RtpReportDetail", () => {
           presetStatusLabel: null,
           presetDetail: null,
           fundingSnapshot: null,
+          reviewNow: OPEN_REVIEW,
           publicReview: { label: "Approved comments ready", detail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.", tone: "success", actionItems: [] },
           campaignCounts: { wholePlan: 1, oneChapter: 0 },
           comments: { pending: 0, flagged: 0, ready: 2 },
@@ -198,7 +242,8 @@ describe("RtpReportDetail", () => {
     expect(screen.getByText("Public comments and responses")).toBeInTheDocument();
     expect(screen.getByText("Funding gap after likely, not counting local match").parentElement)
       .toHaveTextContent("Not known3 with no funding need set");
-    expect(screen.getAllByText("Approved comments ready").length).toBeGreaterThan(0);
+    expect(screen.getByText("Public review open")).toBeInTheDocument();
+    expect(screen.getByText(/The packet is current and 2 approved comments are ready/)).toBeInTheDocument();
     expect(screen.getByText("Approved and sorted by topic.")).toBeInTheDocument();
   });
 
@@ -224,7 +269,7 @@ describe("RtpReportDetail", () => {
       } },
       generatedAt: "2026-03-28T18:00:00.000Z",
       live: livePlan({
-        workflow: { label: "On track", detail: "Every source section is captured.", tone: "info", actionItems: [] },
+        workflow: { label: "On track", stageLabel: "On track", detail: "Every source section is captured.", tone: "info", actionItems: [] },
         comments: { pending: 1, flagged: 0, approved: 2, ready: 2 }, funding: liveFunding,
       }),
     });
@@ -304,6 +349,7 @@ describe("RtpReportDetail", () => {
           presetStatusLabel: null,
           presetDetail: null,
           fundingSnapshot: liveFunding,
+          reviewNow: OPEN_REVIEW,
           publicReview: setup ? { label: "Public review not set up", detail: task, tone: "warning", actionItems: [task] } : { label: "Public review active", detail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.", tone: "warning", actionItems: [] },
           campaignCounts: { wholePlan: 1, oneChapter: 1 },
           comments: { pending: 1, flagged: 3, ready: 2 },
@@ -349,8 +395,9 @@ describe("RtpReportDetail", () => {
     expect(screen.getByText("Grant actions")).toBeInTheDocument();
     // An open grant task is not a change to the packet.
     expect(document.body).not.toHaveTextContent(/Funding posture changed/i);
-    expect(screen.getAllByText("Public review active").length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/1 comment is still waiting for operator review/i).length).toBeGreaterThan(0);
+    expect(screen.getByText("Public review open")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Public review active");
+    if (variant === false) expect(screen.getByText(/1 comment is still waiting for operator review/i)).toBeInTheDocument();
     // Awards with managed terms have no assessed gap to resolve.
     if (variant === "ceiling") return;
     const link = screen.getByRole("link", { name: /Open gap resolution/i });
