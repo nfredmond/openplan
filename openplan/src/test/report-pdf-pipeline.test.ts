@@ -28,6 +28,9 @@ import {
  * pin it along with the disclosure that accompanies it.
  */
 
+const PAGE = {
+  setJavaScriptEnabled: async () => {}, setRequestInterception: async () => {}, on: () => {}, setContent: async () => {}, $$eval: async () => {},
+};
 const decoder = new TextDecoder("latin1");
 
 function drawnText(bytes: Uint8Array): string {
@@ -102,7 +105,7 @@ describe("renderReportPdf", () => {
   it("carries safe revision labels and running page numbers into Chrome output", async () => {
     existsSyncMock.mockReturnValue(true);
     const pdf = vi.fn().mockResolvedValue(Buffer.from("%PDF-chrome"));
-    launchMock.mockResolvedValue({ newPage: async () => ({ setContent: async () => {}, pdf }), close: async () => {} });
+    launchMock.mockResolvedValue({ newPage: async () => ({ ...PAGE, pdf }), close: async () => {} });
     await renderReportPdf(REPORT_HTML, { title: "Packet", generatedAt: null, footerLabel: "Revision <3> & review" });
     expect(pdf).toHaveBeenCalledWith(expect.objectContaining({ displayHeaderFooter: true, footerTemplate: expect.stringContaining("Revision &lt;3&gt; &amp; review") }));
     expect(pdf.mock.calls[0][0].footerTemplate).toContain('class="pageNumber"');
@@ -126,7 +129,7 @@ describe("renderReportPdf", () => {
     existsSyncMock.mockReturnValue(true);
     const close = vi.fn();
     launchMock.mockResolvedValue({
-      newPage: async () => ({ setContent: async () => {}, pdf: async () => Buffer.from("%PDF-chrome") }),
+      newPage: async () => ({ ...PAGE, pdf: async () => Buffer.from("%PDF-chrome") }),
       close,
     });
 
@@ -190,7 +193,7 @@ describe("renderReportPdf", () => {
 
     existsSyncMock.mockReturnValue(true);
     launchMock.mockResolvedValue({
-      newPage: async () => ({ setContent: async () => {}, pdf: async () => Buffer.from("%PDF-chrome") }),
+      newPage: async () => ({ ...PAGE, pdf: async () => Buffer.from("%PDF-chrome") }),
       close: vi.fn(),
     });
     const chrome = await renderReportPdf(REPORT_HTML, { title: "Packet", generatedAt: null });
