@@ -1210,7 +1210,7 @@ export async function loadSurveyReviewPage(supabase: QueryClient, campaignId: st
   const pageCount = Math.max(1, Math.ceil(listed / SURVEY_REVIEW_PAGE_SIZE));
   const shownPage = Math.min(page, pageCount - 1);
   const from = shownPage * SURVEY_REVIEW_PAGE_SIZE;
-  let query = supabase.from("engagement_survey_response_sessions").select("id, status, submitted_by, moderation_notes, configuration_version_id, created_at, updated_at").eq("campaign_id", campaignId);
+  let query = supabase.from("engagement_survey_response_sessions").select("id, status, submitted_by, source_type, moderation_notes, configuration_version_id, created_at, updated_at").eq("campaign_id", campaignId);
   if (options.waitingOnly) query = query.in("status", [...ENGAGEMENT_ITEM_ACTIONABLE_STATUSES]);
   const sessions = await query.order("created_at", { ascending: true }).order("id").range(from, from + SURVEY_REVIEW_PAGE_SIZE - 1);
   if (sessions.error || !sessions.data) return { error: sessions.error?.message ?? "Response list unavailable" };

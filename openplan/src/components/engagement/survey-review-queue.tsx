@@ -13,7 +13,7 @@ import { EngagementTextInspection } from "./engagement-text-inspection";
 import { LocationDisplayMap } from "./location-display-map";
 import { SurveyHistoricalAttachments, SurveyReviewAttachments } from "./survey-review-attachments";
 
-type Session = { id: string; status: string; created_at: string; updated_at: string; configuration_version_id: string | null; submitted_by?: string | null };
+type Session = { id: string; status: string; created_at: string; updated_at: string; configuration_version_id: string | null; source_type?: string | null; submitted_by?: string | null };
 type Answer = {
   id: string;
   session_id: string;
@@ -27,6 +27,7 @@ type ReviewPage = { sessions: Session[]; answers: Answer[]; waitingTotal: number
 
 const NO_ANSWERS: Answer[] = [];
 const DEFAULT_REPLACEMENT = "[Withheld following staff review]";
+const SOURCES: Record<string, string> = { public: "Public survey", meeting: "Meeting", email: "Email", internal: "Staff entry" };
 const STATUS_WORDS: Record<string, string> = { pending: "Waiting", flagged: "Flagged", approved: "Approved", rejected: "Withheld" };
 
 /** The responses that still need a person, and so the only ones a shared decision may cover. */
@@ -99,7 +100,7 @@ function AnswerValue({ answer, campaignId }: { answer: Answer; campaignId: strin
     return <SurveyReviewAttachments campaignId={campaignId} sessionId={answer.session_id} answerId={answer.id} value={answer.answer_json} />;
   }
   if (!answer.answer_text) {
-    return <p className="text-muted-foreground">{answer.answer_text === null ? "This answer has no readable text. Open Record details to see what was saved." : "Left blank"}</p>;
+    return <p className="text-muted-foreground">{answer.answer_text === null ? "This answer has no readable text." : "Left blank"}</p>;
   }
   return <p dir="auto" className="whitespace-pre-wrap break-words" style={{ unicodeBidi: "plaintext" }}>{answer.answer_text}</p>;
 }
@@ -253,15 +254,23 @@ function ResponseCard({
       <Details summary={hiddenCharacters > 0 ? `Record details, ${hiddenCharacters} hidden character${hiddenCharacters === 1 ? "" : "s"}` : "Record details"}>
         {() => (
           <>
-            <p className="break-all text-xs">Response {session.id}</p>
-            <p className="break-all text-xs">Survey version {session.configuration_version_id ?? "not recorded"}</p>
-            {answers.map((answer) => (
-              <div key={answer.id} className="space-y-2">
-                {answer.question_prompt_snapshot !== null ? <EngagementTextInspection text={answer.question_prompt_snapshot} label="Retained survey question" /> : null}
-                {answer.answer_text !== null ? <EngagementTextInspection text={answer.answer_text} label="Retained survey answer" /> : null}
-                <EngagementTextInspection text={JSON.stringify(answer.answer_json) ?? "Typed answer fields unavailable"} label="Typed answer, JSON representation" />
-              </div>
-            ))}
+            <p>Received {received}</p>
+            <p>Source: {SOURCES[session.source_type ?? ""] ?? "Not recorded"}</p>
+            {session.submitted_by ? <p className="break-words">Name given: <bdi>{session.submitted_by}</bdi></p> : null}
+            <p className="break-all">Survey version {session.configuration_version_id ?? "not recorded"}</p>
+            <Details summary="Inspect hidden characters">
+              {() => {
+                const fields = answers.flatMap((answer, index) => [
+                  { label: `Question ${index + 1}`, text: answer.question_prompt_snapshot },
+                  { label: `Answer ${index + 1}`, text: answer.answer_text },
+                  { label: `Saved fields for answer ${index + 1}`, text: JSON.stringify(answer.answer_json) },
+                ]);
+                const flagged = fields.filter(({ text }) => text && inspectHiddenCharacters(text).total > 0);
+                return flagged.length ? flagged.map(({ label, text }) => (
+                  <EngagementTextInspection key={label} label={label} text={text ?? ""} />
+                )) : <p>No hidden characters found.</p>;
+              }}
+            </Details>
           </>
         )}
       </Details>
