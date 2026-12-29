@@ -64,6 +64,41 @@ describe("ModelRunManager per-run calibration toggle", () => {
     }
   });
 
+  it("distinguishes launch provenance from the evidence still attached after refresh", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => Response.json({}));
+    vi.stubGlobal("fetch", fetchMock);
+    const attachment = { kind: "model" as const, id: "old" };
+    renderManager({
+      scenarioEntries: [{ id: "first", label: "First", entryType: "alternative", status: "ready", assumptionCount: 0, attachment }],
+      modelRuns: [{
+        id: "run", status: "succeeded", run_title: "Saved analysis", engine_key: "deterministic_corridor_v1",
+        scenario_entry_id: "first", source_analysis_run_id: "new", result_summary_json: null, error_message: null,
+        started_at: null, completed_at: null, created_at: null, stages: [], artifacts: [],
+      }],
+    });
+    expect(screen.queryByText("Attached: First")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Replace attached evidence" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ scenarioEntryId: "first", replaceAttachment: attachment });
+  });
+
+  it("does not replace existing evidence by default or reuse permission for another entry", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => Response.json({ notice: "Could not confirm the attachment." }));
+    vi.stubGlobal("fetch", fetchMock);
+    const entry = { entryType: "alternative", status: "draft", assumptionCount: 0, attachment: { kind: "model" as const, id: "old" } };
+    renderManager({ initialScenarioEntryId: "first", scenarioEntries: [
+      { ...entry, id: "first", label: "First" }, { ...entry, id: "second", label: "Second" },
+    ] });
+    const replace = () => screen.getByRole("checkbox", { name: /Replace attached evidence/ });
+    expect(replace()).not.toBeChecked();
+    fireEvent.click(replace());
+    fireEvent.click(screen.getByRole("button", { name: /Launch run/i }));
+    expect(await screen.findByText("Could not confirm the attachment.")).toBeInTheDocument();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ attachToScenarioEntry: true, replaceAttachment: entry.attachment });
+    fireEvent.change(screen.getByRole("combobox", { name: /Scenario entry/ }), { target: { value: "second" } });
+    expect(replace()).not.toBeChecked();
+  });
+
   it("stops a Trip Generation launch beside the scenario entry until one with land uses is chosen", async () => {
     const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => ({ ok: true, json: async () => ({ modelRunId: "r" }) }));
     vi.stubGlobal("fetch", fetchMock);

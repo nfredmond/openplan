@@ -1,5 +1,6 @@
 "use client";
 
+import { checkTripGenerationProgram } from "@/lib/models/trip-generation-program";
 import { InlineFormError } from "@/components/ui/form";
 import Link from "next/link";
 import { useState } from "react";
@@ -19,6 +20,7 @@ import {
   MANAGED_RUN_MODE_DEFINITIONS,
   getManagedRunModeDefinition,
   launchAttachesToScenarioEntry,
+  scenarioAttachment,
   type ManagedRunModeKey,
 } from "@/lib/models/run-modes";
 import {
@@ -215,13 +217,19 @@ function ScenarioEntryLaunchButton({
   const [isLaunching, setIsLaunching] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [replacement, setReplacement] = useState<string | null>(null);
+  const previous = scenarioAttachment(entry);
+  const attachmentKey = previous ? `${entry.id}:${previous.kind}:${previous.id}` : null;
+  const canAttach = launchAttachesToScenarioEntry(selectedEngineKey);
+  const attach = canAttach && (!previous || replacement === attachmentKey);
+
   async function handleLaunch() {
     if (!selectedModelId) {
       setError("Select a model before launching.");
       return;
     }
-    if (selectedEngineKey === "ite_trip_generation" && !entry.assumptions_json?.tripGenProgram) {
-      setError("Add trip generation land uses to this entry first.");
+    if (selectedEngineKey === "ite_trip_generation" && !checkTripGenerationProgram(entry.assumptions_json?.tripGenProgram).ok) {
+      setError("Add trip generation land uses or correct the saved inputs first.");
       return;
     }
 
@@ -235,16 +243,19 @@ function ScenarioEntryLaunchButton({
         body: JSON.stringify({
           scenarioEntryId: entry.id,
           title: `${entry.label} managed run`,
-          attachToScenarioEntry: launchAttachesToScenarioEntry(selectedEngineKey),
+          attachToScenarioEntry: attach,
+          replaceAttachment: attach && previous ? previous : undefined,
           engineKey: selectedEngineKey,
         }),
       });
 
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as { error?: string; notice?: string };
       if (!response.ok) {
         throw new Error(payload.error || "Failed to launch managed run");
       }
 
+      setReplacement(null);
+      if (payload.notice) setError(payload.notice);
       router.refresh();
     } catch (launchError) {
       setError(launchError instanceof Error ? launchError.message : "Failed to launch managed run");
@@ -302,8 +313,15 @@ function ScenarioEntryLaunchButton({
           </option>
         ))}
       </select>
+      {canAttach && previous ? (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={attach} disabled={isLaunching}
+            onChange={(event) => setReplacement(event.target.checked ? attachmentKey : null)} />
+          Replace attached evidence with this run
+        </label>
+      ) : null}
       <p className="text-xs text-muted-foreground">
-        {launchAttachesToScenarioEntry(selectedEngineKey)
+        {attach
           ? "A completed run is attached to this entry."
           : "The run is saved with the model, not attached to this entry."}
         {selectedEngineKey === "ite_trip_generation" ? " It uses the trip generation land uses saved with this entry." : ""}
@@ -312,7 +330,7 @@ function ScenarioEntryLaunchButton({
         {isLaunching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
         Launch managed run
       </Button>
-      {error ? <p className="text-xs text-red-600 dark:text-red-300">{error}</p> : null}
+      {error ? <p role="alert" className="text-xs text-red-600 dark:text-red-300">{error}</p> : null}
     </div>
   );
 }

@@ -935,7 +935,7 @@ describe("/api/models/[modelId]/runs", () => {
 
   });
 
-  it("fails the run with 422 when no land-use program is available", async () => {
+  it("returns 422 before creating a run when no land-use program is available", async () => {
     const response = await postModelRun(
       launchRequest({ engineKey: "ite_trip_generation" }),
       { params: Promise.resolve({ modelId: MODEL_ID }) }
@@ -945,11 +945,8 @@ describe("/api/models/[modelId]/runs", () => {
     expect(await response.json()).toMatchObject({
       error: expect.stringContaining("No land-use program"),
     });
-    // The run row was created, then honestly marked failed.
-    expect(modelRunInsertMock).toHaveBeenCalled();
-    expect(modelRunUpdateMock).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "failed", error_message: expect.stringContaining("No land-use program") })
-    );
+    expect(modelRunInsertMock).not.toHaveBeenCalled();
+    expect(modelRunUpdateMock).not.toHaveBeenCalled();
     expect(modelRunKpisInsertMock).not.toHaveBeenCalled();
   });
 
@@ -969,9 +966,8 @@ describe("/api/models/[modelId]/runs", () => {
     expect(await response.json()).toMatchObject({
       error: expect.stringContaining("Invalid quantity"),
     });
-    expect(modelRunUpdateMock).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "failed" })
-    );
+    expect(modelRunInsertMock).not.toHaveBeenCalled();
+    expect(modelRunUpdateMock).not.toHaveBeenCalled();
     expect(modelRunKpisInsertMock).not.toHaveBeenCalled();
   });
 
@@ -1128,7 +1124,12 @@ describe("/api/models/[modelId]/runs", () => {
     }
   );
 
-  it("fails the run with 422 when the stored entry program is malformed", async () => {
+  it.each([
+    {}, { lineItems: "not-an-array" }, { ...TRIP_GEN_PROGRAM, lineItems: [] },
+    { ...TRIP_GEN_PROGRAM, lineItems: [{ rateKey: "hotel" }] },
+    { ...TRIP_GEN_PROGRAM, avgTripLengthMiles: undefined },
+    { ...TRIP_GEN_PROGRAM, lineItems: [{ rateKey: "missing", quantity: 2 }] },
+  ])("refuses an invalid saved program before recording a run (%j)", async (tripGenProgram) => {
     scenarioEntryMaybeSingleMock.mockResolvedValue({
       data: {
         id: ENTRY_ID,
@@ -1137,7 +1138,7 @@ describe("/api/models/[modelId]/runs", () => {
         label: "Proposed project",
         entry_type: "alternative",
         status: "draft",
-        assumptions_json: { tripGenProgram: { lineItems: "not-an-array" } },
+        assumptions_json: { tripGenProgram },
       },
       error: null,
     });
@@ -1149,11 +1150,10 @@ describe("/api/models/[modelId]/runs", () => {
 
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({
-      error: expect.stringContaining("land uses are incomplete"),
+      error: expect.stringMatching(/land uses are incomplete|Unknown trip-generation rate/),
     });
-    expect(modelRunUpdateMock).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "failed" })
-    );
+    expect(modelRunInsertMock).not.toHaveBeenCalled();
+    expect(modelRunUpdateMock).not.toHaveBeenCalled();
     expect(modelRunKpisInsertMock).not.toHaveBeenCalled();
   });
 

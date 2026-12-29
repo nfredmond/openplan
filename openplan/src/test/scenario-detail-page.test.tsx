@@ -34,6 +34,7 @@ const projectSelectMock = vi.fn(() => ({ eq: projectEqMock }));
 type Row = Record<string, unknown>;
 const filterMock = vi.fn();
 function filteredRead(result: () => Promise<{ data: Row[] | null; error: unknown }>) {
+  let start = 0, end = 1000;
   const filters: Array<(row: Row) => boolean> = [];
   const read = {
     eq: (column: string, value: unknown) => {
@@ -47,19 +48,21 @@ function filteredRead(result: () => Promise<{ data: Row[] | null; error: unknown
       return read;
     },
     order: () => read,
+    range: (from: number, to: number) => { start = from; end = to + 1; return read; },
     limit: () => read,
     then: (done: (value: unknown) => unknown, failed: (reason: unknown) => unknown) =>
       result()
-        .then(({ data, error }) => ({ error, data: data?.filter((row) => filters.every((keep) => keep(row))) ?? null }))
+        .then(({ data, error }) => {
+          const rows = data?.filter((row) => filters.every((keep) => keep(row)));
+          return { error, data: rows?.slice(start, end) ?? null, count: rows?.length };
+        })
         .then(done, failed),
   };
   return read;
 }
 
 const entriesOrderCreatedMock = vi.fn();
-const entriesOrderSortMock = vi.fn(() => ({ order: entriesOrderCreatedMock }));
-const entriesEqMock = vi.fn(() => ({ order: entriesOrderSortMock }));
-const entriesSelectMock = vi.fn(() => ({ eq: entriesEqMock }));
+const entriesSelectMock = vi.fn(() => filteredRead(() => entriesOrderCreatedMock()));
 
 const runsLimitMock = vi.fn();
 const runsInMock = vi.fn();
@@ -405,6 +408,26 @@ describe("ScenarioSetDetailPage", () => {
     const panel = () => screen.getByRole("region", { name: "Changed inputs" });
     const saved = () => within(panel()).getByRole("region", { name: "Saved run inputs" });
 
+    it("counts a baseline beyond the first thousand results", async () => {
+      setEntries(entry("baseline", {}), entry("alternative", {}));
+      const baseline = { ...modelRun("baseline", "ite_trip_generation"), model_id: "m" };
+      const alternative = { ...modelRun("alternative", "ite_trip_generation"), model_id: "m" };
+      setRuns(baseline, alternative);
+      modelRunsOrderMock.mockResolvedValue({ error: null, data: [
+        ...Array.from({ length: 1000 }, (_, index) => ({ ...alternative, id: String(index) })), baseline,
+      ] });
+      await renderPage("overview");
+      expect(screen.getByText("1/1 alternative ready")).toBeInTheDocument();
+      expect(modelRunsSelectMock).toHaveBeenCalledWith("id, model_id, scenario_entry_id, status, engine_key", { count: "exact" });
+    });
+
+    it("withholds readiness when the trip generation read fails", async () => {
+      modelRunsOrderMock.mockResolvedValue({ data: null, error: { message: "read denied" } });
+      await renderPage("overview");
+      expect(screen.getByText(/Alternative readiness is unavailable/)).toBeInTheDocument();
+      expect(screen.queryByText(/0\/1 alternative ready/)).toBeNull();
+    });
+
     it("lists current changes apart from each saved run, with the outcome where the worker records it", async () => {
       const house = { rateKey: "single_family_detached", quantity: 10 };
       setEntries(
@@ -482,8 +505,8 @@ describe("ScenarioSetDetailPage", () => {
         source_analysis_run_id: "run-baseline", assumption_snapshot_json: { baseYear: 2018 },
       }));
       await renderPage("comparisons");
-      expect.soft(runsSelectMock).toHaveBeenCalledWith(expect.stringMatching(/metrics, corridor_geojson/));
-      expect.soft(modelRunsSelectMock).toHaveBeenCalledWith(expect.stringMatching(/result_summary_json, corridor_geojson/));
+      expect.soft(runsSelectMock).toHaveBeenCalledWith(expect.stringMatching(/metrics, corridor_geojson/), { count: "exact" });
+      expect.soft(modelRunsSelectMock).toHaveBeenCalledWith(expect.stringMatching(/result_summary_json, corridor_geojson/), { count: "exact" });
       expect(saved()).toHaveTextContent(/Corridor analysis · Existing conditions run.*Base year 2018/);
       expect(saved()).toHaveTextContent("Protected bike run · No assumptions saved with this analysis run.");
       expect(saved()).not.toHaveTextContent(/another scenario|validation/i);
