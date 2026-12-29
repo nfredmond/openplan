@@ -275,6 +275,10 @@ export async function ReimbursementLane({
     : new Map<string, FundingAwardSubstantiationSummary>();
   const invoiceSummary = summarizeBillingInvoiceRecords(invoiceRecords);
   const invoiceLinkageSummary = summarizeBillingInvoiceLinkage(invoiceRecords);
+  // Only ordinary dollar requests can be totaled without an award to verify their terms.
+  const unlinkedAmount = (amount: number) => Number.isFinite(amount)
+    ? formatCurrency(amount)
+    : "Check the currency and award terms before totaling these requests.";
   const workspaceProjects = (workspaceProjectsResult.data ?? []) as Array<{
     id: string;
     name: string;
@@ -460,11 +464,11 @@ export async function ReimbursementLane({
                 </div>
                 <div>
                   <dt>Net requested without an award</dt>
-                  <dd className="font-semibold text-foreground">{formatCurrency(invoiceLinkageSummary.unlinkedClaimedNetAmount)}</dd>
+                  <dd className="font-semibold text-foreground">{unlinkedAmount(invoiceLinkageSummary.unlinkedClaimedNetAmount)}</dd>
                 </div>
                 <div>
                   <dt>Without an award, drafts and rejected included</dt>
-                  <dd className="font-semibold text-foreground">{formatCurrency(invoiceLinkageSummary.unlinkedNetAmount)}</dd>
+                  <dd className="font-semibold text-foreground">{unlinkedAmount(invoiceLinkageSummary.unlinkedNetAmount)}</dd>
                 </div>
               </dl>
               <p className="mt-2">Check each award link before using these figures.</p>
