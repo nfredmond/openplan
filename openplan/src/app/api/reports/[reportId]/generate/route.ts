@@ -25,12 +25,7 @@ import {
 } from "@/lib/safety/ksi-concentrations";
 import { CRASH_KSI_SEVERITIES } from "@/lib/safety/vocabulary";
 import type { SafetyKsiConcentration, SafetyKsiEquityTract } from "@/lib/safety/client-types";
-import {
-  matchSafetyRoadIdentity,
-  readCachedUsRoadContext,
-  type SafetyRoadContextFeature,
-} from "@/lib/safety/road-context";
-import { loadUsTigerRoadContext, roadContextForFrozenPacket } from "@/lib/safety/us-road-context-adapter";
+import { loadRoadView, type RoadView } from "@/lib/safety/road-cells";
 import { retainedCrashRoadProvider } from "@/lib/safety/road-provider";
 import { readReportSafetyIngestSelections } from "@/lib/reports/safety-evidence-selection";
 import {
@@ -2442,74 +2437,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
       safetyKsiEquityTracts = null;
     }
 
-    let safetyRoadContext: SafetyRoadContextFeature[] | null = [];
-    try {
-      const roadContextResult = await supabase
-        .from("safety_road_context_features")
-        .select("id, road_name, geometry_geojson, source_id, source_vintage")
-        .eq("workspace_id", report.workspace_id)
-        .eq("project_id", projectRow.id)
-        .limit(2000);
-      const roadContextFailure = classifyRouteReadFailure(
-        "the packet's cached road context",
-        roadContextResult
-      );
-      safetyRoadContext = roadContextFailure
-        ? null
-        : readCachedUsRoadContext((roadContextResult.data ?? []).map((row) => ({
-            id: row.id,
-            name: row.road_name,
-            geometry_geojson: row.geometry_geojson,
-            source: row.source_id,
-            vintage: row.source_vintage,
-          })));
-    } catch {
-      safetyRoadContext = null;
-    }
-    if (
-      safetyRoadContext
-      && safetyRoadContext.length === 0
-      && safetyKsiConcentrations
-      && safetyKsiConcentrations.length > 0
-      && safetyRoadProvider === "us-census-tiger-line"
-    ) {
-      const tigerContext = await loadUsTigerRoadContext(safetyKsiConcentrations);
-      if (tigerContext.roads.length > 0) {
-        try {
-          const serviceSupabase = createServiceRoleClient();
-          const { error: cacheError } = await serviceSupabase
-            .from("safety_road_context_features")
-            .upsert(
-              tigerContext.roads.map((road) => ({
-                workspace_id: report.workspace_id,
-                project_id: projectRow.id,
-                country_code: "US",
-                source_id: road.sourceId,
-                source_label: road.sourceLabel,
-                source_vintage: road.vintage,
-                source_feature_id: road.id,
-                road_name: road.name,
-                geometry_geojson: road.geometry,
-              })),
-              { onConflict: "workspace_id,project_id,source_id,source_vintage,source_feature_id" },
-            );
-          safetyRoadContext = roadContextForFrozenPacket(tigerContext.roads, cacheError);
-        } catch {
-          // A packet may use only road geometry that was frozen successfully.
-          safetyRoadContext = [];
-        }
-      }
-    }
-    if (safetyKsiConcentrations) {
-      safetyKsiConcentrations = safetyKsiConcentrations.map((concentration) => ({
-        ...concentration,
-        roadIdentity: matchSafetyRoadIdentity(
-          concentration.longitude,
-          concentration.latitude,
-          safetyRoadContext ?? []
-        ),
-      }));
-    }
+    /**
+     * The named roads near this packet's crashes and concentrations, read once.
+     * Undefined until then, null when they could not be read.
+     */
+    let safetyRoadView: RoadView | null | undefined;
+    const readSafetyRoads = async (crashes: ReadonlyArray<{ longitude: number; latitude: number }>) => {
+      safetyRoadView = await loadRoadView(supabase, projectRow.id, { crashes, places: safetyKsiConcentrations ?? [] }, {
+        lookUp: { service: createServiceRoleClient, warn: (event, details) => audit.warn(event, details) },
+        // A packet uses only roads that were saved.
+        savedOnly: true,
+      });
+      return safetyRoadView;
+    };
     /**
      * The safety action plan draft, only when a planner saved one. It must use
      * the acquisition this report cites; a plan saved against another one is
@@ -2537,7 +2477,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
                 severityCompleteness: planEvidence.severityCompleteness,
                 bbox: planBounds,
                 years: planEvidence.years,
-                roads: safetyRoadContext,
+                roads: safetyRoadProvider === "us-census-tiger-line" ? readSafetyRoads : [],
               }
             )
           : { status: "unavailable" as const, reason: "crash_read_failed" as const, basis: null };
@@ -2562,7 +2502,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           projectName: typeof projectRow.name === "string" && projectRow.name.trim() ? projectRow.name : null,
           networkMap: buildSafetyPlanNetworkMap({
             network,
-            roads: safetyRoadContext,
+            roads: safetyRoadView?.roads,
             projectGeometry: planStudyArea.success ? planStudyArea.data : null,
           }),
           network,
@@ -2583,6 +2523,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }
     }
 
+    if (safetyRoadProvider === "us-census-tiger-line" && safetyRoadView === undefined) await readSafetyRoads([]);
+    safetyKsiConcentrations = safetyKsiConcentrations?.map((concentration) => ({
+      ...concentration,
+      roadIdentity: safetyRoadView?.nameNear(concentration)
+        ?? { status: "unavailable" as const, reason: "no_registered_road_evidence" as const },
+    })) ?? null;
+
     evidenceChainSummary = {
       ...evidenceChainSummary,
       safetyAcquisitionCount: safetyEvidence?.length ?? 0,
@@ -2602,7 +2549,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       sections: sectionsResult.data ?? [],
       safetyEvidence,
       safetyKsiConcentrations,
-      safetyRoadContext,
+      safetyRoadContext: safetyRoadView === null ? null : safetyRoadView?.placeRoads ?? [],
       safetyKsiEquityTracts,
       safetyKsiEquityDemographicSource: { label: "U.S. Census ACS 5-year", vintage: ACS_YEAR },
       safetyActionPlan,

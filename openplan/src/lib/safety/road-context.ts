@@ -14,6 +14,11 @@ export type SafetyRoadContextFeature = {
   vintage: string;
   /** When a stored row was frozen. Live adapter results omit this until cached. */
   cachedAt?: string;
+  /**
+   * Set when the line is already one ranked piece of a longer road. The piece's
+   * `id` is then its segment id, and it is never cut again.
+   */
+  pieceMeters?: number;
 };
 
 export type SafetyRoadIdentity =
@@ -28,8 +33,19 @@ export type SafetyRoadIdentity =
     }
   | {
       status: "unavailable";
-      reason: "no_registered_road_evidence" | "no_named_road_within_150m";
+      reason: "no_registered_road_evidence" | "no_named_road_within_150m" | "not_looked_up";
     };
+
+/** Why roads cannot be looked up: the database part is missing, or no project is chosen to keep them in. */
+export type RoadLookUpBlock = "not_installed" | "no_project";
+export const ROAD_NAMES_NOT_SET_UP = "Road names are not set up on this site yet.";
+
+/** What stands where a place's road name would be. */
+export function describeMissingRoadName(identity: SafetyRoadIdentity | undefined): string {
+  return identity?.status === "unavailable" && identity.reason === "not_looked_up"
+    ? "Road name not looked up yet. The coordinates are the source location."
+    : "Road name unavailable. The coordinates are the source location.";
+}
 
 export type CachedRoadRow = {
   id: string;
@@ -111,48 +127,45 @@ export function readCachedUsRoadContext(rows: unknown): SafetyRoadContextFeature
 
 const EARTH_RADIUS_METERS = 6_371_008.8;
 
-function pointToSegmentMeters(
-  longitude: number,
-  latitude: number,
-  start: [number, number],
-  end: [number, number]
-): number {
-  const referenceLatitude = ((latitude + start[1] + end[1]) / 3) * Math.PI / 180;
-  const project = ([lon, lat]: [number, number]) => ({
-    x: EARTH_RADIUS_METERS * lon * Math.PI / 180 * Math.cos(referenceLatitude),
-    y: EARTH_RADIUS_METERS * lat * Math.PI / 180,
-  });
-  const point = project([longitude, latitude]);
-  const a = project(start);
-  const b = project(end);
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const denominator = dx * dx + dy * dy;
-  const ratio = denominator === 0
-    ? 0
-    : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / denominator));
-  return Math.hypot(point.x - (a.x + ratio * dx), point.y - (a.y + ratio * dy));
+/** A longitude, or a difference of two, as the equal angle from -180 up to 180. */
+export function wrapLongitude(degrees: number): number {
+  return degrees >= -180 && degrees < 180 ? degrees : (((degrees + 180) % 360) + 360) % 360 - 180;
 }
 
-function distanceToRoadMeters(
+/** Shortest distance from a point to a line segment, also across 180 degrees. */
+export function pointToSegmentMeters(
+  point: readonly [number, number],
+  start: readonly [number, number],
+  end: readonly [number, number],
+): number {
+  const metersPerDegree = (EARTH_RADIUS_METERS * Math.PI) / 180;
+  const shrink = Math.cos((point[1] * Math.PI) / 180);
+  // The point is the origin, so nothing here depends on where 180 degrees falls.
+  const ax = wrapLongitude(start[0] - point[0]) * metersPerDegree * shrink;
+  const ay = (start[1] - point[1]) * metersPerDegree;
+  const dx = wrapLongitude(end[0] - start[0]) * metersPerDegree * shrink;
+  const dy = (end[1] - start[1]) * metersPerDegree;
+  const denominator = dx * dx + dy * dy;
+  const ratio = denominator === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / denominator));
+  return Math.hypot(ax + ratio * dx, ay + ratio * dy);
+}
+
+/** Shortest distance from a point to a road line. */
+export function distanceToRoadMeters(
   longitude: number,
   latitude: number,
-  road: SafetyRoadContextFeature
+  road: Pick<SafetyRoadContextFeature, "geometry">,
 ): number {
   let nearest = Number.POSITIVE_INFINITY;
-  for (let index = 1; index < road.geometry.coordinates.length; index += 1) {
-    nearest = Math.min(
-      nearest,
-      pointToSegmentMeters(
-        longitude,
-        latitude,
-        road.geometry.coordinates[index - 1],
-        road.geometry.coordinates[index]
-      )
-    );
+  const { coordinates } = road.geometry;
+  for (let index = 1; index < coordinates.length; index += 1) {
+    nearest = Math.min(nearest, pointToSegmentMeters([longitude, latitude], coordinates[index - 1], coordinates[index]));
   }
   return nearest;
 }
+
+/** A place takes a road's name only when the road is this close. */
+export const ROAD_NAME_METERS = 150;
 
 /** Match a concentration to the nearest named, registered road without guessing. */
 export function matchSafetyRoadIdentity(
@@ -167,7 +180,7 @@ export function matchSafetyRoadIdentity(
   const nearest = roads
     .map((road) => ({ road, distanceMeters: distanceToRoadMeters(longitude, latitude, road) }))
     .sort((a, b) => a.distanceMeters - b.distanceMeters)[0];
-  if (!nearest || nearest.distanceMeters > 150) {
+  if (!nearest || nearest.distanceMeters > ROAD_NAME_METERS) {
     return { status: "unavailable", reason: "no_named_road_within_150m" };
   }
 

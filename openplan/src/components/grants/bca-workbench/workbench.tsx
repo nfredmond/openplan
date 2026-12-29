@@ -24,7 +24,7 @@ import {
   formatBcaPlaceDate, type BcaProjectPlace, type BcaProjectPlaceRead,
 } from "@/lib/bca/workbench/project-place";
 import type { BcaSafetyEvidenceRead } from "@/lib/safety/bca-evidence";
-import { BcaSafetyEvidencePanel } from "./safety-evidence-panel";
+import { BcaSafetyEvidencePanel, useBcaSafetyCounts } from "./safety-evidence-panel";
 import { BCA_PROFILES, getBcaProfile } from "@/lib/bca/workbench/profiles";
 import {
   importBcaModelEvidence,
@@ -103,11 +103,11 @@ export function BcaWorkbench({
   modelReadFailed,
   projectPlace,
   latestSaved,
-  safety = { status: "read", plans: [], plansNotShown: 0 },
+  safety: listedSafety = { status: "read", plans: [], plansNotShown: 0 },
   calendar = null,
 }: {
   models: BcaModelEvidence[];
-  /** Saved safety plans on this project, offered on the Evidence tab. */
+  /** Saved safety plans on this project, listed on the Evidence tab and counted there on request. */
   safety?: BcaSafetyEvidenceRead;
   modelReadFailed: boolean;
   projectId: string;
@@ -133,6 +133,7 @@ export function BcaWorkbench({
   const invalidMoney = moneyErrors > 0;
   const [tab, setTab] = useState<(typeof tabs)[number]>(tabs[0]);
   const [notice, setNotice] = useState("");
+  const safetyCounts = useBcaSafetyCounts(listedSafety, projectId);
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -737,7 +738,7 @@ export function BcaWorkbench({
             <h2 className="text-xl font-semibold">
               Sources and missing values
             </h2>
-            <BcaSafetyEvidencePanel safety={safety} projectId={projectId} doc={doc} onChange={setDoc} onNotice={setNotice} />
+            <BcaSafetyEvidencePanel counts={safetyCounts} projectId={projectId} doc={doc} calendar={calendar} onChange={setDoc} onNotice={setNotice} />
             <section className="space-y-3 rounded border p-4">
               <h3 className="font-semibold">Project model comparisons</h3>
               <p className="text-sm">

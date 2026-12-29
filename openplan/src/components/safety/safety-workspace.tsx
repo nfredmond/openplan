@@ -97,7 +97,8 @@ import {
 import { CrashFilterPanel, type CrashFacetCounts } from "./crash-filter-panel";
 import { SafetyPrintableStreetContext } from "./safety-printable-street-context";
 import { HighInjuryNetworkPanel, type HighInjuryNetworkReportTarget } from "./high-injury-network-panel";
-import { HIGH_INJURY_NETWORK_COLOR, highInjuryNetworkFeatureCollection } from "@/lib/safety/high-injury-network";
+import { HIGH_INJURY_NETWORK_COLOR, highInjuryNetworkFeatureCollection, unbrokenGeometry } from "@/lib/safety/high-injury-network";
+import { describeMissingRoadName } from "@/lib/safety/road-context";
 import { fitInstructionFromGeometry } from "@/lib/cartographic/geometry-bbox";
 
 const NOTHING_MATCHES = "Nothing matches these filters in this area, so there is nothing to export.";
@@ -756,7 +757,7 @@ export function SafetyWorkspace({
     return params;
   }, [workspaceId, filters, bbox, projectId, place, ingest?.id]);
 
-  const loadCrashes = useCallback(async (signal: AbortSignal) => {
+  const loadCrashes = useCallback(async (signal: AbortSignal, keepShown = false) => {
     const params = buildCrashQueryParams();
     // Pinning the discovered import changes the URL but not the data just read.
     const loaded = resolvedQuery.current;
@@ -768,7 +769,7 @@ export function SafetyWorkspace({
       return;
     }
     setLoading(true);
-    setResponse(null);
+    if (!keepShown) setResponse(null);
     setError(null);
     try {
       const res = await fetch(`/api/safety/crashes?${params.toString()}`, { signal });
@@ -790,11 +791,17 @@ export function SafetyWorkspace({
     }
   }, [buildCrashQueryParams, ingest?.id, ingestsReadFailed, onlyAttemptHasNoResult]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadCrashes(controller.signal);
-    return () => controller.abort();
+  const crashLoad = useRef<AbortController | null>(null);
+  const startCrashLoad = useCallback((keepShown = false) => {
+    crashLoad.current?.abort();
+    crashLoad.current = new AbortController();
+    void loadCrashes(crashLoad.current.signal, keepShown);
   }, [loadCrashes]);
+
+  useEffect(() => {
+    startCrashLoad();
+    return () => crashLoad.current?.abort();
+  }, [startCrashLoad]);
 
   /**
    * ═══ RETRYING THE CRASH-LOCATION RANKING ALONE (KI-2026-09-05-027) ═══
@@ -2059,7 +2066,7 @@ export function SafetyWorkspace({
                           </p>
                         ) : (
                           <p className="text-muted-foreground">
-                            Road identity unavailable. The coordinates above remain the source location.
+                            {describeMissingRoadName(concentration.roadIdentity)}
                           </p>
                         )}
                       </div>
@@ -2164,7 +2171,7 @@ export function SafetyWorkspace({
                 showOnMap={showHighInjuryNetwork}
                 onShowOnMapChange={setShowHighInjuryNetwork}
                 onFocusSegment={(segment) => {
-                  const instruction = fitInstructionFromGeometry(segment.geometry);
+                  const instruction = fitInstructionFromGeometry(unbrokenGeometry(segment.geometry));
                   if (!instruction) return;
                   setMapFocus(instruction);
                   // Reveal the map in the existing scroll containers. Nearest
@@ -2173,6 +2180,9 @@ export function SafetyWorkspace({
                   mapStageRef.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
                   mapStageRef.current?.focus({ preventScroll: true });
                 }}
+                // Each load looks up roads that are still missing.
+                onLookUpMoreRoads={() => startCrashLoad(true)}
+                lookingUpRoads={loading}
                 ingestId={ingest.id ?? null}
                 projectId={projectId || null}
                 projectName={projects.find((project) => project.id === projectId)?.name ?? (openedForProject?.id === projectId ? openedForProject.name : null)}

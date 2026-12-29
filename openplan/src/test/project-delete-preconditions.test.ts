@@ -4,6 +4,7 @@ import { blankComments } from "./migrations/read-migrations";
 import { describe, expect, it } from "vitest";
 import {
   assessProjectDelete,
+  PROJECT_DELETE_CACHES,
   PROJECT_DELETE_RELATIONS,
 } from "@/lib/projects/project-delete-preconditions";
 
@@ -42,7 +43,7 @@ function tablesReferencingProjects(): Set<string> {
 
 describe("project delete preconditions", () => {
   it("knows about every table that references projects", () => {
-    const known = new Set(PROJECT_DELETE_RELATIONS.map((relation) => relation.table));
+    const known = new Set([...PROJECT_DELETE_RELATIONS.map((relation) => relation.table), ...PROJECT_DELETE_CACHES]);
     const missing = [...tablesReferencingProjects()].filter((table) => !known.has(table)).sort();
 
     expect(
@@ -60,6 +61,15 @@ describe("project delete preconditions", () => {
       .sort();
 
     expect(stale, "Listed as referencing projects but no migration declares that foreign key.").toEqual([]);
+  });
+
+  // Opening Safety fills this table. It must never count as project content.
+  it("lets a project go when it holds only looked-up roads, and takes them with it", () => {
+    expect(PROJECT_DELETE_CACHES).toEqual(["safety_road_cells"]);
+    expect(PROJECT_DELETE_RELATIONS.map((relation) => relation.table)).not.toContain("safety_road_cells");
+    expect(assessProjectDelete({ safety_road_cells: 400 }, { projectId: "p1" }).deletable).toBe(true);
+    const sql = readFileSync(path.join(MIGRATIONS_DIR, "20261229010000_safety_road_cells.sql"), "utf8");
+    expect(sql).toMatch(/project_id uuid NOT NULL REFERENCES public\.projects\(id\) ON DELETE CASCADE/);
   });
 
   it("allows deleting a project that carries nothing", () => {

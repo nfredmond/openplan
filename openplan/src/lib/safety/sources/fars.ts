@@ -150,6 +150,8 @@ const FARS_ENVELOPES: readonly StudyAreaBbox[] = [
   { minLon: -125.0, maxLon: -66.9, minLat: 24.4, maxLat: 49.4 },
   // Alaska (mainland + eastern Aleutians)
   { minLon: -172.5, maxLon: -129.9, minLat: 51.0, maxLat: 71.5 },
+  // The Aleutians between that box and the antimeridian
+  { minLon: -180.0, maxLon: -172.5, minLat: 50.5, maxLat: 53.5 },
   // Alaska's Aleutian tail, west of the antimeridian
   { minLon: 172.0, maxLon: 180.0, minLat: 50.5, maxLat: 53.5 },
   // Hawaii

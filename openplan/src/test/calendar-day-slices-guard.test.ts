@@ -43,7 +43,6 @@ const ALLOWED: readonly AllowedSlice[] = [
   { file: "src/app/api/analysis/route.ts", snippet: "droppedSentenceIssues.slice(0, 10)", reason: NOT_A_DATE },
   { file: "src/app/api/projects/[projectId]/bca-analyses/route.ts", snippet: "issues.slice(0, 10)", reason: NOT_A_DATE },
   { file: "src/lib/engagement/survey.ts", snippet: "texts.slice(0, 10)", reason: NOT_A_DATE },
-  { file: "src/lib/safety/us-road-context-adapter.ts", snippet: ").values()).slice(0, 10)", reason: NOT_A_DATE },
 
   { file: "src/lib/project-evidence-bundles/bytes.ts", snippet: "generatedAt?.slice(0, 10)", reason: FILE_NAME },
   { file: "src/lib/safety/crash-export.ts", snippet: "generatedAt.slice(0, 10)", reason: FILE_NAME },

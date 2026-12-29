@@ -13,6 +13,7 @@ import {
   highInjuryNetworkCrashWord,
   highInjuryNetworkMeasureLabel,
   joinCrashYears,
+  unbrokenGeometry,
   type HighInjuryNetwork,
   type HighInjuryNetworkSegment,
 } from "./high-injury-network";
@@ -43,6 +44,45 @@ function describeCrashesCounted(network: HighInjuryNetworkExportInput["network"]
   return `${network.crashesConsidered.toLocaleString("en-US")} ${highInjuryNetworkCrashWord(network.basis)}. Only the year filter applies.`;
 }
 
+type Line = [number, number][];
+
+/** The parts of a line on one side of a longitude, cut where it crosses. `side` 1 keeps the west, -1 the east. */
+function lineBeside(line: Line, longitude: number, side: 1 | -1): Line[] {
+  const parts: Line[] = [[]];
+  const past = ([lon]: [number, number]) => (lon - longitude) * side;
+  line.forEach((point, index) => {
+    const before = line[index - 1];
+    if (before && past(before) * past(point) < 0) {
+      const share = (longitude - before[0]) / (point[0] - before[0]);
+      parts.at(-1)!.push([longitude, before[1] + (point[1] - before[1]) * share]);
+    }
+    if (past(point) <= 0) parts.at(-1)!.push(point);
+    else parts.push([]);
+  });
+  return parts.filter((part) => part.length > 0);
+}
+
+/** A segment's shape for a file. One that crosses 180 degrees is cut there, so every longitude stays within 180. */
+function portableGeometry(whole: HighInjuryNetworkSegment["geometry"]) {
+  const geometry = unbrokenGeometry(whole);
+  const line = geometry.type === "LineString" ? geometry.coordinates : geometry.coordinates[0];
+  const seam = line.some(([lon]) => lon > 180) ? 180 : line.some(([lon]) => lon < -180) ? -180 : null;
+  if (seam === null) return geometry;
+  const parts = ([1, -1] as const).flatMap((side) => {
+    const cut = lineBeside(line, seam, side);
+    if (geometry.type === "LineString") return cut.filter((part) => part.length > 1);
+    // The cuts of a square's outline join along 180 degrees.
+    const ring = cut.flat();
+    return [ring[0][0] === ring.at(-1)![0] && ring[0][1] === ring.at(-1)![1] ? ring : [...ring, ring[0]]];
+  }).map((part) => {
+    const turn = part.some(([lon]) => lon > 180) ? -360 : part.some(([lon]) => lon < -180) ? 360 : 0;
+    return part.map(([lon, lat]): [number, number] => [lon + turn, lat]);
+  });
+  return geometry.type === "LineString"
+    ? { type: "MultiLineString" as const, coordinates: parts }
+    : { type: "MultiPolygon" as const, coordinates: parts.map((ring) => [ring]) };
+}
+
 export function buildHighInjuryNetworkGeoJson(input: HighInjuryNetworkExportInput) {
   const { network } = input;
   return {
@@ -50,7 +90,7 @@ export function buildHighInjuryNetworkGeoJson(input: HighInjuryNetworkExportInpu
     features: network.segments.map((segment) => ({
       type: "Feature" as const,
       id: segment.id,
-      geometry: segment.geometry,
+      geometry: portableGeometry(segment.geometry),
       properties: {
         rank: segment.rank,
         tied: segment.tied,

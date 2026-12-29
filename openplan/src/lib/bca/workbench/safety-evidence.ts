@@ -1,5 +1,6 @@
-import type { BcaCountedSegment, BcaSafetyPlanOffer, BcaSeriousInjuryCoverage } from "@/lib/safety/bca-evidence";
-import type { BcaDocument } from "./schema";
+import type { BcaCountedSegment, BcaSafetyEvidenceRead, BcaSafetyPlanOffer, BcaSeriousInjuryCoverage } from "@/lib/safety/bca-evidence";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import type { BcaDocument, BcaEvidence } from "./schema";
 import { newBcaFlow } from "./document";
 import { safetyQuantity } from "./quantities";
 
@@ -29,17 +30,67 @@ function cmfClearinghouseUrl(cmfId: number): string {
   return `https://cmfclearinghouse.fhwa.dot.gov/detail.php?facid=${cmfId}`;
 }
 
+/** The id of a stream's crash source. The stream and its factor source add to it. */
+function bcaSafetySourceId(reportId: string, segmentId: string, outcome: BcaSafetyOutcome): string {
+  return `safety-${reportId.slice(0, 8)}-${segmentId}-${outcome}`;
+}
+
+/** Whether the analysis has a stream for this segment and outcome. A crash source left from a removed stream is not one. */
+export function hasBcaSafetyStream(doc: BcaDocument, reportId: string, segmentId: string, outcome: BcaSafetyOutcome): boolean {
+  return doc.flows.some((flow) => flow.id === `${bcaSafetySourceId(reportId, segmentId, outcome)}-stream`);
+}
+
+const planRevisionText = (plan: BcaSafetyPlanOffer) => `acquisition ${plan.ingestId}, plan revision ${plan.planRevision}`;
+
+/** What a count says, in the words its source keeps. A source without all of these was made from another count. */
+function countText(plan: ReadyPlan, segment: BcaCountedSegment) {
+  const yearRows = segment.years
+    .map((row) => `${row.year}: ${row.fatalCrashes} fatal${row.seriousInjuryCrashes === null ? "" : `, ${row.seriousInjuryCrashes} serious-injury`}`)
+    .join("; ");
+  return {
+    origin: `${planRevisionText(plan)}, road edition ${plan.roadEdition ?? "none"}, source ${plan.sourceId ?? "not recorded"}`,
+    crashes: `${plan.sourceLabel}, years ${plan.years.join(", ")}. Crashes by year: ${yearRows}. Crashes with roads not looked up: ${plan.crashesNotLookedUp}.`,
+    killed: segment.fatalities === null ? "" : `${segment.fatalities} fatalities recorded in ${segment.fatalCrashes} fatal crashes.`,
+  };
+}
+
+/** The analysis's crash sources that came from a safety plan, each with why it no longer matches, or null when nothing shows that. */
+export function reviewBcaSafetySources(doc: BcaDocument, safety: BcaSafetyEvidenceRead): Array<{ source: BcaEvidence; changed: string | null }> {
+  if (safety.status !== "read") return [];
+  return doc.evidence.flatMap((source) => {
+    const outcome = /^safety-.*-(fatality|serious-injury)$/.exec(source.id)?.[1] as BcaSafetyOutcome | undefined;
+    if (!outcome) return [];
+    const plan = safety.plans.find((entry) => source.reference === `/reports/${entry.reportId}`);
+    const change = () => {
+      if (!plan) return safety.plansNotShown > 0 ? null : "Its safety plan is no longer on this project.";
+      if (!source.locator.includes("plan revision")) return "It does not say which plan and roads were counted.";
+      if (!source.locator.includes(planRevisionText(plan))) return "Its safety plan changed after this count.";
+      if (plan.status !== "ready") return null;
+      const segment = plan.segments.find((entry) => bcaSafetySourceId(plan.reportId, entry.segmentId, outcome) === source.id);
+      if (segment?.status !== "counted") return "Its segment can no longer be counted.";
+      const now = countText(plan, segment);
+      // The two sentences are matched as one text, so 1 killed is not found inside 11 killed.
+      return source.locator.includes(now.origin) && source.method.includes(outcome === "fatality" ? `${now.crashes} ${now.killed}` : now.crashes)
+        ? null : "The new count is different.";
+    };
+    return [{ source, changed: change() }];
+  });
+}
+
 /**
  * Add one annual safety stream from a treated segment's recorded crashes.
  * The planner supplies the crash modification factor and its CMF Clearinghouse
  * ID, and serious-injury persons. Recorded fatalities come from the stored
  * crashes. Throws in plain words when an input is missing; blank is not zero.
+ *
+ * With `replace`, a stream already there takes this count and factor and keeps
+ * the planner's other entries. Without it, that stream is never touched.
  */
 export function addBcaSafetyStream(
   doc: BcaDocument,
   plan: ReadyPlan,
   segment: BcaCountedSegment,
-  input: { outcome: BcaSafetyOutcome; persons: number | null; cmf: number | null; cmfId: number | null },
+  input: { outcome: BcaSafetyOutcome; persons: number | null; cmf: number | null; cmfId: number | null; replace?: boolean; calendar?: WorkspaceCalendar | null },
 ): BcaDocument {
   // A caller outside the type system must not turn an uncounted segment into a stream.
   if ((segment as { status?: unknown }).status !== "counted")
@@ -55,26 +106,28 @@ export function addBcaSafetyStream(
     throw new Error(input.outcome === "fatality"
       ? "Some fatal crashes here have no count of people killed. Enter fatalities from the crash reports; blank is not zero."
       : "Enter serious injuries, in persons, from the crash reports; blank is not zero.");
-  const id = `safety-${plan.reportId.slice(0, 8)}-${segment.segmentId}-${input.outcome}`;
-  if (doc.evidence.some((source) => source.id === id))
+  const id = bcaSafetySourceId(plan.reportId, segment.segmentId, input.outcome);
+  if (!input.replace && hasBcaSafetyStream(doc, plan.reportId, segment.segmentId, input.outcome))
     throw new Error("This segment and outcome are already in the analysis. Review the existing stream.");
+  const held = doc.flows.find((flow) => flow.id === `${id}-stream`);
+  if (held?.annualOverrides.length)
+    throw new Error("This stream has values for single years, which a new count would not change. Clear them under Benefits and costs first.");
   const result = safetyQuantity({ events: persons, years: plan.years.length, cmf: input.cmf });
   const outcomeWord = input.outcome === "fatality" ? "fatalities" : "serious injuries";
   const crashes = input.outcome === "fatality" ? segment.fatalCrashes : segment.seriousInjuryCrashes;
-  const yearRows = segment.years
-    .map((row) => `${row.year}: ${row.fatalCrashes} fatal${row.seriousInjuryCrashes === null ? "" : `, ${row.seriousInjuryCrashes} serious-injury`}`)
-    .join("; ");
+  const count = countText(plan, segment);
   const personsBasis = recordedPersons !== null
-    ? `${persons} fatalities recorded in ${crashes} fatal crashes.`
+    ? count.killed
     : `${persons} ${outcomeWord} entered by the planner; the source records ${crashes ?? "no"} ${input.outcome === "fatality" ? "fatal" : "serious-injury"} crashes here.`;
   const crashSource = {
     id,
     title: `${segment.segmentLabel}: recorded ${outcomeWord}`,
     reference: `/reports/${plan.reportId}`,
-    locator: `Safety plan "${plan.reportTitle}", segment ${segment.segmentId}, acquisition ${plan.ingestId}, source ${plan.sourceId ?? "not recorded"}`,
+    locator: `Safety plan "${plan.reportTitle}", segment ${segment.segmentId}, ${count.origin}`,
     observedYear: plan.years.at(-1) ?? null,
-    status: "documented" as const,
-    method: `${plan.sourceLabel}, years ${plan.years.join(", ")}. Crashes by year: ${yearRows}. ${personsBasis}`,
+    // A count that can still grow is not a documented one.
+    status: plan.crashesNotLookedUp > 0 ? "assumption" as const : "documented" as const,
+    method: `${count.crashes} ${personsBasis} Counted ${formatWorkspaceRecordTime(plan.countedAt, input.calendar ?? null)}.`,
     limitation: [plan.coverage, BCA_RECORDED_COUNTS_NOTE, ...(seriousInjuryNote ? [seriousInjuryNote] : []), ...plan.caveats].join(" "),
     owner: "",
     dueDate: "",
@@ -102,5 +155,12 @@ export function addBcaSafetyStream(
     overlapGroup: `safety-segment-${segment.segmentId}-${input.outcome}`,
     rationale: `${result.method} ${BCA_PERSONS_NOTE}`,
   };
-  return { ...doc, evidence: [...doc.evidence, crashSource, cmfSource], flows: [...doc.flows, flow] };
+  const put = <Row extends { id: string }>(rows: Row[], row: Row, kept: (old: Row) => Partial<Row>) =>
+    rows.some((old) => old.id === row.id) ? rows.map((old) => (old.id === row.id ? { ...row, ...kept(old) } : old)) : [...rows, row];
+  const contact = ({ owner, dueDate }: BcaEvidence) => ({ owner, dueDate });
+  return {
+    ...doc,
+    evidence: put(put(doc.evidence, crashSource, contact), cmfSource, contact),
+    flows: put(doc.flows, flow, (old) => ({ ...old, noBuild: flow.noBuild, build: flow.build, rationale: flow.rationale })),
+  };
 }

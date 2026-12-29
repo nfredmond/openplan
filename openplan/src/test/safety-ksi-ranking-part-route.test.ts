@@ -32,9 +32,6 @@ vi.mock("@/lib/observability/audit", () => ({
 vi.mock("@/lib/workspaces/membership", () => ({
   checkWorkspaceMembership: async () => ({ ok: true, role: "member" }),
 }));
-vi.mock("@/lib/safety/us-road-context-adapter", () => ({
-  loadUsTigerRoadContext: async () => ({ roads: [], coverageLimit: "No source roads near the ranked points." }),
-}));
 vi.mock("@/lib/supabase/server", () => ({
   createServiceRoleClient: () => {
     throw new Error("the ranking retry must not write");
@@ -66,7 +63,7 @@ vi.mock("@/lib/supabase/server", () => ({
               error: null,
             };
           }
-          if (table === "safety_road_context_features" || table === "models") return { data: [], error: null };
+          if (table === "models") return { data: [], error: null };
           // The custody count: every stored crash of the acquisition.
           return { data: [], count: 4, error: null };
         };

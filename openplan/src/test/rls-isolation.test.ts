@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { type SupabaseClient } from "@supabase/supabase-js";
 import { LIVE_RLS, getLocalSupabaseEnv, liveClient, type LocalSupabaseEnv } from "./local-supabase-env";
 import { resolveLocalDbContainer, queryCatalog, executeSql } from "./helpers/live-catalog";
+import { roadCell } from "@/lib/safety/road-cell-grid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 type ProbeRow = Record<string, unknown>;
@@ -834,6 +835,21 @@ const WORKSPACE_RLS_PROBES: WorkspaceRlsProbe[] = [
       severity: "injury",
       latitude: 39.2,
       longitude: -121.0,
+    }),
+  },
+  {
+    // No workspace column: the project decides who may read a looked-up cell.
+    table: "safety_road_cells",
+    select: "project_id,cell",
+    expectedMemberReadable: true,
+    scope: { column: "project_id", value: (context) => context.projectBId },
+    build: ({ projectBId }) => ({
+      project_id: projectBId,
+      source_id: "us-census-tiger-line-cache",
+      source_vintage: "2025-01-01",
+      cell: 1860691800,
+      roads: [],
+      confirmed_count: 0,
     }),
   },
   {
@@ -1745,7 +1761,7 @@ describe("workspace RLS isolation inventory", () => {
   it("covers every direct workspace-scoped table in the paid-access audit set", () => {
     const tables = WORKSPACE_RLS_PROBES.map((probe) => probe.table).sort();
 
-    expect(tables).toHaveLength(95);
+    expect(tables).toHaveLength(96);
     expect(new Set(tables).size).toBe(tables.length);
     expect(tables).toEqual([
       "aerial_evidence_packages",
@@ -1828,6 +1844,7 @@ describe("workspace RLS isolation inventory", () => {
       "safety_crash_ingests",
       "safety_crash_parties",
       "safety_crashes",
+      "safety_road_cells",
       "safety_road_context_features",
       "scenario_comparison_model_run_links",
       "scenario_sets",
@@ -2707,6 +2724,103 @@ liveDescribe("workspace RLS live isolation", () => {
     const anonymousEquity = await anon.rpc("safety_ksi_tract_burden", equityArgs);
     expect(anonymousEquity.error?.message ?? "").toMatch(/permission denied|function/i);
     expect(anonymousEquity.data).toBeNull();
+  });
+
+  it("lets only the server add road cells, never changes one, and drops them with the project", async () => {
+    const projectId = randomUUID();
+    const row = {
+      project_id: projectId, source_id: "us-census-tiger-line-cache", source_vintage: "2025-01-01",
+      cell: 1, roads: [], confirmed_count: 0,
+    };
+    const count = async () => (await service.from("safety_road_cells").select("cell").eq("project_id", projectId)).data?.length;
+    await mustInsert(service, "projects", { id: projectId, workspace_id: context.workspaceBId, name: `Road cells ${context.suffix}` });
+    await mustInsert(service, "safety_road_cells", row);
+
+    for (const [who, caller] of [["anon", anon], ["tenant A", userA], ["the project's own member", userB]] as const) {
+      const added = await caller.from("safety_road_cells").insert({ ...row, cell: 2 });
+      expect(added.error?.code, `${who} insert`).toBe("42501");
+      const removed = await caller.from("safety_road_cells").delete().eq("project_id", projectId);
+      expect(removed.error?.code, `${who} delete`).toBe("42501");
+    }
+    // A stored cell is finished, for the server too.
+    const changed = await service.from("safety_road_cells").update({ confirmed_count: 9 }).eq("project_id", projectId);
+    expect(changed.error?.code, "server update").toBe("42501");
+    // The same cell stored again is left as it was.
+    const again = await service.from("safety_road_cells").upsert({ ...row, confirmed_count: 9 }, {
+      onConflict: "project_id,source_id,cell,source_vintage", ignoreDuplicates: true,
+    });
+    expect(again.error).toBeNull();
+    expect((await service.from("safety_road_cells").select("confirmed_count").eq("project_id", projectId)).data).toEqual([{ confirmed_count: 0 }]);
+    const badEdition = await service.from("safety_road_cells").insert({ ...row, cell: 3, source_vintage: "unknown" });
+    expect(badEdition.error?.code, "a row needs a dated edition").toBe("23514");
+
+    expect(await count()).toBe(1);
+    const deleted = await service.from("projects").delete().eq("id", projectId);
+    expect(deleted.error).toBeNull();
+    expect(await count()).toBe(0);
+  });
+
+  it("returns road cells near points only to the project's own members, and marks a cell it does not hold", async () => {
+    const projectId = randomUUID();
+    const edition = "2025-01-01";
+    const place = { longitude: -120.4975, latitude: 39.501 };
+    const [cell, next] = [roadCell(place)!, roadCell(place)! + 1];
+    const piece = (id: string, latitude: number) => ({ id: `road:${id}:0`, name: id, meters: 258, line: [[-120.499, latitude], [-120.496, latitude]] });
+    await mustInsert(service, "projects", { id: projectId, workspace_id: context.workspaceBId, name: `Road cells near ${context.suffix}` });
+    await mustInsert(service, "safety_road_cells", {
+      project_id: projectId, source_id: "us-census-tiger-line-cache", source_vintage: edition,
+      cell, roads: [piece("near", 39.501), piece("far", 39.5045)], confirmed_count: 2,
+    });
+    const near = {
+      p_project_id: projectId, p_source_id: "us-census-tiger-line-cache", p_source_vintage: edition,
+      p_cells: [cell, next], p_point_cells: [cell], p_point_longitudes: [place.longitude], p_point_latitudes: [place.latitude],
+    };
+    const read = (caller: typeof userB, given: object = near) => caller.rpc("safety_road_cells_near_points", given);
+    const missing = (asked: number) => ({ cell: asked, complete: false, roads: [] });
+
+    const own = await read(userB);
+    expect(own.error, "the project's own member").toBeNull();
+    expect(own.data).toEqual([{ cell, complete: true, roads: [piece("near", 39.501)] }, missing(next)]);
+    // Another tenant learns nothing, not even that the cell is stored.
+    const foreign = await read(userA);
+    expect(foreign.error, "tenant A").toBeNull();
+    expect(foreign.data).toEqual([missing(cell), missing(next)]);
+    const anonymous = await read(anon);
+    expect(anonymous.error?.code, "anon").toBe("42501");
+    expect(anonymous.data).toBeNull();
+    const otherEdition = await read(userB, { ...near, p_source_vintage: "2026-01-01" });
+    expect(otherEdition.data).toEqual([missing(cell), missing(next)]);
+    const tooMany = await read(userB, { ...near, p_cells: Array.from({ length: 101 }, (_, index) => index) });
+    expect(tooMany.error?.code, "more than 100 cells").toBe("22023");
+
+    // At 180 degrees a road beyond the line is near, one farther north is not,
+    // and a piece that cannot be read is passed on.
+    const edge = { longitude: 179.9995, latitude: 52.001 };
+    const edgeCell = roadCell(edge)!;
+    const beyond = (latitude: number) => ({ id: `road:beyond-${latitude}:0`, name: "Beyond", meters: 34, line: [[-180, latitude], [-179.9995, latitude]] });
+    await mustInsert(service, "safety_road_cells", {
+      project_id: projectId, source_id: "us-census-tiger-line-cache", source_vintage: edition,
+      cell: edgeCell, roads: [beyond(52.001), beyond(52.0045), { line: [[1, null]] }], confirmed_count: 3,
+    });
+    const across = await read(userB, { ...near, p_cells: [edgeCell], p_point_cells: [edgeCell], p_point_longitudes: [edge.longitude], p_point_latitudes: [edge.latitude] });
+    expect(across.data).toEqual([{ cell: edgeCell, complete: true, roads: [beyond(52.001), { line: [[1, null]] }] }]);
+
+    // A road that crosses 180 degrees has no vertex near a crash in its middle, on either side.
+    const crossing = (id: string, latitude: number, side: number) => ({
+      id: `road:${id}:0`, name: id, meters: 548, line: [[179.993 * side, latitude], [-179.999 * side, latitude]],
+    });
+    for (const side of [1, -1]) {
+      const middle = { longitude: 179.997 * side, latitude: 52.0005 };
+      const middleCell = roadCell(middle)!;
+      await mustInsert(service, "safety_road_cells", {
+        project_id: projectId, source_id: "us-census-tiger-line-cache", source_vintage: edition,
+        cell: middleCell, roads: [crossing("near", 52.0005, side), crossing("north", 52.0045, side)], confirmed_count: 2,
+      });
+      const found = await read(userB, { ...near, p_cells: [middleCell], p_point_cells: [middleCell], p_point_longitudes: [middle.longitude], p_point_latitudes: [middle.latitude] });
+      expect(found.data, `side ${side}`).toEqual([{ cell: middleCell, complete: true, roads: [crossing("near", 52.0005, side)] }]);
+    }
+
+    expect((await service.from("projects").delete().eq("id", projectId)).error).toBeNull();
   });
 
   it("rejects cross-workspace project inserts even when created_by is the caller", async () => {
