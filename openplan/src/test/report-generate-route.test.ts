@@ -2649,6 +2649,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
           invoice_date: "2026-05-09T15:00:00.000Z",
           created_at: "2026-05-09T15:00:00.000Z",
         },
+        // Not linked to an award, with the stored net left at the column's default.
+        { id: "invoice-2", funding_award_id: null, status: "submitted", amount: 100, retention_percent: 0, retention_amount: 10, net_amount: 0, due_date: null, invoice_date: null, created_at: "2026-05-09T15:00:00.000Z" },
       ],
       error: null,
     });
@@ -2694,6 +2696,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
         expect.objectContaining({ id: "funding_target", status: "attention", amount: 600_000 }),
         expect.objectContaining({ id: "local_match", status: "attention", amount: 250_000 }),
         expect.objectContaining({ id: "evidence_support", status: "ready" }),
+        expect.objectContaining({ amount: 90, amountLabel: "on unlinked invoices" }),
       ]),
     });
     expect(JSON.stringify(sourceContext.projectFundingProfileScan)).toContain("not an award prediction");

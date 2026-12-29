@@ -47,21 +47,24 @@ export function splitBalance(position:Pick<InvoicePosition,"open"|"currentlyDue"
  const overpaid=back>zero?decimalText(back):null,creditBalance=over>back?decimalText(over-back):null;
  return open<zero?{open:"0.00",due:"0.00",overpaid,creditBalance,warnings:position.warnings.filter(w=>![paidButOpen,holdsUnresolved,holdsOverBalance].includes(w))}:{open:position.open,due:position.currentlyDue,overpaid,creditBalance,warnings:position.warnings};
 }
-/** The invoice a payment or credit would take below zero, or null. That happens, so the form asks before it saves one. */
+/**
+ * The invoice a save would take below zero, or null. That happens, so the form asks before it saves one. `open` is the
+ * balance today, with every saved entry counted: only the balance after the save counts a correction in place of its entry.
+ */
 export function overpaymentFrom(state:ContractState,command:ContractCommand):{number:string;currency:string;open:string;overpaid:string|null;creditBalance:string|null}|null{
- let invoiceId:string|null,without:ContractState,withIt:ContractState;
+ let invoiceId:string|null,saved:ContractState;
  if(command.kind==="settlement"){
   invoiceId=command.content.invoiceId;const closeout=state.closeout;if(!closeout)return null;
   const others=closeout.settlements.filter(v=>v.content.eventId!==command.content.eventId),entry:SettlementVersion={id:command.requestId,version:command.expectedVersion+1,content:command.content,source_receipt:{id:command.content.documentId,checksum:"",storageRef:"",bytes:null},created_at:""};
-  without={...state,closeout:{...closeout,settlements:others}};withIt={...state,closeout:{...closeout,settlements:[...others,entry]}};
+  saved={...state,closeout:{...closeout,settlements:[...others,entry]}};
  }else if(command.kind==="actual"&&["payment","credit"].includes(command.category)){
   invoiceId=command.invoiceId??null;
   const others=state.actuals.filter(v=>v.entry_id!==command.entryId),entry:ActualVersion={id:command.requestId,entry_id:command.entryId,version:command.expectedVersion+1,command,amount:command.amount,hours:null,allocations:[],time_entry_id:null,spend_entry_id:null,created_at:""};
-  without={...state,actuals:others};withIt={...state,actuals:[...others,entry]};
+  saved={...state,actuals:[...others,entry]};
  }else return null;
  const find=(s:ContractState)=>settlementPosition(s).find(i=>i.id===invoiceId);
  try{
-  const before=find(without),after=find(withIt);if(!before||!after||cents(after.open)>=cents(before.open))return null;
+  const before=find(state),after=find(saved);if(!before||!after||cents(after.open)>=cents(before.open))return null;
   const {overpaid,creditBalance}=splitBalance(after);return overpaid||creditBalance?{number:after.number,currency:after.currency,open:splitBalance(before).open,overpaid,creditBalance}:null;
  }catch{return null;}// An amount or link the server refuses. It says why.
 }

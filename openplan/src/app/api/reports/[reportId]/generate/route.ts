@@ -76,6 +76,7 @@ import {
   buildProjectFundingSnapshot,
   buildProjectFundingStackSummary,
 } from "@/lib/projects/funding";
+import { summarizeBillingInvoiceRecords, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import {
   CAMPAIGN_HEARD_SECTION_KEY,
   CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS,
@@ -2186,23 +2187,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
       fundingOpportunitiesResult.data ?? [],
       billingInvoicesResult.data ?? []
     );
-    const billingInvoices = (billingInvoicesResult.data ?? []) as Array<{
-      funding_award_id?: string | null;
-      amount?: number | string | null;
-      net_amount?: number | string | null;
-    }>;
-    const unlinkedFundingInvoices = billingInvoices.filter((invoice) => !invoice.funding_award_id);
-    const unlinkedInvoiceAmount = unlinkedFundingInvoices.reduce((sum, invoice) => {
-      const value = invoice.net_amount ?? invoice.amount ?? 0;
-      const parsed = typeof value === "number" ? value : Number.parseFloat(String(value));
-      return sum + (Number.isFinite(parsed) ? parsed : 0);
-    }, 0);
+    const unlinkedFundingInvoices = ((billingInvoicesResult.data ?? []) as BillingInvoiceRecordLike[]).filter((invoice) => !invoice.funding_award_id);
     const hasComparisonEvidence = hasReadyScenarioComparisonEvidence(scenarioSetLinks);
     const projectFundingProfileScan = buildProjectFundingProfileScan({
       summary: projectFundingStackSummary,
       hasComparisonEvidence,
       unlinkedInvoiceCount: unlinkedFundingInvoices.length,
-      unlinkedInvoiceAmount,
+      // The same total the project page gives its scan.
+      unlinkedInvoiceAmount: summarizeBillingInvoiceRecords(unlinkedFundingInvoices).totalNetAmount,
     });
     const stageGateSnapshot = buildProjectStageGateSnapshot(
       buildProjectStageGateSummary(
