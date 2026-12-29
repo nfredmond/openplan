@@ -65,7 +65,7 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
     if(result.conflict&&command.kind==="settlement"){
      // A lost reply can lead to a second attempt. Only confirm the same transaction and contents.
      const fresh=await reload().catch(()=>null);
-     const latest=fresh?.closeout?.settlements.filter(v=>v.content.eventId===command.content.eventId).sort((a,b)=>b.version-a.version)[0];
+     const latest=latestSettlement(fresh,command.content.eventId);
      if(latest&&latest.version>command.expectedVersion){
       if(sameContent(latest.content,command.content)){
        if(retry)tellAtTop("Saved.");else refusal.say("Saved.",tellAtTop);
@@ -84,6 +84,16 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
    const made=savedDraft(command,state.engagement.id);if(made)dropRetainedDraft(userId,made);
    const done=result.body.jobId?"The calculation is waiting to start. You can leave this page.":command.kind==="bill"&&result.body.invoiceId?"Draft invoice prepared. Open Invoicing to review and send it.":"Saved.";
    const fresh=await reload().catch(()=>null);
+   // A retry can return the original receipt even after someone corrected the settlement.
+   if(retry&&command.kind==="settlement"){
+    const latest=latestSettlement(fresh,command.content.eventId);
+    if(!latest||latest.version<=command.expectedVersion){
+     tellAtTop("Your entry was saved. Reload to check the current settlement.");
+    }else if(!sameContent(latest.content,command.content)){
+     tellAtTop("Your entry was saved and later changed. Check the current settlement.");
+    }else tellAtTop("Saved.");
+    return true;
+   }
    // After the reload, so a form goes from what was typed to the version that now holds it.
    setLastSaved(made);
    const differs=command.kind==="bill"&&billDiffers(command,result.body.gross,state,fresh?.invoices.find(i=>i.id===result.body.invoiceId));
@@ -154,6 +164,10 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {tab==="Billing"&&admin&&<ManagementForm kind="bill" state={state} send={send} busy={blocked}/>}
  {tab==="Snapshots"&&admin&&<section className="space-y-5"><ManagementForm kind="snapshot" state={state} send={send} busy={blocked}/>{state.snapshots.map(r=><div key={r.id} className="space-y-3 rounded border p-4"><h2 className="font-semibold [overflow-wrap:anywhere]">{r.title}</h2><p><RecordedAt value={r.created_at} timeZone={timeZone}/></p>{(["pdf","xlsx"] as const).map(format=><div className="flex flex-wrap gap-3" key={format}><Button variant="outline" disabled={busy} onClick={()=>void report(r.id,format,true)}>Prepare {format.toUpperCase()}</Button><Button variant="outline" disabled={busy} onClick={()=>void report(r.id,format,false)}>Refresh {format.toUpperCase()} status</Button>{downloads[`${r.id}:${format}`]?.status==="stored"&&<a className="underline" href={`/api/knowledge-base/documents/${downloads[`${r.id}:${format}`].id}/download`}>Download {format.toUpperCase()}</a>}</div>)}</div>)}</section>}
  </div></LastSavedDraft.Provider></EntryOwner.Provider>;
+}
+
+function latestSettlement(state: ContractState | null, eventId: string) {
+ return state?.closeout?.settlements.filter(v=>v.content.eventId===eventId).sort((a,b)=>b.version-a.version)[0];
 }
 
 /** The database bills the newest entries, so a draft can differ from the total that was confirmed. Says both, or nothing when they agree. */

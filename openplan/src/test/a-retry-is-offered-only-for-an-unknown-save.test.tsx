@@ -1,13 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContractManagement } from "@/components/invoicing/contracts/contract-management";
+import type { SettlementEvent } from "@/lib/invoicing/contracts/closeout-schema";
 import { deliveryFixture } from "./fixtures/contract-delivery";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const KEY = `contract-pending:planner:${id(1)}`;
 const UNKNOWN = /Your last save may have gone through/;
-type Payment = { requestId: string; content: { amount: string } };
+type Payment = { requestId: string; content: SettlementEvent };
 beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -22,13 +23,21 @@ function page(...answers: (() => Response)[]) {
   const sent: Payment[] = [], saved = new Map<string, Payment>();
   const read = { fails: false };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    if (init?.method !== "POST") return read.fails ? Response.json({ error: "Down" }, { status: 503 }) : Response.json(String(url).endsWith("/jobs") ? [] : state);
+    if (init?.method !== "POST") {
+      if (read.fails) return Response.json({ error: "Down" }, { status: 503 });
+      if (String(url).endsWith("/jobs")) return Response.json([]);
+      const settlements = [...saved.values()].map(({ content }) => ({
+        id: id(8), version: 1, content, created_at: "2026-09-02T12:00:00Z",
+        source_receipt: { id: id(3), checksum: "a".repeat(64), storageRef: "", bytes: null },
+      }));
+      return Response.json({ ...state, closeout: { ...state.closeout, settlements } });
+    }
     const command = JSON.parse(String(init.body)) as Payment;
     sent.push(command);
     const answer = answers.shift();
     if (answer) return answer();
     saved.set(command.requestId, command);
-    return Response.json({ eventId: id(8) });
+    return Response.json({ id: id(8), version: 1 });
   }));
   return { state, sent, saved, read };
 }
@@ -74,6 +83,19 @@ describe("a contract save", () => {
     expect(saved.size).toBe(1);
     expect(retry()).toBeNull();
     expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("distinguishes a successful retry from a verified current settlement when the read fails", async () => {
+    const { state, read, saved } = page(() => { throw new TypeError("Failed to fetch"); });
+    render(<ContractManagement userId="planner" initial={state} />);
+    pay();
+    const button = await screen.findByRole("button", { name: "Retry" });
+    read.fails = true;
+    fireEvent.click(button);
+    await waitFor(() => expect(retry()).toBeNull());
+    expect(saved.size).toBe(1);
+    expect(screen.getByText("Your entry was saved. Reload to check the current settlement.")).toBeInTheDocument();
+    expect(screen.queryByText("Saved.")).toBeNull();
   });
 
   it("sends no second payment while the first is unknown", async () => {
