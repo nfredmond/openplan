@@ -48,9 +48,9 @@ describe("an application reminder already waiting", () => {
     expect(late.sent).toEqual([]);
     expect(late.db.outbox).toEqual([]);
     const onTime = await swept([], listed, { now, zone: "Pacific/Honolulu" });
-    expect(onTime.sent).toEqual([["2027-01-04", says("Jan 4, 2027")]]);
+    expect(onTime.sent).toEqual([["2027-01-04", says("January 4, 2027")]]);
     const expired = await swept([], { closes_at: listed.closes_at }, { now });
-    expect(expired.sent[0][1]).toContain("The call closed Jan 4, 2027.");
+    expect(expired.sent[0][1]).toContain("The call closed January 4, 2027.");
     const day = { ...told, due_on: "2027-01-04" };
     expect(await shown(listed, {}, day)).toEqual([]);
     expect(await shown(listed, { calendar: "Pacific/Honolulu" }, day)).toEqual(onTime.sent);
@@ -90,6 +90,7 @@ describe("an application reminder already waiting", () => {
     });
 
   it("looks up stored applications without scanning every notice per candidate", async () => {
+    const now = new Date("2027-01-01T18:00:00Z");
     const grants = Array.from({ length: 32 }, (_, i) => ({
       ...call, id: `g-${i}`, workspace_id: WS, project_id: null, title: "Call", created_by: ME,
     }));
