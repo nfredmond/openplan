@@ -21,7 +21,7 @@ export function BcaFlowEditor({
   onDocument: (doc: BcaDocument) => void;
   onRemove: () => void;
 }) {
-  const outcome = importedSafetyOutcome(flow.id);
+  const outcome = importedSafetyOutcome(flow);
   const wrongUnit = outcome && flow.unit !== outcome;
   const set = <K extends keyof BcaFlow>(key: K, value: BcaFlow[K]) =>
     onChange({ ...flow, [key]: value });
@@ -105,7 +105,7 @@ export function BcaFlowEditor({
             ))}
           </select>
         </Field>
-        {wrongUnit && (
+        {wrongUnit && outcome !== "mixed" && (
           <button
             type="button"
             className={buttonClass}

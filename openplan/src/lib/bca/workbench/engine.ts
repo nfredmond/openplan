@@ -111,12 +111,14 @@ export function calculateBcaDocument(input: BcaDocument) {
   const groups = new Map<string, string[]>();
   for (const flow of doc.flows) {
     const name = flow.label || "Untitled stream";
-    const outcome = importedSafetyOutcome(flow.id);
+    const outcome = importedSafetyOutcome(flow);
     if (outcome && outcome !== flow.unit)
       add(
         "safety-count-unit",
         "error",
-        `${name}: the safety plan counts ${BCA_COUNT_WORDS[outcome]}. Use the matching unit and value per person.`,
+        outcome === "mixed"
+          ? `${name}: link fatalities and serious injuries to separate streams.`
+          : `${name}: the safety plan counts ${BCA_COUNT_WORDS[outcome]}. Use the matching unit and value per person.`,
         flow.id,
       );
     const preset = USDOT_PARAMETERS.find(

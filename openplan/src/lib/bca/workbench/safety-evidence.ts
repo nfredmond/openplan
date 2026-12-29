@@ -1,6 +1,6 @@
 import type { BcaCountedSegment, BcaSafetyEvidenceRead, BcaSafetyPlanOffer, BcaSeriousInjuryCoverage } from "@/lib/safety/bca-evidence";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import type { BcaDocument, BcaEvidence } from "./schema";
+import type { BcaDocument, BcaEvidence, BcaFlow } from "./schema";
 import { newBcaFlow } from "./document";
 import { safetyQuantity } from "./quantities";
 
@@ -40,15 +40,29 @@ function bcaSafetySourceId(reportId: string, segmentId: string, outcome: BcaSafe
   return `safety-${reportId.slice(0, 8)}-${segmentId}-${outcome}`;
 }
 
-/** A safety plan import keeps its outcome in the stream ID even if its source is later removed. */
-export function importedSafetyOutcome(streamId: string): BcaSafetyOutcome | null {
-  const match = /^safety-.+-(fatality|serious-injury)-stream$/.exec(streamId);
-  return match ? match[1] as BcaSafetyOutcome : null;
+function sourceOutcome(id: string): BcaSafetyOutcome | undefined {
+  return /^safety-.+-(fatality|serious-injury)$/.exec(id)?.[1] as BcaSafetyOutcome | undefined;
 }
 
-/** Whether the analysis has a stream for this segment and outcome. A crash source left from a removed stream is not one. */
+/** A renamed import keeps its quantity evidence. A removed source leaves the original stream ID. */
+export function importedSafetyOutcome(flow: BcaFlow): BcaSafetyOutcome | "mixed" | undefined {
+  let outcome = flow.id.endsWith("-stream") ? sourceOutcome(flow.id.slice(0, -7)) : undefined;
+  for (const id of flow.sourceIds) {
+    const linked = sourceOutcome(id);
+    if (linked && outcome && linked !== outcome) return "mixed";
+    outcome ??= linked;
+  }
+  return outcome;
+}
+
+function usesCount(flow: BcaFlow, sourceId: string) {
+  return flow.id === `${sourceId}-stream` || flow.sourceIds.includes(sourceId);
+}
+
+/** A crash source left from a removed stream does not count as a stream. */
 export function hasBcaSafetyStream(doc: BcaDocument, reportId: string, segmentId: string, outcome: BcaSafetyOutcome): boolean {
-  return doc.flows.some((flow) => flow.id === `${bcaSafetySourceId(reportId, segmentId, outcome)}-stream`);
+  const id = bcaSafetySourceId(reportId, segmentId, outcome);
+  return doc.flows.some((flow) => usesCount(flow, id));
 }
 
 const planRevisionText = (plan: BcaSafetyPlanOffer) => `acquisition ${plan.ingestId}, plan revision ${plan.planRevision}`;
@@ -69,7 +83,7 @@ function countText(plan: ReadyPlan, segment: BcaCountedSegment) {
 export function reviewBcaSafetySources(doc: BcaDocument, safety: BcaSafetyEvidenceRead): Array<{ source: BcaEvidence; changed: string | null }> {
   if (safety.status !== "read") return [];
   return doc.evidence.flatMap((source) => {
-    const outcome = /^safety-.*-(fatality|serious-injury)$/.exec(source.id)?.[1] as BcaSafetyOutcome | undefined;
+    const outcome = sourceOutcome(source.id);
     if (!outcome) return [];
     const plan = safety.plans.find((entry) => source.reference === `/reports/${entry.reportId}`);
     const change = () => {
@@ -118,9 +132,12 @@ export function addBcaSafetyStream(
       ? "Some fatal crashes here have no count of people killed. Enter fatalities from the crash reports; blank is not zero."
       : "Enter serious injuries, in persons, from the crash reports; blank is not zero.");
   const id = bcaSafetySourceId(plan.reportId, segment.segmentId, input.outcome);
-  if (!input.replace && hasBcaSafetyStream(doc, plan.reportId, segment.segmentId, input.outcome))
+  const matches = doc.flows.filter((flow) => usesCount(flow, id));
+  if (!input.replace && matches.length)
     throw new Error("This segment and outcome are already in the analysis. Review the existing stream.");
-  const held = doc.flows.find((flow) => flow.id === `${id}-stream`);
+  const [held] = matches;
+  if (matches.length > 1 || (held && importedSafetyOutcome(held) !== input.outcome))
+    throw new Error("Check the quantity evidence under Benefits and costs. Link this count to one matching stream before replacing it.");
   if (held && held.unit !== input.outcome)
     throw new Error("Correct the quantity unit under Benefits and costs before replacing this count.");
   if (held?.annualOverrides.length)
@@ -158,7 +175,7 @@ export function addBcaSafetyStream(
     dueDate: "",
   };
   const flow = {
-    ...newBcaFlow(doc, "benefit", `${id}-stream`),
+    ...newBcaFlow(doc, "benefit", held?.id ?? `${id}-stream`),
     label: `${segment.segmentLabel.slice(0, 150)}: ${outcomeWord}`,
     category: "safety" as const,
     unit: input.outcome,

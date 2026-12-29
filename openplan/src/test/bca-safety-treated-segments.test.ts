@@ -470,10 +470,15 @@ describe("a safety stream enters the analysis only when the planner adds it", ()
     flow.unit = "crash";
     flow.unitValue = 9700;
     flow.parameterSourceId = "usdot-2026-pdo-crash";
-    const reopened = calculateBcaDocument(JSON.parse(JSON.stringify(doc)));
-    expect(reopened.issues).toContainEqual(expect.objectContaining({ code: "safety-count-unit", severity: "error", flowId: flow.id }));
-    expect(reopened.rows.some((r) => r.flowId === flow.id)).toBe(false);
-    expect(reopened.benefitCostRatio).toBeNull();
+    for (const id of [flow.id, "revised-stream-id"]) {
+      const copy = JSON.parse(JSON.stringify(doc));
+      copy.flows[0].id = id;
+      const reopened = calculateBcaDocument(copy);
+      expect(reopened.issues).toContainEqual(expect.objectContaining({ code: "safety-count-unit", severity: "error", flowId: id }));
+      expect(reopened.rows.some((r) => r.flowId === id)).toBe(false);
+      expect(reopened.benefitCostRatio).toBeNull();
+      expect(() => addBcaSafetyStream(copy, plan, segment, input)).toThrow("already in the analysis");
+    }
     expect(() => addBcaSafetyStream(doc, plan, segment, { ...input, replace: true })).toThrow("quantity unit");
   });
 
@@ -505,6 +510,13 @@ describe("a safety stream enters the analysis only when the planner adds it", ()
     expect(next.evidence).toHaveLength(2);
     expect(next.evidence[0]).toMatchObject({ owner: "Analyst", locator: expect.stringContaining("road edition 2027-01-01") });
     expect(next.evidence[1].title).toBe("CMF Clearinghouse ID 456");
+    const renamed = { ...doc, flows: [{ ...doc.flows[0], id: "renamed" }] };
+    const replaced = addBcaSafetyStream(renamed, newer, a, { ...input, replace: true });
+    expect(replaced.flows).toHaveLength(1);
+    expect(replaced.flows[0]).toMatchObject({ id: "renamed", unit: "fatality", unitValue: 13_200_000 });
+    renamed.flows[0].sourceIds = [...renamed.flows[0].sourceIds, "safety-another-serious-injury"];
+    expect(() => addBcaSafetyStream(renamed, newer, a, { ...input, replace: true })).toThrow("quantity evidence");
+    expect(calculateBcaDocument(renamed).issues.some((i) => i.code === "safety-count-unit")).toBe(true);
     // A value for one year would hide the new count.
     const overridden = { ...doc, flows: doc.flows.map((flow) => ({ ...flow, annualOverrides: [{ year: 2030 } as never] })) };
     expect(() => addBcaSafetyStream(overridden, newer, a, { ...input, replace: true })).toThrow("values for single years");
