@@ -441,7 +441,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
         "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
       expect(screen.getByRole("link", { name: "Open plan document" })).toHaveAttribute("href", "/rtp/cycle-1/document");
-      expect(screen.getByText("Fiscal constraint", { selector: "span" }).parentElement).toHaveTextContent("Included | Order 2");
+      expect(screen.getByText("Fiscal constraint", { selector: "span" }).parentElement).toHaveTextContent(/Included$/);
       expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
       expect(screen.queryByText(/PRIVATE RTP membership diagnostic/)).not.toBeInTheDocument();
       if (!["viewer", "reader", "absent"].includes(fault)) {

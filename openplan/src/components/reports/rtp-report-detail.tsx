@@ -18,7 +18,6 @@ import {
   type RtpPublicReviewSummary,
 } from "@/lib/rtp/catalog";
 import {
-  describeReportSectionKey,
   formatReportStatusLabel,
   formatReportTypeLabel,
   reportStatusTone,
@@ -569,12 +568,12 @@ export function RtpReportDetail({
                 }))}
               />
             ) : null}
-            {sections.length > 0 ? (
+            {!canWrite && sections.length > 0 ? (
               <div className="mt-4 space-y-2 border-t border-border/50 pt-4">
                 {sections.map((section) => (
                   <div key={`${section.id}-descriptor`} className="text-xs text-muted-foreground">
-                    <span className="font-semibold text-foreground">{sectionTitle(section.section_key)}</span>, {describeReportSectionKey(section.section_key)}
-                    {!canWrite ? <span> | {section.enabled ? "Included" : "Excluded"} | Order {section.sort_order + 1}</span> : null}
+                    <span className="font-semibold text-foreground">{sectionTitle(section.section_key)}</span>
+                    {" · "}{section.enabled ? "Included" : "Excluded"}
                   </div>
                 ))}
               </div>
