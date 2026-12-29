@@ -33,6 +33,8 @@ import {
   type RtpModelingEvidenceKpiRow,
 } from "@/lib/rtp/modeling-evidence";
 import { formatMoney } from "@/lib/money/format";
+import { describePublicReviewWindow, isSettledPlanStatus } from "@/lib/rtp/public-review-window";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { keepLinksInsideWorkspace } from "@/lib/rtp/link-workspace-scope";
 import { awardLeftOutReason, awardMoneyCurrency, CURRENT_TERMS_SELECT, type ComparableAward } from "@/lib/grants/award-handoff";
 import { groupByCurrency } from "@/lib/money/currency-mix";
@@ -98,7 +100,7 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
     // `workspace_id` is here so the page can resolve which jurisdiction's law
     // this plan may cite. Without it every reader was shown California
     // statutes, whatever state the agency is in.
-    .select("id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year, summary")
+    .select("id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year, summary, public_review_open_at, public_review_close_at")
     .eq("public_share_token", shareToken)
     .eq("public_share_enabled", true)
     .maybeSingle();
@@ -157,6 +159,8 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
     horizon_start_year: number | null;
     horizon_end_year: number | null;
     summary: string | null;
+    public_review_open_at: string | null;
+    public_review_close_at: string | null;
   };
 
   // On a service-role page the filters ARE the access control. The map read
@@ -307,6 +311,15 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
       ? `${cycle.horizon_start_year}–${cycle.horizon_end_year}`
       : null;
 
+  // An adopted or archived plan is no longer a draft anyone comments on.
+  const reviewWindow = isSettledPlanStatus(cycle.status) ? null : describePublicReviewWindow({
+    status: cycle.status,
+    openAt: cycle.public_review_open_at,
+    closeAt: cycle.public_review_close_at,
+    now: new Date(),
+    calendar: await loadWorkspaceCalendar(supabase, cycle.workspace_id),
+  });
+
   return (
     <main className={PAGE_COLUMN}>
       <header className="border-b border-border pb-6">
@@ -323,6 +336,20 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
         </p>
         {cycle.summary ? <p className={`mt-4 ${PROSE} text-foreground/90`}>{cycle.summary}</p> : null}
       </header>
+
+      {reviewWindow ? (
+        <section className="mt-6 rounded-lg border border-border bg-muted/30 p-4">
+          <h2 className={`${NOTICE_HEADING} text-foreground`}>{reviewWindow.headline}</h2>
+          <p className={`mt-2 ${PROSE} text-muted-foreground`}>{reviewWindow.detail}</p>
+          {reviewWindow.state === "open" ? (
+            <p className={`mt-2 ${PROSE}`}>
+              <a href={`/plan/${shareToken}/document#public-review`} className="font-semibold text-foreground underline underline-offset-4">
+                How to comment
+              </a>
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       {/*
         Disclosed to the reader, not just logged. The database's own message is
@@ -474,8 +501,7 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
       <footer className="mt-14 border-t border-border pt-5 text-[0.95rem] leading-[1.6] text-muted-foreground">
         <p>
           This is a read-only public view published by the agency. Modeling figures are screening-grade and cited to a
-          specific model run; committed funding reflects the awards the agency has entered, and the full documentation
-          is in the adopted plan document. Priorities reflect local, county, state, and federal goals (VMT/GHG
+          specific model run; committed funding reflects the awards the agency has entered. Priorities reflect local, county, state, and federal goals (VMT/GHG
           reduction, safety, equity, and multimodal access).
         </p>
       </footer>

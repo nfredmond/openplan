@@ -132,11 +132,29 @@ describe("partial ratings on the public portfolio", () => {
     expect(screen.queryByText(/average score/i)).toBeNull();
   });
 
+  it.each([
+    ["before", "2099-03-02T01:00:00Z", "2099-04-01T01:00:00Z", "Public review has not opened yet", /Comments open Mar 1, 2099, 5:00 PM PST and close Mar 31, 2099, 6:00 PM PDT\./],
+    ["during", "2026-01-02T01:00:00Z", "2099-04-01T01:00:00Z", "Public review is open", /and close Mar 31, 2099, 6:00 PM PDT\./],
+    ["after", "2026-01-02T01:00:00Z", "2026-02-02T01:00:00Z", "Public review has closed", /closed Feb 1, 2026, 5:00 PM PST\./],
+  ])("says where public review stands %s the dates, on the agency's clock", async (_when, openAt, closeAt, headline, detail) => {
+    rows.rtp_cycles = { ...cycle, status: "public_review", public_review_open_at: openAt, public_review_close_at: closeAt };
+    rows.workspaces = { time_zone: "America/Los_Angeles", home_country_code: "US" };
+    await renderPublic();
+    expect(reads.find((read) => read.table === "rtp_cycles")?.columns).toContain("public_review_open_at, public_review_close_at");
+    expect(reads.find((read) => read.table === "workspaces" && read.columns.includes("time_zone"))?.filters).toContainEqual(["id", WORKSPACE]);
+    expect(screen.getByRole("heading", { name: headline })).toBeInTheDocument();
+    expect(screen.getByText(detail)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "How to comment" })?.getAttribute("href") ?? null)
+      .toBe(headline === "Public review is open" ? `/plan/${TOKEN}/document#public-review` : null);
+    expect(document.body).not.toHaveTextContent(/adopted/i);
+  });
+
   it("links the plan document without calling an adopted plan a draft", async () => {
     rows.rtp_cycles = { ...cycle, status: "adopted" };
     await renderPublic();
     expect(screen.getByRole("link", { name: "Read the full plan" }).getAttribute("href")).toBe(`/plan/${TOKEN}/document`);
     expect(screen.queryByText(/full draft plan/i)).toBeNull();
+    expect(screen.queryByText(/public review/i)).toBeNull();
   });
 
   it("keeps the share gate and workspace scope when partial scores are present", async () => {
