@@ -219,8 +219,8 @@ describe("a correction", () => {
     expect(screen.getByRole("button", { name: "Save correction" })).toBeDisabled();
   });
 
-  it("corrects a settlement entry against the version a retry saved", async () => {
-    const { state, sent, open } = page(lost, () => { state.closeout!.settlements.push({ ...first, id: id(72), version: 2, content: { ...first.content, amount: "30.00" } }); return Response.json({}); });
+  it.each([true,false])("corrects a settlement entry against the version a retry saved (edited again %s)", async (edited) => {
+    const { state, sent, open } = page(lost, () => { state.closeout!.settlements.push({ ...first, id: id(72), version: 2, content: { ...first.content, amount: "30.00", correctionEvidence:"Typing error" } }); return Response.json({}); });
     const first = { id: id(71), version: 1, content: { eventId: id(70), sourceKey: "P-1", direction: "outgoing" as const, invoiceId: id(2), invoiceVersion: "v", date: "2026-09-08", kind: "payment" as const, amount: "20.00", currency: "USD", state: "recorded" as const, documentId: id(6), sourceReference: "Ledger", correctionEvidence: "", legacyActualId: null }, source_receipt: { id: id(6), checksum: "a", storageRef: "", bytes: null }, created_at: "2026-09-08T00:00:00Z" };
     state.originalDocumentIds = [id(6)];
     state.documents = [{ id: id(6), title: "Receipt", checksum: "a".repeat(64) }];
@@ -236,8 +236,14 @@ describe("a correction", () => {
     const submit = () => fireEvent.submit(box("Amount").form!);
     submit();
     await screen.findByText(/may have gone through/);
-    type("Amount", "40.00");
+    if(edited)type("Amount", "40.00");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    if(!edited){
+      await waitFor(()=>expect(screen.queryByText("Correct a settlement entry")).toBeNull());
+      expect(screen.queryByText(MOVED)).toBeNull();
+      expect(box("Amount")).toHaveValue("");
+      return;
+    }
     expect(await screen.findByText(MOVED)).toHaveTextContent("Payment, $30.00, 2026-09-08");
     submit();
     await waitFor(() => expect(sent).toHaveLength(3));
