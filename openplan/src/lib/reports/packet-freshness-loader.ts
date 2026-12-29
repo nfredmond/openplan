@@ -389,6 +389,33 @@ async function readReportPacketFreshness(
     reportRows.push(...read.rows);
   }
   const reportsRead = { rows: reportFailure ? [] : reportRows, failure: reportFailure };
+  const verifiedCycle = (row: Record<string, unknown>) => {
+    const cycle = asRecord(row.rtp_cycles);
+    return cycle && cycle.workspace_id === row.workspace_id && cycle.id === row.rtp_cycle_id ? cycle : null;
+  };
+  const artifacts = new Map(reportsRead.rows.map((row) => {
+    const artifactRow = asRecord(row.report_artifacts);
+    const latestArtifact: PacketArtifact | null = artifactRow && typeof artifactRow.generated_at === "string"
+      ? {
+          id: asText(artifactRow.id) ?? undefined,
+          generated_at: artifactRow.generated_at,
+          metadata_json: readArtifactMetadata(artifactRow),
+        }
+      : null;
+    return [row.id, latestArtifact] as const;
+  }));
+  // Needs only the reports, so it does not wait for the reads below. Its own catch keeps a failure from going unhandled meanwhile.
+  const livePlansRead = loadRtpLivePlans(supabase, options.workspaceId, reportsRead.rows.flatMap((row) => {
+    const artifact = artifacts.get(row.id);
+    const cycle = verifiedCycle(row) as RtpPacketTarget["cycle"] | null;
+    return cycle && (artifact || options.plansWithoutPacket) ? [{
+      reportId: String(row.id), cycle, generated: !!artifact, title: asText(row.title),
+      modelId: asText(row.modeling_county_run_id), source: asRecord(artifact?.metadata_json?.sourceContext),
+    }] : [];
+  }), options.plansWithoutPacket, options.regionalFunding).catch(() => ({
+    plans: new Map<string, RtpLivePlan>(),
+    failures: [{ label: "the regional plan records", error: { message: "The regional plan could not be read in full." } }],
+  }));
   // Stored metadata that is not an object answers no key at all, as an empty object does.
   // Ask which it is, so an unreadable packet is never taken for one that recorded nothing.
   const keylessArtifactIds = reportsRead.rows.flatMap((row) => {
@@ -417,32 +444,10 @@ async function readReportPacketFreshness(
     if (read.failure) { safetyFailure = read.failure; break; }
     safetyRows.push(...read.rows);
   }
-  const verifiedCycle = (row: Record<string, unknown>) => {
-    const cycle = asRecord(row.rtp_cycles);
-    return cycle && cycle.workspace_id === row.workspace_id && cycle.id === row.rtp_cycle_id ? cycle : null;
-  };
-  const artifacts = new Map(reportsRead.rows.map((row) => {
-    const artifactRow = asRecord(row.report_artifacts);
-    const latestArtifact: PacketArtifact | null = artifactRow && typeof artifactRow.generated_at === "string"
-      ? {
-          id: asText(artifactRow.id) ?? undefined,
-          generated_at: artifactRow.generated_at,
-          metadata_json: readArtifactMetadata(artifactRow) ?? (emptyObjectArtifactIds.has(artifactRow.id) ? {} : null),
-        }
-      : null;
-    return [row.id, latestArtifact] as const;
-  }));
-  const livePlans = await loadRtpLivePlans(supabase, options.workspaceId, reportsRead.rows.flatMap((row) => {
-    const artifact = artifacts.get(row.id);
-    const cycle = verifiedCycle(row) as RtpPacketTarget["cycle"] | null;
-    return cycle && (artifact || options.plansWithoutPacket) ? [{
-      reportId: String(row.id), cycle, generated: !!artifact, title: asText(row.title),
-      modelId: asText(row.modeling_county_run_id), source: asRecord(artifact?.metadata_json?.sourceContext),
-    }] : [];
-  }), options.plansWithoutPacket, options.regionalFunding).catch(() => ({
-    plans: new Map<string, RtpLivePlan>(),
-    failures: [{ label: "the regional plan records", error: { message: "The regional plan could not be read in full." } }],
-  }));
+  for (const artifact of artifacts.values()) {
+    if (artifact && emptyObjectArtifactIds.has(artifact.id)) artifact.metadata_json = {};
+  }
+  const livePlans = await livePlansRead;
   const failures = [reportsRead.failure, metadataFailure, safetyFailure,
     ...livePlans.failures.map(({ label, error }) => failure(label, error))].filter(
     (entry): entry is PacketFreshnessReadFailure => entry !== null

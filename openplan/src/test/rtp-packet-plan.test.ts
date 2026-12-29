@@ -368,6 +368,23 @@ describe("the packet and the rendered facts agree", () => {
     expect((await compareHtml(true)).changes).toEqual(["Sections"]);
   });
 
+  it("starts the plan reads without waiting for the crash evidence, and reports both failures", async () => {
+    Object.assign(db.reports.find((row) => row.id === REPORT)!, { project_id: FRESH_P1 });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const fake = createFakeSupabase(db, { rtp_cycle_chapters: "offline", safety_crash_ingests: "offline" }, ((result, query) =>
+      query.table === "safety_crash_ingests" ? held.then(() => result) : result) as Parameters<typeof createFakeSupabase>[2]);
+    const load = loadReportPacketFreshness(fake.client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
+    const tables = () => fake.queries.map((query) => query.table);
+    await vi.waitFor(() => expect(tables()).toContain("safety_crash_ingests"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const startedMeanwhile = tables().includes("rtp_cycle_chapters");
+    release();
+    expect((await load).failures.map((failure) => failure.label))
+      .toEqual(["project crash evidence used for packet freshness", "the chapters of this RTP cycle"]);
+    expect(startedMeanwhile).toBe(true);
+  });
+
   it.each([
     ["rtp_cycle_chapters", "the chapters of this RTP cycle"],
     ["rtp_financial_assumptions", "the financial lines of this RTP cycle"],
