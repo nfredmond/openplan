@@ -337,7 +337,9 @@ const multipleChoiceAnswerSchema = z
 const likertAnswerSchema = z.object({ value: z.number() }).strict();
 const ratingAnswerSchema = z.object({ value: z.number() }).strict();
 const rankingAnswerSchema = z.object({ ranking: z.array(uuidish) }).strict();
-const mapPointAnswerSchema = z.object({ geometry: z.unknown(), note: z.string().optional() }).strict();
+// A place drawn on the map, a place described in words, or both. A resident
+// whose map did not load can still answer.
+const mapPointAnswerSchema = z.object({ geometry: z.unknown().optional(), note: z.string().optional() }).strict();
 const budgetAnswerSchema = z
   .object({ allocations: z.array(z.object({ option_id: uuidish, amount: z.number() }).strict()) })
   .strict();
@@ -453,7 +455,8 @@ function isAnswerEmpty(type: SurveyQuestionType, raw: unknown): boolean {
     case "rating":
       return rec.value === null || rec.value === undefined;
     case "map_point":
-      return rec.geometry === null || rec.geometry === undefined;
+      return (rec.geometry === null || rec.geometry === undefined) &&
+        !(typeof rec.note === "string" && rec.note.trim());
     case "budget_allocation": {
       const allocs = Array.isArray(rec.allocations) ? rec.allocations : [];
       const sum = allocs.reduce((s: number, a) => s + (asRecord(a)?.amount as number || 0), 0);
@@ -554,13 +557,14 @@ export function validateSurveyAnswer(
     }
     case "map_point": {
       const cfg = config as z.infer<typeof mapPointConfigSchema>;
+      const note = typeof a.note === "string" ? a.note.trim() : "";
+      if (a.geometry === null || a.geometry === undefined) return { ok: true, isEmpty: false, answer: { note }, answerText: note };
       const geoResult = parseEngagementGeometry(a.geometry);
       if (!geoResult.ok) return fail("GEOMETRY_INVALID", geoResult.error);
       const geometry = geoResult.geometry;
       if (!cfg.geometry_types.includes(geometry.type as (typeof cfg.geometry_types)[number])) {
         return fail("GEOMETRY_TYPE_NOT_ALLOWED", `This question accepts: ${cfg.geometry_types.join(", ")}.`);
       }
-      const note = typeof a.note === "string" ? a.note.trim() : "";
       const { longitude: lng, latitude: lat } = computeEngagementGeometryRepresentativePoint(geometry);
       const answer = note ? { geometry, note } : { geometry };
       return { ok: true, isEmpty: false, answer, answerText: note || `${lng.toFixed(5)},${lat.toFixed(5)}` };
@@ -1166,20 +1170,25 @@ export function summarizeBudget(
 
 export function summarizeMapPoints(
   answers: AnswerRow[]
-): SurveyAgg<{ points: [number, number][]; clusterCount: number }> {
+): SurveyAgg<{ points: [number, number][]; clusterCount: number; described: string[] }> {
   const points: [number, number][] = [];
+  // Places given in words only, in the order received.
+  const described: string[] = [];
   const cells = new Set<string>();
   const GRID = 0.005; // ~0.5 km screening-grade grid
   for (const row of answers) {
-    const geometry = json(row).geometry as EngagementGeometry | undefined;
-    if (!geometry) continue;
+    const { geometry, note } = json(row);
+    if (!geometry) {
+      if (typeof note === "string" && note.trim()) described.push(note.trim());
+      continue;
+    }
     const parsed = parseEngagementGeometry(geometry);
     if (!parsed.ok) continue;
     const { longitude: lng, latitude: lat } = computeEngagementGeometryRepresentativePoint(parsed.geometry);
     points.push([lng, lat]);
     cells.add(`${Math.round(lng / GRID)}:${Math.round(lat / GRID)}`);
   }
-  return meta(points.length, { points, clusterCount: cells.size });
+  return meta(points.length + described.length, { points, clusterCount: cells.size, described });
 }
 
 export function summarizeFreeText(

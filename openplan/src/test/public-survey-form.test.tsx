@@ -23,6 +23,15 @@ import { formatPortalNumber } from "@/lib/engagement/portal-i18n/format";
 */
 vi.mock("@/lib/engagement/portal-i18n/catalogs/fa", () => ({ FA_PORTAL_MESSAGES: {} }));
 
+// Tests run without a map token. A test about the map's own instructions turns it on.
+const picker = vi.hoisted(() => ({ canDraw: false }));
+vi.mock("@/components/engagement/geometry-picker-map", async (original) => ({
+  ...(await original<typeof import("@/components/engagement/geometry-picker-map")>()),
+  get GEOMETRY_PICKER_CAN_DRAW() {
+    return picker.canDraw;
+  },
+}));
+
 /**
  * THE SEAM THIS FILE GUARDS.
  *
@@ -275,6 +284,7 @@ function classTokens(container: HTMLElement): string[] {
 describe("PublicSurveyForm", () => {
   beforeEach(() => {
     localStorage.clear();
+    picker.canDraw = false;
     vi.restoreAllMocks();
   });
   afterEach(() => {
@@ -336,6 +346,7 @@ describe("PublicSurveyForm", () => {
    * because the question is the only thing that reaches this widget.
    */
   it("says where a map_point question's map opens, and says when it is the whole country", async () => {
+    picker.canDraw = true;
     const unframed: SourceQuestion = {
       id: "q-map-unframed",
       questionType: "map_point",
@@ -373,6 +384,45 @@ describe("PublicSurveyForm", () => {
     ).toBeTruthy();
     // The continental instruction belongs only to the unframed case.
     expect(screen.queryByText(/zoom to your neighborhood before dropping a pin/i)).toBeNull();
+  });
+
+  it.each([true, false])("sends a place described in words when nothing is drawn (map available: %s)", async (canDraw) => {
+    picker.canDraw = canDraw;
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
+    const map = SOURCE_QUESTIONS.filter((question) => question.questionType === "map_point");
+    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />);
+
+    fireEvent.change(screen.getByLabelText(canDraw ? /note about this location/i : "Street or landmark"), {
+      target: { value: "Main Street at the school" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)).answers).toEqual([
+      { questionId: "q-map", answer: { note: "Main Street at the school" } },
+    ]);
+    await screen.findByText("Thank you. Your survey response has been received.");
+  });
+
+  it("gives no map instructions when there is no map to tap", async () => {
+    const map = SOURCE_QUESTIONS.filter((question) => question.questionType === "map_point").map((question) => ({
+      ...question,
+      mapFramingNote: "This map opens on the study area.",
+    }));
+    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />);
+    expect(screen.queryByText("Tap the map to place your answer.")).toBeNull();
+    expect(screen.queryByText(/This map opens on/)).toBeNull();
+  });
+
+  it("brings back a place described in words after a reload", async () => {
+    localStorage.setItem(
+      "openplan.survey.answers.token12345678",
+      JSON.stringify({ version: 1, answers: { "q-map": { note: "By the bridge" } }, submittedBy: "", requestId: null })
+    );
+    const map = SOURCE_QUESTIONS.filter((question) => question.questionType === "map_point");
+    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />);
+    expect(await screen.findByDisplayValue("By the bridge")).toBeInTheDocument();
+    expect(screen.queryByText("Place marked")).toBeNull();
   });
 
   it("blocks submission when nothing is answered and never calls the network", async () => {

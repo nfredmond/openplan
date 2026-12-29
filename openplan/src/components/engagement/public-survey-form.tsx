@@ -56,7 +56,7 @@ import {
   type PortalDisclosureView,
 } from "@/lib/engagement/portal-i18n/provenance";
 import { formatPortalDate, formatPortalMegabytes, formatPortalNumber } from "@/lib/engagement/portal-i18n/format";
-import { GeometryPickerMap, type EngagementDrawMode } from "./geometry-picker-map";
+import { GEOMETRY_PICKER_CAN_DRAW, GeometryPickerMap, type EngagementDrawMode } from "./geometry-picker-map";
 import { buildGeometryPickerWords } from "@/lib/engagement/portal-i18n/drawing-map-words";
 
 // ── Serializable participant-facing question shape (options folded in) ────────
@@ -984,21 +984,25 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
   );
   const [replaced, setReplaced] = useState(false);
   const [note, setNote] = useState(typeof saved?.note === "string" ? saved.note : "");
+  const [canDraw, setCanDraw] = useState(GEOMETRY_PICKER_CAN_DRAW);
   const noteInputId = useId();
 
   const allowedModes = cfg.geometry_types.map((type) => GEO_TYPE_TO_MODE[type]);
   const keptFromDraft = Boolean(saved?.geometry) && !replaced;
 
   function emit(nextGeometry: EngagementGeometry | null, nextNote: string) {
-    if (!nextGeometry) return onChange(undefined);
-    onChange(nextNote.trim() ? { geometry: nextGeometry, note: nextNote } : { geometry: nextGeometry });
+    // A place described in words is an answer too, with or without a drawing.
+    if (!nextGeometry && !nextNote.trim()) return onChange(undefined);
+    onChange({ ...(nextGeometry ? { geometry: nextGeometry } : {}), ...(nextNote.trim() ? { note: nextNote } : {}) });
   }
 
   return (
     <div className="space-y-2">
-      <WidgetHint>
-        <Copy of={portalMessageView(translator, "survey.mapHint")} />
-      </WidgetHint>
+      {canDraw ? (
+        <WidgetHint>
+          <Copy of={portalMessageView(translator, "survey.mapHint")} />
+        </WidgetHint>
+      ) : null}
       {/*
         Operator prose with no translation record — see `configAuthoredText`. No
         `lang` is claimed and `dir="auto"` is used for the reason the Likert scale
@@ -1019,7 +1023,7 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
         The sentence itself is composed in English server-side, so it is marked
         as English rather than shown as though it were the page's language.
       */}
-      {question.mapFramingNote ? (
+      {canDraw && question.mapFramingNote ? (
         <WidgetHint>
           <PendingCopy>
             {question.mapFramingNote}
@@ -1033,6 +1037,7 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
           setGeometry(next);
           emit(next, note);
         }}
+        onUnavailable={() => setCanDraw(false)}
         initialMode={allowedModes[0]}
         allowedModes={allowedModes}
         initialCenter={cfg.center}
@@ -1045,11 +1050,11 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
       />
       {keptFromDraft ? (
         <WidgetHint>
-          <Copy of={portalMessageView(translator, "survey.draftLocationKept")} />
+          <Copy of={portalMessageView(translator, canDraw ? "survey.draftLocationKept" : "portal.locationSet")} />
         </WidgetHint>
       ) : null}
       <label htmlFor={noteInputId} className="block text-sm font-medium text-foreground">
-        <Copy of={portalMessageView(translator, "survey.mapNoteLabel")} />
+        <Copy of={portalMessageView(translator, canDraw ? "survey.mapNoteLabel" : "portal.whereInWords")} />
       </label>
       <Input
         id={noteInputId}

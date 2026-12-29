@@ -141,6 +141,11 @@ describe("validateSurveyAnswer — map_point", () => {
     const r = ok(validateSurveyAnswer(ctx("map_point"), { geometry: point, note: "Dangerous corner" }));
     expect(r.answerText).toBe("Dangerous corner");
   });
+  it("keeps a place described in words when nothing was drawn, and counts it as an answer", () => {
+    const r = ok(validateSurveyAnswer(ctx("map_point", { required: true }), { note: "  Main Street at the school " }));
+    expect(r).toMatchObject({ isEmpty: false, answer: { note: "Main Street at the school" }, answerText: "Main Street at the school" });
+    expect(code(validateSurveyAnswer(ctx("map_point", { required: true }), { note: "  " }))).toBe("REQUIRED_EMPTY");
+  });
   it("invalid geometry → GEOMETRY_INVALID", () => {
     expect(code(validateSurveyAnswer(ctx("map_point"), { geometry: { type: "Point", coordinates: [999, 999] } }))).toBe("GEOMETRY_INVALID");
   });
@@ -291,6 +296,13 @@ describe("aggregation helpers — n = answered count, lowN label", () => {
     const agg = summarizeMapPoints([{ answer_json: { geometry: near } }, { answer_json: { geometry: near2 } }, { answer_json: { geometry: far } }]);
     expect(agg.n).toBe(3);
     expect(agg.clusterCount).toBe(2);
+  });
+  it("keeps places given in words apart from the mapped ones", () => {
+    const agg = summarizeMapPoints([
+      { answer_json: { geometry: { type: "Point", coordinates: [-121, 39.2] }, note: "Corner" } },
+      { answer_json: { note: "Main Street at the school" } },
+    ]);
+    expect(agg).toMatchObject({ n: 2, clusterCount: 1, described: ["Main Street at the school"] });
   });
   it("free text uses answer_text projection", () => {
     const agg = summarizeFreeText([{ answer_json: { text: "a" }, answer_text: "More trees please" }, { answer_json: {}, answer_text: "  " }]);
