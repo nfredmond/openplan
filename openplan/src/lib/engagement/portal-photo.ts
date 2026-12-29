@@ -1,4 +1,4 @@
-import { ENGAGEMENT_PHOTO_MAX_BYTES, isEngagementPhotoContentType } from "./photo";
+import { ENGAGEMENT_PHOTO_CONTENT_TYPES, ENGAGEMENT_PHOTO_MAX_BYTES, isEngagementPhotoContentType } from "./photo";
 
 // Leave room below the hosted request limit, even on installations allowing 5 MiB.
 export const PORTAL_PHOTO_BYTES = Math.min(3.5 * 1024 * 1024, ENGAGEMENT_PHOTO_MAX_BYTES);
@@ -7,27 +7,38 @@ type PhotoUpload =
   | { ok: true; path: string; mime: string; size: number }
   | { ok: false; photoError: "unreadable" | "tooLarge" | "failed"; serverMessage: string | null };
 
-/** Draw oriented pixels only. Even a small original may carry GPS or other private metadata. */
-async function encodePhoto(file: File, limit: number, allowJpeg: boolean): Promise<File | null> {
-  const image = await createImageBitmap(file, { imageOrientation: "from-image" });
+/**
+ * Shrink a photo that is over the limit. Returns null when this browser cannot
+ * shrink it, and throws when the file itself cannot be decoded.
+ */
+async function shrinkPhoto(file: File, limit: number, accept: readonly string[]): Promise<File | null> {
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d");
+  if (!context || typeof createImageBitmap !== "function") return null;
+  let image: ImageBitmap;
   try {
-    const canvas = document.createElement("canvas");
-    const context = canvas.getContext("2d");
-    if (!context || !image.width || !image.height) throw new Error("Cannot decode image");
+    image = await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch (error) {
+    // A browser that does not know the orientation option refuses the call, not the photo.
+    if (error instanceof TypeError) return null;
+    throw error;
+  }
+  try {
+    const type = accept.includes("image/jpeg") ? "image/jpeg" : file.type;
     const scale = Math.min(1, 2400 / Math.max(image.width, image.height));
     for (let attempt = 0; attempt < 6; attempt++) {
       const ratio = scale * Math.pow(0.75, attempt);
       canvas.width = Math.max(1, Math.round(image.width * ratio));
       canvas.height = Math.max(1, Math.round(image.height * ratio));
-      const type = allowJpeg && (file.size > limit || attempt > 0) ? "image/jpeg" : file.type;
       if (type === "image/jpeg") {
         context.fillStyle = "#fff";
         context.fillRect(0, 0, canvas.width, canvas.height);
       }
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, attempt ? 0.8 : 0.9));
-      if (!blob?.size || blob.type !== type) throw new Error("Cannot encode image");
-      if (blob.size <= limit) return new File([blob], file.name, { type });
+      // A browser that cannot write WebP returns PNG, which this question may also accept.
+      if (!blob?.size || !accept.includes(blob.type)) return null;
+      if (blob.size <= limit) return new File([blob], file.name, { type: blob.type });
     }
     return null;
   } finally {
@@ -35,19 +46,23 @@ async function encodePhoto(file: File, limit: number, allowJpeg: boolean): Promi
   }
 }
 
+/** A photo within the limit is sent as it is. The server removes metadata and applies orientation to every photo. */
 export async function uploadPortalPhoto(
   shareToken: string,
   file: File,
-  options: { maxBytes?: number; allowJpeg?: boolean; headers?: Record<string, string> } = {}
+  options: { maxBytes?: number; accept?: readonly string[]; headers?: Record<string, string> } = {}
 ): Promise<PhotoUpload> {
   const unreadable = { ok: false, photoError: "unreadable", serverMessage: null } as const;
   const tooLarge = { ok: false, photoError: "tooLarge", serverMessage: null } as const;
   if (!isEngagementPhotoContentType(file.type)) return unreadable;
-  let photo: File | null;
-  try {
-    photo = await encodePhoto(file, Math.min(options.maxBytes ?? PORTAL_PHOTO_BYTES, PORTAL_PHOTO_BYTES), options.allowJpeg ?? true);
-  } catch {
-    return unreadable;
+  const limit = Math.min(options.maxBytes ?? PORTAL_PHOTO_BYTES, PORTAL_PHOTO_BYTES);
+  let photo: File | null = file;
+  if (file.size > limit) {
+    try {
+      photo = await shrinkPhoto(file, limit, options.accept ?? Object.keys(ENGAGEMENT_PHOTO_CONTENT_TYPES));
+    } catch {
+      return unreadable;
+    }
   }
   if (!photo) return tooLarge;
 

@@ -1,6 +1,7 @@
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {submitPortalInput} from '@/lib/engagement/submit-portal-input';
+import {PORTAL_PHOTO_BYTES,uploadPortalPhoto} from '@/lib/engagement/portal-photo';
 import {PublicMapSidebar} from '@/components/engagement/public-map-sidebar';
 import {createPortalTranslator} from '@/lib/engagement/portal-i18n/translator';
 import {buildPortalMessageBundle} from '@/lib/engagement/portal-i18n/messages';
@@ -37,12 +38,66 @@ it("re-encodes an oriented phone photo, retries under the size ceiling and handl
  expect(init.body).toMatchObject({type:"image/jpeg",size:6});
 });
 
+const photoReply = () => vi.fn(async (_url:string, _init:RequestInit) => new Response(JSON.stringify({photoPath:"campaign/photo.jpg"}),{status:201}));
+
+it("sends a photo within the limit byte for byte, in a browser that cannot redraw one", async () => {
+ vi.stubGlobal("createImageBitmap", undefined);
+ const send = photoReply();
+ vi.stubGlobal("fetch", send);
+ const file = new File([new Uint8Array(PORTAL_PHOTO_BYTES)], "phone.webp", {type:"image/webp"});
+ expect(await uploadPortalPhoto("photo-test", file)).toEqual({ok:true,path:"campaign/photo.jpg",mime:"image/webp",size:PORTAL_PHOTO_BYTES});
+ expect(send.mock.calls[0][1].body).toBe(file);
+});
+
+it.each([
+ ["has no createImageBitmap", () => vi.stubGlobal("createImageBitmap", undefined)],
+ ["has no canvas", () => vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null)],
+ ["does not know the orientation option", () => vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new TypeError("enum")))],
+])("says an oversized photo is too large when the browser %s", async (_name, breakBrowser) => {
+ mockPhotoCanvas();
+ breakBrowser();
+ const send = vi.fn();
+ vi.stubGlobal("fetch", send);
+ const file = new File([new Uint8Array(PORTAL_PHOTO_BYTES + 1)], "phone.jpg", {type:"image/jpeg"});
+ expect(await uploadPortalPhoto("photo-test", file)).toMatchObject({ok:false,photoError:"tooLarge"});
+ expect(send).not.toHaveBeenCalled();
+});
+
+it("uses the PNG a browser returns for WebP only when the question accepts PNG", async () => {
+ mockPhotoCanvas();
+ vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation((done) => done(new Blob(["pixels"], {type:"image/png"})));
+ const send = photoReply();
+ vi.stubGlobal("fetch", send);
+ const file = new File([new Uint8Array(PORTAL_PHOTO_BYTES + 1)], "phone.webp", {type:"image/webp"});
+ expect(await uploadPortalPhoto("photo-test", file, {accept:["image/webp"]})).toMatchObject({photoError:"tooLarge"});
+ expect(send).not.toHaveBeenCalled();
+ expect(await uploadPortalPhoto("photo-test", file, {accept:["image/png","image/webp"]})).toMatchObject({ok:true,mime:"image/png",size:6});
+ expect(send.mock.calls[0][1].headers).toMatchObject({"content-type":"image/png"});
+});
+
+it("keeps the typed comment when an oversized photo cannot be resized, and sends it without the photo", async () => {
+ vi.stubGlobal("createImageBitmap", undefined);
+ const send = vi.fn(async (_url:string, _init:RequestInit) => new Response(JSON.stringify({success:true,submissionId:"received-id"}),{status:201}));
+ vi.stubGlobal("fetch", send);
+ setup();await waitFor(()=>expect(localStorage.length).toBeGreaterThan(0));next();
+ fireEvent.change(document.querySelector("#portal-body")!,{target:{value:"The crossing is too wide"}});next();
+ fireEvent.change(document.querySelector("#portal-photo")!,{target:{files:[new File([new Uint8Array(PORTAL_PHOTO_BYTES + 1)],"phone.jpg",{type:"image/jpeg"})]}});next();next();
+ fireEvent.click(screen.getByRole("button",{name:"Send what I wrote"}));
+ await screen.findAllByText(/Photo is too large/);
+ expect(send).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole("button",{name:/3\.\s*Photo and details/}));
+ fireEvent.click(screen.getByRole("button",{name:/Remove photo/i}));next();next();
+ fireEvent.click(screen.getByRole("button",{name:"Send what I wrote"}));
+ await waitFor(()=>expect(send).toHaveBeenCalledTimes(1));
+ expect(JSON.parse(send.mock.calls[0][1].body as string).body).toBe("The crossing is too wide");
+});
+
 it("does not send an unreadable photo or its comment", async () => {
  const {decode} = mockPhotoCanvas();
  decode.mockRejectedValueOnce(new Error("decode"));
  const send = vi.fn();
  vi.stubGlobal("fetch", send);
- const photoFile = new File(["corrupt"], "phone.jpg", {type:"image/jpeg"});
+ const photoFile = new File([new Uint8Array(PORTAL_PHOTO_BYTES + 1)], "phone.jpg", {type:"image/jpeg"});
  const result = await submitPortalInput({shareToken:"photo-test",photoFile,body:"Crossing",website:""});
  expect(result).toMatchObject({ok:false,stage:"photo",photoError:"unreadable"});
  expect(send).not.toHaveBeenCalled();
@@ -50,7 +105,6 @@ it("does not send an unreadable photo or its comment", async () => {
 
 describe('photograph choices after an interrupted submission',()=>{
  for(const action of ['remove','replace'])it(`honors ${action} after the first upload succeeds but submission fails`,async()=>{
-  mockPhotoCanvas();
   const bodies:Record<string,unknown>[]=[],uploads:string[]=[];
   vi.stubGlobal('fetch',vi.fn(async(url:string,init:RequestInit)=>{
    if(url.endsWith('/photo-upload')){uploads.push((init.body as File).name);return new Response(JSON.stringify({photoPath:`campaign/photo-${uploads.length}.png`}),{status:201});}

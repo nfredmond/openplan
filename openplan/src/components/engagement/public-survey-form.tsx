@@ -1329,7 +1329,7 @@ function FileUploadWidget({
     onUploadChange(1);
     try {
       const upload = await uploadPortalPhoto(shareToken, file, {
-        maxBytes: cfg.max_size_bytes, allowJpeg: cfg.accept.includes("image/jpeg"),
+        maxBytes: cfg.max_size_bytes, accept: cfg.accept,
       });
       if (!upload.ok) {
         setUploadError(upload.photoError === "tooLarge" ? portalMessageView(translator, "portal.photoTooLarge", { limit: sizeLimit })
