@@ -752,7 +752,7 @@ describe("EngagementCampaignDetailPage", () => {
     coverageError = { message: "connection lost" };
     await renderPage({ tab: "record" });
     expect(screen.queryByTestId("engagement-report-create-button")).toBeNull();
-    expect(screen.getByText(/Packet creation is unavailable until this campaign's covered projects/)).toBeVisible();
+    expect(screen.getByText(/A report cannot be created because this campaign's projects could not be read/)).toBeVisible();
     expect(reportsInMock).not.toHaveBeenCalled();
   });
   beforeEach(() => {
@@ -1048,6 +1048,10 @@ describe("EngagementCampaignDetailPage", () => {
       expect(scroller).toContainElement(table);
       expect(scroller).not.toHaveTextContent("want? × travel?");
       expect(scroller).not.toHaveTextContent("40 approved responses");
+      // The answer names stay put while the counts scroll under them.
+      for (const label of [...within(table).getAllByRole("rowheader"), within(table).getByRole("columnheader", { name: "Answer" })]) {
+        expect(label).toHaveClass("sticky", "left-0", "bg-card");
+      }
     });
 
     it("compares nothing for someone whose role could not be confirmed, or an address from another survey", async () => {
@@ -1194,17 +1198,17 @@ describe("EngagementCampaignDetailPage", () => {
 
     expect(screen.getByText(/Handoff checks/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Nearly ready/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/close the campaign when intake is complete/i)).toBeInTheDocument();
-    expect(screen.getByText(/Linked report packets/i)).toBeInTheDocument();
-    expect(screen.getByText(/Report appendix readiness/i)).toBeInTheDocument();
-    expect(screen.getByText(/1 approved public comment ready for appendix review/i)).toBeInTheDocument();
-    expect(screen.getByText(/not a representativeness or legal sufficiency finding/i)).toBeInTheDocument();
-    expect(screen.getByText(/Comment matrix export preview/i)).toBeInTheDocument();
-    expect(screen.getByText(/1 included · 0 held · 0 internal\/private excluded/i)).toBeInTheDocument();
-    expect(screen.getByText(/Included in matrix preview/i)).toBeInTheDocument();
-    expect(screen.getByText(/Downtown Safety Packet needs packet attention/i)).toBeInTheDocument();
+    expect(screen.getByText(/close the campaign when you stop taking comments/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Linked reports" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Comments for the report appendix" })).toBeInTheDocument();
+    expect(screen.getByText("1 approved public comment can go in the appendix")).toBeInTheDocument();
+    expect(screen.getByText(/does not show that the comments are representative or legally sufficient/i)).toBeInTheDocument();
+    expect(screen.getByText("Comment matrix preview")).toBeInTheDocument();
+    expect(screen.getByText("1 included · 0 held · 0 staff or private left out")).toBeInTheDocument();
+    expect(screen.getByText("Included")).toBeInTheDocument();
+    expect(screen.getByText("Downtown Safety Packet needs attention")).toBeInTheDocument();
     expect(screen.getByText(/Refresh recommended/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/1 packet issue/i)).toHaveLength(2);
+    expect(screen.getAllByText("1 report needs attention")).toHaveLength(2);
     expect(screen.getByTestId("engagement-report-create-button")).toHaveTextContent(
       /Downtown Safety Packet/i
     );
@@ -1303,10 +1307,10 @@ describe("EngagementCampaignDetailPage", () => {
 
     await renderPage({ tab: "record" });
 
-    expect(screen.getByText(/1 included · 1 held · 1 internal\/private excluded/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/Held for duplicate review/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Excluded: internal\/private note/i)).toBeInTheDocument();
-    expect(screen.getByText(/does not establish representativeness, legal sufficiency/i)).toBeInTheDocument();
+    expect(screen.getByText("1 included · 1 held · 1 staff or private left out")).toBeInTheDocument();
+    expect(screen.getAllByText("Held: possible duplicate").length).toBeGreaterThan(0);
+    expect(screen.getByText("Left out: staff or private note")).toBeInTheDocument();
+    expect(screen.getByText(/does not show that the comments are representative, legally sufficient/i)).toBeInTheDocument();
   });
 
   it("hoists the compact public-link block into the console header", async () => {
@@ -1702,7 +1706,7 @@ describe("EngagementCampaignDetailPage", () => {
 
       await renderTabAfresh("record", failItems);
       // The verdict above is computed over those comments, so it says so.
-      expect(screen.getByText(/incomplete rather than a finding/i)).toBeInTheDocument();
+      expect(screen.getByText(/so these checks are incomplete/i)).toBeInTheDocument();
     });
 
     /**
@@ -1731,9 +1735,9 @@ describe("EngagementCampaignDetailPage", () => {
         expect(screen.getByText(/Partial campaign data unavailable/i)).toBeInTheDocument();
         // The green "clean backlog" verdict, and the coverage/export figures.
         expect(screen.queryByText(/0 uncategorized/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/0 handoff-ready/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/still need classification/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/ready for GIS\/map export/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/0 ready for a report/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/still need a category/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/ready for map export/)).not.toBeInTheDocument();
         expect(screen.queryByText(/0 approved total/)).not.toBeInTheDocument();
         expect(screen.queryByText(/0 total items/)).not.toBeInTheDocument();
         expect(screen.queryByText("0%")).not.toBeInTheDocument();
@@ -1741,7 +1745,7 @@ describe("EngagementCampaignDetailPage", () => {
 
       await renderTabAfresh("record", failItems);
       // Withheld as a block, and said once rather than left to be inferred.
-      expect(screen.getByText(/coverage and workload figures unavailable/i)).toBeInTheDocument();
+      expect(screen.getByText(/comment counts unavailable/i)).toBeInTheDocument();
     });
 
     /**
@@ -1758,7 +1762,7 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage({ tab: "record" });
 
       expect(screen.queryByTestId("engagement-report-create-button")).not.toBeInTheDocument();
-      expect(screen.getByText(/Packet creation is unavailable until the comments can be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/A report cannot be created until the comments can be read/i)).toBeInTheDocument();
     });
 
     it("still offers the packet button and the coverage figures when the comments read succeeds", async () => {
@@ -1770,11 +1774,11 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage({ tab: "record" });
 
       expect(screen.getByTestId("engagement-report-create-button")).toBeInTheDocument();
-      expect(screen.queryByText(/Packet creation is unavailable/i)).not.toBeInTheDocument();
-      expect(screen.queryByText(/coverage and workload figures unavailable/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/A report cannot be created/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/comment counts unavailable/i)).not.toBeInTheDocument();
       expect(screen.getByText(/0 uncategorized/)).toBeInTheDocument();
-      expect(screen.getByText(/still need classification/)).toBeInTheDocument();
-      expect(screen.getByText(/ready for GIS\/map export/)).toBeInTheDocument();
+      expect(screen.getByText(/still need a category/)).toBeInTheDocument();
+      expect(screen.getByText(/ready for map export/)).toBeInTheDocument();
     });
 
     it("still shows the ordinary empty intake state when the read succeeds and there is nothing", async () => {
@@ -1938,7 +1942,7 @@ describe("EngagementCampaignDetailPage", () => {
       // would have been listed.
       expect(screen.getByText(/The linked project could not be read/i)).toBeInTheDocument();
       expect(screen.getByText("Linked project unavailable")).toBeInTheDocument();
-      expect(screen.getByText(/this is not an unlinked campaign/i)).toBeInTheDocument();
+      expect(screen.getByText(/this campaign is linked to a project, but that project could not be read/i)).toBeInTheDocument();
     });
 
     it("does not say a project has no reports when the report list could not be read", async () => {
@@ -1956,8 +1960,8 @@ describe("EngagementCampaignDetailPage", () => {
 
       await renderPage({ tab: "record" });
 
-      expect(screen.getByText(/Campaign source references unavailable/i)).toBeInTheDocument();
-      expect(screen.getByText(/That is the fallback label, not a finding/i)).toBeInTheDocument();
+      expect(screen.getByText(/Report sources unavailable/i)).toBeInTheDocument();
+      expect(screen.getByText(/may use this campaign even though it says it does not/i)).toBeInTheDocument();
     });
   });
 
@@ -2628,7 +2632,7 @@ describe("EngagementCampaignDetailPage", () => {
       await renderTabAfresh("record");
       // Full-width readiness/report sections.
       expect(screen.getByText(/Handoff checks/i)).toBeInTheDocument();
-      expect(screen.getByText(/Linked report packets/i)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Linked reports" })).toBeInTheDocument();
     });
 
     /*

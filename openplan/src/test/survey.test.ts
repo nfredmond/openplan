@@ -143,12 +143,18 @@ describe("validateSurveyAnswer — map_point", () => {
     const r = ok(validateSurveyAnswer(ctx("map_point"), { geometry: point, note: "Dangerous corner" }));
     expect(r.answerText).toBe("Dangerous corner");
   });
+  it("keeps a place described in words when nothing was drawn, and counts it as an answer", () => {
+    const r = ok(validateSurveyAnswer(ctx("map_point", { required: true }), { note: "  Main Street at the school " }));
+    expect(r).toMatchObject({ isEmpty: false, answer: { note: "Main Street at the school" }, answerText: "Main Street at the school" });
+    expect(code(validateSurveyAnswer(ctx("map_point", { required: true }), { note: "  " }))).toBe("REQUIRED_EMPTY");
+  });
   it("invalid geometry → GEOMETRY_INVALID", () => {
     expect(code(validateSurveyAnswer(ctx("map_point"), { geometry: { type: "Point", coordinates: [999, 999] } }))).toBe("GEOMETRY_INVALID");
   });
   it("disallowed type → GEOMETRY_TYPE_NOT_ALLOWED", () => {
     const line = { type: "LineString", coordinates: [[-121, 39], [-121.1, 39.1]] };
     expect(code(validateSurveyAnswer(ctx("map_point", { config: { geometry_types: ["Point"] } }), { geometry: line }))).toBe("GEOMETRY_TYPE_NOT_ALLOWED");
+    expect(validateSurveyAnswer(ctx("map_point", { config: { geometry_types: ["Point", "Polygon"] } }), { geometry: line })).toMatchObject({ message: "Mark a point or an area." });
   });
 });
 
@@ -162,6 +168,18 @@ describe("validateSurveyAnswer — budget", () => {
   });
   it("must_allocate_all under → BUDGET_UNDER", () => {
     expect(code(validateSurveyAnswer(ctx("budget_allocation", { config: { total: 100, must_allocate_all: true }, options: OPTS }), { allocations: [{ option_id: "a1", amount: 50 }] }))).toBe("BUDGET_UNDER");
+  });
+  it("states every budget refusal in the question's own unit", () => {
+    const said = (config: Record<string, unknown>, amount: number) => {
+      const result = validateSurveyAnswer(ctx("budget_allocation", { config: { total: 100, ...config }, options: OPTS }), { allocations: [{ option_id: "a1", amount }] });
+      return result.ok ? null : result.message;
+    };
+    expect(said({}, 120)).toBe("$120 is $20 more than the total of $100.");
+    expect(said({ unit: "percent" }, 101)).toBe("101% is 1% more than the total of 100%.");
+    expect(said({ unit: "points" }, 101)).toBe("101 points is 1 point more than the total of 100 points.");
+    expect(said({ must_allocate_all: true }, 50)).toBe("Allocate the full $100.");
+    expect(said({ per_option_max: 40 }, 50)).toBe("Each allocation must be at most $40.");
+    expect(said({ per_option_min: 10, unit: "points" }, 5)).toBe("Each allocation must be at least 10 points.");
   });
   it("tolerance: sum just over by epsilon is accepted", () => {
     expect(code(validateSurveyAnswer(ctx("budget_allocation", { config: { total: 100 }, options: OPTS }), { allocations: [{ option_id: "a1", amount: 100.0000001 }] }))).toBe("OK");
@@ -293,6 +311,13 @@ describe("aggregation helpers — n = answered count, lowN label", () => {
     const agg = summarizeMapPoints([{ answer_json: { geometry: near } }, { answer_json: { geometry: near2 } }, { answer_json: { geometry: far } }]);
     expect(agg.n).toBe(3);
     expect(agg.clusterCount).toBe(2);
+  });
+  it("keeps places given in words apart from the mapped ones", () => {
+    const agg = summarizeMapPoints([
+      { answer_json: { geometry: { type: "Point", coordinates: [-121, 39.2] }, note: "Corner" } },
+      { answer_json: { note: "Main Street at the school" } },
+    ]);
+    expect(agg).toMatchObject({ n: 2, clusterCount: 1, described: ["Main Street at the school"] });
   });
   it("free text uses answer_text projection", () => {
     const agg = summarizeFreeText([{ answer_json: { text: "a" }, answer_text: "More trees please" }, { answer_json: {}, answer_text: "  " }]);

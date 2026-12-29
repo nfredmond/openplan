@@ -11,6 +11,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { changedFields } from "@/lib/api/changed-fields";
 import {
   SURVEY_CONDITION_OPERATORS_BY_TYPE,
+  SURVEY_PLACE_SHAPES,
   SURVEY_QUESTION_TYPES,
   SURVEY_CONDITION_OPERATORS_LIST,
   SURVEY_QUESTION_TYPES_LIST,
@@ -144,8 +145,8 @@ function ConfigEditor({ type, config, onChange }: { type: SurveyQuestionType; co
       );
     case "map_point":
       return (
-        <div className="space-y-2">
-          <span className="text-sm text-muted-foreground">Allowed geometry</span>
+        <fieldset className="space-y-2">
+          <legend className="text-sm text-muted-foreground">Residents can mark</legend>
           <div className="flex flex-wrap gap-3">
             {(["Point", "LineString", "Polygon"] as const).map((g) => {
               const current = Array.isArray(config.geometry_types) ? (config.geometry_types as string[]) : ["Point"];
@@ -159,12 +160,12 @@ function ConfigEditor({ type, config, onChange }: { type: SurveyQuestionType; co
                       set("geometry_types", next.length ? next : ["Point"]);
                     }}
                   />
-                  {g}
+                  {SURVEY_PLACE_SHAPES[g]}
                 </label>
               );
             })}
           </div>
-        </div>
+        </fieldset>
       );
     case "budget_allocation":
       return (

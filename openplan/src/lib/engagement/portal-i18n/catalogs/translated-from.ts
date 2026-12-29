@@ -338,6 +338,14 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "portal.photoKept": "4098f7d6",
   // Unreviewed machine translations of the line shown when a survey cannot be read.
   "survey.unavailable": "5beb9bbd",
+  // Unreviewed machine translations of what the comment form keeps in this browser.
+  "recovery.restored": "88be81f4",
+  "recovery.sharedComputer": "e819655f",
+  // 2026-12-29: the survey's own name hint and review note; new translations are unreviewed
+  "survey.nameHint": "5bcc0a8c",
+  "survey.reviewNotice": "488a24d1",
+  // 2026-12-29: reworded when only a photo that never uploaded brings it up; new translations are unreviewed
+  "recovery.photoRestored": "ee99b197",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {

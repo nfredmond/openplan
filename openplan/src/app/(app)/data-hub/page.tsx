@@ -583,7 +583,7 @@ export default async function DataHubPage({ searchParams }: {
           {
             label: "Refreshes recorded",
             value: refreshJobsUnread ? null : refreshJobs.length,
-            note: `${runningJobs} queued or running`,
+            note: `${runningJobs} planned or in progress`,
           },
         ]}
       />

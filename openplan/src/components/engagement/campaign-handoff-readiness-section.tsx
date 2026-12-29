@@ -110,9 +110,8 @@ export function CampaignHandoffReadinessSection({
               <p className="module-record-summary">{handoffReadiness.nextAction}</p>
               {readsIncomplete ? (
                 <p className="module-record-summary">
-                  These checks were computed over reads that did not all succeed, so this verdict is
-                  incomplete rather than a finding. Do not treat an open check here as evidence the
-                  work is missing.
+                  Some of this page could not be read, so these checks are incomplete. An open check here
+                  may not mean work is missing.
                 </p>
               ) : null}
             </div>
@@ -141,7 +140,7 @@ export function CampaignHandoffReadinessSection({
             <div className="module-record-main">
               <div className="module-record-kicker">
                 <StatusBadge tone={projectUnreadable ? "warning" : project ? "success" : "neutral"}>
-                  {projectUnreadable ? "Project unreadable" : project ? "Linked project" : "Unlinked project"}
+                  {projectUnreadable ? "Project unavailable" : project ? "Linked project" : "No linked project"}
                 </StatusBadge>
                 {project?.status ? <StatusBadge tone="neutral">{titleizeEngagementValue(project.status)}</StatusBadge> : null}
               </div>
@@ -152,10 +151,10 @@ export function CampaignHandoffReadinessSection({
               </h3>
               <p className="module-record-summary">
                 {projectUnreadable
-                  ? "This campaign records a project id, so it is linked. The project record itself could not be read, which is why it cannot be named here. This is not an unlinked campaign."
+                  ? "This campaign is linked to a project, but that project could not be read."
                   : project
                     ? project.summary || "This project has no summary yet."
-                    : "Link a project when this intake should stay traceable to a planning effort rather than stand alone."}
+                    : "Link the project this campaign supports."}
               </p>
             </div>
           </div>
@@ -164,7 +163,7 @@ export function CampaignHandoffReadinessSection({
             {itemsUnreadable ? null : (
               <>
                 <MetaItem>Recent activity {counts.recentActivity.count} items</MetaItem>
-                <MetaItem>{counts.geographyCoverage.geolocatedItems} geolocated</MetaItem>
+                <MetaItem>{counts.geographyCoverage.geolocatedItems} with a location</MetaItem>
               </>
             )}
             <MetaItem>{reportCount} linked reports</MetaItem>
@@ -184,46 +183,46 @@ export function CampaignHandoffReadinessSection({
         {itemsUnreadable ? (
           <StateBlock
             tone="danger"
-            title="Coverage and workload figures unavailable"
-            description="Moderation load, categorized coverage, map coverage, export readiness and the comment appendix are all counted from this campaign's comments, and that read failed. They are withheld rather than shown as zero. A zero here would say this campaign received no input, which nothing has established."
+            title="Comment counts unavailable"
+            description="The comments could not be read, so nothing here can be counted. This does not mean nobody commented."
           />
         ) : (
           <>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               <div className="module-summary-card">
-                <p className="module-summary-label">Actionable review</p>
+                <p className="module-summary-label">To review</p>
                 <p className="module-summary-value">{counts.moderationQueue.actionableCount}</p>
                 <p className="module-summary-detail">
                   {counts.moderationQueue.pendingCount} pending and {counts.moderationQueue.flaggedCount} flagged.
                 </p>
               </div>
               <div className="module-summary-card">
-                <p className="module-summary-label">Categorized coverage</p>
+                <p className="module-summary-label">With a category</p>
                 <p className="module-summary-value">{counts.categorizedItems}</p>
                 <p className="module-summary-detail">
-                  {counts.uncategorizedItemsNeedingCategory} items still need classification before reporting is reliable.
+                  {counts.uncategorizedItemsNeedingCategory} item{counts.uncategorizedItemsNeedingCategory === 1 ? " still needs" : "s still need"} a category.
                 </p>
               </div>
               <div className="module-summary-card">
-                <p className="module-summary-label">Map coverage</p>
+                <p className="module-summary-label">With a location</p>
                 <p className="module-summary-value">{Math.round(counts.geographyCoverage.geolocatedShare * 100)}%</p>
                 <p className="module-summary-detail">
-                  {counts.geographyCoverage.geolocatedItems} geolocated, {counts.geographyCoverage.nonGeolocatedItems} non-geolocated.
+                  {counts.geographyCoverage.geolocatedItems} with a location, {counts.geographyCoverage.nonGeolocatedItems} without.
                 </p>
               </div>
             </div>
 
             <div className="module-note border-sky-300/40 bg-sky-50/70 dark:border-sky-900 dark:bg-sky-950/20">
-              <h3 className="text-sm font-semibold text-foreground">Map export readiness</h3>
+              <h3 className="text-sm font-semibold text-foreground">Items for map export</h3>
               <p className="mt-2 text-sm font-semibold text-foreground">
-                {counts.exportCoverage.mapReadyItems} approved item{counts.exportCoverage.mapReadyItems === 1 ? "" : "s"} ready for GIS/map export
+                {counts.exportCoverage.mapReadyItems} approved item{counts.exportCoverage.mapReadyItems === 1 ? "" : "s"} ready for map export
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {counts.exportCoverage.handoffReadyWithoutLocation > 0
-                  ? `${counts.exportCoverage.handoffReadyWithoutLocation} approved categorized item${counts.exportCoverage.handoffReadyWithoutLocation === 1 ? "" : "s"} still need a map location before they can appear in public map exports.`
+                  ? `${counts.exportCoverage.handoffReadyWithoutLocation} approved item${counts.exportCoverage.handoffReadyWithoutLocation === 1 ? " needs" : "s need"} a location to appear in map exports.`
                   : counts.moderationQueue.readyForHandoffCount > 0
-                    ? "Every handoff-ready item has a location for map display and downstream GIS review."
-                    : "Approve and categorize geolocated items to build a reliable public map/export layer."}
+                    ? "Every approved item with a category has a location."
+                    : "Approve and categorize items that have a location to export them."}
               </p>
             </div>
 
@@ -239,11 +238,10 @@ export function CampaignHandoffReadinessSection({
           <div className="module-record-kicker">
             <StatusBadge tone={publicReviewCopyGuard.tone}>{publicReviewCopyGuard.label}</StatusBadge>
             <StatusBadge tone={campaign.submissions_closed_at ? "neutral" : campaign.allow_public_submissions ? "warning" : "neutral"}>
-              {campaign.submissions_closed_at ? "Intake closed" : campaign.allow_public_submissions ? "Intake may be open" : "Staff-controlled intake"}
+              {campaign.submissions_closed_at ? "Submissions closed" : campaign.allow_public_submissions ? "Submissions may be open" : "Public submissions off"}
             </StatusBadge>
           </div>
-          <p className="mt-3 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Public-review copy guard</p>
-          <h3 className="mt-2 text-sm font-semibold text-foreground">Staff review and source limits</h3>
+          <h3 className="mt-3 text-sm font-semibold text-foreground">Before you publish</h3>
           <p className="mt-2 text-sm text-muted-foreground">{publicReviewCopyGuard.summary}</p>
           <p className="mt-2 text-sm text-muted-foreground">{publicReviewCopyGuard.nextCopyAction}</p>
           <div className="mt-3">
@@ -269,7 +267,7 @@ export function CampaignHandoffReadinessSection({
                 <div className="module-record-main">
                   <div className="module-record-kicker">
                     <StatusBadge tone={counts.moderationQueue.readyForHandoffCount > 0 ? "success" : "neutral"}>
-                      {counts.moderationQueue.readyForHandoffCount} handoff-ready
+                      {counts.moderationQueue.readyForHandoffCount} ready for a report
                     </StatusBadge>
                     <StatusBadge tone={counts.moderationQueue.uncategorizedCount > 0 ? "warning" : "success"}>
                       {counts.moderationQueue.uncategorizedCount} uncategorized
@@ -277,14 +275,14 @@ export function CampaignHandoffReadinessSection({
                   </div>
                   <h3 className="module-record-title text-[1rem]">Comments for planning review</h3>
                   <p className="module-record-summary">
-                    Approved items with category assignment are the cleanest candidates for report inclusion or planning review.
+                    Approved items with a category can go in a report.
                   </p>
                 </div>
               </div>
               <MetaList>
                 <MetaItem>{counts.statusCounts.approved} approved total</MetaItem>
-                <MetaItem>{counts.moderationQueue.readyForHandoffCount} approved + categorized</MetaItem>
-                <MetaItem>{counts.moderationQueue.itemsWithNotesCount} with audit notes</MetaItem>
+                <MetaItem>{counts.moderationQueue.readyForHandoffCount} approved with a category</MetaItem>
+                <MetaItem>{counts.moderationQueue.itemsWithNotesCount} with review notes</MetaItem>
               </MetaList>
             </article>
           )}
@@ -295,10 +293,10 @@ export function CampaignHandoffReadinessSection({
                 <div className="module-record-kicker">
                   <StatusBadge tone="info">
                     {itemsUnreadable
-                      ? "Source mix unavailable"
+                      ? "Sources unavailable"
                       : primarySource
-                        ? `${titleizeEngagementValue(primarySource.sourceType)} lead source`
-                        : "No source mix yet"}
+                        ? `Top source: ${titleizeEngagementValue(primarySource.sourceType).toLowerCase()}`
+                        : "No comments yet"}
                   </StatusBadge>
                   {itemsUnreadable ? null : (
                     <StatusBadge tone="neutral">{counts.recentActivity.count} recent items</StatusBadge>
@@ -307,17 +305,17 @@ export function CampaignHandoffReadinessSection({
                 <h3 className="module-record-title text-[1rem]">Recent comment sources</h3>
                 <p className="module-record-summary">
                   {itemsUnreadable
-                    ? "The comments could not be read, so the intake signal is unknown, not zero."
+                    ? "The comments could not be read, so their sources are unknown."
                     : primarySource
-                      ? `${titleizeEngagementValue(primarySource.sourceType)} is currently the largest source of input, with ${primarySource.count} items.`
-                      : "No intake items yet."}
+                      ? `${titleizeEngagementValue(primarySource.sourceType)} is the largest source, with ${primarySource.count} item${primarySource.count === 1 ? "" : "s"}.`
+                      : "Nothing has been submitted yet."}
                 </p>
               </div>
             </div>
             {itemsUnreadable ? null : (
               <MetaList>
-                <MetaItem>{counts.recentActivity.byStatus.pending} pending in window</MetaItem>
-                <MetaItem>{counts.recentActivity.byStatus.flagged} flagged in window</MetaItem>
+                <MetaItem>{counts.recentActivity.byStatus.pending} recent and pending</MetaItem>
+                <MetaItem>{counts.recentActivity.byStatus.flagged} recent and flagged</MetaItem>
                 <MetaItem>Last activity {formatWorkspaceRecordTime(counts.lastActivityAt, calendar)}</MetaItem>
               </MetaList>
             )}
@@ -329,15 +327,15 @@ export function CampaignHandoffReadinessSection({
             <div className="module-record-main">
               <div className="module-record-kicker">
                 <StatusBadge tone={campaign.project_id ? "success" : "warning"}>
-                  {campaign.project_id ? "Project-linked" : "Project link required"}
+                  {campaign.project_id ? "Linked project" : "No linked project"}
                 </StatusBadge>
                 {itemsUnreadable ? null : (
                   <StatusBadge tone={counts.moderationQueue.readyForHandoffCount > 0 ? "success" : "neutral"}>
-                    {counts.moderationQueue.readyForHandoffCount} handoff-ready
+                    {counts.moderationQueue.readyForHandoffCount} ready for a report
                   </StatusBadge>
                 )}
               </div>
-              <h3 className="module-record-title text-[1rem]">Engagement handoff packet</h3>
+              <h3 className="module-record-title text-[1rem]">Handoff report</h3>
               <p className="module-record-summary">
                 Create a project report that lists this campaign as a source.
               </p>
@@ -348,11 +346,11 @@ export function CampaignHandoffReadinessSection({
               {itemsUnreadable ? null : (
                 <>
                   <MetaItem>{counts.totalItems} total items</MetaItem>
-                  <MetaItem>{counts.moderationQueue.actionableCount} actionable review items</MetaItem>
+                  <MetaItem>{counts.moderationQueue.actionableCount} to review</MetaItem>
                 </>
               )}
               <MetaItem>{reportCount} existing project reports</MetaItem>
-              <MetaItem>{packetAttentionCount} packet issue{packetAttentionCount === 1 ? "" : "s"}</MetaItem>
+              <MetaItem>{packetAttentionCount} report{packetAttentionCount === 1 ? " needs" : "s need"} attention</MetaItem>
             </MetaList>
             {/*
               THE ONE PLACE A FAILED READ WOULD OUTLIVE THE RENDER. This button
@@ -367,12 +365,11 @@ export function CampaignHandoffReadinessSection({
               other route to reporting is untouched.
             */}
             {!canCreateReport ? null : projectCoverageUnreadable ? (
-              <p role="status">Packet creation is unavailable until this campaign&apos;s covered projects can be verified. Refresh and try again.</p>
+              <p role="status">A report cannot be created because this campaign&apos;s projects could not be read. Refresh and try again.</p>
             ) : itemsUnreadable ? (
               <p className="max-w-md text-sm text-muted-foreground">
-                Packet creation is unavailable until the comments can be read. This button records the
-                campaign&apos;s counts into the packet&apos;s provenance, and seeding it now would write
-                zeros that nothing established.
+                A report cannot be created until the comments can be read, because it would say there
+                were none.
               </p>
             ) : (
               <EngagementReportCreateButton

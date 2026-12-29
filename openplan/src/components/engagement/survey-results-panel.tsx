@@ -62,6 +62,24 @@ function QuestionResult({ q }: { q: SurveyQuestionAggregation }) {
   );
 }
 
+function WrittenAnswers({ texts, total }: { texts: string[]; total: number }) {
+  const first = texts.slice(0, WRITTEN_ANSWERS_SHOWN);
+  const rest = texts.slice(WRITTEN_ANSWERS_SHOWN, WRITTEN_ANSWERS_ON_PAGE);
+  const notOnPage = total - first.length - rest.length;
+  const item = (text: string, i: number) => <li key={i} className="break-words rounded-md border border-border/50 px-2 py-1">{text}</li>;
+  return (
+    <div className="space-y-1 text-sm text-muted-foreground">
+      <ul className="space-y-1">{first.length === 0 ? <li>No responses yet.</li> : first.map(item)}</ul>
+      {rest.length > 0 ? (
+        <ShowAllRecords label={notOnPage > 0 ? `Show the first ${first.length + rest.length} of ${total}` : `Show all ${total}`}>
+          <ul className="space-y-1">{rest.map((text, i) => item(text, i + first.length))}</ul>
+        </ShowAllRecords>
+      ) : null}
+      {notOnPage > 0 ? <p className="text-xs">{notOnPage} more in Export survey answers.</p> : null}
+    </div>
+  );
+}
+
 function renderBody(q: SurveyQuestionAggregation) {
   if (q.interpretationUnavailable) return <p className="text-sm text-muted-foreground">The scale and choices these answers were given against were not kept, so they are not counted here. The answers are still in the review files.</p>;
   switch (q.questionType) {
@@ -125,30 +143,28 @@ function renderBody(q: SurveyQuestionAggregation) {
       );
     }
     case "map_point": {
-      const a = q.aggregation as { points: [number, number][]; clusterCount: number };
-      return <p className="text-sm text-muted-foreground">{a.points.length} mapped point{a.points.length === 1 ? "" : "s"} in {a.clusterCount} area{a.clusterCount === 1 ? "" : "s"}, each about a third of a mile across.</p>;
+      const a = q.aggregation as { points: [number, number][]; clusterCount: number; described?: string[] };
+      const described = a.described ?? [];
+      return (
+        <>
+          {a.points.length > 0 || described.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{a.points.length} mapped point{a.points.length === 1 ? "" : "s"} in {a.clusterCount} area{a.clusterCount === 1 ? "" : "s"}, each about a third of a mile across.</p>
+          ) : null}
+          {described.length > 0 ? (
+            <>
+              <p className="text-sm text-muted-foreground">{described.length} described in words, not on the map:</p>
+              <WrittenAnswers texts={described} total={described.length} />
+            </>
+          ) : null}
+        </>
+      );
     }
     case "free_text":
     case "file_upload": {
       const a = q.aggregation as { answered: number; sample: string[]; texts?: string[] };
       // Every approved answer, when the summary carries them; older summaries
       // carry only the first ten.
-      const all = a.texts ?? a.sample;
-      const first = all.slice(0, WRITTEN_ANSWERS_SHOWN);
-      const rest = all.slice(WRITTEN_ANSWERS_SHOWN, WRITTEN_ANSWERS_ON_PAGE);
-      const notOnPage = a.answered - first.length - rest.length;
-      const item = (text: string, i: number) => <li key={i} className="break-words rounded-md border border-border/50 px-2 py-1">{text}</li>;
-      return (
-        <div className="space-y-1 text-sm text-muted-foreground">
-          <ul className="space-y-1">{first.length === 0 ? <li>No responses yet.</li> : first.map(item)}</ul>
-          {rest.length > 0 ? (
-            <ShowAllRecords label={notOnPage > 0 ? `Show the first ${first.length + rest.length} of ${a.answered}` : `Show all ${a.answered}`}>
-              <ul className="space-y-1">{rest.map((text, i) => item(text, i + first.length))}</ul>
-            </ShowAllRecords>
-          ) : null}
-          {notOnPage > 0 ? <p className="text-xs">{notOnPage} more in Export survey answers.</p> : null}
-        </div>
-      );
+      return <WrittenAnswers texts={a.texts ?? a.sample} total={a.answered} />;
     }
     default:
       return null;

@@ -317,6 +317,13 @@ export const budgetConfigSchema = questionConfig({
   per_option_min: z.number().nonnegative().optional(),
   per_option_max: z.number().positive().optional(),
 });
+/** An amount as a refusal states it: "$1,250", "40%" or "15 points". */
+function budgetAmountWords(amount: number, unit: "usd" | "points" | "percent"): string {
+  const number = amount.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  if (unit === "usd") return `$${number}`;
+  if (unit === "percent") return `${number}%`;
+  return `${number} ${number === "1" ? "point" : "points"}`;
+}
 export const freeTextConfigSchema = questionConfig({
   max_length: z.number().int().positive().max(SURVEY_FREE_TEXT_HARD_MAX).default(2000),
   min_length: z.number().int().nonnegative().optional(),
@@ -337,7 +344,12 @@ const multipleChoiceAnswerSchema = z
 const likertAnswerSchema = z.object({ value: z.number() }).strict();
 const ratingAnswerSchema = z.object({ value: z.number() }).strict();
 const rankingAnswerSchema = z.object({ ranking: z.array(uuidish) }).strict();
-const mapPointAnswerSchema = z.object({ geometry: z.unknown(), note: z.string().optional() }).strict();
+/** What a resident draws, in words rather than GeoJSON type names. */
+export const SURVEY_PLACE_SHAPES = { Point: "a point", LineString: "a line", Polygon: "an area" } as const;
+
+// A place drawn on the map, a place described in words, or both. A resident
+// whose map did not load can still answer.
+const mapPointAnswerSchema = z.object({ geometry: z.unknown().optional(), note: z.string().optional() }).strict();
 const budgetAnswerSchema = z
   .object({ allocations: z.array(z.object({ option_id: uuidish, amount: z.number() }).strict()) })
   .strict();
@@ -448,7 +460,8 @@ function isAnswerEmpty(type: SurveyQuestionType, raw: unknown): boolean {
     case "rating":
       return rec.value === null || rec.value === undefined;
     case "map_point":
-      return rec.geometry === null || rec.geometry === undefined;
+      return (rec.geometry === null || rec.geometry === undefined) &&
+        !(typeof rec.note === "string" && rec.note.trim());
     case "budget_allocation": {
       const allocs = Array.isArray(rec.allocations) ? rec.allocations : [];
       const sum = allocs.reduce((s: number, a) => s + (asRecord(a)?.amount as number || 0), 0);
@@ -549,13 +562,14 @@ export function validateSurveyAnswer(
     }
     case "map_point": {
       const cfg = config as z.infer<typeof mapPointConfigSchema>;
+      const note = typeof a.note === "string" ? a.note.trim() : "";
+      if (a.geometry === null || a.geometry === undefined) return { ok: true, isEmpty: false, answer: { note }, answerText: note };
       const geoResult = parseEngagementGeometry(a.geometry);
       if (!geoResult.ok) return fail("GEOMETRY_INVALID", geoResult.error);
       const geometry = geoResult.geometry;
       if (!cfg.geometry_types.includes(geometry.type as (typeof cfg.geometry_types)[number])) {
-        return fail("GEOMETRY_TYPE_NOT_ALLOWED", `This question accepts: ${cfg.geometry_types.join(", ")}.`);
+        return fail("GEOMETRY_TYPE_NOT_ALLOWED", `Mark ${cfg.geometry_types.map((type) => SURVEY_PLACE_SHAPES[type]).join(" or ")}.`);
       }
-      const note = typeof a.note === "string" ? a.note.trim() : "";
       const { longitude: lng, latitude: lat } = computeEngagementGeometryRepresentativePoint(geometry);
       const answer = note ? { geometry, note } : { geometry };
       return { ok: true, isEmpty: false, answer, answerText: note || `${lng.toFixed(5)},${lat.toFixed(5)}` };
@@ -567,12 +581,12 @@ export function validateSurveyAnswer(
       for (const alloc of allocations) {
         if (!question.optionIds.includes(alloc.option_id)) return fail("UNKNOWN_OPTION", "An allocated option is not part of this question.");
         if (alloc.amount < 0) return fail("VALUE_OUT_OF_RANGE", "Allocations cannot be negative.");
-        if (cfg.per_option_min !== undefined && alloc.amount > 0 && alloc.amount < cfg.per_option_min) return fail("VALUE_OUT_OF_RANGE", `Each allocation must be at least ${cfg.per_option_min}.`);
-        if (cfg.per_option_max !== undefined && alloc.amount > cfg.per_option_max) return fail("VALUE_OUT_OF_RANGE", `Each allocation must be at most ${cfg.per_option_max}.`);
+        if (cfg.per_option_min !== undefined && alloc.amount > 0 && alloc.amount < cfg.per_option_min) return fail("VALUE_OUT_OF_RANGE", `Each allocation must be at least ${budgetAmountWords(cfg.per_option_min, cfg.unit)}.`);
+        if (cfg.per_option_max !== undefined && alloc.amount > cfg.per_option_max) return fail("VALUE_OUT_OF_RANGE", `Each allocation must be at most ${budgetAmountWords(cfg.per_option_max, cfg.unit)}.`);
       }
       const sum = allocations.reduce((s, x) => s + x.amount, 0);
-      if (sum > cfg.total + SURVEY_BUDGET_TOLERANCE) return fail("BUDGET_OVER", `Total allocated exceeds the ${cfg.total} budget.`);
-      if (cfg.must_allocate_all && sum < cfg.total - SURVEY_BUDGET_TOLERANCE) return fail("BUDGET_UNDER", `Allocate the full ${cfg.total} budget.`);
+      if (sum > cfg.total + SURVEY_BUDGET_TOLERANCE) return fail("BUDGET_OVER", `${budgetAmountWords(sum, cfg.unit)} is ${budgetAmountWords(sum - cfg.total, cfg.unit)} more than the total of ${budgetAmountWords(cfg.total, cfg.unit)}.`);
+      if (cfg.must_allocate_all && sum < cfg.total - SURVEY_BUDGET_TOLERANCE) return fail("BUDGET_UNDER", `Allocate the full ${budgetAmountWords(cfg.total, cfg.unit)}.`);
       const nonZero = allocations.filter((x) => x.amount > 0);
       const answerText = nonZero.map((x) => `${label(x.option_id)}: ${x.amount}`).join("; ");
       return { ok: true, isEmpty: false, answer: { allocations: nonZero }, answerText };
@@ -1203,20 +1217,25 @@ export function summarizeBudget(
 
 export function summarizeMapPoints(
   answers: AnswerRow[]
-): SurveyAgg<{ points: [number, number][]; clusterCount: number }> {
+): SurveyAgg<{ points: [number, number][]; clusterCount: number; described: string[] }> {
   const points: [number, number][] = [];
+  // Places given in words only, in the order received.
+  const described: string[] = [];
   const cells = new Set<string>();
   const GRID = 0.005; // ~0.5 km screening-grade grid
   for (const row of answers) {
-    const geometry = json(row).geometry as EngagementGeometry | undefined;
-    if (!geometry) continue;
+    const { geometry, note } = json(row);
+    if (!geometry) {
+      if (typeof note === "string" && note.trim()) described.push(note.trim());
+      continue;
+    }
     const parsed = parseEngagementGeometry(geometry);
     if (!parsed.ok) continue;
     const { longitude: lng, latitude: lat } = computeEngagementGeometryRepresentativePoint(parsed.geometry);
     points.push([lng, lat]);
     cells.add(`${Math.round(lng / GRID)}:${Math.round(lat / GRID)}`);
   }
-  return meta(points.length, { points, clusterCount: cells.size });
+  return meta(points.length + described.length, { points, clusterCount: cells.size, described });
 }
 
 export function summarizeFreeText(
