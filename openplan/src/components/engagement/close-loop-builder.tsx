@@ -37,6 +37,7 @@ function describeCoverage(meta: Omit<DraftResponse, "drafts">) {
   if (!Number.isInteger(meta.totalApproved) || !Number.isInteger(meta.analyzedItemCount)) {
     return "Comment coverage is unknown. Generate drafts again to check.";
   }
+  if (meta.totalApproved === 0) return "No approved comments yet.";
   const total = meta.totalApproved.toLocaleString("en-US");
   const omitted = meta.totalApproved - meta.analyzedItemCount;
   const comments = `${total} approved comment${meta.totalApproved === 1 ? "" : "s"}`;
@@ -381,7 +382,8 @@ export function EngagementCloseLoopBuilder({
         </div>
         {draftMeta ? (
           <p className="text-xs text-muted-foreground">
-            {describeCoverage(draftMeta)} Review and edit before publishing.
+            {describeCoverage(draftMeta)}
+            {draftMeta.totalApproved === 0 ? null : " Review and edit before publishing."}
           </p>
         ) : null}
         {draftError ? <p role="alert" className={ERROR_CLASS}>{draftError}</p> : null}

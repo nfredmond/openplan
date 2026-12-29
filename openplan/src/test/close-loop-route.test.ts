@@ -77,8 +77,9 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => fakeSupabase),
   createServiceRoleClient: createServiceRoleClientMock,
 }));
+const auditWarn = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/observability/audit", () => ({
-  createApiAuditLogger: () => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }),
+  createApiAuditLogger: () => ({ warn: auditWarn, error: vi.fn(), info: vi.fn() }),
 }));
 // On publish the route fires best-effort notifications/subscriber emails — no-op
 // them, but keep handles: a publish that silently notifies nobody must fail here.
@@ -194,12 +195,13 @@ describe("close-loop draft route", () => {
   });
 
   it.each(["comments", "topics"])("refuses a failed read of %s before drafting", async (which) => {
-    const failure = { data: null, error: { message: "failed read" } };
+    const failure = { data: null, error: { message: "failed read", code: "42501" } };
     itemsResolve.mockResolvedValueOnce({ data: [{ id: "1" }], error: null })
       .mockResolvedValue(which === "comments" ? failure : { data: [], error: null });
     categoriesResolve.mockResolvedValue(which === "topics" ? failure : { data: [], error: null });
     const res = await DRAFT_POST(new NextRequest("http://localhost/x", { method: "POST" }), listCtx);
     expect(res.status).toBe(503);
+    expect(auditWarn).toHaveBeenCalledWith("closeloop_draft_read_failed", expect.objectContaining({ message: "failed read", code: "42501" }));
     expect(generateEngagementSynthesis).not.toHaveBeenCalled();
   });
 

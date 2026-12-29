@@ -13,6 +13,8 @@ const paramsSchema = z.object({ campaignId: z.string().uuid() });
 
 type RouteContext = { params: Promise<{ campaignId: string }> };
 
+type ReadError = { message: string; code: string };
+
 type ApprovedItemRow = {
   id: string;
   body: string | null;
@@ -50,7 +52,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       const campaignId = access.campaign.id;
       let totalApproved: number | null = null;
       const [comments, topics] = await Promise.all([
-        readEveryPage<ApprovedItemRow>(async (from, to) => {
+        readEveryPage<ApprovedItemRow, ReadError>(async (from, to) => {
           const page = await supabase
             .from("engagement_items")
             .select("id, body, title, category_id, latitude, longitude", from === 0 ? { count: "exact" } : {})
@@ -60,25 +62,25 @@ export async function POST(request: NextRequest, context: RouteContext) {
             .order("id", { ascending: false })
             .range(from, to);
           if (from === 0) totalApproved = page.count;
-          if (page.error || !page.data) throw new Error("Missing comments");
           return page;
         }),
-        readEveryPage<{ id: string; label: string }>(async (from, to) => {
-          const page = await supabase
+        readEveryPage<{ id: string; label: string }, ReadError>((from, to) =>
+          supabase
             .from("engagement_categories")
             .select("id, label")
             .eq("campaign_id", campaignId)
             .order("id")
-            .range(from, to);
-          if (page.error || !page.data) throw new Error("Missing topics");
-          return page;
-        }),
-      ]).catch(() => [null, null] as const);
+            .range(from, to)
+        ),
+      ]);
 
       // Moderation can move a row between requests. Refuse a shifted or incomplete list.
-      if (!comments?.complete || !topics?.complete || comments.rows.length !== totalApproved ||
+      if (!comments.complete || !topics.complete || comments.rows.length !== totalApproved ||
           new Set(comments.rows.map((row) => row.id)).size !== totalApproved) {
-        audit.warn("closeloop_draft_read_failed", { workspaceId, campaignId });
+        const readError = comments.error ?? topics.error;
+        audit.warn("closeloop_draft_read_failed", {
+          workspaceId, campaignId, message: readError?.message ?? "Incomplete or changing list", code: readError?.code ?? null,
+        });
         return NextResponse.json({ error: "Could not load all approved comments and topics. Try again." }, { status: 503 });
       }
 

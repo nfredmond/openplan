@@ -100,6 +100,15 @@ describe("EngagementCloseLoopBuilder", () => {
     await screen.findByText(/newest 300 of 1,240 approved comments.*940 older comments/i);
   });
 
+  it("says there are no approved comments instead of asking for a review", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(jsonResponse({
+      drafts: [], source: "deterministic-fallback", model: null, itemCount: 0, totalApproved: 0, analyzedItemCount: 0,
+    }));
+    render(<EngagementCloseLoopBuilder canWrite workspaceId="50000000-0000-4000-8000-000000000005" userId="staff-1" campaignId="10000000-0000-4000-8000-000000000001" categories={CATEGORIES} initialEntries={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: /generate drafts/i }));
+    expect((await screen.findByText(/No approved comments yet/)).textContent).not.toMatch(/Grouped|Review and edit/);
+  });
+
   it("labels an offline AI draft honestly and can add it as a draft entry", async () => {
     const created = entry({ id: "20000000-0000-4000-8000-000000000004", theme_title: "Crossings", ai_assisted: true });
     const fetchSpy = vi.spyOn(global, "fetch").mockImplementation((input, init) => {
