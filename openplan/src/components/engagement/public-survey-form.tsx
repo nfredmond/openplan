@@ -2030,6 +2030,11 @@ export function PublicSurveyForm({
    * shrinks what is untranslated; it does not make this notice false, and
    * retiring it would have to wait on that label too.
    */
+  const draftNote = portalMessageView(translator, "survey.draftDeviceOnly", {
+    save: translator.t("survey.saveForLater"),
+    days: formatPortalNumber(SURVEY_DRAFT_RETENTION_DAYS, translator.bcp47),
+  });
+
   /**
    * The draft notice as ONE sentence carrying the language it is in.
    *
@@ -2046,19 +2051,13 @@ export function PublicSurveyForm({
           ? portalMessageView(translator, "survey.draftSaved", {
               date: formatPortalDate(notice.expiresAt, translator.bcp47, undefined),
             })
-          : // No expiry came back, so the sentence that names one must not be
-            // shown. The weaker, still-true sentence is used instead.
-            portalMessageView(translator, "survey.draftDeviceOnly", {
-              days: formatPortalNumber(SURVEY_DRAFT_RETENTION_DAYS, translator.bcp47),
-            });
+          : draftNote;
       case "restored":
         return notice.savedAt
           ? portalMessageView(translator, "survey.draftRestored", {
               date: formatPortalDate(notice.savedAt, translator.bcp47, undefined),
             })
-          : portalMessageView(translator, "survey.draftDeviceOnly", {
-              days: formatPortalNumber(SURVEY_DRAFT_RETENTION_DAYS, translator.bcp47),
-            });
+          : draftNote;
       case "gone":
         return portalMessageView(translator, "survey.draftGone");
       case "checkFailed":
@@ -2299,12 +2298,7 @@ export function PublicSurveyForm({
           </Button>
         ) : null}
         <p className="basis-full text-xs text-muted-foreground">
-          <Copy
-            of={portalMessageView(translator, "survey.draftDeviceOnly", {
-              save: translator.t("survey.saveForLater"),
-              days: formatPortalNumber(SURVEY_DRAFT_RETENTION_DAYS, translator.bcp47),
-            })}
-          />
+          <Copy of={draftNote} />
         </p>
       </div>
 
