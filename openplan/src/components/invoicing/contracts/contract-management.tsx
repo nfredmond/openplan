@@ -25,7 +25,6 @@ import { RetrySave,useFocusNotice } from "@/components/ui/retry-save";
 import { HELD_SAVE,sendRecoverableSave } from "@/lib/http/recoverable-save";
 const tabs=["Position","Baselines","Master terms","Actuals","Rates","Remaining work","Billing","Received invoices","Accounting","Access","Settlement","Acceptance","Closeout","Snapshots"] as const;
 const metricNames:Record<typeof contractMetrics[number],string>={incurred:"Cost",commitments:"Committed",payments:"Payments",credits:"Credits",hours:"Hours"};
-/** An older baseline does not say who bills whom. Its totals keep counting invoices sent to the client. */
 const billingDirections:Record<string,string>={outgoing:"Billing: invoices sent to the client.",received:"Billing: invoices received from the supplier.",internal:"Billing: none, this is internal work.",unassessed:"Billing: the baseline does not say who bills whom."};
 /** `timeZone` is the workspace calendar's zone: every date a form fills in is today on it. Absent means UTC. */
 export function ContractManagement({initial,timeZone}:{initial:ContractState;timeZone?:string}) {
@@ -83,7 +82,7 @@ export function ContractManagement({initial,timeZone}:{initial:ContractState;tim
  {tab==="Closeout"&&admin&&<CloseoutManagement state={state} send={send} busy={busy} timeZone={timeZone}/>}
  {tab==="Position"&&<section className="space-y-6"><h2 className="text-xl font-semibold">Contract position</h2>{error&&<p role="alert">Totals are not shown. {error}</p>}{position&&!error&&<>
  <p>{position.baseline?`Approved baseline: version ${position.baseline.version}, ${position.baseline.content.title}, in ${position.baseline.content.currency}.`:"No baseline is approved yet."} Totals cover approved entries only.</p>
- <p>{billingDirections[position.billingDirection]} The Settlement tab lists each invoice.</p>
+ <p>{position.baseline?.content.billingDirection?billingDirections[position.billingDirection]:`${position.baseline?"The baseline does not say":"No approved baseline says"} who bills whom. These totals count invoices sent to the client. If a supplier bills you, set this in a new baseline.`} The Settlement tab lists each invoice.</p>
  {position.pendingReceived&&<p role="alert">A received invoice still needs approval, so the billed and remaining fee are not known yet.</p>}
  {billedUnknown&&<p role="alert">{billedUnknown}</p>}
  {latestForecast&&!currentForecast&&<p role="alert">The saved forecast is out of date. Review the changes under Remaining work before you use its totals.</p>}

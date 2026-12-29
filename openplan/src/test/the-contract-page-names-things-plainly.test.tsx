@@ -46,6 +46,21 @@ describe("the contract page", () => {
     expect(screen.getByRole("row", { name: /^INV-1/ })).toHaveTextContent("INV-1Sent$4,032.45$0.00$0.00$0.00$0.00$0.00$0.00$4,032.45$4,032.45");
   });
 
+  it("says when no baseline states who bills whom, and what the totals then count", () => {
+    const rest = "These totals count invoices sent to the client. If a supplier bills you, set this in a new baseline.";
+    const { state } = contract();
+    render(<ContractManagement initial={state} />);
+    expect(screen.getByText(new RegExp(`^The baseline does not say who bills whom. ${rest}`))).toBeVisible();
+    cleanup();
+    render(<ContractManagement initial={{ ...state, baselines: [] }} />);
+    expect(screen.getByText(new RegExp(`^No approved baseline says who bills whom. ${rest}`))).toBeVisible();
+    cleanup();
+    state.baselines[0].content.billingDirection = "outgoing";
+    render(<ContractManagement initial={state} />);
+    expect(screen.getByText(/^Billing: invoices sent to the client\./)).toBeVisible();
+    expect(screen.queryByText(/who bills whom/)).toBeNull();
+  });
+
   it("adds up invoices before a baseline is approved, and says why when it cannot", () => {
     const { state } = contract({ baselines: [] });
     const view = render(<ContractManagement initial={state} />);
