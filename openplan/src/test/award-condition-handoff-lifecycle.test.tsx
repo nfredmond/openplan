@@ -47,11 +47,15 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(ceiling).toHaveValue("125.50");
     expect(screen.getByLabelText("What puts these terms in effect")).toHaveValue("Signed amendment");
     expect(screen.getByLabelText(/^These terms are in effect/)).not.toBeChecked();
+    expect(screen.getByLabelText("Award notice PDF")).toHaveDisplayValue("Bridge award letter");
+    const version = screen.getByText(/^Revision 2,/).closest("details")!;
+    expect(version).toHaveTextContent("Award notice: Bridge award letter");
     expect(sent).toHaveLength(0);
     fireEvent.click(screen.getByLabelText(/^These terms are in effect/));
     fireEvent.click(screen.getByRole("button", { name: "Review these terms" }));
     const check = (await screen.findByText("Check these terms")).parentElement!;
     expect(check).toHaveTextContent("$125.50");
+    expect(check).toHaveTextContent("Award notice: Bridge award letter");
     expect(sent[0].terms).toEqual({ ...terms, effective: true });
     const save = screen.getByRole("button", { name: "Save these terms" });
     expect(save).toBeDisabled();

@@ -16,7 +16,7 @@ import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/wo
 import { InvoiceAwardTermsReview } from "@/components/invoicing/invoice-award-terms";
 
 type Revision = { id: string; sequence: number; proposal: unknown; terms: AwardTerms; receipt: unknown; created_at: string };
-type History = { obligations:Array<{id:string;title:string;status:string;actual_date:string|null;handoff_origin_revision_id:string|null}>; issuance?:{source_backed_award_count:number|string;award_ids:string[]}|null; award: { id:string; workspace_id:string; project_id:string; current_handoff_revision_id: string | null; latest_handoff_revision_id: string | null; has_source_backed_issuance: boolean; spending_status?: string | null }; application:unknown; history: Revision[]; occurrences: Array<{ id: string; requirement: AwardOccurrence; submittal_id: string | null; milestone_id: string | null; submittal_status:string|null;submitted_at:string|null;fulfillment_evidence:string|null;milestone_status:string|null;actual_date:string|null }>; invoices:Array<{id:string;invoice_number:string;award_handoff_revision_id:string|null;currency_code:string|null;status:string}>; sourceLimits: string };
+type History = { titles?: Record<string, string>; obligations:Array<{id:string;title:string;status:string;actual_date:string|null;handoff_origin_revision_id:string|null}>; issuance?:{source_backed_award_count:number|string;award_ids:string[]}|null; award: { id:string; workspace_id:string; project_id:string; current_handoff_revision_id: string | null; latest_handoff_revision_id: string | null; has_source_backed_issuance: boolean; spending_status?: string | null }; application:unknown; history: Revision[]; occurrences: Array<{ id: string; requirement: AwardOccurrence; submittal_id: string | null; milestone_id: string | null; submittal_status:string|null;submitted_at:string|null;fulfillment_evidence:string|null;milestone_status:string|null;actual_date:string|null }>; invoices:Array<{id:string;invoice_number:string;award_handoff_revision_id:string|null;currency_code:string|null;status:string}>; sourceLimits: string };
 type Review = { reviewed: Record<string, unknown>; reviewHash: string };
 const unknown = "Not recorded; unresolved";
 const AUTHORIZATION_LABELS = { unknownReason: "Why the authorized amount is unknown", authority: "Who authorized spending", scope: "What the authorization covers", period: "Authorization period", evidence: "Evidence of authorization" } as const;
@@ -178,7 +178,9 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
   ]);
   const setAuthorization = (patch: Partial<AwardTerms["authorization"]>) => set("authorization", { ...terms.authorization, ...patch });
   const setIssuance = (patch: Partial<AwardTerms["issuanceDisposition"]>) => set("issuanceDisposition", { ...terms.issuanceDisposition, ...patch });
-  const [titles, setTitles] = useState<Record<string, string>>({});
+  const [picked, setTitles] = useState<Record<string, string>>({});
+  const titles = { ...history?.titles, ...picked };
+  for (const [id, title] of Object.entries(titles)) names.set(`pdf:${id}`, title);
   const documentOptions: [string, string][] = [["", "Not entered"]];
   for (const [index, source] of canWrite ? terms.sources.entries() : []) {
     if (source.id) documentOptions.push([source.id, titles[source.id] || (source.id === terms.noticeSourceId ? "Award notice" : supportingPdfName(terms, index))]);
@@ -237,7 +239,7 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
           <Choice label="Funder's decision" value={terms.issuanceDisposition.state} options={Object.entries(FUNDER_DECISIONS)} change={(v) => setIssuance({ state: v as AwardTerms["issuanceDisposition"]["state"] })} />
           <Field path="issuanceDisposition.evidence" label="Where the notice states the decision" value={terms.issuanceDisposition.evidence} change={(v) => setIssuance({ evidence: v })} />
           {terms.issuanceDisposition.state!=='issued'?<Choice path="issuanceDisposition.priorRevisionId" label="Version corrected or rescinded" value={terms.issuanceDisposition.priorRevisionId ?? ""} options={[["", "Not entered"], ...(history?.history.map((r) => [r.id, `Revision ${r.sequence}, ${formatWorkspaceRecordTime(r.created_at, calendar)}`] as const) ?? [])]} change={(v) => setIssuance({ priorRevisionId: v || null })} />:null}
-          <NoticeSources terms={terms} remember={(id, title) => setTitles((previous) => ({ ...previous, [id]: title }))} change={(next) => {
+          <NoticeSources terms={terms} titles={titles} remember={(id, title) => setTitles((previous) => ({ ...previous, [id]: title }))} change={(next) => {
             const kept = (id: string | null) => next.sources.some((source) => source.id === id) ? id : null;
             setTerms({ ...next, acceptanceSourceId: kept(next.acceptanceSourceId), authorization: { ...next.authorization, sourceId: kept(next.authorization.sourceId) } });
           }} workspaceId={history?.award.workspace_id??""} />
@@ -267,16 +269,16 @@ function supportingPdfName(terms: AwardTerms, index: number) {
   return `Supporting PDF ${terms.sources.slice(0, index + 1).filter((source) => source.id !== terms.noticeSourceId).length}`;
 }
 
-function NoticeSources({ terms, change, workspaceId, remember }: { remember: (id: string, title: string) => void; terms: AwardTerms; change: (t: AwardTerms) => void; workspaceId:string }) {
+function NoticeSources({ terms, titles, change, workspaceId, remember }: { titles: Record<string, string>; remember: (id: string, title: string) => void; terms: AwardTerms; change: (t: AwardTerms) => void; workspaceId:string }) {
   const refusals = useContext(Refusals);
   const refusalOf = (index: number, label: string, own?: string) => { const found = own ?? refusals[`sources.${index}.id`]; return found === undefined ? undefined : found || `${label} is missing.`; };
   const noticeIndex = Math.max(0, terms.sources.findIndex((s) => s.id === terms.noticeSourceId));
   const notice = terms.sources.find((s) => s.id === terms.noticeSourceId) ?? { family: "kb_pdf" as const, id: "", version: "", sourceDate: "", citation: "" };
   function update(field: "id" | "version" | "sourceDate" | "citation", value: string) { const next = { ...notice, [field]: value }; change({ ...terms, noticeSourceId: next.id, sources: [next,...terms.sources.filter((s)=>s.id!==terms.noticeSourceId)] }); }
   return <div className="space-y-3"><h3 className="font-semibold">Award notice</h3><p className="text-sm">Your whole team can open the PDF you select.</p>
-    <AwardNoticePicker workspaceId={workspaceId} value={notice.id} refusal={refusalOf(noticeIndex, "Award notice PDF", refusals.noticeSourceId)} onChange={(id,title)=>{remember(id,title);const next={family:'kb_pdf' as const,id,version:'',sourceDate:'',citation:''};change({...terms,noticeSourceId:id,sources:[next,...terms.sources.filter((source)=>source.id!==terms.noticeSourceId)]});}} />
+    <AwardNoticePicker workspaceId={workspaceId} value={notice.id} title={titles[notice.id]} refusal={refusalOf(noticeIndex, "Award notice PDF", refusals.noticeSourceId)} onChange={(id,title)=>{remember(id,title);const next={family:'kb_pdf' as const,id,version:'',sourceDate:'',citation:''};change({...terms,noticeSourceId:id,sources:[next,...terms.sources.filter((source)=>source.id!==terms.noticeSourceId)]});}} />
     {(['version','sourceDate','citation'] as const).map((field) => <Field key={field} path={`sources.${noticeIndex}.${field}`} label={`Notice ${SOURCE_LABELS[field]}`} value={notice[field]} change={(v) => update(field,v)} />)}
-    {terms.sources.map((source,index)=>{const name=supportingPdfName(terms,index);return source.id===terms.noticeSourceId?null:<fieldset key={index} className="space-y-2"><legend>{name}</legend><AwardNoticePicker workspaceId={workspaceId} label={name} refusal={refusalOf(index, name)} value={source.id} onChange={(id,title)=>{remember(id,title);change({...terms,sources:terms.sources.map((entry)=>entry===source?{family:'kb_pdf',id,version:'',sourceDate:'',citation:''}:entry)});}}/>{(['version','sourceDate','citation'] as const).map((field)=><Field key={field} path={`sources.${index}.${field}`} label={`${name} ${SOURCE_LABELS[field]}`} value={source[field]} change={(v)=>change({...terms,sources:terms.sources.map((s)=>s===source?{...s,[field]:v}:s)})}/>)}</fieldset>;})}
+    {terms.sources.map((source,index)=>{const name=supportingPdfName(terms,index);return source.id===terms.noticeSourceId?null:<fieldset key={index} className="space-y-2"><legend>{name}</legend><AwardNoticePicker workspaceId={workspaceId} label={name} refusal={refusalOf(index, name)} value={source.id} title={titles[source.id]} onChange={(id,title)=>{remember(id,title);change({...terms,sources:terms.sources.map((entry)=>entry===source?{family:'kb_pdf',id,version:'',sourceDate:'',citation:''}:entry)});}}/>{(['version','sourceDate','citation'] as const).map((field)=><Field key={field} path={`sources.${index}.${field}`} label={`${name} ${SOURCE_LABELS[field]}`} value={source[field]} change={(v)=>change({...terms,sources:terms.sources.map((s)=>s===source?{...s,[field]:v}:s)})}/>)}</fieldset>;})}
     <Button type="button" variant="outline" onClick={()=>change({...terms,sources:[...terms.sources,{family:'kb_pdf',id:'',version:'',sourceDate:'',citation:''}]})}>Add supporting PDF</Button>
   </div>;
 }

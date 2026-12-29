@@ -5,10 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 type Notice = { id: string; title: string; filename: string | null };
-type Props = { workspaceId: string; value: string; onChange: (id: string, title: string) => void; label?: string; refusal?: string };
+type Props = { workspaceId: string; value: string; title?: string; onChange: (id: string, title: string) => void; label?: string; refusal?: string };
 
 /** Selection is a convenience. Preview still verifies source scope and original bytes. */
-export function AwardNoticePicker({ workspaceId, value, onChange, label = "Award notice PDF", refusal }: Props) {
+export function AwardNoticePicker({ workspaceId, value, title, onChange, label = "Award notice PDF", refusal }: Props) {
   const refusalId = useId();
   const [query, setQuery] = useState("");
   const [documents, setDocuments] = useState<Notice[]>([]);
@@ -48,9 +48,10 @@ export function AwardNoticePicker({ workspaceId, value, onChange, label = "Award
     <Button type="button" variant="outline" disabled={busy || !workspaceId} onClick={() => void search()}>Find an uploaded notice</Button>
     <label className="grid gap-1 text-sm">{label}<select className="module-select" aria-invalid={refusal ? true : undefined} aria-describedby={refusal ? refusalId : undefined} value={value} onChange={(event) => onChange(event.target.value, documents.find((doc) => doc.id === event.target.value)?.title ?? "")}>
       <option value="">Select an uploaded PDF</option>
-      {value && !documents.some((document) => document.id === value) ? <option value={value}>Previously selected notice. Search to see its title.</option> : null}
+      {value && !documents.some((document) => document.id === value) ? <option value={value}>{title || "Selected PDF (title unavailable)"}</option> : null}
       {documents.map((document) => <option key={document.id} value={document.id}>{document.title}{document.filename && document.filename !== document.title ? ` (${document.filename})` : ""}</option>)}
     </select></label>
+    {title && <p className="text-sm [overflow-wrap:anywhere]">{title}</p>}
     {refusal ? <p id={refusalId} className="text-sm text-destructive">{refusal}</p> : null}
     <p role="status" className="text-sm">{message}</p>
   </div>;

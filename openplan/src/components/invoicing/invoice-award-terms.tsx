@@ -40,6 +40,9 @@ export function readInvoiceAwardTerms(value: unknown, workspaceId: string, selec
   if (award.currency_code !== null && !/^[A-Z]{3}$/.test(String(award.currency_code))) throw new Error("Award currency is unavailable.");
   const history: InvoiceAwardTerms["history"] = [];
   const names = new Map<string, string>();
+  if (record(value.titles)) for (const [id, title] of Object.entries(value.titles)) {
+    if (typeof title === "string" && title.trim()) names.set(`pdf:${id}`, title);
+  }
   for (const rows of [value.legacyObligations, value.invoices, value.occurrences]) {
     if (!Array.isArray(rows)) continue;
     for (const row of rows) {
@@ -78,9 +81,12 @@ export function revisionLabel(sequence: unknown) {
  */
 export function InvoiceAwardTermsReview({ terms: t, names }: { terms: AwardTerms; names?: ReadonlyMap<string, string> }) {
   const nameOf = (id: string) => names?.get(id) ?? "name unavailable";
+  const pdfTitle = (id: string) => names?.get(`pdf:${id}`);
   const documentOf = (id: string) => {
     const source = t.sources.find((item) => item.id === id);
-    return source ? `${source.version}, ${source.citation}` : "document unavailable";
+    if (!source) return "document unavailable";
+    const title = source.family === "kb_pdf" && pdfTitle(id);
+    return `${title ? title + ", " : ""}${source.version}, ${source.citation}`;
   };
   const money = (amount: string | number, currency: string | null) => formatMoney(amount, { precision: "cents", currency });
   return (
@@ -109,7 +115,7 @@ export function InvoiceAwardTermsReview({ terms: t, names }: { terms: AwardTerms
       <h4 className="font-semibold">Retained sources</h4>
       <ul className="list-disc space-y-2 pl-5">
         {t.sources.map((source) => <li key={`${source.family}/${source.id}`}>
-          {source.family === "kb_pdf" ? "Uploaded PDF" : "Application PDF"}. Version: {source.version}. Source date: {source.sourceDate}. Citation: {source.citation}.
+          {source.family === "kb_pdf" ? pdfTitle(source.id) || "Uploaded PDF" : "Application PDF"}. Version: {source.version}. Source date: {source.sourceDate}. Citation: {source.citation}.
         </li>)}
       </ul>
       <h4 className="font-semibold">Scheduled requirements and recorded choices</h4>

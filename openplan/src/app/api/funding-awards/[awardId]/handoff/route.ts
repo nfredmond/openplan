@@ -38,6 +38,25 @@ async function readAwardRecords(client: SupabaseClient, award: { id: string; pro
   return { occurrences: occurrences.data!, obligations: obligations.data!, invoices: invoices.data! };
 }
 
+/** Current document titles are display labels only. Do not change a revision or its reviewed bytes. */
+async function noticeTitles(client: SupabaseClient, workspaceId: string, history: { terms: unknown }[]) {
+  const ids = new Set<string>();
+  for (const revision of history) {
+    const terms = awardTermsSchema.safeParse(revision.terms);
+    if (terms.success) for (const source of terms.data.sources) if (source.family === "kb_pdf") ids.add(source.id);
+  }
+  const titles: Record<string, string> = {};
+  const keys = [...ids];
+  // Bound the URL even when many amendments reference different PDFs.
+  for (let i = 0; i < keys.length; i += 80) {
+    const read = await client.from("kb_documents").select("id, title").eq("workspace_id", workspaceId)
+      .eq("source_kind", "uploaded_pdf").eq("content_type", "application/pdf").in("id", keys.slice(i, i + 80));
+    if (read.error) break;
+    for (const row of read.data ?? []) if (ids.has(row.id) && row.title?.trim()) titles[row.id] = row.title;
+  }
+  return titles;
+}
+
 export async function GET(request: NextRequest, context: Context) {
   const { awardId } = await context.params;
   if (!z.string().uuid().safeParse(awardId).success) return NextResponse.json({ error: "Invalid award" }, { status: 400 });
@@ -63,7 +82,8 @@ export async function GET(request: NextRequest, context: Context) {
   if (records.response) return records.response;
   const issuance=opportunityId ? await client!.from("funding_opportunity_issuance").select("opportunity_id, source_backed_award_count, award_ids").eq("opportunity_id",opportunityId).maybeSingle() : {data:null,error:null};
   if(issuance.error)return handoffFailure(issuance.error);
-  return NextResponse.json({ award, application, history: history.data, ...records, issuance: issuance.data, sourceLimits: "Use a notice PDF uploaded to this workspace. A PDF exported from an OpenPlan application cannot be used." });
+  const titles = await noticeTitles(client!, award!.workspace_id, history.data);
+  return NextResponse.json({ award, application, titles, history: history.data, ...records, issuance: issuance.data, sourceLimits: "Use a notice PDF uploaded to this workspace. A PDF exported from an OpenPlan application cannot be used." });
 }
 
 export async function POST(request: NextRequest, context: Context) {
