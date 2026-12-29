@@ -1,3 +1,4 @@
+import { chapterPacket } from "./helpers/rtp-chapter-packet";
 import { buildAssistantOperations } from "@/lib/assistant/operations";
 import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
@@ -452,7 +453,8 @@ describe("workspace summary RTP funding review", () => {
 
   it("prefers latest report artifact timing when loading workspace operations summary", async () => {
     const db = buildFreshnessDb();
-    trackRtpCycle(db);
+    const source = trackRtpCycle(db);
+    Object.assign(source, chapterPacket(db, db.reports[0]));
     db.reports = [{ ...db.reports[0], generated_at: null }];
     const fake = createFakeSupabase(db);
     const supabase = createWorkspaceOperationsSupabaseStub({}, FRESH_WS);
@@ -466,7 +468,7 @@ describe("workspace summary RTP funding review", () => {
     } as WorkspaceOperationsSupabaseLike, FRESH_WS);
 
     expect(fake.selects.reports).toContain("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text");
-    expect(fake.selects.reports).toContain("rtp_cycles(id, workspace_id, updated_at)");
+    expect(fake.selects.reports).toContain("rtp_cycles(id, workspace_id, updated_at, title, status");
     expect(fake.queries[0].ops).toEqual(expect.arrayContaining([
       { verb: "eq", args: ["workspace_id", FRESH_WS] },
       { verb: "limit", args: [1, { referencedTable: "report_artifacts" }] },
@@ -826,7 +828,7 @@ it("counts comparison support without a source assessment separately from absent
 });
 
 describe("Operations and Grants read the same report evidence", () => {
-  async function withPacket(condition: "current" | "revision" | "missing" | "denied" | "empty" | "safety") {
+  async function withPacket(condition: "current" | "revision" | "missing" | "denied" | "empty" | "safety" | "known-stale") {
     const db = buildFreshnessDb();
     db.reports = db.reports.filter((row) => row.id === "r-current" || row.id === "r-decoy");
     const report = db.reports[0];
@@ -836,7 +838,8 @@ describe("Operations and Grants read the same report evidence", () => {
     // A row copy cannot replace an unreadable artifact.
     report.metadata_json = metadata;
     if (condition === "revision") report.updated_at = LATER;
-    if (condition === "missing") artifact.metadata_json = null;
+    if (condition === "missing" || condition === "known-stale") artifact.metadata_json = null;
+    if (condition === "known-stale") report.rtp_basis_stale = true;
     if (condition === "empty") db.reports = [];
     const fake = createFakeSupabase(db, condition === "denied" ? { reports: "read denied" } :
       condition === "safety" ? { safety_crash_ingests: "read denied" } : {});
@@ -855,6 +858,12 @@ describe("Operations and Grants read the same report evidence", () => {
       .toContainEqual({ verb: "eq", args: ["workspace_id", FRESH_WS] });
     return summary;
   }
+
+  it("preserves a proven stale basis when the historical evidence cannot be read", async () => {
+    const summary = await withPacket("known-stale");
+    expect(summary.counts.reportRefreshRecommended).toBe(1);
+    expect(summary.counts.reportPacketCurrent).toBe(0);
+  });
 
   it("requires the matching packet before advising a funding decision", async () => {
     const current = await withPacket("current");

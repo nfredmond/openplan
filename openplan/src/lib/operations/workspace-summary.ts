@@ -1022,7 +1022,8 @@ export function buildWorkspaceOperationsSummaryFromSourceRows({
 
 export async function loadWorkspaceOperationsSummaryForWorkspace(
   supabase: WorkspaceOperationsSupabaseLike,
-  workspaceId: string
+  workspaceId: string,
+  readPackets?: (id: string) => Promise<import("@/lib/reports/packet-freshness-loader").ReportPacketFreshnessLoad>
 ): Promise<WorkspaceOperationsSummary> {
   // Only the live loader needs the server-side jurisdiction and receipt readers.
   const { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } =
@@ -1073,7 +1074,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
       .limit(WORKSPACE_MODULE_ROW_CAP),
-    loadReportPacketFreshness(supabase, { workspaceId }),
+    readPackets ? readPackets(workspaceId) : loadReportPacketFreshness(supabase, { workspaceId }),
     supabase
       .from("funding_opportunities")
       .select("id, title, has_source_backed_issuance, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, program_id, project_id, updated_at", { count: "exact" })
@@ -1213,7 +1214,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       generated_at: entry.latestArtifact?.generated_at ?? entry.report.generated_at,
       updated_at: entry.updatedAt,
       metadata_json: entry.latestArtifact?.metadata_json ?? null,
-      packet_freshness: unavailable ? UNASSESSED_PACKET_FRESHNESS : entry.freshness,
+      packet_freshness: unavailable && entry.standing.state !== "stale" ? UNASSESSED_PACKET_FRESHNESS : entry.freshness,
       packet_evidence_unavailable: unavailable,
     };
   });
