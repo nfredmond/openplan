@@ -41,6 +41,7 @@ export function WorkspaceFollower({
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const staying = useRef(false);
+  const refreshing = useRef(false);
 
   const nameOf = (id: string | null, otherwise: string) =>
     workspaces.find((option) => option.id === id)?.name ?? otherwise;
@@ -51,6 +52,7 @@ export function WorkspaceFollower({
   const follow = useCallback((workspaceId: string) => {
     setAsking(false);
     moveTabTo(workspaceId);
+    refreshing.current = true;
     startFollowing(() => router.refresh());
   }, [router]);
 
@@ -63,6 +65,15 @@ export function WorkspaceFollower({
     else setAsking(true);
   }, [currentWorkspaceId, follow]);
 
+  useEffect(() => {
+    refreshing.current = following;
+  }, [following]);
+
+  // Showing a tab sends several events. One refresh to the same workspace answers them all.
+  const checkWhenShown = useCallback(() => {
+    if (!refreshing.current || !isMovingTo(readChosenWorkspaceId() ?? "")) check();
+  }, [check]);
+
   // The frame is mounted again for each workspace, so this starts clean.
   useEffect(() => watchForUnsavedWork(), []);
 
@@ -74,6 +85,7 @@ export function WorkspaceFollower({
     }
   }, [currentWorkspaceId, workspaces]);
 
+  // Always checked here: opening a page can replace a refresh under way.
   useLayoutEffect(() => {
     check();
   }, [check, pathname, search, workspaces]);
@@ -81,19 +93,19 @@ export function WorkspaceFollower({
   const tellOtherTabs = useRef<() => void>(() => {});
   useEffect(() => {
     const channel = new BroadcastChannel(CHANNEL);
-    channel.onmessage = check;
+    channel.onmessage = checkWhenShown;
     tellOtherTabs.current = () => channel.postMessage(null);
     tellOtherTabs.current();
-    window.addEventListener("focus", check);
-    window.addEventListener("pageshow", check);
-    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", checkWhenShown);
+    window.addEventListener("pageshow", checkWhenShown);
+    document.addEventListener("visibilitychange", checkWhenShown);
     return () => {
       channel.close();
-      window.removeEventListener("focus", check);
-      window.removeEventListener("pageshow", check);
-      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", checkWhenShown);
+      window.removeEventListener("pageshow", checkWhenShown);
+      document.removeEventListener("visibilitychange", checkWhenShown);
     };
-  }, [check]);
+  }, [checkWhenShown]);
 
   async function stay() {
     if (!currentWorkspaceId) return;

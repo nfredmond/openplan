@@ -12,6 +12,7 @@ import {
   type RtpPacketPresetStage,
 } from "@/lib/reports/catalog";
 import { useFocusReturn } from "@/lib/ui/use-focus-return";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 type EditableSection = {
   id: string;
@@ -67,6 +68,7 @@ export function RtpReportSectionControls({
       );
     });
   }, [draftSections, sections]);
+  useLeaveWarning(hasChanges);
 
   function updateSections(next: EditableSection[]) {
     setDraftSections(

@@ -99,6 +99,7 @@ export function AerialProcessingFreshness({
       {hasOpenJob ? (
         <label className="flex items-center gap-1.5">
           <input
+            data-nothing-to-save
             type="checkbox"
             checked={autoRefresh}
             onChange={(event) => setAutoRefreshChoice(event.target.checked)}

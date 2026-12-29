@@ -144,7 +144,7 @@ export function CartographicLayersPanel({ workspaceId = null }: { workspaceId?: 
   ];
 
   return (
-    <aside className="op-cart-layers" aria-label="Map layers">
+    <aside data-nothing-to-save className="op-cart-layers" aria-label="Map layers">
       <h2 className="op-cart-layers__hd">Map layers</h2>
       {workspaceId && mapControls?.view && (
         <MapViewFiles key={workspaceId} workspaceId={workspaceId} module="aerial" camera={mapControls.view} />

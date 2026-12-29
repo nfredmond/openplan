@@ -1,7 +1,9 @@
 /**
- * Whether the page may hold work a person has not saved. It covers every form
- * without each one having to say so: typed fields are watched as they change,
- * and a form that guards its own close (`useLeaveWarning`) is asked.
+ * Whether the page may hold work a person has not saved. Every text field,
+ * list and tick on the page is watched, inside a form or not. Two things have
+ * to say so themselves: work held anywhere else, such as a shape drawn on a map
+ * or a section that closes over its fields, calls `useLeaveWarning`; and a
+ * control that leaves nothing to save is marked `data-nothing-to-save`.
  */
 
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -10,13 +12,17 @@ type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const fields = new Map<Field, string | null>();
 
 const isTick = (field: Field) => field instanceof HTMLInputElement && ["checkbox", "radio"].includes(field.type);
-const contents = (field: Field) => (isTick(field) ? String((field as HTMLInputElement).checked) : field.value);
+function contents(field: Field): string {
+  if (isTick(field)) return String((field as HTMLInputElement).checked);
+  if (field instanceof HTMLSelectElement) return Array.from(field.selectedOptions, (option) => option.value).join("\n");
+  return field.value;
+}
 
-/** A search box, and a filter or map layer switch outside a form, hold nothing to save. */
+/** A filter, a map layer switch and a choice saved as it is made are marked. A search box needs no mark. */
 function isField(target: EventTarget | null): target is Field {
-  if (target instanceof HTMLTextAreaElement) return true;
-  if (target instanceof HTMLSelectElement) return target.form !== null;
-  return target instanceof HTMLInputElement && target.type !== "search" && (target.form !== null || !isTick(target));
+  if (!(target instanceof HTMLElement) || target.closest("[data-nothing-to-save]")) return false;
+  if (target instanceof HTMLInputElement) return target.type !== "search";
+  return target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
 }
 
 function noteStart({ target }: Event) {

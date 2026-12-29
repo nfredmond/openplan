@@ -191,6 +191,7 @@ export function RecordStatusAdvanceButton({
           </Button>
         ) : null}
         <select
+          data-nothing-to-save
           ref={opener === "list" ? (focus.triggerRef as RefObject<HTMLSelectElement | null>) : undefined}
           aria-label={`Set ${recordType} status`}
           className="module-select h-8 w-auto px-2 text-xs"

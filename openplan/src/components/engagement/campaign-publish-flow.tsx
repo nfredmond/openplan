@@ -416,6 +416,7 @@ export function CampaignPublishFlow({
               {id === "submission_mode" && !commentsClosed && !datesEnded ? (
                 <label className="flex w-fit items-center gap-2 text-sm font-medium">
                   <input
+                    data-nothing-to-save
                     id="publish-flow-allow-comments"
                     type="checkbox"
                     className="h-4 w-4 rounded border-border"

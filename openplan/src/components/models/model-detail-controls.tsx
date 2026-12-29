@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { changedFields } from "@/lib/api/changed-fields";
 import { changedLinks } from "@/lib/api/link-changes";
 import { MODEL_FAMILY_OPTIONS, MODEL_STATUS_OPTIONS } from "@/lib/models/catalog";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 type NamedOption = {
   id: string;
@@ -153,6 +154,7 @@ export function ModelDetailControls({
   };
   const [savedDetails, setSavedDetails] = useState(details);
   const unsaved = Object.keys({ ...changedFields(savedDetails, details), ...changedLinks(savedLinks, links) }).length > 0;
+  useLeaveWarning(unsaved);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);

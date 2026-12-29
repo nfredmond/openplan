@@ -940,6 +940,7 @@ export function ExploreWorkbench({
                 <div className="module-record-actions min-w-0 max-w-full">
                   {workspaceProjects.length > 0 ? (
                     <select
+                      data-nothing-to-save
                       className="h-8 min-w-0 max-w-full rounded-md border border-input bg-background px-2 text-sm"
                       aria-label={readOnly ? "Project" : "Attribute analysis to project"}
                       value={selectedProjectId}

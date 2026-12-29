@@ -74,6 +74,7 @@ export function JurisdictionReadinessPanel({
         <label className="mt-4 block text-sm font-medium text-foreground">
           Planning job
           <select
+            data-nothing-to-save
             className="module-select mt-1 w-full md:max-w-xl"
             value={report.job.id}
             onChange={(event) => setSelectedJobId(event.target.value)}

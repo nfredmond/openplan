@@ -10,8 +10,17 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 const router = { refresh };
+vi.mock("@/components/engagement/geometry-picker-map", () => ({
+  EN_GEOMETRY_PICKER_WORDS: {},
+  GeometryPickerMap: ({ onGeometryChange }: { onGeometryChange: (shape: unknown) => void }) => (
+    <button onClick={() => onGeometryChange({ type: "Polygon", coordinates: [[[1, 2], [2, 2], [2, 3], [1, 2]]] })}>Finish shape</button>
+  ),
+}));
 
+import { StudyAreaPicker } from "@/components/models/study-area-picker";
+import { RtpPriorityScoreEditor } from "@/components/projects/rtp-priority-score-editor";
 import { WorkspaceFollower } from "@/components/workspaces/workspace-follower";
+import { resolveRtpPriorityCriteria } from "@/lib/rtp/priority-frameworks";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { ACTIVE_WORKSPACE_COOKIE, isMovingTo, readChosenWorkspaceId } from "@/lib/workspaces/page-workspace";
 
@@ -53,6 +62,37 @@ describe("a tab left open while another tab switches workspace", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(isMovingTo(WILLOW.id)).toBe(true);
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("reads it once when the browser reports the tab shown twice", () => {
+    refresh.mockReturnValue(new Promise(() => {}));
+    render(inTab(<Form />));
+    choose(WILLOW.id);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    showTab();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads it again when a page opened meanwhile, which can replace the first read", () => {
+    refresh.mockReturnValue(new Promise(() => {}));
+    const { rerender } = render(inTab(<Form />));
+    choose(WILLOW.id);
+    showTab();
+    route.pathname = "/plans";
+    rerender(inTab(<Form />));
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads it again when the choice changes once more", () => {
+    refresh.mockReturnValue(new Promise(() => {}));
+    const third = { id: "33333333-3333-4333-8333-333333333333", name: "Oak Flat" };
+    render(inTab(<Form />, [...LIST, third]));
+    choose(WILLOW.id);
+    showTab();
+    choose(third.id);
+    showTab();
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(isMovingTo(third.id)).toBe(true);
   });
 
   it("reads it again when a page opens from the menu", () => {
@@ -121,6 +161,59 @@ describe("a tab left open while another tab switches workspace", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it("asks about a list or a tick outside a form", () => {
+    render(inTab(<>
+      <label>Camera<select><option>One</option><option>Two</option></select></label>
+      <label>Offices<select multiple defaultValue={["North"]}><option>North</option><option>South</option></select></label>
+      <label>Cross grid<input type="checkbox" /></label>
+    </>));
+    const asks = () => { showTab(); return screen.queryByRole("alertdialog") !== null; };
+    const camera = screen.getByLabelText("Camera");
+    const offices = screen.getByLabelText<HTMLSelectElement>("Offices");
+    const grid = screen.getByLabelText("Cross grid");
+    const undone: Array<[HTMLElement, () => void, () => void]> = [
+      [camera, () => fireEvent.change(camera, { target: { value: "Two" } }), () => fireEvent.change(camera, { target: { value: "One" } })],
+      [offices, () => { offices.options[1].selected = true; fireEvent.change(offices); }, () => { offices.options[1].selected = false; fireEvent.change(offices); }],
+      [grid, () => fireEvent.click(grid), () => fireEvent.click(grid)],
+    ];
+    for (const [field, change, undo] of undone) {
+      act(() => field.focus());
+      change();
+      choose(WILLOW.id);
+      expect(asks(), field.tagName).toBe(true);
+      choose(CEDAR.id);
+      showTab();
+      undo();
+    }
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("asks about project ratings, even after their section is closed", () => {
+    render(inTab(
+      <RtpPriorityScoreEditor canWrite projectId="p1" linkId="link-1" initialScores={{}} availableRuns={[]} initialEvidenceRunId={null}
+        modelingEvidence={null} evidenceRunDisclosure={null} safetyEvidence={null} criteria={resolveRtpPriorityCriteria(null)} />,
+    ));
+    const section = screen.getByRole("button", { name: /Priority scoring/ });
+    fireEvent.click(section);
+    fireEvent.change(screen.getAllByLabelText(/^Rate: /)[0], { target: { value: "3" } });
+    fireEvent.click(section);
+    expect(screen.queryByLabelText(/^Rate: /)).toBeNull();
+    choose(WILLOW.id);
+    showTab();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("asks about a study area drawn on the map", async () => {
+    const Area = () => { const [text, setText] = useState(""); return <StudyAreaPicker corridorText={text} onCorridorChange={setText} />; };
+    render(inTab(<Area />));
+    fireEvent.click(screen.getByRole("button", { name: "Draw an area" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Finish shape" }));
+    choose(WILLOW.id);
+    showTab();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+  });
+
   it("does not ask about a form emptied by its save, a search box or a map layer", () => {
     const Page = () => {
       const [name, setName] = useState("");
@@ -128,7 +221,8 @@ describe("a tab left open while another tab switches workspace", () => {
         <form><label>Name<input value={name} onChange={(event) => setName(event.target.value)} /></label></form>
         <button onClick={() => setName("")}>Save</button>
         <label>Find<input type="search" /></label>
-        <label>Crashes<input type="checkbox" /></label>
+        <label>Crashes<input data-nothing-to-save type="checkbox" /></label>
+        <div data-nothing-to-save><label>Status<select><option>All</option><option>Open</option></select></label></div>
       </>;
     };
     render(inTab(<Page />));
@@ -136,6 +230,7 @@ describe("a tab left open while another tab switches workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     type("Find", "oak");
     fireEvent.click(screen.getByLabelText("Crashes"));
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "Open" } });
     choose(WILLOW.id);
     showTab();
     expect(refresh).toHaveBeenCalledTimes(1);
