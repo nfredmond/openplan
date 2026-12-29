@@ -286,7 +286,7 @@ describe("fetchCensusForCorridor, a corridor too narrow to hold a center point",
     const requests = touchingRequests();
     expect(requests).toHaveLength(1);
     const [url, init] = requests[0] as [string, RequestInit];
-    expect(url).toMatch(/tigerWMS_Census2020\/MapServer\/8\/query$/);
+    expect(url).toMatch(/tigerWMS_ACS2023\/MapServer\/10\/query$/);
     const form = new URLSearchParams(String(init.body));
     expect(form.get("geometryType")).toBe("esriGeometryPolygon");
     expect(form.get("spatialRel")).toBe("esriSpatialRelIntersects");
@@ -679,5 +679,29 @@ describe("fetchCensusForCorridor, a study area with an excluded center", () => {
 
     expect(touchingRequests()).toHaveLength(0);
     expect(summary.clip.status).toBe("unclipped_county_fallback");
+  });
+});
+
+describe("Connecticut, which the ACS files under planning regions", () => {
+  it("keeps the corridor's tracts by the planning region ids, though the county lookup returns the old county", async () => {
+    fetchJsonWithRetryMock.mockImplementation((url: string) => {
+      if (url.includes("geo.fcc.gov")) return Promise.resolve({ Block: { FIPS: "090035001001000" } });
+      if (url.includes("tigerWMS_Census2020")) {
+        return Promise.resolve({ features: [{ attributes: { GEOID: "090035001001", CENTLAT: "+38.54", CENTLON: "-121.78" } }] });
+      }
+      if (url.includes("tigerweb.geo.census.gov")) {
+        return Promise.resolve({ features: [{ attributes: { GEOID: "091105001001", CENTLAT: "+38.54", CENTLON: "-121.78" } }] });
+      }
+      if (url.includes("county:110")) {
+        return Promise.resolve([["NAME", "B01003_001E", "state", "county", "tract"], ["Tract", "3100", "09", "110", "500100"]]);
+      }
+      // The ACS has no rows for the old county.
+      return Promise.resolve([]);
+    });
+
+    const summary = await fetchCensusForCorridor(TRIANGLE);
+    expect(summary.clip.status).toBe("clipped");
+    expect(summary.tracts.map((tract) => tract.geoid)).toEqual(["09110500100"]);
+    expect(summary.totalPopulation).toBe(3100);
   });
 });

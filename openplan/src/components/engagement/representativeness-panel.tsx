@@ -26,8 +26,6 @@ const STATUS_TONE: Record<RepresentativenessMetric["status"], string> = {
 
 const ERROR_MESSAGE: Record<string, string> = {
   no_located_respondents: "No approved, geolocated comments yet. Representativeness needs mapped input.",
-  census_unavailable: "ACS data was unavailable for this area. Try again shortly.",
-  tract_geometry_unavailable: "Census tract geometry was unavailable for this area. Try again shortly.",
 };
 
 function MetricRow({ metric }: { metric: RepresentativenessMetric }) {
@@ -83,10 +81,11 @@ export function RepresentativenessPanel({
       });
       const payload = (await response.json()) as {
         error?: string;
+        message?: string;
         representativeness?: CampaignRepresentativeness;
       };
       if (!response.ok || !payload.representativeness) {
-        throw new Error(payload.error ? ERROR_MESSAGE[payload.error] ?? payload.error : "Failed to compute");
+        throw new Error(ERROR_MESSAGE[payload.error ?? ""] ?? payload.message ?? payload.error ?? "Failed to compute");
       }
       setResult(payload.representativeness);
       router.refresh();

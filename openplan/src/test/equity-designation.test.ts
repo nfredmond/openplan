@@ -67,6 +67,14 @@ describe("cejstNationalAdapter.lookup", () => {
     expect(result.byGeoid.has(ABSENT_GEOID)).toBe(false); // undetermined, NOT false
   });
 
+  it("finds Connecticut tracts by their planning region ids, and leaves a code two counties share undetermined", async () => {
+    // 09001011300 is disadvantaged and 09001010101 is not; the ACS now files both under other counties.
+    const result = await cejstNationalAdapter.lookup(["09190011300", "09190010101", "09110980000"]);
+    expect(result.byGeoid.get("09190011300")).toBe(true);
+    expect(result.byGeoid.get("09190010101")).toBe(false);
+    expect(result.byGeoid.has("09110980000")).toBe(false);
+  });
+
   it("is read-only (not persistable) and national", () => {
     expect(cejstNationalAdapter.persistable).toBe(false);
     expect(cejstNationalAdapter.covers(AL_BBOX)).toBe(true);

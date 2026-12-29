@@ -103,3 +103,17 @@ describe("fetchLODESForCorridor", () => {
     expect(summary.totalJobs).toBe(470);
   });
 });
+
+describe("Connecticut jobs, which LODES files under the old counties", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("counts a planning region tract's jobs, and guesses at none", async () => {
+    stubGzFetch(
+      [WAC_HEADER, wacRow("090035001001000", 400), wacRow("090039800001000", 7), wacRow("090119800001000", 9)].join("\n")
+    );
+    // 980000 is in two old counties, so its jobs are left out rather than guessed.
+    expect((await fetchLODESWacForTracts(["09110500100", "09110980000"], 1000, "ct-test")).totalJobs).toBe(400);
+    // An id the file does hold is read as it is.
+    expect((await fetchLODESWacForTracts(["09011980000"], 1000, "ct-test")).totalJobs).toBe(9);
+  });
+});

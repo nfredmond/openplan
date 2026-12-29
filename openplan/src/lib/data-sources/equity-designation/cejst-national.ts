@@ -25,6 +25,7 @@
  */
 
 import type { StudyAreaBbox } from "@/lib/models/study-area";
+import { connecticutTractIdsIn } from "@/lib/geographies/connecticut-tracts";
 import cejstV1 from "./data/cejst-v1.0-communities.json";
 import tractCrosswalk from "./data/tract-2020-to-2010-crosswalk.json";
 import {
@@ -92,13 +93,15 @@ export function coversCejstGeography(bbox: StudyAreaBbox): boolean {
 let coveredSet: Set<string> | null = null;
 let disadvantagedSet: Set<string> | null = null;
 let crosswalkMap: Map<string, string[]> | null = null;
+let snapshotId: ((geoid: string) => string) | null = null;
 
 function ensureSets(): {
   covered: Set<string>;
   disadvantaged: Set<string>;
   crosswalk: Map<string, string[]>;
+  idIn: (geoid: string) => string;
 } {
-  if (!coveredSet || !disadvantagedSet || !crosswalkMap) {
+  if (!coveredSet || !disadvantagedSet || !crosswalkMap || !snapshotId) {
     if (!Array.isArray(asset?.coveredGeoids) || !Array.isArray(asset?.disadvantagedGeoids)) {
       throw new DesignationSourceUnavailableError(
         CEJST_NATIONAL_SOURCE_ID,
@@ -108,8 +111,9 @@ function ensureSets(): {
     coveredSet = new Set(asset.coveredGeoids);
     disadvantagedSet = new Set(asset.disadvantagedGeoids);
     crosswalkMap = new Map(Object.entries(crosswalkAsset?.crosswalk ?? {}));
+    snapshotId = connecticutTractIdsIn([...coveredSet, ...crosswalkMap.keys()]);
   }
-  return { covered: coveredSet, disadvantaged: disadvantagedSet, crosswalk: crosswalkMap };
+  return { covered: coveredSet, disadvantaged: disadvantagedSet, crosswalk: crosswalkMap, idIn: snapshotId };
 }
 
 /**
@@ -139,7 +143,7 @@ function resolveGeoid(
 }
 
 async function lookupCejst(geoids: string[]): Promise<EquityDesignationLookup> {
-  const { covered, disadvantaged, crosswalk } = ensureSets();
+  const { covered, disadvantaged, crosswalk, idIn } = ensureSets();
   const byGeoid = new Map<string, boolean>();
   const inferredGeoids = new Set<string>();
 
@@ -147,7 +151,7 @@ async function lookupCejst(geoids: string[]): Promise<EquityDesignationLookup> {
     const geoid = String(raw).trim();
     // A geoid with no CEJST record (directly OR via the 2020→2010 crosswalk) is
     // left out of the map entirely → the caller reports it not_determined.
-    const result = resolveGeoid(geoid, covered, disadvantaged, crosswalk);
+    const result = resolveGeoid(idIn(geoid), covered, disadvantaged, crosswalk);
     if (result === undefined) continue;
     byGeoid.set(geoid, result.disadvantaged);
     if (result.inferred) inferredGeoids.add(geoid);

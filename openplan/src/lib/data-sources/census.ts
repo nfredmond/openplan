@@ -351,13 +351,14 @@ export const ACS_RETRIEVAL_URL = `${CENSUS_BASE}/${ACS_YEAR}/${ACS_DATASET}`;
 // The key itself is attached by `withCensusApiKey` — the single place that
 // knows how, so a new call site cannot omit it (see census-api-key.ts).
 
-// TIGERweb tract/block-group layer used to corridor-clip the tract set. Layer 8
-// returns 12-digit block-group-like GEOIDs + centroids; truncating to 11 digits
-// gives the tract GEOID. Same layer the AequilibraE worker uses
-// (workers/aequilibrae_worker/data_pipeline.py), so the app-side sketch lane
-// sees the SAME corridor-scale study area.
-const TIGER_TRACT_LAYER =
-  "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Census2020/MapServer/8/query";
+// TIGERweb block groups with their center points, used to clip the tract set to
+// the corridor. Truncating the 12-digit GEOID to 11 digits gives the tract.
+// The layer must be the ACS year's own: the 2020 census layer files
+// Connecticut's tracts under eight counties the ACS no longer reports. The layer
+// number differs by service, so check `?f=json` when ACS_YEAR changes. The
+// AequilibraE worker still reads the 2020 layer. Elsewhere its tracts are the
+// same and its center points differ by meters.
+const TIGER_TRACT_LAYER = `https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_ACS${ACS_YEAR}/MapServer/10/query`;
 
 const VARIABLES = [
   "B01003_001E", // total pop
@@ -478,8 +479,8 @@ async function resolveCountiesFromBbox(
 /**
  * One county's tracts. Null is a read that failed. An empty list is the Census
  * answering that it has no tract rows under this county code, which a second
- * run will not change: Connecticut's eight old counties, which the county and
- * tract lookups here still return, are planning regions in this ACS vintage.
+ * run will not change: the county lookup still returns Connecticut's eight old
+ * counties, which are planning regions in this ACS vintage.
  */
 async function fetchAcsForCounty({
   state,
@@ -705,7 +706,7 @@ async function fetchCorridorTractGeoids(
       timeoutMs: 20000,
       retries: 1,
       cacheTtlMs: 24 * 60 * 60 * 1000,
-      cacheKey: `tiger-tracts:${bbox.minLon.toFixed(3)}:${bbox.minLat.toFixed(3)}:${bbox.maxLon.toFixed(3)}:${bbox.maxLat.toFixed(3)}`,
+      cacheKey: `tiger-block-group-centers:${ACS_YEAR}:${bbox.minLon.toFixed(3)}:${bbox.minLat.toFixed(3)}:${bbox.maxLon.toFixed(3)}:${bbox.maxLat.toFixed(3)}`,
     });
 
     if (!payload || payload.error || !Array.isArray(payload.features)) return null;
@@ -717,7 +718,7 @@ async function fetchCorridorTractGeoids(
       const attrs = feat.attributes ?? {};
       const rawGeoid = String(attrs.GEOID ?? "");
       if (!rawGeoid) continue;
-      // Layer 8 serves 12-digit block-group ids; truncate to the 11-digit tract.
+      // The layer serves 12-digit block-group ids; truncate to the 11-digit tract.
       const tractGeoid = rawGeoid.length > 11 ? rawGeoid.slice(0, 11) : rawGeoid;
       const lat = Number.parseFloat(String(attrs.CENTLAT ?? "").replace("+", ""));
       const lon = Number.parseFloat(String(attrs.CENTLON ?? "").replace("+", ""));
