@@ -992,7 +992,15 @@ export default async function PublicRtpDocumentPage({
               </p>
             </div>
 
-            <RtpFinancialTable bands={fiscal.bands} audience="public" />
+            {/* Eight columns need 72rem, so on a desktop the table leaves the
+                33.5rem text column by half the difference on each side. */}
+            <div className="xl:-mx-[19.25rem]">
+              <RtpFinancialTable bands={fiscal.bands} audience="public" />
+            </div>
+
+            <p className="mt-3 text-[0.95rem] leading-[1.6] text-muted-foreground">
+              These funding figures do not establish legal compliance or authorize spending.
+            </p>
 
             {anyAssumedExpenditureYear ? (
               <p className="mt-2 text-xs text-muted-foreground">
@@ -1063,7 +1071,7 @@ export default async function PublicRtpDocumentPage({
       <section id="project-lists" className="mt-14">
         <h2 className={SECTION_HEADING}>Project lists</h2>
         <p className={`mt-3 ${PROSE} text-muted-foreground`}>
-          What this plan commits to, grouped by the period that pays for it. Money totals for each
+          The projects linked to this plan, grouped by funding period. Money totals for each
           period are in the financial element above.
         </p>
 
@@ -1115,7 +1123,7 @@ export default async function PublicRtpDocumentPage({
                               <span className="text-muted-foreground">No cost recorded</span>
                             ) : (
                               <>
-                                {formatMoney(cost, { precision: "whole" })}
+                                {formatMoney(cost, { precision: "auto" })}
                                 {link.cost_basis_year ? (
                                   <span className="ml-1 text-xs text-muted-foreground">
                                     ({link.cost_basis_year} dollars)

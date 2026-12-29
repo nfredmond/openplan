@@ -1365,6 +1365,35 @@ describe("public RTP document page — the fiscal verdict is never computed from
     expect(screen.getByText("$0").closest("tr")).toHaveTextContent("First ten years");
   });
 
+  it("shows a project's cost to the cent, as the table above it does", async () => {
+    (tableData.project_rtp_cycle_links as Array<Record<string, unknown>>)[0].estimated_cost = "400000.75";
+    await renderPage();
+
+    const heading = screen.getByRole("heading", { name: "Main Street complete street" });
+    expect(heading.closest("li")).toHaveTextContent("$400,000.75");
+    expect(screen.getByRole("region", { name: "Revenue and costs by period" })).toHaveTextContent("$400,000.75");
+  });
+
+  it("states once what the funding figures do not establish", async () => {
+    await renderPage();
+    expect(screen.getAllByText(/do not establish legal compliance or authorize spending/)).toHaveLength(1);
+  });
+
+  it("labels every amount where the column headings are hidden, and gives the table room on a desktop", async () => {
+    await renderPage();
+    const region = screen.getByRole("region", { name: "Revenue and costs by period" });
+    expect(region.querySelector("thead")).toHaveClass("hidden", "@4xl:table-header-group");
+    const cells = [...region.querySelectorAll("tbody tr:first-child td")].map((cell) => cell.firstElementChild?.textContent);
+    expect(cells).toEqual(["Revenue", "Projects", "O&M", "Other costs", "Total cost", "Balance", "Status"]);
+    expect(region.parentElement).toHaveClass("xl:-mx-[19.25rem]");
+  });
+
+  it("does not say an illustrative project is one the plan pays for", async () => {
+    await renderPage();
+    const intro = screen.getByRole("heading", { name: "Project lists" }).nextElementSibling;
+    expect(intro).toHaveTextContent("The projects linked to this plan, grouped by funding period.");
+  });
+
   it("renders a measured zero as zero and a negative target as negative, never as absent", async () => {
     await renderPage();
 
