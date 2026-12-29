@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useState } from "react";
 import type {
   CountyRunDetailResponse,
@@ -45,7 +46,7 @@ export function useCountyRuns(params: {
       setData(next);
       return next;
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to load county runs";
+      const message = errorText(err, "Failed to load county runs");
       setError(message);
       return null;
     } finally {
@@ -99,7 +100,7 @@ export function useCountyRunDetail(countyRunId?: string, refreshMs?: number) {
       setData(next);
       return next;
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to load county run detail";
+      const message = errorText(err, "Failed to load county run detail");
       setError(message);
       return null;
     } finally {
@@ -142,7 +143,7 @@ export function useCountyRunMutations() {
     try {
       return await createCountyRun(input);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to create county run";
+      const message = errorText(err, "Failed to create county run");
       setError(message);
       return null;
     } finally {
@@ -156,7 +157,7 @@ export function useCountyRunMutations() {
     try {
       return await enqueueCountyRun(countyRunId);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to enqueue county run";
+      const message = errorText(err, "Failed to enqueue county run");
       setError(message);
       return null;
     } finally {
@@ -171,7 +172,7 @@ export function useCountyRunMutations() {
       await cancelCountyRun(countyRunId);
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to cancel county run");
+      setError(errorText(err, "Failed to cancel county run"));
       return false;
     } finally {
       setLoading(false);
@@ -188,7 +189,7 @@ export function useCountyRunMutations() {
       try {
         return await ingestCountyRunManifest(countyRunId, input);
       } catch (err) {
-        const message = err instanceof Error ? err.message : "Failed to ingest county run manifest";
+        const message = errorText(err, "Failed to ingest county run manifest");
         setError(message);
         return null;
       } finally {

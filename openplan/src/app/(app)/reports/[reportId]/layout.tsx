@@ -57,5 +57,10 @@ export default async function ReportRecordLayout({
 }) {
   const { reportId } = await params;
   const read = await requireRecordRow(reportId, loadReportDetailRowForRequest);
-  return <RecordWorkspaceGate workspaceId={read?.data?.workspace_id}>{children}</RecordWorkspaceGate>;
+  // Printing any report page prints this sheet, without the app's menu.
+  return (
+    <RecordWorkspaceGate workspaceId={read?.data?.workspace_id}>
+      <section className="module-page grid-cols-1"><div className="safety-print-sheet">{children}</div></section>
+    </RecordWorkspaceGate>
+  );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useRouter } from "next/navigation";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { GtfsClientController, type GtfsClientJob, type GtfsClientSnapshot } from "@/lib/gtfs/managed-client-controller";
@@ -15,7 +16,7 @@ export type ManagedGtfsVersion = { feedId: string; versionId: string; label: str
 const button = "rounded-md border border-border px-3 py-2 text-sm disabled:opacity-50";
 const empty: GtfsClientSnapshot = { jobs: [], decisions: [], busy: [], error: null };
 type Progress = ReturnType<typeof readGtfsClientProgress>;
-function message(error: unknown) { return error instanceof Error ? error.message : "Transit progress is unavailable."; }
+function message(error: unknown) { return errorText(error, "Transit progress is unavailable."); }
 function progressLabel(progress: Progress | null, error: string | null) {
  if (error) return "Progress unavailable";
  if (progress?.cancellation) return "Cancelled";

@@ -11,7 +11,7 @@ export function LandUsePlanRetainedContext({ value }: Props) {
       {value.status === "retained" ? <p className="mt-1 text-sm text-muted-foreground">These are the saved area and staff assessment reviewed with this version. They do not establish legal sufficiency.</p> : null}</div>
     {value.status === "legacy" ? <p className="text-sm">This version did not retain its plan context. Current plan context cannot establish what reviewers saw.</p> : <>
       <div><h3 className="min-w-0 break-words [overflow-wrap:anywhere] font-medium">Plan area</h3><p className="break-words text-sm">{value.context.place.label}</p>
-        <p className="text-sm text-muted-foreground">Area source: {value.context.place.source}. Study geometry and legal authority are different facts.</p></div>
+        <p className="text-sm text-muted-foreground">Area source: {inWords(value.context.place.source).toLowerCase()}. Study geometry and legal authority are different facts.</p></div>
       <div className="space-y-3"><h3 className="min-w-0 break-words [overflow-wrap:anywhere] font-medium">Responsible bodies</h3>
         {value.context.assessment.authorities.map(authority => <article key={authority.id} className="min-w-0 border-l-2 border-border pl-3 text-sm">
           <p className="break-words font-medium">{authority.label}</p><p className="break-words">{authority.role} · {inWords(authority.kind)}</p>

@@ -125,7 +125,7 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2 text-label text-muted-foreground">
           <PlaneTakeoff className="h-3 w-3" />
-          Mission AOI
+          Aerial mission
         </div>
         <h1 className="text-2xl font-semibold text-foreground">Mission area: {mission.title}</h1>
         {readOnly ? (
@@ -144,21 +144,21 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
     <>
     <PlanningContextStrip context={planningContext} className="mb-4" />
     <Worksurface
-      ariaLabel={`Edit AOI for aerial mission ${mission.title}`}
+      ariaLabel={`Edit area for aerial mission ${mission.title}`}
       header={header}
       worksurface={
         readOnly ? null : (
         <WorksurfaceSection
           id="aerial-mission-aoi-editor"
           label="Authoring"
-          title="AOI polygon"
+          title="Mission area"
           description="Geometry stored as GeoJSON. Exports convert the outer ring to DJI waypoints."
         >
           {seedLoadFailed ? (
             <StateBlock
               className="mb-4"
               title="Project shapes unavailable"
-              description="This mission's project may have saved boundary or corridor shapes, but they could not be read just now, so no starting shapes are offered. Drawing and saving the AOI by hand still works. Reload the page to try again."
+              description="This mission's project may have saved boundary or corridor shapes, but they could not be read just now, so no starting shapes are offered. Drawing and saving the area by hand still works. Reload the page to try again."
               tone="warning"
               compact
             />

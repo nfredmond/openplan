@@ -110,6 +110,7 @@ describe("FlightPlanEditor", () => {
   it("requires an AOI: says so plainly and loads nothing", () => {
     render(<FlightPlanEditor missionId={MISSION_ID} aoiGeojson={null} canEdit={true} />);
     expect(screen.getByText(/Mission area required/i)).toBeInTheDocument();
+    expect(screen.getByText(/Choose Draw area above/)).toBeInTheDocument();
     expect(screen.queryByText(/Generate flight lines/)).not.toBeInTheDocument();
     expect(fetchCalls).toHaveLength(0);
   });

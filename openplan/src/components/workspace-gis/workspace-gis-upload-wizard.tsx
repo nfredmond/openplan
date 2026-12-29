@@ -57,6 +57,7 @@ import type {
   WorkspaceGisAttributeField,
   WorkspaceGisSourceFormat,
 } from "@/lib/workspace-gis/types";
+import { counted } from "@/lib/text/words";
 
 import { crsFor, identifyCrsFromPrjText } from "./crs-client";
 import { CrsPicker } from "./crs-picker";
@@ -607,7 +608,7 @@ export function WorkspaceGisUploadWizard({
           */}
           <p>
             <strong>{stage.layerName}</strong> is stored and switched on:{" "}
-            {stage.featureCount.toLocaleString("en-US")} shapes. Use{" "}
+            {counted(stage.featureCount, "shape")}. Use{" "}
             <strong>Show on the map</strong> on its row below to go and look at it.
           </p>
           <button type="button" className="op-cart-btn" onClick={reset}>

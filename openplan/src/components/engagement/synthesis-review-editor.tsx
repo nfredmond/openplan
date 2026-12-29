@@ -1,4 +1,5 @@
 "use client";
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { readSynthesisHistory } from "@/lib/engagement/synthesis-history-read";
@@ -20,7 +21,7 @@ type SavedReview = SynthesisReviewRecord & { content: SynthesisReviewContent };
 type ReviewPage = z.infer<typeof synthesisReviewListSchema>;
 type RevisionPage = z.infer<typeof synthesisReviewRevisionListSchema>;
 type Props = ReviewClientScope & { snapshot: SynthesisSourceSnapshot; onAccessLost: () => void; recoveryMemory?: { current: ReviewWorkingCopy | null }; approvalMemories?: Map<string, { current: ApprovalWorkingCopy | null }>; responseLinkMemories?: Map<string, { current: ResponseLinkWorkingCopy | null }>; importMemories?: Map<string, ThematicImportMemory> };
-const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "The saved review is unavailable. Keep your recovery copy.";
+const message = (cause: unknown) => errorText(cause, "The saved review is unavailable. Keep your recovery copy.");
 
 /** The parent owns campaign authentication; scope changes remount every private editor state. */
 export function SynthesisReviewEditor(props: Props) {
@@ -102,7 +103,7 @@ function ReviewPanel({ snapshot, onAccessLost, recoveryMemory: sourceMemory, app
       if (data.campaignId !== campaignId || data.workspaceId !== workspaceId || data.sourceId !== sourceId) throw new Error("Review history belongs to another source");
       if (current !== epoch.current || sequence !== listing.current) return;
       setPage(previous => before && previous ? { ...data, entries: [...previous.entries, ...data.entries.filter(row => !previous.entries.some(old => old.reviewId === row.reviewId))] } : data);
-    } catch (cause) { if (current === epoch.current && sequence === listing.current) { setPage(null); setSaved(null); setHistory(null); setError(errorText(cause)); } }
+    } catch (cause) { if (current === epoch.current && sequence === listing.current) { setPage(null); setSaved(null); setHistory(null); setError(message(cause)); } }
   }, [read, sourceId, campaignId, workspaceId]);
 
   const open = useCallback(async (reviewId: string, revisionId?: string) => {
@@ -118,7 +119,7 @@ function ReviewPanel({ snapshot, onAccessLost, recoveryMemory: sourceMemory, app
       const revisions = synthesisReviewRevisionListSchema.parse(await read({ mode: "revisions", reviewId }));
       if (revisions.reviewId !== reviewId || revisions.campaignId !== campaignId || revisions.workspaceId !== workspaceId) throw new Error("Revision history belongs to another review");
       if (current === epoch.current && sequence === reading.current) setHistory(revisions);
-    } catch (cause) { if (current === epoch.current && sequence === reading.current) { setSaved(null); setHistory(null); setError(errorText(cause)); } }
+    } catch (cause) { if (current === epoch.current && sequence === reading.current) { setSaved(null); setHistory(null); setError(message(cause)); } }
   }, [read, campaignId, workspaceId, sourceId, sourceSha256, snapshot]);
 
   useEffect(() => {
@@ -133,7 +134,7 @@ function ReviewPanel({ snapshot, onAccessLost, recoveryMemory: sourceMemory, app
         const displayed = unsaved ?? value;
         if (displayed.draft) void open(displayed.draft.reviewId, displayed.draft.parentId);
         else if (displayed.activeReviewId) void open(displayed.activeReviewId);
-      } catch (cause) { setBlocked(true); setSaved(null); setError(errorText(cause)); }
+      } catch (cause) { setBlocked(true); setSaved(null); setError(message(cause)); }
       setReady(true);
     };
     restore(); void list();
@@ -145,7 +146,7 @@ function ReviewPanel({ snapshot, onAccessLost, recoveryMemory: sourceMemory, app
 
   function update(value: ReviewWorkingCopy) {
     try { adopt(writeReviewWorkingCopy(localStorage, workingRef.current, value)); recoveryMemory.current = null; setBlocked(false); setError(null); }
-    catch (cause) { recoveryMemory.current = value; setWorking(value); setBlocked(true); setError(errorText(cause)); }
+    catch (cause) { recoveryMemory.current = value; setWorking(value); setBlocked(true); setError(message(cause)); }
   }
 
   async function send(intent?: SynthesisReviewIntent, revisionNo = 1) {
@@ -164,7 +165,7 @@ function ReviewPanel({ snapshot, onAccessLost, recoveryMemory: sourceMemory, app
       void list(); void open(result.receipt.reviewId, result.receipt.requestId);
     } catch (cause) {
       if (current === epoch.current && cause instanceof ReviewSaveError && (cause.status === 401 || cause.status === 403)) { epoch.current++; setAccessLost(true); onAccessLost(); }
-      else if (current === epoch.current) setError(errorText(cause));
+      else if (current === epoch.current) setError(message(cause));
     }
     finally { sending.current = false; if (current === epoch.current) setBusy(false); }
   }
@@ -184,7 +185,7 @@ function ReviewPanel({ snapshot, onAccessLost, recoveryMemory: sourceMemory, app
         expectedRevisionId: draft.parentId, expectedRevisionSha256: draft.parentSha256, reason: draft.reason, change });
       applySynthesisReviewChange(saved.content, change, snapshot, sourceSha256);
       void send(intent, draft.parentNumber + 1);
-    } catch (cause) { setError(cause instanceof z.ZodError ? "Add a correction reason and complete the required fields." : errorText(cause)); }
+    } catch (cause) { setError(cause instanceof z.ZodError ? "Add a correction reason and complete the required fields." : message(cause)); }
   }
 
   async function olderRevisions() {
@@ -194,7 +195,7 @@ function ReviewPanel({ snapshot, onAccessLost, recoveryMemory: sourceMemory, app
       const data = synthesisReviewRevisionListSchema.parse(await read({ mode: "revisions", reviewId: previous.reviewId, before: String(previous.nextCursor) }));
       if (data.reviewId !== previous.reviewId || data.campaignId !== campaignId || data.workspaceId !== workspaceId) throw new Error("Revision continuation belongs to another review");
       if (current === epoch.current && sequence === reading.current) setHistory({ ...data, entries: [...previous.entries, ...data.entries.filter(row => !previous.entries.some(old => old.requestId === row.requestId))] });
-    } catch (cause) { if (current === epoch.current && sequence === reading.current) { setHistory(null); setSaved(null); setError(errorText(cause)); } }
+    } catch (cause) { if (current === epoch.current && sequence === reading.current) { setHistory(null); setSaved(null); setError(message(cause)); } }
   }
 
   const draft = working.draft, oldRevision = saved && saved.currentRevisionId !== saved.revision.requestId;
@@ -211,7 +212,7 @@ function ReviewPanel({ snapshot, onAccessLost, recoveryMemory: sourceMemory, app
       <Button type="button" className="h-auto min-h-10 max-w-full whitespace-normal" variant="outline" onClick={() => void list()}>Refresh staff reviews</Button>
       {draft || working.pending || blocked ? <Button type="button" className="h-auto min-h-10 max-w-full whitespace-normal" variant="outline" disabled={busy} onClick={() => {
         try { preserveReviewWorkingCopy(localStorage, scope, working); adopt(readReviewWorkingCopy(localStorage, scope)); recoveryMemory.current = null; setCopies(listPreservedReviewCopies(localStorage, scope)); setBlocked(false); setError(null); setNotice("Recovery copy preserved below. Open the current review before starting another correction."); }
-        catch (cause) { setError(errorText(cause)); }
+        catch (cause) { setError(message(cause)); }
       }}>Preserve edit and start another correction</Button> : null}
     </div>
     {page?.entries.length === 0 ? <p>No staff reviews have been saved for this source.</p> : null}
@@ -252,7 +253,7 @@ function ReviewPanel({ snapshot, onAccessLost, recoveryMemory: sourceMemory, app
     </article> : null}
     {copies.length ? <section aria-label="Preserved review recovery copies" className="space-y-2"><h4 className="font-semibold">Preserved browser recovery copies</h4>{copies.map(copy => <details key={copy.key}><summary>Preserved {copy.value?.draft ? `correction to revision ${copy.value.draft.parentNumber}` : "review request"}</summary><pre className="mt-2 whitespace-pre-wrap break-all text-xs">{copy.raw}</pre>{copy.value ? <Button type="button" className="h-auto min-h-10 max-w-full whitespace-normal" variant="outline" disabled={busy || blocked || Boolean(draft || working.pending)} onClick={() => {
       try { const next = writeReviewWorkingCopy(localStorage, workingRef.current, copy.value!); adopt(next); if (next.draft) void open(next.draft.reviewId, next.draft.parentId); else if (next.activeReviewId) void open(next.activeReviewId); }
-      catch (cause) { setError(errorText(cause)); }
+      catch (cause) { setError(message(cause)); }
     }}>Restore preserved edit</Button> : <p>This copy is unreadable; its exact text is retained above.</p>}</details>)}</section> : null}
   </section>;
 }
