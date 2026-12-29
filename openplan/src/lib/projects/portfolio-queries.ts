@@ -122,7 +122,7 @@ export type PortfolioMilestoneRow = {
   status: string | null;
   target_date: string | null;
   /** See ProjectMilestoneRecordLike. */
-  withdrawn?: boolean | "rescinded";
+  withdrawn?: boolean | "rescinded" | "closed";
 };
 export type PortfolioSubmittalRow = {
   id: string;

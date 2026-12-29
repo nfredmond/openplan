@@ -1,4 +1,5 @@
 import { todayIn, verifiedTodayInWorkspace, type WorkspaceCalendarReader } from "@/lib/time/workspace-calendar";
+import { FUNDING_AWARD_CLOSED_SPENDING_STATUS } from "@/lib/programs/catalog";
 import { isRescindedAward } from "@/lib/grants/award-handoff";
 import { awardObligationMetOn } from "@/lib/projects/funding";
 import { CLOSED_MILESTONE_STATUS } from "@/lib/work/deadlines";
@@ -13,7 +14,7 @@ import { CLOSED_MILESTONE_STATUS } from "@/lib/work/deadlines";
 
 /** Add this to every milestone read that lists or counts dates. It holds `CURRENT_TERMS_SELECT`, written out so the column check can read it. */
 export const MILESTONE_AWARD_SELECT =
-  "funding_awards(obligated_on, current_handoff_revision_id, current_terms:funding_award_handoff_revisions!funding_awards_current_handoff_revision_id_id_project_id_w_fkey(state:terms->issuanceDisposition->>state))";
+  "funding_awards(obligated_on, spending_status, current_handoff_revision_id, current_terms:funding_award_handoff_revisions!funding_awards_current_handoff_revision_id_id_project_id_w_fkey(state:terms->issuanceDisposition->>state))";
 
 type Row = Record<string, unknown>;
 
@@ -60,19 +61,30 @@ export function milestoneObligationMetOn(row: Row, obligationToday?: string): st
   return awardObligationMetOn({ obligationToday, obligated_on: text(one(row.funding_awards)?.obligated_on) })?.date ?? null;
 }
 
+/** Closing the award ends only the obligation deadline. It does not establish when it was met. */
+function withdrawalReason(row: Row) {
+  const award = one(row.funding_awards);
+  if (award && isRescindedAward(award)) return "rescinded";
+  return row.milestone_type === "obligation" && award?.spending_status === FUNDING_AWARD_CLOSED_SPENDING_STATUS
+    ? "closed" : null;
+}
+
 /** Whether the milestone's date no longer counts as due. An award whose state could not be read keeps its date. */
 export function milestoneDateEnded(row: Row, obligationToday?: string): boolean {
-  return milestoneObligationMetOn(row, obligationToday) !== null || isRescindedAward(one(row.funding_awards) ?? {});
+  return milestoneObligationMetOn(row, obligationToday) !== null || withdrawalReason(row) !== null;
 }
 
 /**
  * The milestone as its award leaves it: complete once the award is obligated,
- * and withdrawn when the funder rescinded the award first. A completed one, or
+ * and withdrawn when the award closed or was rescinded. A completed one, or
  * one with no such award, is returned as it is.
  */
 export function withAwardObligation<T extends Row>(row: T): T {
   if (row.status === CLOSED_MILESTONE_STATUS) return row;
   const metOn = milestoneObligationMetOn(row);
-  if (!metOn) return milestoneDateEnded(row) ? { ...row, withdrawn: "rescinded" } : row;
+  if (!metOn) {
+    const withdrawn = withdrawalReason(row);
+    return withdrawn ? { ...row, withdrawn } : row;
+  }
   return { ...row, status: CLOSED_MILESTONE_STATUS, actual_date: row.actual_date ?? metOn };
 }
