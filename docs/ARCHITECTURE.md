@@ -290,7 +290,7 @@ them here. The code-side facts are these:
 | Place search needs Mapbox; several maps lack browser checks | KI-2026-10-12-026 |
 | Land-use plan geography can change after context is saved; creation assumes TIGERweb | KI-2026-10-12-025 |
 | State and district injury crash sources cover California, Oregon, Iowa, Ohio and DC. Fatal crash records alone cannot establish serious injury totals elsewhere. | KI-2026-11-02-001 |
-| No alert when a scheduled job stops succeeding on the hosted site | KI-2026-10-12-033 |
+| No alert for a scheduled job that has never succeeded on the hosted site | KI-2026-10-12-033 |
 | Per-account workspace, storage and AI cost limits are partial | KI-2026-10-12-014 |
 | Local model artifact downloads refuse on non-Linux hosts | KI-2026-10-12-031 |
 | The guard on service-role client use does not see callers of wrapper helpers | KI-2026-11-02-052 |

@@ -537,7 +537,7 @@ export function TitleViServiceEquityPanel({
               </label>
             ) : null}
             <label className="text-xs">
-              Disparate-impact threshold (percentage points)
+              Disparate-impact threshold (% worse than the rest of the service area)
               <input
                 className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
                 placeholder="Leave blank if none is adopted"
@@ -551,7 +551,7 @@ export function TitleViServiceEquityPanel({
               />
             </label>
             <label className="text-xs">
-              Disproportionate-burden threshold (percentage points)
+              Disproportionate-burden threshold (% worse than the rest of the service area)
               <input
                 className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
                 placeholder="Leave blank if none is adopted"

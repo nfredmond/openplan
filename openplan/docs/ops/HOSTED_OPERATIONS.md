@@ -108,9 +108,10 @@ Names only. "Vercel" means the `openplan` project's Production environment.
   `OPENPLAN_MODELING_WORKER`, `OPENPLAN_HOSTED_ARTIFACT_MIRROR`,
   `OPENPLAN_KB_OCR_WORKER_URL`, `OPENPLAN_KB_OCR_WORKER_TOKEN`,
   `OPENPLAN_KB_OCR_CALLBACK_URL`, `OPENPLAN_KB_OCR_CALLBACK_BEARER_TOKEN`,
-  `OPENPLAN_KB_OCR_LANGUAGES`.
+  `OPENPLAN_KB_OCR_LANGUAGES`, `OPENPLAN_HEALTH_TOKEN` (the deep health check
+  in GitHub Actions passed with it on December 29, 2026).
 - **Vercel, not set yet:** `OPENPLAN_MONTHLY_RUN_CAP`,
-  `OPENPLAN_MODELING_QUEUE_DEPTH`, `OPENPLAN_HEALTH_TOKEN`, and optionally
+  `OPENPLAN_MODELING_QUEUE_DEPTH`, and optionally
   `OPENPLAN_SENTRY_DSN`.
 - **Vercel, read by no current code:** `OPENAI_API_KEY`, `STRIPE_SECRET_KEY`,
   `OPENPLAN_STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`,
@@ -138,9 +139,9 @@ Names only. "Vercel" means the `openplan` project's Production environment.
 - **Railway `offsite-backup`:** `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
   the bucket's `AWS_*` credentials, `BACKUP_*` settings and the public
   encryption key ([deployment record](../../../workers/hosted-backup/DEPLOY.md)).
-- **GitHub repository:** variable `OPENPLAN_HEALTH_URL` (set); variable
-  `OPENPLAN_SUPABASE_PROJECT_REF` and secrets `OPENPLAN_HEALTH_TOKEN` and
-  `SUPABASE_ACCESS_TOKEN` (not set yet).
+- **GitHub repository:** variable `OPENPLAN_HEALTH_URL` and secret
+  `OPENPLAN_HEALTH_TOKEN` (set); variable `OPENPLAN_SUPABASE_PROJECT_REF` and
+  secret `SUPABASE_ACCESS_TOKEN` (not set yet).
 - **Supabase dashboard:** Auth SMTP password (a Resend key), Auth site URL and
   redirect list.
 - **The operator's Windows workstation only:** the offsite capture private key

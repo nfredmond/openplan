@@ -40,7 +40,7 @@ describe("the Title VI policy form", () => {
   it.each(["20%", "twenty", "1,000", "-5"])("refuses %s as a threshold, keeps it and sends nothing", async (typed) => {
     const posts = renderForm();
     await openForm();
-    const box = screen.getByLabelText("Disparate-impact threshold (percentage points)");
+    const box = screen.getByLabelText("Disparate-impact threshold (% worse than the rest of the service area)");
     fireEvent.change(box, { target: { value: typed } });
     fireEvent.click(screen.getByRole("button", { name: "Record this adoption" }));
 
@@ -73,7 +73,7 @@ describe("the Title VI policy form", () => {
   it("still sends a blank box as none adopted, and a typed number as that number", async () => {
     const posts = renderForm();
     await openForm();
-    fireEvent.change(screen.getByLabelText("Disproportionate-burden threshold (percentage points)"), {
+    fireEvent.change(screen.getByLabelText("Disproportionate-burden threshold (% worse than the rest of the service area)"), {
       target: { value: " 12.5 " },
     });
     fireEvent.change(screen.getByLabelText("Service standard: peak headway (minutes)"), { target: { value: "30" } });
