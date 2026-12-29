@@ -183,12 +183,33 @@ describe("project funding profile scan", () => {
       now: "2026-05-10T00:00:00.000Z",
     });
 
-    expect(scan.status).toBe("ready");
+    expect(scan).toMatchObject({ status: "ready", label: "Nothing to fix" });
+    expect(projectFundingProfileScanTone(scan.status)).toBe("success");
     expect(scan.lanes.find((lane) => lane.id === "closeout")).toMatchObject({
       status: "ready",
       statusLabel: "Ready to close out",
     });
     expect(scan.lanes.find((lane) => lane.id === "closeout")?.nextAction).toContain("a responsible person review them");
+  });
+
+  it.each([
+    ["a closed award has no closeout evidence", { local: 100_000, spending: "fully_spent", paid: 400_000 }, "closeout", "Check the closure records before treating a balance as released or available."],
+    ["the match need is not set", { local: 0, spending: "active", paid: 500_000 }, "local_match", "Record the match need if a funder requires one."],
+  ])("does not say there is nothing to fix when %s", (_name, facts, laneId, nextAction) => {
+    const scan = buildProjectFundingProfileScan({
+      summary: buildProjectFundingStackSummary(
+        { funding_need_amount: 500_000, local_match_need_amount: facts.local },
+        [{ awarded_amount: 500_000, match_amount: 100_000, risk_flag: "none", obligation_due_at: "2026-09-01T00:00:00.000Z", spending_status: facts.spending }],
+        [],
+        [{ status: "paid", amount: facts.paid, retention_percent: 0, retention_amount: 0, due_date: null }]
+      ),
+      hasComparisonEvidence: true,
+      now: "2026-05-10T00:00:00.000Z",
+    });
+    expect(scan.lanes.filter((lane) => lane.status !== "ready" && lane.status !== "unknown")).toEqual([]);
+    expect(scan.lanes.find((lane) => lane.id === laneId)?.status).toBe("unknown");
+    expect(scan).toMatchObject({ status: "unknown", label: "Some items not checked", nextAction });
+    expect(projectFundingProfileScanTone(scan.status)).toBe("neutral");
   });
 });
 
@@ -200,7 +221,7 @@ describe("shared report advice funding evidence", () => {
     { state: "unassessed", statusLabel: "Evidence unassessed", next: "Review unavailable evidence" },
     { state: "stale", statusLabel: "Refresh recommended", next: "Refresh the comparison packet" },
     { state: "no_packet", statusLabel: "No packet", next: "Generate the first comparison packet" },
-    { state: "current", statusLabel: "Evidence linked", next: "Review source context" },
+    { state: "current", statusLabel: "Evidence linked", next: "Check the source and the funder's criteria" },
   ] as const)("retains $state comparison standing", ({ state, statusLabel, next }) => {
     const comparisonStanding = state === "unassessed" || state === "stale" ? { state, reasons: ["The saved source could not be compared."] } : { state };
     const evidence = buildProjectFundingProfileScan({ summary: summary(), hasComparisonEvidence: true, comparisonStanding }).lanes.find((lane) => lane.id === "evidence_support");
@@ -214,7 +235,7 @@ describe("shared report advice funding evidence", () => {
     const evidence = buildProjectFundingProfileScan({ summary: summary(), hasComparisonEvidence, reportEvidenceUnavailable: true,
       comparisonStanding: { state: "current" } }).lanes.find((lane) => lane.id === "evidence_support");
     expect(evidence).toMatchObject({ status: "attention", statusLabel: "Evidence unavailable" });
-    expect(evidence?.detail).toContain("unassessed, not absent");
+    expect(evidence?.detail).toBe("Reports could not be read, so whether a comparison exists is not known.");
     expect(evidence?.nextAction).toContain("Retry the report evidence check");
   });
 

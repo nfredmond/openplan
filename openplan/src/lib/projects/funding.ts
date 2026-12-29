@@ -968,18 +968,20 @@ export function buildProjectFundingProfileScan(input: {
   const hasBlocked = lanes.some((lane) => lane.status === "blocked");
   const hasAttention = lanes.some((lane) => lane.status === "attention");
   const hasNotStarted = lanes.some((lane) => lane.status === "not_started");
-  const allReadyOrUnknown = lanes.every((lane) => lane.status === "ready" || lane.status === "unknown");
+  const allReady = lanes.every((lane) => lane.status === "ready");
 
   return {
     generatedAt: now.toISOString(),
-    status: hasBlocked ? "blocked" : hasAttention ? "attention" : hasNotStarted ? "not_started" : allReadyOrUnknown ? "ready" : "unknown",
+    status: hasBlocked ? "blocked" : hasAttention ? "attention" : hasNotStarted ? "not_started" : allReady ? "ready" : "unknown",
     label: hasBlocked
       ? "Funding has problems to fix"
       : hasAttention
         ? "Funding needs a check"
         : hasNotStarted
           ? "Funding not set up"
-          : "Nothing to fix",
+          : allReady
+            ? "Nothing to fix"
+            : "Some items not checked",
     nextAction: firstActionLane?.nextAction ?? "Check these figures before you use them.",
     lanes,
   };
