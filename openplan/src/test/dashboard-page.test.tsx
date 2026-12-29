@@ -62,6 +62,7 @@ const chartReadChainMock = () => {
 
 const commentsFixtureMock = vi.fn((): { data: unknown[]; error: null } => ({ data: [], error: null }));
 const commentsPaging = pagingFake(() => commentsFixtureMock(), { serverCap: 1000 });
+const invoicesPaging = pagingFake(() => ({ data: [], error: null }), { serverCap: 1000 });
 
 const fromMock = vi.fn((table: string) => {
   if (table === "runs") {
@@ -96,7 +97,7 @@ const fromMock = vi.fn((table: string) => {
   // answer empty-and-successful here, which is what a fresh workspace looks
   // like; the figures' own refusals are proven in dashboard-chart-*.test.ts
   // against a fake that records every filter.
-  // The comment lane pages, through a fake that slices like PostgREST and
+  // The comment and invoice lanes page, through a fake that slices like PostgREST and
   // holds its 1,000-row cap.
   if (table === "engagement_items") {
     return {
@@ -106,9 +107,8 @@ const fromMock = vi.fn((table: string) => {
       },
     };
   }
-  if (table === "funding_awards" || table === "billing_invoice_records") {
-    return { select: () => chartReadChainMock() };
-  }
+  if (table === "billing_invoice_records") return { select: () => invoicesPaging.chain };
+  if (table === "funding_awards") return { select: () => chartReadChainMock() };
 
   throw new Error(`Unexpected table: ${table}`);
 });

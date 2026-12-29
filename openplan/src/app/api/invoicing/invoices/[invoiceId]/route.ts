@@ -260,7 +260,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const supabase = await createClient();
     const authorization = await authorizeInvoiceWrite(supabase, audit, parsed.data.workspaceId);
-    if ("response" in authorization) return authorization.response;
+    if (authorization.response) return authorization.response;
     const { user } = authorization;
 
     const { data: invoice, error: invoiceError } = await supabase
@@ -714,7 +714,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const { workspaceId, updatedAt } = parsed.data;
     const supabase = await createClient();
     const authorization = await authorizeInvoiceWrite(supabase, audit, workspaceId);
-    if ("response" in authorization) return authorization.response;
+    if (authorization.response) return authorization.response;
     const { user } = authorization;
 
     const { data: invoice, error: invoiceError } = await supabase
