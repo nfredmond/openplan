@@ -42,11 +42,11 @@ export function AerialOrthoLayersPanel({ compact = false }: { compact?: boolean 
           {notes[0]}
         </p>
       ) : layers.length === 0 ? (
-        <p className={compact ? "text-xs text-muted-foreground" : "op-cart-layer-item__note"}>
+        <p className={compact ? "text-xs text-muted-foreground" : "px-3.5 pb-3 text-xs text-muted-foreground"}>
           {catalogState === "unavailable"
             ? "Processed previews exist, but none has been checked and placed on the map yet."
-            : "No map-ready aerial preview yet. Process a mission in Aerial first."}{" "}
-          <Link href="/aerial" className="underline underline-offset-2">Open Aerial</Link>
+            : "No finished imagery to show on the map yet."}
+          {compact && <> <Link href="/aerial" className="underline underline-offset-2">Open Aerial</Link></>}
         </p>
       ) : (
         <ul className={compact ? "flex flex-col gap-2" : "op-cart-layers__list"} role="list">
