@@ -61,7 +61,7 @@ describe("JurisdictionReadinessPanel", () => {
     );
 
     expect(screen.getByText("Not assessed here")).toBeInTheDocument();
-    expect(screen.getByText("No sources recorded for this place.")).toBeInTheDocument();
+    expect(screen.getByText("No sources listed for this place.")).toBeInTheDocument();
     expect(screen.queryByText(/California/)).not.toBeInTheDocument();
   });
 
@@ -81,7 +81,7 @@ describe("JurisdictionReadinessPanel", () => {
     // The default job is explicitly not assessed, and it names what was examined.
     expect(screen.getByText("Not assessed here")).toBeInTheDocument();
     expect(screen.getByText(/did not assemble an evidence package/)).toBeInTheDocument();
-    expect(screen.queryByText("No sources recorded for this place.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No sources listed for this place.")).not.toBeInTheDocument();
     const handoff = payload.reports.find((report) => report.job.id === "project-evidence-handoff")!;
     expect(screen.getByText(handoff.sources[0].path)).toBeInTheDocument();
     // The fingerprints are in the download, not on the page.

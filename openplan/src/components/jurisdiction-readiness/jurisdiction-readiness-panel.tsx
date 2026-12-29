@@ -111,7 +111,7 @@ export function JurisdictionReadinessPanel({
             </ul>
           ) : (
             <p className="mt-2 text-sm text-muted-foreground">
-              No sources recorded for this place.
+              No sources listed for this place.
             </p>
           )}
         </div>
