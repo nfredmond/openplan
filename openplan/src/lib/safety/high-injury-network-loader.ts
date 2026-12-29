@@ -48,8 +48,8 @@ export type HighInjuryNetworkScope = {
   yearTo?: number;
 };
 
-type CrashRead<Crash> =
-  | { status: "read"; crashes: Crash[]; count: number }
+type CrashRead<Row> =
+  | { status: "read"; crashes: Row[]; count: number }
   | { status: "failed" }
   | { status: "too_many"; count: number };
 
@@ -103,12 +103,12 @@ export function loadHighInjuryNetworkCrashes(
  * the pages add up to the database's exact count. A short read is a failure,
  * never fewer crashes. `select` starts a counted read of the caller's columns.
  */
-export async function readScopedCrashes<Crash extends { id: string }>(
+export async function readScopedCrashes<Row extends { id: string }>(
   select: () => HighInjuryNetworkCrashQuery,
-  parse: (row: unknown) => Crash | null,
+  parse: (row: unknown) => Row | null,
   scope: HighInjuryNetworkScope,
   maxCrashes: number = HIGH_INJURY_NETWORK_MAX_CRASHES,
-): Promise<CrashRead<Crash>> {
+): Promise<CrashRead<Row>> {
   // Omitted years preserve the low-level loader's existing range-only callers.
   // An explicit missing/invalid set must never become an unfiltered read.
   const years = scope.years === undefined ? undefined : selectedYears(scope.years, scope.yearFrom, scope.yearTo);
