@@ -108,6 +108,7 @@ const GUIDED_FLOW_IMPORT = "@/components/ui/guided-flow";
  * which is the whole difference between this and a convention.
  */
 const NOT_A_GUIDED_FLOW: Record<string, string> = {
+  "src/components/programs/program-schedule.tsx": "R3 \u2014 Planners edit a tabular schedule over time alongside the edition in force, reviewing imported rows and fund balances before saving.",
   "src/components/projects/award-contributions.tsx": "R1 \u2014 planners compare the award requirement and prior receipts while entering or correcting match. The form opens on request and closes on save or cancel.",
   "src/components/projects/submittal-history.tsx": "R1 \u2014 staff check the status, review round and sent day on the submittal while entering the next step or correcting a prior one.",
   "src/components/reports/report-deliveries.tsx": "R1 — planners check the exact file date, format and existing recipients while entering or correcting a receipt. The form opens under that file and closes on save or cancel.",

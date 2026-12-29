@@ -207,6 +207,8 @@ const DEDICATED_LIVE_RLS_PROBES = new Set([
   "request_cost_links",
   // award-contributions-rls: award access, append-only custody and finance roles.
   "award_contributions",
+  // program-schedule-rls: viewer reads, outsider isolation, append-only and role checks.
+  "program_schedule_editions",
   // measure-retention-rls: viewer and outsider reads, finance role, append-only custody.
   "measure_retention_payments",
   // grant-deadline-changes-rls: transactional capture, tenant/member reads and direct-write refusal.
@@ -1882,6 +1884,7 @@ describe("workspace RLS isolation inventory", () => {
     expect([...DEDICATED_LIVE_RLS_PROBES]).toEqual([
       "request_cost_links",
       "award_contributions",
+      "program_schedule_editions",
       "measure_retention_payments",
       "funding_opportunity_deadline_changes",
       "funding_opportunity_safety_seeds",

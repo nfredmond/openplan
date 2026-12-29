@@ -77,6 +77,7 @@ const UNREAD_COLUMNS: ReadonlyArray<{
   { column: "submittal_steps.from_submitted_at", category: "READ_IN_SQL", reason: "Withdrawing the first recorded send can restore an earlier date kept before review history existed." },
   { column: "submittal_steps.request_hash", category: "READ_IN_SQL", reason: "The save compares the original request digest to refuse changed retries of the same review." },
   { column: "submittal_steps.saved_at", category: "READ_IN_SQL", reason: "An exact retry returns the original parent version even after a later review is recorded." },
+  { column: "program_schedule_editions.request_hash", category: "READ_IN_SQL", reason: "save_program_schedule checks that a retried request has the same content and expected revision." },
   { column: "report_deliveries.request_hash", category: "READ_IN_SQL", reason: "record_report_delivery compares the saved fingerprint on retry to refuse changed content. The report page never needs the hash." },
   { column: "request_cost_links.spend_day", category: "READ_IN_SQL", reason: "read_request_costs returns the original cost date as day for the request and printed worksheet, even after the project changes." },
   { column: "request_cost_links.spend_amount", category: "READ_IN_SQL", reason: "read_request_costs returns the recorded amount as cost so listedCosts can flag a later correction to the source." },

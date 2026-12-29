@@ -248,7 +248,8 @@ const BASELINE: Readonly<Record<string, number>> = {
   // Paid claims use the verb in “Record retention payment” and “No later payment recorded.”
   // Four uses in the report file history, including the action "Record delivery".
   // The required empty state "No results recorded" uses the verb.
-  record: 176,
+  // The schedule uses the verb for prior adoption, the missing opening and the stale draft warning.
+  record: 179,
   registry: 4,
   resolve: 2,
   scaffold: 0,

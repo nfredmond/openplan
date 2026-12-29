@@ -1,0 +1,148 @@
+import { execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { beforeAll, describe, expect, it } from "vitest";
+import { resolveLocalDbContainer } from "./helpers/live-catalog";
+import { LIVE_RLS } from "./local-supabase-env";
+
+const admin = randomUUID(), viewer = randomUUID(), member = randomUUID(), outsider = randomUUID();
+const workspace = randomUUID(), program = randomUUID(), project = randomUUID(), request = randomUUID();
+const as = (id: string) => `SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claims='{"sub":"${id}"}';`;
+const seed = `
+  insert into auth.users(id,email) values ('${admin}','${admin}@example.test');
+  insert into workspaces(id,name,slug,time_zone) values ('${workspace}','Synthetic','${workspace}','America/New_York');
+  insert into workspace_members(workspace_id,user_id,role) values ('${workspace}','${admin}','admin');
+  insert into programs(id,workspace_id,title,program_type,cycle_name) values ('${program}','${workspace}','Test','other','Test');
+  insert into projects(id,workspace_id,name) values ('${project}','${workspace}','Test');
+`;
+const year = { label: "One", start: "2025-02-01", end: "2026-01-31" };
+const line = { projectId: project, project: "Park", phase: "Design", fund: "CMAQ", year: "One", amount: "15.01" };
+const content = { years: [year], lines: [line], limits: [] };
+const decision = { decisionBody: "Council", decisionDay: "2025-01-23", decisionReference: "Item 12" };
+const opening = { kind: "opening", sourceNote: "Appendix", content, ...decision };
+const draft = { kind: "draft", content: { ...content, lines: [{ ...line, amount: "16" }] } };
+const adoption = { kind: "adopted", ...decision };
+const correction = { kind: "correction", content, reason: "Transcription" };
+const call = (n: number, entry: object, id: string = randomUUID()) =>
+  `save_program_schedule('${program}',${n},'${id}','${JSON.stringify(entry)}')`;
+const first = `select ${call(0, opening, request)};`;
+const start = first + `select ${call(1, draft)};`;
+const attempt = (n: number, entry: object, id?: string) => `select pg_temp.attempt($q$${call(n, entry, id)}$q$);`;
+const count = `select count(*) from program_schedule_editions where program_id='${program}';`;
+const read = `read_program_schedule('${program}')`;
+
+(LIVE_RLS ? describe : describe.skip)("program schedule editions", () => {
+  let args: string[];
+  beforeAll(() => {
+    const container = resolveLocalDbContainer();
+    args = ["exec", "-i", container, "psql", "-X", "-qAt", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"];
+  });
+  function sql(input: string) {
+    return execFileSync("docker", args, { input, encoding: "utf8", timeout: 45000, stdio: "pipe" }).trim().split(/\r?\n/);
+  }
+  function run(input: string) {
+    return sql(`begin; ${seed}
+      create function pg_temp.attempt(command text) returns text language plpgsql as $$
+      begin execute 'select ' || command; return 'allowed'; exception when others then return sqlstate; end $$;
+      ${as(admin)} ${input} rollback;`);
+  }
+
+  it("requires a sourced opening, real decision and a reason to correct", () => {
+    const invalid = [draft, correction, { ...opening, sourceNote: "" }, { ...opening, decisionReference: " " },
+      { ...opening, decisionDay: "2025-02-30" }, { ...opening, decisionDay: "2999-01-01" }];
+    expect(run(invalid.map(entry => attempt(0, entry)).join("") + first + attempt(1, opening) +
+      attempt(1, { ...correction, reason: "" }) + attempt(1, adoption))).toEqual([...invalid.map(() => "22023"), "1", "22023", "22023", "22023"]);
+  });
+
+  it("rejects ambiguous names, bad dates, unknown years, duplicate limits and non-text or sub-cent amounts", () => {
+    const limit = { fund: "CMAQ", year: "One", amount: "20" };
+    const invalid = [
+      { years: [] }, { years: [year, { ...year, label: "Two" }] }, { years: [{ ...year, end: year.start }] },
+      { lines: [line, { ...line, fund: "cmaq" }] }, { lines: [line, { ...line, phase: "design" }] },
+      { limits: [limit, limit] }, { limits: [{ ...limit, year: "Else" }] },
+      ...[{ amount: "0.001" }, { amount: 1 }, { project: " " }, { phase: " " }, { fund: "Bad  spacing" }]
+        .map(change => ({ lines: [{ ...line, ...change }] })),
+    ];
+    expect(run(invalid.map(change => attempt(0, { ...opening, content: { ...content, ...change } })).join("") +
+      attempt(0, { ...opening, content: { ...content, lines: [{ ...line, projectId: randomUUID() }] } }))).toEqual([...invalid.map(() => "22023"), "PT404"]);
+  });
+
+  it("keeps a stale draft for review, refuses adoption until resaved and copies exactly", () => {
+    expect(run(`${start} select ${call(2, correction)};
+      select ${read} #>> '{current,revision}', ${read} #>> '{selected,revision}', ${read} #>> '{current,decision_reference}';
+      ${attempt(3, adoption)} ${attempt(2, draft)}
+      select ${call(3, draft)}; ${attempt(4, { ...adoption, content })}
+      select ${call(4, adoption)}; select ${read} #>> '{current,based_on}', ${read}->'selected'='null'::jsonb,
+        ${read} #> '{current,content_json}'='${JSON.stringify(draft.content)}'::jsonb;
+      select read_program_schedule('${program}',5) #>> '{current,revision}';
+      select ${call(0, opening, request)}; ${attempt(0, { ...opening, sourceNote: "Changed" }, request)}
+      select ${call(5, draft)}; select ${call(6, { kind: "discarded" })};
+      select ${read} #>> '{current,revision}', ${read}->'selected'='null'::jsonb; ${count}`))
+      .toEqual(["1","2","3","3|2|Item 12","PT409","PT409","4","22023","5","4|t|t","3","1","PT409","6","7","5|t","7"]);
+  });
+
+  it("limits members to drafting, viewers to reading, and denies outsiders, removed members and anonymous callers", () => {
+    const denied = count + attempt(2, draft);
+    expect(run(`reset role;
+      insert into auth.users(id,email) values ${[member, viewer, outsider].map(id => `('${id}','${id}@example.test')`).join(",")};
+      insert into workspace_members(workspace_id,user_id,role) values ('${workspace}','${member}','member'), ('${workspace}','${viewer}','viewer');
+      ${as(member)} ${attempt(0, opening)} ${as(admin)} ${first}
+      ${as(member)} select ${call(1, draft)}; ${attempt(2, adoption)} ${attempt(2, correction)}
+      ${as(viewer)} ${denied} ${as(outsider)} ${denied}
+      reset role; delete from workspace_members where workspace_id='${workspace}' and user_id='${member}';
+      ${as(member)} ${denied} set local request.jwt.claims='{}'; ${denied}
+      reset role; select has_table_privilege('anon','program_schedule_editions','SELECT'),
+        has_table_privilege('authenticated','program_schedule_editions','INSERT,UPDATE,DELETE'),
+        has_table_privilege('service_role','program_schedule_editions','INSERT,UPDATE,DELETE'),
+        has_function_privilege('anon','save_program_schedule(uuid,integer,uuid,jsonb)','EXECUTE'),
+        has_function_privilege('service_role','save_program_schedule(uuid,integer,uuid,jsonb)','EXECUTE'),
+        has_function_privilege('authenticated','check_schedule_content(uuid,jsonb)','EXECUTE');`))
+      .toEqual(["PT404","1","2","PT404","PT404","2","PT404","0","PT404","0","PT404","0","PT404","f|f|f|f|f|f"]);
+  });
+
+  it("survives harmless edits, isolates moves, preserves snapshots and permits deletions", () => {
+    expect(run(`${first} reset role; update programs set title='New title' where id='${program}';
+      delete from projects where id='${project}'; ${as(admin)} ${count}
+      reset role; savepoint moving;
+      update programs set workspace_id=(select workspace_id from workspace_members where user_id='${admin}' and role='owner' limit 1) where id='${program}';
+      ${as(admin)} ${count} rollback to moving;
+      delete from workspaces where id in (select workspace_id from workspace_members where user_id='${admin}' and role='owner');
+      delete from auth.users where id='${admin}'; ${count}
+      savepoint parents; delete from programs where id='${program}'; ${count}
+      rollback to parents; delete from workspaces where id='${workspace}'; ${count}`)).toEqual(["1","1","0","1","0","0"]);
+  }, 60000);
+
+  it("serializes two windows recording adoption and commits one edition", async () => {
+    const [signup] = sql(`begin; ${seed} select workspace_id from workspace_members where user_id='${admin}' and role='owner';
+      ${as(admin)} ${start} commit;`);
+    const writer = spawn("docker", args);
+    const closed = once(writer, "close");
+    try {
+      const ready = once(writer.stdout, "data");
+      writer.stdin.write(`begin; set local idle_in_transaction_session_timeout='20s'; ${as(admin)} select ${call(2, adoption)};\n`);
+      expect(String((await Promise.race([ready, closed]))[0]).trim()).toBe("3");
+      const second = spawn("docker", args);
+      const ended = once(second, "close");
+      let error = "";
+      second.stderr.on("data", bytes => { error += String(bytes); });
+      second.stdin.end(`\\set VERBOSITY verbose\nbegin; set local lock_timeout='12s'; set local application_name='${request}';
+        ${as(admin)} select ${call(2, adoption)}; commit;\n`);
+      try {
+        sql(`set statement_timeout='8s'; do $$ begin loop
+          perform pg_stat_clear_snapshot();
+          exit when exists (select from pg_stat_activity where application_name='${request}' and wait_event_type='Lock');
+          perform pg_sleep(0.02);
+        end loop; end $$;`);
+      } finally {
+        writer.stdin.write("commit;\n");
+        await ended;
+      }
+      expect(error).toContain("PT409");
+      expect(sql(count)).toEqual(["3"]);
+    } finally {
+      writer.stdin.end("rollback;\n");
+      await closed;
+      sql(`begin; delete from workspaces where id in ('${signup}','${workspace}'); delete from auth.users where id='${admin}'; commit;`);
+    }
+  }, 90000);
+});
