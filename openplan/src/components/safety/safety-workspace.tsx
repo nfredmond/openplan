@@ -380,6 +380,14 @@ export type SafetyStudyAreaSeed = {
 /** Largest drawn boundary sent with a retrieval, below the route's body limit. */
 const DRAWN_BOUNDARY_MAX_CHARS = 200_000;
 
+// The Imports list says how each attempt ended in words, not the stored value.
+const IMPORT_STATUS_LABELS: Record<string, string> = {
+  ready: "Retrieved",
+  no_coverage: "No source covers it",
+  failed: "Failed",
+  fetching: "Not finished",
+};
+
 const EMPTY_STUDY_AREA_SEED: SafetyStudyAreaSeed = {
   corridorText: "",
   place: null,
@@ -1694,7 +1702,7 @@ export function SafetyWorkspace({
         noSourceMessage={
           bbox
             ? "No crash source has answered for this study area yet, so there is nothing to filter. Use the retrieval button at the top of the page; if no source covers this area, OpenPlan will say so rather than showing an empty map."
-            : "Filters appear once a study area is set and a source has answered for it. Controls over an empty record would return nothing, and nothing would read as a finding."
+            : "Filters appear after you choose a study area and retrieve crashes."
         }
       />}
 
@@ -2191,8 +2199,8 @@ export function SafetyWorkspace({
                 <span className="text-muted-foreground">
                   {/* Reported vs geocoded, always both — an ungeocoded crash is
                       a real crash that cannot be plotted. */}
-                  {entry.crashCount.toLocaleString("en-US")} crashes ingested,{" "}
-                  {entry.geocodedCount.toLocaleString("en-US")} geocoded
+                  {entry.crashCount.toLocaleString("en-US")} reported,{" "}
+                  {entry.geocodedCount.toLocaleString("en-US")} mappable
                 </span>
                 )}
                 <span className="text-muted-foreground">
@@ -2227,7 +2235,7 @@ export function SafetyWorkspace({
                     : "area not recorded for this import"}
                 </span>
                 <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
-                  {entry.status}
+                  {IMPORT_STATUS_LABELS[entry.status] ?? entry.status}
                 </span>
                 {entry.projectId && (
                   <Link

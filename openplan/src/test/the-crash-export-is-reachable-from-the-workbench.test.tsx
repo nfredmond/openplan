@@ -173,6 +173,7 @@ describe("a planner can actually download the crashes they are looking at", () =
     render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
     fireEvent.click(screen.getByText("pick-ca-county"));
     await waitFor(() => screen.getByRole("button", { name: /Download GeoJSON/ }));
+    expect(screen.getByText(/matching your filters in this area/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Download GeoJSON/ }));
     expect(new URL(navigatedTo!, "http://localhost").searchParams.get("format")).toBe("geojson");
@@ -215,6 +216,7 @@ describe("a planner can actually download the crashes they are looking at", () =
     const sidebar = screen.getByTestId("safety-sidebar");
     expect(sidebar).toHaveTextContent("Choose a study area and retrieve crashes first.");
     expect(sidebar).not.toHaveTextContent(/Nothing matches|No crashes loaded/);
+    expect(sidebar).toHaveTextContent("Filters appear after you choose a study area and retrieve crashes.");
     expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
   });
 
