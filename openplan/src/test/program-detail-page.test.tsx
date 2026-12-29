@@ -52,6 +52,7 @@ const programLinksSelectMock = vi.fn(() => ({ eq: programLinksEqMock }));
 
 const plansProjectOrderMock = vi.fn();
 const plansWorkspaceOrderMock = vi.fn();
+const plansChoicesPaging = pagingFake(() => plansWorkspaceOrderMock(), { serverCap: 1000 });
 const plansInMock = vi.fn();
 const plansEqMock = vi.fn((column: string) => {
   if (column === "project_id") {
@@ -59,7 +60,7 @@ const plansEqMock = vi.fn((column: string) => {
   }
 
   if (column === "workspace_id") {
-    return { order: plansWorkspaceOrderMock };
+    return plansChoicesPaging.chain;
   }
 
   throw new Error(`Unexpected plans eq column: ${column}`);
@@ -68,6 +69,7 @@ const plansSelectMock = vi.fn(() => ({ eq: plansEqMock, in: plansInMock }));
 
 const reportsProjectOrderMock = vi.fn();
 const reportsWorkspaceOrderMock = vi.fn();
+const reportsChoicesPaging = pagingFake(() => reportsWorkspaceOrderMock(), { serverCap: 1000 });
 const reportsInMock = vi.fn();
 const reportsEqMock = vi.fn((column: string) => {
   if (column === "project_id") {
@@ -75,7 +77,7 @@ const reportsEqMock = vi.fn((column: string) => {
   }
 
   if (column === "workspace_id") {
-    return { order: reportsWorkspaceOrderMock };
+    return reportsChoicesPaging.chain;
   }
 
   throw new Error(`Unexpected reports eq column: ${column}`);
@@ -84,6 +86,7 @@ const reportsSelectMock = vi.fn(() => ({ eq: reportsEqMock, in: reportsInMock })
 
 const campaignsProjectOrderMock = vi.fn();
 const campaignsWorkspaceOrderMock = vi.fn();
+const campaignsChoicesPaging = pagingFake(() => campaignsWorkspaceOrderMock(), { serverCap: 1000 });
 const campaignsInMock = vi.fn();
 const campaignsEqMock = vi.fn((column: string) => {
   if (column === "project_id") {
@@ -91,7 +94,7 @@ const campaignsEqMock = vi.fn((column: string) => {
   }
 
   if (column === "workspace_id") {
-    return { order: campaignsWorkspaceOrderMock };
+    return campaignsChoicesPaging.chain;
   }
 
   throw new Error(`Unexpected engagement_campaigns eq column: ${column}`);
@@ -272,8 +275,9 @@ vi.mock("@/lib/programs/project-list-read", () => ({
 }));
 
 vi.mock("@/components/programs/program-detail-controls", () => ({
-  ProgramDetailControls: ({ projects, linksUnreadable }: { projects: unknown[]; linksUnreadable: boolean }) => (
-    <div data-testid="program-detail-controls" data-links-unreadable={linksUnreadable}>
+  ProgramDetailControls: ({ projects, plans, reports, engagementCampaigns, linksUnreadable }: Record<"projects" | "plans" | "reports" | "engagementCampaigns", unknown[]> & { linksUnreadable: boolean }) => (
+    <div data-testid="program-detail-controls" data-links-unreadable={linksUnreadable}
+      data-choices={[plans, reports, engagementCampaigns].map((list) => list.length).join(",")}>
       {projects.length} project choices
     </div>
   ),
@@ -314,6 +318,9 @@ describe("ProgramDetailPage", () => {
     vi.clearAllMocks();
     engagementItemsPaging.reset();
     projectChoicesPaging.reset();
+    plansChoicesPaging.reset();
+    reportsChoicesPaging.reset();
+    campaignsChoicesPaging.reset();
     readProgramProjectRowsMock.mockResolvedValue({ data: [], error: null });
     engagementItemsFixtureMock.mockResolvedValue({ data: [], error: null });
     membershipMaybeSingleMock.mockResolvedValue({ data: { role: "member" }, error: null });
@@ -777,6 +784,20 @@ describe("ProgramDetailPage", () => {
 
     expect(screen.getByText("1234 project choices")).toBeInTheDocument();
     expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-links-unreadable", "false");
+  });
+
+  it("offers every plan, report and campaign past the 1,000-row cap", async () => {
+    const choices = (count: number) => ({
+      data: Array.from({ length: count }, (_, index) => ({ id: `choice-${index}`, title: `Choice ${index}` })),
+      error: null,
+    });
+    plansWorkspaceOrderMock.mockResolvedValue(choices(1001));
+    reportsWorkspaceOrderMock.mockResolvedValue(choices(1234));
+    campaignsWorkspaceOrderMock.mockResolvedValue(choices(1002));
+
+    await renderPage("edit");
+
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-choices", "1001,1234,1002");
   });
 
   it("tells the edit form when the program's links could not be read", async () => {
