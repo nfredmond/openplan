@@ -368,6 +368,19 @@ describe("the packet and the rendered facts agree", () => {
     expect((await compareHtml(true)).changes).toEqual(["Sections"]);
   });
 
+  it("keeps the whole plan for a report with no saved choice, and tells it from every section turned off", async () => {
+    const rows = db.report_sections;
+    db.report_sections = [];
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    db.report_sections = rows.map((row) => ({ ...row, enabled: false }));
+    expect((await judge()).changes).toEqual(["Sections"]);
+    // A file made with every section off, before that was refused, printed them all.
+    source.enabledSectionKeys = [];
+    expect((await judge()).changes).toEqual(["Sections"]);
+    db.report_sections = rows;
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+  });
+
   it("starts the plan reads without waiting for the crash evidence, and reports both failures", async () => {
     Object.assign(db.reports.find((row) => row.id === REPORT)!, { project_id: FRESH_P1 });
     let release = () => {};

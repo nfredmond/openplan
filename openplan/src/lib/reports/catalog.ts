@@ -591,6 +591,22 @@ export function getRtpPacketPresetAlignment(input: {
   };
 }
 
+export const RTP_PACKET_NEEDS_SECTION = "Turn on at least one section to make this packet.";
+
+/**
+ * The plan sections a board packet prints, in order. A report that never saved
+ * a choice of them prints the whole plan. Null when every one is turned off.
+ */
+export function rtpPacketSectionKeys(
+  sections: ReadonlyArray<{ sectionKey: string; enabled: boolean }>
+): string[] | null {
+  const whole = (RTP_SECTION_TEMPLATES.board_packet ?? []).map((section) => section.sectionKey);
+  const known = sections.filter((section) => whole.includes(section.sectionKey));
+  const on = known.filter((section) => section.enabled).map((section) => section.sectionKey);
+  if (on.length) return on;
+  return known.length || (sections.length && !sections.some((section) => section.enabled)) ? null : whole;
+}
+
 export function titleize(value: string | null | undefined): string {
   if (!value) return "Unknown";
   return value

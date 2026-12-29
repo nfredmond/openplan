@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
-import { getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
+import { getRtpPacketPresetAlignment, rtpPacketSectionKeys } from "@/lib/reports/catalog";
 import { buildRtpPacketPlanRecord, commentRevision, readPacketRecord, reportFacts, savedSections, type PacketKey, type RtpLivePlan } from "./rtp-packet-plan";
 import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary } from "@/lib/rtp/catalog";
 import {
@@ -288,16 +288,15 @@ export async function loadRtpLivePlans(
       }),
     };
     for (const target of targets.filter((t) => t.cycle.id === id)) {
-      const reportSections = sections.data?.filter((s) => s.report_id === target.reportId);
-      const sectionKeys = reportSections?.filter((s) => s.enabled).map((s) => s.section_key) ?? null;
+      const choices = sections.data?.filter((s) => s.report_id === target.reportId)
+        .map((s) => ({ sectionKey: s.section_key, enabled: s.enabled, sortOrder: s.sort_order }));
       const model = target.modelId ? models.get(target.modelId) : null;
       plans.set(target.reportId, {
-        rows, sectionKeys,
+        rows, sectionKeys: choices ? rtpPacketSectionKeys(choices) ?? [] : null,
         facts: facts && reportFacts(facts, cycle, target.title,
           model && !model.error ? modelingEvidenceMarkup(model.items, calendar) : null,
           model?.error ? [...unavailable, "traffic_modeling"] : unavailable),
-        preset: reportSections ? getRtpPacketPresetAlignment({ cycleStatus: cycle.status,
-          sections: reportSections.map((s) => ({ sectionKey: s.section_key, enabled: s.enabled, sortOrder: s.sort_order })) }) : null,
+        preset: choices ? getRtpPacketPresetAlignment({ cycleStatus: cycle.status, sections: choices }) : null,
         readiness, workflow: buildRtpCycleWorkflowSummary({ status: cycle.status, readiness }),
         publicReview, campaignCounts: campaigns.error ? null : { wholePlan, oneChapter }, comments: counts, funding: snapshot, fundingAsFirstCounted: firstCounted,
       });

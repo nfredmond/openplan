@@ -124,6 +124,7 @@ type RtpPlanRows = Record<"plan" | "chapters" | "projects" | "campaigns" | "peri
 export type RtpLivePlan = {
   rows: RtpPlanRows;
   facts?: PacketRecord;
+  /** What a new file would print. Empty when every section is turned off. */
   sectionKeys: string[] | null;
   preset: ReturnType<typeof getRtpPacketPresetAlignment> | null;
   readiness: RtpCycleReadinessSummary | null;
@@ -190,6 +191,7 @@ export function compareRtpPacketWithPlan(input: {
     items.push(detail === null ? { label, status: "unchanged", detail: same } : { label, status: "updated", detail });
 
   if (!keys || !live.sectionKeys) unchecked.add("Sections");
+  else if (!live.sectionKeys.length) compared("Sections", "Every section is turned off.");
   else {
     const now = resolvePrintedSections(resolveEnabledSectionKeys(live.sectionKeys)).map(({ key }) => key);
     compared("Sections", now.join() === printed.join() ? null : "The sections or their order changed.", "Same sections as the saved file.");
