@@ -151,8 +151,8 @@ function twoOperatorWorkspace() {
   };
 }
 
-function fetchWith(tables: Record<string, Row[]>, boundary?: unknown) {
-  const recorder = createRecordingSupabase(answerFromTables(tables));
+function fetchWith(tables: Record<string, Row[]>, boundary?: unknown, serverCap?: number) {
+  const recorder = createRecordingSupabase(answerFromTables(tables, serverCap));
   return {
     recorder,
     run: () =>
@@ -644,6 +644,50 @@ describe("what a projection has to ask for", () => {
     // all 260 — a stop count that silently stopped counting, divided into a
     // density that lands in a grant application.
     expect(summary.totalStops).toBe(265);
+    expect(summary.truncated).toBe(false);
+  });
+
+  it("counts every stop when the server returns fewer rows than a page asks for", async () => {
+    const tables = twoOperatorWorkspace();
+    // 260 stops × 5 weekdays = 1,300 rows, from a server that hands back 500 at
+    // a time. A read that took the first short page for the last would count
+    // 100 of these stops and report it as the corridor's.
+    for (let index = 0; index < 260; index += 1) {
+      tables.gtfs_stop_service_levels.push(
+        ...stopRows({
+          versionId: "ver-wide",
+          stopId: `bulk-${String(index).padStart(4, "0")}`,
+          lat: 38.51 + index * 0.0001,
+          lon: -121.79,
+          peakHeadwaySeconds: 3600,
+        })
+      );
+    }
+
+    const summary = await fetchWith(tables, undefined, 500).run();
+
+    expect(summary.totalStops).toBe(265);
+    expect(summary.truncated).toBe(false);
+  });
+
+  it("does not call a read that ends on the last page inside the limit incomplete", async () => {
+    const tables = twoOperatorWorkspace();
+    // 5,950 stops × 5 weekdays = 29,750 rows: the thirtieth page is the last
+    // one with rows on it, and every row was read.
+    for (let index = 0; index < 5_950; index += 1) {
+      tables.gtfs_stop_service_levels.push(
+        ...stopRows({
+          versionId: "ver-wide",
+          stopId: `near-${String(index).padStart(5, "0")}`,
+          lat: 38.51,
+          lon: -121.79,
+          peakHeadwaySeconds: 600,
+        })
+      );
+    }
+
+    const summary = await fetchWith(tables).run();
+
     expect(summary.truncated).toBe(false);
   });
 

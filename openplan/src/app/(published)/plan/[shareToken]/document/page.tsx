@@ -47,6 +47,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -607,23 +608,27 @@ export default async function PublicRtpDocumentPage({
     // yet refuse a link row whose workspace differs from its cycle's
     // (KI-2026-11-02-053), and the sibling summary page has carried this scope
     // since 2026-08-16.
-    supabase
-      .from("project_rtp_cycle_links")
-      .select(LINK_COLUMNS)
-      .eq("rtp_cycle_id", cycle.id)
-      .eq("workspace_id", cycle.workspace_id),
+    readEveryPageAsResult<LinkRow>(
+      (from, to) =>
+        supabase
+          .from("project_rtp_cycle_links")
+          .select(LINK_COLUMNS)
+          .eq("rtp_cycle_id", cycle.id)
+          .eq("workspace_id", cycle.workspace_id)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to) as unknown as PromiseLike<PagedReadPage<LinkRow>>,
+      "the plan's project list has more rows than could be read"
+    ),
   ]);
 
   const chaptersFailed = reads.check("the chapters of this plan", chaptersResult);
   const chapters = (chaptersResult.data ?? []) as ChapterRow[];
   const linksFailed = reads.check("the projects in this plan", linksResult);
-  // `as unknown as` because the embedded `projects(...)` join makes supabase-js
-  // infer `GenericStringError[]` for the whole row; the clients here are
-  // deliberately untyped, so query results are cast (see CLAUDE.md).
   // A link this workspace made to another workspace's project is dropped here,
   // so that project's name, summary and cost are neither published nor counted.
   const links = keepLinksInsideWorkspace(
-    (linksResult.data ?? []) as unknown as LinkRow[],
+    linksResult.data ?? [],
     cycle.workspace_id
   ).rows;
 

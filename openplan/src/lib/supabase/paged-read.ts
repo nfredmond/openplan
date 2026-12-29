@@ -163,7 +163,8 @@ export function inBatches<Value>(
 /**
  * Every page of every id batch, or a failure. `read` must filter on the batch
  * it is given and order by a unique key. One unfinished batch fails the whole
- * read, so a caller never gets part of it.
+ * read, so a caller never gets part of it. Repeated ids are asked for once, so
+ * a sum over the rows never counts one twice.
  */
 export async function readEveryPageByIds<Row, Err extends { message: string } = { message: string; code?: string | null }>(
   ids: readonly string[],
@@ -171,7 +172,7 @@ export async function readEveryPageByIds<Row, Err extends { message: string } = 
   incompleteMessage: string
 ): Promise<{ data: Row[] | null; error: Err | IncompletePagedRead | null }> {
   const results = await Promise.all(
-    inBatches(ids).map((batch) =>
+    inBatches([...new Set(ids)]).map((batch) =>
       readEveryPageAsResult<Row, Err>(
         (from, to) => read(batch, from, to) as PromiseLike<PagedReadPage<Row, Err>>,
         incompleteMessage

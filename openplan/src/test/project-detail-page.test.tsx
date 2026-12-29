@@ -3,12 +3,17 @@ vi.mock("server-only", () => ({}));
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
+import { pagingFake } from "./helpers/paging-fake";
 import { projectBudgetSnapshotFixture, type BudgetAnswer } from "./helpers/project-budget-snapshot";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
 import { stubBrowserTimeZone } from "./helpers/browser-time-zone";
+
+/** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
+const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
+  pagingFake(() => read(...args), { serverCap: 1000 }).chain;
 
 const packetEvidencePatch = vi.fn<(db: Db) => Record<string, string> | void>();
 const packetProjectionMock = vi.fn();
@@ -119,16 +124,16 @@ const modelRunsProjectLimitMock = vi.fn<() => Promise<ProjectReadResult>>(() =>
 const modelRunsWsEqMock = vi.fn(() => ({ eq: modelRunsStatusEqMock, limit: modelRunsProjectLimitMock }));
 // The evidence-disclosure loader resolves cited runs not in the picker window
 // via select→in("id", …).
-const modelRunsByIdInMock = vi.fn(() =>
+const modelRunsByIdInMock = vi.fn((..._args: unknown[]) =>
   Promise.resolve({
     data: [{ id: "run-9", run_title: "Cited run", engine_key: "aequilibrae", status: "succeeded" }],
     error: null,
   })
 );
 // Takes the projection string so tests can assert on the columns asked for.
-const modelRunsSelectMock = vi.fn((_columns: string) => ({ eq: modelRunsWsEqMock, in: modelRunsByIdInMock }));
-const claimDecisionsInMock = vi.fn(() => Promise.resolve({ data: [], error: null }));
-const claimDecisionsSelectMock = vi.fn(() => ({ in: claimDecisionsInMock }));
+const modelRunsSelectMock = vi.fn((_columns: string) => ({ eq: modelRunsWsEqMock, in: paged(modelRunsByIdInMock) }));
+const claimDecisionsInMock = vi.fn((..._args: unknown[]) => Promise.resolve({ data: [], error: null }));
+const claimDecisionsSelectMock = vi.fn(() => ({ in: paged(claimDecisionsInMock) }));
 const modelRunKpisInKpiMock = vi.fn(() => Promise.resolve({ data: [], error: null }));
 const modelRunKpisInRunMock = vi.fn(() => ({ in: modelRunKpisInKpiMock }));
 const modelRunKpisSelectMock = vi.fn((_columns: string) => ({ in: modelRunKpisInRunMock }));
