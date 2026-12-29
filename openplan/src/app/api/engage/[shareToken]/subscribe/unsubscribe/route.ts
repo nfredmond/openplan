@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { subscriptionLinkPage } from "@/lib/engagement/subscription-link-page";
-import { unsubscribeByToken } from "@/lib/notifications/engagement";
+import { readUnsubscribeProjectTitle, unsubscribeByToken } from "@/lib/notifications/engagement";
 
 function invalidLinkPage(): Response {
   return subscriptionLinkPage("Invalid unsubscribe link", "This unsubscribe link is missing its token.");
@@ -16,14 +16,7 @@ export async function GET(request: NextRequest) {
   const token = request.nextUrl.searchParams.get("token");
   if (!token) return invalidLinkPage();
 
-  // Match the same token as POST, even after a project changes its public link.
-  // A failed title lookup must never prevent someone from opting out.
-  const { data, error } = await createServiceRoleClient()
-    .from("engagement_subscriptions")
-    .select("engagement_campaigns(title)")
-    .eq("unsubscribe_token", token)
-    .maybeSingle<{ engagement_campaigns: { title: string } | null }>();
-  const title = error ? null : data?.engagement_campaigns?.title;
+  const title = await readUnsubscribeProjectTitle(createServiceRoleClient(), token);
   const project = title ? `"${title}"` : "this project";
   return subscriptionLinkPage("Stop email updates?", `You will stop receiving email updates about ${project}.`, {
     button: "Stop these updates",
