@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
     .from("work_notifications")
     .update({ is_read: true, read_at: readAt })
     .eq("id", parsed.data.notificationId)
-    .select("id, kind, subject_id")
+    .select("id, kind, subject_id, created_at")
     .maybeSingle();
 
   if (isWriteFailure(result.error)) {
@@ -116,7 +116,8 @@ export async function POST(request: NextRequest) {
   }
 
   // An application reminder could be stored under two days when the workspace's
-  // time zone changed. The inbox shows one, so reading it reads the other.
+  // time zone changed. The inbox shows the newer one, so reading it reads the
+  // older. One stored later may name a closing this page never showed.
   let repeatsRead = 0;
   if (result.data?.kind === "grant_application_due") {
     const { data, error } = await supabase
@@ -126,6 +127,7 @@ export async function POST(request: NextRequest) {
       .eq("is_read", false)
       .eq("kind", "grant_application_due")
       .eq("subject_id", result.data.subject_id)
+      .lte("created_at", result.data.created_at)
       .select("id");
     if (error) audit.warn("work_notifications_mark_read_repeat_failed", { message: error.message });
     repeatsRead = (data ?? []).length;
