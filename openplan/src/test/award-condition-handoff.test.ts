@@ -4,7 +4,7 @@ import { blankComments } from "./migrations/read-migrations";
 // Prepared source only. These pure controls cannot prove SQL/RLS/storage, routes or UI.
 import { describe,it,expect } from "vitest";
 import { assertCompleteFundingRead,AWARD_HANDOFF_BODY_LIMIT,serializeHandoffApply,comparableFundingText,readComparableFunding,awardIssuance,awardTermsSchema,comparableAwardFunding,exactInvoiceAmounts,managedInvoiceTotals,storageMoney } from "@/lib/grants/award-handoff";
-import { asPortfolioFundingSnapshot } from "@/app/(app)/reports/[reportId]/_components/_helpers";
+import { readSavedPortfolioFunding } from "@/lib/reports/rtp-packet-plan";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import { moneyCents } from "@/lib/money/optional-amount";
 import { buildAwardDrawdownLedger } from "@/lib/invoicing/drawdown-ledger";
@@ -157,7 +157,7 @@ describe('source-confirmed award conditions',()=>{
  });
 
  it('keeps unassessed stored RTP amounts and routes them to review rather than settled posture',()=>{
-  const snapshot=asPortfolioFundingSnapshot({committedFundingAmount:null,unfundedAfterLikelyAmount:null,outstandingReimbursementAmount:null,uninvoicedAwardAmount:null,comparableFunding:comparableAwardFunding([award])});
+  const snapshot=readSavedPortfolioFunding({committedFundingAmount:null,unfundedAfterLikelyAmount:null,outstandingReimbursementAmount:null,uninvoicedAwardAmount:null,comparableFunding:comparableAwardFunding([award])});
   expect(snapshot?.committedFundingAmount).toBeNull();expect(snapshot?.comparableFunding?.ceiling).toBe(100.01);
   expect(resolveRtpFundingFollowThrough(snapshot)?.title).toContain('unassessed');
  });

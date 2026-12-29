@@ -17,23 +17,13 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
+import { workspaceNameSchema } from "@/lib/workspaces/workspace-name";
 
 const RENAME_ACTION = "workspace.configure";
 
-const NAME_LENGTH = "Enter a name of 1 to 120 characters.";
-
-/** Each rule names itself, so the refusal says what to change. */
 const renameSchema = z.object({
   workspaceId: z.string().uuid(),
-  // 120 is the limit workspace creation uses. A name must hold a letter or a
-  // number: invisible characters alone would leave a blank name everywhere.
-  name: z
-    .string({ error: NAME_LENGTH })
-    .trim()
-    .min(1, NAME_LENGTH)
-    .max(120, NAME_LENGTH)
-    .regex(/[\p{L}\p{N}]/u, "Use at least one letter or number.")
-    .regex(/^[^\p{Cc}\u2028\u2029]*$/u, "Put the name on one line, without tabs."),
+  name: workspaceNameSchema,
 });
 
 export async function PATCH(request: NextRequest) {

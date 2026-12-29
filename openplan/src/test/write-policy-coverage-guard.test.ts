@@ -310,7 +310,9 @@ const UNVERIFIED_CALLER_WRITES: Record<string, number> = {
   // is the write that marks an award fully spent, so reporting success over zero
   // rows would have told a planner their award was closed when it was not.
   "src/app/api/funding-opportunities/[opportunityId]/application/route.ts": 1,
-  "src/app/api/funding-opportunities/[opportunityId]/sections/[sectionId]/draft/route.ts": 1,
+  // This save adds its compare-and-set filters in a loop, so the scanner cannot
+  // follow it to the .select().single() that does read the row back.
+  "src/app/api/funding-opportunities/[opportunityId]/route.ts": 1,
   "src/app/api/funding-opportunities/[opportunityId]/sections/[sectionId]/route.ts": 1,
   // 4 -> 1: line replacement moved into replace_client_invoice_lines, one
   // transaction that refuses a short stamp count itself. The void release of
@@ -347,6 +349,9 @@ const UNVERIFIED_CALLER_WRITES: Record<string, number> = {
   // 6 -> 0: generation-writeback observes all returned revisions and handles zero rows.
   "src/app/api/reports/[reportId]/route.ts": 4,
   "src/app/api/rtp-cycles/[rtpCycleId]/public-share/route.ts": 1,
+  // The plan and cycle saves read the row back, but through saveOverSeenValues,
+  // which the scanner cannot follow (src/lib/api/replaced-fields.ts).
+  "src/app/api/rtp-cycles/[rtpCycleId]/route.ts": 1,
   "src/app/api/rtp-cycles/packet-presets/route.ts": 1,
   "src/app/api/scenarios/[scenarioSetId]/entries/[entryId]/route.ts": 2,
   "src/app/api/scenarios/[scenarioSetId]/route.ts": 1,

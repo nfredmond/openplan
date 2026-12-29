@@ -107,8 +107,12 @@ describe("the model edit form sends only the links it changed", () => {
     db.tables.model_links.push(link(COLLEAGUES));
 
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Countywide model, recalibrated" } });
-    await save(1);
+    fireEvent.click(screen.getByRole("button", { name: /save model record/i }));
+    // Nothing typed during a save can be lost or sit beside "Saved.".
+    expect(screen.getByLabelText("Title")).toBeDisabled();
+    await waitFor(() => expect(screen.getByLabelText("Title")).toBeEnabled());
 
+    expect(screen.getByRole("status")).toHaveTextContent("Saved.");
     // Nor any other detail: a validation time keeps its seconds.
     expect(bodies[0]).toEqual({ title: "Countywide model, recalibrated" });
     expect(linked()).toEqual([MINE, COLLEAGUES, UNLISTED].sort());
@@ -124,6 +128,11 @@ describe("the model edit form sends only the links it changed", () => {
     expect(bodies[0].removeLinks).toEqual([{ linkType: "report", linkedId: MINE }]);
     expect(bodies[0].addLinks).toEqual([{ linkType: "report", linkedId: NEW }]);
     expect(linked()).toEqual([COLLEAGUES, NEW, UNLISTED].sort());
+
+    // "Saved." goes away once there is something new to save.
+    fireEvent.click(screen.getByRole("button", { name: "Remove New" }));
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
 
     fireEvent.click(screen.getByRole("button", { name: /save model record/i }));
     expect(await screen.findByText("No changes to save.")).toHaveAttribute("role", "status");

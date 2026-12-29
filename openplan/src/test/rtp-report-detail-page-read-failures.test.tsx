@@ -123,7 +123,21 @@ const ARTIFACT_ROW = {
 // reports: .select(...).eq("id", ...).maybeSingle()
 const reportMaybeSingleMock = vi.fn();
 const reportEqMock = vi.fn(() => ({ maybeSingle: reportMaybeSingleMock }));
-const reportSelectMock = vi.fn(() => ({ eq: reportEqMock }));
+/** One row for the shared packet loader, with its plan and newest file embedded as PostgREST returns them. */
+async function packetRow() {
+  const row = (await reportMaybeSingleMock.mock.results.at(-1)?.value)?.data;
+  const artifact = (await artifactsOrderMock.mock.results.at(-1)?.value)?.data?.[0] ?? null;
+  const cycle = (await rtpCycleMaybeSingleMock.mock.results.at(-1)?.value)?.data ?? null;
+  const metadata = artifact?.metadata_json ?? {};
+  return { data: [{ ...row,
+    rtp_cycles: cycle && { id: cycle.id, workspace_id: "workspace-1", updated_at: cycle.updated_at },
+    report_artifacts: artifact ? [{ id: artifact.id, generated_at: artifact.generated_at,
+      ...Object.fromEntries(Object.entries(metadata).map(([key, value]) => [key, JSON.stringify(value)])) }] : [],
+  }], error: null };
+}
+const packetRowsSelectMock = vi.fn((_columns: string) => pagingFake(packetRow).chain);
+const reportSelectMock = vi.fn((columns: string) =>
+  columns.includes("report_artifacts!report_id") ? packetRowsSelectMock(columns) : { eq: reportEqMock });
 
 // projects: this packet has no project, so the page must not ask for one. The
 // database refuses `id = null` for a uuid column, and the fake does the same.
@@ -138,7 +152,13 @@ const projectSelectMock = vi.fn(() => ({ eq: projectEqMock }));
 // rtp_cycles: .select(...).eq("id", ...).maybeSingle()
 const rtpCycleMaybeSingleMock = vi.fn();
 const rtpCycleEqMock = vi.fn(() => ({ maybeSingle: rtpCycleMaybeSingleMock }));
-const rtpCycleSelectMock = vi.fn(() => ({ eq: rtpCycleEqMock }));
+// The shared packet loader reads the plan as a page of rows.
+const rtpCycleSelectMock = vi.fn((columns: string) => columns.includes("workspace_id")
+  ? pagingFake(async () => {
+      const cycle = (await rtpCycleMaybeSingleMock.mock.results.at(-1)?.value)?.data;
+      return { data: cycle ? [{ ...cycle, workspace_id: "workspace-1" }] : [], error: null };
+    }).chain
+  : { eq: rtpCycleEqMock });
 
 const membershipMaybeSingleMock = vi.fn();
 const membershipEqUserMock = vi.fn(() => ({ maybeSingle: membershipMaybeSingleMock }));
@@ -151,7 +171,12 @@ const workspaceSelectMock = vi.fn(() => ({ eq: workspaceEqMock }));
 
 const sectionsOrderMock = vi.fn();
 const sectionsEqMock = vi.fn(() => ({ order: sectionsOrderMock }));
-const sectionsSelectMock = vi.fn(() => ({ eq: sectionsEqMock }));
+const sectionsSelectMock = vi.fn((columns: string) => columns.includes("report_id")
+  ? pagingFake(async () => {
+      const read = await sectionsOrderMock.mock.results.at(-1)?.value;
+      return { ...read, data: read?.data?.map((section: object) => ({ ...section, report_id: REPORT_ROW.id })) ?? null };
+    }).chain
+  : { eq: sectionsEqMock });
 
 const reportRunsOrderMock = vi.fn(async () => ({ data: [], count: 0, error: null }));
 const reportRunsEqMock = vi.fn(() => ({ order: reportRunsOrderMock }));
@@ -165,22 +190,24 @@ const artifactContentsMock = vi.fn(async (): Promise<{ data: unknown; error: { m
 const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: artifactsOrderMock, maybeSingle: artifactContentsMock }));
 const artifactsSelectMock = vi.fn(() => ({ eq: artifactsEqMock }));
 
-// rtp_cycle_chapters: .select(...).eq("rtp_cycle_id", ...)
-const rtpChaptersEqMock = vi.fn();
-const rtpChaptersSelectMock = vi.fn(() => ({ eq: rtpChaptersEqMock }));
-
 /** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
 const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
   pagingFake(() => read(...args), { serverCap: 1000 }).chain;
 
-// project_rtp_cycle_links: .select(...).in("rtp_cycle_id", [...]), paged
+/** Records of this plan: `.select(...).in("rtp_cycle_id", [...])`, paged, saved before the packet was made. */
+const ofPlan = (read: () => Promise<{ data: object[] | null; error: unknown }>) => ({
+  in: paged(async () => {
+    const result = await read();
+    return { ...result, data: result.data?.map((row) => ({ title: "Record", rtp_cycle_id: "cycle-1", updated_at: "2026-04-01T12:00:00.000Z", ...row })) ?? null };
+  }),
+});
+const rtpChaptersReadMock = vi.fn();
+const rtpChaptersSelectMock = vi.fn(() => ofPlan(rtpChaptersReadMock));
 const rtpProjectLinksInMock = vi.fn();
-const rtpProjectLinksSelectMock = vi.fn(() => ({ in: paged(rtpProjectLinksInMock) }));
-
-// engagement_campaigns: .select(...).eq("workspace_id", ...).eq("rtp_cycle_id", ...)
-const rtpCampaignsEqCycleMock = vi.fn();
-const rtpCampaignsEqWorkspaceMock = vi.fn(() => ({ eq: paged(rtpCampaignsEqCycleMock) }));
-const campaignSelectMock = vi.fn(() => ({ eq: rtpCampaignsEqWorkspaceMock }));
+const rtpProjectLinksSelectMock = vi.fn(() => ofPlan(rtpProjectLinksInMock));
+const rtpCampaignsReadMock = vi.fn();
+const campaignSelectMock = vi.fn(() => ofPlan(rtpCampaignsReadMock));
+const noFinancialRowsSelectMock = vi.fn(() => ofPlan(async () => ({ data: [], error: null })));
 
 // engagement_items: .select(...).in("campaign_id", [...]), paged. The fake
 // slices like PostgREST and holds its 1,000-row cap.
@@ -214,6 +241,7 @@ const fromMock = vi.fn((table: string) => {
   if (table === "report_runs") return { select: reportRunsSelectMock };
   if (table === "report_artifacts") return { select: artifactsSelectMock };
   if (table === "rtp_cycle_chapters") return { select: rtpChaptersSelectMock };
+  if (table === "rtp_horizon_bands" || table === "rtp_financial_assumptions") return { select: noFinancialRowsSelectMock };
   if (table === "project_rtp_cycle_links") return { select: rtpProjectLinksSelectMock };
   if (table === "engagement_campaigns") return { select: campaignSelectMock };
   if (table === "engagement_items") return { select: engagementItemsSelectMock };
@@ -328,7 +356,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
 
     // Live sides that MATCH the frozen snapshot, so every drift row reads
     // "unchanged" in the control case and any fabricated zero is unmistakable.
-    rtpChaptersEqMock.mockResolvedValue({
+    rtpChaptersReadMock.mockResolvedValue({
       data: Array.from({ length: 9 }, (_unused, index) => ({
         id: `chapter-${index}`,
         status: index < 4 ? "complete" : index < 6 ? "ready_for_review" : "drafting",
@@ -342,7 +370,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       })),
       error: null,
     });
-    rtpCampaignsEqCycleMock.mockResolvedValue({
+    rtpCampaignsReadMock.mockResolvedValue({
       data: [
         { id: "campaign-1", rtp_cycle_chapter_id: null },
         { id: "campaign-2", rtp_cycle_chapter_id: "chapter-1" },
@@ -772,7 +800,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
 
     it.each([
       ["comments", () => engagementItemsInMock.mockResolvedValueOnce({ data: null, error: { message: "private comment diagnostic" } })],
-      ["campaigns", () => rtpCampaignsEqCycleMock.mockResolvedValueOnce({ data: null, error: { message: "private campaign diagnostic" } })],
+      ["campaigns", () => rtpCampaignsReadMock.mockResolvedValueOnce({ data: null, error: { message: "private campaign diagnostic" } })],
     ])("leaves the badge unchanged when the %s could not be read", async (_name, failRead) => {
       failRead();
       await renderPage();

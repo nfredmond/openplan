@@ -1,8 +1,7 @@
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { createClient } from "@/lib/supabase/server";
-import { CURRENT_TERMS_SELECT, assertCompleteFundingRead, readComparableFunding } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import type { ReportNarrativeDraftRow } from "@/components/reports/report-narrative-draft-panel";
-import { amountsLeftOut, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { sectionSupportsAiNarrative } from "@/lib/reports/catalog";
 import type { ReportScenarioSetLink } from "@/lib/reports/scenario-provenance";
 import type {
@@ -226,57 +225,6 @@ export function asStageGateSnapshot(
     blockedGate: asStageGateSnapshotGateSummary(record.blockedGate),
     nextGate: asStageGateSnapshotGateSummary(record.nextGate),
     controlHealth: asStageGateSnapshotControlHealth(record.controlHealth),
-  };
-}
-
-export function asPortfolioFundingSnapshot(
-  value: unknown
-): PortfolioFundingSnapshot | null {
-  const record = asRecord(value);
-  if (!record) {
-    return null;
-  }
-
-  return {
-    comparableFunding: readComparableFunding(record.comparableFunding),
-    capturedAt: asNullableString(record.capturedAt),
-    latestSourceUpdatedAt: asNullableString(record.latestSourceUpdatedAt),
-    linkedProjectCount: asNullableNumber(record.linkedProjectCount) ?? 0,
-    trackedProjectCount: asNullableNumber(record.trackedProjectCount) ?? 0,
-    fundedProjectCount: asNullableNumber(record.fundedProjectCount) ?? 0,
-    likelyCoveredProjectCount:
-      asNullableNumber(record.likelyCoveredProjectCount) ?? 0,
-    gapProjectCount: asNullableNumber(record.gapProjectCount) ?? 0,
-    committedFundingAmount:
-      asNullableNumber(record.committedFundingAmount),
-    likelyFundingAmount: asNullableNumber(record.likelyFundingAmount),
-    totalPotentialFundingAmount:
-      asNullableNumber(record.totalPotentialFundingAmount),
-    unfundedAfterLikelyAmount:
-      asNullableNumber(record.unfundedAfterLikelyAmount),
-    ...amountsLeftOut({
-      pursuedWithoutAmountCount: asNullableNumber(record.pursuedWithoutAmountCount) ?? 0,
-      gapAtMost: record.gapAtMost === true,
-      possibleGapProjectCount: asNullableNumber(record.possibleGapProjectCount) ?? 0,
-      gapWithoutAmountCount: asNullableNumber(record.gapWithoutAmountCount) ?? 0,
-    }),
-    paidReimbursementAmount:
-      asNullableNumber(record.paidReimbursementAmount),
-    outstandingReimbursementAmount:
-      asNullableNumber(record.outstandingReimbursementAmount),
-    uninvoicedAwardAmount:
-      asNullableNumber(record.uninvoicedAwardAmount),
-    awardRiskCount: asNullableNumber(record.awardRiskCount) ?? 0,
-    label: asNullableString(record.label) ?? "Unknown funding posture",
-    reason:
-      asNullableString(record.reason) ??
-      "No RTP funding posture was captured on this packet artifact.",
-    reimbursementLabel:
-      asNullableString(record.reimbursementLabel) ??
-      "Unknown reimbursement posture",
-    reimbursementReason:
-      asNullableString(record.reimbursementReason) ??
-      "No RTP reimbursement posture was captured on this packet artifact.",
   };
 }
 

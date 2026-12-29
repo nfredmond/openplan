@@ -373,6 +373,12 @@ describe("the awards list speaks plainly", () => {
     expect(screen.getByText("OpenPlan has no reimbursement process for where this workspace works yet, so stages follow Synthetic general process.")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Start a reimbursement request" })).toHaveLength(2);
   });
+
+  it("gives someone who cannot write a request a place to look, not a task", () => {
+    render(<GrantsAwardsReimbursementSection {...twoProjects()} canWriteInvoices={false} />);
+    expect(screen.queryByRole("link", { name: "Start a reimbursement request" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: "View reimbursement requests" })).toHaveLength(2);
+  });
 });
 
 describe("Grants award project counts", () => {

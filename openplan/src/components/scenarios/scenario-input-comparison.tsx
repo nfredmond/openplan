@@ -1,3 +1,4 @@
+import { RecordedFields } from "@/components/scenarios/recorded-fields";
 import { getManagedRunModeDefinition, isWorkerExecutedRunMode } from "@/lib/models/run-modes";
 import { formatDateTime } from "@/lib/reports/catalog";
 import type { ScenarioComparisonBoardModelRun } from "@/lib/scenarios/comparison-board";
@@ -29,25 +30,6 @@ const VALIDATION_OUTCOMES: Record<string, string> = {
   pass: "Validation passed for its recorded use",
 };
 
-function RecordedFields({ title, fields: { listed, other } }: { title: string; fields: PlanningFields }) {
-  const count = listed.size + other.size;
-  if (!count) return null;
-  return (
-    <details open={count <= 6}>
-      <summary className="cursor-pointer font-medium">{title} ({count})</summary>
-      <dl>
-        {Array.from(listed, ([key, { label, value }]) => (
-          <div key={key}>
-            <dt className="inline text-muted-foreground">{label} </dt>
-            <dd className="inline">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {other.size ? <p>{other.size} not listed</p> : null}
-    </details>
-  );
-}
-
 function SavedRun({ entry, runs, evidence, canWrite }: {
   entry: Entry;
   runs: Map<string, SavedInputRun>;
@@ -70,7 +52,7 @@ function SavedRun({ entry, runs, evidence, canWrite }: {
   // finished result tells us which program won and what distance it used.
   const trip = run.engine_key === "ite_trip_generation" && run.status === "succeeded" ? run.result_summary_json : null;
   // The worksheet also holds results. Only its inputs belong here, so nothing is counted as left out.
-  const used: PlanningFields = { other: new Map(), listed: planningFields(trip ? { tripGenProgram: {
+  const used: PlanningFields = { other: new Map(), blank: new Map(), listed: planningFields(trip ? { tripGenProgram: {
     avgTripLengthMiles: trip.avg_trip_length_miles,
     comparisonBasis: trip.comparison_basis,
     lineItems: evidence.lineItems?.get(run.id),

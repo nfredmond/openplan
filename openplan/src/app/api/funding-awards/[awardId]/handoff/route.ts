@@ -53,7 +53,7 @@ export async function GET(request: NextRequest, context: Context) {
   const legacy = await client!.from("project_milestones").select("id, title, status, target_date, actual_date, assignee_user_id, owner_label, notes, funding_award_id, handoff_origin_revision_id", {count:"exact"}).eq("project_id",award!.project_id).eq("funding_award_id",awardId).eq("milestone_type","obligation").is("handoff_origin_revision_id",null).order("id");
   if(legacy.error)return handoffFailure(legacy.error);
   if(legacy.count!==legacy.data?.length)return NextResponse.json({error:"Complete legacy obligation set unavailable"},{status:503});
-  return NextResponse.json({ legacyObligations:legacy.data, award, application, history: history.data, occurrences: links.data, invoices:invoices.data, issuance:issuance.data, sourceLimits: "Upload the award notice as a PDF in Documents first. Application export PDFs cannot be used here." });
+  return NextResponse.json({ legacyObligations:legacy.data, award, application, history: history.data, occurrences: links.data, invoices:invoices.data, issuance:issuance.data, sourceLimits: "Use a notice PDF uploaded to this workspace. A PDF exported from an OpenPlan application cannot be used." });
 }
 
 export async function POST(request: NextRequest, context: Context) {

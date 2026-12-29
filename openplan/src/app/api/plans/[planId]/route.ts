@@ -3,8 +3,10 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadPlanAccess } from "@/lib/plans/api";
+import { columnUpdates, replacesSchema, saveOverSeenValues } from "@/lib/api/replaced-fields";
 import { addLinks, LINK_OWNERS, removeLinks, type LinkOwner } from "@/lib/api/link-changes";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import {
   buildPlanArtifactCoverage,
   buildPlanReadiness,
@@ -42,10 +44,22 @@ const patchPlanSchema = z
     /** Links to add and links to take out. Every link not named here stays as stored. */
     addLinks: z.array(planLinkInputSchema).max(LINK_OWNERS.plan.max).optional(),
     removeLinks: z.array(planLinkInputSchema).max(LINK_OWNERS.plan.max).optional(),
+    /** What each changed field showed before the edit. A field that holds something else now refuses the save. */
+    replaces: replacesSchema,
   })
-  .refine((value) => Object.values(value).some((item) => item !== undefined), {
+  .refine(({ replaces: _replaces, ...fields }) => Object.values(fields).some((item) => item !== undefined), {
     message: "At least one field must be updated",
   });
+
+const PLAN_FIELDS = {
+  projectId: { column: "project_id", label: "primary project" },
+  title: { column: "title", label: "title" },
+  planType: { column: "plan_type", label: "plan type" },
+  status: { column: "status", label: "status" },
+  geographyLabel: { column: "geography_label", label: "geography label" },
+  horizonYear: { column: "horizon_year", label: "horizon year" },
+  summary: { column: "summary", label: "summary" },
+};
 
 type RouteContext = {
   params: Promise<{ planId: string }>;
@@ -951,41 +965,38 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       linked_id: link.linkedId,
     }));
 
-    const planUpdate: Record<string, unknown> = {};
-    if (parsed.data.projectId !== undefined) {
-      planUpdate.project_id = parsed.data.projectId;
-    }
-    if (parsed.data.title !== undefined) {
-      planUpdate.title = parsed.data.title;
-    }
-    if (parsed.data.planType !== undefined) {
-      planUpdate.plan_type = parsed.data.planType;
-    }
-    if (parsed.data.status !== undefined) {
-      planUpdate.status = parsed.data.status;
-    }
-    if (parsed.data.geographyLabel !== undefined) {
-      planUpdate.geography_label = parsed.data.geographyLabel;
-    }
-    if (parsed.data.horizonYear !== undefined) {
-      planUpdate.horizon_year = parsed.data.horizonYear;
-    }
-    if (parsed.data.summary !== undefined) {
-      planUpdate.summary = parsed.data.summary;
-    }
-
     // The plan row goes first, so a failed update stops the save before any link changes.
+    const { plan } = access;
+    const planUpdate = columnUpdates(PLAN_FIELDS, parsed.data);
     const updatedFields = Object.keys(planUpdate);
     if (updatedFields.length > 0) {
-      const { error: updateError } = await supabase.from("plans").update(planUpdate).eq("id", access.plan.id);
+      const saved = await saveOverSeenValues({
+        fields: PLAN_FIELDS,
+        edit: parsed.data,
+        replaces: parsed.data.replaces,
+        stored: plan,
+        write: (onlyAt) => {
+          const update = supabase.from("plans").update(planUpdate).eq("id", plan.id);
+          return (onlyAt ? update.eq("updated_at", onlyAt) : update).select("id").maybeSingle();
+        },
+        reread: () => loadPlanAccess(supabase, plan.id, user.id, "plans.write").then((now) => ({ data: now.plan })),
+      });
 
-      if (updateError) {
+      if (saved.refused !== null) {
+        audit.warn("plan_update_conflict", { planId: plan.id, updatedFields });
+        return NextResponse.json({ error: saved.refused }, { status: 409 });
+      }
+      if (isWriteFailure(saved.result.error)) {
         audit.error("plan_update_failed", {
-          planId: access.plan.id,
-          message: updateError.message,
-          code: updateError.code ?? null,
+          planId: plan.id,
+          message: saved.result.error?.message,
+          code: saved.result.error?.code ?? null,
         });
         return NextResponse.json({ error: "Failed to update plan. Nothing was saved." }, { status: 500 });
+      }
+      if (writeMatchedNoRows(saved.result)) {
+        audit.error("plan_update_matched_no_rows", { planId: plan.id, updatedFields });
+        return noRowsMatchedResponse({ subject: "plan", targetWasVerified: true });
       }
     }
     // A refused link change says what the save already kept. Sending the same save again is safe.

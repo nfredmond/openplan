@@ -72,7 +72,7 @@ import { ProjectFundingPanel } from "./_components/project-funding-panel";
 import { ProjectDeliveryBoard } from "./_components/project-delivery-board";
 import { ProjectRiskAndDecisionLog } from "./_components/project-risk-decision-log";
 import { ProjectEvidenceAndActivity } from "./_components/project-evidence-activity";
-import { ProjectOverviewTab, ProjectContracts } from "./_components/project-overview-tab";
+import { ProjectOverviewTab, ProjectContracts, readProjectContracts } from "./_components/project-overview-tab";
 import { ProjectInvoiceRegister } from "./_components/project-invoice-register";
 import { ProjectActivityTimeline } from "./_components/project-activity-timeline";
 import { ProjectMapPresencePanel } from "./_components/project-map-presence-panel";
@@ -226,7 +226,7 @@ export default async function ProjectDetailPage({
     projectMembershipResult, workspaceRead, calendarRead, projectCorridorResult, projectRtpLinkResult, availableRunsResult,
     documentsLane, projectRunsResult, projectModelRunsResult, projectReportResult, scenarioSetsResult, scheduleLaneRead, budgetInputs,
     assigneeRosterRead, recordLaneRead, engagementCampaignRead, invoiceResult, projectFundingProfileResult, fundingAwardsResult,
-    fundingOpportunitiesResult, datasetLinksResult, crashRead, aerialEvidence, aerialCached, contractSection,
+    fundingOpportunitiesResult, datasetLinksResult, crashRead, aerialEvidence, aerialCached, contractRows,
   } = await readTogether({
     // Project controls follow the workspace that owns the RLS-readable project.
     // The active workspace remains the navigation context, not write authority.
@@ -329,7 +329,7 @@ export default async function ProjectDetailPage({
     // Cached posture now lives in the aerial-owned aerial_project_posture table
     // (no longer a column on projects).
     aerialCached: () => loadAerialProjectPosture(supabase, project.id),
-    contractSection: () => ProjectContracts({ projectId: project.id, workspaceId: project.workspace_id }),
+    contractRows: () => readProjectContracts(project.id, project.workspace_id),
   });
   const projectRole = projectMembershipResult.error ? null : projectMembershipResult.data?.role;
 
@@ -1227,7 +1227,10 @@ export default async function ProjectDetailPage({
       <PageTabNav tabs={projectTabs} activeKey={activeTab} basePath={`/projects/${project.id}`} searchParams={resolvedSearchParams} ariaLabel="Project sections" />
 
       <PageTabPanel tabKey="overview" active={activeTab === "overview"}>
-        <ProjectOverviewTab contractSection={contractSection}
+        <ProjectOverviewTab
+          contractSection={
+            <ProjectContracts projectId={project.id} workspaceId={project.workspace_id} rows={contractRows} role={projectRole} />
+          }
           postureHeader={{
             project,
             workspaceName: workspaceData?.name ?? null,

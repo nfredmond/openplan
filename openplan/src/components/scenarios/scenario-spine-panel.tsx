@@ -390,7 +390,7 @@ export function ScenarioSpinePanel({ scenarioSetId, canWrite }: {
       <Section
         {...sectionProps("assumption")}
         title="Assumption sets"
-        description="What a branch assumes: growth rates, network changes, policy levers. A comparison that cannot name its assumptions cannot be defended."
+        description="Growth rates, network changes and policies behind a scenario."
         count={spine.counts.assumptionSets}
         formFields={
           <>
@@ -434,7 +434,7 @@ export function ScenarioSpinePanel({ scenarioSetId, canWrite }: {
       <Section
         {...sectionProps("package")}
         title="Data packages"
-        description="Where the numbers came from: an input file, a reference dataset, a model output, an evidence bundle. Recorded so a reader can go back to the source."
+        description="Where the numbers came from: input files, reference data and model outputs."
         count={spine.counts.dataPackages}
         formFields={
           <>
@@ -503,7 +503,7 @@ export function ScenarioSpinePanel({ scenarioSetId, canWrite }: {
       <Section
         {...sectionProps("indicator")}
         title="Indicator snapshots"
-        description="A measured value at a point in time, with the geography and source it was measured against: the thing a comparison is actually comparing."
+        description="Measured values, with their place and source."
         count={spine.counts.indicatorSnapshots}
         formFields={
           <>

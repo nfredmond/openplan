@@ -44,7 +44,7 @@ vi.mock("@/app/(app)/invoicing/_components/reimbursement-lane", () => ({
   ReimbursementLane: () => <div data-testid="reimbursement-lane" />,
 }));
 vi.mock("@/app/(app)/invoicing/_components/receivables-lane", () => ({
-  ReceivablesLane: () => <div data-testid="receivables-lane" />,
+  ReceivablesLane: ({ canOpenContracts }: { canOpenContracts: boolean }) => <div data-testid="receivables-lane" data-contracts={String(canOpenContracts)} />,
 }));
 
 import InvoicingPage from "@/app/(app)/invoicing/page";
@@ -66,6 +66,13 @@ describe("invoices open on the current workspace", () => {
     render(await InvoicingPage({ searchParams: Promise.resolve({ direction }) }));
     expect(screen.getByText(/All workspace members can review these records\. Only workspace owners and administrators can add or change them\./)).toBeInTheDocument();
     expect(screen.queryByText(/Reads are workspace-wide|Nothing here bills you|OpenPlan is free and open source/)).toBeNull();
+  });
+
+  it.each([["viewer", "false"], ["member", "true"], ["owner", "true"]])("tells the register whether a %s can open contracts", async (role, expected) => {
+    loadCurrentMock.mockResolvedValue({ membership: { ...MEMBERSHIPS[1], role }, workspace: { id: "ws-b", name: "City Streets" } });
+    membershipsEqMock.mockResolvedValue({ data: [{ ...MEMBERSHIPS[1], role }], error: null });
+    render(await InvoicingPage({ searchParams: Promise.resolve({ direction: "receivables" }) }));
+    expect(screen.getByTestId("receivables-lane")).toHaveAttribute("data-contracts", expected);
   });
 
   it("shows the register while the client balances are still being read", async () => {

@@ -634,7 +634,7 @@ describe("ScenarioSetDetailPage", () => {
                 candidateRunId: "run-alt-1",
               },
               sourceSummary:
-                "Source context: attached run scorecards from “Protected bike run” and “Existing conditions run”. No behavioral-onramp KPI rows are read by this board or snapshot helper.",
+                "Source context: attached run scorecards from “Protected bike run” and “Existing conditions run” using 4 planner-readable scorecard indicators. No behavioral-onramp KPI rows are read by this board or snapshot helper.",
               baselineAssumptions: "Baseline: Horizon year: 2045",
               alternativeAssumptions: "Alternative: Project package: Protected bike network",
               caveatSummary:
@@ -671,8 +671,9 @@ describe("ScenarioSetDetailPage", () => {
     expect(screen.getByText(/Protected bike package comparison/i)).toBeInTheDocument();
     expect(screen.getByText(/Saved source context/i)).toBeInTheDocument();
     expect(screen.getByText(/Protected bike package compared against Existing conditions/i)).toBeInTheDocument();
-    expect(screen.getByText(/No behavioral-onramp KPI rows are read by this board or snapshot helper/i)).toBeInTheDocument();
-    expect(screen.getByText(/not a validated behavioral forecast/i)).toBeInTheDocument();
+    // Saved before the wording was shortened, and still read in the shorter form.
+    expect(screen.getByText("Runs: “Protected bike run” and “Existing conditions run”.")).toBeInTheDocument();
+    expect(screen.getByText(/^planning analysis and evidence triage only; not a validated behavioral forecast/i)).toBeInTheDocument();
     expect(screen.getByText(/ready for a draft comparison packet/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Export-ready/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/internalSolverKey/i)).not.toBeInTheDocument();
@@ -706,10 +707,9 @@ describe("ScenarioSetDetailPage", () => {
     expect(screen.getByText(/1 needs source review/i)).toBeInTheDocument();
     expect(screen.getByText(/Source context review/i)).toBeInTheDocument();
     expect(screen.getByText(/Source context not recorded/i)).toBeInTheDocument();
-    expect(screen.getByText(/may predate structured source-context metadata/i)).toBeInTheDocument();
-    expect(screen.getByText(/operator verifies the run links, assumptions, caveats, and report packet linkage/i)).toBeInTheDocument();
-    expect(screen.getByText(/No raw behavioral-onramp KPI rows are read or inferred here/i)).toBeInTheDocument();
-    expect(screen.getByText(/Current pairing: Protected bike package vs Existing conditions\./i)).toBeInTheDocument();
+    expect(screen.getByText("Check its runs, assumptions and caveats before using it in a report.")).toBeInTheDocument();
+    expect(screen.getByText(/^Protected bike package vs Existing conditions · Updated/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/onramp|lightweight linkage/i);
     expect(screen.getByText(/Review before export/i)).toBeInTheDocument();
     expect(screen.queryByText(/Saved source context/i)).not.toBeInTheDocument();
   });
@@ -738,7 +738,7 @@ describe("ScenarioSetDetailPage", () => {
                 candidateRunId: "run-alt-1",
               },
               sourceSummary:
-                "Source context: attached run scorecards from “Protected bike run” and “Existing conditions run”. No behavioral-onramp KPI rows are read by this board or snapshot helper.",
+                "Source context: attached run scorecards from “Protected bike run” and “Existing conditions run” using 4 planner-readable scorecard indicators. No behavioral-onramp KPI rows are read by this board or snapshot helper.",
               baselineAssumptions: "Baseline: Horizon year: 2045",
               alternativeAssumptions: "Alternative: Project package: Protected bike network",
               caveatSummary:
@@ -784,7 +784,7 @@ describe("ScenarioSetDetailPage", () => {
     expect(screen.getByText(/Saved source context/i)).toBeInTheDocument();
     expect(screen.getByText(/Source context not recorded/i)).toBeInTheDocument();
     expect(screen.getByText(/ready for a draft comparison packet/i)).toBeInTheDocument();
-    expect(screen.getByText(/No raw behavioral-onramp KPI rows are read or inferred here/i)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/onramp KPI/i);
     expect(screen.queryByText(/rawBehavioralOnrampKpiReader/i)).not.toBeInTheDocument();
   });
 
@@ -813,12 +813,11 @@ describe("ScenarioSetDetailPage", () => {
         ],
         sourceContext: {
           pairingLabel: "Protected bike package compared against Existing conditions",
-          sourceSummary:
-            "Source context: attached run scorecards from “Protected bike run” and “Existing conditions run”. No behavioral-onramp KPI rows are read by this board.",
+          sourceSummary: "Runs: “Protected bike run” and “Existing conditions run”.",
           baselineAssumptions: "Baseline: Horizon year: 2045",
           alternativeAssumptions: "Alternative: Project package: Protected bike network",
           caveatSummary:
-            "Caveat posture: planning analysis and evidence triage only; not a validated behavioral forecast or certified model calibration.",
+            "Planning analysis and evidence triage only; not a validated behavioral forecast or certified model calibration.",
           exportReadiness:
             "Export readiness: ready for a draft comparison packet when the report also carries these run links, assumptions, and caveats.",
           evidenceLabels: ["Overall Score"],
@@ -830,7 +829,8 @@ describe("ScenarioSetDetailPage", () => {
 
     expect(screen.getByText(/Caveat and source context/i)).toBeInTheDocument();
     expect(screen.getByText(/Protected bike package compared against Existing conditions/i)).toBeInTheDocument();
-    expect(screen.getByText(/No behavioral-onramp KPI rows are read by this board/i)).toBeInTheDocument();
+    // The card already names both runs, above this note.
+    expect(screen.queryByText(/^Runs: /)).toBeNull();
     expect(screen.getByText(/not a validated behavioral forecast/i)).toBeInTheDocument();
     expect(screen.getByText(/ready for a draft comparison packet/i)).toBeInTheDocument();
     expect(screen.queryByText(/overallScore/)).not.toBeInTheDocument();
@@ -851,8 +851,8 @@ describe("ScenarioSetDetailPage", () => {
    */
   it("prints why a metric could not be subtracted, beside the two values", async () => {
     const reason =
-      "Measured differently: this run used ingested gtfs service levels, the baseline used openstreetmap " +
-      "stop inventory. A difference between them is a change in how transit was measured, not a change in " +
+      "Measured differently: this run counted stops and service frequency from a transit agency feed, and the " +
+      "baseline counted the stops mapped in OpenStreetMap. A difference between them is a change in how transit was measured, not a change in " +
       "the corridor, so no delta is shown.";
 
     buildScenarioComparisonBoardMock.mockReturnValueOnce([
@@ -907,6 +907,7 @@ describe("ScenarioSetDetailPage", () => {
     await renderPage("comparisons");
 
     expect(screen.getByText("Not comparable")).toBeInTheDocument();
+    expect(screen.getByText("1 metric moved")).toBeInTheDocument();
     expect(screen.getByText(/change in how transit was measured/i)).toBeInTheDocument();
     // Both values still shown: it is the SUBTRACTION that is refused.
     expect(screen.getByText("58")).toBeInTheDocument();
@@ -914,6 +915,20 @@ describe("ScenarioSetDetailPage", () => {
     // And a comparable metric carries no sentence, so it cannot become decoration
     // that appears on every tile and stops being read.
     expect(screen.getAllByText(/change in how transit was measured/i)).toHaveLength(1);
+  });
+
+  it("says nothing could be compared instead of counting no movement", async () => {
+    buildScenarioComparisonBoardMock.mockReturnValueOnce([{
+      entryId: "entry-alt-1", candidateLabel: "Bike package", candidateRunTitle: "Bike run", baselineLabel: "Existing", baselineRunTitle: "Existing run",
+      changedMetricCount: 0, notComparedReason: "Measured differently.", analysisHref: "/explore",
+      headlineMetrics: [{ key: "overallScore", label: "Overall Score", currentLabel: "58", baselineLabel: "45", deltaLabel: "Not comparable",
+        tone: "neutral", incomparable: true, incomparableReason: "Measured differently." }],
+      sourceContext: { pairingLabel: "Pair", sourceSummary: "", caveatSummary: "", exportReadiness: "" },
+    }]);
+    await renderPage("comparisons");
+    expect(screen.getByText("Nothing could be compared")).toBeInTheDocument();
+    expect(screen.getAllByText("Measured differently.")).toHaveLength(1);
+    expect(screen.queryByText(/moved|^Compared$|Ready to compare/)).not.toBeInTheDocument();
   });
 
   it("renders the trip-gen comparison save affordance only when baseline and an alternative both have succeeded runs", async () => {

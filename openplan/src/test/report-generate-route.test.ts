@@ -3400,6 +3400,14 @@ describe("POST /api/reports/[reportId]/generate", () => {
     ]);
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
     const sourceContext = generatedArtifact?.metadata_json?.sourceContext as Record<string, unknown>;
+    // Later pages judge the packet by this record of what it printed.
+    expect(sourceContext.planRecord).toMatchObject({
+      schema: "openplan.rtp-packet-plan.v1",
+      plan: [{ id: "77777777-7777-4777-8777-777777777777" }],
+      chapters: expect.any(Array),
+      financialLines: expect.any(Array),
+      projects: [{ id: "link-1", name: "Nevada County Safety Action Program", values: { role: "constrained" } }],
+    });
 
     expect(sourceContext.rtpFundingSnapshot).toMatchObject({
       linkedProjectCount: 1,
