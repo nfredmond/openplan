@@ -10,7 +10,8 @@
  * what remains.
  *
  * What counts: [VERIFY], [VERIFY: ...] and [OPERATOR: ...] in the final text
- * of final sections. What does not: markers the product prints by design in
+ * of final sections, plus each leftover working draft heading. What does
+ * not: markers the product prints by design in
  * the evidence appendices (the countermeasure table's CMF note, the
  * attachment note) and the Safety seed sources appendix, and text of sections
  * that are not final.
@@ -132,6 +133,13 @@ describe("final section text with unverified items stamps the export DRAFT", () 
     expect(stamps(html)).toEqual(["DRAFT: 2 of 3 sections are not finalized"]);
   });
 
+  it("counts each leftover seed heading even without brackets, but ignores a mention in prose", () => {
+    const text = "Working draft for Oak Road.\r\n  Working draft for Pine Road.\nWe reviewed the Working draft for Main Street.";
+    expect(countUnverifiedItems(text)).toEqual({ verify: 0, placeholders: 2 });
+    expect(stamps(packet([section(1, { final_markdown: "Working draft for Oak Road." })])))
+      .toEqual(["DRAFT: 1 unfilled placeholder remains in 1 section"]);
+  });
+
   it("prints both reasons when attachments are outstanding and items remain", () => {
     const html = packet([section(1, { final_markdown: "A claim [VERIFY]." })], { attachments: [requiredAttachment("missing")] });
     expect(stamps(html)).toEqual([
@@ -164,15 +172,15 @@ describe("final section text with unverified items stamps the export DRAFT", () 
       section(index, { section_key: draft.section_key, title: draft.section_key, final_markdown: draft.draft_markdown })
     );
     const [stamp] = stamps(packet(rows));
-    // Every seeded section ends a manual gap with one [OPERATOR: ...] placeholder.
-    expect(stamp).toMatch(/^DRAFT: (\d+ unverified items?, )?6 unfilled placeholders remain in 6 sections$/);
+    // Each seeded section has a working draft heading and an [OPERATOR: ...] gap.
+    expect(stamp).toMatch(/^DRAFT: (\d+ unverified items?, )?12 unfilled placeholders remain in 6 sections$/);
     const summary = summarizeUnverifiedSections(rows);
     expect(summary.sections.map((entry) => entry.sectionKey)).toEqual(seeded.map((draft) => draft.section_key));
   });
 });
 
 describe("the counter and the stamp text", () => {
-  it("counts [VERIFY], [VERIFY: ...] and [OPERATOR: ...] and nothing else", () => {
+  it("counts [VERIFY], [VERIFY: ...] and [OPERATOR: ...] separately from unrelated words", () => {
     expect(countUnverifiedItems("A [VERIFY] B [VERIFY: source] C [OPERATOR: fill in] D [verify] E [VERIFIED] F VERIFY")).toEqual({
       verify: 2,
       placeholders: 1,

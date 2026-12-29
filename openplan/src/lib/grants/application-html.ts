@@ -9,12 +9,11 @@ import { SAFETY_SEED_CAVEAT, type SafetySeedProvenance } from "./safety-seed-ori
  *  - Only operator-FINAL text renders as application prose. A section that is
  *    not final renders a disclosed outstanding-item block, never silently
  *    disappears and never renders draft text as if approved.
- *  - Missing required attachments stamp the document DRAFT prominently; they
- *    do not block assembly, because an operator legitimately packages a work
- *    in progress — but the reader must never mistake it for submittable.
+ *  - Unfinished sections and missing required attachments stamp the document
+ *    DRAFT without blocking assembly of a work in progress.
  *    Final section text that still holds `[VERIFY]` markers or the Safety
  *    seed's unfilled placeholders stamps it DRAFT too, with the count
- *    (`application-draft-stamps.ts`). Both reasons print when both apply.
+ *    (`application-draft-stamps.ts`). Every applicable reason prints.
  *  - No email address prints: finalizers are named by workspace role.
  *  - The standing evidence caveats travel on the cover verbatim, for the
  *    evidence the document actually carries (`applicableStandingCaveats`), and

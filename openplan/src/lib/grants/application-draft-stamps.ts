@@ -10,12 +10,12 @@
  * application, so the export stamps it DRAFT with the count, and the
  * application workspace says the same before export.
  *
- * WHAT COUNTS. Only the final text of sections whose status is final, the
- * applicant-authored prose of the packet:
+ * The unfinished-section count uses status alone. Only final sections
+ * contribute markers in their text:
  *  - `[VERIFY]` and `[VERIFY: ...]`, this product's mark for a claim nobody has
  *    confirmed, wherever the final text holds one (seeded or typed);
  *  - `[OPERATOR: ...]`, the Safety seed's placeholder for a manual gap
- *    (`buildSs4aSafetyDrafts`), left unfilled.
+ *    (`buildSs4aSafetyDrafts`), and each leftover working draft heading.
  *
  * WHAT DOES NOT. Markers the product prints by design outside section text:
  * the evidence appendices' notes, the countermeasure table's CMF notes, the
@@ -25,6 +25,7 @@
  */
 
 import type { ApplicationAttachmentRow } from "@/lib/grants/application";
+import { SAFETY_SEED_HEADING } from "./safety-seed-origin";
 
 const VERIFY_MARKER = /\[VERIFY(?:\]|:[^\]\n]*\])/g;
 const PLACEHOLDER_MARKER = /\[OPERATOR:[^\]\n]*\]/g;
@@ -42,7 +43,9 @@ export function countUnverifiedItems(text: string | null | undefined): Unverifie
   if (!text) return { verify: 0, placeholders: 0 };
   return {
     verify: text.match(VERIFY_MARKER)?.length ?? 0,
-    placeholders: text.match(PLACEHOLDER_MARKER)?.length ?? 0,
+    placeholders:
+      (text.match(PLACEHOLDER_MARKER)?.length ?? 0) +
+      text.split(/\r\n?|\n/).filter((line) => line.trimStart().startsWith(SAFETY_SEED_HEADING)).length,
   };
 }
 
@@ -78,7 +81,7 @@ export function unverifiedItemsLabel(count: UnverifiedItemCount): string {
 
 /**
  * The DRAFT stamp reason, or null when no final section holds an item:
- * "DRAFT: 45 unverified items, 6 unfilled placeholders remain in 6 sections".
+ * "DRAFT: 45 unverified items, 12 unfilled placeholders remain in 6 sections".
  */
 export function unverifiedDraftStamp(summary: UnverifiedSectionSummary): string | null {
   if (summary.sections.length === 0) return null;
