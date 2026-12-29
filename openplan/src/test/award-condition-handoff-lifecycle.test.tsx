@@ -155,6 +155,25 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(screen.queryByText(/Recorded award ceiling/)).toBeNull();
   });
 
+  it("names missing amounts and offers only selected PDF titles for evidence", async () => {
+    const empty = { ...history(null, o1), award: { ...history(null, o1).award, workspace_id: awardId }, history: [] };
+    const notice = { workspace_id: awardId, id: r2, title: "Bridge award letter", content_type: "application/pdf", source_kind: "uploaded_pdf", status: "stored" };
+    vi.stubGlobal("fetch", vi.fn(async (url) => reply(String(url).includes("documents") ? { documents: [notice] } : empty)));
+    render(<AwardConditionHandoff canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Review these terms" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Review these terms" }));
+    expect.soft(screen.getByLabelText("Currency code, such as USD")).toHaveAccessibleDescription("Enter the currency code, such as USD.");
+    expect.soft(screen.getByLabelText("Required match, or 0 if none")).toHaveAccessibleDescription("Enter the required match, or 0 if none.");
+    fireEvent.change(screen.getByLabelText("Notice version"), {target: {value: "1"}});
+    expect.soft(screen.getAllByLabelText(/^Document showing/)[0]).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Find an uploaded notice" }));
+    await screen.findByRole("option", { name: notice.title });
+    fireEvent.change(screen.getByLabelText("Award notice PDF"), {target: {value: r2}});
+    for (const choice of screen.getAllByLabelText(/^Document showing/)) {
+      expect(within(choice).getByRole("option", { name: notice.title })).toHaveValue(r2);
+    }
+  });
+
   // Defect 3 of the grants walk: a refused review printed raw checks and 250,000 was not an amount.
   it("says in plain words beside each box what it needs, and keeps what was typed",async()=>{
     const empty={...history(null,o1),history:[]};
