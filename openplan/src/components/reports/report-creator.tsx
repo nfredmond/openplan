@@ -1,4 +1,5 @@
 "use client";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { GuidedComparisonPicker } from "@/components/reports/guided-comparison-picker";
 
 /**
@@ -195,6 +196,7 @@ type ReportFlowValues = {
 };
 
 export function ReportCreator({
+  calendar = null,
   projects,
   runs,
   modelingCountyRuns = [],
@@ -203,6 +205,7 @@ export function ReportCreator({
   projectsUnreadable = false,
   safetyIngestOptionsByProject = {},
 }: {
+  calendar?: WorkspaceCalendar | null;
   projects: ProjectOption[];
   runs: RunOption[];
   modelingCountyRuns?: ModelingCountyRunOption[];
@@ -460,7 +463,7 @@ export function ReportCreator({
                         {safetyOptions.map((option) => (
                           <option key={option.id} value={option.id}>
                             {option.sourceLabel} · {option.crashCount.toLocaleString("en-US")} reported ·{" "}
-                            {new Date(option.createdAt).toLocaleDateString("en-US")}
+                            {formatWorkspaceRecordTime(option.createdAt, calendar)}
                           </option>
                         ))}
                       </select>
@@ -581,7 +584,7 @@ export function ReportCreator({
                               {run.title}
                             </span>
                             <span className="block text-label text-muted-foreground">
-                              {new Date(run.created_at).toLocaleString("en-US")}
+                              {formatWorkspaceRecordTime(run.created_at, calendar)}
                             </span>
                           </span>
                         </label>

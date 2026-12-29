@@ -105,9 +105,9 @@ describe("RtpReportDetail", () => {
           generatedAt: "2026-03-28T18:00:00.000Z",
           enabledSectionKeys: ["project_pipeline"],
           readinessLabel: "Ready",
-          readinessReason: "Packet is aligned.",
+          readinessReason: "Earlier readiness wording.",
           workflowLabel: "On track",
-          workflowDetail: "All source sections are captured.",
+          workflowDetail: "Older wording for the same status.",
           chapterCount: 8,
           chapterCompleteCount: 8,
           chapterReadyForReviewCount: 8,
@@ -119,10 +119,10 @@ describe("RtpReportDetail", () => {
           presetDetail: null,
           fundingSnapshot: null,
           publicReviewLabel: "Approved comments ready",
-          publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
+          publicReviewDetail: "Earlier public review wording.",
           publicReviewTone: "success",
           cycleLevelCampaignCount: 1,
-          chapterLevelCampaignCount: 0,
+          chapterLevelCampaignCount: null,
           pendingCommentCount: 0,
           approvedCommentCount: 2,
           readyCommentCount: 2,
@@ -177,6 +177,8 @@ describe("RtpReportDetail", () => {
     expect(screen.queryByText("Synthetic packet preview")).not.toBeInTheDocument();
 
 
+    expect(screen.queryByText("Generated with 0, current source is 0.")).not.toBeInTheDocument();
+    expect(screen.getByText("No changes found")).toBeInTheDocument();
     expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Release review ready").length).toBeGreaterThan(0);
     expect(screen.getByText(/Next step: Open release review\./i)).toBeInTheDocument();
@@ -191,7 +193,13 @@ describe("RtpReportDetail", () => {
     expect(screen.getByText("Approved and sorted by topic.")).toBeInTheDocument();
   });
 
-  it("surfaces the grants follow-through lane when RTP funding posture still needs cross-module work", () => {
+  it.each([true, false, "ceiling"] as const)("keeps grant actions available with changed review counts: %s", (variant) => {
+    const changed = variant === true;
+    // Awards with managed terms carry a recorded ceiling and no assessed dollars.
+    const ceiling = (amount: string) => variant === "ceiling" ? {
+      unfundedAfterLikelyAmount: null, outstandingReimbursementAmount: null,
+      comparableFunding: { state: "exact" as const, amountMeaning: "recorded_award_ceiling" as const, currency: "USD", ceiling: amount, match: "0.00", reasons: [], versions: [] },
+    } : {};
     render(
       <RtpReportDetail
         calendar={null}
@@ -255,13 +263,14 @@ describe("RtpReportDetail", () => {
           presetLabel: null,
           presetStatusLabel: null,
           presetDetail: null,
-          fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains." }),
-          publicReviewLabel: "Approved comments ready",
+          fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
+            ...(changed ? { unfundedAfterLikelyAmount: 3975000 } : {}), ...ceiling("100.00") }),
+          publicReviewLabel: changed ? "Approved comments ready" : "Public review active",
           publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
           publicReviewTone: "success",
           cycleLevelCampaignCount: 1,
-          chapterLevelCampaignCount: 0,
-          pendingCommentCount: 0,
+          chapterLevelCampaignCount: changed ? 0 : 1,
+          pendingCommentCount: changed ? 0 : 1,
           approvedCommentCount: 2,
           readyCommentCount: 2,
         }}
@@ -281,7 +290,8 @@ describe("RtpReportDetail", () => {
           presetLabel: null,
           presetStatusLabel: null,
           presetDetail: null,
-          fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains." }),
+          fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
+            ...(changed ? { unfundedAfterLikelyAmount: 2500000 } : {}), ...ceiling("250.00") }),
           publicReviewLabel: "Public review active",
           publicReviewDetail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.",
           publicReviewTone: "warning",
@@ -294,11 +304,24 @@ describe("RtpReportDetail", () => {
       />
     );
 
+    if (variant !== false) {
+      expect(screen.queryByText("Packet current")).not.toBeInTheDocument();
+      expect(screen.getAllByText("Refresh recommended").length).toBeGreaterThan(0);
+      expect(screen.getByText(/Next step: Refresh packet\./i)).toBeInTheDocument();
+      // Changed amounts read as money, and a changed award ceiling is a change.
+      expect(document.body).toHaveTextContent(changed
+        ? "Uncovered: $3,975,000 to $2,500,000."
+        : "Recorded award ceilings: 100.00 USD to 250.00 USD.");
+    } else {
+      expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
+      expect(screen.getByText(/Next step: Close pending comment review\./i)).toBeInTheDocument();
+    }
     expect(screen.getByText("Grant actions")).toBeInTheDocument();
     expect(screen.getAllByText("Public review active").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Next step: Close pending comment review\./i)).toBeInTheDocument();
     expect(screen.getAllByText(/1 comment is still waiting for operator review/i).length).toBeGreaterThan(0);
+    // Awards with managed terms have no assessed gap to resolve.
+    if (variant === "ceiling") return;
     const link = screen.getByRole("link", { name: /Open gap resolution/i });
     expect(link).toHaveAttribute("href", "/grants#grants-gap-resolution-lane");
     // 3 linked, 1 funded, 1 with a gap: the third has no need, so the gap total leaves it out.

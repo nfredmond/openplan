@@ -1148,6 +1148,13 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       }
     });
 
+  it("shows report dates on the report workspace calendar", async () => {
+    workspaceMaybeSingleMock.mockResolvedValue({ data: { ...(await workspaceMaybeSingleMock()).data, time_zone: "America/Chicago" }, error: null });
+    render(await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) }));
+    expect(document.body.textContent).toContain("Created March 28, 2026 at 12:00 (America/Chicago)");
+    expect(document.body.textContent).toContain("Updated March 28, 2026 at 13:05 (America/Chicago)");
+  });
+
   it("defaults standard report detail to read-only when permission props are omitted", async () => {
     selectNarrativeAccessFixture();
     const page = await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) });
@@ -1573,21 +1580,21 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expectNoGuidedWorkerReads();
       const row = within(document.getElementById("drift-since-generation")!).getByText("Scenario basis").parentElement!.parentElement!;
       if (basis === "legacy") {
-        expect(row).toHaveTextContent("unassessed");
+        expect(row).toHaveTextContent("Unassessed");
         expect(row).toHaveTextContent("missing fields do not establish zero or a source change");
         expect(row).not.toHaveTextContent("comparisons 0 -> 1");
-        expect(row).not.toHaveTextContent("unchanged");
+        expect(row).not.toHaveTextContent("Unchanged");
         expect(screen.queryByText(/Changed sources:.*Scenario basis/)).not.toBeInTheDocument();
         expect(guidedPageMocks.controls).toHaveBeenCalledWith(expect.objectContaining({
           driftSummary: expect.objectContaining({ changedCount: 0, unassessedLabels: ["Scenario basis"] }),
           guidedComparison: expect.objectContaining({ liveEvidenceStatus: "unassessed", problem: null }),
         }));
       } else if (basis === "explicit unchanged") {
-        expect(row).toHaveTextContent("unchanged");
-        expect(row).not.toHaveTextContent("unassessed");
+        expect(row).toHaveTextContent("Unchanged");
+        expect(row).not.toHaveTextContent("Unassessed");
         expect(screen.queryByText(/Changed sources:.*Scenario basis/)).not.toBeInTheDocument();
       } else {
-        expect(row).toHaveTextContent("updated");
+        expect(row).toHaveTextContent("Updated");
         expect(guidedPageMocks.controls).toHaveBeenCalledWith(expect.objectContaining({
           driftSummary: expect.objectContaining({ changedCount: 1, labels: ["Scenario basis"] }),
         }));
@@ -1616,7 +1623,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expect(screen.queryByText(/Review changed source areas and regenerate/)).not.toBeInTheDocument();
       if (tab === "history") {
         const row = within(document.getElementById("drift-since-generation")!).getByText("Scenario basis").parentElement!.parentElement!;
-        expect(row).toHaveTextContent("unassessed");
+        expect(row).toHaveTextContent("Unassessed");
         expect(row).not.toHaveTextContent(/updated|unchanged|snapshot changed/);
         expect(row).toHaveTextContent("Live shared-spine queries are pending");
         expect(row).toHaveTextContent("Live counts, shared-spine timing and retained snapshot presence remain unassessed");
@@ -1646,7 +1653,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       }));
       if (tab === "history") {
         const row = within(document.getElementById("drift-since-generation")!).getByText("Scenario basis").parentElement!.parentElement!;
-        expect(row).toHaveTextContent("updated");
+        expect(row).toHaveTextContent("Updated");
         expect(row).toHaveTextContent("Live shared-spine queries are pending");
       } else {
         expect(screen.getByText("Generated file status").parentElement!).toHaveTextContent("Refresh recommended");
@@ -1689,7 +1696,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       await renderReport("history");
       expect(scenarioComparisonSnapshotsInMock).toHaveBeenLastCalledWith("scenario_set_id", ["scenario-set-1"]);
       const row = within(document.getElementById("drift-since-generation")!).getByText("Scenario basis").parentElement!.parentElement!;
-      expect(row).toHaveTextContent("updated");
+      expect(row).toHaveTextContent("Updated");
       expect(row).not.toHaveTextContent("Live shared-spine queries are pending");
       expect(guidedPageMocks.controls).toHaveBeenLastCalledWith(expect.objectContaining({
         driftSummary: expect.objectContaining({ changedCount: 1, labels: ["Scenario basis"] }),
@@ -1886,8 +1893,8 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     guidedPageMocks.realControls = true;
     await renderReport("history");
     const row = screen.getByText("Crash evidence read").parentElement!;
-    expect(row).toHaveTextContent("unassessed");
-    expect(row).not.toHaveTextContent("updated");
+    expect(row).toHaveTextContent("Unassessed");
+    expect(row).not.toHaveTextContent("Updated");
     expect(row).not.toHaveTextContent(/regenerat/i);
   });
 
@@ -2026,7 +2033,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
 
     expect(screen.getByText("Crash evidence read")).toBeInTheDocument();
     expect(screen.getByText(/a failed read does not establish a source change or unchanged inputs/i)).toBeInTheDocument();
-    expect(screen.getByText("Crash evidence read").parentElement!).toHaveTextContent("unassessed");
+    expect(screen.getByText("Crash evidence read").parentElement!).toHaveTextContent("Unassessed");
 
     cleanup();
     stageFailedCrashReadArtifact();
@@ -2180,8 +2187,9 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       screen.getByText(/Snapshot Draft · 7 ready \/ 12 items/i)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Downtown alternatives: 3\/28\/2026.*3\/28\/2026/i)
+      screen.getByText(/Downtown alternatives: March 28, 2026.*March 28, 2026/i)
     ).toBeInTheDocument();
+    expect(meetingsOrderMock).toHaveBeenCalledWith("meeting_at", { ascending: false, nullsFirst: false });
     expect(
       screen.getByText(/Deliverables: 2 -> 3\./i)
     ).toBeInTheDocument();
@@ -2229,7 +2237,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     await renderReport("packet");
 
     expect(screen.queryByText(/^Not yet$/i)).not.toBeInTheDocument();
-    expect(screen.getAllByText(/3\/28\/2026/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/March 28, 2026/i).length).toBeGreaterThan(0);
   });
 
   it("reads the live gate board for this report's project, not the whole workspace", async () => {

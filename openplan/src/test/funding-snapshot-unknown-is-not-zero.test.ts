@@ -105,7 +105,7 @@ describe("a saved funding snapshot with a missing reimbursement figure", () => {
 
   it("writes Not recorded in the drift row instead of $0", () => {
     const live = storedSnapshot({});
-    const drift = buildFundingPostureDriftItem(snapshot, live);
+    const drift = buildFundingPostureDriftItem(snapshot, live, null);
     expect(drift?.detail).toContain("Uninvoiced awards: Not recorded -> $500,000.");
     expect(drift?.detail).not.toContain("$0 ->");
   });
@@ -133,7 +133,7 @@ describe("a saved funding snapshot with real zeros", () => {
   });
 
   it("writes a recorded $0 as $0 in the drift row", () => {
-    const drift = buildFundingPostureDriftItem(snapshot, storedSnapshot({}));
+    const drift = buildFundingPostureDriftItem(snapshot, storedSnapshot({}), null);
     expect(drift?.detail).toContain("Uninvoiced awards: $0 -> $500,000.");
   });
 });

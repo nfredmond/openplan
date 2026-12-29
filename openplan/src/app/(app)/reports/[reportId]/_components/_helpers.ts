@@ -1,8 +1,9 @@
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { createClient } from "@/lib/supabase/server";
 import { assertCompleteFundingRead, readComparableFunding } from "@/lib/grants/award-handoff";
 import type { ReportNarrativeDraftRow } from "@/components/reports/report-narrative-draft-panel";
 import type { PortfolioFundingSnapshot } from "@/lib/projects/funding";
-import { formatDateTime, sectionSupportsAiNarrative } from "@/lib/reports/catalog";
+import { sectionSupportsAiNarrative } from "@/lib/reports/catalog";
 import type { ReportScenarioSetLink } from "@/lib/reports/scenario-provenance";
 import type {
   ProjectStageGateSnapshot,
@@ -10,7 +11,6 @@ import type {
   StageGateWorkflowState,
 } from "@/lib/stage-gates/summary";
 import type {
-  CurrentProjectRecordEntry,
   DriftStatus,
   EngagementCampaignSnapshot,
   LinkedRunRow,
@@ -318,8 +318,8 @@ export function summarizeScenarioSources(scenarioSetId: string, rows: {
   };
 }
 
-export function formatCompactDateTime(value: string | null | undefined): string {
-  return value ? formatDateTime(value) : "Unavailable";
+export function formatCompactDateTime(value: string | null | undefined, calendar: WorkspaceCalendar | null): string {
+  return value ? formatWorkspaceRecordTime(value, calendar) : "Unavailable";
 }
 
 /** Report packets disclose rounding. Unavailable totals remain unassessed. */
@@ -347,19 +347,6 @@ export function asEngagementCampaignSnapshot(
     title,
     status: asNullableString(record.status),
     updatedAt: asNullableString(record.updatedAt),
-  };
-}
-
-export function buildCurrentProjectRecordEntry<
-  T extends { title: string | null; created_at: string | null },
->(
-  items: T[],
-  getAt: (item: T) => string | null
-): CurrentProjectRecordEntry {
-  return {
-    count: items.length,
-    latestTitle: items[0]?.title ?? null,
-    latestAt: items[0] ? getAt(items[0]) : null,
   };
 }
 
