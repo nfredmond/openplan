@@ -99,6 +99,8 @@ import { HighInjuryNetworkPanel, type HighInjuryNetworkReportTarget } from "./hi
 import { HIGH_INJURY_NETWORK_COLOR, highInjuryNetworkFeatureCollection } from "@/lib/safety/high-injury-network";
 import { fitInstructionFromGeometry } from "@/lib/cartographic/geometry-bbox";
 
+const NOTHING_MATCHES = "Nothing matches these filters in this area, so there is nothing to export.";
+
 function CutoffProvenanceLink({
   provenance,
   short = false,
@@ -2395,13 +2397,14 @@ export function SafetyWorkspace({
               // unfinished one may still hold crashes here. The note then names
               // the next step and claims nothing about storage.
               disabledReason={
-                liveRead || !bbox ? null :
+                liveRead ? (liveRead.collection.features.length > 0 && visibleFeatures.length === 0 ? NOTHING_MATCHES : null) :
+                !bbox ? null :
                 !response ? "Nothing to export until crashes load." :
                 !ingest && response.matchedCount === 0 ? "Retrieve crashes for this area first." :
                 ingest?.status === "no_coverage" ? "No source covers this area, so there is nothing to export." :
                 response.custodyWarning ? response.custodyWarning :
                 response.matchedCount > 0 ? null :
-                "Nothing matches these filters in this area, so there is nothing to export."
+                NOTHING_MATCHES
               }
             />
           </div>}

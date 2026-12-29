@@ -1366,6 +1366,41 @@ describe("SafetyWorkspace coverage disclosure", () => {
     await waitFor(() => expect(screen.getByText(/Showing 1 of 2 mappable/i)).toBeInTheDocument());
   });
 
+  it("matches nothing, and turns the downloads off, once every severity is switched off", async () => {
+    // Answers the way the route does: an empty `severity=` matches no crash.
+    const asked: (string | null)[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+      const severity = new URL(String(input), "http://localhost").searchParams.get("severity");
+      asked.push(severity);
+      return mockCrashResponse([], severity === "" ? 0 : 521);
+    }));
+
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest({ severityCompleteness: "kabco_full" })} studyArea={seededStudyArea()} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Download CSV" })).toBeEnabled());
+
+    const severity = screen.getByRole("group", { name: /Severity/i });
+    for (const chip of within(severity).getAllByRole("button", { pressed: true })) fireEvent.click(chip);
+
+    expect(within(severity).queryAllByRole("button", { pressed: true })).toHaveLength(0);
+    expect(await screen.findByText("Nothing matches these filters in this area, so there is nothing to export.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download CSV" })).toBeDisabled();
+    expect(asked.at(-1)).toBe("");
+  });
+
+  it("turns the downloads off when no crash of a live read matches the filters", async () => {
+    const response = await realReadOnlyResponse([liveRecord({ externalId: "a", severity: "fatal" })]);
+    vi.stubGlobal("fetch", routedFetch(mockCrashResponse(), response) as unknown as typeof fetch);
+
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
+    selectStudyArea("tx-county");
+    fireEvent.click(await screen.findByRole("button", { name: /Retrieve crash data/i }));
+    await screen.findByText(/Showing 1 of 1 mappable/i);
+    fireEvent.click(screen.getByRole("button", { name: /^Fatal/ }));
+
+    expect(await screen.findByText(/Showing 0 of 1 mappable/i)).toBeInTheDocument();
+    expect(screen.getByText("Nothing matches these filters in this area, so there is nothing to export.")).toBeInTheDocument();
+  });
+
   it("disables a facet the covering source has no field for, and says why", async () => {
     // NOT A DESCRIBED FIXTURE. The coverage declaration here comes from the REAL
     // adapter the real registry resolves for an area only a read-only source

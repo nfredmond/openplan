@@ -23,7 +23,8 @@ function unavailableFilter(ingest: SafetyCrashEvidenceIngest, selection: CrashFi
   const scope = ingest.severityCompleteness;
   for (const facet of CRASH_FILTER_FACETS) {
     const values = narrowedChoice(facet, selection[facet.id]);
-    if (!values.length) continue;
+    if (values === null) continue;
+    if (!values.length) return "Choose at least one severity.";
     if (facet.id === "severity") {
       if (fatalOnly && !values.includes("fatal")) return "This source covers fatal crashes only.";
       if (!fatalOnly && !separatesSeriousInjuries(scope) && values.includes("severe_injury") !== values.includes("injury")) {
