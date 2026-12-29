@@ -233,10 +233,11 @@ export function buildScenarioComparisonBoard({
       const deltas = buildMetricDeltas(evidence.metrics, baselineEvidence.metrics);
       const coverage = compareCrashCoverage(evidence.metrics, baselineEvidence.metrics);
       const changedMetricCount = deltas.filter((metric) => metric.delta !== null && metric.delta !== 0).length;
-      // The first refused figure is the overall score, which carries every reason that applies.
       const notComparedReason = deltas.some((metric) => metric.delta !== null)
         ? null
-        : deltas.find((metric) => metric.incomparable)?.incomparableReason ?? "These two runs have no figure in common.";
+        : deltas.reduce((text, { incomparableReason }) =>
+            incomparableReason && !text.includes(incomparableReason) ? `${text} ${incomparableReason}`.trim() : text, "")
+          || "These two runs have no figure in common.";
       const headlineMetrics = deltas.slice(0, 4).map((metric) => ({
         key: metric.key,
         label: metric.label,

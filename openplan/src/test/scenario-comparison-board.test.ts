@@ -152,12 +152,11 @@ describe("buildScenarioComparisonBoard", () => {
     });
 
     expect(card?.sourceContext.pairingLabel).toBe("Protected bike package compared against Existing conditions");
-    expect(card?.sourceContext.sourceSummary).toContain("attached run scorecards");
-    expect(card?.sourceContext.sourceSummary).toContain("No behavioral-onramp KPI rows are read by this board");
+    expect(card?.sourceContext.sourceSummary).toBe("Runs: “Protected bike run” and “Existing conditions run”.");
     expect(card?.sourceContext.baselineAssumptions).toContain("Horizon year: 2045");
     expect(card?.sourceContext.baselineAssumptions).toContain("Network source: County public network");
     expect(card?.sourceContext.alternativeAssumptions).toContain("Project package: Protected bike network");
-    expect(card?.sourceContext.caveatSummary).toContain("not a validated behavioral forecast");
+    expect(card?.sourceContext.caveatSummary).toMatch(/^Planning analysis .*not a validated behavioral forecast/);
     expect(card?.sourceContext.exportReadiness).toContain("ready for a draft comparison packet");
     expect(card?.sourceContext.evidenceLabels).toEqual([
       "Overall Score",
@@ -486,6 +485,15 @@ describe("buildScenarioComparisonBoard", () => {
     expect(refused.notComparedReason).toMatch(/^Measured differently: /);
     expect(refused.sourceContext.exportReady).toBe(false);
     expect(refused.sourceContext.exportReadiness).toMatch(/nothing could be compared/);
+
+    // Overall scores are withheld on both sides, so only the safety score carries the crash reason.
+    const otherYears = { ...crashes, yearsQueried: [2019] };
+    const twoReasons = boardFor(
+      { accessibilityScore: 45, safetyScore: 50, sourceSnapshots: { crashes, transit: osmTransit() } },
+      { runMetrics: { accessibilityScore: 58, safetyScore: 50, sourceSnapshots: { crashes: otherYears, transit: gtfsTransit() } } }
+    ).notComparedReason;
+    expect(twoReasons).toMatch(/^Measured differently: .* The runs cover different crash years\.$/);
+    expect(twoReasons?.match(/Measured differently/g)).toHaveLength(1);
 
     const measuredTheSame = { sourceSnapshots: { crashes, transit: osmTransit() } };
     expect(boardFor({ ...measuredTheSame, overallScore: 50 }, { runMetrics: { ...measuredTheSame, pctZeroVehicle: 4 } }).notComparedReason)

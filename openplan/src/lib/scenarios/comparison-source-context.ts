@@ -121,8 +121,15 @@ export function asScenarioComparisonSourceContext(value: unknown): ScenarioCompa
 export function scenarioComparisonSourceContextFromMetadata(
   metadata: unknown
 ): ScenarioComparisonSourceContext | null {
-  const record = asRecord(metadata);
-  return asScenarioComparisonSourceContext(record?.sourceContext);
+  const context = asScenarioComparisonSourceContext(asRecord(metadata)?.sourceContext);
+  // Comparisons saved before December 2026 hold longer wording around the same runs and caveats.
+  return context && {
+    ...context,
+    sourceSummary: context.sourceSummary
+      ?.replace("Source context: attached run scorecards from ", "Runs: ")
+      .replace(/(?: using [^”]*)?\. No behavioral-onramp .*$/, "."),
+    caveatSummary: context.caveatSummary?.replace("Caveat posture: ", ""),
+  };
 }
 
 function dedupeStrings(values: Array<string | null | undefined>): string[] {
@@ -351,14 +358,6 @@ export function buildScenarioComparisonSourceContext({
   status,
 }: ScenarioComparisonSourceContextInput): ScenarioComparisonSourceContext {
   const evidenceLabels = dedupeStrings(rawEvidenceLabels).slice(0, 12);
-  const evidenceCount =
-    typeof indicatorDeltaCount === "number" ? indicatorDeltaCount : changedMetricCount ?? evidenceLabels.length;
-  const evidenceLabelSummary =
-    evidenceLabels.length > 0
-      ? `${evidenceLabels.length} planner-readable scorecard indicator${evidenceLabels.length === 1 ? "" : "s"}`
-      : evidenceCount > 0
-        ? `${evidenceCount} saved indicator delta${evidenceCount === 1 ? "" : "s"}`
-        : "attached run scorecard evidence";
   const hasMovement = (changedMetricCount ?? indicatorDeltaCount ?? 0) > 0;
   const exportReady = (status ?? "draft") === "ready" || hasMovement;
   const caveats = dedupeStrings([DEFAULT_SCENARIO_COMPARISON_CAVEAT, ...rawCaveats]).slice(0, 12);
@@ -376,10 +375,10 @@ export function buildScenarioComparisonSourceContext({
       candidateEntryLabel: candidateEntry.label,
       candidateRunId: candidateEntry.attached_run_id ?? null,
     },
-    sourceSummary: `Source context: attached run scorecards from “${candidateRunTitle}” and “${baselineRunTitle}” using ${evidenceLabelSummary}. No behavioral-onramp KPI rows are read by this board or snapshot helper.`,
+    sourceSummary: `Runs: “${candidateRunTitle}” and “${baselineRunTitle}”.`,
     baselineAssumptions: formatScenarioPlannerAssumptions("Baseline", baselineEntry.assumptions_json),
     alternativeAssumptions: formatScenarioPlannerAssumptions("Alternative", candidateEntry.assumptions_json),
-    caveatSummary: `Caveat posture: ${caveats.join(" ")}`,
+    caveatSummary: caveats.join(" "),
     caveats,
     exportReady,
     exportReadiness: nothingCompared

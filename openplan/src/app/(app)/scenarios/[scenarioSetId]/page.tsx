@@ -1016,7 +1016,6 @@ export default async function ScenarioSetDetailPage({
                       </p>
                       <h4 className="mt-2 text-sm font-semibold text-foreground">{card.sourceContext.pairingLabel}</h4>
                       <div className="mt-2 space-y-1.5 text-sm text-muted-foreground">
-                        <p>{card.sourceContext.sourceSummary}</p>
                         <p>{card.sourceContext.caveatSummary}</p>
                         <p>{card.sourceContext.exportReadiness}</p>
                       </div>
@@ -1233,18 +1232,7 @@ export default async function ScenarioSetDetailPage({
                           <StatusBadge tone="warning">Review before export</StatusBadge>
                         </div>
                         <div className="mt-2 space-y-1.5 text-sm text-muted-foreground">
-                          <p>
-                            This saved comparison may predate structured source-context metadata or may have been saved without
-                            it. Treat it as a saved comparison record only until an operator verifies the run links, assumptions,
-                            caveats, and report packet linkage.
-                          </p>
-                          <p>
-                            No raw behavioral-onramp KPI rows are read or inferred here; regenerate the snapshot through the
-                            scenario comparison helper to capture planner-readable source context.
-                          </p>
-                          <p>
-                            Current pairing: {snapshot.candidateEntry?.label ?? "Unknown alternative"} vs {snapshot.baselineEntry?.label ?? "Unknown baseline"}.
-                          </p>
+                          <p>Check its runs, assumptions and caveats before using it in a report.</p>
                         </div>
                       </div>
                     )}

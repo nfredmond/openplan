@@ -228,9 +228,9 @@ const BASELINE: Readonly<Record<string, number>> = {
   mode: 9,
   "moderation queue": 1,
   // 15 on 2026-12-28: the application screen says a Safety seed "requires staff review".
-  operator: 15,
+  operator: 14,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 48,
+  packet: 47,
   payload: 2,
   populate: 0,
   posture: 7,
@@ -241,7 +241,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 174,
+  record: 173,
   registry: 4,
   resolve: 2,
   scaffold: 2,
