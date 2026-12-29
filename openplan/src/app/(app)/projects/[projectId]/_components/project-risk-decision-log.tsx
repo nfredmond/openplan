@@ -8,7 +8,7 @@ import {
 import { RecordAssigneeControl } from "@/components/projects/record-assignee-control";
 import { RecordEditControl } from "@/components/projects/record-edit-control";
 import { DecisionOutcomeControl } from "@/components/projects/decision-outcome-control";
-import { dateTimeInputOf, todayIn, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { dateTimeInputOf, todayIn, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
   fmtDateTime,
@@ -64,8 +64,8 @@ type ProjectRiskAndDecisionLogProps = {
   meetingsReadFailed?: boolean;
   /** Lanes holding more rows than were read. */
   truncated?: { risks: boolean; issues: boolean; decisions: boolean; meetings: boolean };
-  /** The project's workspace calendar: decision days and meeting times are read and typed on it. */
-  calendar: WorkspaceCalendar;
+  /** The project's workspace calendar: decision days and meeting times are read and typed on it. Null when it could not be verified; UTC stands in. */
+  calendar: WorkspaceCalendar | null;
   /**
    * The workspace roster, or an explicit failure, for the issue lane's
    * assignee. Required for the same reason `projectId` is: an optional prop the
@@ -103,8 +103,9 @@ export function ProjectRiskAndDecisionLog({
   calendar,
   assigneeRoster,
 }: ProjectRiskAndDecisionLogProps) {
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
   // A UTC fallback turns over early across the Americas, so the browser's day stands in.
-  const today = calendar.source === "utc_fallback" ? undefined : todayIn(calendar.timeZone);
+  const today = !calendar || calendar.source === "utc_fallback" ? undefined : todayIn(timeZone);
   // Open work first, newest change first within each; settled rows wait behind "Show all".
   const orderedRisks = [...(risks ?? [])].sort((left, right) => Number(isSettledRisk(left)) - Number(isSettledRisk(right)));
   const orderedIssues = [...(issues ?? [])].sort(
@@ -259,7 +260,7 @@ export function ProjectRiskAndDecisionLog({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{decision.title}</h3>
-                        {decision.decided_at ? <p className="module-record-stamp">{formatWorkDeadlineDate(decision.decided_at, calendar.timeZone)}</p> : null}
+                        {decision.decided_at ? <p className="module-record-stamp">{formatWorkDeadlineDate(decision.decided_at, timeZone)}</p> : null}
                       </div>
                       <p className="module-record-summary">{decision.rationale}</p>
                     </div>
@@ -311,7 +312,7 @@ export function ProjectRiskAndDecisionLog({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{meeting.title}</h3>
-                        {meeting.meeting_at ? <p className="module-record-stamp">{fmtDateTime(meeting.meeting_at, calendar.timeZone)}</p> : null}
+                        {meeting.meeting_at ? <p className="module-record-stamp">{fmtDateTime(meeting.meeting_at, timeZone)}</p> : null}
                       </div>
                       {meeting.attendees_summary ? (
                         <p className="text-xs text-muted-foreground">Attendees: {meeting.attendees_summary}</p>
@@ -324,7 +325,7 @@ export function ProjectRiskAndDecisionLog({
                       recordType="meeting"
                       values={{
                         title: meeting.title,
-                        meetingAt: dateTimeInputOf(meeting.meeting_at, calendar.timeZone),
+                        meetingAt: dateTimeInputOf(meeting.meeting_at, timeZone),
                         attendeesSummary: meeting.attendees_summary,
                         notes: meeting.notes,
                       }}

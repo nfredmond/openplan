@@ -82,8 +82,9 @@ type ProjectDeliveryBoardProps = {
   /**
    * The workspace's calendar: the day a submittal was sent is read on it, and
    * its source says whether "today" there can be trusted to prefill a date.
+   * Without one the board reads UTC.
    */
-  calendar?: WorkspaceCalendar;
+  calendar?: WorkspaceCalendar | null;
   deliverables: DeliverableRow[] | null;
   /** Per-deliverable budget/burn summaries keyed by deliverable id (may be empty pre-migration). */
   budgetSummaryByDeliverableId: Map<string, DeliverableBudgetSummary>;
@@ -130,7 +131,7 @@ export function ProjectDeliveryBoard({
   invoiceTotalsWithheldReason = null,
   prioritizedSubmittals,
   truncated,
-  calendar = { timeZone: UTC_TIME_ZONE, source: "utc_fallback" },
+  calendar,
   deliverables,
   budgetSummaryByDeliverableId,
   assigneeRoster,
@@ -143,10 +144,10 @@ export function ProjectDeliveryBoard({
     (left, right) => Number(left.status === "complete") - Number(right.status === "complete")
   );
 
-  const timeZone = calendar.timeZone;
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
   // A workspace with no zone of its own falls back to UTC, whose day is already
   // tomorrow on an American evening. The date prompts then use the browser's day.
-  const today = calendar.source === "utc_fallback" ? undefined : todayIn(timeZone);
+  const today = !calendar || calendar.source === "utc_fallback" ? undefined : todayIn(timeZone);
   /** A submittal past draft and review has gone out, whether or not its date was kept. */
   const wasSent = (submittal: SubmittalRow) =>
     Boolean(submittal.submitted_at) || ["submitted", "accepted", "revise_and_resubmit"].includes(submittal.status);

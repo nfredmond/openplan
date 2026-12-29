@@ -4109,6 +4109,26 @@ describe("ProjectDetailPage", () => {
     expect(screen.getAllByText(decisionDay)).toHaveLength(2);
   });
 
+  // A failed read, and a saved zone the runtime rejects even though the home
+  // country has a zone of its own. The add form says UTC for both, so the list,
+  // the activity feed and the edit form must too.
+  it.each([
+    ["the calendar cannot be read", { data: null, error: { message: "timeout" } }],
+    ["the saved zone is not a real one", { data: { time_zone: "Mars/Base", home_country_code: "JP" }, error: null }],
+  ])("keeps every meeting time on UTC and says why when %s", async (_case, calendarRead) => {
+    workspaceCalendarMock.mockResolvedValueOnce(calendarRead);
+    meetingsLimitMock.mockResolvedValue({
+      data: [{ id: "meeting-1", title: "Design sync", notes: null, meeting_at: "2026-12-10T22:00:00+00:00", attendees_summary: null, created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+
+    await renderPage("record");
+
+    expect(screen.getAllByText("Dec 10, 2026, 10:00 PM UTC")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Design sync" }));
+    expect(screen.getByLabelText("Date and time (UTC, workspace calendar unavailable)")).toHaveValue("2026-12-10T22:00");
+  });
+
   // A US workspace has several zones, so until someone saves one its calendar
   // is UTC, marked as a fallback. At 6 p.m. Pacific on December 24 that is
   // already December 25. The page has to say the zone is a fallback, or the
