@@ -110,11 +110,12 @@ describe("the plan creator asks in steps and posts what it always posted", () =>
     });
     next();
 
-    // The flow states a problem twice on purpose: once in the step's summary
-    // and once beside the field it belongs to.
-    expect(
-      (await screen.findAllByText(/horizon year between 1900 and 2200/i)).length
-    ).toBeGreaterThanOrEqual(1);
+    const problem = /horizon year between 1900 and 2200/i;
+    expect(await screen.findByText(problem)).toBeInTheDocument();
+    const year = screen.getByLabelText("Horizon year");
+    expect(year).toHaveAccessibleDescription(problem);
+    fireEvent.change(year, { target: { value: "2035" } });
+    expect(screen.queryByText(problem)).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
