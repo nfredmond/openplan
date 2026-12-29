@@ -113,7 +113,7 @@ export function FundingAwardClosureHistory({ awardId, refreshKey, workspaceCalen
           {current?.kind === "unavailable" ? <p role="status" className="text-xs">Could not load the full history. Try again. Awards with more than {AWARD_CLOSURE_HISTORY_LIMIT} records cannot be shown here.</p> : null}
           {current?.kind === "available" ? current.history.receipts.length ? (
             <ol className="space-y-2">{current.history.receipts.map((receipt) => <Receipt key={receipt.id} receipt={receipt} workspaceCalendar={workspaceCalendar} />)}</ol>
-          ) : <p className="text-xs">No close or reopen records were found. Earlier decisions may be missing.</p> : null}
+          ) : <p className="text-xs">No decision to close or reopen this award was found. Earlier decisions may be missing.</p> : null}
           <Button type="button" variant="ghost" size="sm" onClick={() => setAttempt((value) => value + 1)}>Refresh history</Button>
         </section>
       ) : null}

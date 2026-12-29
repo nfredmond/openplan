@@ -110,12 +110,12 @@ describe("discoverable retained award transition reader", () => {
     vi.stubGlobal("fetch", fetchMock);
     const view = render(<FundingAwardClosureHistory awardId={AWARD} refreshKey="reload" />);
     showHistory();
-    expect(await screen.findByText(/No close or reopen records were found/)).toBeInTheDocument();
+    expect(await screen.findByText(/No decision to close or reopen this award was found/)).toBeInTheDocument();
     expect(section()).not.toHaveTextContent("Could not load the full history");
     view.unmount();
     render(<FundingAwardClosureHistory awardId={AWARD} refreshKey="reload" />);
     showHistory();
-    await screen.findByText(/No close or reopen records were found/);
+    await screen.findByText(/No decision to close or reopen this award was found/);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -132,7 +132,7 @@ describe("discoverable retained award transition reader", () => {
     render(<FundingAwardClosureHistory awardId={AWARD} refreshKey="failure" />);
     showHistory();
     await screen.findByText(/Could not load the full history/);
-    expect(section()).not.toHaveTextContent("No close or reopen records were found");
+    expect(section()).not.toHaveTextContent("No decision to close or reopen this award was found");
     expect(section()).not.toHaveTextContent("100.01");
   });
 
@@ -156,11 +156,11 @@ describe("discoverable retained award transition reader", () => {
     showHistory();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     view.rerender(<FundingAwardClosureHistory awardId={OTHER} refreshKey="selection" />);
-    await screen.findByText(/No close or reopen records were found/);
+    await screen.findByText(/No decision to close or reopen this award was found/);
     await act(async () => { resolveOld(response(history())); await pending; });
     expect(section()).not.toHaveTextContent(receipt.id);
     expect(section()).not.toHaveTextContent(receipt.basis.note);
-    expect(section()).toHaveTextContent("No close or reopen records were found");
+    expect(section()).toHaveTextContent("No decision to close or reopen this award was found");
     expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
   });
 
@@ -223,7 +223,7 @@ describe("existing award-home integration", () => {
     vi.stubGlobal("fetch", fetchMock);
     const view = render(panel());
     showHistory();
-    await screen.findByText(/No close or reopen records were found/);
+    await screen.findByText(/No decision to close or reopen this award was found/);
     fireEvent.click(screen.getByRole("button", { name: "Close out award" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
     await screen.findByText("Closed based on payments");
