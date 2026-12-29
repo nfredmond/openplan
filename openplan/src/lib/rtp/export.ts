@@ -24,6 +24,7 @@ import {
   rtpFiscalVerdictLabel,
   RTP_PERIOD_COLUMNS,
   rtpPeriodCells,
+  rtpProjectSubtotalText,
   type RtpFinancialLineInput,
   type RtpFiscalConstraintSummary,
 } from "@/lib/rtp/fiscal-constraint";
@@ -66,6 +67,8 @@ export type RtpExportCycle = {
   public_review_open_at: string | null;
   public_review_close_at: string | null;
   summary: string | null;
+  financial_basis_year?: number | null;
+  annual_inflation_rate?: number | string | null;
   updated_at: string;
 };
 
@@ -716,18 +719,10 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
         : [...groups.values()]
             .sort((a, b) => a.periodRank - b.periodRank || projectListRoleRank(a.role) - projectListRoleRank(b.role))
             .map((group) => {
-              const priced = group.rows
-                .map((row) => parseOptionalAmount(row.estimated_cost))
-                .filter((amount): amount is number => amount !== null);
-              const unpricedCount = group.rows.length - priced.length;
-              const total = Math.round(priced.reduce((sum, amount) => sum + amount, 0) * 100) / 100;
-              // Never "$0" for a group nothing is priced in.
-              const subtotal =
-                unpricedCount === group.rows.length
-                  ? `No costs recorded for ${group.rows.length} project${group.rows.length === 1 ? "" : "s"}`
-                  : unpricedCount > 0
-                    ? `${formatRtpExportCurrency(total)} so far, ${unpricedCount} of ${group.rows.length} projects ${unpricedCount === 1 ? "has" : "have"} no cost recorded`
-                    : `${formatRtpExportCurrency(total)} across ${group.rows.length} project${group.rows.length === 1 ? "" : "s"}`;
+              const subtotal = rtpProjectSubtotalText(
+                group.rows.map((row) => ({ estimatedCost: row.estimated_cost ?? null, costBasisYear: row.cost_basis_year ?? null })),
+                cycle
+              );
 
               return `<div class="card">
           <h3>${esc(group.label)} · ${esc(formatRtpPortfolioRoleLabel(group.role))}</h3>

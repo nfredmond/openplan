@@ -21,9 +21,9 @@
  * documenting its ambitions, which is the opposite of what the illustrative
  * list is for.
  */
-import { parseOptionalAmount } from "@/lib/money/optional-amount";
+import { decimalUnitsAtScale, moneyFromCents, parseExactDecimal, parseOptionalAmount } from "@/lib/money/optional-amount";
 import { formatMoney } from "@/lib/money/format";
-import { joinList } from "@/lib/text/words";
+import { counted, joinList } from "@/lib/text/words";
 
 export type RtpFiscalEntryKind = "revenue" | "operations_maintenance" | "other_cost";
 
@@ -564,6 +564,54 @@ export function rtpPeriodCells(band: RtpFiscalBandResult): string[] {
     band.verdict === "not_determined" ? "Unknown" : money(band.balance),
     rtpFiscalVerdictLabel(band),
   ];
+}
+
+/**
+ * What a list of projects costs, in the words the staff page and the file both
+ * print. Costs priced in different years get a subtotal each and are never
+ * added. An amount with no price year counts with the others exactly when the
+ * period table counts it: no inflation rate, and at most one price year.
+ *
+ * A project with no cost is counted as missing, never as $0. Adds the stored
+ * decimal digits, so cents survive above the safe integer range.
+ */
+export function rtpProjectSubtotalText(
+  projects: ReadonlyArray<Pick<RtpProgrammedProjectInput, "estimatedCost" | "costBasisYear">>,
+  plan: Pick<RtpFiscalPlan, "financial_basis_year" | "annual_inflation_rate">
+): string {
+  const centsByYear = new Map<number | null, bigint>();
+  let unpriced = 0;
+  for (const project of projects) {
+    const amount = parseExactDecimal(project.estimatedCost);
+    const cents = amount && !amount.negative ? decimalUnitsAtScale(amount, 2, false) : null;
+    if (cents === null) {
+      unpriced += 1;
+      continue;
+    }
+    const year = project.costBasisYear ?? plan.financial_basis_year ?? null;
+    centsByYear.set(year, (centsByYear.get(year) ?? BigInt(0)) + cents);
+  }
+
+  const count = projects.length;
+  // Never "$0" for a list nothing is priced in.
+  if (unpriced === count) return `No costs recorded for ${count === 1 ? "this project" : `these ${count} projects`}`;
+
+  const money = (cents: bigint) => formatMoney(moneyFromCents(cents), { precision: "auto" });
+  const years = [...centsByYear.keys()].filter((year): year is number => year !== null).sort((a, b) => a - b);
+  const undated = centsByYear.get(null);
+  const separate = years.length > 1 || (undated !== undefined && Boolean(parseRate(plan.annual_inflation_rate)));
+  const subtotal = separate
+    ? joinList([
+        ...years.map((year) => `${money(centsByYear.get(year)!)} in ${year} dollars`),
+        ...(undated === undefined ? [] : [`${money(undated)} with no price year`]),
+      ])
+    : money([...centsByYear.values()].reduce((sum, cents) => sum + cents, BigInt(0)));
+
+  // The plural belongs to the total and the verb agrees with the count:
+  // "1 of 2 projects has", "2 of 3 projects have".
+  return unpriced === 0
+    ? `${subtotal} across ${counted(count, "project")}`
+    : `${subtotal} so far, ${unpriced} of ${count} projects ${unpriced === 1 ? "has" : "have"} no cost recorded`;
 }
 
 function needsPeriodReview(summary: RtpFiscalConstraintSummary) {

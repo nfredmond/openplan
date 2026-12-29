@@ -137,11 +137,8 @@ type RtpExportEngagementItemRow = {
 
 type RtpExportEngagementReadError = { message: string; code?: string | null };
 
-/** The cycle row both routes read: the exporter's fields plus the fiscal basis. */
-export type RtpExportInputCycleRow = RtpExportCycle & {
-  financial_basis_year?: number | null;
-  annual_inflation_rate?: number | string | null;
-};
+/** The cycle row both routes read. */
+export type RtpExportInputCycleRow = RtpExportCycle;
 
 const FUNDING_SOURCE_CONTEXT_OPERATOR_CAVEAT =
   "Operator review required. This funding/source-context scan supports planning packet review only; it is not legal compliance automation, award prediction, or autonomous approval.";
