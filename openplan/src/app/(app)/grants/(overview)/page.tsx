@@ -874,7 +874,7 @@ export default async function GrantsPage({
             <GrantsSavedNotice
               id="grants-need-saved"
               savedId={savedNeedProject.id}
-              title={`Funding need saved for ${savedNeedProject.name}.`}
+              title={`Funding profile saved for ${savedNeedProject.name}.`}
               detail={`Need ${formatMoney(savedNeed.funding_need_amount, { precision: "cents", absent: "not set" })}. Local match ${formatMoney(savedNeed.local_match_need_amount, { precision: "cents", absent: "not set" })}.`}
               href={`/projects/${savedNeedProject.id}#project-funding-opportunities`}
               linkLabel="Open project funding"

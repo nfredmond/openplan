@@ -1448,9 +1448,21 @@ it("names the project whose funding need was just saved", async () => {
   });
   await renderPage({ tab: "gaps", savedNeedProjectId: "project-1" });
   const notice = document.getElementById("grants-need-saved")!;
-  expect(notice).toHaveTextContent("Funding need saved for Main Street Safety.");
+  expect(notice).toHaveTextContent("Funding profile saved for Main Street Safety.");
   expect(notice).toHaveTextContent("Need $2,500,000.00. Local match not set.");
   expect(within(notice).getByRole("link", { name: "Open project funding" })).toHaveAttribute("href", "/projects/project-1#project-funding-opportunities");
+});
+
+it("does not say a funding need was saved when only the local match was", async () => {
+  projectFundingProfilesEqMock.mockResolvedValue({
+    data: [{ project_id: "project-1", funding_need_amount: null, local_match_need_amount: 500000, notes: null }],
+    error: null,
+  });
+  await renderPage({ tab: "gaps", savedNeedProjectId: "project-1" });
+  const notice = document.getElementById("grants-need-saved")!;
+  expect(notice).toHaveTextContent("Funding profile saved for Main Street Safety.");
+  expect(notice).toHaveTextContent("Need not set. Local match $500,000.00.");
+  expect(notice).not.toHaveTextContent("Funding need saved");
 });
 
 });
