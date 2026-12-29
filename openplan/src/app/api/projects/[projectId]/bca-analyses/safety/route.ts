@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeBcaProject } from "@/lib/bca/workbench/access";
+import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadBcaSafetyPlanOffers, type BcaSafetySupabaseLike } from "@/lib/safety/bca-evidence-loader";
 import { isUuid } from "@/lib/uuid";
 
@@ -8,6 +9,7 @@ export async function GET(
   request: NextRequest,
   context: { params: Promise<{ projectId: string }> },
 ) {
+  const audit = createApiAuditLogger("projects.bca-analyses.safety", request);
   const { projectId } = await context.params;
   const access = await authorizeBcaProject(projectId, false);
   if (access.error) return access.error;
@@ -19,7 +21,12 @@ export async function GET(
     projectId,
     ingestId,
   });
-  if (read.status === "failed")
+  if (read.status === "failed") {
+    audit.error("bca_safety_counts_read_failed", { projectId, ingestId });
     return NextResponse.json({ error: "Saved safety plans could not be read. Try again." }, { status: 503 });
+  }
+  const unavailable = read.plans.filter((plan) => plan.status === "unavailable").length;
+  if (unavailable > 0) audit.warn("bca_safety_counts_unavailable", { projectId, ingestId, unavailable });
+  else audit.info("bca_safety_counts_read", { projectId, ingestId });
   return NextResponse.json(read);
 }
