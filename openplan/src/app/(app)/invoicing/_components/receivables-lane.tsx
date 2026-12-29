@@ -341,12 +341,6 @@ export async function ReceivablesLane({
           </div>
         </div>
 
-        {!canWriteInvoices ? (
-          <p className="mt-3 text-xs text-muted-foreground">
-            Members review this register; owner or admin role is required to write clients, contracts, invoices, or time.
-          </p>
-        ) : null}
-
         {clients.length === 0 ? (
           <p className="mt-4 text-sm text-muted-foreground">
             No clients recorded yet. A client is whoever receives this workspace&apos;s invoices: a city, county, agency, prime, tribe, nonprofit, or private party.

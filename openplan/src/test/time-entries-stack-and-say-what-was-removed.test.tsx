@@ -53,6 +53,7 @@ it("shows an undated sent invoice in the viewer's register", async () => {
   const text = labels(await ReceivablesLane({ workspaceId: "w1", canWriteInvoices: false, canOpenContracts: true }));
   expect(text).toContain("INV-1");
   expect(text).toContain("No due date");
+  expect(text).not.toContain("Members review this register");
 });
 
 beforeEach(() => {
