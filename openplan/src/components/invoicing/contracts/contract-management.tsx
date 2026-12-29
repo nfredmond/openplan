@@ -17,22 +17,26 @@ import { AccountingReconciliation } from "./accounting-reconciliation";
 import { DeliveryManagement } from "./delivery-management";
 import { SettlementManagement, AcceptanceManagement, CloseoutManagement } from "./settlement-closeout";
 import { CalculationJobs } from "./calculation-jobs";
-import { Field,RecordedAt,actualName,inputClass } from "./fields";
+import { EntryOwner,Field,RecordedAt,actualName,inputClass,retainedDraftKey } from "./fields";
 import { TechnicalDetails } from "@/components/programs/work-program/display";
 import { MasterTermsPanel } from "./master-terms";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { RetrySave,useFocusNotice } from "@/components/ui/retry-save";
-import { HELD_SAVE,sendRecoverableSave } from "@/lib/http/recoverable-save";
+import { HELD_SAVE,dropKeptSave,sendRecoverableSave } from "@/lib/http/recoverable-save";
+import { contractCommandName } from "@/lib/invoicing/contracts/command-name";
 const tabs=["Position","Baselines","Master terms","Actuals","Rates","Remaining work","Billing","Received invoices","Accounting","Access","Settlement","Acceptance","Closeout","Snapshots"] as const;
 const metricNames:Record<typeof contractMetrics[number],string>={incurred:"Cost",commitments:"Committed",payments:"Payments",credits:"Credits",hours:"Hours"};
 const billingDirections:Record<string,string>={outgoing:"Billing: invoices sent to the client.",received:"Billing: invoices received from the supplier.",internal:"Billing: none, this is internal work.",unassessed:"Billing: the baseline does not say who bills whom."};
-/** `timeZone` is the workspace calendar's zone: every date a form fills in is today on it. Absent means UTC. */
-export function ContractManagement({initial,timeZone}:{initial:ContractState;timeZone?:string}) {
+/** `userId` is the signed-in person: a save or an unfinished entry kept in this browser is offered to nobody else.
+ * `timeZone` is the workspace calendar's zone: every date a form fills in is today on it. Absent means UTC. */
+export function ContractManagement({userId,initial,timeZone}:{userId:string;initial:ContractState;timeZone?:string}) {
  const [state,setState]=useState(initial),[requestedTab,setTab]=useState<typeof tabs[number]>("Position"),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[pending,setPending]=useState<ContractCommand|null>(null),[correcting,setCorrecting]=useState<ActualVersion|undefined>();
  const refusal=useEntryRefusal();
  const [downloads,setDownloads]=useState<Record<string,{id:string;status:string}>>({});
- const endpoint=`/api/invoicing/engagements/${state.engagement.id}/management`,key=`contract-pending:${state.engagement.id}`,admin=["owner","admin","pm","finance"].includes(state.role),finance=["owner","admin","finance"].includes(state.role),owner=["owner","admin"].includes(state.role);
- useEffect(()=>{const requested=new URLSearchParams(window.location.search).get("tab"),mapped:Record<string,typeof tabs[number]>={remaining:"Remaining work",settlement:"Settlement",baselines:"Baselines","master-terms":"Master terms",received:"Received invoices",accounting:"Accounting"};if(requested&&mapped[requested])setTab(mapped[requested]);try{const text=localStorage.getItem(key);if(text)setPending(JSON.parse(text));}catch{setMessage("A save kept in this browser could not be read. Check below whether it was saved before you enter it again.");}},[key]);
+ const endpoint=`/api/invoicing/engagements/${state.engagement.id}/management`,key=`contract-pending:${userId}:${state.engagement.id}`,unownedKey=`contract-pending:${state.engagement.id}`,admin=["owner","admin","pm","finance"].includes(state.role),finance=["owner","admin","finance"].includes(state.role),owner=["owner","admin"].includes(state.role);
+ // Saves were once kept without saying whose they were. Such a copy is never sent, only pointed out.
+ const [unowned,setUnowned]=useState(false);
+ useEffect(()=>{const requested=new URLSearchParams(window.location.search).get("tab"),mapped:Record<string,typeof tabs[number]>={remaining:"Remaining work",settlement:"Settlement",baselines:"Baselines","master-terms":"Master terms",received:"Received invoices",accounting:"Accounting"};if(requested&&mapped[requested])setTab(mapped[requested]);try{const text=localStorage.getItem(key);setUnowned(localStorage.getItem(unownedKey)!==null);if(text)setPending(JSON.parse(text));}catch{setMessage("A save kept in this browser could not be read. Check below whether it was saved before you enter it again.");}},[key,unownedKey]);
  async function reload(){const response=await fetch(endpoint,{cache:"no-store"});const body=await response.json();if(!response.ok)throw new Error(body.error??"Contract could not be reloaded");setState(body);}
  const notice=useFocusNotice();
  function tellAtTop(text:string){setMessage(text);notice.focus();}
@@ -49,7 +53,7 @@ export function ContractManagement({initial,timeZone}:{initial:ContractState;tim
     if(retry||!refusal.refuse({...body,field:body.field&&boxName(body.field)}))tellAtTop(body.error??"This was not saved. Try again.");
     return false;
    }
-   if(command.kind==="actual"){const version=state.actuals.find(v=>v.entry_id===command.entryId&&v.version===command.expectedVersion);localStorage.removeItem(`contract-actual:${state.engagement.id}:${version?.id??"new"}`);}
+   if(command.kind==="actual"){const version=state.actuals.find(v=>v.entry_id===command.entryId&&v.version===command.expectedVersion);localStorage.removeItem(retainedDraftKey(userId,`contract-actual:${state.engagement.id}:${version?.id??"new"}`));}
    setMessage(result.body.jobId?"The calculation is waiting to start. You can leave this page.":command.kind==="bill"&&result.body.invoiceId?"Draft invoice prepared. Open Invoicing to review and send it.":"Saved.");
    try{await reload();}catch{tellAtTop("Saved. Reload the page to see it.");}
    return true;
@@ -67,12 +71,13 @@ export function ContractManagement({initial,timeZone}:{initial:ContractState;tim
  const visibleMetrics=state.closeout?contractMetrics.filter(k=>k!=="payments"&&k!=="credits"):contractMetrics;
  const currency=position?.currency,money=(amount:string|null|undefined,absent?:string)=>contractMoney(amount,currency,absent);
  function table(title:string,rows:Rollup[]){return <div><h3 className="mb-2 font-semibold [overflow-wrap:anywhere]">{title}</h3><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="p-2 text-left">Work</th>{visibleMetrics.map(k=><th className="p-2 text-right" key={k}>{metricNames[k]}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id} className="border-t"><th className="p-2 text-left font-normal">{r.label}</th>{visibleMetrics.map(k=><td className="p-2 text-right tabular-nums" key={k}>{k==="hours"?r.totals[k]:money(r.totals[k])}</td>)}</tr>)}</tbody></table></div></div>;}
- return <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8" {...refusal.pressed}>
+ return <EntryOwner.Provider value={userId}><div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8" {...refusal.pressed}>
  <nav className="flex flex-wrap gap-4 text-sm">{state.role!=="consultant"&&<Link className="underline" href={`/projects/${state.engagement.project_id}`}>Project</Link>}{admin&&<Link className="underline" href={`/projects/${state.engagement.project_id}/management`}>Weekly management</Link>}{state.role!=="consultant"&&<Link className="underline" href={`/invoicing?direction=receivables&workspaceId=${state.engagement.workspace_id}`}>Invoicing register</Link>}<Link className="underline" href={`/my-work?workspaceId=${state.engagement.workspace_id}`}>My work</Link></nav>
  <header><p className="text-sm text-muted-foreground">{inWords(state.engagement.engagement_kind)}</p><h1 className="text-3xl font-semibold [overflow-wrap:anywhere]">{state.engagement.title}</h1><p className="mt-2 text-muted-foreground">Compare the approved agreement with the work, billing and what is left.</p></header>
  <div ref={notice.ref} tabIndex={-1} className="space-y-3">
  {message&&<p className="rounded border p-3" role="status">{message}</p>}
- {pending&&<RetrySave busy={busy} onRetry={()=>void send(pending)} onDismiss={()=>{localStorage.removeItem(key);setPending(null);}}/>}
+ {pending&&<RetrySave what={contractCommandName(pending,currency)} busy={busy} onRetry={()=>void send(pending)} onDismiss={()=>setPending(dropKeptSave(key,pending))}/>}
+ {unowned&&<div role="alert" className="flex flex-wrap items-center gap-3 rounded border p-3"><p className="text-sm">This browser kept an earlier save and we cannot tell whose it is. Check below whether it was saved before you enter it again.</p><Button variant="outline" onClick={()=>{localStorage.removeItem(unownedKey);setUnowned(false);}}>I checked, dismiss it</Button></div>}
  </div>
  {admin&&<CalculationJobs engagementId={state.engagement.id} onCompleted={async()=>{await reload();setMessage("The calculation is done. Its result is below.");}}/>}
  <div className="sm:hidden"><Field label="Contract section"><select className={inputClass} value={tab} onChange={e=>setTab(e.target.value as typeof tab)}>{visibleTabs.map(t=><option key={t} value={t}>{t}</option>)}</select></Field></div>
@@ -107,5 +112,5 @@ export function ContractManagement({initial,timeZone}:{initial:ContractState;tim
  {tab==="Remaining work"&&state.role!=="consultant"&&<><DeliveryManagement state={state} send={send} busy={busy} timeZone={timeZone}/>{admin&&<details><summary>Earlier estimates of remaining cost</summary><ManagementForm kind="estimate" state={state} send={send} busy={busy}/>{state.estimates.map(e=><p key={e.id}>{e.command.asOf}: {money(e.command.cost)}; {e.command.basis}</p>)}</details>}</>}
  {tab==="Billing"&&admin&&<ManagementForm kind="bill" state={state} send={send} busy={busy}/>}
  {tab==="Snapshots"&&admin&&<section className="space-y-5"><ManagementForm kind="snapshot" state={state} send={send} busy={busy}/>{state.snapshots.map(r=><div key={r.id} className="space-y-3 rounded border p-4"><h2 className="font-semibold [overflow-wrap:anywhere]">{r.title}</h2><p><RecordedAt value={r.created_at} timeZone={timeZone}/></p>{(["pdf","xlsx"] as const).map(format=><div className="flex flex-wrap gap-3" key={format}><Button variant="outline" disabled={busy} onClick={()=>void report(r.id,format,true)}>Prepare {format.toUpperCase()}</Button><Button variant="outline" disabled={busy} onClick={()=>void report(r.id,format,false)}>Refresh {format.toUpperCase()} status</Button>{downloads[`${r.id}:${format}`]?.status==="stored"&&<a className="underline" href={`/api/knowledge-base/documents/${downloads[`${r.id}:${format}`].id}/download`}>Download {format.toUpperCase()}</a>}</div>)}</div>)}</section>}
- </div>;
+ </div></EntryOwner.Provider>;
 }

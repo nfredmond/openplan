@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useId, cloneElement, isValidElement, type ReactNode, type ReactElement } from "react";
+import { createContext, useContext, useEffect, useState, useId, cloneElement, isValidElement, type ReactNode, type ReactElement } from "react";
 import type { ActualVersion,ContractState } from "@/lib/invoicing/contracts/schema";
 import { UTC_TIME_ZONE, formatRecordedMoment } from "@/lib/time/workspace-calendar";
 /** A saved time on the workspace clock, with the zone named. Absent means UTC. */
@@ -10,14 +10,19 @@ export function actualName(entry:Pick<ActualVersion,"command">,state:Pick<Contra
 export const inputClass="min-w-0 w-full rounded border border-input bg-background px-3 py-2 text-sm";
 export function TextField({label,name,value,onChange,type="text",required=false}:{label:string;name?:string;value:string|null;onChange:(value:string)=>void;type?:string;required?:boolean}) { return <Field label={label}><input className={inputClass} name={name} type={type} value={value??""} required={required} onChange={e=>onChange(e.target.value)}/></Field>; }
 export function NoteField({label,name,value,onChange,required=false}:{label:string;name?:string;value:string;onChange:(value:string)=>void;required?:boolean}) { return <Field label={label}><textarea className={inputClass} name={name} rows={3} value={value} required={required} onChange={e=>onChange(e.target.value)}/></Field>; }
-export function useRetainedDraft<T>(key:string,initial:T) {
+/** The signed-in person. An unfinished entry is kept under their id, so nobody else who signs in on this browser is shown it. */
+export const EntryOwner=createContext<string|null>(null);
+export const retainedDraftKey=(userId:string,name:string)=>`contract-draft:${userId}:${name}`;
+/** Keeps an unfinished entry in this browser for its owner. Without an owner, or once it is back to `initial`, no copy is kept. */
+export function useRetainedDraft<T>(name:string,initial:T) {
+ const owner=useContext(EntryOwner),key=owner&&retainedDraftKey(owner,name);
  const [value,setState]=useState(initial),[error,setError]=useState("");
  useEffect(()=>{
   // Browser storage is unavailable during server rendering. Read it after hydration.
-  const frame=requestAnimationFrame(()=>{try{const saved=localStorage.getItem(key);if(saved)setState(JSON.parse(saved) as T);}catch{setError("Your unfinished entry could not be read. It is still in this browser.");}});
+  const frame=requestAnimationFrame(()=>{if(key)try{const saved=localStorage.getItem(key);if(saved)setState(JSON.parse(saved) as T);}catch{setError("Your unfinished entry could not be read. It is still in this browser.");}});
   return ()=>cancelAnimationFrame(frame);
  },[key]);
- function setValue(next:T){setState(next);if(!error)try{localStorage.setItem(key,JSON.stringify(next));}catch{setError("This browser could not keep your unfinished entry. Save before you leave this page.");}}
+ function setValue(next:T){setState(next);const text=JSON.stringify(next);if(key&&!error)try{if(text===JSON.stringify(initial))localStorage.removeItem(key);else localStorage.setItem(key,text);}catch{setError("This browser could not keep your unfinished entry. Save before you leave this page.");}}
  return {value,setValue,error};
 }
 /** `boxName` turns a refused entry's path into the name of its box, for a form that names its boxes another way. */
