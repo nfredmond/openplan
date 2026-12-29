@@ -9,7 +9,7 @@ export function CitedRunLine({ citation, runs }: { citation?: RunCitation | null
   const run = runs?.[`${citation.kind}:${citation.id}`];
   return (
     <p className="text-sm">
-      {run ? <>Cited run: <Link href={run.href} className="font-semibold underline">{run.title}</Link></> : "Cited run unavailable"}
+      {run ? <>Cited run: <Link href={run.href} prefetch={false} className="font-semibold underline">{run.title}</Link></> : "Cited run unavailable"}
     </p>
   );
 }

@@ -5,6 +5,11 @@ import { ProjectStageGateBoard } from "@/components/projects/project-stage-gate-
 import type { CitedRuns } from "@/lib/stage-gates/project-runs";
 import { buildProjectStageGateSummary, type StageGateDecisionRow } from "@/lib/stage-gates/summary";
 
+vi.mock("next/link", () => ({
+  default: ({ href, prefetch, children }: { href: string; prefetch?: boolean; children: React.ReactNode }) =>
+    <a href={href} data-prefetch={String(prefetch)}>{children}</a>,
+}));
+
 const refreshMock = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshMock }) }));
 
@@ -42,6 +47,15 @@ describe("the project review tells an unread log apart from an empty one", () =>
     expect(screen.getAllByText("9").length).toBeGreaterThan(0);
     expect(screen.queryByText(/Gate decisions unavailable/i)).not.toBeInTheDocument();
     expect(screen.queryByText("—")).not.toBeInTheDocument();
+  });
+
+  it("waits for a click before visiting a model page that reconciles runs", () => {
+    renderBoard({
+      decisions: [{ gate_id: "G01_INITIATION_AUTHORIZATION", decision: "HOLD", rationale: "Review.",
+        decided_at: "2026-12-29T00:00:00Z", project_id: PROJECT_ID, model_run_id: "run" }],
+      citedRuns: { "modelRunId:run": { title: "Saved run", href: "/models/model?citedRunId=run" } },
+    });
+    for (const link of screen.getAllByText("Saved run")) expect(link).toHaveAttribute("data-prefetch", "false");
   });
 
   it("names and links the run the latest decision cites, on the card and in its evidence", () => {

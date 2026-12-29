@@ -35,6 +35,7 @@ const db: Db = {
     modelRun("in-its-set", { scenario_set_id: "set-sidewalk" }),
     modelRun("of-its-model", { model_id: "model-sidewalk" }),
     modelRun("of-a-shared-model", { model_id: "model-shared" }),
+    modelRun("failed", { project_id: "sidewalk", status: "failed" }),
     modelRun("unfinished", { project_id: "sidewalk", status: "running" }),
     modelRun("bridge-attached", {}),
     modelRun("made-for-bridge", { project_id: "bridge" }),
@@ -123,6 +124,7 @@ describe("the runs a gate decision may cite", () => {
 describe("the runs recorded decisions cite", () => {
   const cited = [
     { kind: "modelRunId", id: "attached" },
+    { kind: "modelRunId", id: "failed" },
     { kind: "modelRunId", id: "another-agency" },
     { kind: "runId", id: "study" },
     null,
@@ -132,6 +134,7 @@ describe("the runs recorded decisions cite", () => {
   it("names and links each one, and leaves out a run from another workspace", async () => {
     expect(await readCitedRuns(client(), "ws", [...cited])).toEqual({
       data: {
+        "modelRunId:failed": { title: "failed", href: "/models/model-none?citedRunId=failed#model-run-failed" },
         "modelRunId:attached": { title: "attached", href: "/models/model-none?citedRunId=attached#model-run-attached" },
         "runId:study": { title: "study", href: "/explore?runId=study#analysis-run-result" },
         "countyRunId:county-wide": { title: "County check", href: "/county-runs/county-wide" },

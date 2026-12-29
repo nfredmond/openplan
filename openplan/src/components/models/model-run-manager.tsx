@@ -29,7 +29,7 @@ import { ModelRunEngagementPanel } from "@/components/models/model-run-engagemen
 import { ModelRunScreeningGradeNote } from "@/components/models/model-run-screening-grade-note";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
 import { formatDurationSeconds, formatFileSize, labelForArtifactType, labelForEngineKey } from "@/lib/models/evidence-packet";
-import { MANAGED_RUN_MODE_DEFINITIONS, getManagedRunModeDefinition, isWorkerExecutedRunMode, launchAttachesToScenarioEntry, type ManagedRunModeKey } from "@/lib/models/run-modes";
+import { MANAGED_RUN_MODE_DEFINITIONS, getManagedRunModeDefinition, isWorkerExecutedRunMode, launchAttachesToScenarioEntry, type scenarioAttachment, type ManagedRunModeKey } from "@/lib/models/run-modes";
 import { resolveVmtDeterminationRunEligibility } from "@/lib/planner-pack/vmt-determination-inputs";
 import {
   IN_PROCESS_ENGINE_KEYS,
@@ -86,6 +86,7 @@ type ScenarioEntryOption = {
   assumptionCount: number;
   /** Whether the entry has the land uses Trip Generation runs on. */
   hasTripGeneration?: boolean;
+  attachment?: ReturnType<typeof scenarioAttachment>;
 };
 
 /**
@@ -317,7 +318,10 @@ function ManagedRunPromotionControl({
   const [scenarioEntryId, setScenarioEntryId] = useState(run.scenario_entry_id ?? "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const currentLabel = findScenarioEntryLabel(scenarioEntries, run.scenario_entry_id);
+  const current = scenarioEntries.find(entry =>
+    entry.attachment?.kind === "analysis" && entry.attachment.id === run.source_analysis_run_id
+  );
+  const previous = scenarioEntries.find(entry => entry.id === scenarioEntryId)?.attachment;
 
   if (run.status !== "succeeded" || !run.source_analysis_run_id || scenarioEntries.length === 0) {
     return null;
@@ -335,7 +339,7 @@ function ManagedRunPromotionControl({
       const response = await fetch(`/api/models/${modelId}/runs/${run.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ scenarioEntryId }),
+        body: JSON.stringify({ scenarioEntryId, replaceAttachment: previous ?? undefined }),
       });
 
       const payload = (await response.json()) as { error?: string };
@@ -351,20 +355,20 @@ function ManagedRunPromotionControl({
     }
   }
 
-  const unchanged = scenarioEntryId === (run.scenario_entry_id ?? "");
+  const unchanged = previous?.kind === "analysis" && previous.id === run.source_analysis_run_id;
 
   return (
     <div className="mt-3 rounded-[0.5rem] border border-border/70 bg-background/70 p-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold text-muted-foreground">Promotion / reassignment</p>
+          <p className="text-xs font-semibold text-muted-foreground">Scenario evidence</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            {currentLabel
-              ? `Currently attached to ${currentLabel}. Reassign if the evidence belongs to a different scenario entry.`
-              : "This run succeeded but is not attached to a scenario entry yet. Promote it into one now."}
+            {current
+              ? `Attached to ${current.label}. Choose another entry to attach the same evidence there.`
+              : "Choose a scenario entry to attach this analysis."}
           </p>
         </div>
-        {currentLabel ? <StatusBadge tone="neutral">Attached: {currentLabel}</StatusBadge> : null}
+        {current ? <StatusBadge tone="neutral">Attached: {current.label}</StatusBadge> : null}
       </div>
 
       <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-center">
@@ -384,7 +388,7 @@ function ManagedRunPromotionControl({
         </select>
         <Button type="button" variant="outline" size="sm" onClick={() => void handlePromote()} disabled={isSubmitting || !scenarioEntryId || unchanged}>
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          {currentLabel ? "Reassign to scenario" : "Promote to scenario"}
+          {previous && !unchanged ? "Replace attached evidence" : "Attach to scenario"}
         </Button>
       </div>
 
@@ -491,7 +495,8 @@ export function ModelRunManager({
   const [queryText, setQueryText] = useState(defaultQueryText || `Screening run: ${modelTitle}`);
   const [corridorText, setCorridorText] = useState(defaultCorridorText);
   const [scenarioEntryId, setScenarioEntryId] = useState(initialScenarioEntryId);
-  const [attachToScenarioEntry, setAttachToScenarioEntry] = useState(true);
+  const [attachToEmptyEntry, setAttachToEmptyEntry] = useState(true);
+  const [replacement, setReplacement] = useState<string | null>(null);
   const [engineKey, setEngineKey] = useState<ManagedRunModeKey>(initialEngineKey);
   const [zoneGeography, setZoneGeography] = useState<"tract" | "block_group">("tract");
   // Per-run count-calibration opt-in (aequilibrae / behavioral_demand). Default
@@ -551,6 +556,9 @@ export function ModelRunManager({
   const isTripGeneration = engineKey === "ite_trip_generation";
   const usesStudyArea = !isTripGeneration;
   const attachesResults = launchAttachesToScenarioEntry(engineKey);
+  const previous = selectedScenarioEntry?.attachment;
+  const attachmentKey = previous ? `${scenarioEntryId}:${previous.kind}:${previous.id}` : null;
+  const attachToScenarioEntry = previous ? replacement === attachmentKey : attachToEmptyEntry;
   const fields = useFieldRefusal<"scenario">(() => "managed-run-scenario");
   const supportsTransitFeed = engineKey === "aequilibrae" || engineKey === "behavioral_demand";
   const selectedTransitFeed = useMemo(
@@ -639,7 +647,7 @@ export function ModelRunManager({
       fields.refuse(
         "scenario",
         selectedScenarioEntry
-          ? "This entry has no trip generation land uses. Add them on its scenario page, or choose another entry."
+          ? "This entry has no trip generation land uses ready to run. Check its scenario page or choose another entry."
           : "Choose the scenario entry whose land uses this run should use."
       );
       return;
@@ -663,6 +671,7 @@ export function ModelRunManager({
           corridorGeojson: parsedCorridorGeojson || undefined,
           scenarioEntryId: scenarioEntryId || undefined,
           attachToScenarioEntry: attachesResults && attachToScenarioEntry && Boolean(scenarioEntryId),
+          replaceAttachment: attachesResults && attachToScenarioEntry && previous ? previous : undefined,
           engineKey,
           zoneGeography: engineKey === "aequilibrae" ? zoneGeography : undefined,
           // Sent for the worker-backed engines that can calibrate; other engines
@@ -686,6 +695,7 @@ export function ModelRunManager({
         throw new Error(payload.error || "Failed to launch managed model run");
       }
 
+      setReplacement(null);
       // Only the lanes that leave this process carry a dispatch outcome. Its
       // absence therefore means "this ran here", not "we could not tell" — an
       // in-process run needs no statement about who will execute it.
@@ -1136,10 +1146,12 @@ export function ModelRunManager({
                 type="checkbox"
                 className="h-4 w-4 rounded border-border"
                 checked={attachToScenarioEntry}
-                onChange={(event) => setAttachToScenarioEntry(event.target.checked)}
+                onChange={(event) => previous
+                  ? setReplacement(event.target.checked ? attachmentKey : null)
+                  : setAttachToEmptyEntry(event.target.checked)}
                 disabled={!scenarioEntryId}
               />
-              Attach completed run to selected scenario entry
+              {previous ? "Replace attached evidence with this run" : "Attach completed run to selected scenario entry"}
             </label>
           ) : null}
 

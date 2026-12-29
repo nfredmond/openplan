@@ -1,3 +1,4 @@
+import { attachAnalysisRun, replacementSchema } from "@/lib/scenarios/attach-analysis-run";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -18,6 +19,7 @@ const paramsSchema = z.object({
 
 const patchSchema = z.object({
   scenarioEntryId: z.string().uuid(),
+  replaceAttachment: replacementSchema.optional(),
 });
 
 type RouteContext = {
@@ -113,17 +115,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Scenario entry does not belong to this model's scenario set" }, { status: 400 });
     }
 
-    const nextScenarioStatus = entryRow.status === "draft" ? "ready" : entryRow.status;
     const now = new Date().toISOString();
-
-    const { error: scenarioUpdateError } = await supabase
-      .from("scenario_entries")
-      .update({ attached_run_id: runRow.source_analysis_run_id, status: nextScenarioStatus })
-      .eq("id", entryRow.id);
+    const { accepted, error: scenarioUpdateError } = await attachAnalysisRun(
+      supabase, entryRow, runRow.source_analysis_run_id, parsed.data.replaceAttachment
+    );
 
     if (scenarioUpdateError) {
       audit.error("scenario_entry_update_failed", { message: scenarioUpdateError.message, code: scenarioUpdateError.code ?? null });
       return linkedRecordRefusal(scenarioUpdateError) ?? NextResponse.json({ error: "Failed to update scenario entry attachment" }, { status: 500 });
+    }
+
+    if (!accepted) {
+      return NextResponse.json({ error: "Could not confirm the attachment. Reload the scenario entry and check its evidence." }, { status: 409 });
     }
 
     const staleReason = `Linked model run ${runRow.run_title} promoted to scenario entry`;

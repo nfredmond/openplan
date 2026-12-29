@@ -148,7 +148,9 @@ const modelRunsByIdInMock = vi.fn((..._args: unknown[]) =>
   })
 );
 // Takes the projection string so tests can assert on the columns asked for.
-const modelRunsSelectMock = vi.fn((_columns: string) => ({ eq: modelRunsWsEqMock, in: paged(modelRunsByIdInMock) }));
+const modelRunsSelectMock = vi.fn((_columns: string) => _columns === "id, model_id, scenario_entry_id, status, engine_key"
+  ? countedPage(async () => ({ data: [], error: null }))()
+  : { eq: modelRunsWsEqMock, in: paged(modelRunsByIdInMock) });
 const claimDecisionsInMock = vi.fn((..._args: unknown[]) => Promise.resolve({ data: [], error: null }));
 const claimDecisionsSelectMock = vi.fn(() => ({ in: paged(claimDecisionsInMock) }));
 const modelRunKpisInKpiMock = vi.fn(() => Promise.resolve({ data: [], error: null }));

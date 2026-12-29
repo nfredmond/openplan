@@ -1,3 +1,5 @@
+import { checkTripGenerationProgram } from "@/lib/models/trip-generation-program";
+import { scenarioAttachment } from "@/lib/models/run-modes";
 import { countPlanningFields, planningFields } from "@/lib/scenarios/comparison-source-context";
 import { loadModelRowForRequest } from "./_components/model-row-for-request";
 import { readModelAttemptOutputs, currentCompletedModelOutputs, filterCompletedAttemptRows } from "@/lib/models/attempt-output-read";
@@ -190,7 +192,8 @@ export default async function ModelDetailPage({
       "id, attempt_managed, model_id, scenario_entry_id, source_analysis_run_id, engine_key, status, run_title, result_summary_json, error_message, failure_count, last_failure_message, corridor_geojson, started_at, completed_at, created_at, updated_at, stages:model_run_stages(id, stage_name, status, sort_order, started_at, completed_at, updated_at, error_message, log_tail), artifacts:model_run_artifacts(id, run_id, attempt_id, stage_id, artifact_type, file_url, file_size_bytes, content_hash, metadata_json)",
       { count: "exact" }
     )
-    .eq("model_id", model.id);
+    .eq("model_id", model.id)
+    .eq("workspace_id", model.workspace_id);
 
   const [projectsResult, scenarioOptionsResult, primaryProjectResult, primaryScenarioResult, plansResult, reportsResult, datasetsResult, runsResult, linksResult, scenarioEntriesResult, modelRunsResult, scenarioAssumptionSetsResult, scenarioDataPackagesResult, scenarioIndicatorSnapshotsResult, workspaceResult, recoveryMembershipResult] =
     await Promise.all([
@@ -230,7 +233,7 @@ export default async function ModelDetailPage({
       model.scenario_set_id
         ? supabase
             .from("scenario_entries")
-            .select("id, label, entry_type, status, assumptions_json, sort_order, created_at")
+            .select("id, label, entry_type, status, assumptions_json, attached_run_id, attached_model_run_id, sort_order, created_at")
             .eq("scenario_set_id", model.scenario_set_id)
             .order("sort_order", { ascending: true })
             .order("created_at", { ascending: true })
@@ -667,7 +670,7 @@ export default async function ModelDetailPage({
   const citedId = query.citedRunId;
   const citation = !modelRunsSchemaPending && !modelRunsUnreadable && isUuid(citedId) &&
     !recentRuns.some(run => run.id === citedId)
-    ? await runsForModel().eq("workspace_id", model.workspace_id).eq("id", citedId).eq("status", "succeeded").maybeSingle()
+    ? await runsForModel().eq("id", citedId).maybeSingle()
     : null;
   const linkedRun = citation && !citation.error ? citation.data : null;
   if (citation && !linkedRun) reads.check("the linked model run", { error: citation.error ?? { message: "Unavailable" } });
@@ -758,13 +761,16 @@ export default async function ModelDetailPage({
     entry_type: string;
     status: string;
     assumptions_json: Record<string, unknown> | null;
+    attached_run_id: string | null;
+    attached_model_run_id: string | null;
   }>).map((entry) => ({
     id: entry.id,
     label: entry.label,
     entryType: entry.entry_type,
     status: entry.status,
     assumptionCount: countPlanningFields(planningFields(entry.assumptions_json)),
-    hasTripGeneration: Boolean(entry.assumptions_json?.tripGenProgram),
+    hasTripGeneration: checkTripGenerationProgram(entry.assumptions_json?.tripGenProgram).ok,
+    attachment: scenarioAttachment(entry),
   }));
   /**
    * Which study area this model's run form opens with.

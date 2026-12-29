@@ -46,6 +46,12 @@ export function launchAttachesToScenarioEntry(engineKey: string): boolean {
   return engineKey === "deterministic_corridor_v1";
 }
 
+export function scenarioAttachment(entry: { attached_model_run_id?: string | null; attached_run_id: string | null }) {
+  if (entry.attached_model_run_id) return { kind: "model", id: entry.attached_model_run_id } as const;
+  if (entry.attached_run_id) return { kind: "analysis", id: entry.attached_run_id } as const;
+  return null;
+}
+
 /**
  * Statuses the launch route REFUSES, and the boundary every human control
  * shares with it.

@@ -60,6 +60,10 @@ function builderFor(table: string) {
   for (const method of ["select", "order", "in", "eq", "limit", "or", "not", "range"]) {
     builder[method] = vi.fn(chain);
   }
+  builder.range = (from: number, to: number) => {
+    const result = resultFor(table);
+    return Array.isArray(result.data) ? { ...result, data: result.data.slice(from, to + 1), count: result.data.length } : result;
+  };
   builder.maybeSingle = vi.fn(() => Promise.resolve(resultFor(table)));
   builder.single = vi.fn(() => Promise.resolve(resultFor(table)));
   builder.then = (onFulfilled: unknown, onRejected: unknown) =>

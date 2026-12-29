@@ -29,7 +29,7 @@ const SAVED = {
   tripGenProgram: { lineItems: [{ rateKey: "hotel", quantity: 10, phase: 2 }, "odd"], peakHourNote: "x", avgTripLengthMiles: 5, comparisonBasis: "no_build_zero" },
 };
 
-function renderEntry(assumptions: Record<string, unknown>, options: { canWrite?: boolean; type?: string; run?: string | null; models?: Array<{ id: string; title: string }> } = {}) {
+function renderEntry(assumptions: Record<string, unknown>, options: { canWrite?: boolean; type?: string; run?: string | null; modelRun?: string; models?: Array<{ id: string; title: string }> } = {}) {
   render(
     <ScenarioEntryRegistry
       calendar={null}
@@ -39,7 +39,7 @@ function renderEntry(assumptions: Record<string, unknown>, options: { canWrite?:
       projectId="project"
       entries={[{
         id: "entry", entry_type: options.type ?? "baseline", label: "Today", summary: null, assumptions_json: assumptions,
-        attached_run_id: options.run ?? null, status: "draft", sort_order: 0, updated_at: "2026-12-01T00:00:00Z",
+        attached_run_id: options.run ?? null, attached_model_run_id: options.modelRun, status: "draft", sort_order: 0, updated_at: "2026-12-01T00:00:00Z",
         attachedRun: options.run ? { id: options.run, title: "Counts" } : null,
       }]}
       runs={[]}
@@ -78,8 +78,32 @@ describe("a run launched from a scenario entry", () => {
     expect(bodies).toHaveLength(0);
   });
 
+  it.each([{}, SAVED.tripGenProgram, { ...SAVED.tripGenProgram, lineItems: [{ rateKey: "bad", quantity: 1 }] }])(
+    "stops before submitting invalid saved land uses (%j)", (tripGenProgram) => {
+      renderEntry({ tripGenProgram }, { models });
+      engine("ite_trip_generation");
+      launch();
+      expect(bodies).toHaveLength(0);
+      expect(screen.getByText(/trip generation land uses/i, { selector: "[role=alert]" })).toBeInTheDocument();
+    }
+  );
+
+  it("requires a deliberate replacement and shows an unconfirmed attachment", async () => {
+    renderEntry({}, { models, modelRun: "previous" });
+    launch();
+    await waitFor(() => expect(bodies[0]).toMatchObject({ attachToScenarioEntry: false }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Replace attached evidence/ }));
+    vi.mocked(fetch).mockImplementationOnce(async (_, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return Response.json({ attachedScenarioEntryId: null, notice: "Could not confirm the attachment." });
+    });
+    launch();
+    expect(await screen.findByText("Could not confirm the attachment.")).toBeInTheDocument();
+    expect(bodies[1]).toMatchObject({ attachToScenarioEntry: true, replaceAttachment: { kind: "model", id: "previous" } });
+  });
+
   it("starts it on an entry that has them", async () => {
-    renderEntry(SAVED, { models });
+    renderEntry({ tripGenProgram: { ...SAVED.tripGenProgram, lineItems: [SAVED.tripGenProgram.lineItems[0]] } }, { models });
     engine("ite_trip_generation");
     launch();
     await waitFor(() => expect(bodies[0]).toMatchObject({ engineKey: "ite_trip_generation", scenarioEntryId: "entry", attachToScenarioEntry: false }));

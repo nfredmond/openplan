@@ -333,8 +333,8 @@ const UNVERIFIED_CALLER_WRITES: Record<string, number> = {
   // count proves nothing. Both check `.error`, which is the failure that matters
   // — a delete refused by RLS or a missing table must not report a clean slate.
   "src/app/api/models/[modelId]/runs/[modelRunId]/launch/route.ts": 5,
-  "src/app/api/models/[modelId]/runs/[modelRunId]/route.ts": 2,
-  "src/app/api/models/[modelId]/runs/route.ts": 15,
+  "src/app/api/models/[modelId]/runs/[modelRunId]/route.ts": 1,
+  "src/app/api/models/[modelId]/runs/route.ts": 14,
   "src/app/api/plans/[planId]/route.ts": 1,
   // 1 -> 0 (2026-08-05): the DELETE handler was the last blind write here. It
   // ran `.delete().eq("id", …)` and tested only `.error`, so a delete that
