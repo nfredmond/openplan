@@ -89,7 +89,13 @@ describe("EngagementCloseLoopBuilder", () => {
     vi.spyOn(global, "fetch").mockResolvedValue(jsonResponse({
       drafts: [], source: "ai", model: null, itemCount: 1240, totalApproved: 1240, analyzedItemCount: 300,
     }));
-    render(<EngagementCloseLoopBuilder workspaceId="50000000-0000-4000-8000-000000000005" userId="staff-1" campaignId="10000000-0000-4000-8000-000000000001" categories={CATEGORIES} initialEntries={[]} />);
+    const staff = {
+      canWrite: true,
+      workspaceId: "50000000-0000-4000-8000-000000000005",
+      userId: "staff-1",
+      campaignId: "10000000-0000-4000-8000-000000000001",
+    };
+    render(<EngagementCloseLoopBuilder {...staff} categories={CATEGORIES} initialEntries={[]} />);
     fireEvent.click(screen.getByRole("button", { name: /generate drafts/i }));
     await screen.findByText(/newest 300 of 1,240 approved comments.*940 older comments/i);
   });
