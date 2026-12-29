@@ -63,7 +63,6 @@ async function surfaces(row: ReturnType<typeof grant>, recorded = false) {
     dashboard: comingUp.map((item) => item.dueOn),
     railRows,
     reminders: sweepDb.notifications.map((item) => String(item.body)),
-    reminderDays: sweepDb.notifications.map((item) => item.due_on),
     emails: sweepDb.outbox.map((item) => String(item.body)),
     grantsSoon: grants.includes("Decision due soon"),
     grantsOverdue: grants.includes("Decision overdue"),
@@ -107,7 +106,6 @@ describe("a grant decision date", () => {
     expect(said).toMatchObject({ myWork: ["Grant decision"], dashboard: ["2026-08-14"], grantsSoon: true, grantsOverdue: false });
     expect(said.reminders).toHaveLength(1);
     expect(said.reminders[0]).toContain("Grant decision, due Aug 14, 2026.");
-    expect(said.reminderDays).toEqual(["2026-08-14"]);
     expect(said.grants).toContain("Decision due August 14, 2026 at 23:00");
     // The application is in, so the closing it met is not named.
     expect(JSON.stringify([said.details, said.railRows, said.reminders, said.emails])).not.toMatch(/clos/i);
@@ -130,6 +128,53 @@ describe("a grant decision date", () => {
     expect(said.railRows).toEqual([["Grant decision", "Corridor Rehabilitation", "In 2 days", closing]]);
     expect(said.reminders).toEqual([`Grant decision, due Aug 13, 2026. ${closing}. You recorded this opportunity; grant deadlines carry no assignee.`]);
     expect(said.emails[0]).toContain(`  - Grant decision, Aug 13, 2026: Safe streets. ${closing}\n`);
+  });
+
+  describe("whose reminder was already sent", () => {
+    // 11 p.m. Pacific on August 13, stored under its UTC day.
+    const watched = { ...grant("monitor", "open", "2026-08-14T06:00:00Z"), closes_at: "2026-08-17T06:00:00Z" };
+    const loadRoster = async () => ({ ok: true as const, members: [{ userId: ME, email: "me@agency.gov", role: "member" }] });
+    const stored = {
+      id: "told", recipient_user_id: ME, workspace_id: WS_A, kind: "grant_decision_due", title: "Safe streets", due_on: "2026-08-14",
+      body: "Grant decision, due Aug 14, 2026. You recorded this opportunity; grant deadlines carry no assignee.",
+      subject_table: "funding_opportunities", subject_id: "g-1", created_at: NOW.toISOString(), is_read: false,
+    };
+    const inbox = async (row: Record<string, unknown>, errors = {}) => {
+      const read = await loadWorkNotifications(
+        new FakeWorkDb({ tables: { work_notifications: [stored], funding_opportunities: [row], workspaces: [{ id: WS_A, time_zone: ZONE }] }, errors }), ME);
+      return read.ok ? read.rows.map((item) => [item.dueOn, item.body]) : read.message;
+    };
+
+    it("is not sent again, whichever calendar the workspace is on or if it cannot be read", async () => {
+      for (const workspaces of [[{ id: WS_A, time_zone: ZONE }], [{ id: WS_A, time_zone: "Pacific/Auckland" }], []]) {
+        const next = new FakeWorkDb({ tables: { funding_opportunities: [watched], workspaces } });
+        next.notifications.push(stored);
+        const result = await sweepWorkDeadlines(next as unknown as WorkSweepClient, { now: NOW, loadRoster });
+        expect(result).toMatchObject({ notificationsCreated: 0, notificationsAlreadyPresent: 1, digestsComposed: 0, writeError: null });
+        expect(next.outbox).toEqual([]);
+      }
+    });
+
+    it("is shown on the workspace's day with the closing as it stands now", async () => {
+      const said = (closing: string) => [["2026-08-13", `Grant decision, due Aug 13, 2026. ${closing}. You recorded this opportunity; grant deadlines carry no assignee.`]];
+      expect(await inbox(watched)).toEqual(said("Call closes Aug 16, 2026"));
+      expect(await inbox({ ...watched, closes_at: "2026-08-10T06:00:00Z" })).toEqual(said("Call closed Aug 9, 2026"));
+      expect(await inbox(watched, { funding_opportunities: { message: "connection reset" } })).toEqual([[stored.due_on, stored.body]]);
+    });
+
+    it.each([["moved", "2026-08-20T19:00:00Z"], ["cleared", null]])("is left out once the decision date is %s", async (_what, dueAt) => {
+      expect(await inbox({ ...watched, decision_due_at: dueAt })).toEqual([]);
+    });
+  });
+
+  it("reads a decision on the last evening of the window west of UTC", async () => {
+    // 1 a.m. Pacific on August 11, seven days before 11 p.m. on the 18th.
+    const db = new FakeWorkDb({ tables: { funding_opportunities: [grant("monitor", "open", "2026-08-19T06:00:00Z")], workspaces: [{ id: WS_A, time_zone: ZONE }] } });
+    const result = await sweepWorkDeadlines(db as unknown as WorkSweepClient, {
+      now: new Date("2026-08-11T08:00:00Z"),
+      loadRoster: async () => ({ ok: true as const, members: [{ userId: ME, email: null, role: "member" }] }),
+    });
+    expect(result.notificationsCreated).toBe(1);
   });
 
   it("says nothing of a closing that is not recorded", async () => {

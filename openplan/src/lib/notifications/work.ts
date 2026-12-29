@@ -140,7 +140,7 @@ import {
 
 import { enqueueEmail } from "./engagement";
 import { describeDeadlineChange, parseDeadlineChange, withReadableTimes } from "./deadline-change-notice";
-import { loadMetObligationSubjects, loadObsoleteGrantReminderIds, wasPastWhenEntered } from "./reminder-facts";
+import { loadGrantReminderFacts, loadMetObligationSubjects, wasPastWhenEntered } from "./reminder-facts";
 import { formatMoney } from "@/lib/money/format";
 import { REMINDER_KIND_LABELS } from "./reminder-kinds";
 import {
@@ -288,6 +288,13 @@ function readReminderWriteOutcomes(data: unknown, requested: readonly WorkNotifi
 type Candidate = WorkNotificationRow & {
   isOverdue: boolean;
   needsReview?: boolean;
+  /**
+   * The day the reminder names, when it is not `due_on`. A grant decision is
+   * said on the workspace's calendar but stored under its UTC day: `due_on` is
+   * part of the reminder's identity, and a day that moved with the workspace's
+   * time zone, or with one failed calendar read, would send it again.
+   */
+  dueDay?: string;
   /** The record's other date, in words. The body already says it; the email line repeats it. */
   otherDate?: string | null;
 };
@@ -488,12 +495,12 @@ export function workDeadlineDueOn(value: string | null | undefined): string | nu
  *
  * The read spans every workspace, so it reaches the last day of the window in
  * the zone furthest ahead (UTC+14). Each workspace's own window is decided
- * afterwards, on its own calendar. A `timestamptz` deadline is dated by its
- * UTC day ({@link workDeadlineDueOn}), so its bound covers that whole day.
+ * afterwards, on its own calendar. A `timestamptz` bound runs to the end of that
+ * day at UTC-12, so an evening deadline in the Americas is not read a day late.
  */
 export function horizonBound(now: Date, horizonDays: number, kind: "date" | "timestamptz"): string {
   const lastDay = addDays(latestTodayAnywhere(now), horizonDays);
-  return kind === "date" ? lastDay : `${addDays(lastDay, 1)}T00:00:00.000Z`;
+  return kind === "date" ? lastDay : `${addDays(lastDay, 1)}T12:00:00.000Z`;
 }
 
 function projectContext(row: Record<string, unknown>): { workspaceId: string | null; projectName: string | null } {
@@ -623,6 +630,33 @@ const submittalsSource: SweepSource = {
 };
 
 /**
+ * What a decision reminder says, on the workspace's calendar. The sweep stores
+ * and mails it. The inbox says it again from the grant as it stands now, so an
+ * unread reminder keeps up with a closing that has passed or been changed. The
+ * stored sentence is shown only when the grant cannot be read.
+ */
+function grantDecisionReminder(row: Record<string, unknown>, now: Date, timeZone: string) {
+  const facts = fundingDeadlineFacts(row);
+  const dueDay = calendarDayOf(facts.decisionDueAt, timeZone);
+  if (!dueDay) return null;
+  const isOverdue = isDeadlinePast(facts.decisionDueAt, now);
+  const agency = asString(row.agency_name);
+  const otherDate = fundingClosingText(facts, now, timeZone);
+  const sentence = deadlineSentence(
+    agency ? `${GRANT_DECISION_LABEL} on the ${agency} opportunity` : GRANT_DECISION_LABEL,
+    null,
+    dueDay,
+    isOverdue
+  );
+  return {
+    dueDay,
+    isOverdue,
+    otherDate,
+    body: `${sentence}${otherDate ? ` ${otherDate}.` : ""} You recorded this opportunity; grant deadlines carry no assignee.`,
+  };
+}
+
+/**
  * ── THE THREE WORKSPACE-SCOPED SOURCES, AND WHO THEY GO TO ────────────────
  *
  * `funding_opportunities`, `funding_awards` and `billing_invoice_records` carry
@@ -653,19 +687,14 @@ const grantDecisionsSource: SweepSource = {
       // The shared predicate, used verbatim. `decision_state` is TEXT NOT NULL
       // DEFAULT 'monitor', so "undecided" is `=== 'monitor'` and never a null
       // check — two surfaces had already got that wrong in opposite ways.
-      const facts = fundingDeadlineFacts(row);
-      if (!isFundingDecisionOutstanding(facts)) return [];
+      if (!isFundingDecisionOutstanding(fundingDeadlineFacts(row))) return [];
       const workspaceId = asString(row.workspace_id);
+      const dueOn = workDeadlineDueOn(asString(row.decision_due_at));
       const recipient = asString(row.created_by);
-      if (!workspaceId || !recipient) return [];
-      // The workspace's day, as My Work shows it, so both dates below are on one calendar.
-      const timeZone = timeZoneFor(workspaceId);
-      const dueOn = calendarDayOf(facts.decisionDueAt, timeZone);
-      if (!dueOn) return [];
+      if (!workspaceId || !dueOn || !recipient) return [];
       if (wasPastWhenEntered(asString(row.decision_due_at), asString(row.created_at))) return [];
-      const isOverdue = isDeadlinePast(asString(row.decision_due_at), now);
-      const agency = asString(row.agency_name);
-      const closing = fundingClosingText(facts, now, timeZone);
+      const reminder = grantDecisionReminder(row, now, timeZoneFor(workspaceId));
+      if (!reminder) return [];
       return [
         {
           workspace_id: workspaceId,
@@ -676,14 +705,7 @@ const grantDecisionsSource: SweepSource = {
           project_id: asString(row.project_id),
           due_on: dueOn,
           title: asString(row.title) ?? "(untitled opportunity)",
-          body: `${deadlineSentence(
-            agency ? `${GRANT_DECISION_LABEL} on the ${agency} opportunity` : GRANT_DECISION_LABEL,
-            null,
-            dueOn,
-            isOverdue
-          )}${closing ? ` ${closing}.` : ""} You recorded this opportunity; grant deadlines carry no assignee.`,
-          isOverdue,
-          otherDate: closing,
+          ...reminder,
         },
       ];
     }),
@@ -1455,7 +1477,7 @@ function digestBody(
   const { toReview, overdue, upcoming } = digestBuckets(items);
   // One record can have two dates, so the line says which one this is.
   const line = (item: Candidate) =>
-    `  - ${REMINDER_KIND_LABELS[item.kind]}, ${formatWorkDeadlineDate(item.due_on) ?? item.due_on}: ${item.title}${item.otherDate ? `. ${item.otherDate}` : ""}`;
+    `  - ${REMINDER_KIND_LABELS[item.kind]}, ${formatWorkDeadlineDate(item.dueDay ?? item.due_on) ?? item.due_on}: ${item.title}${item.otherDate ? `. ${item.otherDate}` : ""}`;
   const reviewLine = (item: Candidate) =>
     `  - ${item.title}, obligation deadline ${formatWorkDeadlineDate(item.due_on) ?? item.due_on}${item.isOverdue ? " (passed)" : ""}`;
 
@@ -1586,7 +1608,7 @@ export async function sweepWorkDeadlines(
       const preference = preferences.get(candidate.workspace_id);
       const advanceDays = options.horizonDays ?? preference?.advanceDays ?? DEFAULT_REMINDER_ADVANCE_DAYS;
       // Calendar dates, so string order is date order.
-      return candidate.due_on <= addDays(calendars.todayFor(candidate.workspace_id), advanceDays);
+      return (candidate.dueDay ?? candidate.due_on) <= addDays(calendars.todayFor(candidate.workspace_id), advanceDays);
     });
     outcome.candidates = filtered.length;
     perSource[source.kind] = outcome;
@@ -1648,7 +1670,7 @@ export async function sweepWorkDeadlines(
   // Classify the complete batch before trusting any inserted count or digest.
   let created: ReminderWriteOutcome[] = [];
   try {
-    const requested = eligible.map(({ isOverdue: _isOverdue, needsReview: _needsReview, otherDate: _otherDate, ...row }) => row);
+    const requested = eligible.map(({ isOverdue: _isOverdue, needsReview: _needsReview, dueDay: _dueDay, otherDate: _otherDate, ...row }) => row);
     if (new Set(requested.map(reminderIdentity)).size !== requested.length) {
       throw new Error("The reminder request contains duplicate identities.");
     }
@@ -1835,29 +1857,33 @@ export async function loadWorkNotifications(
     }
 
     const stored = (result.data ?? []) as Array<Record<string, unknown>>;
+    const now = new Date();
     const { timeZoneFor, todayFor, calendarFor } = await loadSweepCalendars(
       supabase as WorkSweepClient,
       [...new Set(stored.map(rowWorkspaceId).filter((id): id is string => !!id))],
-      new Date()
+      now
     );
-    const [metObligations, obsoleteGrants] = await Promise.all([
+    const [metObligations, grants] = await Promise.all([
       loadMetObligationSubjects(supabase, stored, todayFor),
-      loadObsoleteGrantReminderIds(supabase, stored, timeZoneFor),
+      loadGrantReminderFacts(supabase, stored, timeZoneFor),
     ]);
     const current = stored.filter(
-      (row) => !metObligations.has(`${row.kind}:${row.subject_id}`) && !obsoleteGrants.has(String(row.id))
+      (row) => !metObligations.has(`${row.kind}:${row.subject_id}`) && !grants.obsoleteIds.has(String(row.id))
     );
     const listed = current.slice(0, limit);
     const actorName = await loadActorNames(listed, recipientUserId, options.loadRoster);
 
     const rows = listed.map((row): WorkNotificationInboxRow => {
       const kind = asString(row.kind);
-      const dueOn = asString(row.due_on);
+      const timeZone = timeZoneFor(rowWorkspaceId(row) ?? "");
+      const grant = kind === "grant_decision_due" ? grants.byId.get(String(row.subject_id)) : undefined;
+      const decision = grant ? grantDecisionReminder(grant, now, timeZone) : null;
+      const dueOn = decision?.dueDay ?? asString(row.due_on);
       const common = {
         id: String(row.id),
         title: asString(row.title) ?? "(untitled reminder)",
         calendar: calendarFor(rowWorkspaceId(row) ?? ""),
-        body: reminderBody(row, timeZoneFor(rowWorkspaceId(row) ?? ""), actorName),
+        body: decision?.body ?? reminderBody(row, timeZone, actorName),
         ...(row.subject_table === "funding_opportunities" && asString(row.subject_id) && asString(row.workspace_id)
           ? { opportunity: { id: String(row.subject_id), workspaceId: String(row.workspace_id) } } : {}),
         projectId: asString(row.project_id),
