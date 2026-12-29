@@ -277,7 +277,8 @@ export function buildRtpFiscalConstraint(
   const recordBasisYear = (accumulator: Accumulator, year: number | null, amount: number) => {
     const effective = year ?? cycleBasisYear;
     if (effective === null || effective === undefined) {
-      if (rate === null || amount === 0) return;
+      // A rate of 0% changes no amount, whatever its year.
+      if (!rate || amount === 0) return;
       unstatedYearCount += 1;
       accumulator.unstatedYear = true;
       return;

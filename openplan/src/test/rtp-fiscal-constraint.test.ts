@@ -471,10 +471,11 @@ describe("per-period results", () => {
     expect(rtpPeriodCells(summary.bands[0])[0]).toBe("Not comparable");
     expect(describeRtpFiscalConstraint(summary)).toContain("1 amount has no base year");
 
-    // The plan's own base year, no rate, or a zero amount leaves nothing to say.
+    // The plan's own base year, no rate, a rate of 0% or a zero amount leaves nothing to say.
     for (const settled of [
       { ...undated, cycleFinancialBasisYear: 2026 },
       { ...undated, annualInflationRate: null },
+      { ...undated, annualInflationRate: 0 },
       { ...undated, lines: [revenue(100), revenue(0, { amountBasisYear: null })] },
     ]) {
       expect(buildRtpFiscalConstraint(settled).blockers).toEqual([]);
