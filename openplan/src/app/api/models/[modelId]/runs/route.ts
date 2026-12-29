@@ -74,6 +74,7 @@ import {
   prepareCommonPopulationLaunch,
   type CommonPopulationLaunchClient,
 } from "@/lib/models/common-population-launch";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 type PopulationReadResult = { data: unknown; error: { message: string } | null };
 type PopulationReadRpc = {
@@ -817,7 +818,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           message: createModelRunError.message,
           code: createModelRunError.code ?? null,
         });
-        return NextResponse.json({ error: "Failed to create model run" }, { status: 500 });
+        return linkedRecordRefusal(createModelRunError, "The run was not started. ") ?? NextResponse.json({ error: "Failed to create model run" }, { status: 500 });
       }
 
       if (isAequilibraeRun) {

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { loadLandUsePlanAccess } from "@/lib/land-use-plans/api";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, LINKED_RECORD_NOT_FOUND, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 
 const paramsSchema = z.object({ planId: z.string().uuid() });
 const payloadSchema = z.object({ baseVersionId: z.string().uuid().optional() }).strict();
@@ -73,10 +73,30 @@ export async function POST(request: NextRequest, context: Context) {
   ]);
   if (nodesResult.error || relationshipsResult.error || designationsResult.error || actionsResult.error) return abandon("Failed to read the version being revised");
 
+  // An older version can hold a link to a record outside this workspace. The
+  // database refuses to store one again, so the copy leaves that link out
+  // instead of leaving the plan with no way to be amended. Only the database can
+  // say which: this person may not be allowed to read a document that belongs here.
+  const nodes = nodesResult.data ?? [];
+  const actions = actionsResult.data ?? [];
+  let linksLeftOut = 0;
+  async function insertCopies(table: "land_use_plan_content_nodes" | "land_use_plan_implementation_actions", copies: Array<Record<string, unknown>>) {
+    for (;;) {
+      const { error } = await access.supabase.from(table).insert(copies);
+      if (error?.message !== LINKED_RECORD_NOT_FOUND) return error;
+      // The refusal names one link, as 'column=id'. Each round takes one out, so this ends.
+      const [column, id] = (error.details ?? "").split("=");
+      const refused = copies.filter((copy) => id && copy[column] === id);
+      if (!refused.length) return error;
+      for (const copy of refused) copy[column] = null;
+      linksLeftOut += refused.length;
+    }
+  }
+
   const nodeIdMap = new Map<string, string>();
-  for (const node of nodesResult.data ?? []) nodeIdMap.set(node.id, randomUUID());
-  if ((nodesResult.data ?? []).length) {
-    const { error } = await access.supabase.from("land_use_plan_content_nodes").insert((nodesResult.data ?? []).map((node) => ({
+  for (const node of nodes) nodeIdMap.set(node.id, randomUUID());
+  if (nodes.length) {
+    const error = await insertCopies("land_use_plan_content_nodes", nodes.map((node) => ({
       id: nodeIdMap.get(node.id), workspace_id: access.plan.workspace_id, version_id: versionId,
       parent_node_id: node.parent_node_id ? nodeIdMap.get(node.parent_node_id) ?? null : null,
       node_kind: node.node_kind, requirement_key: node.requirement_key, title: node.title, body: node.body,
@@ -110,8 +130,8 @@ export async function POST(request: NextRequest, context: Context) {
       if (linksError) return abandon("Failed to copy designation policy links into the amendment");
     }
   }
-  if ((actionsResult.data ?? []).length) {
-    const { error } = await access.supabase.from("land_use_plan_implementation_actions").insert((actionsResult.data ?? []).map((item) => ({
+  if (actions.length) {
+    const error = await insertCopies("land_use_plan_implementation_actions", actions.map((item) => ({
       ...item, workspace_id: access.plan.workspace_id, version_id: versionId,
       content_node_id: item.content_node_id ? nodeIdMap.get(item.content_node_id) ?? null : null,
       status: "not_started", created_by: access.userId,
@@ -121,5 +141,5 @@ export async function POST(request: NextRequest, context: Context) {
   const activateResult = await access.supabase.from("land_use_plans").update({ current_working_version_id: versionId }).eq("id", access.plan.id).select("id").maybeSingle();
   if (isWriteFailure(activateResult.error)) return abandon("Failed to activate the amendment");
   if (writeMatchedNoRows(activateResult)) return noRowsMatchedResponse({ subject: "land use plan", targetWasVerified: true });
-  return NextResponse.json({ versionId, versionNumber: nextNumber, versionKind }, { status: 201 });
+  return NextResponse.json({ versionId, versionNumber: nextNumber, versionKind, linksLeftOut }, { status: 201 });
 }

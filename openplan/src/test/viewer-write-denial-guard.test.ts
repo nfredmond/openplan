@@ -402,13 +402,15 @@ describe("viewer write denial", () => {
     expect(gated.size).toBe(EXPECTED_GATED_TABLES);
     expect(inventory.all().filter((p) => p.kind === "RESTRICTIVE")).toHaveLength(EXPECTED_RESTRICTIVE_POLICIES);
     const chatMigration = "20261021215752_assistant_chat_turns.sql";
+    const budgetMigration = "20261229000500_clear_project_budget.sql";
     const writes = permissiveWritePolicies();
     const predecessorWrites = loadPolicyInventory({ beforeFile: chatMigration }).all()
       .filter((policy) => policy.kind === "PERMISSIVE" && isWriteCommand(policy));
     // Keep all 278 predecessor writes in scope. The twelve chat additions are
-    // counted and checked by identity/role, then classified by the same guards.
+    // counted and checked by identity/role, then classified by the same guards,
+    // as is the role-aware insert on project_budget_clears.
     expect(predecessorWrites).toHaveLength(EXPECTED_PERMISSIVE_WRITE_POLICIES);
-    expect(writes.filter((policy) => policy.file !== chatMigration)).toEqual(predecessorWrites);
+    expect(writes.filter((policy) => ![chatMigration, budgetMigration].includes(policy.file))).toEqual(predecessorWrites);
     expect(writes.filter((policy) => policy.file === chatMigration).map((policy) =>
       `${policy.table}.${policy.policy} ${policy.command} ${policy.roles.join(",")}`,
     ).sort()).toEqual([
@@ -419,7 +421,10 @@ describe("viewer write denial", () => {
         "admissions", "grants", "turns", "sources", "steps", "tool_calls", "events", "access_checks", "proposal_intents",
       ].map((table) => `assistant_chat_${table}.custody ALL openplan_chat_authorizer`),
     ].sort());
-    expect(writes).toHaveLength(EXPECTED_PERMISSIVE_WRITE_POLICIES + 12);
+    expect(writes.filter((policy) => policy.file === budgetMigration).map((policy) =>
+      `${policy.table}.${policy.policy} ${policy.command} ${policy.roles.join(",")}`,
+    )).toEqual(["project_budget_clears.project_budget_clears_insert INSERT authenticated"]);
+    expect(writes).toHaveLength(EXPECTED_PERMISSIVE_WRITE_POLICIES + 13);
 
     // Every gated table must be gated for all three commands.
     for (const [table, commands] of gated) {

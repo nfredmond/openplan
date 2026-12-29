@@ -562,6 +562,8 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 
 **Under the hood**
 
+- Building OpenPlan from source needs less memory. The build checks the app, and
+  `npm run typecheck` checks the tests as well.
 - Required checks run in parallel parts, so a change is live in minutes instead of most of an hour. Several superseded modules are gone.
 - Project, regional plan, report and campaign pages load the map library only when a map is shown. The Planner Agent loads when you open it.
 - The dashboard, My Work, Projects, Grants, Reports and the document library no longer read the full text of every report.
