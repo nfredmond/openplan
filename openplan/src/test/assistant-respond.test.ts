@@ -350,6 +350,10 @@ describe("assistant response builders", () => {
     const response = buildAssistantResponse(context, "project-blockers");
 
     expect(preview.title).toBe("SR-49 Safety Program");
+    expect(preview.facts).toContain("This project has 2 recent analysis runs.");
+    // The read stops at five rows, so five is a floor and not a total.
+    const full = buildAssistantPreview({ ...context, counts: { ...context.counts, recentRuns: 5 } });
+    expect(full.facts).toContain("This project has at least 5 recent analysis runs.");
     expect(response.title).toContain("Current blockers");
     expect(response.summary).toContain("Environmental readiness");
     expect(response.findings.join(" ")).toContain("CEQA memo");

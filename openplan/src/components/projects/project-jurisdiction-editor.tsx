@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { jurisdictionDraft, readProjectJurisdiction, type JurisdictionEntryInput } from "@/lib/projects/project-jurisdiction";
@@ -37,6 +38,8 @@ export function ProjectJurisdictionEditor({ projectId, context, revision, userId
     setDraft(jurisdictionDraft(saved)); setDraftScope(currentScope.current); setError(null); setSelectedLabel(null); setEditing(true);
   }
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
+  // No Escape here: it would discard a draft of several declarations.
+  const focus = useInlineFormFocus<HTMLButtonElement, HTMLFieldSetElement>(editing);
   async function save(entries: JurisdictionEntryInput[]) {
     if (staleDraft) { setError("This draft belongs to its original project, account, workspace and revision. Compare the saved context before restarting."); return; }
     const requestScope = draftScope;
@@ -65,12 +68,12 @@ export function ProjectJurisdictionEditor({ projectId, context, revision, userId
       ? <p>Jurisdiction not declared.</p>
       : saved.state === "unresolved" ? <p>Jurisdiction explicitly unresolved. Study-place fallback is disabled.</p>
         : <ul>{saved.entries.map((entry, index) => <li key={index}>{entry.label}: {entry.identity === "staff_declared" ? "unverified staff declaration" : "server-resolved identity"}</li>)}</ul>}
-    {!editing && canWrite && <Button type="button" onClick={restart}>Edit jurisdiction context</Button>}
+    {!editing && canWrite && <Button ref={focus.triggerRef} type="button" onClick={restart}>Edit jurisdiction context</Button>}
     {editing && staleDraft && <div role="alert">
       <p>This retained draft belongs to project {draftScope.projectId}, account {draftScope.userId}, workspace {draftScope.workspaceId}, revision {draftScope.revision}. Submission is blocked because scope, revision or permission changed. Compare it with the saved context above.</p>
       {canWrite && <Button type="button" disabled={saving} onClick={restart}>Compare saved context and restart</Button>}
     </div>}
-    {editing && <fieldset disabled={saving || staleDraft} className="space-y-3">
+    {editing && <fieldset ref={focus.formRef} disabled={saving || staleDraft} className="space-y-3">
       <legend className="sr-only">Edit project jurisdiction</legend>
       <p className="text-sm">Search currently covers US Census counties, cities, CDPs and metro areas. Other contexts, including sovereign, overlapping and international jurisdictions, require an unverified staff declaration.</p>
       <StudyAreaPicker corridorText="" onCorridorChange={() => {}} searchOnly showRunEngineHint={false} onPlaceResolved={place => {

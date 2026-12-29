@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Loader2, MapPin, Save, Spline, Trash2, X } from "lucide-react";
@@ -48,8 +48,15 @@ import { AerialOrthoLayersPanel } from "@/components/cartographic/aerial-ortho-l
  * county this project is in.
  */
 
+// Staff wording for a map that cannot be drawn, without loading the map before it is needed.
 const GeometryPickerMap = dynamic(
-  () => import("@/components/engagement/geometry-picker-map").then((m) => m.GeometryPickerMap),
+  () => import("@/components/engagement/geometry-picker-map").then((module) => {
+    const point = { ...module.EN_GEOMETRY_PICKER_WORDS, mapUnavailable: "This map is unavailable. Use a map file, or type the latitude and longitude." };
+    const line = { ...module.EN_GEOMETRY_PICKER_WORDS, mapUnavailable: "This map is unavailable. Use a map file instead." };
+    return function ProjectDrawingMap(props: ComponentProps<typeof module.GeometryPickerMap>) {
+      return <module.GeometryPickerMap {...props} words={props.initialMode === "point" ? point : line} />;
+    };
+  }),
   {
     ssr: false,
     loading: () => <div className="h-[300px] w-full animate-pulse rounded-xl border border-border bg-placeholder" />,

@@ -18,14 +18,15 @@ import { GuidedComparisonPicker } from "@/components/reports/guided-comparison-p
  *     the report it suggests you read first — the whole point of that panel is
  *     to talk somebody OUT of creating a duplicate, so it has to be beside the
  *     project picker, on the first step, before anything is typed;
- *   - the county-run default (the newest run in this workspace that carries a
- *     claim decision) and the claim-status label, reason and validation
- *     tally beside it. A report that cites a screening-grade run must say so
- *     while it is being attached, not afterwards;
+ *   - the county-run default (the chosen project's newest run that carries a
+ *     claim decision, never another project's) and the claim-status label,
+ *     reason and validation tally beside it. A report that cites a
+ *     screening-grade run must say so while it is being attached, not afterwards;
  *   - the suggested title, shown live, and the promise that leaving the box
  *     blank sends that exact title rather than an empty one;
- *   - the workspace filter on both run lists, and the pruning of a chosen run
- *     when the project moves to another workspace.
+ *   - both run lists offer the chosen project's runs, then runs assigned to
+ *     no project under their own label. Another project's runs are never
+ *     offered, and a chosen run is dropped when the project changes.
  *
  * WHY THE PRUNING MOVED FROM AN EFFECT TO THE onChange. The old component
  * pruned run selections in a `useEffect` on the derived workspace id. The flow
@@ -66,6 +67,8 @@ type ProjectOption = {
 type RunOption = {
   id: string;
   workspace_id: string;
+  /** The project that produced the run, or null for workspace work assigned to none. */
+  project_id: string | null;
   title: string;
   created_at: string;
 };
@@ -73,6 +76,7 @@ type RunOption = {
 export type ModelingCountyRunOption = {
   id: string;
   workspace_id: string;
+  project_id: string | null;
   runName: string;
   geographyLabel: string | null;
   stage: string | null;
@@ -141,19 +145,25 @@ function formatGuidanceCounts({
   return parts.join(" ");
 }
 
+type ProjectScoped = { workspace_id: string; project_id: string | null };
+
+/** The project's own runs, and the workspace's runs that are assigned to no project. */
+function runsFor<Run extends ProjectScoped>(project: ProjectOption | null, runs: Run[]) {
+  const inWorkspace = project ? runs.filter((run) => run.workspace_id === project.workspace_id) : [];
+  return {
+    own: inWorkspace.filter((run) => run.project_id === project?.id),
+    unassigned: inWorkspace.filter((run) => !run.project_id),
+  };
+}
+
+const UNASSIGNED_LABEL = "Not assigned to a project";
+
+/** Only the project's own run is ever chosen for it. Anything else is the planner's call. */
 function pickDefaultModelingCountyRunId(
-  workspaceId: string | null,
+  project: ProjectOption | null,
   modelingCountyRuns: ModelingCountyRunOption[]
 ) {
-  if (!workspaceId) {
-    return "";
-  }
-
-  return (
-    modelingCountyRuns.find(
-      (run) => run.workspace_id === workspaceId && run.claimStatus
-    )?.id ?? ""
-  );
+  return runsFor(project, modelingCountyRuns).own.find((run) => run.claimStatus)?.id ?? "";
 }
 
 function formatModelingRunOptionText(option: ModelingCountyRunOption) {
@@ -197,6 +207,8 @@ export function ReportCreator({
   projects,
   runs,
   modelingCountyRuns = [],
+  runListLimit,
+  countyRunListLimit,
   reportGuidanceByProject = {},
   initialProjectId,
   projectsUnreadable = false,
@@ -205,6 +217,9 @@ export function ReportCreator({
   projects: ProjectOption[];
   runs: RunOption[];
   modelingCountyRuns?: ModelingCountyRunOption[];
+  /** How many rows each list was read up to. A full list says older runs are left out. */
+  runListLimit?: number;
+  countyRunListLimit?: number;
   reportGuidanceByProject?: Record<string, ProjectReportGuidance>;
   initialProjectId?: string | null;
   /** The project list failed to load. An empty `projects` then means "unknown", not "none". */
@@ -222,10 +237,7 @@ export function ReportCreator({
       reportType: "project_status",
       title: "",
       summary: "",
-      modelingCountyRunId: pickDefaultModelingCountyRunId(
-        initialProject?.workspace_id ?? null,
-        modelingCountyRuns
-      ),
+      modelingCountyRunId: pickDefaultModelingCountyRunId(initialProject, modelingCountyRuns),
       runIds: [],
       guidedSnapshotId: null,
       safetyIngestId: "",
@@ -243,22 +255,21 @@ export function ReportCreator({
   }
 
   /**
-   * Moving the project moves the workspace, and a run belongs to exactly one.
-   * Anything chosen for the old workspace is dropped rather than sent to a
-   * server that would refuse it — and the county-run default is re-picked for
-   * the new one, so the honest default follows the project.
+   * A run chosen for the old project is dropped, in the same workspace or
+   * another, so the server is never sent one project's run as another's. Only
+   * a run assigned to no project in the new project's workspace stays. The
+   * county-run default is re-picked for the new project.
    */
   function chooseProject(flow: GuidedFlowController<ReportFlowValues>, nextProjectId: string) {
-    const workspaceId = projects.find((project) => project.id === nextProjectId)?.workspace_id ?? null;
+    const nextProject = projects.find((project) => project.id === nextProjectId) ?? null;
+    const { unassigned } = runsFor(nextProject, runs);
     flow.setValues({
       projectId: nextProjectId,
       guidedSnapshotId: null,
       // An acquisition belongs to one project, so it never follows a move.
       safetyIngestId: "",
-      runIds: flow.values.runIds.filter((runId) =>
-        runs.some((run) => run.id === runId && (!workspaceId || run.workspace_id === workspaceId))
-      ),
-      modelingCountyRunId: pickDefaultModelingCountyRunId(workspaceId, modelingCountyRuns),
+      runIds: flow.values.runIds.filter((runId) => unassigned.some((run) => run.id === runId)),
+      modelingCountyRunId: pickDefaultModelingCountyRunId(nextProject, modelingCountyRuns),
     });
   }
 
@@ -413,17 +424,17 @@ export function ReportCreator({
         ],
         render: (flowState) => {
           const project = projectFor(flowState.values);
-          const workspaceId = project?.workspace_id ?? null;
-          const availableRuns = workspaceId
-            ? runs.filter((run) => run.workspace_id === workspaceId)
-            : [];
-          const availableModelingCountyRuns = workspaceId
-            ? modelingCountyRuns.filter((run) => run.workspace_id === workspaceId)
-            : [];
+          const projectRuns = runsFor(project, runs);
+          const countyRuns = runsFor(project, modelingCountyRuns);
+          const availableModelingCountyRuns = [...countyRuns.own, ...countyRuns.unassigned];
           const selectedModelingCountyRun =
             availableModelingCountyRuns.find(
               (run) => run.id === flowState.values.modelingCountyRunId
             ) ?? null;
+          // A full read may have left this project's older runs out.
+          const runListFull = runListLimit !== undefined && runs.length >= runListLimit;
+          const countyRunListFull =
+            countyRunListLimit !== undefined && modelingCountyRuns.length >= countyRunListLimit;
           const selectedValidationSummary = formatValidationSummary(
             selectedModelingCountyRun?.validationSummary ?? null
           );
@@ -434,6 +445,44 @@ export function ReportCreator({
               flowState.values.runIds.includes(runId)
                 ? flowState.values.runIds.filter((id) => id !== runId)
                 : [...flowState.values.runIds, runId]
+            );
+          }
+
+          function runRow(run: RunOption) {
+            const isSelected = flowState.values.runIds.includes(run.id);
+            return (
+              <label
+                key={run.id}
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 transition-colors ${
+                  isSelected
+                    ? "border-primary/30 bg-primary/5"
+                    : "border-border/70 bg-card/70 hover:border-border hover:bg-card"
+                }`}
+              >
+                <span
+                  className={`mt-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border transition-colors ${
+                    isSelected
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-input bg-background"
+                  }`}
+                >
+                  {isSelected && <Check className="h-3 w-3" />}
+                </span>
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={isSelected}
+                  onChange={() => toggleRun(run.id)}
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-foreground">
+                    {run.title}
+                  </span>
+                  <span className="block text-label text-muted-foreground">
+                    {new Date(run.created_at).toLocaleString("en-US")}
+                  </span>
+                </span>
+              </label>
             );
           }
 
@@ -505,11 +554,22 @@ export function ReportCreator({
                 </div>
                 <select {...flowState.text("modelingCountyRunId")} className={SELECT_CLASS}>
                   <option value="">Do not attach modeling evidence</option>
-                  {availableModelingCountyRuns.map((run) => (
-                    <option key={run.id} value={run.id}>
-                      {formatModelingRunOptionText(run)}
-                    </option>
-                  ))}
+                  {(
+                    [
+                      ["This project", countyRuns.own],
+                      [UNASSIGNED_LABEL, countyRuns.unassigned],
+                    ] as const
+                  ).map(([groupLabel, group]) =>
+                    group.length > 0 ? (
+                      <optgroup key={groupLabel} label={groupLabel}>
+                        {group.map((run) => (
+                          <option key={run.id} value={run.id}>
+                            {formatModelingRunOptionText(run)}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null
+                  )}
                 </select>
                 {selectedModelingCountyRun ? (
                   <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-3 text-sm">
@@ -527,9 +587,14 @@ export function ReportCreator({
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     {availableModelingCountyRuns.length > 0
                       ? "Choose the county-run evidence this packet should cite, or leave it unattached when the report should not make assignment-model claims."
-                      : "No county-run modeling evidence is available for this project workspace yet."}
+                      : "No county-run modeling evidence is available for this project yet."}
                   </p>
                 )}
+                {countyRunListFull ? (
+                  <p className="text-xs text-muted-foreground">
+                    Only the workspace&apos;s newest {countyRunListLimit} county runs are offered.
+                  </p>
+                ) : null}
               </div>
 
               <div className="space-y-2">
@@ -544,50 +609,32 @@ export function ReportCreator({
                   tabIndex={-1}
                   className="max-h-56 space-y-1.5 overflow-y-auto rounded-xl border border-border/70 bg-background/70 p-2.5 outline-none"
                 >
-                  {availableRuns.length === 0 ? (
+                  {projectRuns.own.length === 0 ? (
                     <p className="px-2 py-3 text-center text-sm text-muted-foreground">
-                      No runs available for the selected project.
+                      {runListFull
+                        ? `This project has none of the workspace's newest ${runListLimit} runs.`
+                        : "This project has no analysis runs."}
                     </p>
                   ) : (
-                    availableRuns.map((run) => {
-                      const isSelected = flowState.values.runIds.includes(run.id);
-                      return (
-                        <label
-                          key={run.id}
-                          className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 transition-colors ${
-                            isSelected
-                              ? "border-primary/30 bg-primary/5"
-                              : "border-border/70 bg-card/70 hover:border-border hover:bg-card"
-                          }`}
-                        >
-                          <span
-                            className={`mt-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border transition-colors ${
-                              isSelected
-                                ? "border-primary bg-primary text-primary-foreground"
-                                : "border-input bg-background"
-                            }`}
-                          >
-                            {isSelected && <Check className="h-3 w-3" />}
-                          </span>
-                          <input
-                            type="checkbox"
-                            className="sr-only"
-                            checked={isSelected}
-                            onChange={() => toggleRun(run.id)}
-                          />
-                          <span className="min-w-0">
-                            <span className="block text-sm font-medium text-foreground">
-                              {run.title}
-                            </span>
-                            <span className="block text-label text-muted-foreground">
-                              {new Date(run.created_at).toLocaleString("en-US")}
-                            </span>
-                          </span>
-                        </label>
-                      );
-                    })
+                    projectRuns.own.map(runRow)
                   )}
+                  {projectRuns.unassigned.length > 0 ? (
+                    <div role="group" aria-labelledby="report-creator-unassigned-runs" className="space-y-1.5">
+                      <p
+                        id="report-creator-unassigned-runs"
+                        className="px-2 pt-2 text-label font-semibold text-muted-foreground"
+                      >
+                        {UNASSIGNED_LABEL}
+                      </p>
+                      {projectRuns.unassigned.map(runRow)}
+                    </div>
+                  ) : null}
                 </div>
+                {runListFull && projectRuns.own.length > 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Only the workspace&apos;s newest {runListLimit} runs are offered.
+                  </p>
+                ) : null}
               </div>
             </>
           );
