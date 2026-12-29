@@ -657,6 +657,23 @@ describe("the allocation column says little, and says it once", () => {
   });
 });
 
+describe("the receipts table fits a phone", () => {
+  it("stacks each period under its column names instead of forcing a wide table", () => {
+    renderPanel();
+    const table = within(screen.getByRole("region", { name: "Fund receipts" })).getByRole("table");
+    expect(table.className).not.toMatch(/min-w-/);
+    expect(table).toHaveClass("block", "@4xl:table");
+    expect(table.querySelector("thead")).toHaveClass("hidden", "@4xl:table-header-group");
+
+    const row = within(table).getByRole("rowheader", { name: /FY26 Q1/ }).closest("tr") as HTMLElement;
+    expect(row).toHaveClass("grid", "@4xl:table-row");
+    for (const name of ["Fiscal year", "Adopted forecast", "Received", "Allocation"]) {
+      expect(within(row).getByText(name)).toHaveClass("@4xl:hidden");
+    }
+    expect(within(row).getByRole("button", { name: "Edit FY26 Q1" }).closest("td")).toHaveClass("block", "@4xl:table-cell");
+  });
+});
+
 describe("the measure page hands the panel the saved words", () => {
   it("passes the receipt date, its source and the forecast source", () => {
     const page = readFileSync(

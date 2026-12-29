@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { CartographicSelectionLink } from "@/components/cartographic/cartographic-selection-link";
+import { STACKED_CELL, StackedCellLabel } from "@/components/ui/data-table";
 import type { AerialProjectPosture } from "@/lib/aerial/public";
 import { formatMoney } from "@/lib/money/format";
 import type { ProjectPortfolioRow } from "@/lib/projects/portfolio";
@@ -53,14 +54,6 @@ function Chip({ children, value }: { children: string; value: string | number })
       <strong>{value}</strong>
     </span>
   );
-}
-
-const CELL =
-  "grid min-w-0 grid-cols-[6rem_minmax(0,1fr)] gap-x-3 text-left @4xl:table-cell @4xl:py-3 @4xl:pr-4";
-
-/** The column's name, repeated in the cell only where the header row is hidden. */
-function CellLabel({ children }: { children: string }) {
-  return <span className="text-label font-semibold leading-5 text-muted-foreground @4xl:hidden">{children}</span>;
 }
 
 function NextDue({ deadlines }: { deadlines: ProjectPortfolioRow["deadlines"] }) {
@@ -259,16 +252,16 @@ export function ProjectListTable({
               <th role="rowheader" scope="row" className="block min-w-0 text-left font-normal @4xl:relative @4xl:table-cell @4xl:py-3 @4xl:pr-4">
                 <ProjectCell project={project} reportsReadFailed={reportsReadFailed} timeZone={timeZone} />
               </th>
-              <td role="cell" className={CELL}>
-                <CellLabel>Next due</CellLabel>
+              <td role="cell" className={STACKED_CELL}>
+                <StackedCellLabel>Next due</StackedCellLabel>
                 <NextDue deadlines={project.portfolio.deadlines} />
               </td>
-              <td role="cell" className={CELL}>
-                <CellLabel>Budget used</CellLabel>
+              <td role="cell" className={STACKED_CELL}>
+                <StackedCellLabel>Budget used</StackedCellLabel>
                 <BudgetUsed burn={project.portfolio.burn} />
               </td>
-              <td role="cell" className={CELL}>
-                <CellLabel>Reports</CellLabel>
+              <td role="cell" className={STACKED_CELL}>
+                <StackedCellLabel>Reports</StackedCellLabel>
                 <Reports project={project} readFailed={reportsReadFailed} />
               </td>
             </tr>
