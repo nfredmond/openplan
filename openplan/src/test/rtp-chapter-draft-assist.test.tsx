@@ -131,8 +131,10 @@ describe("RtpChapterDraftAssist", () => {
     fireEvent.click(screen.getByRole("button", { name: "Draft this chapter" }));
 
     await waitFor(() => {
-      expect(screen.getByText(/AI drafting is not set up here/)).toBeInTheDocument();
+      expect(screen.getByText(/An owner or admin can add an Anthropic API key/)).toBeInTheDocument();
     });
+    // The key is the workspace's own, so the link goes where its owner adds one.
+    expect(screen.getByRole("link", { name: "settings" })).toHaveAttribute("href", "/workspace#workspace-integrations");
     expect(screen.queryByTestId("rtp-chapter-draft-insert")).not.toBeInTheDocument();
   });
 

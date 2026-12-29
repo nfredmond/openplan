@@ -249,8 +249,8 @@ export function RtpChapterDraftAssist({
         <div className="mt-3 flex items-start gap-2 rounded-xl border border-[color:var(--copper)]/40 bg-[color:var(--copper)]/10 px-3 py-2.5 text-xs text-[color:var(--copper)]">
           <CloudOff className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
-            AI drafting is not set up here. Whoever runs OpenPlan can turn it on by adding an
-            Anthropic API key.
+            AI drafting is not set up. An owner or admin can add an Anthropic API key in{" "}
+            <a className="underline" href="/workspace#workspace-integrations">settings</a>.
           </p>
         </div>
       ) : null}
