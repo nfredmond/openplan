@@ -432,7 +432,8 @@ export function PortalSubmissionForm({
       return;
     }
     if (!PHOTO_CONTENT_TYPES.includes(file.type)) {
-      clearPhoto();
+      // Refuse this file only. A photo already attached stays attached.
+      if (photoInputRef.current) photoInputRef.current.value = "";
       setPhotoError(portalMessageView(translator, "portal.photoWrongType"));
       return;
     }

@@ -185,6 +185,29 @@ describe('retained receipt and edited draft have separate meaning',()=>{
  });
 });
 
+it("keeps the attached photo when a wrong file is refused", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith("/photo-upload")) return new Response(JSON.stringify({ photoPath: "campaign/first.png" }), { status: 201 });
+    bodies.push(JSON.parse(init.body as string));
+    return new Response(JSON.stringify({ success: true, submissionId: "received-id" }), { status: 201 });
+  }));
+  setup();
+  await waitFor(() => expect(localStorage.length).toBeGreaterThan(0));
+  next();
+  fireEvent.change(document.querySelector("#portal-body")!, { target: { value: "A crossing" } });
+  next();
+  const choose = (file: File) => fireEvent.change(document.querySelector("#portal-photo")!, { target: { files: [file] } });
+  choose(new File(["first"], "first.png", { type: "image/png" }));
+  choose(new File(["notes"], "notes.txt", { type: "text/plain" }));
+  expect(screen.getByText("Please choose a JPEG, PNG, or WebP image.")).toBeInTheDocument();
+  expect(screen.getByAltText("Preview of the attached photo")).toBeInTheDocument();
+  next(); next();
+  fireEvent.click(screen.getByRole("button", { name: "Send what I wrote" }));
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0].photoPath).toBe("campaign/first.png");
+});
+
 describe("a comment kept in the browser of a shared phone", () => {
   const KEY = "openplan-engagement-draft:retry-photo-test:new";
   const base = { version: 1, requestId: "11111111-1111-4111-8111-111111111111" };
