@@ -33,7 +33,7 @@ it("keeps imported drafts read-only to staff and orders dated sources without mu
  const f=deliveryFixture();f.state.role="member";
  f.state.actuals=[{id:"later",entry_id:"later",version:1,created_at:"2026-09-08T00:00:00Z",command:{...emptyActual(f.staff),sourceKey:"SYNTHETIC-LATER",entryDate:"2026-09-08",description:"Time recorded by finance",sourceReference:"Ask finance",hours:"2.00"},amount:null,hours:"2.00",allocations:[],time_entry_id:null,spend_entry_id:null,member_can_correct:false},{id:"earlier",entry_id:"earlier",version:1,created_at:"2026-09-08T00:00:00Z",command:{...emptyActual(f.staff),sourceKey:"SYNTHETIC-EARLIER",entryDate:"2026-09-01",description:"Own draft",sourceReference:"Own timesheet",hours:"1.00"},amount:null,hours:"1.00",allocations:[],time_entry_id:null,spend_entry_id:null,member_can_correct:true}];
  const original=JSON.stringify(f.state.actuals);render(<ContractManagement initial={f.state}/>);fireEvent.click(screen.getByRole("button",{name:"Actuals"}));
- expect(screen.getAllByText(/SYNTHETIC-(EARLIER|LATER) · version/).map(e=>e.textContent)).toEqual(["SYNTHETIC-EARLIER · version 1 · draft","SYNTHETIC-LATER · version 1 · draft"]);
+ expect(screen.getAllByText(/SYNTHETIC-(EARLIER|LATER) · version/).map(e=>e.textContent)).toEqual(["SYNTHETIC-EARLIER · version 1 · Draft","SYNTHETIC-LATER · version 1 · Draft"]);
  const buttons=screen.getAllByRole("button",{name:"Correct this source"});expect(buttons[0]).toBeEnabled();expect(buttons[1]).toBeDisabled();expect(screen.getByText("2026-09-08 · Time recorded by finance · 2.00 hours")).toBeInTheDocument();expect(JSON.stringify(f.state.actuals)).toBe(original);
 });
 

@@ -1896,7 +1896,7 @@ function ModelRunStagingAndArtifacts({
             </StatusBadge>
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
-            Binding: {display.status}. {display.reason}
+            Binding: {inWords(display.status)}. {display.reason}
           </p>
           <p className="mt-3 text-sm text-muted-foreground">
             Recorded outcome: {scientificOutcome}. This is recorded assessment data. This panel checks metadata association only.

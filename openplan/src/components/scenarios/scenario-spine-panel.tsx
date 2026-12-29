@@ -404,7 +404,7 @@ export function ScenarioSpinePanel({ scenarioSetId }: { scenarioSetId: string })
               <select name="status" className={FIELD_CLASS} defaultValue="draft">
                 {SCENARIO_ASSUMPTION_SET_STATUSES.map((status) => (
                   <option key={status} value={status}>
-                    {status}
+                    {inWords(status)}
                   </option>
                 ))}
               </select>
@@ -462,7 +462,7 @@ export function ScenarioSpinePanel({ scenarioSetId }: { scenarioSetId: string })
               <select name="status" className={FIELD_CLASS} defaultValue="draft">
                 {SCENARIO_DATA_PACKAGE_STATUSES.map((status) => (
                   <option key={status} value={status}>
-                    {status}
+                    {inWords(status)}
                   </option>
                 ))}
               </select>

@@ -1,5 +1,6 @@
 "use client";
 
+import { inWords } from "@/lib/text/words";
 import { useState } from "react";
 import { ArrowDownToLine, CloudOff, Loader2, PenLine, RefreshCw, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -271,7 +272,7 @@ export function RtpChapterDraftAssist({
         <div className="mt-3 space-y-2">
           <p className="text-label font-semibold text-foreground/70">
             AI draft{draft.model ? ` · ${draft.model}` : ""}
-            {draft.status !== "draft" ? ` · ${draft.status}` : ""}
+            {draft.status !== "draft" ? ` · ${inWords(draft.status)}` : ""}
           </p>
           <DraftGroundingLine draft={draft} />
           {/*

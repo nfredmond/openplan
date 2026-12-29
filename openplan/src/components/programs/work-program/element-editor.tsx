@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { inWords } from "@/lib/text/words";
 import { Button } from "@/components/ui/button";
 import type { WorkProgramElement } from "@/lib/programs/work-program/schema";
 import type { WorkProgramSource } from "@/lib/programs/work-program/types";
@@ -12,7 +13,7 @@ export function WorkProgramElementEditor({ element, sources, projects, onChange,
   const set = <K extends keyof WorkProgramElement>(key: K, value: WorkProgramElement[K]) => onChange({ ...element, [key]: value });
   const source = sources.find((row) => row.id === element.source?.sourceId);
   return <details id={`owp-row-${element.id}`} className="min-w-0 rounded-lg border p-4" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
-    <summary className="cursor-pointer font-semibold break-words">{element.code} {element.title || "New work element"} · {element.disposition}</summary>
+    <summary className="cursor-pointer font-semibold break-words">{element.code} {element.title || "New work element"} · {inWords(element.disposition)}</summary>
     <div className="mt-4 space-y-5">
       <div className="grid min-w-0 gap-4 md:grid-cols-2"><Field label="Work element code" value={element.code} onChange={(value) => set("code", value)} /><Field label="Work element title" value={element.title} onChange={(value) => set("title", value)} />
         <SelectField label="Carry-forward decision" value={element.disposition} onChange={(value) => set("disposition", value as WorkProgramElement["disposition"])}><option value="unresolved">Unresolved</option><option value="continuing">Continuing</option><option value="changed">Changed</option><option value="completed">Completed in predecessor</option><option value="split">Split</option><option value="merged">Merged</option>{!element.source && <option value="new">New work</option>}</SelectField>

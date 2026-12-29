@@ -177,7 +177,7 @@ function DecisionEditor(props: Props) {
       <Button type="button" variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal" disabled={busy} onClick={() => resolution.begin(copy.key, heldRequests.current.has(copy.key) ? JSON.stringify(heldRequests.current.get(copy.key)) : undefined)}>Review damaged request recovery</Button>
     </div>)}
     {snapshot && !loading && pending.map(request => <div key={request.intent.requestId} className="space-y-2 rounded border border-border p-2 text-sm">
-      <p>Retained request: {request.phase} · {request.intent.operation}</p>
+      <p>Retained request: {inWords(request.phase)} · {inWords(request.intent.operation)}</p>
       <p className="whitespace-pre-wrap break-words">{request.intent.reason}</p>
       <p className="break-all">Request {request.intent.requestId}</p>
       <Button type="button" variant="outline" disabled={busy || resolution.blocked} onClick={() => void retry(request)}>Retry exact request</Button>{" "}

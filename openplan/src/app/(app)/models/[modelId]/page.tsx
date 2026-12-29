@@ -1074,7 +1074,7 @@ export default async function ModelDetailPage({
                   </div>
                   {primaryProjectResult.data ? (
                     <MetaList>
-                      <MetaItem>{primaryProjectResult.data.status || "Status pending"}</MetaItem>
+                      <MetaItem>{inWords(primaryProjectResult.data.status || "Status pending")}</MetaItem>
                       {primaryProjectResult.data.delivery_phase ? <MetaItem>{inWords(primaryProjectResult.data.delivery_phase)}</MetaItem> : null}
                       <MetaItem>Updated {formatModelDateTime(primaryProjectResult.data.updated_at)}</MetaItem>
                     </MetaList>
@@ -1101,7 +1101,7 @@ export default async function ModelDetailPage({
                   </div>
                   {primaryScenarioResult.data ? (
                     <MetaList>
-                      <MetaItem>{primaryScenarioResult.data.status || "Scenario record"}</MetaItem>
+                      <MetaItem>{inWords(primaryScenarioResult.data.status || "Scenario record")}</MetaItem>
                       <MetaItem>Updated {formatModelDateTime(primaryScenarioResult.data.updated_at)}</MetaItem>
                       {primaryScenarioSpine ? (
                         primaryScenarioSpine.schemaPending ? (
