@@ -271,7 +271,8 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(screen.queryByText("Record a decision and notes")).toBeNull();
     expect(screen.queryByText("Edit recorded dates")).toBeNull();
     expect(screen.queryByTestId("narrative-draft-panel")).toBeNull();
-    expect(screen.getByRole("link", { name: "Award conditions" })).toHaveAttribute("href", "/grants/award-conditions?opportunityId=op-1");
+    // The card offers the opportunity's conditions page only where there is something to save. A saved award keeps its own link for every role.
+    expect(screen.queryByRole("link", { name: "Award conditions" })).toBeNull();
     // The card's own list and badge are the record. A second copy under the focused card made a viewer read each note twice.
     expect(screen.queryByText("Decision and notes")).toBeNull();
     for (const text of ["Strong fit", "NEPA cleared", "Board approved pursue", "Pursuing"]) expect(screen.getAllByText(text), text).toHaveLength(1);
@@ -283,6 +284,7 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(screen.getByTestId("decision-controls")).toBeInTheDocument();
     expect(screen.getByText("Edit recorded dates")).toBeInTheDocument();
     expect(screen.getByTestId("narrative-draft-panel")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Award conditions" })).toHaveAttribute("href", "/grants/award-conditions?opportunityId=op-1");
   });
 
   // Review of 240: the card handed a viewer the whole application workspace, whose saves all need programs.write.
