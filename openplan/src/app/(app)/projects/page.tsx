@@ -240,14 +240,16 @@ export default async function ProjectsPage({
 
   // The three reads that need nothing from each other start together. Projects
   // are read page by page: one unpaged read stops at the server's row cap with
-  // no error, and the count in the header is then low with no warning.
+  // no error, and the count in the header is then low with no warning. The
+  // exact count ends each paged read without a further empty page.
   const [projectsResult, portfolioImportsResult, projectReportsResult] = await Promise.all([
     readEveryPageAsResult<ProjectRow>(
       (from, to) => supabase.from("projects")
-        .select("id, workspace_id, name, summary, status, plan_type, delivery_phase, created_at, updated_at")
+        .select("id, workspace_id, name, summary, status, plan_type, delivery_phase, created_at, updated_at", { count: "exact" })
         .eq("workspace_id", workspaceId)
         .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to),
       "The project list read stopped before its last page.",
+      { exactCount: true },
     ),
     supabase
       .from("project_portfolio_import_batches")
@@ -259,10 +261,11 @@ export default async function ProjectsPage({
       .limit(6),
     readEveryPageAsResult<ProjectReportRow>(
       (from, to) => supabase.from("reports")
-        .select("id, project_id, title, status, updated_at, generated_at, latest_artifact_kind")
+        .select("id, project_id, title, status, updated_at, generated_at, latest_artifact_kind", { count: "exact" })
         .eq("workspace_id", workspaceId)
         .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to),
       "The project report read stopped before its last page.",
+      { exactCount: true },
     ),
   ]);
   const projectsReadFailed = reads.check("your projects", projectsResult);
