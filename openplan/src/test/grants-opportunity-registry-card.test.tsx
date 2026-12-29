@@ -258,9 +258,9 @@ describe("GrantsOpportunityRegistryCard", () => {
   // Walk defect 240: every save behind this card needs programs.write, and a
   // viewer was offered the decision form, the dates form and the draft button.
   it("reads the saved decision and notes to a viewer once, with no form on the card", () => {
-    const card = (projectLinkOptions: [] | null) => (
+    const card = (projectLinkOptions: [] | null, awardRecorded = false) => (
       <GrantsOpportunityRegistryCard
-        opportunity={baseOpportunity}
+        opportunity={{ ...baseOpportunity, awardRecorded }}
         activeFocusedOpportunityId="op-1"
         projectGrantModelingEvidence={null}
         projectLinkOptions={projectLinkOptions}
@@ -271,13 +271,17 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(screen.queryByText("Record a decision and notes")).toBeNull();
     expect(screen.queryByText("Edit recorded dates")).toBeNull();
     expect(screen.queryByTestId("narrative-draft-panel")).toBeNull();
-    expect(screen.getByRole("link", { name: "Award conditions" })).toHaveAttribute("href", "/grants/award-conditions?opportunityId=op-1");
+    expect(screen.queryByRole("link", { name: "Award conditions" })).toBeNull();
     // The card's own list and badge are the record. A second copy under the focused card made a viewer read each note twice.
     expect(screen.queryByText("Decision and notes")).toBeNull();
     for (const text of ["Strong fit", "NEPA cleared", "Board approved pursue", "Pursuing"]) expect(screen.getAllByText(text), text).toHaveLength(1);
     for (const role of ["textbox", "combobox", "checkbox"]) expect(screen.queryAllByRole(role), role).toHaveLength(0);
     // The dates stay on the card.
     expect(screen.getByText(/^Closes June 30, 2027/)).toBeInTheDocument();
+
+    // Once an award is recorded there are conditions for a viewer to read.
+    rerender(card(null, true));
+    expect(screen.getByRole("link", { name: "Award conditions" })).toHaveAttribute("href", "/grants/award-conditions?opportunityId=op-1");
 
     rerender(card([]));
     expect(screen.getByTestId("decision-controls")).toBeInTheDocument();
