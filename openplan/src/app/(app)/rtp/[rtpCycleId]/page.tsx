@@ -900,7 +900,10 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                   <div className="module-metric-card">
                     <p className="module-metric-label">Still unfunded</p>
                     <p className="module-metric-value text-sm">{gapCountAtMost ? "At most " : ""}{unfundedProjectCount}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{gapCountAtMost ? `${noAmountNote(possibleGaps.gapWithoutAmountCount)}.` : "A real gap remains even after committed and likely funding."}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{[
+                      gapCountAtMost ? `${noAmountNote(possibleGaps.gapWithoutAmountCount)}.` : "",
+                      needNotSetProjectCount > 0 ? `${needNotSetProjectCount} with no funding need set.` : "",
+                    ].filter(Boolean).join(" ") || "A real gap remains even after committed and likely funding."}</p>
                   </div>
                   <div className="module-metric-card">
                     <p className="module-metric-label">Paid reimbursements</p>

@@ -524,6 +524,16 @@ describe("a packet made before plan records were kept", () => {
     expect((await judge()).changes).toEqual(["Project funding"]);
   });
 
+  it("does not call a file changed because its $0 gap is now not known, and names a need set since", async () => {
+    source.rtpFundingSnapshot = savedBefore(0, 0);
+    Object.assign(source.rtpFundingSnapshot as object, { likelyCoveredProjectCount: 0, label: "Funding needs not set" });
+    expect((await judge()).changes).toEqual([]);
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
+    const [entry] = (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries;
+    expect(entry.evaluation.planComparison?.items.find((item) => item.label === "Project funding")?.detail)
+      .toContain("Uncovered, not counting local match: not known to $200,000.");
+  });
+
   it("does not call a file changed because a pursued call is no longer counted beside its award", async () => {
     db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
     db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: 100000, decision_state: "pursue", opportunity_status: "open" }];

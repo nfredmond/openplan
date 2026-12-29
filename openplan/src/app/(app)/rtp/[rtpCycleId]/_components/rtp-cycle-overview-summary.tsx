@@ -1,4 +1,5 @@
 import { ShieldCheck } from "lucide-react";
+import { gapCountText } from "@/lib/projects/funding";
 import { formatRtpDate, formatRtpReviewWindow } from "@/lib/rtp/catalog";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
@@ -109,9 +110,7 @@ export function RtpCycleOverviewSummary({
           <p className="module-summary-detail">
             {projectLinksState === "failed" || fundingReadFailed
               ? "Funding posture is unavailable because part of the funding record could not be read. This is not a finding that nothing is funded."
-              : `${likelyCoveredProjectCount} more likely covered, ${gapCountAtMost ? "at most " : ""}${unfundedProjectCount} with a gap${
-                  needNotSetProjectCount > 0 ? `, ${needNotSetProjectCount} with no funding need set` : ""
-                }.`}
+              : `${likelyCoveredProjectCount} more likely covered, ${gapCountText({ unfundedProjectCount, gapCountAtMost, needNotSetProjectCount })}.`}
           </p>
         </div>
         <div className="module-summary-card">

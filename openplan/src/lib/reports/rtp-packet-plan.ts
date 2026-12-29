@@ -4,7 +4,7 @@ import { comparableFundingText, readComparableFunding } from "@/lib/grants/award
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { hashFrozenRecord as digest } from "@/lib/land-use-plans/versioning";
 import { formatMoney } from "@/lib/money/format";
-import { amountsLeftOut, GAP_LEAVES_OUT, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { amountsLeftOut, GAP_LEAVES_OUT, portfolioGapNotKnown, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import type { getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
 import { currentRtpSavedLabel, type RtpCycleReadinessSummary, type RtpCycleWorkflowSummary, type RtpPublicReviewSummary } from "@/lib/rtp/catalog";
 import {
@@ -18,7 +18,7 @@ import type { RtpCommentResponseSummary } from "@/lib/rtp/comment-response";
  * words cannot be compared digest by digest: the words changed, not the plan.
  * `rtp-packet-words.test.ts` fails, and gives the new value, when a packet reads differently.
  */
-export const PACKET_WORDS = "8fb08871f6a48185eb1f21f997a9e88559b4344894a52ec0f62068b7e412315e";
+export const PACKET_WORDS = "c67a20a0da42432a37e1a34cede68174b34cff09e8354a3d0a25971ae6e2f6d7";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const fact = z.object({ label: z.string(), digest: hash });
@@ -319,7 +319,9 @@ function compareFunding(stored: Record<string, unknown> | null, plan: RtpLivePla
   const amount = (label: string, key: "unfundedAfterLikelyAmount" | "committedFundingAmount") => {
     if (saved[key] == null || live[key] == null) return;
     const show = (v: PortfolioFundingSnapshot) =>
-      (key === "unfundedAfterLikelyAmount" ? limit(v) : "") + formatMoney(v[key]!, { precision: "auto" });
+      key === "unfundedAfterLikelyAmount" && portfolioGapNotKnown(v)
+        ? "not known"
+        : (key === "unfundedAfterLikelyAmount" ? limit(v) : "") + formatMoney(v[key]!, { precision: "auto" });
     if (show(saved) !== show(live)) changes.push(label + ": " + show(saved) + " to " + show(live) + ".");
   };
   if (!sameGap) amount("Uncovered, " + GAP_LEAVES_OUT, "unfundedAfterLikelyAmount");

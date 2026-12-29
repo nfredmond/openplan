@@ -1299,6 +1299,24 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     expect(screen.getAllByText("1 funded, 0 likely, at most 1 with a gap")).toHaveLength(2);
   });
 
+  it("says how many needs are not set beside the gap count, and never after a failed read of the needs", async () => {
+    seedLinkedFunding(name);
+    tableResults.project_funding_profiles = { data: [], error: null };
+    const open = () => name === "cycle detail" ? renderDetail("projects") : renderPage();
+    await open();
+    if (name === "cycle detail") {
+      expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent("Still unfunded01 with no funding need set.");
+    } else {
+      // Once in the page figures and once in the plan's own row.
+      expect(screen.getAllByText("0 funded, 0 likely, 0 with a gap, 1 with no funding need set")).toHaveLength(2);
+    }
+
+    cleanup();
+    tableResults.project_funding_profiles = { data: null, error: { message: "permission denied" } };
+    await open();
+    expect(screen.queryByText(/with no funding need set/)).toBeNull();
+  });
+
   it("counts the award on row 1,001, past the server's cap", async () => {
     seedLinkedFunding(name);
     const [award] = tableResults.funding_awards.data as Array<Record<string, unknown>>;
