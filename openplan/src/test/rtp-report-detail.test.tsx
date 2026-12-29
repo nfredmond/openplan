@@ -62,6 +62,27 @@ function buildFundingSnapshot(overrides: Partial<NonNullable<Parameters<typeof R
 }
 
 describe("RtpReportDetail", () => {
+  it("compares ready comments only for packets made with the current counting rule", () => {
+    const sectionKeys = ["engagement_posture"];
+    const compare = (planRecord?: unknown, pending = 0) => compareRtpPacketWithPlan({
+      metadata: { sourceContext: {
+        enabledSectionKeys: sectionKeys, planRecord, engagementReadyCommentCount: 0, engagementPendingCommentCount: pending,
+      } },
+      generatedAt: "2026-03-28T18:00:00.000Z",
+      live: livePlan({ sectionKeys, comments: { pending: 0, flagged: 0, approved: 1, ready: 1 } }),
+    });
+    for (const record of [undefined, null, { schema: "unknown" }]) {
+      expect(compare(record).changedLabels).toEqual([]);
+      expect(compare(record).unchecked).toContain("Ready comments");
+      expect(compare(record, 1).changedLabels).toEqual(["Pending comments"]);
+    }
+    for (const schema of ["openplan.rtp-packet-plan.v1", "openplan.rtp-packet-plan.v2"]) {
+      const result = compare({ schema, words: "previous wording" });
+      expect(result.changedLabels).toEqual(["Ready comments"]);
+      expect(result.unchecked).not.toContain("Ready comments");
+    }
+  });
+
   it.each([{}, { canWrite: false }, { canWrite: true }, { canWrite: false, permissionsUnavailable: true }])(
     "isolates packet HTML and prefers the latest artifact timestamp for freshness with permissions %j", (permissions) => {
     const html = "<style>.grid { grid-template-columns: repeat(2, 1fr); }</style><p>Synthetic packet preview</p><script>window.packetScriptRan = true</script>";
