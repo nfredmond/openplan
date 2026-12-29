@@ -129,7 +129,7 @@ function takeGroup(cells: number[], from: number, size: number): number[] {
  * of the time left, so there is always another group to try. After a failure
  * the next group is a quarter of the size and comes from another part of the
  * list, which starts somewhere else in every pass. Halves of a failed group are
- * tried after everything else.
+ * tried after everything else, so the top of the list is mixed in every pass.
  */
 export async function lookUpUsRoadCells(
   missing: (vintage: string) => readonly number[],
@@ -222,7 +222,11 @@ export async function lookUpUsRoadCells(
     const cells: UsRoadLookup["cells"] = new Map();
     let largest = GROUP_CELLS;
     let size = Math.min(largest, Math.ceil(wanted.length / 4));
-    // The first group is the most important one. After a failure, go elsewhere.
+    // The most important cells go first, two groups of them, mixed anew in every pass.
+    // One bad cell among them then holds up other cells each time, not always the same.
+    const first = wanted.splice(0, size * 2).map((cell) => ({ cell, at: Math.random() })).sort((a, b) => a.at - b.at);
+    wanted.unshift(...first.map(({ cell }) => cell));
+    // After a failure, go elsewhere.
     let from = 0;
     let elsewhere = Math.random();
     let failures = 0;

@@ -1,7 +1,7 @@
 -- Read looked-up road cells for a set of places, with only the roads close to them.
 --
 -- A cell holds every named road within its half kilometer. A ranking needs the
--- few beside its crashes, so reading whole cells sends about four times too much.
+-- few beside its crashes, so reading whole cells sends about 2.7 times as much.
 --
 -- One row comes back for each cell asked about, always. `complete` is false when
 -- the cell is not stored for that edition, or the caller may not read it, so a
@@ -10,7 +10,11 @@
 --
 -- The box is 180 meters each way: the 150 meters a road name reaches, and 30 for
 -- a caller that rounds its points to 0.0005 degree. It lets through a little too
--- much and never too little. The caller measures the exact distance.
+-- much and never too little. The caller measures the exact distance. A box that
+-- reaches 180 degrees takes every longitude, so neither side is missed there.
+--
+-- The box is tested with JSON paths, which stop at the first vertex that
+-- answers. Taking every line apart into rows took about four times as long.
 --
 -- SECURITY INVOKER, so the read policy on safety_road_cells decides.
 CREATE FUNCTION public.safety_road_cells_near_points(
@@ -40,18 +44,20 @@ BEGIN
 
   RETURN QUERY
   WITH asked AS (
-    -- Longitudes are measured from the west side of the cell, the short way
-    -- round, so nothing here changes at 180 degrees.
-    SELECT DISTINCT a.cell, mod(a.cell, 72000) * 0.005::double precision - 180 AS west
-    FROM unnest(p_cells) AS a(cell)
-    WHERE a.cell IS NOT NULL
+    SELECT DISTINCT a.cell FROM unnest(p_cells) AS a(cell) WHERE a.cell IS NOT NULL
   ), boxes AS (
-    SELECT p.cell, array_agg(p.x) AS xs, array_agg(p.y) AS ys,
-      array_agg((180 / 111195.0::double precision) / greatest(0.01, cos(radians(p.y)))) AS widths
+    SELECT p.cell, array_agg(jsonb_build_object(
+      'west', CASE WHEN p.across THEN -180 ELSE p.longitude - p.width END,
+      'east', CASE WHEN p.across THEN 180 ELSE p.longitude + p.width END,
+      'south', p.latitude - 180 / 111195.0::double precision,
+      'north', p.latitude + 180 / 111195.0::double precision
+    )) AS sides
     FROM (
-      SELECT q.cell, q.longitude - asked.west - 360 * round((q.longitude - asked.west) / 360) AS x, q.latitude AS y
+      SELECT q.cell, q.longitude, q.latitude, w.width, abs(q.longitude) + w.width >= 180 AS across
       FROM unnest(p_point_cells, p_point_longitudes, p_point_latitudes) AS q(cell, longitude, latitude)
-      JOIN asked ON asked.cell = q.cell
+      CROSS JOIN LATERAL (
+        SELECT (180 / 111195.0::double precision) / greatest(0.01, cos(radians(q.latitude))) AS width
+      ) w
     ) p
     GROUP BY p.cell
   )
@@ -66,30 +72,23 @@ BEGIN
   LEFT JOIN LATERAL (
     SELECT jsonb_agg(piece.value ORDER BY piece.ordinality) AS roads
     FROM jsonb_array_elements(stored.roads) WITH ORDINALITY AS piece(value, ordinality)
-    CROSS JOIN LATERAL (
-      SELECT min(turned.x) AS west, max(turned.x) AS east, min(turned.y) AS south, max(turned.y) AS north,
-        COALESCE(bool_or(turned.x IS NULL OR turned.y IS NULL), true) AS unreadable
-      FROM (
-        SELECT at.longitude - asked.west - 360 * round((at.longitude - asked.west) / 360) AS x, at.latitude AS y
-        FROM (
-          SELECT
-            CASE WHEN jsonb_typeof(position.value -> 0) = 'number' THEN (position.value ->> 0)::double precision END AS longitude,
-            CASE WHEN jsonb_typeof(position.value -> 1) = 'number' THEN (position.value ->> 1)::double precision END AS latitude
-          FROM jsonb_array_elements(
-            CASE WHEN jsonb_typeof(piece.value -> 'line') = 'array' THEN piece.value -> 'line' ELSE '[]'::jsonb END
-          ) AS position(value)
-        ) at
-      ) turned
-    ) extent
-    -- A piece that cannot be read is passed on, so the caller sees the bad row.
-    WHERE extent.unreadable OR EXISTS (
-      SELECT 1
-      FROM unnest(boxes.xs, boxes.ys, boxes.widths) AS point(x, y, width)
-      WHERE extent.west <= point.x + point.width
-        AND extent.east >= point.x - point.width
-        AND extent.south <= point.y + 180 / 111195.0::double precision
-        AND extent.north >= point.y - 180 / 111195.0::double precision
-    )
+    WHERE EXISTS (
+        SELECT 1
+        FROM unnest(boxes.sides) AS box(sides)
+        WHERE jsonb_path_match(
+          piece.value,
+          'exists($.line[*][0] ? (@ <= $east)) && exists($.line[*][0] ? (@ >= $west))
+            && exists($.line[*][1] ? (@ <= $north)) && exists($.line[*][1] ? (@ >= $south))',
+          box.sides
+        )
+      )
+      -- A piece that cannot be read is passed on, so the caller sees the bad row.
+      OR jsonb_path_match(
+        piece.value,
+        'strict exists($.line[0]) && !exists($.line[*][0 to 1] ? (@.type() != "number"))',
+        '{}',
+        true
+      ) IS NOT TRUE
   ) near ON true
   ORDER BY asked.cell;
 END;

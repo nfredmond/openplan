@@ -126,6 +126,28 @@ describe("a place the road service cannot answer for", () => {
     }
   });
 
+  it("does not hold up the most important cells until everything else is done", async () => {
+    const cells = cellsInARow(1_500);
+    const bad = new Set(cells.slice(0, 1));
+    const beside = cells.slice(1, 64);
+    const found: number[] = [];
+    for (let seed = 1; seed <= 10; seed += 1) {
+      vi.spyOn(Math, "random").mockImplementation(randomFrom(seed * 7_919));
+      const service = censusRoadService({ roads: [] });
+      // Every answer takes a second, so one view reads a few groups only.
+      service.before = () => new Promise((resolve) => setTimeout(resolve, 1_000));
+      service.fail = (query) => holds(query, bad);
+      const known = new Set<number>();
+      for (let views = 0; views < 4; views += 1) {
+        const lookup = await finished(lookUpUsRoadCells(() => cells.filter((cell) => !known.has(cell)), service.fetch));
+        for (const cell of lookup?.cells.keys() ?? []) known.add(cell);
+      }
+      expect(known.size).toBeLessThan(1_400);
+      found.push(beside.filter((cell) => known.has(cell)).length);
+    }
+    expect(Math.min(...found), found.join(" ")).toBeGreaterThan(20);
+  });
+
   it("is given up on when it alone holds too many roads", async () => {
     const cells = cellsInARow(8);
     const bad = new Set(cells.slice(0, 1));

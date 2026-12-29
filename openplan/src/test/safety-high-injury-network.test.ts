@@ -23,6 +23,7 @@ import {
   rankHighInjuryCandidates,
   type HighInjuryNetworkCrash,
 } from "@/lib/safety/high-injury-network";
+import { renderSafetyStreetContextSvg } from "@/lib/safety/street-context-svg";
 import type { SafetyRoadContextFeature } from "@/lib/safety/road-context";
 
 const EARTH_RADIUS_METERS = 6_371_008.8;
@@ -307,6 +308,14 @@ describe("empty, unavailable and zero stay different", () => {
     const [drawn] = highInjuryNetworkFeatureCollection(both).features;
     const drawnLongitudes = (drawn.geometry.coordinates[0] as [number, number][]).map(([longitude]) => longitude);
     expect(Math.max(...drawnLongitudes) - Math.min(...drawnLongitudes)).toBeLessThan(0.02);
+    // The report and the SS4A map draw it, with crashes from both sides beside it.
+    const svg = renderSafetyStreetContextSvg({
+      roads: [], projectGeometry: null, crashLocations: [[179.9995, 52], [-179.9995, 52]],
+      highlights: [{ number: 1, geometry: square.geometry }],
+    });
+    expect(svg).toContain("<polygon");
+    // Drawn at its own size: a square a world wide would leave no usable scale.
+    expect(svg).not.toContain("Scale omitted");
     // The next square over ends where this one starts, so the two never overlap.
     const [, neighbor] = ranked([at("east", 179.9995), at("beyond", -179.985)]).segments;
     expect(Math.min(...(neighbor.geometry.coordinates[0] as [number, number][]).map(([longitude]) => longitude)))

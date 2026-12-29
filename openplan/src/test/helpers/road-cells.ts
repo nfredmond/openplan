@@ -129,14 +129,18 @@ type NearArguments = {
   p_cells: number[]; p_point_cells: number[]; p_point_longitudes: number[]; p_point_latitudes: number[];
 };
 
-/** Whether a stored piece's box meets a point's, 180 meters each way. An unreadable piece always does. */
+/**
+ * Whether a stored piece's box meets a point's, 180 meters each way. A point's
+ * box that reaches 180 degrees takes every longitude. An unreadable piece always does.
+ */
 function pieceIsNear(piece: unknown, longitude: number, latitude: number): boolean {
   const line = (piece as { line?: unknown } | null)?.line;
   if (!Array.isArray(line) || line.length === 0) return true;
-  const xs = (line as Position[]).map(([x]) => x - longitude - 360 * Math.round((x - longitude) / 360));
+  const xs = (line as Position[]).map(([x]) => x - longitude);
   const ys = (line as Position[]).map(([, y]) => y - latitude);
   const [height, width] = [180 / 111_195, 180 / 111_195 / Math.max(0.01, Math.cos((latitude * Math.PI) / 180))];
-  return Math.min(...xs) <= width && Math.max(...xs) >= -width && Math.min(...ys) <= height && Math.max(...ys) >= -height;
+  const across = Math.abs(longitude) + width >= 180;
+  return (across || (Math.min(...xs) <= width && Math.max(...xs) >= -width)) && Math.min(...ys) <= height && Math.max(...ys) >= -height;
 }
 
 export function roadCellTable(rows: Row[] = []) {

@@ -2793,6 +2793,18 @@ liveDescribe("workspace RLS live isolation", () => {
     const tooMany = await read(userB, { ...near, p_cells: Array.from({ length: 101 }, (_, index) => index) });
     expect(tooMany.error?.code, "more than 100 cells").toBe("22023");
 
+    // At 180 degrees a road beyond the line is near, one farther north is not,
+    // and a piece that cannot be read is passed on.
+    const edge = { longitude: 179.9995, latitude: 52.001 };
+    const edgeCell = roadCell(edge)!;
+    const beyond = (latitude: number) => ({ id: `road:beyond-${latitude}:0`, name: "Beyond", meters: 34, line: [[-180, latitude], [-179.9995, latitude]] });
+    await mustInsert(service, "safety_road_cells", {
+      project_id: projectId, source_id: "us-census-tiger-line-cache", source_vintage: edition,
+      cell: edgeCell, roads: [beyond(52.001), beyond(52.0045), { line: [[1, null]] }], confirmed_count: 3,
+    });
+    const across = await read(userB, { ...near, p_cells: [edgeCell], p_point_cells: [edgeCell], p_point_longitudes: [edge.longitude], p_point_latitudes: [edge.latitude] });
+    expect(across.data).toEqual([{ cell: edgeCell, complete: true, roads: [beyond(52.001), { line: [[1, null]] }] }]);
+
     expect((await service.from("projects").delete().eq("id", projectId)).error).toBeNull();
   });
 
