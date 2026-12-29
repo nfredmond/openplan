@@ -952,7 +952,8 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     vi.stubEnv("NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL", OPEN_STYLE);
     const { RtpCycleProjectMap } = await importPanel();
     render(<RtpCycleProjectMap collection={collection({ features: [feature()] })} audience="public" />);
-    expect(screen.getByText(/is set but is not a public key/i)).toBeTruthy();
+    expect(screen.getByText("The map cannot be shown right now.")).toBeTruthy();
+    expect(screen.queryByText(/is set but is not a public key/i)).toBeNull();
     expect(screen.queryByTestId("rtp-cycle-project-map-canvas")).toBeNull();
     await mapLibraryLoaded();
     expect(mapboxMocks.Map).not.toHaveBeenCalled();
