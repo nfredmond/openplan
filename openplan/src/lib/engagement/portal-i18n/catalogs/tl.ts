@@ -232,6 +232,7 @@ export const TL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "Kailangan",
   "survey.optional": "Opsiyonal",
   "survey.closed": "Sarado na ang sarbey",
+  "survey.submitAnother": "Magsumite ng isa pang tugon",
   "survey.submit": "Isumite ang sarbey",
   "survey.submitting": "Isinusumite…",
   "survey.submitFailed": "Hindi naisumite ang sarbey",

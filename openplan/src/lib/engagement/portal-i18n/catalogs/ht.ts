@@ -232,6 +232,7 @@ export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "Obligatwa",
   "survey.optional": "Si ou vle",
   "survey.closed": "Sondaj la fèmen",
+  "survey.submitAnother": "Voye yon lòt repons",
   "survey.submit": "Voye sondaj la",
   "survey.submitting": "N ap voye…",
   "survey.submitFailed": "Nou pa t kapab voye sondaj la",

@@ -232,6 +232,7 @@ export const SO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "Waa qasab",
   "survey.optional": "Ikhtiyaari",
   "survey.closed": "Sahanka waa xiran yahay",
+  "survey.submitAnother": "Dir jawaab kale",
   "survey.submit": "Dir sahanka",
   "survey.submitting": "Waa la dirayaa…",
   "survey.submitFailed": "Sahanka lama diri karin",

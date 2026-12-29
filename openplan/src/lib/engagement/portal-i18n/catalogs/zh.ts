@@ -232,6 +232,7 @@ export const ZH_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "必填",
   "survey.optional": "选填",
   "survey.closed": "问卷已关闭",
+  "survey.submitAnother": "再提交一份答复",
   "survey.submit": "提交问卷",
   "survey.submitting": "正在提交…",
   "survey.submitFailed": "问卷提交失败",

@@ -232,6 +232,7 @@ export const PL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "Wymagane",
   "survey.optional": "Opcjonalne",
   "survey.closed": "Ankieta zamknięta",
+  "survey.submitAnother": "Prześlij kolejną odpowiedź",
   "survey.submit": "Wyślij ankietę",
   "survey.submitting": "Wysyłanie…",
   "survey.submitFailed": "Nie udało się wysłać ankiety",

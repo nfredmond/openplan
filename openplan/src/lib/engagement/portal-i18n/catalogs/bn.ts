@@ -232,6 +232,7 @@ export const BN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "আবশ্যক",
   "survey.optional": "ঐচ্ছিক",
   "survey.closed": "জরিপ বন্ধ",
+  "survey.submitAnother": "আরেকটি উত্তর জমা দিন",
   "survey.submit": "জরিপ জমা দিন",
   "survey.submitting": "জমা দেওয়া হচ্ছে…",
   "survey.submitFailed": "জরিপ জমা দেওয়া যায়নি",

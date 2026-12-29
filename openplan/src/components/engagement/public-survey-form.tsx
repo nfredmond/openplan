@@ -202,8 +202,6 @@ const PENDING_PORTAL_COPY = {
   mapZoomHint: "Zoom to your neighborhood before dropping a pin.",
   /** → survey.fileRemove */
   remove: "Remove",
-  /** → survey.submitAnother */
-  submitAnother: "Submit another response",
   /** → survey.noAnswers (only reached when NO question is required) */
   noAnswers: "Please answer at least one question.",
   /** → survey.reviewAnswer */
@@ -1551,6 +1549,7 @@ type DraftNotice =
   | { kind: "saved"; expiresAt: string | null; filesNotSaved: boolean }
   | { kind: "restored"; savedAt: string | null }
   | { kind: "gone" }
+  | { kind: "changed" }
   | { kind: "checkFailed" }
   | { kind: "saveFailed"; serverSentence: string | null }
   | { kind: "discarded" };
@@ -1711,7 +1710,7 @@ export function PublicSurveyForm({
           if(saved.priorReceipt && typeof saved.priorReceipt.submissionId === "string")setPriorReceipt(saved.priorReceipt);
           if (saved.receiptId) { setReceiptId(saved.receiptId); setSubmitted(true); }
           setFormNonce(nonce => nonce + 1); setLocalReady(true);
-          if (saved.configurationVersionId && saved.configurationVersionId !== configurationVersionId) setDraftNotice({ kind: 'checkFailed' });
+          if (saved.configurationVersionId && saved.configurationVersionId !== configurationVersionId) setDraftNotice({ kind: "changed" });
           else if (saved.submittedBy || Object.keys(saved.answers).length > 0) setDraftNotice({ kind: 'restored', savedAt: null });
           if (token) setResumeToken(token);
         } catch { setLocalProblem('The saved survey on this computer could not be read. Download it before starting a new response.'); }
@@ -2061,6 +2060,8 @@ export function PublicSurveyForm({
           : portalMessageView(translator, "survey.answersRestored");
       case "gone":
         return portalMessageView(translator, "survey.draftGone");
+      case "changed":
+        return portalMessageView(translator, "recovery.changed");
       case "checkFailed":
         return portalMessageView(translator, "survey.draftCheckFailed");
       case "discarded":
@@ -2130,7 +2131,7 @@ export function PublicSurveyForm({
             setFormNonce((nonce) => nonce + 1);
           }}
         >
-          <PendingCopy>{PENDING_PORTAL_COPY.submitAnother}</PendingCopy>
+          <Copy of={portalMessageView(translator, "survey.submitAnother")} />
         </Button>
       </div>
     );

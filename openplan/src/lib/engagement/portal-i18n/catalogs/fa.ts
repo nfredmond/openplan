@@ -232,6 +232,7 @@ export const FA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "الزامی",
   "survey.optional": "اختیاری",
   "survey.closed": "نظرسنجی بسته شده است",
+  "survey.submitAnother": "ارسال پاسخ دیگر",
   "survey.submit": "ارسال نظرسنجی",
   "survey.submitting": "در حال ارسال…",
   "survey.submitFailed": "ارسال نظرسنجی انجام نشد",

@@ -435,6 +435,22 @@ describe("the copy this browser keeps without being asked", () => {
   const keptInBrowser = /Your answers stay in this browser on this device/;
   const broughtBack = EN.messages.messages["survey.answersRestored"];
 
+  it("says the questions changed when the saved version differs", async () => {
+    window.localStorage.setItem(LOCAL_KEY, JSON.stringify({
+      version: 1, answers: {}, submittedBy: "", configurationVersionId: "previous",
+    }));
+    await openSurveyTab();
+    expect(await screen.findByRole("status")).toHaveTextContent(EN.messages.messages["recovery.changed"]);
+  });
+
+  it("offers another response in the selected language", async () => {
+    window.localStorage.setItem(LOCAL_KEY, JSON.stringify({
+      version: 1, answers: {}, submittedBy: "", receiptId: "receipt-1",
+    }));
+    await openSurveyTab({}, ES);
+    expect(await screen.findByRole("button", { name: "Enviar otra respuesta" })).toBeVisible();
+  });
+
   it("says answers stay in the browser, and says they came back after a reload", async () => {
     const view = await openSurveyTab();
     expect(screen.getByText(keptInBrowser)).toHaveTextContent("30 days");

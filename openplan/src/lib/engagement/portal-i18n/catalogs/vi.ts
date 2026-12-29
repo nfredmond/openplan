@@ -232,6 +232,7 @@ export const VI_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "Bắt buộc",
   "survey.optional": "Không bắt buộc",
   "survey.closed": "Khảo sát đã đóng",
+  "survey.submitAnother": "Gửi câu trả lời khác",
   "survey.submit": "Nộp khảo sát",
   "survey.submitting": "Đang nộp…",
   "survey.submitFailed": "Không nộp được khảo sát",
