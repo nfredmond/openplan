@@ -362,7 +362,7 @@ function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPre
 
   return {
     kind: context.kind,
-    title: context.kind === "analysis_studio" ? "Analysis Studio" : context.workspace.name ?? "Your workspace",
+    title: context.kind === "analysis_studio" ? "Corridor Analysis" : context.workspace.name ?? "Your workspace",
     summary: context.currentRun ? `You are viewing ${context.currentRun.title}. ${workspaceWaitingLine(context)}` : workspaceWaitingLine(context),
     stats: [
       { label: "Workspace", value: context.workspace.name ?? "Current" },
@@ -1395,8 +1395,8 @@ function buildWorkspaceResponse(context: WorkspaceAssistantContext, workflowId: 
       ],
       nextSteps: [
         context.baselineRun
-          ? `Compare the two runs in ${replyLink("Analysis Studio", "/explore")}.`
-          : `Choose a run to compare against in ${replyLink("Analysis Studio", "/explore")}.`,
+          ? `Compare the two runs in ${replyLink("Corridor Analysis", "/explore")}.`
+          : `Choose a run to compare against in ${replyLink("Corridor Analysis", "/explore")}.`,
       ],
       evidence: [`Run made ${formatDateTime(run.createdAt)}`],
       caution: "Have a person check these results before you share them.",
@@ -1521,7 +1521,7 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
       ],
       nextSteps: [
         counts.overlayReadyDatasets > 0
-          ? `See the data on a map in ${replyLink("Analysis Studio", "/explore")}.`
+          ? `See the data on a map in ${replyLink("Corridor Analysis", "/explore")}.`
           : `Link a dataset in ${replyLink("Data Hub", "/data-hub")}.`,
       ],
       evidence: [],
@@ -1951,7 +1951,7 @@ function buildRunResponse(context: RunAssistantContext, workflowId: string): Ass
     evidence: [`Created ${formatDateTime(run.createdAt)}`, ...(run.queryText ? [`Question: ${run.queryText}`] : [])],
     quickLinks: buildAssistantOperations(context),
   };
-  const openStep = `Open the run in ${replyLink("Analysis Studio", buildAnalysisHref(run.id, baselineRun?.id ?? null))}.`;
+  const openStep = `Open the run in ${replyLink("Corridor Analysis", buildAnalysisHref(run.id, baselineRun?.id ?? null))}.`;
 
   if (workflowId === "run-compare") {
     const area = baselineRun && studyAreaRefusal(run.corridor_geojson, baselineRun.corridor_geojson);
@@ -1978,7 +1978,7 @@ function buildRunResponse(context: RunAssistantContext, workflowId: string): Ass
           .filter((reason, _, reasons) => !reasons.some(other => other !== reason && other.includes(reason))),
         ...(asString(run.metrics.confidence) ? [`Confidence in this run: ${String(run.metrics.confidence)}.`] : []),
       ],
-      nextSteps: [baselineRun ? openStep : `Pick a baseline in ${replyLink("Analysis Studio", buildAnalysisHref(run.id, null))}.`],
+      nextSteps: [baselineRun ? openStep : `Pick a baseline in ${replyLink("Corridor Analysis", buildAnalysisHref(run.id, null))}.`],
       ...(baselineRun ? { caution: "Check that both runs used the same map settings, filters and sources before you call a change an effect." } : {}),
     };
   }

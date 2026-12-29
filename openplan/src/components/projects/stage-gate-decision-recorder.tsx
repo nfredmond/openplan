@@ -38,7 +38,7 @@ export type StageGateDecisionTarget = {
 type RunCitationKind = "none" | "runId" | "modelRunId" | "countyRunId";
 
 const RUN_CITATION_LABELS: Record<Exclude<RunCitationKind, "none">, string> = {
-  runId: "Analysis Studio run",
+  runId: "Corridor Analysis run",
   modelRunId: "Model run",
   countyRunId: "County validation run",
 };
