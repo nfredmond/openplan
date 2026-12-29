@@ -1062,6 +1062,26 @@ describe("DashboardPage", () => {
       }
     });
 
+    it("lists yesterday's date as due, and as the project's next date, until the shared rule calls it overdue", async () => {
+      // No workspace time zone: the 30th is over in UTC and not yet over everywhere.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-31T06:00:00Z"));
+      const show = async (isOverdue: boolean) => {
+        cleanup();
+        loadMyWorkMock.mockImplementation(async (_client: unknown, options: { datedOnly?: boolean }) =>
+          myWorkResult([myWorkItem(options.datedOnly
+            ? { id: "later", dueOn: "2027-01-09", title: "Later packet" }
+            : { id: "yesterday", dueOn: "2026-12-30", title: "Prior packet", isOverdue })])
+        );
+        await renderInZone(null);
+        const row = within(screen.getByRole("region", { name: "Dates and deadlines" })).getByRole("link", { name: "Prior packet" }).closest("li");
+        const next = within(screen.getByRole("region", { name: "Projects" })).getByText(/^[A-Z][a-z]{2} \d+$/).textContent;
+        return { overdue: row?.hasAttribute("data-overdue"), next };
+      };
+      expect(await show(false)).toEqual({ overdue: false, next: "Dec 30" });
+      expect(await show(true)).toEqual({ overdue: true, next: "Jan 9" });
+    });
+
     it("counts corridor runs in the workspace's year on New Year's Eve", async () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       // 10 p.m. Pacific on December 31, 2026; already 2027 in UTC and Tokyo.

@@ -28,12 +28,11 @@ import {
   cappedSourcesSentence,
   comingUpFromMyWork,
   deadlinesByMonth,
-  isCalendarDayPast,
   needsYouFromMyWork,
+  nextDateByProject,
   sortComingUp,
   withCommandActions,
   withinWindow,
-  type ComingUpItem,
 } from "@/lib/dashboard/coming-up";
 import { deadlinesByMonthSeries } from "@/lib/dashboard/deadline-series";
 import { loadWorkspaceDates, type WorkspaceDatesSupabaseLike } from "@/lib/dashboard/workspace-dates";
@@ -264,23 +263,14 @@ export default async function DashboardPage({
       ...workspaceDates.capped,
     ].map((label) => ({ label, shown: UPCOMING_CAP_PER_SOURCE }))
   );
-  const comingUpFailed = failedSentence([
+  // The dated work both reads could not check.
+  const unreadWork = [
     ...backlog.reads.all.filter((failure) => DATED_READ_LABELS.has(failure.label)).map((failure) => failure.label),
     ...upcoming.reads.all.map((failure) => failure.label),
-    ...workspaceDates.failed,
-  ]);
-
-  const pendingUpcoming = pendingLabels(upcoming);
-  const comingUpUnavailable = unavailableSentence([
-    ...pendingLabels(backlog, true),
-    ...pendingUpcoming,
-    ...workspaceDates.pending,
-  ]);
-  const nextDateByProject = new Map<string, ComingUpItem>();
-  for (const entry of comingUpFromMyWork(upcoming.items, timeZone)) {
-    const projectId = upcoming.items.find((row) => `${row.sourceId}:${row.id}` === entry.key)?.projectId;
-    if (projectId && !nextDateByProject.has(projectId)) nextDateByProject.set(projectId, entry);
-  }
+  ];
+  const pendingWork = [...pendingLabels(backlog, true), ...pendingLabels(upcoming)];
+  const comingUpFailed = failedSentence([...unreadWork, ...workspaceDates.failed]);
+  const comingUpUnavailable = unavailableSentence([...pendingWork, ...workspaceDates.pending]);
 
   // ── Figures ──
   const drawdown = awardDrawdownTotals(chartRows.awards, chartRows.invoices);
@@ -413,8 +403,8 @@ export default async function DashboardPage({
 
       <DashboardProjects
         projects={projects}
-        nextDates={nextDateByProject}
-        datesKnown={!upcoming.reads.any && !pendingUpcoming.length && !comingUpCapped}
+        nextDates={nextDateByProject([...backlog.items, ...upcoming.items], timeZone)}
+        datesKnown={!unreadWork.length && !pendingWork.length && !comingUpCapped}
         unreadable={projectsUnreadable}
       />
 

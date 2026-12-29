@@ -100,11 +100,6 @@ export const COMING_UP_KIND_LABELS: Record<ComingUpKind, string> = {
   "work-program-review": "Work program review",
 };
 
-/** Whether a calendar date is before today. String order is date order for `YYYY-MM-DD`. */
-export function isCalendarDayPast(dueOn: string, today: string): boolean {
-  return dueOn < today;
-}
-
 /**
  * My Work items with a date become Coming up items; everything else is left out.
  *
@@ -180,6 +175,17 @@ export function sortComingUp(items: readonly ComingUpItem[]): ComingUpItem[] {
     .sort((left, right) =>
       left.dueOn === right.dueOn ? left.title.localeCompare(right.title) : left.dueOn < right.dueOn ? -1 : 1
     );
+}
+
+/** Each project's soonest date that has not passed, whatever kind of work it is. */
+export function nextDateByProject(items: readonly MyWorkItem[], timeZone: string): Map<string, ComingUpItem> {
+  const projectByKey = new Map(items.map((item) => [`${item.sourceId}:${item.id}`, item.projectId]));
+  const next = new Map<string, ComingUpItem>();
+  for (const entry of sortComingUp(comingUpFromMyWork(items, timeZone))) {
+    const projectId = projectByKey.get(entry.key);
+    if (projectId && !entry.overdue && !next.has(projectId)) next.set(projectId, entry);
+  }
+  return next;
 }
 
 /** Items due on or before `until`, inclusive. */
