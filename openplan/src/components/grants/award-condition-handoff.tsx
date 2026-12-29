@@ -110,7 +110,7 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, canRecord
           {history?.history.map((r) => <details key={r.id}><summary>Revision {r.sequence}, {formatWorkspaceRecordTime(r.created_at, calendar)}</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify({ proposal: r.proposal, terms: r.terms, receipt: r.receipt }, null, 2)}</pre></details>)}
           {!history?.history.length ? <p className="text-sm">The complete current application will appear before you save the handoff.</p> : null}
         </div>
-        {!canRecord ? <div className="min-w-0 space-y-3"><h2 className="font-semibold">Current award terms</h2>{current ? <ReviewTerms terms={current.terms} saved/> : history ? <p className="text-sm">No current terms are recorded.</p> : null}</div> :
+        {!canRecord ? <div className="min-w-0 space-y-3"><h2 className="font-semibold">Current award terms</h2>{current ? <ReviewTerms terms={current.terms} saved/> : history ? <p className="text-sm">No current terms yet.</p> : null}</div> :
         <fieldset disabled={!!review || busy || !history || recoveryBlocked} className="min-w-0 space-y-3"><legend className="font-semibold">Award notice terms</legend>
           <Field label="Recorded award ceiling, actual amount" value={String(terms.ceiling)} change={(v) => set("ceiling", v)} />
           <Field label="Actual required match, enter zero explicitly" value={String(terms.match)} change={(v) => set("match", v)} />
