@@ -120,7 +120,7 @@ describe("authorized model recovery page join", () => {
     expect(Boolean(details)).toBe(!offered);
     if (!details) return;
     const html = renderToStaticMarkup(details);
-    for (const text of ["Growth follows the adopted forecast", "2024 counts", "Daily volumes", "v3", "Modeling staff", "2045", "10/8/2026", "412"]) {
+    for (const text of ["Growth follows the adopted forecast", "2024 counts", "Daily volumes", "v3", "Modeling staff", "2045", "Oct 8, 2026, 10:00 AM UTC", "412"]) {
       expect(html).toContain(text);
     }
     expect(html).not.toMatch(/<(form|input|textarea|select|button)/);
