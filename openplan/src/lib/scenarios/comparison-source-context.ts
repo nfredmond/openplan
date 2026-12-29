@@ -224,7 +224,9 @@ export function planningFields(input: ScenarioComparisonAssumptionInput): Planni
     const unitText = valueText(unit);
     // "12 × 1,000 sq ft" keeps the quantity apart from a unit that starts with a number.
     const suffix = !unitText ? "" : unitText === "%" ? "%" : (/^\d/.test(unitText) ? " × " : " ") + displayText(unitText);
-    listed.set(key, { label, value: displayText(text) + suffix, raw: `${text} ${unitText ?? ""}` });
+    const shown = typeof raw === "number" && Math.abs(raw) >= 10000 && Number.isSafeInteger(raw)
+      ? raw.toLocaleString("en-US") : displayText(text);
+    listed.set(key, { label, value: shown + suffix, raw: `${text} ${unitText ?? ""}` });
   };
   function collect(record: Record<string, unknown>, path: string, prefix: string, handled: string[]) {
     const unitKey = isRecorded(record.quantity) || isRecorded(record.value)

@@ -100,6 +100,7 @@ describe("the scenario entry form edits assumptions line by line", () => {
 
     // The typed text is still there. Removing the repeat lets the rest save.
     fireEvent.click(screen.getByRole("button", { name: "Remove speed (mph)" }));
+    expect(screen.queryByRole("alert")).toBeNull();
     save();
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0].assumptions).toEqual({ speedMph: 25, baseYear: 2030, "Toll per mile": 0.25 });
@@ -164,6 +165,17 @@ describe("the scenario entry form edits assumptions line by line", () => {
     await lockedWhileSaving("Title", "Save scenario set");
     render(<ScenarioEntryComposer scenarioSetId="set" hasBaseline={false} runs={[]} />);
     await lockedWhileSaving("Label", "Add scenario entry");
+  });
+
+  it("states both share limits", () => {
+    renderEntry(SAVED);
+    expect(screen.getByLabelText(/Internal capture share.*0 to 1/)).toHaveAttribute("max", "1");
+    expect(screen.getByLabelText(/Pass-by share.*0 to 1/)).toHaveAttribute("max", "1");
+  });
+
+  it("groups thousands in a recorded value", () => {
+    renderEntry({ population: 41200 });
+    expect(screen.getByText("41,200")).toBeInTheDocument();
   });
 
   it("edits a saved trip generation program without dropping what it does not show", async () => {

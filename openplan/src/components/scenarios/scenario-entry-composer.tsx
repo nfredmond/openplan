@@ -190,7 +190,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
           </p>
         </div>
 
-        <ScenarioAssumptionFields idPrefix="scenario-entry-assumptions" draft={assumptions} onChange={setAssumptions} />
+        <ScenarioAssumptionFields idPrefix="scenario-entry-assumptions" draft={assumptions} onChange={(draft) => { setError(null); setSaved(false); setAssumptions(draft); }} />
 
         <FormError error={error} />
         {saved ? <p role="status" className="text-sm text-muted-foreground">Saved.</p> : null}

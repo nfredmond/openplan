@@ -753,7 +753,7 @@ function ScenarioEntryCard({
           <ScenarioAssumptionFields
             idPrefix={`entry-assumptions-${entry.id}`}
             draft={assumptions}
-            onChange={setAssumptions}
+            onChange={(draft) => { setError(null); setAssumptions(draft); }}
           />
 
           <FormError error={error} />
