@@ -141,6 +141,46 @@ function asNumber(value: unknown): number | null {
 
 type MetricsRecord = Record<string, unknown>;
 
+const CRASH_METRICS = new Set(["totalFatalCrashes", "safetyScore", "overallScore"]);
+
+function crashCoverage(metrics: MetricsRecord) {
+  const snapshot = (metrics.sourceSnapshots as MetricsRecord | undefined)?.crashes as MetricsRecord | undefined;
+  const quality = metrics.dataQuality as MetricsRecord | undefined;
+  const source = typeof snapshot?.source === "string" ? snapshot.source.trim() : "";
+  const severity = snapshot?.severityCompleteness;
+  const scope = severity === "kabco_full" ? "all severities" : severity === "fatal_injury_only"
+    ? "fatal and injury" : severity === "fatal_only" ? "fatal only" : null;
+  const list = snapshot?.yearsQueried;
+  const years = Array.isArray(list) && list.every(y => Number.isInteger(y) && y >= 1900 && y <= 9999)
+    ? [...list].sort((a, b) => a - b) : [];
+  const through = snapshot?.publishedThrough;
+  const lastYear = years.at(-1);
+  // A completed extract says what was read, never that every crash was reported.
+  const incomplete = snapshot?.truncated === true || quality?.crashDataAvailable === false ||
+    quality?.crashDataComplete === false || Number(snapshot?.unclassifiedCrashes) > 0 ||
+    years.some((y, i) => i > 0 && y !== years[i - 1] + 1) ||
+    (typeof through === "string" && lastYear && through < lastYear + "-12-31");
+  const known = source && !["unknown", "source-unavailable", "out-of-coverage"].includes(source) &&
+    scope && years.length && snapshot?.truncated === false;
+  const status = incomplete ? "incomplete" : known ? "complete read" : "coverage unknown";
+  const label = typeof snapshot?.label === "string" && snapshot.label.trim() ? snapshot.label : source;
+  return {
+    source, severity, years: years.join(", "), status,
+    description: [label || "Source unknown", years.join(", ") || "years unknown", scope, status].filter(Boolean).join(" · "),
+  };
+}
+
+export function compareCrashCoverage(currentMetrics: MetricsRecord, baselineMetrics: MetricsRecord) {
+  const current = crashCoverage(currentMetrics);
+  const baseline = crashCoverage(baselineMetrics);
+  const reason = current.status !== "complete read" || baseline.status !== "complete read"
+    ? "Crash coverage is incomplete or unknown."
+    : current.source !== baseline.source ? "The runs use different crash sources."
+    : current.years !== baseline.years ? "The runs cover different crash years."
+    : current.severity !== baseline.severity ? "The crash sources cover different severities." : null;
+  return { current: current.description, baseline: baseline.description, reason };
+}
+
 export function buildMetricDeltas(
   currentMetrics: MetricsRecord,
   baselineMetrics: MetricsRecord
@@ -152,6 +192,8 @@ export function buildMetricDeltas(
     resolveTransitMethod(baselineMetrics)
   );
   const censusRefusal = censusAreaRefusal(currentMetrics, baselineMetrics);
+
+  const crash = compareCrashCoverage(currentMetrics, baselineMetrics);
 
   return COMPARISON_METRICS.map(({ key, label }) => {
     const headline = ["overallScore", "accessibilityScore", "safetyScore", "equityScore"].includes(key);
@@ -166,6 +208,7 @@ export function buildMetricDeltas(
     const reasons = [
       transitRefusal !== null && TRANSIT_SENSITIVE_METRIC_KEYS.has(key) ? transitRefusal : null,
       censusRefusal !== null && CENSUS_SENSITIVE_METRIC_KEYS.has(key) ? censusRefusal : null,
+      CRASH_METRICS.has(key) && (current !== null || baseline !== null) ? crash.reason : null,
     ].filter((reason): reason is string => reason !== null);
     const incomparableReason = reasons.length > 0 ? reasons.join(" ") : null;
 

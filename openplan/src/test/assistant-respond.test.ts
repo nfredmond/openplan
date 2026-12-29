@@ -1,3 +1,5 @@
+import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
+import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
 import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
 import type {
@@ -393,7 +395,7 @@ describe("assistant response builders", () => {
           // that cannot say how transit was measured are not subtractable on the
           // transit-sensitive metrics, so an ordinary comparison fixture has to
           // describe an ordinary run. See `analysis-compare.test.ts`.
-          sourceSnapshots: { transit: { source: "osm-overpass", observed: true } },
+          sourceSnapshots: { crashes, transit: { source: "osm-overpass", observed: true } },
         },
       },
       baselineRun: {
@@ -406,7 +408,7 @@ describe("assistant response builders", () => {
           safetyScore: 61,
           equityScore: 55,
           dataQuality: { censusAvailable: true, transitDataAvailable: true, crashDataAvailable: true },
-          sourceSnapshots: { transit: { source: "osm-overpass", observed: true } },
+          sourceSnapshots: { crashes, transit: { source: "osm-overpass", observed: true } },
         },
       },
     };
@@ -416,6 +418,14 @@ describe("assistant response builders", () => {
     expect(response.title).toBe("Protected bike lane concept compared with its baseline");
     expect(response.summary).toContain("Change from Existing conditions:");
     expect(response.summary).toContain("+13");
+    const legacy = { ...context, baselineRun: { ...context.baselineRun!, metrics: { safetyScore: 61 } } };
+    const mismatch = buildAssistantResponse(legacy, "run-compare");
+    expect(mismatch.summary).toContain("Safety Score not comparable");
+    expect(mismatch.findings.join(" ")).toMatch(/crash coverage/i);
+    const chat = buildAssistantChatContextLines(legacy).join(" ");
+    expect(chat).toMatch(/crash coverage/i);
+    expect(chat).not.toContain("safetyScore");
+    expect(chat).toContain("equityScore");
     expect(response.findings).toContain("Confidence in this run: medium.");
   });
 

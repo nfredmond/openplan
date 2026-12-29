@@ -4,7 +4,7 @@ import type { Run } from "@/components/runs/RunHistory";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { deltaTone, formatDelta } from "@/lib/analysis/compare";
+import { compareCrashCoverage, deltaTone, formatDelta } from "@/lib/analysis/compare";
 import { toneFromDelta } from "@/lib/ui/status";
 import { formatRunTimestamp } from "./_helpers";
 import type { AnalysisResult } from "./_types";
@@ -67,19 +67,21 @@ export function ExploreRunComparisonCard({
   onExportComparisonCsv,
   onExportComparisonJson,
 }: ExploreRunComparisonCardProps) {
+  const coverage = compareCrashCoverage(analysisResult.metrics, comparisonRun.metrics ?? {});
+  const partial = [...comparisonHeadlineDeltas, ...comparisonSupportingDeltas].some(row => row.incomparable);
   return (
     <Card className="analysis-explore-surface analysis-explore-surface-comparison">
       <CardHeader className="gap-3 border-b border-border px-6 py-5">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone="warning">Pinned baseline</StatusBadge>
           <StatusBadge tone={comparisonMetricChangeCount > 0 ? "info" : "neutral"}>
-            {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts` : "No material metric shift"}
+            {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts` : "No measured differences"}
           </StatusBadge>
           <StatusBadge tone={comparisonViewDifferenceCount > 0 ? "warning" : "success"}>
             {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} view differences` : "Map view aligned"}
           </StatusBadge>
           <StatusBadge tone={comparisonNarrativeLead.tone}>
-            {comparisonViewDifferenceCount > 0
+            {partial || comparisonViewDifferenceCount > 0
               ? "Evidence caution"
               : comparisonMetricChangeCount > 0
                 ? "Like-for-like read"
@@ -154,6 +156,8 @@ export function ExploreRunComparisonCard({
                     <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Overall score</p>
                       <p className="analysis-run-pair-field-value">{currentRunOverallScore}</p>
+                      <p className="analysis-run-pair-field-label">Crash coverage</p>
+                      <p className="analysis-run-pair-field-value">{coverage.current}</p>
                     </div>
                     <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Suggested action</p>
@@ -193,6 +197,8 @@ export function ExploreRunComparisonCard({
                     <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Overall score</p>
                       <p className="analysis-run-pair-field-value">{baselineRunOverallScore}</p>
+                      <p className="analysis-run-pair-field-label">Crash coverage</p>
+                      <p className="analysis-run-pair-field-value">{coverage.baseline}</p>
                     </div>
                     <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Suggested action</p>
@@ -259,10 +265,10 @@ export function ExploreRunComparisonCard({
               </div>
               <div className="analysis-comparison-narrative-badges">
                 <StatusBadge tone={comparisonMetricChangeCount > 0 ? "info" : "neutral"}>
-                  {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} score or count shifts` : "Headline metrics flat"}
+                  {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} score or count shifts` : "No measured differences"}
                 </StatusBadge>
                 <StatusBadge tone={comparisonViewDifferenceCount > 0 ? "warning" : "success"}>
-                  {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} evidence differences` : "Evidence posture aligned"}
+                  {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} evidence differences` : "Map views aligned"}
                 </StatusBadge>
               </div>
             </div>
@@ -273,7 +279,7 @@ export function ExploreRunComparisonCard({
                   <h3 className="analysis-comparison-section-label">Key metric differences</h3>
                 </div>
                 <StatusBadge tone={comparisonChangedDeltas.length > 0 ? "info" : "neutral"}>
-                  {comparisonChangedDeltas.length > 0 ? `${comparisonChangedDeltas.length} metrics moved` : "No metric movement"}
+                  {comparisonChangedDeltas.length > 0 ? `${comparisonChangedDeltas.length} metrics moved` : "No measured differences"}
                 </StatusBadge>
               </div>
 
@@ -317,7 +323,7 @@ export function ExploreRunComparisonCard({
                         <StatusBadge tone={delta.incomparable ? "warning" : statusTone}>
                           {delta.incomparable
                             ? "Not comparable"
-                            : directionTone === "flat"
+                            : delta.delta === null ? "Not measured" : directionTone === "flat"
                               ? "No change"
                               : directionTone === "up"
                                 ? "Up"
@@ -373,7 +379,7 @@ export function ExploreRunComparisonCard({
                         <StatusBadge tone={delta.incomparable ? "warning" : statusTone}>
                           {delta.incomparable
                             ? "Not comparable"
-                            : directionTone === "flat"
+                            : delta.delta === null ? "Not measured" : directionTone === "flat"
                               ? "No change"
                               : directionTone === "up"
                                 ? "Up"

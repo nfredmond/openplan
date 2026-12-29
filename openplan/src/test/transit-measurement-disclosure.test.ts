@@ -1,3 +1,4 @@
+import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
 
 import { buildMetricDeltas, TRANSIT_SENSITIVE_METRIC_KEYS } from "@/lib/analysis/compare";
@@ -42,7 +43,7 @@ function metricsWith(transit: Record<string, unknown> | undefined, over: Record<
     totalFatalCrashes: 3,
     pctDisadvantaged: 40,
     pctZeroVehicle: 12,
-    ...(transit ? { sourceSnapshots: { transit } } : {}),
+    ...(transit ? { sourceSnapshots: { crashes, transit } } : {}),
     ...over,
   };
 }

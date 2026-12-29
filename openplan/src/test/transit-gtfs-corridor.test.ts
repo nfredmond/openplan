@@ -1,3 +1,4 @@
+import { crashes } from "./fixtures/complete-crash-snapshot";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fetchJsonWithRetryMock = vi.fn();
@@ -316,7 +317,7 @@ describe("a corridor's own outline, not the rectangle around it", () => {
       accessibilityScore: 60,
       safetyScore: 50,
       totalTransitStops: summary.totalStops,
-      sourceSnapshots: { transit: summary.sourceSnapshot },
+      sourceSnapshots: { crashes, transit: summary.sourceSnapshot },
     });
 
     const deltas = buildMetricDeltas(run(inside), run(rectangle));
