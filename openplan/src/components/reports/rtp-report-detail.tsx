@@ -217,7 +217,7 @@ export function RtpReportDetail({
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[22rem_minmax(0,1fr)]">
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <div id="report-controls">
           {canWrite ? <ReportDetailControls
             calendar={calendar}
@@ -299,7 +299,7 @@ export function RtpReportDetail({
                 </div>
               ) : null}
               {generationContext.readinessLabel || generationContext.workflowLabel ? (
-                <div className="mt-4 grid gap-3 md:grid-cols-2">
+                <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Readiness at generation</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.readinessLabel ?? "Unknown"}</p>
@@ -313,7 +313,7 @@ export function RtpReportDetail({
                 </div>
               ) : null}
               {generationContext.publicReviewLabel || currentContext.publicReview?.label ? (
-                <div className="mt-4 grid gap-3 md:grid-cols-2">
+                <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Review at generation</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.publicReviewLabel ?? "Unknown"}</p>
@@ -327,7 +327,7 @@ export function RtpReportDetail({
                 </div>
               ) : null}
               {generationContext.presetStatusLabel || currentContext.presetStatusLabel ? (
-                <div className="mt-4 grid gap-3 md:grid-cols-2">
+                <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Generated packet layout</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.presetStatusLabel ?? "Unknown"}</p>
@@ -341,7 +341,7 @@ export function RtpReportDetail({
                 </div>
               ) : null}
               {generationContext.fundingSnapshot || currentContext.fundingSnapshot ? (
-                <div className="mt-4 grid gap-3 md:grid-cols-2">
+                <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Funding at generation</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.fundingSnapshot?.label ?? "Unknown"}</p>
@@ -391,7 +391,7 @@ export function RtpReportDetail({
                 ) : null}
               </div>
               <p className="mt-3 text-sm text-muted-foreground">{currentContext.publicReview?.detail ?? "No live public-review summary is available for this RTP packet yet."}</p>
-              <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Whole-cycle campaigns</p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{campaignCounts?.wholePlan ?? "Unavailable"}</p>
@@ -455,7 +455,7 @@ export function RtpReportDetail({
                 <p className="module-section-description">These values reflect the RTP cycle when the packet was generated.</p>
               </div>
             </div>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
               <div className="module-metric-card">
                 <p className="module-metric-label">Packet generated</p>
                 <p className="module-metric-value text-sm">{formatWorkspaceTime(generationContext.generatedAt, calendar)}</p>
@@ -525,7 +525,7 @@ export function RtpReportDetail({
                     : "No sections are turned on."}
               </p>
             </div>
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
               <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
                 <p className="text-label font-semibold text-muted-foreground">Saved preset</p>
                 <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.presetLabel ?? "Unknown preset"}</p>
@@ -617,7 +617,7 @@ export function RtpReportDetail({
           </article>
         </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
@@ -630,7 +630,7 @@ export function RtpReportDetail({
             </div>
             {cycle ? (
               <div className="space-y-4">
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
                   <div className="module-metric-card">
                     <p className="module-metric-label">Geography</p>
                     <p className="module-metric-value text-sm">{cycle.geography_label?.trim() || "Not set"}</p>
