@@ -245,7 +245,7 @@ describe("a grant with a recorded award is not also counted as likely money", ()
     // still decided "pursue". Its money moves to committed, so it is not likely money.
     expect(buildProjectFundingSnapshot({ profile: need, awards: [award], opportunities: [pursued] }))
       .toMatchObject({ likelyFundingAmount: 0, unfundedAfterLikelyAmount: 500_000, pursuedOpportunityCount: 1 });
-    expect(sumLikelyFunding([pursued], [award])).toBe(0);
+    expect(sumLikelyFunding([pursued], [award]).amount).toBe(0);
   });
 
   it("still counts a second pursued call that has no award", () => {
@@ -255,7 +255,7 @@ describe("a grant with a recorded award is not also counted as likely money", ()
       likelyFundingAmount: 300_000, totalPotentialFundingAmount: 800_000, unfundedAfterLikelyAmount: 200_000,
       pursuedOpportunityCount: 1,
     });
-    expect(sumLikelyFunding([pursued, second], [award])).toBe(300_000);
+    expect(sumLikelyFunding([pursued, second], [award]).amount).toBe(300_000);
   });
 
   it("keeps a pursued call when the award names another call or none", () => {

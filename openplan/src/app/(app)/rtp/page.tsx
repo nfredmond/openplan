@@ -380,6 +380,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           fundingInvoicesByProjectId.get(link.project_id) ?? []
         )
       );
+      const gapCountAtMost = cycleFundingSummaries.some((summary) => summary.gapAtMost);
       const grantsFollowThrough = resolveRtpFundingFollowThrough({
         unfundedAfterLikelyAmount: cycleFundingSummaries.reduce(
           (sum, summary) => sum + summary.unfundedAfterLikelyAmount,
@@ -396,6 +397,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         likelyCoveredProjectCount: cycleFundingSummaries.filter(
           (summary) => summary.status !== "funded" && summary.pipelineStatus === "likely_covered"
         ).length,
+        gapAtMost: gapCountAtMost,
       });
 
       return {
@@ -411,6 +413,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         unfundedProjectCount: cycleFundingSummaries.filter(
           (summary) => summary.pipelineStatus === "unfunded" || summary.pipelineStatus === "partially_covered"
         ).length,
+        gapCountAtMost,
         paidReimbursementAmount: cycleFundingSummaries.reduce(
           (sum, summary) => sum + summary.paidReimbursementAmount,
           0
@@ -540,6 +543,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         fundedProjectCount={fundedProjectCount}
         likelyCoveredProjectCount={likelyCoveredProjectCount}
         unfundedProjectCount={unfundedProjectCount}
+        gapCountAtMost={typedCycles.some((cycle) => cycle.gapCountAtMost)}
         paidReimbursementTotal={paidReimbursementTotal}
         outstandingReimbursementTotal={outstandingReimbursementTotal}
         uninvoicedAwardTotal={uninvoicedAwardTotal}

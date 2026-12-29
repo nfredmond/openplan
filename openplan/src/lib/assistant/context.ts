@@ -22,7 +22,7 @@ import {
 import { checkedFundingRead, sumAssessedFunding } from "@/lib/grants/award-handoff";
 import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
-import { buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
+import { amountsLeftOut, buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
 import {
   buildProgramReadiness,
   buildProgramWorkflowSummary,
@@ -641,6 +641,8 @@ export type ProjectAssistantContext = {
     awardRecordCount: number | null;
     fundingNeedAmount: number | null;
     gapAmount: number | null;
+    pursuedWithoutAmountCount?: number;
+    gapAtMost?: boolean;
     requestedReimbursementAmount: number | null;
     uninvoicedAwardAmount: number | null;
     reimbursementStatus: string | null;
@@ -906,6 +908,8 @@ export type ProgramAssistantContext = {
     awardRecordCount: number | null;
     fundingNeedAmount: number | null;
     gapAmount: number | null;
+    pursuedWithoutAmountCount?: number;
+    gapAtMost?: boolean;
     requestedReimbursementAmount: number | null;
     uninvoicedAwardAmount: number | null;
     reimbursementStatus: string | null;
@@ -2666,6 +2670,7 @@ async function loadProjectContext(
       fundingNeedAmount: projectFundingProfile?.funding_need_amount ?? null,
       gapAmount: opportunitiesAvailable && !fundingAwardsResult.error && !nonDollarAwards && fundingStackSummary.hasTargetNeed && Number.isFinite(fundingStackSummary.unfundedAfterLikelyAmount)
         ? fundingStackSummary.unfundedAfterLikelyAmount : null,
+      ...amountsLeftOut(fundingStackSummary),
       ...assistantReimbursement(fundingStackSummary, !fundingAwardsResult.error, !fundingInvoicesResult.error),
       reimbursementPacketCount: reimbursementSubmittalsResult.data?.length ?? 0,
       exactInvoiceAwardRelink,
@@ -3634,6 +3639,7 @@ async function loadProgramContext(
       projectNeedReadable,
       gapAmount: canCompareProjectNeed && !nonDollarAwards && fundingStackSummary.hasTargetNeed && Number.isFinite(fundingStackSummary.unfundedAfterLikelyAmount)
         ? fundingStackSummary.unfundedAfterLikelyAmount : null,
+      ...amountsLeftOut(fundingStackSummary),
       ...assistantReimbursement(fundingStackSummary, !fundingAwardsResult.error, !fundingInvoicesResult.error),
       awardsOnPrimaryProject,
       reimbursementPacketCount: awardsOnPrimaryProject && Array.isArray(reimbursementSubmittalsResult.data)

@@ -252,6 +252,9 @@ export function ProjectFundingPanel({
   const pursuedDollars = summarizePursuedDollars(fundingOpportunities, fundingAwards);
   const likelyUnread = fundingAwardsReadFailed ? "The awards for these calls could not be read."
     : fundingOpportunitiesReadFailed || fundingOpportunitiesPending ? "Funding calls could not be read." : null;
+  const { gapAtMost, pursuedWithoutAmountCount } = fundingStackSummary;
+  const likelyPhrase = likelyUnread ? "likely amount unknown" : pursuedDollars.amount === null ? "no likely amount set"
+    : `${pursuedWithoutAmountCount > 0 ? "at least " : ""}${fmtCurrency(likelyFundingAmount)} likely`;
   const usage = fundingStackSummary.reimbursementCoverageRatio;
   const percentOfCeilings = usage === null ? null
     : usage > 0 && usage < 0.01 ? "Less than 1%"
@@ -347,7 +350,7 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Still unfunded</p>
-              <p className="module-summary-value text-base leading-tight">{fundingStackSummary.comparableFunding || projectFundingProfile?.funding_need_amount != null ? fmtCurrency(remainingFundingGap) : "Not assessed"}</p>
+              <p className="module-summary-value text-base leading-tight">{fundingStackSummary.comparableFunding || projectFundingProfile?.funding_need_amount != null ? `${gapAtMost ? "At most " : ""}${fmtCurrency(remainingFundingGap)}` : "Not assessed"}</p>
               <p className="module-summary-detail">After committed awards and likely dollars.</p>
             </div>
             <div className="module-summary-card">
@@ -369,12 +372,12 @@ export function ProjectFundingPanel({
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
-                  ? `${Math.round((fundingStackSummary.pipelineCoverageRatio ?? 0) * 100)}% covered by committed + likely funding`
+                  ? `${gapAtMost ? "At least " : ""}${Math.round((fundingStackSummary.pipelineCoverageRatio ?? 0) * 100)}% covered by committed + likely funding`
                   : "Funding target not set yet"}
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
-                  ? `${fmtCurrency(committedFundingAmount)} committed, ${pursuedDollars.amount === null ? "no likely amount set" : `${fmtCurrency(likelyFundingAmount)} likely`}, leaving ${fmtCurrency(remainingFundingGap)} still unfunded against a ${fmtCurrency(fundingNeedAmount)} target need.`
+                  ? `${fmtCurrency(committedFundingAmount)} committed, ${likelyPhrase}, leaving ${gapAtMost ? "at most " : ""}${fmtCurrency(remainingFundingGap)} still unfunded against a ${fmtCurrency(fundingNeedAmount)} target need.`
                   : fundingStackSummary.pipelineReason}
               </p>
               {comparisonBackedFundingReport?.comparisonDigest ? (

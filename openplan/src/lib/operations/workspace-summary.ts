@@ -29,7 +29,7 @@ import {
   resolveRtpFundingFollowThrough,
 } from "@/lib/operations/grants-links";
 import { buildPlanReadiness, type PlanReadinessCheck } from "@/lib/plans/catalog";
-import { buildProjectFundingStackSummary, portfolioNeedNotSetCount } from "@/lib/projects/funding";
+import { buildProjectFundingStackSummary, fundingGapText, portfolioNeedNotSetCount } from "@/lib/projects/funding";
 import {
   buildRtpReleaseReviewSummary,
   parseStoredRtpPublicReviewSummary,
@@ -591,7 +591,7 @@ export function parseStoredRtpFundingReview(
   if (gapProjectCount > 0) {
     return {
       label: "Funding gap review",
-      detail: `${gapProjectCount} linked RTP project${gapProjectCount === 1 ? " still carried" : "s still carried"} an uncovered funding gap when this packet was generated.`,
+      detail: `${snapshot.gapAtMost === true ? "At most " : ""}${gapProjectCount} linked RTP project${gapProjectCount === 1 ? " still carried" : "s still carried"} an uncovered funding gap when this packet was generated.`,
       needsAttention: true,
     };
   }
@@ -1463,6 +1463,7 @@ export function buildWorkspaceOperationsSummary({
               outstandingReimbursementAmount: asNumber(fallbackRtpFundingSnapshot.outstandingReimbursementAmount),
               uninvoicedAwardAmount: asNumber(fallbackRtpFundingSnapshot.uninvoicedAwardAmount),
               likelyCoveredProjectCount: asNumber(fallbackRtpFundingSnapshot.likelyCoveredProjectCount) ?? 0,
+              gapAtMost: fallbackRtpFundingSnapshot.gapAtMost === true,
             }
           : null
     );
@@ -2305,7 +2306,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Close project funding gaps",
-      detail: `${fundingGapProjects.length} project funding stack${fundingGapProjects.length === 1 ? " still shows" : "s still show"} an uncovered gap after current pursued dollars.${firstFundingGapProject ? ` ${firstFundingGapProject.project.name} still carries ${formatCurrency(firstFundingGapProject.summary.unfundedAfterLikelyAmount)} uncovered.` : ""}`,
+      detail: `${fundingGapProjects.some(({ summary }) => summary.gapAtMost) ? "At most " : ""}${fundingGapProjects.length} project funding stack${fundingGapProjects.length === 1 ? " still shows" : "s still show"} an uncovered gap after current pursued dollars.${firstFundingGapProject ? ` ${firstFundingGapProject.project.name} still carries ${fundingGapText(formatCurrency(firstFundingGapProject.summary.unfundedAfterLikelyAmount), firstFundingGapProject.summary)} uncovered.` : ""}`,
       href: firstFundingGapProject ? `/projects/${firstFundingGapProject.project.id}#project-funding-opportunities` : "/projects",
       targetProjectId: firstFundingGapProject?.project.id ?? null,
       targetProjectName: firstFundingGapProject?.project.name ?? null,
@@ -2313,7 +2314,7 @@ export function buildWorkspaceOperationsSummary({
       priority: 7,
       badges: [
         { label: "Gap projects", value: fundingGapProjects.length },
-        { label: "Largest gap", value: firstFundingGapProject ? formatCurrency(firstFundingGapProject.summary.unfundedAfterLikelyAmount) : null },
+        { label: "Largest gap", value: firstFundingGapProject ? `${firstFundingGapProject.summary.gapAtMost ? "At most " : ""}${formatCurrency(firstFundingGapProject.summary.unfundedAfterLikelyAmount)}` : null },
       ],
     });
   }

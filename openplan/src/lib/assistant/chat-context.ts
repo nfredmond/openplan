@@ -10,6 +10,7 @@ import { excerptPageLabel, type KnowledgeBaseExcerpt } from "@/lib/knowledge-bas
 import { KB_OCR_PROVENANCE_NOTICE } from "@/lib/knowledge-base/ocr-availability";
 import { describeFundingDeadlines } from "@/lib/operations/funding-decision-status";
 import { formatMoney } from "@/lib/money/format";
+import { fundingGapText } from "@/lib/projects/funding";
 import { validTimeZone } from "@/lib/work/deadlines";
 import {
   calendarDayOf,
@@ -109,7 +110,7 @@ function fundingSummaryLines(
   const uninvoiced = fmtCurrency(fundingSummary.uninvoicedAwardAmount);
   const amounts: string[] = [];
   if (need) amounts.push(`need ${need}`);
-  if (gap) amounts.push(`gap ${gap}`);
+  if (gap) amounts.push(`gap ${fundingGapText(gap, fundingSummary)}`);
   if (uninvoiced) amounts.push(`uninvoiced awards ${uninvoiced}`);
   if (fundingSummary.reimbursementStatus) amounts.push(`reimbursement ${fundingSummary.reimbursementStatus}`);
   if (amounts.length) lines.push(`Funding amounts: ${amounts.join(" · ")}`);

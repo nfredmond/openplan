@@ -263,6 +263,8 @@ describe("buildAssistantChatContextLines", () => {
     expect(joined).not.toContain("1 award records");
     expect(joined).toContain("need $2,400,000");
     expect(joined).toContain("gap $800,000");
+    Object.assign(context.fundingSummary, { pursuedWithoutAmountCount: 1, gapAtMost: true });
+    expect(buildAssistantChatContextLines(context).join("\n")).toContain("gap at most $800,000 (no amount on 1 pursued call)");
     expect(joined).toContain('Lead funding opportunity: "SS4A Implementation Grant" (status open, decision pursue, closes 2026-08-15)');
     expect(joined).toContain('Overdue decision: "ATP Cycle 7"');
     expect(joined).toContain("Report posture: 3 linked reports (2 evidence-backed, 1 without packets, 1 refresh recommended)");

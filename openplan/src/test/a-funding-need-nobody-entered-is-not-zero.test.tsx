@@ -75,7 +75,7 @@ function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial",
   }));
   const awards = [award(matchAmount, matchPosture)];
   const profile = need === null ? null : { funding_need_amount: need, local_match_need_amount: 0, notes: null };
-  const summary = buildProjectFundingStackSummary(profile as Loose, awards as Loose, opportunities as Loose, []);
+  const summary = buildProjectFundingStackSummary(profile as Loose, awards as Loose, opportunities as Loose, [], { opportunitiesUnread: callsReadFailed });
   return render(
     <ProjectFundingPanel calendar={null} timeZone="UTC"
       projectId={PROJECT_ID}
@@ -169,24 +169,37 @@ describe("the Funding tab says Not recorded for money nobody entered", () => {
   it("counts a pursued call with no amount apart, on both cards, and never as $0", () => {
     const partial = renderPanel({ need: 300000, calls: [75000, null] });
     for (const label of ["Likely dollars", "Likely pursued"]) expect(cardValue(label)).toBe("$75,000.00");
-    expect(screen.getAllByText("1 of 2 pursued calls with no award yet have an amount.")).toHaveLength(2);
+    expect(screen.getAllByText("No amount on 1 pursued call.")).toHaveLength(2);
+    expect(cardValue("Still unfunded")).toBe("At most $25,000.00");
+    expect(screen.getAllByText("Possible gap").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Gap remains")).toBeNull();
+    expect(screen.getByText("At least 92% covered by committed + likely funding")).toBeInTheDocument();
+    expect(screen.getByText("$200,000.00 committed, at least $75,000.00 likely, leaving at most $25,000.00 still unfunded against a $300,000.00 target need.")).toBeInTheDocument();
     partial.unmount();
 
     const none = renderPanel({ need: 300000, calls: [null] });
     for (const label of ["Likely dollars", "Likely pursued"]) expect(cardValue(label)).toBe("Not set");
-    expect(screen.getAllByText("0 of 1 pursued calls with no award yet have an amount.")).toHaveLength(2);
-    expect(screen.getByText(/no likely amount set, leaving \$100,000\.00/)).toBeInTheDocument();
+    expect(screen.getAllByText("No amount on 1 pursued call.")).toHaveLength(2);
+    expect(screen.getByText(/no likely amount set, leaving at most \$100,000\.00/)).toBeInTheDocument();
     none.unmount();
 
     // A typed $0 is an amount.
     renderPanel({ need: 300000, calls: [0] });
     expect(cardValue("Likely dollars")).toBe("$0.00");
+    expect(cardValue("Still unfunded")).toBe("$100,000.00");
+    expect(screen.getByText("67% covered by committed + likely funding")).toBeInTheDocument();
+    expect(screen.getAllByText("Gap remains").length).toBeGreaterThan(0);
   });
 
   it("does not say there are no pursued calls when the calls did not load", () => {
     renderPanel({ need: 300000, calls: [], callsReadFailed: true });
     expect(cardValue("Likely dollars")).toBe("Unknown");
     expect(screen.queryByText(/No pursued calls/)).toBeNull();
+    expect(screen.getByText("$200,000.00 committed, likely amount unknown, leaving at most $100,000.00 still unfunded against a $300,000.00 target need.")).toBeInTheDocument();
+    expect(cardValue("Still unfunded")).toBe("At most $100,000.00");
+    expect(screen.getByText("At least 67% covered by committed + likely funding")).toBeInTheDocument();
+    expect(screen.queryByText("Gap remains")).toBeNull();
+    expect(screen.getAllByText("Funding calls could not be read. Reload the page to confirm the gap.").length).toBeGreaterThan(0);
   });
 });
 

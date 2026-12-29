@@ -14,7 +14,7 @@ import { counted } from "@/lib/text/words";
 
 import { ENGAGEMENT_NARRATIVE_CAVEAT } from "@/lib/grants/engagement-evidence";
 import { buildNarrativeFactList, type NarrativeFact } from "@/lib/grants/narrative-grounding";
-import { portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { fundingGapText, likelyFundingText, portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { type ReportModelingEvidence } from "@/lib/reports/modeling-evidence";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import {
@@ -167,7 +167,7 @@ export function buildRtpChapterFacts(input: RtpChapterFactsInput): NarrativeFact
       ? `Linked-project funding posture: ${portfolioFunding.label}. ${portfolioFunding.reason}`
       : null,
     portfolioFunding && portfolioFunding.trackedProjectCount > 0
-      ? portfolioFunding.comparableFunding ? comparableFundingDisclosure(portfolioFunding.comparableFunding) : `Across ${counted(portfolioFunding.linkedProjectCount, "linked project")}: ${formatAmount(portfolioFunding.committedFundingAmount)} committed, ${formatAmount(portfolioFunding.likelyFundingAmount)} pursued-likely, ${formatAmount(portfolioFunding.unfundedAfterLikelyAmount)} uncovered after likely dollars; ${portfolioFunding.fundedProjectCount} funded, ${portfolioFunding.likelyCoveredProjectCount} likely covered, ${portfolioFunding.gapProjectCount} with a funding gap${
+      ? portfolioFunding.comparableFunding ? comparableFundingDisclosure(portfolioFunding.comparableFunding) : `Across ${counted(portfolioFunding.linkedProjectCount, "linked project")}: ${formatAmount(portfolioFunding.committedFundingAmount)} committed, ${portfolioFunding.pursuedWithoutAmountCount ? `pursued-likely ${likelyFundingText(formatAmount(portfolioFunding.likelyFundingAmount), portfolioFunding)}` : `${formatAmount(portfolioFunding.likelyFundingAmount)} pursued-likely`}, ${portfolioFunding.gapAtMost ? "at most " : ""}${formatAmount(portfolioFunding.unfundedAfterLikelyAmount)} uncovered after likely dollars; ${portfolioFunding.fundedProjectCount} funded, ${portfolioFunding.likelyCoveredProjectCount} likely covered, ${portfolioFunding.gapAtMost ? "at most " : ""}${portfolioFunding.gapProjectCount} with a funding gap${
           portfolioNeedNotSetCount(portfolioFunding) > 0
             ? `, ${portfolioNeedNotSetCount(portfolioFunding)} with no funding need set and left out of the uncovered amount`
             : ""

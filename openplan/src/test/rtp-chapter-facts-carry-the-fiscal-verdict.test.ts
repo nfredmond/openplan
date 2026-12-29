@@ -175,6 +175,9 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
     const known = funding([short, pursued]);
     expect(known).toMatch(/^Across 2 linked projects: /);
     expect(known).toMatch(/; 0 funded, 1 likely covered, 1 with a funding gap\.$/);
+
+    const unpriced = funding([pursued, { ...short, opportunities: [{ decision_state: "pursue", expected_award_amount: null }] }]);
+    expect(unpriced).toContain("pursued-likely at least $100 (no amount on 1 pursued call), at most $100 uncovered after likely dollars; 0 funded, 1 likely covered, at most 1 with a funding gap");
   });
 });
 

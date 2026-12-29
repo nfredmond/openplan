@@ -17,7 +17,7 @@ import { loadAerialMissionsAndPackagesForProject, loadAerialProjectPosture } fro
 import { buildProjectBudgetSnapshot, type DeliverableBudgetSummary } from "@/lib/projects/budget";
 import { loadProjectBudgetInputs, projectDeliverableReadState, type ProjectBudgetQuerySupabaseLike } from "@/lib/projects/budget-queries";
 import { buildProjectControlsSummary } from "@/lib/projects/controls";
-import { awardForNextObligation, buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { amountsLeftOut, awardForNextObligation, buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildProjectSpineCrosslinkSummary, geographyLaneInput } from "@/lib/projects/project-spine-crosslinks";
 import { buildProjectSpineReadinessRollup } from "@/lib/projects/spine-readiness";
 import {
@@ -749,7 +749,10 @@ export default async function ProjectDetailPage({
     awardsWithObligations,
     fundingOpportunities,
     awardInvoiceRows,
-    { reimbursementWithheldReason: awardInvoiceTotalsWithheldReason }
+    {
+      reimbursementWithheldReason: awardInvoiceTotalsWithheldReason,
+      opportunitiesUnread: fundingOpportunitiesPending || fundingOpportunitiesReadFailed,
+    }
   );
   // One destructure of one object, rather than six aliasing assignments. Two of
   // them rename (`unfundedAfterLikelyAmount` is the gap the panel calls
@@ -998,6 +1001,7 @@ export default async function ProjectDetailPage({
       opportunityCount: fundingStackSummary.opportunityCount,
       reimbursementPacketCount: fundingStackSummary.reimbursementPacketCount,
       unfundedAfterLikelyAmount: fundingStackSummary.unfundedAfterLikelyAmount,
+      ...amountsLeftOut(fundingStackSummary),
       awardRiskCount: fundingStackSummary.awardRiskCount,
     },
     engagement: {
