@@ -583,11 +583,11 @@ export function getRtpPacketPresetAlignment(input: {
     presetStage: stage,
     presetLabel: describeRtpPacketPresetStage(stage),
     aligned,
-    statusLabel: aligned ? "Preset-aligned" : "Customized",
+    statusLabel: aligned ? "Standard layout" : "Customized",
     tone: aligned ? ("success" as const) : ("info" as const),
     detail: aligned
-      ? `Current packet structure still matches the ${describeRtpPacketPresetStage(stage).toLowerCase()}.`
-      : `Current packet structure has diverged from the ${describeRtpPacketPresetStage(stage).toLowerCase()}.`,
+      ? `The sections match the ${describeRtpPacketPresetStage(stage).toLowerCase()}.`
+      : `The sections differ from the ${describeRtpPacketPresetStage(stage).toLowerCase()}.`,
   };
 }
 

@@ -162,6 +162,9 @@ export function RtpReportDetail({
     rtpSectionTitle(key, sections.find((section) => section.section_key === key)?.title);
   const driftItems = planChanges?.items ?? [];
   const changedDriftItems = driftItems.filter((item) => item.status !== "unchanged");
+  const savedReviewDetail = generationContext.publicReviewDetail === "Create one whole-cycle engagement campaign so planwide comments land on a single RTP review target."
+    ? "No campaign was linked for the whole plan."
+    : generationContext.publicReviewDetail;
   const { campaignCounts, reviewNow } = currentContext;
   const currentReview = reviewNow === undefined ? currentContext.publicReview : reviewNow;
   const releaseReviewSummary = buildRtpReleaseReviewSummary({
@@ -230,11 +233,6 @@ export function RtpReportDetail({
               hasGeneratedArtifact: Boolean(report.latest_artifact_kind),
             }}
             evidenceChainApplies={false}
-            reviewSummary={{
-              headline: releaseReviewSummary.label,
-              detail: releaseReviewSummary.detail,
-              nextActionLabel: releaseReviewSummary.nextActionLabel,
-            }}
           /> : <ReportReadOnlyDetails report={report} permissionsUnavailable={permissionsUnavailable} />}
           </div>
 
@@ -286,8 +284,10 @@ export function RtpReportDetail({
                 {latestArtifactGeneratedAt ? <StatusBadge tone="neutral" className="max-w-full shrink whitespace-normal">Packet generated {formatWorkspaceTime(latestArtifactGeneratedAt, calendar)}</StatusBadge> : null}
                 {comparisonDigest ? <StatusBadge tone="info">Comparison-backed</StatusBadge> : null}
               </div>
-              <p className="mt-3 text-sm text-muted-foreground">{releaseReviewSummary.detail}</p>
-              <p className="mt-2 text-xs text-muted-foreground">Next step: {releaseReviewSummary.nextActionLabel}.</p>
+              {releaseReviewSummary.detail !== packetFreshness.detail && releaseReviewSummary.detail !== releaseReviewSummary.nextActionLabel ? (
+                <p className="mt-3 text-sm text-muted-foreground">{releaseReviewSummary.detail}</p>
+              ) : null}
+              <p className="mt-2 text-xs text-muted-foreground">Next step: {releaseReviewSummary.nextActionLabel.replace(/\.+$/, "")}.</p>
               <p className="mt-2 text-xs text-muted-foreground">{packetFreshness.detail}</p>
               {comparisonDigest ? (
                 <div className="mt-4 rounded-xl border border-border/70 bg-background px-3 py-3">
@@ -312,33 +312,10 @@ export function RtpReportDetail({
                   </div>
                 </div>
               ) : null}
-              {generationContext.publicReviewLabel || currentReview?.label ? (
-                <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
-                  <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
-                    <p className="text-label font-semibold text-muted-foreground">Review at generation</p>
-                    <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.publicReviewLabel ?? "Unknown"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{generationContext.publicReviewDetail ?? "No public review summary saved."}</p>
-                  </div>
-                  <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
-                    <p className="text-label font-semibold text-muted-foreground">Current review</p>
-                    <p className="mt-2 text-sm font-semibold text-foreground">{currentReview?.label ?? "Unknown"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{currentReview?.detail ?? "No live public-review summary is available for this RTP packet yet."}</p>
-                  </div>
-                </div>
-              ) : null}
-              {generationContext.presetStatusLabel || currentContext.presetStatusLabel ? (
-                <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
-                  <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
-                    <p className="text-label font-semibold text-muted-foreground">Generated packet layout</p>
-                    <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.presetStatusLabel ?? "Unknown"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{generationContext.presetDetail ?? "No layout comparison saved."}</p>
-                  </div>
-                  <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
-                    <p className="text-label font-semibold text-muted-foreground">Current packet layout</p>
-                    <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.presetStatusLabel ?? "Unknown"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{currentContext.presetDetail ?? "Layout comparison unavailable."}</p>
-                  </div>
-                </div>
+              {generationContext.publicReviewLabel ? (
+                <p className="mt-3 text-sm">Review at generation: {generationContext.publicReviewLabel}.
+                  {savedReviewDetail && savedReviewDetail !== releaseReviewSummary.detail ? ` ${savedReviewDetail}` : null}
+                </p>
               ) : null}
               {generationContext.fundingSnapshot || currentContext.fundingSnapshot ? (
                 <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
@@ -382,9 +359,11 @@ export function RtpReportDetail({
             </div>
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
               <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge tone={currentReview?.tone ?? "neutral"}>{currentReview?.label ?? "Review status unknown"}</StatusBadge>
+                <StatusBadge className="max-w-full whitespace-normal" tone={currentReview?.tone ?? "neutral"}>{currentReview?.label ?? "Review status unknown"}</StatusBadge>
               </div>
-              <p className="mt-3 text-sm text-muted-foreground">{currentReview?.detail ?? "No live public-review summary is available for this RTP packet yet."}</p>
+              {currentReview?.detail !== releaseReviewSummary.detail ? (
+                <p className="mt-3 text-sm text-muted-foreground">{currentReview?.detail ?? "Current review information unavailable."}</p>
+              ) : null}
               <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Planwide campaigns</p>
@@ -425,7 +404,8 @@ export function RtpReportDetail({
                 ) : null}
               </div>
               <div className="mt-4 space-y-2">
-                {driftItems.map((item, index) => (
+                {planChanges ? <p className="text-sm text-muted-foreground">{driftItems.length - changedDriftItems.length} unchanged</p> : null}
+                {changedDriftItems.map((item, index) => (
                   <div key={`${index}-${item.label}`} className="module-row-card gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge tone={driftStatusTone(item.status)}>{driftStatusLabel(item.status)}</StatusBadge>
@@ -511,12 +491,12 @@ export function RtpReportDetail({
             <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
               <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
                 <p className="text-label font-semibold text-muted-foreground">Saved preset</p>
-                <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.presetLabel ?? "Unknown preset"}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{generationContext.presetStatusLabel ?? "Unknown status"}</p>
+                <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.presetLabel ?? "Layout unknown"}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{generationContext.presetStatusLabel === "Preset-aligned" ? "Standard layout" : generationContext.presetStatusLabel ?? "Unknown status"}</p>
               </div>
               <div className="rounded-[0.5rem] border border-border/70 bg-background px-4 py-4">
                 <p className="text-label font-semibold text-muted-foreground">Current preset</p>
-                <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.presetLabel ?? "Unknown preset"}</p>
+                <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.presetLabel ?? "Layout unknown"}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{currentContext.presetStatusLabel ?? "Unknown status"}</p>
               </div>
             </div>

@@ -116,7 +116,7 @@ describe("ReportDetailControls", () => {
     fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "Updated filing note" } });
     fireEvent.change(screen.getByLabelText("Status"), { target: { value: "archived" } });
     expect(screen.getByRole("status")).toHaveTextContent("Saved file contents stay unchanged.");
-    fireEvent.click(screen.getByRole("button", { name: "Save metadata" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save report details" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledWith("/api/reports/report-review", {
       method: "PATCH", headers: { "content-type": "application/json" },
@@ -163,7 +163,7 @@ describe("ReportDetailControls", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("radio", { name: /River crossing flight/i }));
     expect(screen.getByRole("button", { name: /Generate PDF packet/i })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: /Save metadata/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Save report details/i }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
       aerialOrthoSelections: [{ custodyId: "55555555-5555-4555-8555-555555555555" }],
@@ -191,7 +191,7 @@ describe("ReportDetailControls", () => {
     expect(screen.getByLabelText("Crash evidence")).toHaveValue(
       "55555555-5555-4555-8555-555555555555",
     );
-    fireEvent.click(screen.getByRole("button", { name: /Save metadata/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Save report details/i }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
       safetyIngestSelections: [{ ingestId: "55555555-5555-4555-8555-555555555555" }],

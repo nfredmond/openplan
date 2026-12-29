@@ -90,7 +90,6 @@ export function ReportDetailControls({
   evidenceSummary,
   evidenceChainApplies = true,
   fundingSummary,
-  reviewSummary,
   modelRunOptions = [],
   citedModelRunIds = [],
   agreementEvidence = [],
@@ -129,11 +128,6 @@ export function ReportDetailControls({
     headline: string;
     detail: string;
     timingDetail?: string | null;
-  } | null;
-  reviewSummary?: {
-    headline: string;
-    detail: string;
-    nextActionLabel?: string | null;
   } | null;
   modelRunOptions?: ReportModelRunOption[];
   citedModelRunIds?: string[];
@@ -514,7 +508,7 @@ export function ReportDetailControls({
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               Cited worker runs appear in the generated packet with their engine,
-              status, and screening-grade caveats. Save metadata to apply the
+              status, and screening-grade caveats. Save report details to apply the
               citation change.
             </p>
           </div>
@@ -691,23 +685,6 @@ export function ReportDetailControls({
           </div>
         ) : null}
 
-        {reviewSummary ? (
-          <div className="rounded-xl border border-border/70 bg-background/80 px-4 py-3 text-sm text-foreground">
-            <p className="text-label font-semibold text-muted-foreground">
-              Release readiness
-            </p>
-            <p className="mt-1 font-semibold">{reviewSummary.headline}</p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {reviewSummary.detail}
-            </p>
-            {reviewSummary.nextActionLabel ? (
-              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                Next step: {reviewSummary.nextActionLabel}.
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
         {hasDrift ? (
           <div className="rounded-xl border border-amber-300/70 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
             <div className="flex items-start gap-3">
@@ -746,7 +723,7 @@ export function ReportDetailControls({
         {/* Actions */}
         {hasUnsavedChanges ? (
           <p role="status" className="text-sm text-amber-800 dark:text-amber-200">
-            {metadataOnly ? <span>Unsaved report details. Save metadata to keep these edits. Saved file contents stay unchanged.</span> : <span>Unsaved report edits or evidence choices. Save metadata before generating. Existing downloads still contain the previously saved version.</span>}
+            {metadataOnly ? <span>Unsaved report details. Save report details to keep these edits. Saved file contents stay unchanged.</span> : <span>Unsaved report edits or evidence choices. Save report details before generating. Existing downloads still contain the previously saved version.</span>}
           </p>
         ) : null}
         {nothingToSave && !hasUnsavedChanges ? <p role="status" className="text-sm text-foreground">No changes to save.</p> : null}
@@ -760,7 +737,7 @@ export function ReportDetailControls({
             ) : (
               <span className="inline-flex items-center gap-2">
                 <Save className="h-4 w-4" />
-                Save metadata
+                Save report details
               </span>
             )}
           </Button>

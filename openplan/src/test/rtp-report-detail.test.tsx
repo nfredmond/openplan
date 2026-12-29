@@ -177,6 +177,8 @@ describe("RtpReportDetail", () => {
 
     expect(screen.queryByText("Generated with 0, current source is 0.")).not.toBeInTheDocument();
     expect(screen.getByText("No changes found")).toBeInTheDocument();
+    expect(screen.queryByText("Unchanged")).toBeNull();
+    expect(screen.getByText(/^[0-9]+ unchanged$/)).toBeInTheDocument();
     expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Release review ready").length).toBeGreaterThan(0);
     expect(screen.getByText(/Next step: Open release review\./i)).toBeInTheDocument();
@@ -197,7 +199,9 @@ describe("RtpReportDetail", () => {
     expect(screen.getByText("Approved and sorted by topic.")).toBeInTheDocument();
   });
 
-  it.each([true, false, "ceiling", "possible", "older"] as const)("keeps grant actions available with changed review counts: %s", (variant) => {
+  it.each([true, false, "ceiling", "possible", "older", "setup"] as const)("keeps grant actions available with changed review counts: %s", (variant) => {
+    const setup = variant === "setup";
+    const task = "Create a campaign for comments on the whole plan.";
     const possible = variant === "possible" || variant === "older";
     const changed = variant === true || possible;
     // Awards with managed terms carry a recorded ceiling and no assessed dollars.
@@ -287,7 +291,7 @@ describe("RtpReportDetail", () => {
           presetDetail: null,
           fundingSnapshot: savedFunding,
           publicReviewLabel: changed ? "Approved comments ready" : "Public review active",
-          publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
+          publicReviewDetail: setup ? "Create one whole-cycle engagement campaign so planwide comments land on a single RTP review target." : "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
           publicReviewTone: "success",
         }}
         currentContext={{
@@ -297,13 +301,22 @@ describe("RtpReportDetail", () => {
           presetStatusLabel: null,
           presetDetail: null,
           fundingSnapshot: liveFunding,
-          publicReview: { label: "Public review active", detail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.", tone: "warning", actionItems: [] },
+          publicReview: setup ? { label: "Public review not set up", detail: task, tone: "warning", actionItems: [task] } : { label: "Public review active", detail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.", tone: "warning", actionItems: [] },
           campaignCounts: { wholePlan: 1, oneChapter: 1 },
           comments: { pending: 1, ready: 2 },
         }}
       />
     );
 
+    if (setup) {
+      expect(document.body.textContent?.split(task)).toHaveLength(2);
+      expect(document.body).toHaveTextContent("No campaign was linked for the whole plan.");
+      expect(document.body).not.toHaveTextContent(/plan\.\.|single RTP review target/);
+      return;
+    }
+    if (variant === "older") {
+      expect(screen.getByText("Funding gap after likely, not counting local match").parentElement).not.toHaveTextContent(/No amount on/);
+    }
     // The "refresh this report" links name the change list.
     expect(within(document.getElementById("drift-since-generation")!).getByRole("heading", { name: "Changes since packet generation" })).toBeInTheDocument();
     if (variant !== false) {
@@ -319,6 +332,9 @@ describe("RtpReportDetail", () => {
       expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
       expect(screen.getByText(/Next step: Close pending comment review\./i)).toBeInTheDocument();
     }
+    const changes = document.getElementById("drift-since-generation")!;
+    expect(changes).not.toHaveTextContent("Unchanged");
+    expect(changes).toHaveTextContent(`${planChanges.items.filter((item) => item.status === "unchanged").length} unchanged`);
     const gapCard = screen.getByText("Funding gap after likely, not counting local match").parentElement!;
     if (variant === "older") {
       expect(gapCard).toHaveTextContent("At most $3,975,000.50");

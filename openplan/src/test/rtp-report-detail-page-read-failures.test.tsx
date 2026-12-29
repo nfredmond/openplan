@@ -293,6 +293,16 @@ vi.mock("@/components/reports/rtp-report-section-controls", async (importOrigina
 
 import ReportDetailPage from "@/app/(app)/reports/[reportId]/page";
 
+// The page now summarizes matching rows. Inspect each comparison passed to it
+// so a missing read can never masquerade as a match in the summary.
+const comparisonRows = vi.hoisted(() => vi.fn());
+vi.mock("@/components/reports/rtp-report-detail", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/components/reports/rtp-report-detail")>();
+  return { ...original, RtpReportDetail: (props: Parameters<typeof original.RtpReportDetail>[0]) => {
+    comparisonRows(props.planChanges?.items.map((item) => item.detail) ?? []);
+    return <original.RtpReportDetail {...props} />;
+  }};
+});
 async function renderPage() {
   render(await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) }));
 }
@@ -410,7 +420,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
     await renderPage();
     expectRtpMembershipQuery();
-    expect(screen.getByRole("button", { name: "Save metadata" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save report details" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Save.*section/i })).toBeInTheDocument();
     // The button and the card beside it name the same thing.
@@ -434,7 +444,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       expectRtpMembershipQuery();
       expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
       expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Save metadata|generate.*packet|Save.*section|preset/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Save report details|generate.*packet|Save.*section|preset/i })).not.toBeInTheDocument();
       for (const id of ["report-controls", "detail-title", "detail-summary", "detail-status"]) {
         expect(document.getElementById(id)).toBeInTheDocument();
       }
@@ -442,7 +452,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
         "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
       expect(screen.getByRole("link", { name: "Open plan document" })).toHaveAttribute("href", "/rtp/cycle-1/document");
       expect(screen.getByText("Fiscal constraint", { selector: "span" }).parentElement).toHaveTextContent(/Included$/);
-      expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
+      expect(comparisonRows).toHaveBeenLastCalledWith(expect.arrayContaining(["Still 42."]));
       expect(screen.queryByText(/PRIVATE RTP membership diagnostic/)).not.toBeInTheDocument();
       if (!["viewer", "reader", "absent"].includes(fault)) {
         expect(screen.getByText("Editing permissions could not be verified. Reload this page to try again.")).toBeInTheDocument();
@@ -477,8 +487,8 @@ describe("the RTP branch of the report detail page does not publish a failed rea
   it("still publishes the ordinary drift verdicts when every read SUCCEEDS", async () => {
     await renderPage();
 
-    expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Still 9\./).length).toBeGreaterThan(0);
+    expect(comparisonRows).toHaveBeenLastCalledWith(expect.arrayContaining(["Still 42."]));
+    expect(comparisonRows).toHaveBeenLastCalledWith(expect.arrayContaining(["Still 9."]));
     // The live cycle genuinely has no comments, so an HONEST count change is
     // published here. That is the same sentence the read-failure test below
     // asserts is absent — which is exactly what makes that assertion mean
@@ -512,7 +522,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     // either, which would certify the packet's fiscal posture against a live
     // snapshot this render never read.
     expect(screen.queryByText(/current source is .* with .* gap project/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Still Mostly funded/i)).not.toBeInTheDocument();
+    expect(comparisonRows).toHaveBeenLastCalledWith(expect.not.arrayContaining([expect.stringMatching(/Still Mostly funded/i)]));
     // And the row is withheld OUTRIGHT rather than left in place wearing the
     // component's null-side fallback, "Funding posture was not captured on both
     // sides of the RTP packet comparison yet." That sentence says NOT RECORDED
@@ -534,8 +544,8 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     // (c) The rows whose reads DID succeed are still published. Withholding the
     // whole table would be its own defect: a planner losing the drift they can
     // still legitimately be told about.
-    expect(screen.getAllByText(/Still 9\./).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
+    expect(comparisonRows).toHaveBeenLastCalledWith(expect.arrayContaining(["Still 9."]));
+    expect(comparisonRows).toHaveBeenLastCalledWith(expect.arrayContaining(["Still 42."]));
   });
 
   it("withholds the linked-project count drift instead of reporting 42 projects as 0", async () => {
@@ -550,13 +560,13 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     // the un-guarded page published "Generated with 42, current source is 0" —
     // an outage told to a funder as a plan that lost its project list.
     expect(screen.queryByText(/Generated with 42, current source is 0/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Still 42\./)).not.toBeInTheDocument();
+    expect(comparisonRows).toHaveBeenLastCalledWith(expect.not.arrayContaining(["Still 42."]));
 
     expect(
       screen.getAllByText(/the projects linked to this RTP cycle/i).length
     ).toBeGreaterThan(0);
     // And the chapter row, whose read succeeded, still reports its comparison.
-    expect(screen.getAllByText(/Still 9\./).length).toBeGreaterThan(0);
+    expect(comparisonRows).toHaveBeenLastCalledWith(expect.arrayContaining(["Still 9."]));
   });
 
   /*
@@ -667,7 +677,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(screen.getByText("Files: 1")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
       "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
-    expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
+    expect(comparisonRows).toHaveBeenLastCalledWith(expect.arrayContaining(["Still 42."]));
     expect(screen.getByText("Sections at generation").nextElementSibling).toHaveTextContent(/^Fiscal constraint, Project list$/i);
     expect(artifactsSelectMock.mock.calls).toEqual([["id, artifact_kind, generated_at, storage_path"], ["metadata_json"]]);
     expect(screen.getByTitle("Latest report preview")).toHaveAttribute("srcdoc", ARTIFACT_ROW.metadata_json.htmlContent);
@@ -751,7 +761,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(screen.queryByText("No HTML preview")).not.toBeInTheDocument();
     expect(screen.queryByText("No generated packets")).not.toBeInTheDocument();
     expect(screen.queryByText(/Use the generation control|editor can generate/)).not.toBeInTheDocument();
-    expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
+    expect(comparisonRows).toHaveBeenLastCalledWith(expect.arrayContaining(["Still 42."]));
     expect(screen.getByText("Sections at generation").nextElementSibling).toHaveTextContent(/^Fiscal constraint, Project list$/i);
   });
 
@@ -794,7 +804,9 @@ describe("the RTP branch of the report detail page does not publish a failed rea
 
     it("stays current while every read succeeds, and says so in the public review row", async () => {
       await renderPage();
-      expect(screen.getAllByText(`Still ${verdictNow}.`).length).toBeGreaterThan(0);
+      expect(comparisonRows).toHaveBeenLastCalledWith(expect.arrayContaining([`Still ${verdictNow}.`]));
+      expect(screen.queryByText(`Still ${verdictNow}.`)).toBeNull();
+      expect(screen.getByText(/^[0-9]+ unchanged$/)).toBeInTheDocument();
       expect(screen.getAllByText("Public review closed").length).toBeGreaterThan(0);
       expect(screen.queryByText("Refresh recommended")).not.toBeInTheDocument();
     });

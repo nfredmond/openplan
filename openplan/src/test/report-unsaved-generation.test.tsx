@@ -22,7 +22,7 @@ const report = { id: "report-1", title: "Safety packet", summary: "Saved summary
 const ingest = { id: "55555555-5555-4555-8555-555555555555", sourceLabel: "Observed crash source", createdAt: "2026-09-01T00:00:00Z", crashCount: 30, geocodedCount: 28 };
 const fetchMock = vi.fn<typeof fetch>();
 const ok = () => new Response(JSON.stringify({ success: true }), { status: 200 });
-const save = () => screen.getByRole("button", { name: "Save metadata" });
+const save = () => screen.getByRole("button", { name: "Save report details" });
 const generate = () => screen.getByRole("button", { name: /Generate (PDF|HTML) packet/ });
 
 beforeEach(() => { invokeGenerate = undefined; fetchMock.mockReset().mockImplementation(async () => ok()); vi.stubGlobal("fetch", fetchMock); });
@@ -132,7 +132,7 @@ describe("Report draft custody", () => {
   it("treats a carried but unsaved Safety selection as pending evidence", async () => {
     render(<ReportDetailControls report={report} safetyIngestOptions={[ingest]} initialSafetyIngestId={ingest.id} />);
     expect(generate()).toBeDisabled();
-    expect(screen.getByText(/Save metadata before generating/)).toBeInTheDocument();
+    expect(screen.getByText(/Save report details before generating/)).toBeInTheDocument();
     fireEvent.click(save());
     await waitFor(() => expect(generate()).toBeEnabled());
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).safetyIngestSelections).toEqual([{ ingestId: ingest.id }]);
