@@ -1,6 +1,7 @@
 import {
   isModelingClaimStatus,
   MODELING_CLAIM_STATUS_RANK,
+  modelingClaimStatusLabel,
   type ModelingClaimStatus,
 } from "@/lib/models/evidence-backbone";
 
@@ -150,6 +151,11 @@ export function formatGuidedComparisonValue(value: number, key: GuidedComparison
     minimumFractionDigits: key === "daily_vmt" ? 1 : 0,
     maximumFractionDigits: key === "daily_vmt" ? 1 : 0,
   });
+}
+
+/** One run's own claim tier, in the words the rest of the app uses. */
+export function guidedRunClaimLabel(run: { claimStatus: string | null }): string {
+  return modelingClaimStatusLabel(isModelingClaimStatus(run.claimStatus) ? run.claimStatus : null);
 }
 
 /**

@@ -7,6 +7,8 @@ import {
   safetyQuantity,
   resilienceQuantity,
 } from "@/lib/bca/workbench/quantities";
+import { BCA_COUNT_WORDS } from "@/lib/bca/workbench/labels";
+import { errorText } from "@/lib/ui/error-text";
 import { Field, NumberField, buttonClass, selectClass } from "./fields";
 export function BcaQuantityBuilder({
   doc,
@@ -41,7 +43,7 @@ export function BcaQuantityBuilder({
           ["days", "Affected days/year"],
         ]
       : [
-          ["events", `Observed ${safetyUnit} count`],
+          ["events", `Observed ${BCA_COUNT_WORDS[safetyUnit]}`],
           ["years", "Observation years"],
           ["cmf", "Crash modification factor (not percent)"],
         ];
@@ -53,7 +55,7 @@ export function BcaQuantityBuilder({
       const read = (key: string) => {
         const v = values[key];
         if (v === undefined || v === null)
-          throw new Error(`Enter ${key}; blank is not zero.`);
+          throw new Error(`${fields.find(([field]) => field === key)?.[1]}: enter a number. Blank is not zero.`);
         return v;
       };
       if (kind === "travel")
@@ -91,7 +93,7 @@ export function BcaQuantityBuilder({
           }),
         );
       if (kind === "safety")
-        result.method = `Count unit: ${safetyUnit}. ${result.method}`;
+        result.method = `Counted: ${BCA_COUNT_WORDS[safetyUnit]}. ${result.method}`;
       const id = crypto.randomUUID(),
         label =
           kind === "travel"
@@ -147,7 +149,7 @@ export function BcaQuantityBuilder({
         "Added an annual stream and its full calculation record. Review units, source and valuation below.",
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Quantity calculation failed");
+      setError(errorText(e, "Check the entries. A name is missing or a number is outside the range this calculation takes."));
     }
   }
   return (

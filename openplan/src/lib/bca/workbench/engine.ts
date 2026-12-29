@@ -1,6 +1,7 @@
 import { presentValue } from "../engine";
 import { getBcaProfile, USDOT_PARAMETERS } from "./profiles";
 import { bcaDocumentSchema, type BcaDocument } from "./schema";
+import { bcaWords } from "./labels";
 
 export const WORKBENCH_ENGINE_VERSION = "annual-ledger-1";
 export type BcaIssue = {
@@ -108,7 +109,7 @@ export function calculateBcaDocument(input: BcaDocument) {
   const evidence = new Map(doc.evidence.map((source) => [source.id, source]));
   const groups = new Map<string, string[]>();
   for (const flow of doc.flows) {
-    const name = flow.label || flow.id;
+    const name = flow.label || "Untitled stream";
     const preset = USDOT_PARAMETERS.find(
       (parameter) => flow.parameterSourceId === `usdot-2026-${parameter.id}`,
     );
@@ -116,7 +117,7 @@ export function calculateBcaDocument(input: BcaDocument) {
       add(
         "parameter-unit",
         "error",
-        `${name}: the cited USDOT value is per ${preset.unit}, not per ${flow.unit}. Convert the physical quantity with evidence or select a matching value.`,
+        `${name}: the cited USDOT value is per ${bcaWords(preset.unit)}, not per ${bcaWords(flow.unit)}. Convert the physical quantity with evidence or select a matching value.`,
         flow.id,
       );
     if (
@@ -177,7 +178,7 @@ export function calculateBcaDocument(input: BcaDocument) {
         add(
           "source-quality",
           "review",
-          `${name}: ${source.title || source.id} is ${source.status} or lacks a reference, locator or method.`,
+          `${name}: ${source.title || "an untitled source"} is not marked documented, or lacks a reference, locator or method.`,
           flow.id,
         );
       if (source.status === "model-screening")

@@ -18,7 +18,7 @@ it("preserves a person injury count instead of converting its label to crashes",
     target: { value: "serious-injury" },
   });
   for (const [label, value] of [
-    ["Observed serious-injury count", "20"],
+    ["Observed serious injuries", "20"],
     ["Observation years", "5"],
     ["Crash modification factor (not percent)", "0.8"],
   ])
@@ -32,7 +32,7 @@ it("preserves a person injury count instead of converting its label to crashes",
     build: 3.2,
     unitValue: null,
   });
-  expect(doc.evidence[0].method).toContain("Count unit: serious-injury");
+  expect(doc.evidence[0].method).toContain("Counted: serious injuries.");
 });
 
 

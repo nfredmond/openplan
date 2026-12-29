@@ -278,7 +278,7 @@ export function summarizeBcaTreatedSegments(input: {
           name: entry.name,
           cmfNote: entry.cmf
             ? `Catalog CMF ${entry.cmf.value} for ${entry.cmf.appliesTo}, CMF Clearinghouse ID ${entry.cmf.cmfId}.`
-            : entry.cmfNote ?? "[VERIFY] No crash modification factor cited.",
+            : (entry.cmfNote ?? "No crash modification factor cited.").replace(/\[VERIFY\]\s*/g, ""),
           listStatus: countermeasureListStatus(entry),
         }];
       }),

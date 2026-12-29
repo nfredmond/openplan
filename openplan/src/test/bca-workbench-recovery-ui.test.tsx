@@ -86,6 +86,27 @@ it("marks the stream and year a refusal is about", () => {
   fireEvent.click(screen.getByRole("button", {name:"Scope and method"}));
   expect(screen.getByRole("alert")).toHaveTextContent(`Benefit or cost 2 end year: “${doc.flows[1].label}” ends after`);
 });
+it("lists its choices in words and keeps the stored values behind them", () => {
+  const doc = reviewBcaProjectPlace(exampleBcaDocument(project), bcaProjectPlace());
+  doc.flows[0].rationale = "Counted. [VERIFY] A USDOT per-crash value for fatal or injury crashes was not confirmed against the current guidance.";
+  sessionStorage.setItem(key, JSON.stringify({document:doc,pending:null}));
+  render(<BcaWorkbench {...props}/>);
+  fireEvent.click(screen.getByRole("button", {name:"Evidence"}));
+  expect(document.body).not.toHaveTextContent("[VERIFY]");
+  const status = screen.getAllByRole("combobox", {name:"Evidence status"})[0];
+  fireEvent.change(status, {target:{value:"model-screening"}});
+  expect(status).toHaveDisplayValue("Model screening");
+  fireEvent.click(screen.getByRole("button", {name:"Benefits and costs"}));
+  const unit = screen.getAllByRole("combobox", {name:"Quantity unit"})[0];
+  fireEvent.change(unit, {target:{value:"metric-ton"}});
+  expect(unit).toHaveDisplayValue("Metric ton");
+  expect(screen.getAllByRole("combobox", {name:"Category"})[1]).toHaveDisplayValue("Travel time");
+  expect(screen.getAllByRole("textbox", {name:"Calculation and causal explanation"})[0])
+    .toHaveValue("Counted. OpenPlan has no confirmed USDOT value for a fatal or injury crash, so it offers none.");
+  const saved = JSON.parse(sessionStorage.getItem(key)!).document;
+  expect(saved.evidence[0].status).toBe("model-screening");
+  expect(saved.flows[0]).toMatchObject({unit:"metric-ton", category:"capital", rationale:doc.flows[0].rationale});
+});
 it("retains invalid year edits but rejects malformed nested shapes", () => {
   const doc = exampleBcaDocument(project);
   doc.endYear = 1900;

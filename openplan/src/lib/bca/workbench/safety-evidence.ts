@@ -24,7 +24,12 @@ export const BCA_RECORDED_COUNTS_NOTE =
   "Recorded crashes in the requested years. They are not crashes avoided, and a year with no recorded crash does not show a safe road.";
 /** Why the stream counts persons. Keep in step with the USDOT values in profiles.ts. */
 export const BCA_PERSONS_NOTE =
-  "The USDOT values in this workbench are per person, so the stream counts people, not crashes. Stored records give people killed but not people seriously injured; enter serious injuries from the crash reports. [VERIFY] A USDOT per-crash value for fatal or injury crashes was not confirmed against the current guidance.";
+  "The USDOT values in this workbench are per person, so the stream counts people, not crashes. Stored records give people killed but not people seriously injured; enter serious injuries from the crash reports. OpenPlan has no confirmed USDOT value for a fatal or injury crash, so it offers none.";
+const EARLIER_PERSONS_NOTE = "[VERIFY] A USDOT per-crash value for fatal or injury crashes was not confirmed against the current guidance.";
+/** A stream's explanation as a reader sees it. Streams saved with the earlier note keep it; it prints in today's words. */
+export function bcaExplanation(rationale: string): string {
+  return rationale.replace(EARLIER_PERSONS_NOTE, "OpenPlan has no confirmed USDOT value for a fatal or injury crash, so it offers none.");
+}
 
 function cmfClearinghouseUrl(cmfId: number): string {
   return `https://cmfclearinghouse.fhwa.dot.gov/detail.php?facid=${cmfId}`;

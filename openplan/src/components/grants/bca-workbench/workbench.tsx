@@ -30,6 +30,8 @@ import {
   importBcaModelEvidence,
   type BcaModelEvidence,
 } from "@/lib/bca/workbench/model-evidence";
+import { guidedRunClaimLabel } from "@/lib/models/guided-comparison-results";
+import { bcaLabel } from "@/lib/bca/workbench/labels";
 import { BcaFlowEditor } from "./flow-editor";
 import { canonicalBcaJson } from "@/lib/bca/workbench/canonical";
 import { BcaQuantityBuilder } from "./quantity-builder";
@@ -770,8 +772,8 @@ export function BcaWorkbench({
                       {m.label}: {m.result.methodLabel}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      No Build: {m.result.baseline.claimStatus ?? "unassessed"}.
-                      Build: {m.result.build.claimStatus ?? "unassessed"}.
+                      No Build: {guidedRunClaimLabel(m.result.baseline)}.
+                      Build: {guidedRunClaimLabel(m.result.build)}.
                     </p>
                     <button
                       className={buttonClass}
@@ -852,7 +854,7 @@ export function BcaWorkbench({
                           "missing",
                           "model-screening",
                         ].map((v) => (
-                          <option key={v}>{v}</option>
+                          <option key={v} value={v}>{bcaLabel(v)}</option>
                         ))}
                       </select>
                     </Field>

@@ -8,6 +8,8 @@ import {
 } from "./engine";
 import { getBcaProfile } from "./profiles";
 import { BCA_PLACE_LIMIT, bcaPlaceDescription, bcaPlaceReview, bcaPlaceReviewLabel, type BcaPlaceReview } from "./project-place";
+import { bcaCalculationStatusLabel, bcaIssueLabel, bcaLabel } from "./labels";
+import { bcaExplanation } from "./safety-evidence";
 import { escOr } from "@/lib/export/html-escape";
 
 function exportPlaceReview(doc: BcaDocument, review?: BcaPlaceReview) {
@@ -16,16 +18,16 @@ function exportPlaceReview(doc: BcaDocument, review?: BcaPlaceReview) {
 function placeLines(doc: BcaDocument, review?: BcaPlaceReview): string[] {
   const value = exportPlaceReview(doc, review);
   return [
-    `Project-place comparison: ${bcaPlaceReviewLabel(value.status)} (${value.status}).`,
+    `Project place comparison: ${bcaPlaceReviewLabel(value.status)}.`,
     value.retained ? `Retained place: ${bcaPlaceDescription(value.retained)}`
       : value.current.status === "available" ? "This analysis was saved without a project place. Its written area is unchanged."
         : "This analysis has no place. Its written area is unchanged.",
     ...(value.retained ? [
       `Retained project revision: ${value.retained.projectUpdatedAt}; place set at: ${value.retained.placeSetAt ?? "unset"}.`,
-      `Retained jurisdiction context (separate declaration): ${JSON.stringify(value.retained.jurisdiction)}.`,
+      `Jurisdiction recorded with it, as a separate statement: ${value.retained.jurisdiction?.entries.map((entry) => entry.label).join("; ") || "none"}. The full record is in project-place.json.`,
     ] : []),
     value.current.status === "available" ? `Project place at export read: ${bcaPlaceDescription(value.current.snapshot)} Revision: ${value.current.snapshot.projectUpdatedAt}.`
-      : `Current project place: ${value.current.status}. ${value.current.message}`,
+      : `Current project place: not compared. ${value.current.message}`,
     BCA_PLACE_LIMIT,
   ];
 }
@@ -56,7 +58,7 @@ export function bcaMemo(doc: BcaDocument, placeReview?: BcaPlaceReview) {
   return [
     `# ${doc.title}`,
     "",
-    `Calculation status: ${result.status}. Responsible analyst review and program acceptance are not established by this calculation.`,
+    `Calculation status: ${bcaCalculationStatusLabel(result.status)}. Responsible analyst review and program acceptance are not established by this calculation.`,
     "",
     `Project: ${doc.projectId}`,
     `Program: ${profile?.title ?? doc.programId}`,
@@ -64,7 +66,7 @@ export function bcaMemo(doc: BcaDocument, placeReview?: BcaPlaceReview) {
     `Method source: ${profile?.source || "Not recorded"}`,
     `Controlling program: ${profile?.controllingSource || "Verify the current notice"}`,
     ...(profile?.requirements ?? []),
-    `Applicability: ${doc.applicability || "[VERIFY: applicability]"}`,
+    `Applicability: ${doc.applicability || "Not recorded. Say why this program and edition apply before use."}`,
     "",
     `## Scope`,
     ...placeLines(doc, placeReview),
@@ -106,14 +108,14 @@ export function bcaMemo(doc: BcaDocument, placeReview?: BcaPlaceReview) {
     ),
     "",
     `## Review worklist`,
-    ...result.issues.map((issue) => `- ${issue.severity}: ${issue.message}`),
+    ...result.issues.map((issue) => `- ${bcaIssueLabel(issue.severity)}: ${issue.message}`),
     "",
     `## Benefits not monetized`,
     doc.qualitativeBenefits ||
       "None recorded. This does not establish that none exist.",
     "",
     `## Exclusions`,
-    doc.exclusions || "[VERIFY: exclusions]",
+    doc.exclusions || "Not recorded. Say which effects and costs are left out, and why, before use.",
     "",
     `## Analyst review`,
     doc.reviewNotes || "Not recorded. No approval is inferred.",
@@ -121,7 +123,7 @@ export function bcaMemo(doc: BcaDocument, placeReview?: BcaPlaceReview) {
     `## Sources`,
     ...doc.evidence.map(
       (source) =>
-        `- ${source.id}: ${source.title}. ${source.reference}, ${source.locator}. Status: ${source.status}. Method: ${source.method}. Limitation: ${source.limitation}. Owner: ${source.owner || "unassigned"}; due: ${source.dueDate || "unset"}.`,
+        `- ${source.id}: ${source.title}. ${source.reference}, ${source.locator}. Status: ${bcaLabel(source.status)}. Method: ${source.method}. Limitation: ${source.limitation}. Owner: ${source.owner || "unassigned"}; due: ${source.dueDate || "unset"}.`,
     ),
     "",
     `## Reuse`,
@@ -137,15 +139,15 @@ export function bcaWorkbook(doc: BcaDocument, placeReview?: BcaPlaceReview) {
     ["Project", doc.projectId],
     ["Affected area and users (analyst narrative)", doc.geography],
     ...placeLines(doc, placeReview).map(line => [line]),
-    ["Full retained/current scope snapshot", JSON.stringify(exportPlaceReview(doc, placeReview))],
+    ["The full record is in project-place.json."],
   ]), "Project place");
   const summary = XLSX.utils.aoa_to_sheet([
     [doc.title],
-    ["Status", result.status],
+    ["Status", bcaCalculationStatusLabel(result.status)],
     ["Dollar year", doc.priceYear],
     ["Discount year", doc.discountYear],
     ["Default real discount rate", doc.discountRatePct / 100],
-    ["BCR convention", doc.costConvention],
+    ["BCR convention", bcaLabel(doc.costConvention)],
     ["PV benefits / numerator", result.presentValueBenefits],
     ["PV costs / denominator", result.presentValueCosts],
     ["Net present value", result.netPresentValue],
@@ -158,7 +160,7 @@ export function bcaWorkbook(doc: BcaDocument, placeReview?: BcaPlaceReview) {
       "Workbook editing",
       "Annual inputs are editable. Recalculate and return changes to OpenPlan; review checks do not refresh in this workbook.",
     ],
-    ["Program", doc.programId],
+    ["Program", getBcaProfile(doc.programId)?.title ?? doc.programId],
     ["Program edition", doc.programVersion],
     ["Method", doc.methodology],
     [
@@ -199,8 +201,8 @@ export function bcaWorkbook(doc: BcaDocument, placeReview?: BcaPlaceReview) {
     ...result.rows.map((row) => [
       row.flowId,
       row.label,
-      row.side,
-      row.category,
+      bcaLabel(row.side),
+      bcaLabel(row.category),
       row.year,
       row.noBuild,
       row.build,
@@ -214,36 +216,41 @@ export function bcaWorkbook(doc: BcaDocument, placeReview?: BcaPlaceReview) {
       row.presentValue,
       0,
       0,
-      doc.flows.find((f) => f.id === row.flowId)!.benefitDirection,
+      bcaLabel(doc.flows.find((f) => f.id === row.flowId)!.benefitDirection),
       doc.flows.find((f) => f.id === row.flowId)!.discountRatePct === null
         ? null
         : doc.flows.find((f) => f.id === row.flowId)!.discountRatePct! / 100,
       doc.flows.find((f) => f.id === row.flowId)!.component,
-      doc.flows.find((f) => f.id === row.flowId)!.unit,
+      bcaLabel(doc.flows.find((f) => f.id === row.flowId)!.unit),
       doc.flows.find((f) => f.id === row.flowId)!.sourceIds.join("; "),
       doc.flows.find((f) => f.id === row.flowId)!.parameterSourceId,
     ]),
   ]);
+  // The formulas compare the words the cells print, so both come from one place.
+  const says = {
+    benefit: bcaLabel("benefit"), cost: bcaLabel("cost"), reduction: bcaLabel("reduction"),
+    capital: bcaLabel("capital"), capitalOnly: bcaLabel("capital-only"), allCosts: bcaLabel("all-costs"),
+  };
   result.rows.forEach((row, index) => {
     const n = index + 2;
     const formulas: Record<string, { f: string; v: number }> = {
       K: { f: `IF(ISNUMBER(S${n}),S${n},Summary!$B$5)`, v: row.rate / 100 },
       L: { f: `E${n}-Summary!$B$4`, v: row.discountYears },
       M: {
-        f: `IF(AND(C${n}="benefit",R${n}="reduction"),F${n}-G${n},G${n}-F${n})`,
+        f: `IF(AND(C${n}="${says.benefit}",R${n}="${says.reduction}"),F${n}-G${n},G${n}-F${n})`,
         v: row.quantity,
       },
       N: { f: `M${n}*H${n}*I${n}*J${n}`, v: row.value },
       O: { f: `N${n}/(1+K${n})^L${n}`, v: row.presentValue },
       P: {
-        f: `IF(C${n}="benefit",O${n},IF(AND(Summary!$B$6="capital-only",D${n}<>"capital"),-O${n},0))`,
+        f: `IF(C${n}="${says.benefit}",O${n},IF(AND(Summary!$B$6="${says.capitalOnly}",D${n}<>"${says.capital}"),-O${n},0))`,
         v:
           result.ratioRows[index].ratioSide === "benefit"
             ? result.ratioRows[index].ratioValue
             : 0,
       },
       Q: {
-        f: `IF(AND(C${n}="cost",OR(Summary!$B$6="all-costs",D${n}="capital")),O${n},0)`,
+        f: `IF(AND(C${n}="${says.cost}",OR(Summary!$B$6="${says.allCosts}",D${n}="${says.capital}")),O${n},0)`,
         v:
           result.ratioRows[index].ratioSide === "cost"
             ? result.ratioRows[index].ratioValue
@@ -294,7 +301,7 @@ export function bcaWorkbook(doc: BcaDocument, placeReview?: BcaPlaceReview) {
       numerator: r.presentValueBenefits,
       denominator: r.presentValueCosts,
       checks_at_export: r.issues.length,
-      status_at_export: r.status,
+      status_at_export: bcaCalculationStatusLabel(r.status),
     })),
   );
   if (result.rows.length)
@@ -334,7 +341,9 @@ export function bcaWorkbook(doc: BcaDocument, placeReview?: BcaPlaceReview) {
     { wch: 25 },
   ];
   XLSX.utils.book_append_sheet(book, components, "Elements");
-  const sources = XLSX.utils.json_to_sheet(doc.evidence);
+  const sources = XLSX.utils.json_to_sheet(
+    doc.evidence.map((source) => ({ ...source, status: bcaLabel(source.status) })),
+  );
   sources["!cols"] = [
     { wch: 22 },
     { wch: 40 },
@@ -350,6 +359,11 @@ export function bcaWorkbook(doc: BcaDocument, placeReview?: BcaPlaceReview) {
   const inputs = XLSX.utils.json_to_sheet(
     doc.flows.map((flow) => ({
       ...flow,
+      side: bcaLabel(flow.side),
+      category: bcaLabel(flow.category),
+      benefitDirection: bcaLabel(flow.benefitDirection),
+      unit: bcaLabel(flow.unit),
+      rationale: bcaExplanation(flow.rationale),
       sourceIds: flow.sourceIds.join(", "),
       annualOverrides: JSON.stringify(flow.annualOverrides),
     })),
@@ -357,17 +371,17 @@ export function bcaWorkbook(doc: BcaDocument, placeReview?: BcaPlaceReview) {
   inputs["!cols"] = Object.keys(doc.flows[0] ?? {}).map(() => ({ wch: 24 }));
   const issues = XLSX.utils.json_to_sheet(
     result.issues.length
-      ? result.issues
+      ? result.issues.map((issue) => ({ ...issue, code: bcaLabel(issue.code), severity: bcaIssueLabel(issue.severity) }))
       : [
           {
-            code: "none",
-            severity: "review",
+            code: "None",
+            severity: bcaIssueLabel("review"),
             message:
               "No automated issues. Human method and source review remains required.",
           },
         ],
   );
-  issues["!cols"] = [{ wch: 25 }, { wch: 15 }, { wch: 110 }, { wch: 25 }];
+  issues["!cols"] = [{ wch: 25 }, { wch: 30 }, { wch: 110 }, { wch: 25 }];
   for (const [name, sheet] of [
     ["Summary", summary],
     ["Ledger", ledger],
@@ -410,7 +424,7 @@ export function bcaHtml(doc: BcaDocument, placeReview?: BcaPlaceReview) {
           : "",
     )
     .join("\n");
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escaped(doc.title)}</title><style>body{font:16px/1.55 system-ui,sans-serif;color:#172f35;max-width:1000px;margin:auto;padding:32px}h1{font-size:30px}table{border-collapse:collapse;width:100%}th,td{text-align:right;padding:9px;border-bottom:1px solid #ccd6d6}th:first-child,td:first-child{text-align:left}p{margin:.4em 0;overflow-wrap:anywhere}h2{margin-top:1.2em;break-after:avoid} @media print{body{padding:0;font-size:10pt}tr{break-inside:avoid}h2{break-after:avoid}}</style><h1>${escaped(doc.title)}</h1><p>${escaped(result.status)}. ${doc.priceYear} dollars. BCR ${result.benefitCostRatio?.toFixed(3) ?? "not calculated"}; NPV ${money(result.netPresentValue)}.</p><h2>Annual economic cash flows</h2><table><thead><tr><th>Year</th><th>Benefits</th><th>Costs</th><th>Net</th><th>Discounted net</th></tr></thead><tbody>${result.annual.map((row) => `<tr><td>${row.year}</td><td>${money(row.benefits)}</td><td>${money(row.costs)}</td><td>${money(row.net)}</td><td>${money(row.presentValueNet)}</td></tr>`).join("")}</tbody></table><h2>Method, sources and review</h2><section>${narrative}</section></html>`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escaped(doc.title)}</title><style>body{font:16px/1.55 system-ui,sans-serif;color:#172f35;max-width:1000px;margin:auto;padding:32px}h1{font-size:30px}table{border-collapse:collapse;width:100%}th,td{text-align:right;padding:9px;border-bottom:1px solid #ccd6d6}th:first-child,td:first-child{text-align:left}p{margin:.4em 0;overflow-wrap:anywhere}h2{margin-top:1.2em;break-after:avoid} @media print{body{padding:0;font-size:10pt}tr{break-inside:avoid}h2{break-after:avoid}}</style><h1>${escaped(doc.title)}</h1><p>${escaped(bcaCalculationStatusLabel(result.status))}. ${doc.priceYear} dollars. BCR ${result.benefitCostRatio?.toFixed(3) ?? "not calculated"}; NPV ${money(result.netPresentValue)}.</p><h2>Annual economic cash flows</h2><table><thead><tr><th>Year</th><th>Benefits</th><th>Costs</th><th>Net</th><th>Discounted net</th></tr></thead><tbody>${result.annual.map((row) => `<tr><td>${row.year}</td><td>${money(row.benefits)}</td><td>${money(row.costs)}</td><td>${money(row.net)}</td><td>${money(row.presentValueNet)}</td></tr>`).join("")}</tbody></table><h2>Method, sources and review</h2><section>${narrative}</section></html>`;
 }
 
 export async function exportBcaPackage(

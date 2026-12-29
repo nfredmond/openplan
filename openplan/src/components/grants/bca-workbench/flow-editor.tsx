@@ -5,6 +5,8 @@ import {
   USDOT_PARAMETERS,
   USDOT_2026_SOURCE,
 } from "@/lib/bca/workbench/profiles";
+import { bcaLabel, bcaWords } from "@/lib/bca/workbench/labels";
+import { bcaExplanation } from "@/lib/bca/workbench/safety-evidence";
 import { Field, NumberField, selectClass, buttonClass } from "./fields";
 export function BcaFlowEditor({
   flow,
@@ -65,7 +67,7 @@ export function BcaFlowEditor({
             }
           >
             {BCA_CATEGORIES.map((c) => (
-              <option key={c}>{c}</option>
+              <option key={c} value={c}>{bcaLabel(c)}</option>
             ))}
           </select>
         </Field>
@@ -96,7 +98,7 @@ export function BcaFlowEditor({
             }}
           >
             {BCA_UNITS.map((c) => (
-              <option key={c}>{c}</option>
+              <option key={c} value={c}>{bcaLabel(c)}</option>
             ))}
           </select>
         </Field>
@@ -176,7 +178,7 @@ export function BcaFlowEditor({
                   locator: p.locator,
                   observedYear: 2024,
                   status: "documented",
-                  method: `${p.value} dollars per ${p.unit}, in 2024 dollars. Confirm applicability to this stream.`,
+                  method: `${p.value} dollars per ${bcaWords(p.unit)}, in 2024 dollars. Confirm applicability to this stream.`,
                   limitation:
                     "Guidance value; does not establish the project's avoided quantity.",
                   owner: "",
@@ -200,7 +202,7 @@ export function BcaFlowEditor({
           <option value="">Select a value matching the quantity unit</option>
           {USDOT_PARAMETERS.map((p) => (
             <option key={p.id} value={p.id} disabled={p.unit !== flow.unit}>
-              {p.label}: ${p.value.toLocaleString("en-US")} per {p.unit}
+              {p.label}: ${p.value.toLocaleString("en-US")} per {bcaWords(p.unit)}
             </option>
           ))}
         </select>
@@ -221,7 +223,7 @@ export function BcaFlowEditor({
           >
             {doc.evidence.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.title || s.id}
+                {s.title || "New source"}
               </option>
             ))}
           </select>
@@ -235,7 +237,7 @@ export function BcaFlowEditor({
             <option value="">Not linked</option>
             {doc.evidence.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.title || s.id}
+                {s.title || "New source"}
               </option>
             ))}
           </select>
@@ -244,7 +246,7 @@ export function BcaFlowEditor({
           label="Calculation and causal explanation"
           path={at("rationale")}
           multiline
-          value={flow.rationale}
+          value={bcaExplanation(flow.rationale)}
           onChange={(v) => set("rationale", v)}
         />
         <Field label="Dollar-conversion source">
@@ -256,7 +258,7 @@ export function BcaFlowEditor({
             <option value="">Not needed or not linked</option>
             {doc.evidence.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.title || s.id}
+                {s.title || "New source"}
               </option>
             ))}
           </select>
