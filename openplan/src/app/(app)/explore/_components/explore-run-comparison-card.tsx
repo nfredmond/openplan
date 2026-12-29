@@ -7,7 +7,6 @@ import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-cont
 import { StatusBadge } from "@/components/ui/status-badge";
 import { type ComparisonMovement, type CrashCoverageComparison, deltaTone, formatDelta } from "@/lib/analysis/compare";
 import { type StatusTone, toneFromDelta } from "@/lib/ui/status";
-import type { AnalysisResult } from "./_types";
 import type {
   ComparisonDelta,
   ComparisonNarrativeLead,
@@ -15,7 +14,6 @@ import type {
 } from "./explore-results-types";
 
 type ExploreRunComparisonCardProps = {
-  analysisResult: AnalysisResult;
   comparisonRun: Run;
   crashCoverage: CrashCoverageComparison;
   comparisonMovement: ComparisonMovement;
@@ -40,7 +38,6 @@ type ExploreRunComparisonCardProps = {
 };
 
 export function ExploreRunComparisonCard({
-  analysisResult,
   comparisonRun,
   crashCoverage,
   comparisonMovement,
@@ -86,7 +83,6 @@ export function ExploreRunComparisonCard({
             <p className="analysis-run-identity-eyebrow">Baseline run</p>
             <p className="analysis-run-identity-title">{comparisonRun.title}</p>
             <p className="analysis-run-identity-meta">{stamp(comparisonRun.created_at)}</p>
-            <p className="analysis-run-identity-record">{comparisonRun.id}</p>
             <div className="analysis-run-identity-chip-row">
               <span className="analysis-run-identity-chip">Narrative: {baselineRunNarrativeLabel}</span>
               <span className="analysis-run-identity-chip">Map settings: {baselineRunMapContextLabel}</span>
@@ -124,10 +120,6 @@ export function ExploreRunComparisonCard({
                     This is the active run currently driving the visible results and exports.
                   </p>
                   <div className="analysis-run-pair-field-grid">
-                    <div className="analysis-run-pair-field">
-                      <p className="analysis-run-pair-field-label">Run record</p>
-                      <p className="analysis-run-pair-field-value break-all">{analysisResult.runId}</p>
-                    </div>
                     <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Captured</p>
                       <p className="analysis-run-pair-field-value">{currentRunTimestampLabel}</p>
@@ -167,10 +159,6 @@ export function ExploreRunComparisonCard({
                     This baseline stays pinned until you replace it or clear the comparison.
                   </p>
                   <div className="analysis-run-pair-field-grid">
-                    <div className="analysis-run-pair-field">
-                      <p className="analysis-run-pair-field-label">Run record</p>
-                      <p className="analysis-run-pair-field-value break-all">{comparisonRun.id}</p>
-                    </div>
                     <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Captured</p>
                       <p className="analysis-run-pair-field-value">{stamp(comparisonRun.created_at)}</p>
@@ -440,7 +428,7 @@ export function ExploreRunComparisonCard({
               <div>
                 <h3 className="analysis-comparison-section-label">Controls and exports</h3>
                 <p className="analysis-comparison-section-copy">
-                  Export the comparison artifact, jump straight into the pinned baseline record, or clear the baseline to return the studio to a single-run posture.
+                  Export the comparison, open the baseline or clear it to see only this run.
                 </p>
               </div>
               <div className="analysis-comparison-action-buttons">

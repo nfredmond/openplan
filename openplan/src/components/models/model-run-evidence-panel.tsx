@@ -1402,7 +1402,7 @@ export function ModelRunEvidencePanel({
 
                   {!worksheet && evidence.inputs.query_text ? (
                     <div className="mt-4 rounded-[0.5rem] border border-border/60 bg-background/90 p-3">
-                      <p className="text-xs font-semibold text-muted-foreground">Query text</p>
+                      <p className="text-xs font-semibold text-muted-foreground">Analysis question</p>
                       <p className="mt-2 text-sm text-foreground">{evidence.inputs.query_text}</p>
                     </div>
                   ) : null}

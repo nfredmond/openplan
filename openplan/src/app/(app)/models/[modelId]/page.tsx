@@ -905,7 +905,7 @@ export default async function ModelDetailPage({
           <StateBlock
             tone="warning"
             title="No validated screening run on file"
-            description="Modeling outputs in this workspace are prototype-only until a county run passes the current validation rules. Any numbers produced here should not be used for outward modeling claims."
+            description="Results are preliminary until a county run passes validation. Do not cite these figures as evidence of model accuracy."
             action={
               <Link
                 href="/county-runs"

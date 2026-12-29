@@ -466,7 +466,7 @@ export function ExploreResultsBoard({
 
   const exportComparisonCsv = () => {
     if (!comparisonRun?.metrics) {
-      onError("Load a baseline run before exporting a comparison artifact.");
+      onError("Select a baseline to export the comparison.");
       return;
     }
 
@@ -482,7 +482,7 @@ export function ExploreResultsBoard({
 
   const exportComparisonJson = () => {
     if (!comparisonRun?.metrics) {
-      onError("Load a baseline run before exporting a comparison artifact.");
+      onError("Select a baseline to export the comparison.");
       return;
     }
 
@@ -544,7 +544,7 @@ export function ExploreResultsBoard({
       value: accessibilityTile.value,
       note: accessibilityTile.measured
         ? withCensusInputCaveat(
-            "Transit reach, service availability, and jobs-access posture.",
+            "Transit service and access to jobs.",
             censusScoreInputs
           )
         : scorePresentation?.accessibility.withheldReason ?? "Accessibility was withheld because required evidence is unavailable.",
@@ -678,7 +678,6 @@ export function ExploreResultsBoard({
 
         {comparisonRun?.metrics ? (
           <ExploreRunComparisonCard
-            analysisResult={analysisResult}
             comparisonRun={comparisonRun}
             crashCoverage={crashCoverage}
             comparisonMovement={comparisonMovement}

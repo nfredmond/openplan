@@ -528,7 +528,6 @@ function ScenarioEntryCard({
       <div className="module-record-meta">
         <span className="module-record-chip">Run {attachedEvidenceTitle ?? "Not attached"}</span>
         <span className="module-record-chip">Assumptions {recordedCount}</span>
-        <span className="module-record-chip">Sort {entry.sort_order}</span>
         <span className="module-record-chip">Reports {entryLinkedReports.length}</span>
       </div>
 
@@ -555,7 +554,7 @@ function ScenarioEntryCard({
           </div>
         </div>
         <div>
-          <p className="text-xs font-semibold text-muted-foreground">Audit note</p>
+          <p className="text-xs font-semibold text-muted-foreground">Comparison</p>
           <p className="mt-2 text-sm font-medium">
             {comparisonReadiness ? comparisonReadiness.label : hasAttachedEvidence ? "Evidence attached" : "Evidence incomplete"}
           </p>
@@ -573,7 +572,7 @@ function ScenarioEntryCard({
           <div className="flex flex-wrap gap-2">
             <Link href={analysisHref} className="inline-flex">
               <Button type="button" size="sm" disabled={!entry.attached_run_id}>
-                Review in Studio
+                Open Corridor Analysis
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </Link>
@@ -713,7 +712,7 @@ function ScenarioEntryCard({
             >
               <option value="">No run attached yet</option>
               {runs.length > 0 ? (
-                <optgroup label="Analysis Studio runs">
+                <optgroup label="Corridor Analysis runs">
                   {runs.map((run) => (
                     <option key={run.id} value={`run:${run.id}`}>
                       {run.title}
@@ -733,7 +732,7 @@ function ScenarioEntryCard({
               ) : null}
             </select>
             <p className="text-xs text-muted-foreground">
-              An entry carries exactly one attachment: an Analysis Studio run or a worker model run.
+              Attach one Corridor Analysis or model run.
               Clear it here if the evidence is stale or the wrong run was linked.
             </p>
           </div>
@@ -959,7 +958,7 @@ export function ScenarioEntryRegistry({
                     <div className="space-y-1">
                       <p className="text-sm font-semibold tracking-tight">{entry.label}</p>
                       <p className="text-sm text-muted-foreground">
-                        Baseline run: {baselineEntry?.attachedRun?.title ?? "Missing"} · Candidate run: {entry.attachedRun?.title ?? "Missing"}
+                        Baseline run: {baselineEntry?.attachedRun?.title ?? "Missing"} · Alternative run: {entry.attachedRun?.title ?? "Missing"}
                       </p>
                       <p className="text-sm text-muted-foreground">{readiness.reason}</p>
                     </div>

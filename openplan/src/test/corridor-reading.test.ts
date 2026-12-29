@@ -46,3 +46,12 @@ it("counts the individual assumptions on the model form as on a scenario card", 
   expect(source("app/(app)/models/[modelId]/page.tsx")).toContain("countPlanningFields(planningFields(entry.assumptions_json");
   expect(source("components/scenarios/recorded-fields.tsx")).toContain("countPlanningFields(");
 });
+
+it("uses planning terms and keeps internal identifiers off the result cards", () => {
+  const screens = ["app/(app)/explore/_components/explore-current-result-card.tsx",
+    "app/(app)/explore/_components/explore-run-comparison-card.tsx", "app/(app)/scenarios/[scenarioSetId]/page.tsx",
+    "components/scenarios/scenario-entry-registry.tsx", "components/models/model-run-manager.tsx",
+    "components/models/model-creator.tsx", "lib/models/catalog.ts", "app/(app)/models/[modelId]/page.tsx"];
+  const stale = /single-run posture|comparison artifact|Open in Studio|Audit note|Candidate run|Sort \{|Query text|raw corridor GeoJSON|policy knobs|outward modeling claims|input snapshot posture|>\{(?:analysisResult.runId|comparisonRun.id)\}</;
+  expect(screens.filter(file => stale.test(source(file)))).toEqual([]);
+});

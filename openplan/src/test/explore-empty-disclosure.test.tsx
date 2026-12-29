@@ -45,16 +45,16 @@ describe("Explore empty and disclosure surfaces", () => {
   it("renders disclosure guardrails and classifies each disclosure item by tone", () => {
     render(<ExploreDisclosureCard disclosureItems={disclosureItems} />);
 
-    expect(screen.getByText("Release guardrail")).toBeInTheDocument();
-    expect(screen.getByText("Client-safe disclosure")).toBeInTheDocument();
-    expect(screen.getByText("Human approval required")).toBeInTheDocument();
+    expect(screen.getByText("Draft")).toBeInTheDocument();
+    expect(screen.getByText("Source review")).toBeInTheDocument();
+    expect(screen.getByText("Staff approval required")).toBeInTheDocument();
     expect(screen.getByText("Methods, assumptions, and AI disclosure")).toBeInTheDocument();
     expect(
-      screen.getByText("Audit notes that should travel with this result before it becomes a client memo, grant attachment, or public-facing narrative.")
+      screen.getByText("Include these limits when sharing results.")
     ).toBeInTheDocument();
-    expect(screen.getByText("Operator release note")).toBeInTheDocument();
+    expect(screen.getByText("Before sharing")).toBeInTheDocument();
     expect(
-      screen.getByText("Treat the cards above as working analysis surfaces, not self-certifying deliverables. Before external use, verify citations, source posture, and equity implications.")
+      screen.getByText("Check citations, data quality and equity impacts before sharing these preliminary findings.")
     ).toBeInTheDocument();
 
     expect(screen.getByText("AI assistance")).toBeInTheDocument();

@@ -277,7 +277,7 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     expect(screen.getByText(summary)).not.toHaveClass("line-clamp-3");
     expect(screen.getByText("Recorded (4)").parentElement?.textContent).toBe(assumptions);
     // Opening the evidence is not a write.
-    expect(screen.queryAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Review in Studio"]);
+    expect(screen.queryAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Open Corridor Analysis"]);
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Edit scenario set" })).not.toBeInTheDocument();
     cleanup();

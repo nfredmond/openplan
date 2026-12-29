@@ -482,7 +482,7 @@ describe("ScenarioSetDetailPage", () => {
         source_analysis_run_id: "run-baseline", assumption_snapshot_json: { baseYear: 2018 },
       }));
       await renderPage("comparisons");
-      expect(saved()).toHaveTextContent(/Deterministic Corridor · Existing conditions run.*Base year 2018/);
+      expect(saved()).toHaveTextContent(/Corridor Analysis · Existing conditions run.*Base year 2018/);
       expect(saved()).toHaveTextContent("Protected bike run · No assumptions saved with this analysis run.");
       expect(saved()).not.toHaveTextContent(/another scenario|validation/i);
     });

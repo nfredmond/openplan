@@ -380,7 +380,7 @@ describe("evidence packet helpers", () => {
   });
 
   it("formats labels and durations for the run surface", () => {
-    expect(labelForEngineKey("deterministic_corridor_v1")).toBe("Deterministic Corridor");
+    expect(labelForEngineKey("deterministic_corridor_v1")).toBe("Corridor Analysis");
     expect(labelForEngineKey("aequilibrae")).toBe("AequilibraE");
     expect(labelForEngineKey("behavioral_demand")).toBe("Behavioral Demand");
     expect(labelForEngineKey("sketch_abm")).toBe("Sketch Activity Model");

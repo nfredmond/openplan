@@ -792,7 +792,7 @@ export default async function ScenarioSetDetailPage({
                   <div className="module-record-main">
                     <h3 className="module-record-title text-[1rem]">Corridor comparisons</h3>
                     <p className="module-record-summary">
-                      Open an alternative in Corridor analysis to compare its run with the pinned baseline.
+                      Open an alternative in Corridor Analysis to compare its run with the pinned baseline.
                     </p>
                   </div>
                 </div>
@@ -994,7 +994,7 @@ export default async function ScenarioSetDetailPage({
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <h3 className="module-record-title text-[1.05rem]">{card.candidateLabel} vs {card.baselineLabel}</h3>
                             <Link href={card.analysisHref} className="text-sm font-medium text-muted-foreground transition hover:text-primary">
-                              Open in Studio
+                              Open Corridor Analysis
                             </Link>
                           </div>
                           <p className="module-record-summary line-clamp-2">
@@ -1185,7 +1185,7 @@ export default async function ScenarioSetDetailPage({
                                 })}
                                 className="text-sm font-medium text-muted-foreground transition hover:text-primary"
                               >
-                                Open in Studio
+                                Open Corridor Analysis
                               </Link>
                             ) : null}
                           </div>

@@ -281,8 +281,8 @@ export function buildModelReadiness({
         inputDatasetCount > 0
           ? `${inputDatasetCount} linked dataset${inputDatasetCount === 1 ? "" : "s"} support the input stack.`
           : isSupplied(inputSummary)
-            ? "Input posture described in metadata."
-            : "Link Data Hub datasets or describe the input snapshot posture.",
+            ? "Inputs described."
+            : "Link datasets in Data Hub or describe the inputs.",
     },
     {
       key: "outputs",

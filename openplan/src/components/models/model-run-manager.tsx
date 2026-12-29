@@ -1111,7 +1111,7 @@ export function ModelRunManager({
             <>
               <div className="space-y-1.5">
                 <label htmlFor="managed-run-query" className="text-compact font-semibold">
-                  Query text
+                  Analysis question
                 </label>
                 <Textarea
                   id="managed-run-query"
@@ -1140,7 +1140,7 @@ export function ModelRunManager({
                 ) : null}
                 <details className="mt-1 rounded-[0.5rem] border border-border/60 bg-background/60 px-3 py-2">
                   <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-                    Advanced: edit raw corridor GeoJSON
+                    Edit boundary (GeoJSON)
                   </summary>
                   <Textarea
                     id="managed-run-corridor"
@@ -1543,7 +1543,7 @@ export function ModelRunManager({
                         <div className="mt-3 flex flex-wrap gap-2">
                           <Link href={runLink} className="inline-flex">
                             <Button type="button" variant="outline" size="sm">
-                              Open in Studio
+                              Open Corridor Analysis
                               <ArrowRight className="h-4 w-4" />
                             </Button>
                           </Link>
