@@ -27,7 +27,6 @@ import {
   getReportPacketPriority,
   parseStoredComparisonSnapshotAggregate,
   parseStoredEvidenceChainSummary,
-  titleize,
 } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS, getReportPacketWorkStatus } from "@/lib/reports/packet-labels";
 import { FigureRow } from "@/components/ui/figure-row";
@@ -58,6 +57,7 @@ import { loadWorkspaceCalendar, workspaceCalendarNotice } from "@/lib/time/works
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
+import { titleize } from "@/lib/ui/value-label";
 
 export const metadata = moduleMetadata("Projects");
 

@@ -8,6 +8,8 @@ const workspaceEq = vi.fn(() => ({ maybeSingle: workspaceMaybeSingle }));
 const workspaceSelect = vi.fn(() => ({ eq: workspaceEq }));
 const loadWorkerFacts = vi.fn();
 const loadWorkerHealth = vi.fn();
+const evaluateHealth = vi.fn();
+const savedKeys = new Map<"census" | "anthropic", string>();
 const storageRpc = vi.fn();
 const serviceRoleClient = vi.fn(() => ({ rpc: storageRpc }));
 
@@ -34,11 +36,19 @@ vi.mock("@/lib/workspaces/current", () => ({
 }));
 
 vi.mock("@/lib/config/deployment-health", () => ({
-  evaluateDeploymentHealth: () => ({ status: "ready", problems: [] }),
+  evaluateDeploymentHealth: (...args: unknown[]) => evaluateHealth(...args),
 }));
 
+vi.mock("@/lib/integrations/workspace-keys", async () => {
+  const { runWithWorkspaceIntegrationKeys } = await import("@/lib/integrations/context");
+  return {
+    withWorkspaceIntegrationContext: async (workspaceId: string, fn: () => Promise<unknown>) =>
+      runWithWorkspaceIntegrationKeys(workspaceId, savedKeys, fn),
+  };
+});
+
 vi.mock("@/lib/config/deployment-health-facts", () => ({
-  readDeploymentEnvFacts: () => ({}),
+  readDeploymentEnvFacts: () => ({ censusApiKeyPresent: false }),
   resolveModelingWorkerDeclaration: () => "declared",
   loadModelingWorkerFacts: (...args: unknown[]) => loadWorkerFacts(...args),
 }));
@@ -56,7 +66,9 @@ vi.mock("@/components/dashboard/build-identity-line", () => ({
   BuildIdentityLine: () => <div data-testid="build-identity" />,
 }));
 vi.mock("@/components/dashboard/deployment-health-panel", () => ({
-  DeploymentHealthPanel: () => <div data-testid="deployment-health" />,
+  DeploymentHealthPanel: ({ canSaveWorkspaceKeys }: { canSaveWorkspaceKeys: boolean }) => (
+    <div data-testid="deployment-health" data-can-save-keys={String(canSaveWorkspaceKeys)} />
+  ),
 }));
 vi.mock("@/components/workspaces/workspace-geography-panel", () => ({
   WorkspaceGeographyPanel: ({ workspaceId, canManage }: { workspaceId: string; canManage: boolean }) => (
@@ -94,6 +106,8 @@ describe("WorkspacePage", () => {
     });
     workspaceMaybeSingle.mockResolvedValue({ data: { id: "workspace-1" }, error: null });
     loadWorkerFacts.mockResolvedValue({ declared: true });
+    evaluateHealth.mockReturnValue({ status: "ready", problems: [] });
+    savedKeys.clear();
     storageRpc.mockResolvedValue({ data: 1288490189, error: null });
     serviceRoleClient.mockImplementation(() => ({ rpc: storageRpc }));
     vi.unstubAllEnvs();
@@ -137,6 +151,27 @@ describe("WorkspacePage", () => {
     expect(screen.queryByTestId("deployment-health")).not.toBeInTheDocument();
     expect(loadWorkerFacts).not.toHaveBeenCalled();
     expect(loadWorkerHealth).not.toHaveBeenCalled();
+  });
+
+  it("counts a Census key this workspace saved for itself, so its data is not reported as off", async () => {
+    vi.stubEnv("CENSUS_API_KEY", "");
+    render(await WorkspacePage());
+    expect(evaluateHealth).toHaveBeenLastCalledWith(expect.objectContaining({ censusApiKeyPresent: false }));
+
+    savedKeys.set("census", "workspace-key");
+    render(await WorkspacePage());
+    expect(evaluateHealth).toHaveBeenLastCalledWith(expect.objectContaining({ censusApiKeyPresent: true }));
+  });
+
+  it("tells the server checks whether a workspace key can be saved here", async () => {
+    vi.stubEnv("OPENPLAN_INTEGRATION_KEY_SECRET", "");
+    const { unmount } = render(await WorkspacePage());
+    expect(screen.getByTestId("deployment-health")).toHaveAttribute("data-can-save-keys", "false");
+    unmount();
+
+    vi.stubEnv("OPENPLAN_INTEGRATION_KEY_SECRET", "a-test-only-secret-value");
+    render(await WorkspacePage());
+    expect(screen.getByTestId("deployment-health")).toHaveAttribute("data-can-save-keys", "true");
   });
 
   it("states the workspace's storage use and limit in one plain line", async () => {

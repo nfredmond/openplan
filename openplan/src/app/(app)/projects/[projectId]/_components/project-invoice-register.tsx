@@ -4,7 +4,7 @@ import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
 import { postureLabel } from "@/lib/invoicing/reimbursement-profile-binding";
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
-import { fmtCurrency, titleize, toneForInvoiceStatus } from "./_helpers";
+import { fmtCurrency, recordCodeLabel, toneForInvoiceStatus } from "./_helpers";
 import type { BillingInvoice } from "./_types";
 
 /**
@@ -18,7 +18,7 @@ import type { BillingInvoice } from "./_types";
  */
 function invoicePostureLabel(invoice: BillingInvoice): string {
   if (!invoice.reimbursement_profile_id) {
-    return titleize(invoice.caltrans_posture);
+    return recordCodeLabel(invoice.caltrans_posture);
   }
   return postureLabel(
     reimbursementProfileRegistry.get(invoice.reimbursement_profile_id)?.postureOptions ?? null,
@@ -86,9 +86,9 @@ export function ProjectInvoiceRegister({
             <div key={invoice.id} id={`project-invoice-${invoice.id}`} className="module-record-row scroll-mt-24">
               <div className="module-record-main [overflow-wrap:anywhere]">
                 <div className="module-record-kicker">
-                  <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{titleize(invoice.status)}</StatusBadge>
-                  <StatusBadge tone="info">{titleize(invoice.billing_basis)}</StatusBadge>
-                  <StatusBadge tone="neutral">{titleize(invoice.supporting_docs_status)}</StatusBadge>
+                  <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{recordCodeLabel(invoice.status)}</StatusBadge>
+                  <StatusBadge tone="info">{recordCodeLabel(invoice.billing_basis)}</StatusBadge>
+                  <StatusBadge tone="neutral">{recordCodeLabel(invoice.supporting_docs_status)}</StatusBadge>
                   {invoice.fundingAward ? <StatusBadge tone="neutral" className="max-w-full whitespace-normal [overflow-wrap:anywhere]">Award {invoice.fundingAward.title}</StatusBadge> : null}
                 </div>
                 <div className="space-y-1.5">

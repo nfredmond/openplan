@@ -188,7 +188,9 @@ describe("engagement notifications lib", () => {
     const subscriptionClient = (result: unknown) =>
       ({
         from: vi.fn(() => ({
-          update: () => ({ eq: () => ({ eq: () => ({ select: () => ({ maybeSingle: vi.fn().mockResolvedValue(result) }) }) }) }),
+          update: () => ({
+            eq: () => ({ eq: () => ({ is: () => ({ select: () => ({ maybeSingle: vi.fn().mockResolvedValue(result) }) }) }) }),
+          }),
         })),
       }) as never;
 

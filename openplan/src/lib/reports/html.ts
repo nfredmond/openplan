@@ -1,6 +1,6 @@
 import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
 import type { AttemptInstrument } from "@/lib/models/attempt-instrument-read";
-import { formatProjectEstimate } from "@/lib/projects/estimated-cost";
+import { formatProjectEstimateForReading } from "@/lib/projects/estimated-cost";
 import type { GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
 import { guidedComparisonReportMarkup } from "@/lib/reports/guided-comparison-html";
 import { buildSourceTransparency } from "@/lib/analysis/source-transparency";
@@ -110,6 +110,7 @@ import type { FrozenReportAerialOrthoSnapshotV1 } from "@/lib/reports/aerial-ort
 import { buildEvidenceDescriptor, type EvidenceDescriptorV1 } from "@/lib/evidence/evidence-descriptor";
 import type { JurisdictionReadinessPayload, ProjectJurisdictionReadinessPayload, ProjectJurisdictionReadinessExportPayload, LegacyProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import type { ReportProjectJurisdictionSchemaPendingPayload } from "./project-jurisdiction";
+import { esc } from "@/lib/export/html-escape";
 
 /**
  * The disclosure label rendered over every included AI narrative block.
@@ -404,15 +405,6 @@ export type CampaignReportGenerationData = {
   citedModelRuns?: ReportCitedModelRun[];
   citedCountyRuns?: ReportCitedCountyRun[];
 };
-
-function esc(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 /**
  * A link into OpenPlan that still works in a downloaded file or a PDF. Without
@@ -1148,22 +1140,7 @@ function estimatedProjectCostMarkup(project: ProjectRecord): string {
   const priceYear = project.estimated_cost_basis_year
     ? ` Price year ${esc(String(project.estimated_cost_basis_year))}.`
     : " Price year not entered.";
-  // Written like every other amount in the report ("$1,840,000"), cents only
-  // when the estimate has them. Any other currency keeps its code
-  // ("CAD 1,840,000"), because "$" alone would not say whose dollars.
-  // `formatProjectEstimate` still decides whether the stored value is a usable
-  // estimate at all.
-  const checked = formatProjectEstimate(project.estimated_cost_amount, project.estimated_cost_currency);
-  const wholeAmount = /^\d+(?:\.0+)?$/.test(String(project.estimated_cost_amount).trim());
-  const usDollars = project.estimated_cost_currency.trim().toUpperCase() === "USD";
-  const amount = /\d/.test(checked)
-    ? formatMoney(project.estimated_cost_amount, {
-        precision: wholeAmount ? "whole" : "hundredths",
-        currency: project.estimated_cost_currency,
-        currencyDisplay: usDollars ? "symbol" : "code",
-        absent: checked,
-      })
-    : checked;
+  const amount = formatProjectEstimateForReading(project.estimated_cost_amount, project.estimated_cost_currency);
   return `<p><strong>Planning-level estimated project cost:</strong> ${esc(amount)}.${priceYear}${source} This is separate from the project-management budget, funding need, and awards.</p>`;
 }
 

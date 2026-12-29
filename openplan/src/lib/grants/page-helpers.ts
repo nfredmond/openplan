@@ -13,6 +13,9 @@ import type { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import { isAwardedFundingOpportunity, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
 import { isDeadlinePast } from "@/lib/work/deadlines";
+import { titleize } from "@/lib/ui/value-label";
+
+export { titleize };
 
 export type GrantsPageSearchParams = Promise<{
   status?: string;
@@ -335,13 +338,6 @@ export function buildFocusedOpportunityCardHref(opportunityId: string | null | u
 
   const params = new URLSearchParams({ focusOpportunityId: opportunityId });
   return `/grants?${params.toString()}#funding-opportunity-${opportunityId}`;
-}
-
-export function titleize(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  return value
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
 export function toneForInvoiceStatus(

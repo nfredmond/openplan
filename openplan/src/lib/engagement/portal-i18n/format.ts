@@ -9,7 +9,8 @@
  *
  * These helpers exist so no surface has to remember to pass a locale: a call
  * that forgets it does not compile, because the locale is the second required
- * argument.
+ * argument. The time zone is required for the same reason: without one, the
+ * server prints a comment's UTC day and the browser reprints the phone's.
  *
  * WHAT `Intl` WILL AND WILL NOT DO. For a well-formed tag it has no data for,
  * `Intl` falls back to the runtime's default locale rather than throwing. That
@@ -34,34 +35,58 @@ function safeFormatter<T>(build: (locale: string | undefined) => T, locale: stri
 }
 
 /**
- * A timestamp as a date and time. Returns the RAW value when it is not a date —
- * the same choice the page made before, and the right one: an unparseable
- * timestamp shown verbatim is debuggable, while "Invalid Date" on a public page
- * is not.
+ * Returns the RAW value when it is not a date — the same choice the page made
+ * before, and the right one: an unparseable timestamp shown verbatim is
+ * debuggable, while "Invalid Date" on a public page is not.
  */
-export function formatPortalDateTime(
+function formatMoment(
   value: string | number | Date | null | undefined,
   bcp47: string,
-  options?: Intl.DateTimeFormatOptions
+  options: Intl.DateTimeFormatOptions
 ): string {
   if (value === null || value === undefined) return "";
   const parsed = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(parsed.getTime())) return String(value);
 
-  return safeFormatter(
-    (locale) =>
-      new Intl.DateTimeFormat(locale, options ?? { dateStyle: "medium", timeStyle: "short" }).format(parsed),
-    bcp47
-  );
+  const format = (settings: Intl.DateTimeFormatOptions) =>
+    safeFormatter((locale) => new Intl.DateTimeFormat(locale, settings).format(parsed), bcp47);
+  try {
+    return format(options);
+  } catch {
+    // An old phone may not know a zone the server knows. UTC is always known.
+    return format({ ...options, timeZone: "UTC" });
+  }
 }
 
-/** A timestamp as a date alone. */
+/** A timestamp as a date and time, with the zone it is read in. */
+export function formatPortalDateTime(
+  value: string | number | Date | null | undefined,
+  bcp47: string,
+  timeZone: string
+): string {
+  return formatMoment(value, bcp47, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+    timeZone,
+  });
+}
+
+/**
+ * A timestamp as a date alone. `timeZone` is the agency's calendar for
+ * anything on the public record, so the server, the browser and every reader
+ * name the same day. Pass `undefined` only for a date that belongs to the
+ * reader, such as a draft saved on their own phone.
+ */
 export function formatPortalDate(
   value: string | number | Date | null | undefined,
   bcp47: string,
-  options?: Intl.DateTimeFormatOptions
+  timeZone: string | undefined
 ): string {
-  return formatPortalDateTime(value, bcp47, options ?? { dateStyle: "medium" });
+  return formatMoment(value, bcp47, { dateStyle: "medium", timeZone });
 }
 
 /**

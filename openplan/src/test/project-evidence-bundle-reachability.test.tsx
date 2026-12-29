@@ -148,7 +148,7 @@ describe("project evidence bundle reachability", () => {
   it("cancels the copy confirmation timer when leaving the evidence panel", async () => {
     const setTimer = vi.spyOn(window, "setTimeout");
     const clearTimer = vi.spyOn(window, "clearTimeout");
-    const view = render(<ProjectEvidenceBundlePanel projectId={PROJECT_ID} canGenerate />);
+    const view = render(<ProjectEvidenceBundlePanel projectId={PROJECT_ID} canGenerate timeZone="America/Los_Angeles" />);
     fireEvent.click(await screen.findByRole("button", { name: "Copy manifest fingerprint" }));
     await screen.findByText("Copied");
     await waitFor(() => expect(setTimer.mock.calls.some((call) => call[1] === 1_500)).toBe(true));
@@ -160,7 +160,7 @@ describe("project evidence bundle reachability", () => {
   });
 
   it("loads prior bundles and opens the reviewed, grouped selection from Documents", async () => {
-    render(<ProjectEvidenceBundlePanel projectId={PROJECT_ID} canGenerate />);
+    render(<ProjectEvidenceBundlePanel projectId={PROJECT_ID} canGenerate timeZone="America/Los_Angeles" />);
     const prepare = await screen.findByRole("button", { name: "Prepare evidence bundle" });
     expect(prepare).toBeEnabled();
     expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute(
@@ -168,6 +168,8 @@ describe("project evidence bundle reachability", () => {
       INVENTORY.priorBundles[0].downloadHref
     );
     expect(screen.getByText(INVENTORY.priorBundles[0].manifestSha256)).toBeVisible();
+    // Made at 18:00 UTC, which is 11 a.m. on the workspace's clock.
+    expect(screen.getByText(/^Aug 26, 2026, 11:00 AM PDT · /)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Copy manifest fingerprint" }));
     await waitFor(() => {
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
@@ -219,7 +221,7 @@ describe("project evidence bundle reachability", () => {
         ],
       },
     }) as Response);
-    render(<ProjectEvidenceBundlePanel projectId={PROJECT_ID} canGenerate />);
+    render(<ProjectEvidenceBundlePanel projectId={PROJECT_ID} canGenerate timeZone="America/Los_Angeles" />);
     fireEvent.click(await screen.findByRole("button", { name: "Prepare evidence bundle" }));
     const first = await screen.findByRole("checkbox", { name: `Include Board packet · PDF · Generated 2026-08-26 18:00:00.000 UTC · Artifact ${report.recordId}` });
     const second = screen.getByRole("checkbox", { name: `Include Board packet · PDF · Generated 2026-08-26 18:00:00.000 UTC · Artifact ${secondId}` });
@@ -243,13 +245,13 @@ describe("project evidence bundle reachability", () => {
       ...INVENTORY,
       candidates: [{ ...INVENTORY.candidates[1], createdAt }],
     }) } as Response);
-    render(<ProjectEvidenceBundlePanel projectId={PROJECT_ID} canGenerate />);
+    render(<ProjectEvidenceBundlePanel projectId={PROJECT_ID} canGenerate timeZone="America/Los_Angeles" />);
     fireEvent.click(await screen.findByRole("button", { name: "Prepare evidence bundle" }));
     expect(await screen.findByRole("checkbox", { name: /^Include Board packet · PDF · Generation time unavailable · Artifact/ })).toBeChecked();
   });
 
   it("lets a viewer inspect the selection but presents no enabled create control", async () => {
-    render(<ProjectEvidenceBundlePanel projectId={PROJECT_ID} canGenerate={false} />);
+    render(<ProjectEvidenceBundlePanel projectId={PROJECT_ID} canGenerate={false} timeZone="America/Los_Angeles" />);
     fireEvent.click(await screen.findByRole("button", { name: "Prepare evidence bundle" }));
     await waitFor(() => {
       expect(screen.getByText(/Viewers can review candidates and download ready bundles/)).toBeVisible();
@@ -268,7 +270,7 @@ describe("project evidence bundle reachability", () => {
       }),
     } as Response);
 
-    render(<ProjectEvidenceBundlePanel projectId={PROJECT_ID} canGenerate />);
+    render(<ProjectEvidenceBundlePanel projectId={PROJECT_ID} canGenerate timeZone="America/Los_Angeles" />);
     fireEvent.click(await screen.findByRole("button", { name: "Prepare evidence bundle" }));
 
     expect(await screen.findByRole("link", { name: "Open Plans for this project." })).toHaveAttribute(

@@ -147,6 +147,17 @@ describe("archived plans in the registry", () => {
   });
 });
 
+describe("the plan list keeps the workspace's days", () => {
+  it("prints the review window by the workspace clock and never shifts the adoption day", () => {
+    renderTable({
+      calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
+      typedCycles: [cycle({ ...CURRENT, adoption_target_date: "2027-06-17", public_review_open_at: "2026-03-01T07:30:00.000Z", public_review_close_at: "2026-04-01T06:59:00.000Z" })],
+    });
+    expect(screen.getByText("February 28, 2026 at 23:30 to March 31, 2026 at 23:59 (America/Los_Angeles)")).toBeInTheDocument();
+    expect(screen.getByText("June 17, 2027")).toBeInTheDocument();
+  });
+});
+
 describe("money that cannot be compared is never totaled", () => {
   it("says so for unassessed amounts, and still shows a real zero", () => {
     const { rerender, container } = render(<div />);

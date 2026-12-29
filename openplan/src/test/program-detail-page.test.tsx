@@ -675,6 +675,28 @@ describe("ProgramDetailPage", () => {
       expect(screen.getByText("No linked funding opportunities")).toBeInTheDocument();
     });
 
+    // The funder published dates only. A planner typed 5 p.m. Pacific on the second one.
+    it("prints a published close as a day and an entered one on the workspace clock", async () => {
+      workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+      fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+        data: [
+          { id: "opp-1", workspace_id: "workspace-1", program_id: "program-1", project_id: null, title: "Published notice", opportunity_status: "open", decision_state: "monitor", agency_name: null, owner_label: null, cadence_label: null, expected_award_amount: null, summary: null, opens_at: "2026-12-01T00:00:00+00:00", closes_at: "2027-01-15T23:59:59+00:00", decision_due_at: null, updated_at: "2026-12-25T01:10:00+00:00", created_at: "2026-12-01T00:00:00+00:00" },
+          { id: "opp-2", workspace_id: "workspace-1", program_id: "program-1", project_id: null, title: "Entered deadline", opportunity_status: "open", decision_state: "monitor", agency_name: null, owner_label: null, cadence_label: null, expected_award_amount: null, summary: null, opens_at: null, closes_at: "2027-03-05T01:00:00+00:00", decision_due_at: "2027-02-20T02:00:00+00:00", updated_at: "2026-12-25T01:10:00+00:00", created_at: "2026-12-01T00:00:00+00:00" },
+        ],
+        error: null,
+      });
+
+      await renderPage("funding");
+
+      const text = document.body.textContent ?? "";
+      expect(text).toContain("Opens Dec 1, 2026");
+      expect(text).toContain("Closes Jan 15, 2027 (deadline time per NOFO)");
+      expect(text).toContain("Closes March 4, 2027 at 17:00 (America/Los_Angeles)");
+      expect(text).toContain("Decision due February 19, 2027 at 18:00 (America/Los_Angeles)");
+      expect(text).toContain("Updated December 24, 2026 at 17:10 (America/Los_Angeles)");
+      expect(text).not.toMatch(/11:59|12:00:00/);
+    });
+
     it("does not claim a cycle has no funding opportunities when the opportunity read failed", async () => {
       fundingOpportunitiesProgramOrderMock.mockResolvedValue({
         data: null,

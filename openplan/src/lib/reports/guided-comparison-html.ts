@@ -1,9 +1,10 @@
 import { formatGuidedComparisonValue } from "@/lib/models/guided-comparison-results";
 import { isModelingClaimStatus, modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import type { GuidedComparisonSelectionV1 } from "./guided-comparison";
+import { esc as escapeText } from "@/lib/export/html-escape";
 
 function esc(value: unknown): string {
-  return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  return escapeText(String(value));
 }
 function recordMarkup(label: string, value: unknown) {
   return `<h4>${esc(label)}</h4><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px">${esc(JSON.stringify(value, null, 2))}</pre>`;

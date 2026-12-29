@@ -12,6 +12,7 @@ import { ReimbursementWorksheetDownload } from "@/components/invoicing/reimburse
 import { AwardExpenditureDeadlineControl } from "@/components/projects/award-expenditure-deadline-control";
 import { AwardObligatedOnControl } from "@/components/projects/award-obligated-on-control";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { formatDeadline } from "@/lib/grants/deadline-edit";
 import { buildFocusedGrantsAwardConversionHref } from "@/lib/grants/page-helpers";
 import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
 import {
@@ -43,7 +44,7 @@ import {
 import {
   fmtCurrency,
   fmtDateTime,
-  titleize,
+  recordCodeLabel,
   toneForInvoiceStatus,
 } from "./_helpers";
 import type {
@@ -621,8 +622,8 @@ export function ProjectFundingPanel({
                             {awardInvoices.map((invoice) => (
                               <div key={invoice.id} className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-3 py-3">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{titleize(invoice.status)}</StatusBadge>
-                                  <StatusBadge tone="info">{titleize(invoice.billing_basis)}</StatusBadge>
+                                  <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{recordCodeLabel(invoice.status)}</StatusBadge>
+                                  <StatusBadge tone="info">{recordCodeLabel(invoice.billing_basis)}</StatusBadge>
                                   <StatusBadge tone="neutral">{fmtCurrency(invoice.net_amount)}</StatusBadge>
                                 </div>
                                 <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
@@ -726,7 +727,7 @@ export function ProjectFundingPanel({
                     </div>
 
                     <p className="mt-1.5 text-label text-muted-foreground">
-                      {fmtCurrency(opportunity.expected_award_amount)} likely · Closes {fmtDateTime(opportunity.closes_at, timeZone)}{opportunity.agency_name ? ` · ${opportunity.agency_name}` : ""}
+                      {fmtCurrency(opportunity.expected_award_amount)} likely · Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}{opportunity.agency_name ? ` · ${opportunity.agency_name}` : ""}
                     </p>
 
                     <div className="mt-4 grid gap-3 md:grid-cols-3">

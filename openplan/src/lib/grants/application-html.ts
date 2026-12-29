@@ -47,6 +47,7 @@ import {
   wallClockTimeOf,
   type WorkspaceCalendar,
 } from "@/lib/time/workspace-calendar";
+import { esc } from "@/lib/export/html-escape";
 
 /**
  * The standing caveat lines a packaged application can carry on its cover, in
@@ -183,15 +184,6 @@ const ORIGIN_LABELS: Record<GrantApplicationSectionOrigin, string> = {
   safety_seed_unedited: "Code-built Safety seed, finalized unedited",
   safety_seed_operator_edited: "Code-built Safety seed, operator-edited",
 };
-
-function esc(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 const UTC_CALENDAR: WorkspaceCalendar = { timeZone: UTC_TIME_ZONE, source: "utc_fallback" };
 
