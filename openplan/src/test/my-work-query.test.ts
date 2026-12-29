@@ -657,7 +657,8 @@ describe("my work gate history paging", () => {
     expect(selects.stage_gate_decisions).toBe(
       "id, workspace_id, project_id, template_id, gate_id, decision, rationale, decided_at, projects!stage_gate_decisions_project_id_fkey!inner(id, name)"
     );
-    expect(countSelects).toEqual({ stage_gate_decisions: "exact" });
+    // The report freshness read counts too: it ends on the server's total, not on an empty page.
+    expect(countSelects).toEqual({ reports: "exact", stage_gate_decisions: "exact" });
     const pages = queries.filter((query) => query.table === "stage_gate_decisions");
     expect(pages).toHaveLength(2);
     expect(pages.map((page) => page.ops.filter((op) => op.verb === "range"))).toEqual([
