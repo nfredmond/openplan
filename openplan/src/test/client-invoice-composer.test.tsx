@@ -56,13 +56,13 @@ const unbilledEntries = [
   { id: "te-3", engagement_id: ENGAGEMENT_ID, entry_date: "2026-01-14", staff_id: "staff-2", labor_category: "GIS Analyst", hours: 4, billable: true, billed_line_item_id: null },
 ];
 
-function stubFetch({ nteWarning, ntePositionSource }: { nteWarning?: import("@/lib/invoicing/receivables").EngagementNteWarning; ntePositionSource?: { state: "complete" | "pending" | "unavailable" } } = {}) {
+function stubFetch({ nteWarning, ntePositionSource, nteNotCompared }: { nteWarning?: import("@/lib/invoicing/receivables").EngagementNteWarning; ntePositionSource?: { state: "complete" | "pending" | "unavailable" }; nteNotCompared?: import("@/lib/invoicing/receivables").EngagementNteNotCompared } = {}) {
   const fetchMock = vi.fn(async (url: string, init?: { method?: string }) => {
     if (!init?.method || init.method === "GET") {
       expect(url).toContain("/api/invoicing/time-entries?");
       return { ok: true, json: async () => ({ timeEntries: unbilledEntries, hasMore: false, olderCount: 3, laterCount: 1 }) };
     }
-    return { ok: true, json: async () => ({ invoice: { id: "inv-1" }, lineItems: [], nteWarning, ntePositionSource }) };
+    return { ok: true, json: async () => ({ invoice: { id: "inv-1" }, lineItems: [], nteWarning, ntePositionSource, nteNotCompared }) };
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
