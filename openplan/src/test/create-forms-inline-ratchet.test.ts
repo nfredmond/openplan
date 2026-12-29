@@ -108,12 +108,15 @@ const GUIDED_FLOW_IMPORT = "@/components/ui/guided-flow";
  * which is the whole difference between this and a convention.
  */
 const NOT_A_GUIDED_FLOW: Record<string, string> = {
+  "src/components/projects/submittal-history.tsx": "R1 \u2014 staff check the status, review round and sent day on the submittal while entering the next step or correcting a prior one.",
   "src/components/programs/work-program/closeout-panel.tsx": "R3 — reconciliation edits receipts, commitments and successor funding beside their retained source records; it is revisited through an existing program route, not a bounded create.",
   "src/components/programs/work-program/reimbursement-panel.tsx": "R3 — period reimbursement review joins tabular source eligibility, funding shares and retained correction history in one revisitable workspace.",
   "src/components/programs/work-program/actual-entry.tsx": "R3 — ongoing ledger editing with source mapping, import preview and traceable corrections.",
   "src/components/programs/work-program/period-reporting.tsx": "R3 — reporting period workspace revisited for progress, review and corrected issues.",
   "src/components/safety/safety-workspace.tsx":
     "R1 — the project selector changes the crash map and its exact evidence context in place; hiding it in a sheet would separate the choice from the map and acquisition it controls.",
+  "src/components/measures/retention-payments.tsx":
+    "R1 \u2014 staff compare the claim balance and earlier payments while entering or correcting a payment. The form opens on demand and closes on save or cancel.",
   "src/components/measures/measure-fund-panel.tsx":
     "R2 — the form edits one existing period's receipt and adopted forecast in place, opened by that row's Edit button and closed on save, beside the period table it changes.",
   /*

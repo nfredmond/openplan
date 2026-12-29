@@ -9,6 +9,8 @@
 CREATE FUNCTION public.record_writer(p_workspace uuid, p_finance boolean)
 RETURNS date
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  zone text;
 BEGIN
   PERFORM FROM public.workspace_members m
     WHERE m.workspace_id = p_workspace AND m.user_id = auth.uid()
@@ -17,7 +19,14 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Record not found' USING ERRCODE = 'PT404';
   END IF;
-  RETURN (clock_timestamp() AT TIME ZONE public.reimbursement_workspace_zone(p_workspace))::date;
+  -- With no saved time zone, and a country that has several, the answer is UTC.
+  -- Guam starts its day ten hours before that, so allow any day that has begun
+  -- somewhere rather than refuse a true date.
+  zone := public.reimbursement_workspace_zone(p_workspace);
+  IF zone = 'UTC' AND EXISTS (SELECT FROM public.workspaces w WHERE w.id = p_workspace AND w.time_zone IS NULL) THEN
+    zone := 'Etc/GMT-14';
+  END IF;
+  RETURN (clock_timestamp() AT TIME ZONE zone)::date;
 END;
 $$;
 

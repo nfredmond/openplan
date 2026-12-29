@@ -158,6 +158,7 @@ export type SubmittalRow = {
   due_date: string | null;
   submitted_at: string | null;
   review_cycle: number;
+  updated_at?: string;
   notes: string | null;
   /** The award it went out under, and that award's name. */
   funding_award_id?: string | null;

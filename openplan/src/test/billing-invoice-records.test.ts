@@ -24,6 +24,17 @@ describe("billing invoice record helpers", () => {
     expect(computeNetInvoiceAmount(12000, null, 5)).toBe(11400);
   });
 
+  it.each([
+    ["1280.15", "10", 128.02, 1152.13],
+    [1280.15, 10, 128.02, 1152.13],
+    ["1000.10", "5", 50.01, 950.09],
+    ["999999999999.99", "12.345", 123450000000, 876549999999.99],
+    ["1280.14", "10", 128.01, 1152.13],
+  ])("rounds an exact half cent of %s at %s%% up, as the database does", (amount, percent, withheld, net) => {
+    expect(computeInvoiceRetentionWithheld(amount, 0, percent)).toBe(withheld);
+    expect(computeNetInvoiceAmount(amount, 0, percent)).toBe(net);
+  });
+
   it("prefers explicit retention amount when present", () => {
     expect(computeNetInvoiceAmount("8000", "250", 5)).toBe(7750);
     expect(computeInvoiceRetentionWithheld("8000", "250", 5)).toBe(250);

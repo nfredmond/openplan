@@ -72,8 +72,14 @@ const UNREAD_COLUMNS: ReadonlyArray<{
   category: Category;
   reason: string;
 }> = [
+  { column: "submittal_steps.from_status", category: "READ_IN_SQL", reason: "Withdrawing the latest step restores the status that preceded it when the outcome still applies." },
+  { column: "submittal_steps.from_cycle", category: "READ_IN_SQL", reason: "Withdrawing a resubmission restores the prior review round in record_submittal_step." },
+  { column: "submittal_steps.from_submitted_at", category: "READ_IN_SQL", reason: "Withdrawing the first recorded send can restore an earlier date kept before review history existed." },
+  { column: "submittal_steps.request_hash", category: "READ_IN_SQL", reason: "The save compares the original request digest to refuse changed retries of the same review." },
+  { column: "submittal_steps.saved_at", category: "READ_IN_SQL", reason: "An exact retry returns the original parent version even after a later review is recorded." },
   { column: "safety_road_cells.looked_up_at", category: "WRITE_ONLY", reason: "The database records when a map cell was answered, so someone checking a cell can compare it with the Census service. A finished cell does not expire, so no reader depends on it." },
   { column: "safety_road_context_features.source_feature_id", category: "WRITE_ONLY", reason: "Part of the unique key of the road lines kept for reports frozen before road names moved to safety_road_cells. Nothing writes these rows any more, and redrawing a frozen map matches lines by shape, not by this number." },
+  { column: "measure_retention_payments.request_hash", category: "READ_IN_SQL", reason: "record_measure_retention_payment compares this fingerprint on retry to refuse a different payment under the same request ID." },
   { column: "billing_invoice_records.over_ceiling_history", category: "READ_IN_SQL", reason: "guard_reimbursement_request_terms compares each prior event list against attempted edits and appends the reviewed claim to that list. Staff see the explanation for the current award. The application does not display prior awards’ explanations." },
   { column: "funding_award_handoff_sources.export_id", category: "READ_IN_SQL", reason: "The source-family CHECK binds an application_pdf reference to its export row. The current state RPC explicitly refuses application exports without immutable upload checksums; this column does not establish export-retention support." },
   { column: "funding_award_handoff_sources.object_name", category: "READ_IN_SQL", reason: "guard_handoff_source_object matches the retained bucket and object name before allowing a storage replacement or deletion. TypeScript verifies newly reconstructed authorized source receipts instead of selecting this ledger field." },

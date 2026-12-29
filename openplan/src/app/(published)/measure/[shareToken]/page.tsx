@@ -25,7 +25,7 @@ import {
   toMeasureOffTheTopTakeRead,
   toMeasureReserveRead,
 } from "@/lib/measures/receipts";
-import { readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
+import { readRetentionPayments, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { statementPurposes } from "@/lib/measures/statement-purposes";
 import { undistributedMoney } from "@/lib/measures/undistributed";
 import {
@@ -408,6 +408,9 @@ export default async function PublicMeasureOversightPage({
     if (moeResult.data) moeResult.data = moeResult.data.filter((row) => row.fiscal_year_label === fiscalYearLabel);
   }
 
+  const payments = await readRetentionPayments(supabase, claimsResult.data ?? [], "report");
+  reads.check("retention payments", payments);
+
   // The measure's own name. Checked like everything else: a failed read here
   // would fall back to "This measure", which reads as an agency that never
   // named its own ordinance rather than as a page that could not load.
@@ -462,6 +465,8 @@ export default async function PublicMeasureOversightPage({
     : null;
 
   const claimResult = buildMeasureClaimLedger({
+    payments: payments.data,
+    paymentPeriods: periodHistory.data,
     claimRead: toMeasureClaimRead(claimsResult as unknown as Parameters<typeof toMeasureClaimRead>[0]),
     allocations: allocationsResult.data ?? [],
     periods: periodsResult.data ?? [],

@@ -23,11 +23,11 @@ live("the checks every add-only record shares", () => {
   });
 
   /** One answer per call: the value, or the code and message it was refused with. */
-  function answers(calls: string[]): string[] {
+  function answers(calls: string[], timeZone: string | null = null): string[] {
     const input = `BEGIN;
       INSERT INTO auth.users(id,email) SELECT id::uuid, id||'@example.test'
         FROM unnest(ARRAY['${ids.owner}','${ids.admin}','${ids.member}','${ids.viewer}','${ids.stranger}']) id;
-      INSERT INTO public.workspaces(id,name,slug) VALUES('${ids.workspace}','Synthetic records','${ids.workspace}');
+      INSERT INTO public.workspaces(id,name,slug,time_zone) VALUES('${ids.workspace}','Synthetic records','${ids.workspace}',${literal(timeZone)});
       INSERT INTO public.workspace_members(workspace_id,user_id,role)
         VALUES('${ids.workspace}','${ids.owner}','owner'),('${ids.workspace}','${ids.admin}','admin'),
               ('${ids.workspace}','${ids.member}','member'),('${ids.workspace}','${ids.viewer}','viewer');
@@ -68,6 +68,16 @@ live("the checks every add-only record shares", () => {
         writer(ids.member, "NULL"),
       ])
     ).toEqual([saved, saved, NOT_FOUND, saved, NOT_FOUND, NOT_FOUND, NOT_FOUND, NOT_FOUND, NOT_FOUND]);
+  });
+
+  it("counts today where the workspace is, and any day already begun while its place is unknown", () => {
+    // These two places are 25 hours apart, so they never share a date.
+    const isToday = (zone: string) =>
+      `${literal(ids.owner)}, $q$public.record_writer('${ids.workspace}',true) = (clock_timestamp() AT TIME ZONE '${zone}')::date$q$`;
+    const first = isToday("Pacific/Kiritimati");
+    const last = isToday("Pacific/Pago_Pago");
+    expect(answers([first, last])).toEqual(["saved true", "saved false"]);
+    expect(answers([first, last], "Pacific/Pago_Pago")).toEqual(["saved false", "saved true"]);
   });
 
   it("reads an amount exactly or refuses it", () => {

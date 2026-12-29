@@ -230,7 +230,10 @@ describe("project record lists", () => {
 
       for (const [old, now] of [["project-milestone-m-old", "project-milestone-m-now"], ["project-submittal-s-old", "project-submittal-s-now"]]) {
         expect(within(panel(old)).getByText("No longer in award terms")).toBeInTheDocument();
-        expect(within(panel(old)).queryByRole("button")).toBeNull();
+        // Retired submittals keep their readable history, with no way to change it.
+        expect(within(panel(old)).queryAllByRole("button").map(button => button.textContent))
+          .toEqual(old === "project-submittal-s-old" ? ["Review history"] : []);
+        expect(within(panel(old)).queryByRole("combobox")).toBeNull();
         expect(within(panel(now)).queryByText("No longer in award terms")).toBeNull();
         expect(within(panel(now)).getAllByRole("button").length).toBeGreaterThan(0);
       }

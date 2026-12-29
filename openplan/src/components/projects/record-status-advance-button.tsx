@@ -3,6 +3,7 @@
 import { useState, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { SubmittalHistory } from "./submittal-history";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
@@ -14,6 +15,8 @@ import {
   projectRecordLabel,
   projectRecordStatuses,
   type ProjectRecordStatusType,
+  submittalReviewStep,
+  type ReviewKind,
 } from "@/lib/projects/record-status-transitions";
 import { describeRequestFailure } from "@/lib/http/request-failure";
 
@@ -42,6 +45,10 @@ export function RecordStatusAdvanceButton({
   completeNeedsDate = false,
   completionDateRecorded = false,
   reviewCycle,
+  seen,
+  agency,
+  reference,
+  canWrite = true,
   sentOn = null,
   today,
 }: {
@@ -56,8 +63,12 @@ export function RecordStatusAdvanceButton({
   completeNeedsDate?: boolean;
   /** A milestone that already carries its completion date is not asked again. */
   completionDateRecorded?: boolean;
-  /** A submittal's current review cycle. Sending it back after revisions adds one. */
+  /** A submittal's current review cycle. Without review history, sending it back after revisions adds one. */
   reviewCycle?: number;
+  seen?: string;
+  agency?: string | null;
+  reference?: string | null;
+  canWrite?: boolean;
   /**
    * The day a submittal's recorded sent date falls on. Setting an accepted
    * packet back to Submitted is a correction, so that day is shown and kept.
@@ -72,6 +83,8 @@ export function RecordStatusAdvanceButton({
   today?: string;
 }) {
   const router = useRouter();
+  const [review, setReview] = useState<{ kind: ReviewKind | "undo" | null; status: string } | null>(null);
+  const historyFocus = useInlineFormFocus<HTMLElement, HTMLDivElement>(Boolean(review));
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -120,8 +133,17 @@ export function RecordStatusAdvanceButton({
     if (!isSaving) setAskingFor(null);
   });
 
-  async function applyStatus(status: string, date?: string, dateAnswered = false, from: "button" | "list" = "list") {
+  /** `plain` saves the status alone: there is no review step to record or withdraw. */
+  async function applyStatus(status: string, date?: string, dateAnswered = false, from: "button" | "list" = "list", plain = dateAnswered) {
     if (status === currentStatus) return;
+    const kind = recordType === "submittal" && !plain ? submittalReviewStep(currentStatus, status) : null;
+    if (kind) {
+      setMessage(null);
+      setError(null);
+      setOpener(from);
+      setReview({ kind, status });
+      return;
+    }
     if (datePromptFor(status) && !dateAnswered) {
       setActualDate(recordedSentDay(status) ?? promptDay);
       setError(null);
@@ -170,42 +192,61 @@ export function RecordStatusAdvanceButton({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="module-record-actions justify-start">
-        {nextStatus && actionLabel && !askingFor ? (
-          <Button
-            ref={opener === "button" ? (focus.triggerRef as RefObject<HTMLButtonElement | null>) : undefined}
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void applyStatus(nextStatus, undefined, false, "button")}
+      {!review ? <div className="module-record-actions justify-start">
+        {canWrite ? <>
+          {nextStatus && actionLabel && !askingFor ? (
+            <Button
+              ref={opener === "button" ? (focus.triggerRef as RefObject<HTMLButtonElement | null>) : undefined}
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void applyStatus(nextStatus, undefined, false, "button")}
+              disabled={isSaving}
+            >
+              {isSaving ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Updating…
+                </span>
+              ) : (
+                actionLabel
+              )}
+            </Button>
+          ) : null}
+          <select
+            data-nothing-to-save
+            ref={opener === "list" ? (focus.triggerRef as RefObject<HTMLSelectElement | null>) : undefined}
+            aria-label={`Set ${recordType} status`}
+            className="module-select h-8 w-auto px-2 text-xs"
+            value={currentStatus}
             disabled={isSaving}
+            onChange={(event) => void applyStatus(event.target.value)}
           >
-            {isSaving ? (
-              <span className="inline-flex items-center gap-2">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Updating…
-              </span>
-            ) : (
-              actionLabel
-            )}
+            {statuses.map((status) => (
+              <option key={status} value={status}>
+                {recordCodeLabel(status)}
+              </option>
+            ))}
+          </select>
+        </> : null}
+        {recordType === "submittal" && !askingFor ? (
+          <Button type="button" ref={historyFocus.triggerRef as RefObject<HTMLButtonElement | null>}
+            variant="ghost" size="sm" disabled={isSaving} onClick={() => { setMessage(null); setError(null); setReview({ kind: null, status: currentStatus }); }}>
+            Review history
           </Button>
         ) : null}
-        <select
-          data-nothing-to-save
-          ref={opener === "list" ? (focus.triggerRef as RefObject<HTMLSelectElement | null>) : undefined}
-          aria-label={`Set ${recordType} status`}
-          className="module-select h-8 w-auto px-2 text-xs"
-          value={currentStatus}
-          disabled={isSaving}
-          onChange={(event) => void applyStatus(event.target.value)}
-        >
-          {statuses.map((status) => (
-            <option key={status} value={status}>
-              {recordCodeLabel(status)}
-            </option>
-          ))}
-        </select>
-      </div>
+      </div> : (
+        <div ref={historyFocus.formRef}>
+          <SubmittalHistory
+            url={`/api/projects/${projectId}/records/${recordId}/steps`}
+            seen={seen} agency={agency} reference={reference} canWrite={canWrite}
+            kind={review.kind} today={promptDay} sentOn={sentOn}
+            resending={currentStatus === "revise_and_resubmit"}
+            onPlainEdit={() => { setReview(null); void applyStatus(review.status, undefined, false, opener, true); }}
+            onClose={(notice) => { setReview(null); setMessage(notice ?? null); }}
+          />
+        </div>
+      )}
       {askingFor && datePrompt ? (
         <form
           ref={focus.formRef}
