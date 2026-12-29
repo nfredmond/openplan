@@ -69,9 +69,17 @@ function isWgs84(srs: { authority: string | null; code: string | null; name: str
   return /^(gcs_)?wgs[ _]?(19)?84$/i.test(srs.name.trim());
 }
 
+/** The registry's unit name in US spelling and the plural: "metre" is "meters", "US survey foot" is "US survey feet". */
+export function unitInWords(unit: string): string {
+  return unit
+    .replace("metre", "meters")
+    .replace("foot", "feet")
+    .replace(/\b(chain|yard|degree)\b/, "$1s");
+}
+
 /** The default datum sentence, for a geographic file drawn as given. */
 const DRAWN_AS_GIVEN =
-  " Coordinates are drawn as given; no datum transformation to WGS 84 is applied, which can shift positions by a metre or two.";
+  " Coordinates are drawn as given; no datum transformation to WGS 84 is applied, which can shift positions by a meter or two.";
 
 export function describeSpatialFileSrs(srs: DescribableSrs): string {
   const named = identify(srs);
@@ -81,7 +89,7 @@ export function describeSpatialFileSrs(srs: DescribableSrs): string {
   // know OpenPlan moved every coordinate, and from what.
   const reprojection = srs.reprojectedFrom
     ? `OpenPlan converted this layer from ${identify(srs.reprojectedFrom)}, whose coordinates are in ` +
-      `${srs.reprojectedFrom.unit === "metre" ? "metres" : `${srs.reprojectedFrom.unit}s`}, into longitude and ` +
+      `${unitInWords(srs.reprojectedFrom.unit)}, into longitude and ` +
       `latitude. `
     : "";
 

@@ -339,7 +339,7 @@ describe("PlanDetailPage — a failed read may not be rendered as an answer", ()
 
     await renderPage("linked");
 
-    expect(screen.getByText(/1241 items · 1234 approved · 0 pending · 7 flagged/)).toBeInTheDocument();
+    expect(screen.getByText(/1,241 items · 1234 approved · 0 pending · 7 flagged/)).toBeInTheDocument();
     expect(engagementItemsPaging.calls[0]).toEqual(["select", "campaign_id, status"]);
     expect(
       engagementItemsPaging.calls.filter(([method]) => method === "order").slice(0, 2).map(([, column]) => column)

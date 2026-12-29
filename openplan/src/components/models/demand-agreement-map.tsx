@@ -15,6 +15,7 @@ import {
   type RenderableDemandAgreementArtifact,
 } from "@/lib/models/demand-agreement-artifact";
 import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
+import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 
 /** Mapbox with a public key, else MapLibre with the operator's open style. */
 const MAP_ENGINE = deploymentMapEngine();
@@ -490,11 +491,8 @@ export function DemandAgreementMap({ geojsonUrl }: { geojsonUrl: string }) {
       </section>
     );
   } else if (MAP_ENGINE.kind === "none") {
-    content = (
-      <div className="flex min-h-40 items-center justify-center p-6 text-sm text-zinc-300" role="status">
-        This OpenPlan installation does not have a public map key configured, so the agreement map cannot be displayed.
-      </div>
-    );
+    // The shared notice carries its own surface, as on the traffic volume map.
+    return <MapUnavailableNotice title="Agreement map unavailable" unusableToken={MAP_ENGINE.unusableToken} />;
   } else {
     content = (
       <>

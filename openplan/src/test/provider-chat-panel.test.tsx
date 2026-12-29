@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { inWords } from "@/lib/text/words";
 import { ProviderChatPanel } from "@/components/assistant/provider-chat-panel";
 import { canonicalChat, chatGrantDigest, chatHash } from "@/lib/assistant/provider-chat-task";
 import type { ChatIntentReview } from "@/lib/assistant/provider-chat-intents";
@@ -184,7 +185,7 @@ describe("active retained history identity", () => {
   const turns = await screen.findByLabelText("Saved chats");
   await waitFor(() => {
    expect(turns, "the exact new retained ID stays visibly selected").toHaveValue(id.turn);
-   expect(within(turns).getByRole("option", { name: `${id.turn} · ${state}`, selected: true })).toBeInTheDocument();
+   expect(within(turns).getByRole("option", { name: `${id.turn} · ${inWords(state)}`, selected: true })).toBeInTheDocument();
   });
   return turns;
  }
@@ -196,11 +197,11 @@ describe("active retained history identity", () => {
   const onReview = await start({ saved: history === "older history" ? [older] : [], read: async turn => reply(retained(turn === olderId ? "cancelled" : "running", turn)) });
   const turns = await expectSelected("running");
   if (history === "older history") {
-   expect(within(turns).getByRole("option", { name: `${olderId} · cancelled` })).toBeInTheDocument();
+   expect(within(turns).getByRole("option", { name: `${olderId} · Cancelled` })).toBeInTheDocument();
    fireEvent.change(turns, { target: { value: olderId } });
-   await screen.findByText(/Status: cancelled/);
+   await screen.findByText(/Status: Cancelled/);
    expect(turns).toHaveValue(olderId);
-   expect(within(turns).getByRole("option", { name: `${id.turn} · running` })).toBeInTheDocument();
+   expect(within(turns).getByRole("option", { name: `${id.turn} · Running` })).toBeInTheDocument();
    fireEvent.change(turns, { target: { value: id.turn } });
    await expectSelected("running");
   }
@@ -221,7 +222,7 @@ describe("active retained history identity", () => {
   await start({ saved: [], read: () => pending.promise });
   await expectSelected("not read yet");
   expect(screen.queryByText(/Checked completion retained/)).toBeNull();
-  expect(screen.queryByRole("option", { name: `${id.turn} · accepted` })).toBeNull();
+  expect(screen.queryByRole("option", { name: `${id.turn} · Accepted` })).toBeNull();
   await act(async () => pending.resolve(reply(retained("running"))));
   await expectSelected("running"); expectWrites();
  });
@@ -254,7 +255,7 @@ describe("active retained history identity", () => {
   expect(screen.queryByText("Withheld history canary")).toBeNull();
   expect(screen.queryByLabelText("Exact API chat disclosure")).toBeNull();
   expect(screen.queryByRole("button", { name: "Review exact draft submittal" })).toBeNull();
-  expect(within(screen.getByLabelText("Saved chats")).getByRole("option", { name: `${olderId} · cancelled` })).toBeInTheDocument();
+  expect(within(screen.getByLabelText("Saved chats")).getByRole("option", { name: `${olderId} · Cancelled` })).toBeInTheDocument();
   expectWrites();
  });
  it.each(["released", "failed"])("ignores a late %s read for the earlier selected turn", async outcome => {
@@ -269,9 +270,9 @@ describe("active retained history identity", () => {
   fireEvent.change(turns, { target: { value: id.turn } });
   await act(async () => pending.resolve(outcome === "released" ? reply(retained("succeeded", olderId)) : new Response(JSON.stringify({ error: "Synthetic late denied read" }), { status: 403 })));
   await expectSelected("running");
-  expect(screen.queryByText(/Status: succeeded/)).toBeNull();
+  expect(screen.queryByText(/Status: Succeeded/)).toBeNull();
   expect(screen.queryByText(/Synthetic late denied read/)).toBeNull();
-  expect(within(turns).getByRole("option", { name: `${olderId} · cancelled` })).toBeInTheDocument();
+  expect(within(turns).getByRole("option", { name: `${olderId} · Cancelled` })).toBeInTheDocument();
   expectWrites();
  });
 });

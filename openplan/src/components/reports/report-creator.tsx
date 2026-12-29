@@ -1,4 +1,5 @@
 "use client";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { GuidedComparisonPicker } from "@/components/reports/guided-comparison-picker";
 
 /**
@@ -54,6 +55,7 @@ import {
 } from "@/lib/reports/catalog";
 import { REPORT_SUMMARY_MAX_LENGTH, REPORT_TITLE_MAX_LENGTH } from "@/lib/reports/text-limits";
 import { selectInitialPlanningProjectId } from "@/lib/projects/planning-context";
+import { countyRunStageLabelFor } from "@/lib/models/county-onramp";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import type { ReportSafetyIngestOption } from "@/lib/reports/safety-evidence-selection";
 import type { ModelingClaimStatus } from "@/lib/models/evidence-backbone";
@@ -204,6 +206,7 @@ type ReportFlowValues = {
 };
 
 export function ReportCreator({
+  calendar = null,
   projects,
   runs,
   modelingCountyRuns = [],
@@ -214,6 +217,7 @@ export function ReportCreator({
   projectsUnreadable = false,
   safetyIngestOptionsByProject = {},
 }: {
+  calendar?: WorkspaceCalendar | null;
   projects: ProjectOption[];
   runs: RunOption[];
   modelingCountyRuns?: ModelingCountyRunOption[];
@@ -415,7 +419,7 @@ export function ReportCreator({
       {
         id: "evidence",
         title: "Analysis citations",
-        hint: "Optional. You can attach analysis later, and a report with nothing attached simply makes no modelling claims.",
+        hint: "Optional. You can attach analysis later, and a report with nothing attached simply makes no modeling claims.",
         fields: [
           { name: "modelingCountyRunId", label: "Modeling evidence" },
           { name: "runIds", label: "Linked analysis runs" },
@@ -479,7 +483,7 @@ export function ReportCreator({
                     {run.title}
                   </span>
                   <span className="block text-label text-muted-foreground">
-                    {new Date(run.created_at).toLocaleString("en-US")}
+                    {formatWorkspaceRecordTime(run.created_at, calendar)}
                   </span>
                 </span>
               </label>
@@ -508,7 +512,7 @@ export function ReportCreator({
                         {safetyOptions.map((option) => (
                           <option key={option.id} value={option.id}>
                             {option.sourceLabel} · {option.crashCount.toLocaleString("en-US")} reported ·{" "}
-                            {new Date(option.createdAt).toLocaleDateString("en-US")}
+                            {formatWorkspaceRecordTime(option.createdAt, calendar)}
                           </option>
                         ))}
                       </select>
@@ -575,7 +579,7 @@ export function ReportCreator({
                   <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-3 text-sm">
                     <p className="font-medium text-foreground">
                       {selectedModelingCountyRun.geographyLabel ?? "County run"} ·{" "}
-                      {selectedModelingCountyRun.stage ?? "stage not recorded"}
+                      {countyRunStageLabelFor(selectedModelingCountyRun.stage) ?? "Stage not recorded"}
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                       {selectedModelingCountyRun.statusReason ??

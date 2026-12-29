@@ -1,5 +1,6 @@
 "use client";
 
+import { inWords } from "@/lib/text/words";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -117,8 +118,8 @@ export function ModelRecoveryPanel({ userId, workspaceId, modelId, runId, permis
         <Button type="button" className={recoveryControlClassName} size="sm" variant="ghost" disabled={busy} onClick={refresh}>Reload saved decisions</Button>
       </div>
       {inspection ? <section className="space-y-3" aria-label="Reviewed execution state">
-        <p>Recorded run status: <strong>{inspection.expected_state.status}</strong>. Reviewed version: {inspection.expected_state.updated_at}.</p>
-        <ul className="space-y-1">{inspection.expected_state.stages.map((stage) => <li key={stage.id}>{stageNames[stage.id] ?? `Stage ${stage.id}`}: {stage.status}. {stage.active_attempt_id ? "An attempt holds write authority." : "No active attempt is recorded."}</li>)}</ul>
+        <p>Recorded run status: <strong>{inWords(inspection.expected_state.status)}</strong>. Reviewed version: {inspection.expected_state.updated_at}.</p>
+        <ul className="space-y-1">{inspection.expected_state.stages.map((stage) => <li key={stage.id}>{stageNames[stage.id] ?? `Stage ${stage.id}`}: {inWords(stage.status)}. {stage.active_attempt_id ? "An attempt holds write authority." : "No active attempt is recorded."}</li>)}</ul>
         {active ? <>
           <label className="block space-y-1" htmlFor={fieldId}><span>Reason for abandoning this execution</span><Textarea id={fieldId} maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} disabled={busy || pending} /></label>
           <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} disabled={busy || pending} /><span>I understand that this revokes write authority without confirming process termination or restarting the model.</span></label>

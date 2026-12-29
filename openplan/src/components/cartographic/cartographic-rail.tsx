@@ -234,10 +234,7 @@ export function CartographicRail({ groups, accountControl }: CartographicRailPro
         ) : null}
         <div className="op-cart-rail__flex" />
         <div className="op-cart-rail__foot">
-          <div className="op-cart-rail__btn op-cart-rail__btn--ghost" aria-hidden={false}>
-            <ThemeToggle />
-            <span className="op-cart-rail__tip">Theme</span>
-          </div>
+          <ThemeToggle />
         </div>
       </div>
     </aside>

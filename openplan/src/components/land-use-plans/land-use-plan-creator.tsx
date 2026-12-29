@@ -42,6 +42,8 @@ function CreationForm({ actorId, workspaceId, canWrite, descriptorHashes }: Prop
   const pending = records.filter(record => record.value?.kind === "pending" || !record.value);
   const submitted = records.some(record => record.value && record.value.kind !== "draft" && record.value.draft.instanceId === form?.instanceId);
   const locked = busy || !canWrite;
+  const area = form?.fields.context.place;
+  const needsBoundary = area?.mode === "place" ? !area.kind || !area.geoid : !area?.geometryText.trim();
 
   function read() {
     try { const next = readCreationRecords(localStorage, scope); setRecords(next); setReady(true); return next; }
@@ -157,8 +159,11 @@ function CreationForm({ actorId, workspaceId, canWrite, descriptorHashes }: Prop
       <PlanStudyAreaFields key={form.instanceId} value={form.fields.context} onChange={context => change({ ...form.fields, context })} hasSavedArea={false} disabled={locked} />
       <PlanAuthorityFields value={form.fields.context} onChange={context => change({ ...form.fields, context })} disabled={locked} />
       <label className="flex max-w-prose items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} disabled={locked} onChange={event => setReviewed(event.target.checked)} className="mt-1" />I reviewed the plan area, responsible bodies and selected checklist. Unresolved authority remains stated above.</label>
+      {needsBoundary && canWrite ? (
+        <p className="text-sm" role="status">Set the study boundary in Plan area. Search for a place, draw the area or upload a boundary file.</p>
+      ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button disabled={locked || !ready || !reviewed || pending.length > 0 || submitted} onClick={() => void create()}>{busy ? "Confirming creation…" : "Create plan and first working version"}</Button>
+        <Button disabled={locked || needsBoundary || !ready || !reviewed || pending.length > 0 || submitted} onClick={() => void create()}>{busy ? "Confirming creation…" : "Create plan and first working version"}</Button>
         <Button variant="outline" onClick={() => download(JSON.stringify(form))}>Download this draft</Button>
       </div>
     </div> : <p className="mt-4 text-sm">Reading saved creation copies…</p>}

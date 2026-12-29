@@ -401,7 +401,7 @@ describe("AppCopilot", () => {
     expect(chatBody.kind).toBe("workspace");
     // The server dates the agent's "today" in this zone, not in UTC.
     expect(chatBody.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
-    expect(screen.queryByText(/get a standard summary until/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No AI key is set for this chat/)).not.toBeInTheDocument();
     expect(screen.getByText(/Typed questions go to the AI/)).toBeInTheDocument();
   });
 
@@ -413,7 +413,7 @@ describe("AppCopilot", () => {
       fireEvent.change(screen.getByPlaceholderText(/Ask about project status/), { target: { value: question } });
       fireEvent.click(screen.getByRole("button", { name: /Send/ }));
     };
-    const keyNote = () => screen.queryByText(/Typed questions here get a standard summary until an owner or admin/);
+    const keyNote = () => screen.queryByText(/No AI key is set for this chat/);
     const contextCalls = () => fetchMock.mock.calls.filter((call) => String(call[0]).startsWith("/api/assistant/context"));
     const closeDrawer = () => fireEvent.click(screen.getByRole("button", { name: "Close Planner Agent" }));
     // jsdom cannot follow a link. The drawer's own handler still runs.
@@ -522,6 +522,83 @@ describe("AppCopilot", () => {
       await waitFor(() => expect(calls("/api/assistant")).toHaveLength(2));
       expect(calls("/api/assistant/chat"), "the refusal is remembered").toHaveLength(1);
     });
+  });
+
+  describe("a built-in reply", () => {
+    const reply = {
+      workflowId: "workspace-funding", label: "Funding", title: "Funding for Foothill COG",
+      summary: "1 project has awards not fully invoiced.", note: "No AI read this question.",
+      findings: ["Finish the work in [Main Street](/projects/p1#project-invoices)."],
+      nextSteps: ["Open [the report](/reports/r1) to check the packet."], evidence: [],
+      quickLinks: ["One", "Two", "Three", "Four"].map((name) => ({ id: name, label: `Open page ${name}`, href: `/grants?view=${name}` })),
+    };
+    const answerWith = (response: unknown) => {
+      const baseFetch = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (input, init) => {
+        if (String(input).startsWith("/api/assistant/context")) return jsonResponse({ preview: previewFixture, chatAvailable: false });
+        return String(input) === "/api/assistant" ? (response instanceof Response ? response : jsonResponse({ response })) : baseFetch(input, init);
+      });
+    };
+    const ask = (question: string) => {
+      fireEvent.change(screen.getByPlaceholderText(/Ask about project status/), { target: { value: question } });
+      fireEvent.click(screen.getByRole("button", { name: /Send/ }));
+    };
+    const scrolledTo = () => vi.mocked(Element.prototype.scrollIntoView).mock.contexts.map((element) => (element as Element).textContent);
+
+    it("comes into view with its question, and a screen reader hears both steps", async () => {
+      answerWith(reply);
+      await openPanel();
+      const status = within(screen.getByRole("dialog")).getAllByRole("status").find((element) => element.classList.contains("sr-only"))!;
+      expect(status).toHaveTextContent("");
+      expect(scrolledTo(), "opening the drawer stays at the top").toEqual([]);
+
+      ask("What is unpaid?");
+      expect(status).toHaveTextContent("Preparing a reply.");
+      expect(scrolledTo()).toEqual([expect.stringContaining("What is unpaid?")]);
+
+      await screen.findByText("Funding for Foothill COG");
+      expect(status).toHaveTextContent("Reply ready: Funding for Foothill COG");
+      expect(scrolledTo()).toEqual([expect.stringContaining("What is unpaid?"), expect.stringContaining("What is unpaid?")]);
+    });
+
+    it("shows named links that close the drawer, no raw address, no empty section and three actions first", async () => {
+      answerWith(reply);
+      await openPanel();
+      ask("What is unpaid?");
+      await screen.findByText("No AI read this question.");
+      const dialog = screen.getByRole("dialog");
+      expect(dialog.textContent).not.toContain("/reports/r1");
+      expect(dialog.textContent).not.toContain("](");
+      expect(screen.getByRole("link", { name: "the report" })).toHaveAttribute("href", "/reports/r1");
+      expect(screen.queryByText("What this is based on")).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Open: Open page Four" }).closest("details"), "the first three show").toBeNull();
+      expect(screen.getByRole("link", { name: "Open: Open page Two" }).closest("details"), "the last is folded").not.toBeNull();
+
+      const link = screen.getByRole("link", { name: "Main Street" });
+      expect(link).toHaveAttribute("href", "/projects/p1#project-invoices");
+      link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+      fireEvent.click(link);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("shows a failure beside the question, and keeps the typed text", async () => {
+      answerWith(jsonResponse({ error: "Could not build the summary. Try again." }, 500));
+      await openPanel();
+      ask("What is unpaid?");
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("Could not build the summary. Try again.");
+      expect(scrolledTo().at(-1)).toContain("Could not build the summary.");
+      const asked = screen.getByText("What is unpaid?", { selector: "p" });
+      expect(asked.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByPlaceholderText(/Ask about project status/)).toHaveValue("What is unpaid?");
+    });
+  });
+
+  it("lists suggested actions without counters of nothing or internal terms", async () => {
+    await openPanel();
+    const text = screen.getByRole("dialog").textContent ?? "";
+    expect(text).toContain("Suggested actions");
+    expect(text).not.toMatch(/Operations summary|Execution status|navigation surface|Navigate only|tracked operation|Local queue|Pinned · 0|Snoozed · 0|Triage/i);
   });
 
   it("shows a retry affordance when the stream fails mid-reply", async () => {
@@ -993,10 +1070,10 @@ describe("AppCopilot", () => {
       return originalFetch(input, init);
     });
     await openPanel();
-    fireEvent.click(screen.getByRole("button", { name: "Project task · choose provider" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask about this project with your own AI" }));
     fireEvent.click(await screen.findByRole("button", { name: "Review draft submittal in conversation" }));
     expect(fetchMock.mock.calls.filter(call => (call[1] as RequestInit | undefined)?.method === "POST")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Project task · choose provider" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask about this project with your own AI" }));
     fireEvent.click(await screen.findByRole("button", { name: "Review draft submittal in conversation" }));
     expect(screen.getAllByRole("button", { name: "Approve & run" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Approve & run" }));

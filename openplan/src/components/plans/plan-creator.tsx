@@ -72,7 +72,7 @@ export function PlanCreator({ projects }: { projects: ProjectOption[] }) {
       {
         id: "identity",
         title: "Plan identity",
-        hint: "A name your colleagues would recognise, and what kind of plan it is.",
+        hint: "A name your colleagues would recognize, and what kind of plan it is.",
         fields: [
           {
             name: "title",
