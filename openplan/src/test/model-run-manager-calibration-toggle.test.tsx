@@ -64,6 +64,42 @@ describe("ModelRunManager per-run calibration toggle", () => {
     }
   });
 
+  it("stops a Trip Generation launch beside the scenario entry until one with land uses is chosen", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => ({ ok: true, json: async () => ({ modelRunId: "r" }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    const entry = { entryType: "alternative", status: "draft", assumptionCount: 0 };
+    renderManager({
+      scenarioEntries: [
+        { ...entry, id: "bare", label: "No land uses", hasTripGeneration: false },
+        { ...entry, id: "shops", label: "Shops", hasTripGeneration: true },
+      ],
+    });
+    selectRunMode("ite_trip_generation");
+    const field = screen.getByRole("combobox", { name: "Scenario entry (required)" });
+    const launch = () => fireEvent.click(screen.getByRole("button", { name: /Launch run/i }));
+
+    launch();
+    expect(field).toHaveFocus();
+    expect(field).toHaveAccessibleDescription(/Choose the scenario entry/);
+    fireEvent.change(field, { target: { value: "bare" } });
+    launch();
+    expect(field).toHaveAccessibleDescription(/no trip generation land uses/);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.change(field, { target: { value: "shops" } });
+    launch();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ scenarioEntryId: "shops", attachToScenarioEntry: false });
+  });
+
+  it("says where Trip Generation gets its entries when there are none", () => {
+    const { unmount } = renderManager({ initialEngineKey: "ite_trip_generation" });
+    expect(screen.getByRole("link", { name: /Choose a scenario set/ })).toHaveAttribute("href", `/models/${MODEL_ID}?tab=edit`);
+    unmount();
+    renderManager({ initialEngineKey: "ite_trip_generation", scenarioSetId: "set-1" });
+    expect(screen.getByRole("link", { name: /Open the scenario set/ })).toHaveAttribute("href", "/scenarios/set-1");
+  });
+
   it("hides the calibration checkbox for engines that cannot calibrate", () => {
     renderManager();
     // Default engine is the deterministic corridor engine — no calibration.

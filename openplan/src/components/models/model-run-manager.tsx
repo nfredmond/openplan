@@ -23,6 +23,7 @@ import { ModelRunCeqaVmtScreen } from "@/components/models/model-run-ceqa-vmt-sc
 import { ModelRunTripGenScreen } from "@/components/models/model-run-trip-gen-screen";
 import { ModelRunEmissionsPanel } from "@/components/models/model-run-emissions-panel";
 import { ModelRunZoneResolutionPanel } from "@/components/models/model-run-zone-resolution-panel";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { ModelRunEquityPanel } from "@/components/models/model-run-equity-panel";
 import { ModelRunEngagementPanel } from "@/components/models/model-run-engagement-panel";
 import { ModelRunScreeningGradeNote } from "@/components/models/model-run-screening-grade-note";
@@ -83,6 +84,8 @@ type ScenarioEntryOption = {
   entryType: string;
   status: string;
   assumptionCount: number;
+  /** Whether the entry has the land uses Trip Generation runs on. */
+  hasTripGeneration?: boolean;
 };
 
 /**
@@ -243,6 +246,8 @@ type ModelRunManagerProps = {
    * default.
    */
   initialEngineKey?: ManagedRunModeKey;
+  /** The model's primary scenario set, where its scenario entries are kept. */
+  scenarioSetId?: string | null;
   /** The scenario this model opens ready to run; normally the saved baseline. */
   initialScenarioEntryId?: string;
 };
@@ -471,6 +476,7 @@ export function ModelRunManager({
   workspaceId = null,
   transitFeeds = [],
   initialEngineKey = "deterministic_corridor_v1",
+  scenarioSetId = null,
   initialScenarioEntryId = "",
 }: ModelRunManagerProps) {
   const router = useRouter();
@@ -539,8 +545,10 @@ export function ModelRunManager({
   // The transit skim runs in the AequilibraE worker, so only the two engines
   // that reach it may name a feed. Offering the control on an engine whose run
   // never skims transit would be a setting with no effect.
+  const isTripGeneration = engineKey === "ite_trip_generation";
+  const usesStudyArea = !isTripGeneration;
   const attachesResults = launchAttachesToScenarioEntry(engineKey);
-  const usesStudyArea = engineKey !== "ite_trip_generation";
+  const fields = useFieldRefusal<"scenario">(() => "managed-run-scenario");
   const supportsTransitFeed = engineKey === "aequilibrae" || engineKey === "behavioral_demand";
   const selectedTransitFeed = useMemo(
     () => transitFeeds.find((feed) => feed.id === transitFeedId) ?? null,
@@ -623,6 +631,16 @@ export function ModelRunManager({
     setError(null);
     setLaunchNotice(null);
     setExecutionOutlook(null);
+    fields.clear();
+    if (isTripGeneration && !selectedScenarioEntry?.hasTripGeneration) {
+      fields.refuse(
+        "scenario",
+        selectedScenarioEntry
+          ? "This entry has no trip generation land uses. Add them on its scenario page, or choose another entry."
+          : "Choose the scenario entry whose land uses this run should use."
+      );
+      return;
+    }
     setIsLaunching(true);
 
     try {
@@ -873,7 +891,10 @@ export function ModelRunManager({
               id="managed-run-engine"
               className="module-select"
               value={engineKey}
-              onChange={(event) => setEngineKey(event.target.value as ManagedRunModeKey)}
+              onChange={(event) => {
+                fields.clear();
+                setEngineKey(event.target.value as ManagedRunModeKey);
+              }}
             >
               {MANAGED_RUN_MODE_DEFINITIONS.map((mode) => (
                 <option key={mode.key} value={mode.key}>
@@ -1076,21 +1097,33 @@ export function ModelRunManager({
 
           <div className="space-y-1.5">
             <label htmlFor="managed-run-scenario" className="text-compact font-semibold">
-              Scenario entry (optional)
+              {isTripGeneration ? "Scenario entry (required)" : "Scenario entry (optional)"}
             </label>
             <select
               id="managed-run-scenario"
               className="module-select"
               value={scenarioEntryId}
               onChange={(event) => setScenarioEntryId(event.target.value)}
+              aria-required={isTripGeneration}
+              {...fields.propsFor("scenario")}
             >
-              <option value="">Not attached to a scenario entry</option>
+              <option value="">{isTripGeneration ? "Choose a scenario entry" : "Not attached to a scenario entry"}</option>
               {scenarioEntries.map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.label} · {entry.entryType} · {entry.assumptionCount} assumption{entry.assumptionCount === 1 ? "" : "s"}
                 </option>
               ))}
             </select>
+            {fields.noteFor("scenario")}
+            {isTripGeneration && scenarioEntries.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                {scenarioSetId ? (
+                  <Link href={`/scenarios/${scenarioSetId}`} className="underline underline-offset-2">Open the scenario set to add an entry</Link>
+                ) : (
+                  <Link href={`/models/${modelId}?tab=edit`} className="underline underline-offset-2">Choose a scenario set under Edit model</Link>
+                )}
+              </p>
+            ) : null}
           </div>
 
           {attachesResults ? (

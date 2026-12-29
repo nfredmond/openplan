@@ -220,7 +220,10 @@ function ScenarioEntryLaunchButton({
       setError("Select a model before launching.");
       return;
     }
-
+    if (selectedEngineKey === "ite_trip_generation" && !entry.assumptions_json?.tripGenProgram) {
+      setError("Add trip generation land uses to this entry first.");
+      return;
+    }
 
     setError(null);
     setIsLaunching(true);

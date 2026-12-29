@@ -70,6 +70,20 @@ describe("a run launched from a scenario entry", () => {
     expect(screen.getByText("The run is saved with the model, not attached to this entry.")).toBeInTheDocument();
   });
 
+  it("does not start Trip Generation on an entry with no land uses", async () => {
+    renderEntry({ lanes: 2 }, { models });
+    engine("ite_trip_generation");
+    launch();
+    expect(screen.getByText(/Add trip generation land uses/)).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+  });
+
+  it("starts it on an entry that has them", async () => {
+    renderEntry(SAVED, { models });
+    engine("ite_trip_generation");
+    launch();
+    await waitFor(() => expect(bodies[0]).toMatchObject({ engineKey: "ite_trip_generation", scenarioEntryId: "entry", attachToScenarioEntry: false }));
+  });
 });
 
 describe("the scenario entry form edits assumptions line by line", () => {

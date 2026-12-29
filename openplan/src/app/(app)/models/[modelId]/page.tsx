@@ -750,6 +750,7 @@ export default async function ModelDetailPage({
     entryType: entry.entry_type,
     status: entry.status,
     assumptionCount: countPlanningFields(planningFields(entry.assumptions_json)),
+    hasTripGeneration: Boolean(entry.assumptions_json?.tripGenProgram),
   }));
   /**
    * Which study area this model's run form opens with.
@@ -938,6 +939,7 @@ export default async function ModelDetailPage({
               defaultCorridorText={defaultCorridorText}
               studyAreaOriginLabel={studyArea.originLabel}
               scenarioEntries={scenarioEntryOptions}
+              scenarioSetId={model.scenario_set_id}
               modelRuns={modelRuns}
               runTotal={modelRunsUnreadable ? null : modelRunsResult.count ?? modelRuns.length}
               schemaPending={modelRunsSchemaPending}
