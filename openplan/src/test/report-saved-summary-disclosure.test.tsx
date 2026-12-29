@@ -19,7 +19,7 @@ describe("saved report summary disclosure", () => {
 
   it("names each packet section once", () => {
     render(<ReportCompositionAudit calendar={null} reportId="report-1" enabledSectionsCount={1} artifactList={[]} runs={[]}
-      sectionList={[{ id: "s-1", section_key: "status_snapshot", title: "Current status", enabled: true }]} />);
+      sectionList={[{ id: "s-1", section_key: "status_snapshot", title: "Current status", enabled: true, sort_order: 0, config_json: {} }]} />);
     const heading = screen.getByRole("heading", { name: "Current status" });
     expect(heading.parentElement).toHaveTextContent(/^Current status$/);
   });
