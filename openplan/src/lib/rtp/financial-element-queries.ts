@@ -15,6 +15,8 @@
  * a read that failed — which is the same defect class as telling a planner
  * their portfolio is empty.
  */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type {
   RtpFinancialLineInput,
   RtpFiscalEntryKind,
@@ -23,20 +25,7 @@ import type {
 
 type QueryResult = { data: unknown; error: { message?: string | null } | null };
 
-export interface RtpFinancialElementSupabaseLike {
-  from(table: string): {
-    select(columns: string): {
-      eq(
-        column: string,
-        value: string
-      ): {
-        order(column: string, options: { ascending: boolean }): PromiseLike<QueryResult> & {
-          order(column: string, options: { ascending: boolean }): PromiseLike<QueryResult>;
-        };
-      };
-    };
-  };
-}
+export type RtpFinancialElementSupabaseLike = Pick<SupabaseClient, "from">;
 
 /** The projection every surface must select before rendering a band. */
 export const RTP_HORIZON_BAND_COLUMNS =
@@ -121,25 +110,43 @@ export async function loadRtpFinancialElement(
   rtpCycleId: string
 ): Promise<RtpFinancialElement> {
   const [bandsResult, linesResult, measuresResult] = await Promise.all([
-    supabase
-      .from("rtp_horizon_bands")
-      .select(RTP_HORIZON_BAND_COLUMNS)
-      .eq("rtp_cycle_id", rtpCycleId)
-      .order("sort_order", { ascending: true })
-      .order("start_year", { ascending: true }),
-    supabase
-      .from("rtp_financial_assumptions")
-      .select(RTP_FINANCIAL_ASSUMPTION_COLUMNS)
-      .eq("rtp_cycle_id", rtpCycleId)
-      .order("created_at", { ascending: true }),
-    supabase
-      .from("rtp_performance_measures")
-      .select(RTP_PERFORMANCE_MEASURE_COLUMNS)
-      .eq("rtp_cycle_id", rtpCycleId)
-      .order("sort_order", { ascending: true }),
+    readEveryPageAsResult<BandRow>(
+      (from, to) =>
+        supabase
+          .from("rtp_horizon_bands")
+          .select(RTP_HORIZON_BAND_COLUMNS)
+          .eq("rtp_cycle_id", rtpCycleId)
+          .order("sort_order", { ascending: true })
+          .order("start_year", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "this plan has more periods than could be read"
+    ),
+    readEveryPageAsResult<LineRow>(
+      (from, to) =>
+        supabase
+          .from("rtp_financial_assumptions")
+          .select(RTP_FINANCIAL_ASSUMPTION_COLUMNS)
+          .eq("rtp_cycle_id", rtpCycleId)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "this plan has more revenue and cost lines than could be read"
+    ),
+    readEveryPageAsResult<MeasureRow>(
+      (from, to) =>
+        supabase
+          .from("rtp_performance_measures")
+          .select(RTP_PERFORMANCE_MEASURE_COLUMNS)
+          .eq("rtp_cycle_id", rtpCycleId)
+          .order("sort_order", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "this plan has more performance measures than could be read"
+    ),
   ]);
 
-  const bands = ((bandsResult.data ?? []) as BandRow[]).map((band) => ({
+  const bands = (bandsResult.data ?? []).map((band) => ({
     id: band.id,
     label: band.label,
     startYear: band.start_year,
@@ -151,7 +158,7 @@ export async function loadRtpFinancialElement(
     sortOrder: band.sort_order,
   }));
 
-  const lines = ((linesResult.data ?? []) as LineRow[]).map((line) => ({
+  const lines = (linesResult.data ?? []).map((line) => ({
     id: line.id,
     horizonBandId: line.horizon_band_id,
     entryKind: line.entry_kind as RtpFiscalEntryKind,
@@ -161,7 +168,7 @@ export async function loadRtpFinancialElement(
     notes: line.notes,
   }));
 
-  const measures = ((measuresResult.data ?? []) as MeasureRow[]).map((measure) => ({
+  const measures = (measuresResult.data ?? []).map((measure) => ({
     id: measure.id,
     measureKey: measure.measure_key,
     label: measure.label,

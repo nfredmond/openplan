@@ -1,5 +1,6 @@
 import { currentModelResultRows } from "@/lib/models/attempt-output-read";
 import { notFound } from "next/navigation";
+import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { formatRtpPortfolioRoleLabel } from "@/lib/rtp/catalog";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -161,11 +162,18 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
   // (found 2026-08-16), so a link row inserted from another workspace against
   // this cycle's id would have published that workspace's project names and
   // award amounts on a resident-facing page. Same scope on both reads, always.
-  const linksResult = await supabase
-    .from("project_rtp_cycle_links")
-    .select("id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, projects(id, workspace_id, name, status, summary)")
-    .eq("rtp_cycle_id", cycle.id)
-    .eq("workspace_id", cycle.workspace_id);
+  const linksResult = await readEveryPageAsResult<LinkRow>(
+    (from, to) =>
+      supabase
+        .from("project_rtp_cycle_links")
+        .select("id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, projects(id, workspace_id, name, status, summary)")
+        .eq("rtp_cycle_id", cycle.id)
+        .eq("workspace_id", cycle.workspace_id)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    "the plan's project list has more rows than could be read"
+  );
   const linksFailed = reads.check("the projects in this plan", linksResult);
 
   // The same per-cycle project map the agency sees, built HERE with the page's
@@ -202,7 +210,7 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
         mapLinksResult.count == null ? null : Math.max(0, mapLinksResult.count - mapLinks.dropped)
       );
 
-  const links = keepLinksInsideWorkspace((linksResult.data ?? []) as LinkRow[], cycle.workspace_id).rows;
+  const links = keepLinksInsideWorkspace(linksResult.data ?? [], cycle.workspace_id).rows;
   const evidenceRunIds = Array.from(
     new Set(links.map((link) => link.evidence_model_run_id).filter((id): id is string => Boolean(id))),
   );
@@ -214,17 +222,21 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
   // so a project with none simply shows no funding line. Workspace-scoped like
   // every other read on this page: project ids arrive from the links read, and
   // an id list is not an authorization.
-  const awardsResult = linkedProjectIds.length
-    ? await supabase
+  const awardsResult = await readEveryPageByIds<{ project_id: string; title: string; awarded_amount: number | string | null }>(
+    linkedProjectIds,
+    (ids, from, to) =>
+      supabase
         .from("funding_awards")
         .select("project_id, title, awarded_amount")
-        .in("project_id", linkedProjectIds)
+        .in("project_id", ids)
         .eq("workspace_id", cycle.workspace_id)
-    : { data: [], error: null };
+        .order("id", { ascending: true })
+        .range(from, to),
+    "the plan's awards have more rows than could be read"
+  );
   reads.check("committed funding for these projects", awardsResult);
-  const awardData = awardsResult.data;
   const awardsByProject = new Map<string, Array<{ title: string; amount: number }>>();
-  for (const row of (awardData ?? []) as Array<{ project_id: string; title: string; awarded_amount: number | string | null }>) {
+  for (const row of awardsResult.data ?? []) {
     const amount = Number(row.awarded_amount ?? 0);
     if (!Number.isFinite(amount)) continue;
     const list = awardsByProject.get(row.project_id) ?? [];
@@ -235,9 +247,14 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
   // Engine + status + claim tier travel with the title: a run's name alone
   // cannot tell a reader whether it is a calibrated run or a failed sketch.
   const [kpiResult, evidenceDisclosures] = await Promise.all([
-    evidenceRunIds.length
-      ? supabase.from("model_run_kpis").select("id, run_id, attempt_id, kpi_name, value, geometry_ref").in("run_id", evidenceRunIds).in("kpi_name", [...RTP_EVIDENCE_KPI_NAMES])
-      : Promise.resolve({ data: [], error: null }),
+    readEveryPageByIds<RtpModelingEvidenceKpiRow>(
+      evidenceRunIds,
+      (ids, from, to) =>
+        supabase.from("model_run_kpis").select("id, run_id, attempt_id, kpi_name, value, geometry_ref").in("run_id", ids).in("kpi_name", [...RTP_EVIDENCE_KPI_NAMES])
+          .order("id", { ascending: true })
+          .range(from, to),
+      "the model results behind this plan have more rows than could be read"
+    ),
     loadRtpEvidenceRunDisclosures(supabase as unknown as RtpEvidenceSupabaseLike, evidenceRunIds),
   ]);
 

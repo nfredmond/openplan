@@ -1,5 +1,6 @@
+import { pagingFake } from "./helpers/paging-fake";
+import { sortedSelectColumns } from "./helpers/sorted-select-columns";
 import { createAiUsageMeterFake, reserveThroughFakeMeter } from "./helpers/ai-usage-meter-fake";
-import { exactCountResult } from "./helpers/exact-count-result";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { ENGAGEMENT_NARRATIVE_CAVEAT } from "@/lib/grants/engagement-evidence";
@@ -107,12 +108,12 @@ const baseCycle = {
   public_review_close_at: null,
 };
 
-type ReadFixture = { data: unknown; error: { message: string } | null; count?: number | null };
+type ReadFixture = { data: unknown; error: { message: string } | null };
 type FinancialTable = "funding_awards" | "funding_opportunities" | "billing_invoice_records";
-type FinancialSelect = { table: FinancialTable; columns: string; options?: { count?: string } };
+type FinancialSelect = { table: FinancialTable; columns: string };
 
-function chainable(fixture: ReadFixture, onSelect?: (columns: string, options?: { count?: string }) => void) {
-  const result = exactCountResult(fixture);
+function chainable(fixture: ReadFixture, onSelect?: (columns: string) => void) {
+  const result = fixture;
   const chain: Record<string, unknown> = {
     maybeSingle: vi.fn(async () => result),
     then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
@@ -124,14 +125,10 @@ function chainable(fixture: ReadFixture, onSelect?: (columns: string, options?: 
      * returned the whole fixture would model a server with no row cap — the one
      * server on which that defect cannot appear.
      */
-    range: vi.fn(async (from: number, toInclusive: number) => {
-      if (result.error) return result;
-      const rows = Array.isArray(result.data) ? result.data : [];
-      return { data: rows.slice(from, toInclusive + 1), error: null };
-    }),
+    range: vi.fn(pagingFake(() => result, { serverCap: 1000 }).range),
   };
-  chain.select = vi.fn((columns: string, options?: { count?: string }) => {
-    onSelect?.(columns, options);
+  chain.select = vi.fn((columns: string) => {
+    onSelect?.(columns);
     return chain;
   });
   for (const method of ["eq", "in", "order", "limit"]) {
@@ -173,8 +170,8 @@ function installClient(overrides?: {
       }
       if (readError) return chainable({ data: null, error: readError });
       if (table === "funding_awards" || table === "funding_opportunities" || table === "billing_invoice_records") {
-        return chainable(overrides?.financialReads?.[table] ?? { data: [], error: null }, (columns, options) => {
-          financialSelects.push({ table, columns, options });
+        return chainable(overrides?.financialReads?.[table] ?? { data: [], error: null }, (columns) => {
+          financialSelects.push({ table, columns });
         });
       }
       if (table === "rtp_cycle_chapters") return chainable({ data: chapter, error: null });
@@ -255,21 +252,26 @@ const FINANCIAL_PROJECTIONS: Record<FinancialTable, string> = {
   billing_invoice_records: "project_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
 };
 const FINANCIAL_TABLES = Object.keys(FINANCIAL_PROJECTIONS) as FinancialTable[];
-const FINANCIAL_COMPLETENESS_ERROR = "Complete funding currency/version source sets are unavailable. No partial financial snapshot is accepted.";
 
-/** Each complete legacy set has one row; only the selected count changes in a refusal case. */
+/** One award, one opportunity and one invoice on the linked project. */
 function financialReads(): Record<FinancialTable, ReadFixture> {
   const projectId = "44444444-4444-4444-8444-444444444444";
   const awardId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
   return {
-    funding_awards: { data: [{ project_id: projectId, id: awardId, awarded_amount: "100.01", match_amount: "0.00", risk_flag: "none", obligation_due_at: null, updated_at: null, created_at: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false }], count: 1, error: null },
-    funding_opportunities: { data: [{ project_id: projectId, expected_award_amount: "25.01", decision_state: "pursue", opportunity_status: "open", closes_at: null, updated_at: null, created_at: null, has_source_backed_issuance: false }], count: 1, error: null },
-    billing_invoice_records: { data: [{ project_id: projectId, status: "paid", amount: "10.01", retention_percent: "0", retention_amount: "0.00", net_amount: "10.01", due_date: null, invoice_date: null, created_at: null, funding_award_id: awardId, award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }], count: 1, error: null },
+    funding_awards: { data: [{ project_id: projectId, id: awardId, awarded_amount: "100.01", match_amount: "0.00", risk_flag: "none", obligation_due_at: null, updated_at: null, created_at: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false }], error: null },
+    funding_opportunities: { data: [{ project_id: projectId, expected_award_amount: "25.01", decision_state: "pursue", opportunity_status: "open", closes_at: null, updated_at: null, created_at: null, has_source_backed_issuance: false }], error: null },
+    billing_invoice_records: { data: [{ project_id: projectId, status: "paid", amount: "10.01", retention_percent: "0", retention_amount: "0.00", net_amount: "10.01", due_date: null, invoice_date: null, created_at: null, funding_award_id: awardId, award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }], error: null },
   };
 }
 
 function expectFinancialSelects(selects: FinancialSelect[]) {
-  expect(selects).toEqual(FINANCIAL_TABLES.map((table) => ({ table, columns: FINANCIAL_PROJECTIONS[table], options: { count: "exact" } })));
+  for (const table of FINANCIAL_TABLES) {
+    const asked = selects.filter((select) => select.table === table);
+    expect(asked.length).toBeGreaterThan(0);
+    for (const { columns } of asked) {
+      expect(sortedSelectColumns(columns)).toEqual(expect.arrayContaining(sortedSelectColumns(FINANCIAL_PROJECTIONS[table])));
+    }
+  }
 }
 
 const updateSingleMock = vi.fn();
@@ -477,7 +479,7 @@ describe("/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft POST", () => {
     );
   });
 
-  it("chapter financial completeness accepts three complete one-row source sets", async () => {
+  it("drafts from the linked projects' awards, opportunities and invoices", async () => {
     const selects = installClient({ financialReads: financialReads() });
     const response = await postChapterDraft(jsonRequest("POST"), routeContext());
     expect(response.status).toBe(201);
@@ -489,25 +491,19 @@ describe("/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft POST", () => {
     expect(mockAudit.error).not.toHaveBeenCalled();
   });
 
-  it.each(FINANCIAL_TABLES.flatMap((table) => [0, 2].map((count) => ({ table, count }))))(
-    "chapter financial completeness refuses $table count=$count with one successful row",
-    async ({ table, count }) => {
-      const reads = financialReads();
-      reads[table] = { ...reads[table], count };
-      const selects = installClient({ financialReads: reads });
-      const response = await postChapterDraft(jsonRequest("POST"), routeContext());
-      expect(response.status).toBe(500);
-      expect(await response.json()).toEqual({ error: "Unexpected error while drafting chapter" });
-      expectFinancialSelects(selects);
-      expect(mockAudit.error).toHaveBeenCalledWith("chapter_draft_unhandled_error", expect.objectContaining({
-        error: expect.objectContaining({ name: "Error", message: FINANCIAL_COMPLETENESS_ERROR }),
-      }));
-      expect(generateTextMock).not.toHaveBeenCalled();
-      expect(anthropicMock).not.toHaveBeenCalled();
-      expect(meter.insert).not.toHaveBeenCalled();
-      expect(draftInsertMock).not.toHaveBeenCalled();
-    }
-  );
+  it.each(FINANCIAL_TABLES)("does not draft from an unfinished %s read", async (table) => {
+    const reads = financialReads();
+    // More rows than the read will page through: it reports the read as unfinished.
+    const [row] = reads[table].data as unknown[];
+    reads[table] = { data: Array.from({ length: 100_001 }, () => row), error: null };
+    installClient({ financialReads: reads });
+    const response = await postChapterDraft(jsonRequest("POST"), routeContext());
+    expect(response.status).toBe(500);
+    expect(generateTextMock).not.toHaveBeenCalled();
+    expect(anthropicMock).not.toHaveBeenCalled();
+    expect(meter.insert).not.toHaveBeenCalled();
+    expect(draftInsertMock).not.toHaveBeenCalled();
+  });
 
   it("respects the OPENPLAN_ASSISTANT_MODEL override", async () => {
     vi.stubEnv("OPENPLAN_ASSISTANT_MODEL", "claude-haiku-4-5");

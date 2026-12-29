@@ -63,6 +63,9 @@ No database change. Deploy as usual.
 - An awarded or skipped call is no longer marked as closing soon or told to "keep monitoring". Setting a decision date after the application closes shows a warning.
 - Renaming a tracked opportunity says when that removes it from its catalog program.
 - A money entry that is not a number is refused and kept on screen. It used to clear the saved amount.
+- The number of calls closing soon matches on Grants, projects, My Work and the assistant. A pursue-or-skip decision due soon is counted separately.
+- Dates and times for funding calls, programs, awards, project records and a plan's public review are entered and shown on the workspace clock, with the time zone named. A time that cannot be read is refused instead of saved as no date.
+- People with view-only access no longer see forms for programs, funding calls or awards that they cannot save.
 
 **Invoicing and local measures**
 
@@ -73,6 +76,8 @@ No database change. Deploy as usual.
 - Staff can correct a draft reimbursement request and update the status of its documents.
 - The Reimbursement tab has one summary and shorter rows, and the page opens sooner.
 - Saving one maintenance-of-effort figure no longer clears the other.
+- The evidence badge on a reimbursement request counts only records for its own award, and reads all of them. When a project has several awards, a submittal that names none supports none.
+- Reimbursement totals show exact amounts, with requests under recorded award terms totaled separately in the award's currency.
 
 **Regional plans**
 
@@ -82,11 +87,14 @@ No database change. Deploy as usual.
 - Add several projects to a plan at once from the plan's own page, with search and checkboxes.
 - Download a plan's project list as a spreadsheet file.
 - Plan documents print dates on the workspace calendar and leave out notes meant for staff.
+- A plan with more than 1,000 projects shows the right counts and totals on every page, document, export and board packet, and in the assistant. A download is refused if part of the list cannot be read.
 
 **Programs**
 
 - Add and remove a program's projects with search and checkboxes. They show in a table with costs that you can download.
-- Saving a program edit keeps links a colleague added meanwhile, and people who cannot save do not see the form.
+- People who cannot save do not see the edit form.
+- Saving a program changes only the fields and links you edited. The form lists every plan, report and campaign in the workspace, and asks for another date when it cannot read the one typed.
+- A program and the programs list count every funding call, past 1,000. Likely dollars reads "Not set" when no pursued call has an amount, and says how many have one when only some do.
 
 **Public engagement**
 
@@ -129,6 +137,7 @@ No database change. Deploy as usual.
 - Suggested actions and typed questions work on the Grants, Invoicing, Engagement, Safety, Aerial, Knowledge Base and Data hub pages. They returned an error there before.
 - The project task box is readable in light mode, other projects are picked by name, and the drawer and approval box use fewer, plainer words.
 - In a workspace without an AI key, typed questions get a standard summary in one step, and the page says so before you ask.
+- The Planner Agent cannot edit a program, change its projects or rename a workspace.
 
 **Corridor analysis and Data hub**
 
@@ -140,10 +149,12 @@ No database change. Deploy as usual.
 - Corridor analysis describes a project only after you pick one.
 - Transit stops are counted inside the corridor instead of the rectangle around it, and a narrow corridor is counted by the census tracts it touches.
 - Download the Title VI service comparison. Group sizes that were not classified stay blank, and a threshold that is not a number is refused.
+- Census figures from only some counties are no longer shown as the whole study area. They are withheld and the run says why. A study area with an excluded center leaves out the tracts wholly inside it.
+- The Title VI service comparison covers every tract in the feed's service area, or says the read failed.
 
 **Models and aerial**
 
-- Choose which traffic run the volume map shows, and download its volumes.
+- Choose which traffic run the volume map shows, and download its volumes. Each file says whether it holds all links or only mapped links with traffic, rounded.
 - Change an aerial mission's status, correct its details and log its packages on the mission page.
 
 **Projects and help**

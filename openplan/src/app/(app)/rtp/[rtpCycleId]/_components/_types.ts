@@ -57,38 +57,6 @@ export type ProjectLinkProjectRow = {
   rtp_posture_updated_at: string | null;
 };
 
-export type ProjectFundingProfileRow = {
-  project_id: string;
-  funding_need_amount: number | null;
-  local_match_need_amount: number | null;
-};
-
-export type FundingAwardRow = import("@/lib/projects/funding").FundingAwardLike & {
-  project_id: string;
-  awarded_amount: number | string;
-  match_amount: number | string;
-  risk_flag: string;
-  obligation_due_at: string | null;
-};
-
-export type FundingOpportunityRow = {
-  project_id: string;
-  decision_state: string;
-  opportunity_status: string;
-  expected_award_amount: number | string | null;
-};
-
-export type BillingInvoiceRow = {
-  project_id: string;
-  funding_award_id: string | null;
-  status: string;
-  amount: number | string | null;
-  retention_percent: number | string | null;
-  retention_amount: number | string | null;
-  net_amount: number | string | null;
-  due_date: string | null;
-};
-
 export type ProjectRtpLinkRow = {
   id: string;
   project_id: string;

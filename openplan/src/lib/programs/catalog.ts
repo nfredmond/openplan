@@ -210,6 +210,44 @@ export function formatFundingOpportunityDecisionLabel(value: string | null | und
   return FUNDING_OPPORTUNITY_DECISION_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
 }
 
+/**
+ * Likely dollars across the calls a team is pursuing. A call with no amount is
+ * not $0: `amount` is null when calls are pursued and none has one, and `note`
+ * says how many amounts stand behind a partial total. A call with an award
+ * notice on file is no longer likely money, so every caller must read that
+ * flag: the programs list once left it out and counted such calls.
+ */
+export function summarizePursuedDollars(
+  opportunities: Array<{
+    decision_state: string;
+    opportunity_status: string;
+    expected_award_amount: number | string | null;
+    has_source_backed_issuance: boolean | null;
+  }>
+): { amount: number | null; note: string } {
+  const pursued = opportunities.filter(
+    (opportunity) =>
+      opportunity.decision_state === "pursue" &&
+      !opportunity.has_source_backed_issuance &&
+      opportunity.opportunity_status !== "awarded" &&
+      opportunity.opportunity_status !== "archived"
+  );
+  if (pursued.length === 0) return { amount: 0, note: "No calls are being pursued." };
+
+  const amounts = pursued
+    .map((opportunity) => opportunity.expected_award_amount)
+    .filter((value) => value !== null && value !== "")
+    .map(Number)
+    .filter(Number.isFinite);
+  if (amounts.length === pursued.length) {
+    return { amount: amounts.reduce((sum, value) => sum + value, 0), note: "For calls you are pursuing." };
+  }
+  return {
+    amount: amounts.length > 0 ? amounts.reduce((sum, value) => sum + value, 0) : null,
+    note: `${amounts.length} of ${pursued.length} pursued calls have an amount.`,
+  };
+}
+
 export function formatFundingAwardMatchPostureLabel(value: string | null | undefined): string {
   return FUNDING_AWARD_MATCH_POSTURE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
 }

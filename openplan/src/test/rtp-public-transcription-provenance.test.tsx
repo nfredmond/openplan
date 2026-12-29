@@ -1,3 +1,4 @@
+import { pagingFake } from "./helpers/paging-fake";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -58,6 +59,7 @@ function fakeQuery(tableName: string, record: RecordedRead) {
     in: (column: string, values: unknown) => typeof q;
     order: () => typeof q;
     limit: () => typeof q;
+    range: (from: number, toInclusive: number) => Promise<unknown>;
     maybeSingle: () => Promise<FakeResult>;
     then: (resolve: (value: FakeResult) => unknown) => Promise<unknown>;
   } = {
@@ -71,6 +73,7 @@ function fakeQuery(tableName: string, record: RecordedRead) {
     },
     order: () => q,
     limit: () => q,
+    range: pagingFake(() => resolveResult(), { serverCap: 1000 }).range,
     maybeSingle: async () => resolveResult(),
     then: (resolve) => Promise.resolve(resolveResult()).then(resolve),
   };
