@@ -127,12 +127,10 @@ describe("the participant map without a usable token", () => {
     );
 
     const notice = screen.getByTestId("engagement-map-unavailable");
-    const resident = notice.cloneNode(true) as HTMLElement;
-    resident.querySelector("details")?.remove();
-    expect(resident).toHaveTextContent(messages.messages["portal.mapMissingTitle"]);
-    expect(resident).toHaveTextContent(messages.messages["portal.mapMissingBody"]);
-    expect(resident.textContent).not.toMatch(/map key|whoever runs|Commenting and surveys/i);
-    expect(notice.querySelector("details")).toHaveTextContent("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN");
+    expect(notice).toHaveTextContent(messages.messages["portal.mapMissingTitle"]);
+    expect(notice).toHaveTextContent(messages.messages["portal.mapMissingBody"]);
+    expect(notice.textContent).not.toMatch(/map key|whoever runs|Commenting and surveys|NEXT_PUBLIC/i);
+    expect(notice.querySelector("details")).toBeNull();
   }, 60_000); // Loads the whole public page afresh, which is slow on a busy machine.
 
   it("shows one notice for the campaign overview and its paged review list", async () => {

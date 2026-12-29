@@ -473,9 +473,7 @@ export function PublicMapShell({
             testId="engagement-map-unavailable"
             className="mx-5 mt-4"
             title={t("portal.mapMissingTitle")}
-            // A resident cannot set a key. Every language says what they can
-            // still do, and the reason stays in the administrator's disclosure.
-            message={t("portal.mapMissingBody")}
+            residentMessage={t("portal.mapMissingBody")}
           />
         ) : null}
 
