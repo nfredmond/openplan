@@ -422,7 +422,7 @@ describe("ReportsPage", () => {
         latest_artifact_kind: "html", generated_at: at, updated_at: at, created_at: at, projects: project, rtp_cycles: null }], error: null });
       reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "report-1", generated_at: at, metadata_json: {
         ...(state === "writeback" ? { generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: "2026-10-17T00:00:00Z" } } : {}),
-        sourceContext: { evidenceChainSummary: { linkedRunCount: 1 }, ...(state === "untracked" ? {} : {
+        sourceContext: { evidenceChainSummary: { linkedRunCount: 1 }, ...(state === "changed" ? { projectFundingSnapshot: { fundingNeedAmount: 100 } } : {}), ...(state === "untracked" ? {} : {
           jurisdictionReadiness: state === "unavailable" ? { ...snapshot, payloadSha256: "f".repeat(64) }
             : state === "legacy" ? { ...snapshot, schema: "historical.v3" } : snapshot }) } } }], error: null });
       await renderPage();
@@ -445,6 +445,9 @@ describe("ReportsPage", () => {
         expect(screen.queryByText("Evidence chain current")).not.toBeInTheDocument();
         if (state === "changed") {
           expect(screen.getByText("Changed sources: Jurisdiction inputs.")).toBeInTheDocument();
+          expect(screen.getByText("Open the report for the full comparison.")).toBeInTheDocument();
+          expect(screen.getByText("Funding is compared in the report.")).toBeInTheDocument();
+          expect(screen.queryByText(/1 source area needs review/i)).toBeNull();
           expect(screen.getAllByText("Refresh recommended").length).toBeGreaterThan(0);
           expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
           expect(screen.getByText(/Next action: open this report and regenerate the packet/)).toBeInTheDocument();
@@ -723,7 +726,7 @@ describe("ReportsPage", () => {
 
     expect(screen.getAllByText(/Artifact-backed report/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Refresh recommended/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/1 source area needs review/i)).toBeInTheDocument();
+    expect(screen.getByText("Open the report for the full comparison.")).toBeInTheDocument();
     expect(screen.getByText(/Changed sources: Report metadata\./i)).toBeInTheDocument();
     expect(
       screen.getAllByText(/Action Next action: open this report and regenerate the packet\./i).length

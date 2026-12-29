@@ -1022,9 +1022,18 @@ export default async function ReportsPage({
                       that decide whether to rebuild. */}
                   <p className="flex flex-wrap items-center gap-2">
                     <StatusBadge tone={report.sourceReviewPosture.state === "ready" ? "success" : "warning"}>
-                      {report.sourceReviewPosture.label}
+                      {report.project_id && report.fundingSnapshot && report.sourceReviewPosture.state === "ready"
+                        ? "Checked sources match"
+                        : report.sourceReviewPosture.label}
                     </StatusBadge>
-                    <span className="text-foreground/90">{report.sourceReviewPosture.headline}</span>
+                    <span className="text-foreground/90">
+                      {report.project_id && report.sourceReviewDriftSummary.changedCount > 0
+                        ? "Open the report for the full comparison."
+                        : report.sourceReviewPosture.headline}
+                    </span>
+                    {report.project_id && report.fundingSnapshot ? (
+                      <span className="text-muted-foreground">Funding is compared in the report.</span>
+                    ) : null}
                     {report.sourceReviewPosture.changedSourceText ? (
                       <span className="text-muted-foreground">
                         Changed sources: {report.sourceReviewPosture.changedSourceText}.
