@@ -133,6 +133,13 @@ describe("InvoiceRecordComposer", () => {
     expect(screen.getByTestId("invoice-record-composer-open")).not.toHaveClass("whitespace-nowrap");
   });
 
+  it("breaks a long award or project name in the description instead of running past the box", () => {
+    const name = "FY2027_Regional_Active_Transportation_Award_Agreement_Final.pdf";
+    render(<InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} workspaceId="w1" canWrite projects={[]} description={name} reimbursementProfile={resolvedBinding()} />);
+    expect(screen.getByText(name)).toHaveClass("[overflow-wrap:anywhere]");
+    expect(screen.getByText(name).parentElement).toHaveClass("min-w-0");
+  });
+
   it("explains read-only access without offering invoice entry", () => {
     render(<InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} workspaceId="w1" canWrite={false} projects={[]} />);
     expect(screen.getByText("Read-only invoice access")).toBeInTheDocument();
