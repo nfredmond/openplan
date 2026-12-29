@@ -108,7 +108,7 @@ import {
   MEASURE_CLAIM_SWEEP_COLUMNS,
 } from "@/lib/measures/claims";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
-import { GRANT_DECISION_LABEL, fundingAwardEndsWork, fundingDeadlineFacts, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
+import { GRANT_DECISION_LABEL, fundingAwardEndsWork, fundingClosingText, fundingDeadlineFacts, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   CLOSED_DELIVERABLE_STATUS,
@@ -130,6 +130,7 @@ import {
 
 import { addDays } from "@/lib/dashboard/coming-up";
 import {
+  calendarDayOf,
   formatRecordedMoment,
   latestTodayAnywhere,
   resolveWorkspaceTimeZone,
@@ -141,6 +142,7 @@ import { enqueueEmail } from "./engagement";
 import { describeDeadlineChange, parseDeadlineChange, withReadableTimes } from "./deadline-change-notice";
 import { loadMetObligationSubjects, loadObsoleteGrantReminderIds, wasPastWhenEntered } from "./reminder-facts";
 import { formatMoney } from "@/lib/money/format";
+import { REMINDER_KIND_LABELS } from "./reminder-kinds";
 import {
   DEFAULT_REMINDER_ADVANCE_DAYS,
   parseReminderPreference,
@@ -283,7 +285,12 @@ function readReminderWriteOutcomes(data: unknown, requested: readonly WorkNotifi
  * closed award whose obligation deadline a person must check: it is listed for
  * review, never counted as overdue or as due.
  */
-type Candidate = WorkNotificationRow & { isOverdue: boolean; needsReview?: boolean };
+type Candidate = WorkNotificationRow & {
+  isOverdue: boolean;
+  needsReview?: boolean;
+  /** The record's other date, in words. The body already says it; the email line repeats it. */
+  otherDate?: string | null;
+};
 
 export type WorkSweepSourceOutcome = {
   /** Rows the database returned. */
@@ -636,24 +643,29 @@ const grantDecisionsSource: SweepSource = {
   kind: "grant_decision_due",
   table: "funding_opportunities",
   select:
-    "id, workspace_id, project_id, title, agency_name, decision_due_at, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, created_by, created_at",
+    "id, workspace_id, project_id, title, agency_name, decision_due_at, closes_at, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, created_by, created_at",
   dateColumn: "decision_due_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
   staticFilters: [],
-  toCandidates: (rows, now) =>
+  toCandidates: (rows, now, _context, _todayFor, timeZoneFor = () => "UTC") =>
     rows.flatMap((row) => {
       // The shared predicate, used verbatim. `decision_state` is TEXT NOT NULL
       // DEFAULT 'monitor', so "undecided" is `=== 'monitor'` and never a null
       // check — two surfaces had already got that wrong in opposite ways.
-      if (!isFundingDecisionOutstanding(fundingDeadlineFacts(row))) return [];
+      const facts = fundingDeadlineFacts(row);
+      if (!isFundingDecisionOutstanding(facts)) return [];
       const workspaceId = asString(row.workspace_id);
-      const dueOn = workDeadlineDueOn(asString(row.decision_due_at));
       const recipient = asString(row.created_by);
-      if (!workspaceId || !dueOn || !recipient) return [];
+      if (!workspaceId || !recipient) return [];
+      // The workspace's day, as My Work shows it, so both dates below are on one calendar.
+      const timeZone = timeZoneFor(workspaceId);
+      const dueOn = calendarDayOf(facts.decisionDueAt, timeZone);
+      if (!dueOn) return [];
       if (wasPastWhenEntered(asString(row.decision_due_at), asString(row.created_at))) return [];
       const isOverdue = isDeadlinePast(asString(row.decision_due_at), now);
       const agency = asString(row.agency_name);
+      const closing = fundingClosingText(facts, now, timeZone);
       return [
         {
           workspace_id: workspaceId,
@@ -669,8 +681,9 @@ const grantDecisionsSource: SweepSource = {
             null,
             dueOn,
             isOverdue
-          )} You recorded this opportunity; grant deadlines carry no assignee.`,
+          )}${closing ? ` ${closing}.` : ""} You recorded this opportunity; grant deadlines carry no assignee.`,
           isOverdue,
+          otherDate: closing,
         },
       ];
     }),
@@ -1440,8 +1453,9 @@ function digestBody(
   appOrigin: string | null
 ): string {
   const { toReview, overdue, upcoming } = digestBuckets(items);
+  // One record can have two dates, so the line says which one this is.
   const line = (item: Candidate) =>
-    `  - ${item.title}: ${formatWorkDeadlineDate(item.due_on) ?? item.due_on}`;
+    `  - ${REMINDER_KIND_LABELS[item.kind]}, ${formatWorkDeadlineDate(item.due_on) ?? item.due_on}: ${item.title}${item.otherDate ? `. ${item.otherDate}` : ""}`;
   const reviewLine = (item: Candidate) =>
     `  - ${item.title}, obligation deadline ${formatWorkDeadlineDate(item.due_on) ?? item.due_on}${item.isOverdue ? " (passed)" : ""}`;
 
@@ -1634,7 +1648,7 @@ export async function sweepWorkDeadlines(
   // Classify the complete batch before trusting any inserted count or digest.
   let created: ReminderWriteOutcome[] = [];
   try {
-    const requested = eligible.map(({ isOverdue: _isOverdue, needsReview: _needsReview, ...row }) => row);
+    const requested = eligible.map(({ isOverdue: _isOverdue, needsReview: _needsReview, otherDate: _otherDate, ...row }) => row);
     if (new Set(requested.map(reminderIdentity)).size !== requested.length) {
       throw new Error("The reminder request contains duplicate identities.");
     }

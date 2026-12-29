@@ -43,8 +43,8 @@ import { isWorkerExecutedRunMode } from "@/lib/models/run-modes";
 import { isInterruptedModelRun } from "@/lib/models/run-status";
 import {
   GRANT_DECISION_LABEL,
-  isFundingWindowClosingSoon,
   fundingAwardEndsWork,
+  fundingClosingText,
   fundingDeadlineFacts,
   isFundingDecisionOutstanding,
   UNDECIDED_FUNDING_STATES,
@@ -1134,8 +1134,7 @@ const grantDecisionsSource: MyWorkSource = {
         if (!isFundingDecisionOutstanding(facts)) return null as MyWorkItem | null;
         const project = embedded(row.projects);
         const overdue = isDeadlinePast(facts.decisionDueAt, now);
-        const closingSoon = isFundingWindowClosingSoon(facts, now);
-        const agency = asString(row.agency_name);
+        const closing = fundingClosingText(facts, now, timeZone);
         return {
           sourceId: "grant_decisions",
           block: "workspace_deadlines",
@@ -1152,12 +1151,13 @@ const grantDecisionsSource: MyWorkSource = {
             ? { label: "Decision overdue", tone: "danger" }
             : { label: GRANT_DECISION_LABEL, tone: "info" },
           detail: [
-            agency,
-            closingSoon ? "closing soon" : null,
-            `decision due ${formatWorkDeadlineDate(facts.decisionDueAt, timeZone)}`,
+            asString(row.agency_name),
+            `Decision due ${formatWorkDeadlineDate(facts.decisionDueAt, timeZone)}`,
+            closing,
           ]
             .filter(Boolean)
             .join(" · "),
+          otherDate: closing,
           href: "/grants",
           dedupKey: null,
         } satisfies MyWorkItem;
