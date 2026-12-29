@@ -152,7 +152,7 @@ describe("getEngagementHandoffReadiness", () => {
     expect(readiness.checks.find((check) => check.id === "report_appendix")?.detail).toMatch(
       /2 approved public comments can go in the appendix/i
     );
-    expect(readiness.nextAction).toMatch(/1 comment with the same text as another/i);
+    expect(readiness.nextAction).toMatch(/1 comment with the same title and text as another/i);
   });
 
   it("does not say similar comments were checked when only identical text was", () => {
@@ -166,7 +166,7 @@ describe("getEngagementHandoffReadiness", () => {
     expect(check).toMatchObject({
       passed: true,
       label: "Identical comments reviewed",
-      detail: "No comments with the same text are waiting for review. Look under Responses for similar wording.",
+      detail: "No comments with the same title and text are waiting for review. Look under Responses for similar wording.",
     });
   });
 

@@ -178,9 +178,9 @@ export function getEngagementHandoffReadiness(
       passed: appendixReadiness.duplicateReviewCount === 0,
       detail:
         appendixReadiness.duplicateReviewCount === 0
-          // This check matches exact text only. The Responses tab also groups similar wording.
-          ? "No comments with the same text are waiting for review. Look under Responses for similar wording."
-          : `${appendixReadiness.duplicateReviewCount} comment${appendixReadiness.duplicateReviewCount === 1 ? " has" : "s have"} the same text as another. Review them under Responses.`,
+          // This check matches the exact title and text. The Responses tab also groups similar wording.
+          ? "No comments with the same title and text are waiting for review. Look under Responses for similar wording."
+          : `${appendixReadiness.duplicateReviewCount} comment${appendixReadiness.duplicateReviewCount === 1 ? " has" : "s have"} the same title and text as another. Review them under Responses.`,
     },
     {
       id: "approved_items",
@@ -255,7 +255,7 @@ export function getEngagementHandoffReadiness(
   } else if (counts.moderationQueue.actionableCount > 0) {
     nextAction = `Review the ${counts.moderationQueue.actionableCount} pending or flagged item${counts.moderationQueue.actionableCount === 1 ? "" : "s"}.`;
   } else if (appendixReadiness.duplicateReviewCount > 0) {
-    nextAction = `Review the ${appendixReadiness.duplicateReviewCount} comment${appendixReadiness.duplicateReviewCount === 1 ? "" : "s"} with the same text as another before using comments in a report.`;
+    nextAction = `Review the ${appendixReadiness.duplicateReviewCount} comment${appendixReadiness.duplicateReviewCount === 1 ? "" : "s"} with the same title and text as another before using comments in a report.`;
   } else if (counts.moderationQueue.readyForHandoffCount === 0) {
     nextAction = "Approve and categorize at least one item so the report has something to include.";
   } else if (appendixReadiness.appendixReadyCount === 0) {

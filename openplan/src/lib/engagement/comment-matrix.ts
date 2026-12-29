@@ -169,7 +169,7 @@ function matrixPostureFor(
     return {
       posture: "held_duplicate_review",
       postureLabel: "Held: possible duplicate",
-      reason: "Has the same text as another comment. Review it before it goes in the appendix.",
+      reason: "Has the same title and text as another comment. Review it before it goes in the appendix.",
     };
   }
 
