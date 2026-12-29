@@ -55,6 +55,7 @@ export function buildWeekAhead(
 ): WeekAheadSheet {
   const { today, calendar, roster } = options;
   const { timeZone } = calendar;
+  const zoneNote = !calendar.readError && calendar.source === "utc_fallback" ? " (UTC)" : calendarDayNote(calendar);
   const until = addDays(today, WEEK_AHEAD_DAYS);
 
   const row = (item: MyWorkItem): WeekAheadRow => ({
@@ -76,7 +77,7 @@ export function buildWeekAhead(
   const capped = cappedSourceLabels(work, (source) => source.block !== "undated" || "dueColumn" in source);
 
   return {
-    today: `${formatWorkDeadlineDate(today, timeZone) ?? today}${calendarDayNote(calendar)}`,
+    today: `${formatWorkDeadlineDate(today, timeZone) ?? today}${zoneNote}`,
     days: WEEK_AHEAD_DAYS,
     overdue: dated.filter(({ item }) => item.isOverdue).map(({ item }) => row(item)),
     dueSoon: dated.filter(({ item, day }) => !item.isOverdue && day <= until).map(({ item }) => row(item)),

@@ -123,7 +123,7 @@ export function buildGrantEvidenceReadinessCues(
       tone: modelingReadiness?.tone ?? "neutral",
       detail: modelingReadiness
         ? `${modelingReadiness.detail} ${GRANT_MODELING_PLANNING_CAVEAT}`
-        : `No comparison-backed modeling packet is visible for this project yet. ${GRANT_MODELING_PLANNING_CAVEAT}`,
+        : `No modeling packet with comparisons is visible for this project yet. ${GRANT_MODELING_PLANNING_CAVEAT}`,
       nextAction:
         modelingReadiness?.key === "decision-ready"
           ? "Use the packet as cited planning support only; do not convert it into award likelihood or validated forecasting language."

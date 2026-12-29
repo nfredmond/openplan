@@ -867,26 +867,26 @@ export function buildProjectFundingProfileScan(input: {
       : input.comparisonStanding?.state === "unassessed" ? "Evidence unassessed"
       : input.comparisonStanding?.state === "stale" ? "Refresh recommended"
       : input.comparisonStanding?.state === "no_packet" ? "No packet"
-      : input.comparisonGovernanceHold ? "Governance hold"
+      : input.comparisonGovernanceHold ? "Awaiting sign-off"
       : input.hasComparisonEvidence ? "Evidence linked" : "Evidence not linked",
     detail: input.reportEvidenceUnavailable
       ? "Reports or their retained evidence could not be read. Comparison support remains unassessed, not absent."
       : input.comparisonStanding?.state === "unassessed" || input.comparisonStanding?.state === "stale"
         ? input.comparisonStanding.reasons.join(" ")
         : input.comparisonStanding?.state === "no_packet" ? "Generate a report packet before citing comparison evidence."
-        : input.comparisonGovernanceHold ? "Review the retained governance hold before reusing comparison evidence."
+        : input.comparisonGovernanceHold ? "Check why sign-off is pending before reusing comparison evidence."
         : input.hasComparisonEvidence
-          ? "A comparison-backed report is available as planning evidence for grant narrative review. It is not an award prediction."
+          ? "A report with comparisons is available as planning evidence for grant narrative review. It is not an award prediction."
           : input.reviewedReportCount === 0
             ? "No recent reports were reviewed for comparison support in this project funding profile."
             : input.reviewedReportCount === 1
               ? "The most recent report has no visible comparison support for this project funding profile."
-              : `No comparison-backed report is visible${reportReviewSuffix(input.reviewedReportCount)} for this project funding profile.`,
+              : `No report with comparisons is visible${reportReviewSuffix(input.reviewedReportCount)} for this project funding profile.`,
     nextAction: input.reportEvidenceUnavailable ? "Retry the report evidence check before deciding whether comparison support is linked."
       : input.comparisonStanding?.state === "unassessed" ? "Review unavailable evidence or missing baselines before deciding whether to regenerate or reuse the comparison packet."
       : input.comparisonStanding?.state === "stale" ? "Refresh the comparison packet before reusing its evidence in a grant package."
       : input.comparisonStanding?.state === "no_packet" ? "Generate the first comparison packet before reuse."
-      : input.comparisonGovernanceHold ? "Clear or document the governance hold before reusing comparison evidence."
+      : input.comparisonGovernanceHold ? "Get sign-off or document why it is pending before reusing comparison evidence."
       : input.hasComparisonEvidence
         ? "Review source context and funding-source criteria before reusing the evidence in a grant package."
         : "Attach a current report, analysis, or engagement source before using the profile in grant narrative language.",

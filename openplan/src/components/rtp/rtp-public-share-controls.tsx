@@ -1,5 +1,6 @@
 "use client";
 
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Globe, Loader2 } from "lucide-react";
@@ -52,7 +53,7 @@ export function RtpPublicShareControls({
       setSwitches((count) => count + 1);
       router.refresh();
     } catch (toggleError) {
-      setError(toggleError instanceof Error ? toggleError.message : "Failed to update public sharing");
+      setError(describeRequestFailure(toggleError, "update public sharing"));
     } finally {
       setSaving(false);
     }

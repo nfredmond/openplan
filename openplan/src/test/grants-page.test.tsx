@@ -872,7 +872,7 @@ describe("GrantsPage", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText("Project modeling evidence").length).toBeGreaterThan(0);
     expect(
-      screen.getAllByText(/Mobility Grant Packet carries current comparison-backed planning support with ready saved comparisons and visible indicator deltas/i).length
+      screen.getAllByText(/Mobility Grant Packet has current comparisons and shows how the indicators changed/i).length
     ).toBeGreaterThan(0);
     expect(screen.getAllByText("Modeling-backed").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Appears decision-ready").length).toBeGreaterThan(0);
@@ -946,7 +946,7 @@ describe("GrantsPage", () => {
       }
       const opportunity = document.querySelector("#funding-opportunity-opp-1");
       expect(opportunity?.textContent).toContain("Retry the report check");
-      expect(opportunity?.textContent).not.toMatch(/No modeling packet linked|No comparison-backed modeling packet|Appears decision-ready/);
+      expect(opportunity?.textContent).not.toMatch(/No modeling packet linked|No modeling packet with comparisons|Appears decision-ready/);
       const decision = fundingOpportunityDecisionControlsMock.mock.calls.find(([props]) => props.opportunityId === "opp-1")?.[0].modelingSupport;
       expect(decision).toMatchObject({ recommendedDecisionState: "monitor", recommendedNextActionTitle: "Retry the report check" });
       expect(JSON.stringify(decision)).not.toMatch(/no visible|add support|add evidence|advance to pursue/i);

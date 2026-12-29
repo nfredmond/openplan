@@ -139,7 +139,7 @@ export function describeProjectGrantModelingReadiness(
       key: "unassessed",
       label: "Modeling evidence unassessed",
       tone: "warning",
-      detail: `${leadReport.title} retains comparison-backed planning support, but its evidence remains unassessed for grant readiness or prioritization. ${leadReport.packetFreshness.detail}`,
+      detail: `${leadReport.title} includes comparisons, but its evidence remains unassessed for grant readiness or prioritization. ${leadReport.packetFreshness.detail}`,
     };
   }
   if (leadReport.packetFreshness.label !== PACKET_FRESHNESS_LABELS.CURRENT) {
@@ -147,7 +147,7 @@ export function describeProjectGrantModelingReadiness(
       key: "stale",
       label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED,
       tone: "warning",
-      detail: `${leadReport.title} has comparison-backed planning support, but the packet should be refreshed before staff lean on it for grant readiness or prioritization. ${leadReport.packetFreshness.detail}`,
+      detail: `${leadReport.title} includes comparisons. Update the packet before using them to assess grant readiness or set priorities. ${leadReport.packetFreshness.detail}`,
     };
   }
 
@@ -159,7 +159,7 @@ export function describeProjectGrantModelingReadiness(
       key: "decision-ready",
       label: "Appears decision-ready",
       tone: "success",
-      detail: `${leadReport.title} carries current comparison-backed planning support with ready saved comparisons and visible indicator deltas. ${leadReport.comparisonDigest.detail}`,
+      detail: `${leadReport.title} has current comparisons and shows how the indicators changed. ${leadReport.comparisonDigest.detail}`,
     };
   }
 
@@ -167,7 +167,7 @@ export function describeProjectGrantModelingReadiness(
     key: "thin",
     label: "Appears thin",
     tone: "neutral",
-    detail: `${leadReport.title} has comparison-backed planning support, but the current packet still looks thin for grant triage. ${leadReport.comparisonDigest.detail}`,
+    detail: `${leadReport.title} includes comparisons, but the packet has limited evidence for reviewing grants. ${leadReport.comparisonDigest.detail}`,
   };
 }
 

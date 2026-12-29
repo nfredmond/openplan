@@ -231,7 +231,7 @@ const schemaSetupNextAction: Record<ProjectSpineCrosslinkRowId, string> = {
   scenario_sets: "Ask an administrator to finish scenario setup, then reload and create the baseline-versus-alternative set this project is allowed to cite.",
   funding_profile: "Ask an administrator to finish funding profile, award, opportunity, and invoice setup before deciding whether this project lacks a funding target.",
   engagement_evidence: "Ask an administrator to restore access to campaign coverage and report evidence, then confirm which reviewed contributions belong in the report.",
-  analysis_modeling: "Ask an administrator to restore access to model runs and report evidence, then link the usable model run or comparison-backed packet to this project.",
+  analysis_modeling: "Ask an administrator to restore access to model runs and report evidence, then link the usable model run or packet with comparisons to this project.",
   safety_evidence: "Ask an administrator to finish crash record setup, then attach the crash acquisition this project's safety evidence should cite.",
   aerial_evidence: "Ask an administrator to finish aerial mission and evidence package setup, then attach only aerial context that is material to this project.",
 };
@@ -543,15 +543,15 @@ export function buildProjectSpineCrosslinkSummary(
         input.reviewedReportCount === 0
           ? "No recent reports were checked for sources or comparisons."
           : input.comparisonBackedReportCount > 0
-          ? `${reportScope}${counted(input.comparisonBackedReportCount, "comparison-backed report")} can inform packet review.`
+          ? `${reportScope}${counted(input.comparisonBackedReportCount, "report")} with comparisons can inform packet review.`
           : input.evidenceBackedReportCount > 0
             ? `${reportScope}${counted(input.evidenceBackedReportCount, "evidence-backed packet")} ${input.evidenceBackedReportCount === 1 ? "carries" : "carry"} source context, but no saved scenario comparison is visible yet.`
-            : `${reportScope}no evidence-backed or comparison-backed report packet is visible yet.`,
+            : `${reportScope}no report packet with evidence or comparisons is visible yet.`,
       nextAction:
         (input.unassessedReportCount ?? 0) > 0
           ? "Review the lead report’s unavailable evidence or missing baseline before deciding whether its packet needs regeneration or can be reused."
           : input.reportAttentionCount > 0
-          ? "Refresh, generate, or clear the governance hold on the lead project report before citing it in board, RTP, or public materials."
+          ? "Update, generate or obtain sign-off on the lead project report before citing it in board, RTP, or public materials."
           : input.reportRecordCount > 0
             ? "Open the lead report and confirm packet freshness, source context, and release review status."
             : input.linkedRtpCycleCount > 0
@@ -668,18 +668,18 @@ export function buildProjectSpineCrosslinkSummary(
           : input.analysis.comparisonBackedReportCount > 0
           ? "Scenario comparison evidence is visible through linked report packets."
           : input.analysis.recentRunCount > 0
-            ? "Runs exist, but no comparison-backed packet is visible yet."
+            ? "Runs exist, but no packet with comparisons is visible yet."
             : "Add a model run or scenario comparison before citing analysis outputs.",
       detail: input.reviewedReportCount === 0
         ? `${counted(input.analysis.recentRunCount, "recent run")} · ${missedReview ? "no reports checked for comparisons" : "no linked reports"}`
-        : `${counted(input.analysis.recentRunCount, "recent run")} · ${counted(input.analysis.comparisonBackedReportCount, "comparison-backed packet")}${reportReviewSuffix(input.reviewedReportCount)}`,
+        : `${counted(input.analysis.recentRunCount, "recent run")} · ${counted(input.analysis.comparisonBackedReportCount, "packet")} with comparisons${reportReviewSuffix(input.reviewedReportCount)}`,
       evidence: "Screening and source context only. No validated behavioral forecast or autonomous model decision is implied.",
       nextAction:
         analysisReadiness === "missing"
           ? "Create the first run in Corridor Analysis (it opens scoped to this project's study area), or attach the model run and scenario comparison this project is allowed to cite."
           : analysisReadiness === "attention"
-            ? "Bind the recent run to a scenario entry or comparison-backed report before citing the output."
-            : "Open the comparison-backed packet and verify caveats before reusing analysis language.",
+            ? "Bind the recent run to a scenario entry or report with comparisons before citing the output."
+            : "Open the packet with comparisons and verify caveats before reusing analysis language.",
       caveat: "Modeling evidence must stay source-cited and supervised; this board does not certify travel behavior forecasts or prioritization outcomes.",
       // With no run yet, "/models?projectId=" lands on an empty catalog. The
       // surface that CREATES a project-linked run is Corridor Analysis, and

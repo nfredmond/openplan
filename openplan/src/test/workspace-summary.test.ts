@@ -572,6 +572,7 @@ describe("workspace summary RTP funding review", () => {
       (item) => item.key === "review-comparison-backed-reports"
     );
 
+    expect(comparisonCommand?.badges).toContainEqual(expect.objectContaining({ label: "With comparisons" }));
     expect(comparisonCommand?.detail).toContain(
       "saved comparison context that can support grant planning language or prioritization framing"
     );

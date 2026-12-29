@@ -15,7 +15,6 @@ import {
 } from "@/lib/grants/deadline-sheet";
 import { DEADLINE_SHEET_UNREADABLE, loadDeadlineSheetData } from "@/lib/grants/deadline-sheet-data";
 import { createClient } from "@/lib/supabase/server";
-import { timeZoneInputLabel } from "@/lib/time/workspace-calendar";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -79,7 +78,7 @@ export default async function AwardDeadlinesPage({
   const hasAwards = undatedLists.length > 0
     || DATED_LISTS.some(({ key }) => sheet[key].rows.length + sheet[key].laterCount > 0);
   // A date on UTC can be a day off the workspace's own, so the sheet says so.
-  const zoneNote = source === "utc_fallback" ? ` (${timeZoneInputLabel(data.calendar)})` : "";
+  const zoneNote = source === "utc_fallback" ? " (UTC)" : "";
 
   return (
     <section className="module-page grid-cols-[minmax(0,1fr)]">

@@ -270,7 +270,7 @@ async function main() {
       fundingNeedFocusLink.click(),
     ]);
     const focusedFundingNeedEditor = page.locator('#grants-funding-need-editor');
-    await focusedFundingNeedEditor.getByText(/Selected workspace priority/i).waitFor({ timeout: 30000 });
+    await focusedFundingNeedEditor.getByText('Selected', { exact: true }).waitFor({ timeout: 30000 });
     await focusedFundingNeedEditor.locator('#project-funding-need-amount').fill('1250000');
     await focusedFundingNeedEditor.locator('#project-local-match-need-amount').fill('200000');
     await focusedFundingNeedEditor.locator('#project-funding-profile-notes').fill('Smoke proof anchored this funding need directly from the shared grants queue.');
@@ -297,7 +297,7 @@ async function main() {
       gapFocusLink.click(),
     ]);
     const focusedGapResolutionLane = page.locator('#grants-gap-resolution-lane');
-    await focusedGapResolutionLane.getByText(/Selected workspace priority/i).waitFor({ timeout: 30000 });
+    await focusedGapResolutionLane.getByText('Selected', { exact: true }).waitFor({ timeout: 30000 });
     await focusedGapResolutionLane.getByText(/Remaining gap/i).waitFor({ timeout: 30000 });
     const gapProjectValue = await focusedGapResolutionLane.locator('#funding-opportunity-project').inputValue();
     if (gapProjectValue !== ids.anchorProjectId) {
@@ -335,7 +335,7 @@ async function main() {
       sourcingFocusLink.click(),
     ]);
     const focusedOpportunityCreator = page.locator('#grants-opportunity-creator');
-    await focusedOpportunityCreator.getByText(/Selected workspace priority/i).waitFor({ timeout: 30000 });
+    await focusedOpportunityCreator.getByText('Selected', { exact: true }).waitFor({ timeout: 30000 });
     const focusedProjectValue = await focusedOpportunityCreator.locator('#funding-opportunity-project').inputValue();
     if (focusedProjectValue !== ids.projectId) {
       throw new Error(`Focused grants opportunity creator did not preselect the expected project. Expected ${ids.projectId}, received ${focusedProjectValue || 'empty'}.`);
@@ -376,7 +376,7 @@ async function main() {
       opportunityFocusLink.click(),
     ]);
     const focusedOpportunityRow = page.locator(`#funding-opportunity-${ids.primaryOpportunityId}`);
-    await focusedOpportunityRow.getByText(/Selected workspace priority/i).waitFor({ timeout: 30000 });
+    await focusedOpportunityRow.getByText('Selected', { exact: true }).waitFor({ timeout: 30000 });
     notes.push('The grants workspace command queue now retargets closing-window and funding-decision commands to the exact opportunity row it flagged.');
 
     await focusedOpportunityRow.locator('select[id^="funding-decision-"]').first().selectOption('pursue');

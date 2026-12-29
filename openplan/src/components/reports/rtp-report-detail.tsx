@@ -282,7 +282,7 @@ export function RtpReportDetail({
                 <StatusBadge tone={releaseReviewSummary.tone}>{releaseReviewSummary.label}</StatusBadge>
                 {cycle ? <StatusBadge tone="neutral" className="max-w-full shrink whitespace-normal">Cycle updated {formatWorkspaceTime(cycle.updated_at, calendar)}</StatusBadge> : null}
                 {latestArtifactGeneratedAt ? <StatusBadge tone="neutral" className="max-w-full shrink whitespace-normal">Packet generated {formatWorkspaceTime(latestArtifactGeneratedAt, calendar)}</StatusBadge> : null}
-                {comparisonDigest ? <StatusBadge tone="info">Comparison-backed</StatusBadge> : null}
+                {comparisonDigest ? <StatusBadge tone="info">With comparisons</StatusBadge> : null}
               </div>
               <p className="mt-3 text-sm text-muted-foreground">{releaseReviewSummary.detail}</p>
               <p className="mt-2 text-xs text-muted-foreground">Next step: {releaseReviewSummary.nextActionLabel}.</p>

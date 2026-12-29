@@ -168,8 +168,8 @@ describe("shared report advice funding evidence", () => {
   it("keeps a governance hold on current comparison evidence", () => {
     const evidence = buildProjectFundingProfileScan({ summary: summary(), hasComparisonEvidence: true,
       comparisonStanding: { state: "current" }, comparisonGovernanceHold: true }).lanes.find((lane) => lane.id === "evidence_support");
-    expect(evidence).toMatchObject({ status: "attention", statusLabel: "Governance hold" });
-    expect(evidence?.nextAction).toContain("Clear or document the governance hold");
+    expect(evidence).toMatchObject({ status: "attention", statusLabel: "Awaiting sign-off" });
+    expect(evidence?.nextAction).toContain("Get sign-off or document why it is pending");
   });
 
   it("limits absent comparison evidence to the four most recent reports", () => {
@@ -196,10 +196,10 @@ describe("an obligation date on the day it passes", () => {
 
 describe("report review scope wording", () => {
   it.each([
-    { reviewedReportCount: undefined, detail: "No comparison-backed report is visible for this project funding profile." },
+    { reviewedReportCount: undefined, detail: "No report with comparisons is visible for this project funding profile." },
     { reviewedReportCount: 0, detail: "No recent reports were reviewed for comparison support in this project funding profile." },
     { reviewedReportCount: 1, detail: "The most recent report has no visible comparison support for this project funding profile." },
-    { reviewedReportCount: 4, detail: "No comparison-backed report is visible among the 4 most recent reports for this project funding profile." },
+    { reviewedReportCount: 4, detail: "No report with comparisons is visible among the 4 most recent reports for this project funding profile." },
   ])("labels funding report scope for $reviewedReportCount reviewed reports", ({ reviewedReportCount, detail }) => {
     const summary = buildProjectFundingStackSummary({ funding_need_amount: 500_000, local_match_need_amount: 0 }, [], [], []);
     const evidence = buildProjectFundingProfileScan({ summary, reviewedReportCount }).lanes.find((lane) => lane.id === "evidence_support");
