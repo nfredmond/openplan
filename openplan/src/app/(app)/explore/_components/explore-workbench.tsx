@@ -63,6 +63,7 @@ import {
   resolveWorkspaceHelperText,
   resolveWorkspaceStatusLabel,
 } from "./explore-page-state";
+import { RecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { buildLinkedDatasetQueueState } from "./explore-linked-dataset-state";
 import { ExploreStudyAreaPanel } from "./explore-study-area-panel";
 import { ExploreStudyBriefControls } from "./explore-study-brief-controls";
@@ -994,7 +995,7 @@ export function ExploreWorkbench({
                                   <div className="flex flex-wrap items-start justify-between gap-3">
                                     <p className="module-record-title">{dataset.name}</p>
                                     <p className="module-record-stamp">
-                                      {item.refreshedLabel}
+                                      {item.dataset.lastRefreshedAt ? <>Refreshed <RecordStamp value={item.dataset.lastRefreshedAt} /></> : "Refresh pending"}
                                     </p>
                                   </div>
                                   <p className="module-record-summary">{item.summary}</p>

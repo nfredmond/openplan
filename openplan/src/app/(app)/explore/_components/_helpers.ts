@@ -46,11 +46,6 @@ export function getBoundsFromGeometry(geometry: CorridorGeometry): LngLatBoundsL
   ];
 }
 
-export function formatRunTimestamp(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
 export function formatSourceToken(value: string | undefined): string {
   if (!value) return "Unknown";
   return value
