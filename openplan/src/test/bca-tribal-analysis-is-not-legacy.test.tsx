@@ -3,7 +3,7 @@
  * (KI-2026-11-14-116).
  *
  * The agent-run browser check opened the workbench on a project whose place is
- * a tribal area and saw "Unbound legacy analysis" on a blank analysis. The
+ * a tribal area and was told it was an old one on a blank analysis. The
  * analysis was new. It had no place because the saved-analysis rule did not
  * admit that place kind. The workbench and the method export now say the
  * analysis has no place whenever the project's place cannot be read, and leave
@@ -49,21 +49,21 @@ describe("a new analysis on a tribal-area project, and on a project whose place 
     expect(read.status).toBe("available");
     render(<BcaWorkbench {...props} projectPlace={read} />);
     expect(screen.queryByText("This analysis has no place.")).toBeNull();
-    expect(screen.queryByText(/legacy/i)).toBeNull();
+    expect(screen.queryByText(/before places were recorded/)).toBeNull();
     expect(screen.queryByText(/cannot yet record/)).toBeNull();
   });
 
   it("says the analysis has no place, not that the analysis is legacy, and keeps the reason beside it", () => {
     render(<BcaWorkbench {...props} projectPlace={UNREAD_PLACE} />);
     expect(screen.getByText("This analysis has no place.")).toBeVisible();
-    expect(screen.queryByText(/legacy/i)).toBeNull();
+    expect(screen.queryByText(/before places were recorded/)).toBeNull();
     expect(screen.getByRole("alert").textContent).toContain(UNREAD_PLACE.message);
   });
 
-  it("still calls an unbound analysis legacy when the project place can be read", () => {
+  it("says an older analysis was saved before places were recorded when the project place can be read", () => {
     render(<BcaWorkbench {...props} projectPlace={{ status: "available", snapshot: bcaProjectPlace() }}
       latestSaved={{ status: "found", id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", createdAt: "2026-10-19T00:00:00Z", document: newBcaDocument(bcaProjectId) }} />);
-    expect(screen.getByText(/Unbound legacy analysis/)).toBeVisible();
+    expect(screen.getByText("This analysis was saved without a project place.")).toBeVisible();
   });
 
   it("says the same in the method export", async () => {
@@ -71,6 +71,6 @@ describe("a new analysis on a tribal-area project, and on a project whose place 
     const zip = await JSZip.loadAsync(await exportBcaPackage(doc, {}, bcaPlaceReview(doc, UNREAD_PLACE)));
     const memo = await zip.file("method-and-review.md")!.async("string");
     expect(memo).toContain("This analysis has no place.");
-    expect(memo).not.toContain("legacy");
+    expect(memo).not.toContain("before places were recorded");
   });
 });
