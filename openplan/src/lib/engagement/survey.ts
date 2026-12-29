@@ -34,15 +34,6 @@ export type SurveyQuestionType = (typeof SURVEY_QUESTION_TYPES_LIST)[number];
 export const SURVEY_SMALL_SAMPLE_N = 10;
 export const SURVEY_FREE_TEXT_HARD_MAX = 5000;
 
-// Keep the privacy floor independent of changes to the small-sample label.
-export const SURVEY_COMPARISON_MINIMUM = 10;
-
-/** A saved definition orders questions by position and then id. Reordering
- * creates another version, never another cut of the same responses. */
-export function surveyComparisonPair<T extends { question_type?: unknown }>(questions: T[]): T[] {
-  return questions.filter(q => q.question_type === "single_choice").slice(0, 2);
-}
-
 /** Text a planner types into a survey, refused with the reason and the limit. */
 function plannerText(name: string, max: number) {
   return z.string().trim().max(max, `That ${name} is too long. Use ${max.toLocaleString("en-US")} characters or fewer.`);

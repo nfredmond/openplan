@@ -2,7 +2,7 @@ import { ShowAllRecords } from "@/components/projects/show-all-records";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ChartShareBar } from "@/components/ui/chart-share-bar";
 import { SURVEY_QUESTION_TYPES, SURVEY_SMALL_SAMPLE_N } from "@/lib/engagement/survey";
-import type { SurveyComparison, SurveyQuestionAggregation } from "@/lib/engagement/survey-responses";
+import type { SurveyQuestionAggregation } from "@/lib/engagement/survey-responses";
 
 // Presentational only — the page computes aggregateCampaignSurvey() with a
 // service-role client (the sensitive reads stay confined to survey-responses.ts).
@@ -32,7 +32,7 @@ const ASKED_NOTE: Partial<Record<NonNullable<SurveyQuestionAggregation["asked"]>
   removed: "This question is no longer on the survey.",
 };
 
-function QuestionResult({ q, restricted }: { q: SurveyQuestionAggregation; restricted: boolean }) {
+function QuestionResult({ q }: { q: SurveyQuestionAggregation }) {
   const def = SURVEY_QUESTION_TYPES[q.questionType];
   const agg = q.aggregation as Agg;
   const lowN = agg?.lowN;
@@ -52,13 +52,13 @@ function QuestionResult({ q, restricted }: { q: SurveyQuestionAggregation; restr
         </p>
       ) : null}
 
-      <div className="mt-3 space-y-2.5">{renderBody(q, restricted)}</div>
+      <div className="mt-3 space-y-2.5">{renderBody(q)}</div>
     </div>
   );
 }
 
-function renderBody(q: SurveyQuestionAggregation, restricted: boolean) {
-  if (q.interpretationUnavailable) return <p className="text-sm text-muted-foreground">The scale and choices these answers were given against were not kept, so they are not counted here. Reviewers can check the original answers.</p>;
+function renderBody(q: SurveyQuestionAggregation) {
+  if (q.interpretationUnavailable) return <p className="text-sm text-muted-foreground">The scale and choices these answers were given against were not kept, so they are not counted here. The answers are still in the review files.</p>;
   switch (q.questionType) {
     case "single_choice":
     case "multiple_choice": {
@@ -141,7 +141,7 @@ function renderBody(q: SurveyQuestionAggregation, restricted: boolean) {
               <ul className="space-y-1">{rest.map((text, i) => item(text, i + first.length))}</ul>
             </ShowAllRecords>
           ) : null}
-          {notOnPage > 0 ? <p className="text-xs">{notOnPage} more {restricted ? "in the review queue." : "in Export survey answers."}</p> : null}
+          {notOnPage > 0 ? <p className="text-xs">{notOnPage} more in Export survey answers.</p> : null}
         </div>
       );
     }
@@ -150,56 +150,15 @@ function renderBody(q: SurveyQuestionAggregation, restricted: boolean) {
   }
 }
 
-function Comparison({ result }: { result: SurveyComparison }) {
-  return (
-    <section className="module-record-row min-w-0 space-y-3">
-      <h3 className="font-semibold">Compare survey answers</h3>
-      {result.state === "waiting" ? (
-        <p>Set an end date before collecting responses. Comparisons need a closed response period and a decision on every response.</p>
-      ) : result.state === "withheld" ? (
-        <p>To protect small groups, we withheld the comparison and individual choice results. Check that each response has one review and both questions have fixed choices.</p>
-      ) : (
-        <>
-          <p className="text-sm text-muted-foreground">
-            The first two single-choice questions in each saved version. Each row shows how respondents who answered both divided their choices. A response counts once.
-          </p>
-          {result.tables.map((table, index) => (
-            <div key={index} className="min-w-0 overflow-x-auto" tabIndex={0} role="region" aria-label={`Survey version ${index + 1}`}>
-              <table className="w-full text-right text-sm">
-                <caption className="pb-2 text-left [overflow-wrap:anywhere]">
-                  <strong>Version {index + 1} · {table.rowPrompt} × {table.columnPrompt}</strong>
-                  <span className="block">{table.joint} answered both. {table.skipped} skipped a question or did not see both.</span>
-                </caption>
-                <thead><tr>
-                  <th scope="col" className="p-2 text-left">Answer</th>
-                  {table.columns.map((label, j) => <th key={j} className="min-w-24 p-2 [overflow-wrap:anywhere]" scope="col">{label}</th>)}
-                </tr></thead>
-                <tbody>{table.rows.map((row, i) => (
-                  <tr key={i} className="border-t border-border">
-                    <th className="p-2 text-left [overflow-wrap:anywhere]" scope="row">{row.label}</th>
-                    {row.counts.map((count, j) => <td key={j} className="whitespace-nowrap p-2 tabular-nums">{row.total ? `${count} · ${pctText(count / row.total)}` : "0"}</td>)}
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-          ))}
-        </>
-      )}
-    </section>
-  );
-}
-
 export function EngagementSurveyResults({
   approvedResponseCount,
   waitingForReviewCount = 0,
   questions,
-  comparison,
 }: {
   approvedResponseCount: number;
   /** Responses staff have not decided on. They are not in these results. */
   waitingForReviewCount?: number;
   questions: SurveyQuestionAggregation[];
-  comparison?: SurveyComparison | "private";
 }) {
   return (
     <article className="module-section-surface">
@@ -216,11 +175,10 @@ export function EngagementSurveyResults({
         </div>
       </div>
       <div className="mt-5 space-y-4">
-        {comparison === "private" ? <p>Only survey reviewers can compare answers.</p> : comparison ? <Comparison result={comparison} /> : null}
-        {questions.length === 0 && !comparison ? (
+        {questions.length === 0 ? (
           <p className="text-sm text-muted-foreground">No active survey questions.</p>
         ) : (
-          questions.map((q) => <QuestionResult key={`${q.configurationVersionId ?? "unavailable"}:${q.questionId}:${q.prompt}`} q={q} restricted={Boolean(comparison)} />)
+          questions.map((q) => <QuestionResult key={`${q.configurationVersionId ?? "unavailable"}:${q.questionId}:${q.prompt}`} q={q} />)
         )}
       </div>
     </article>

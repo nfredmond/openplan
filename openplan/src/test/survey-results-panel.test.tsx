@@ -23,20 +23,6 @@ const questions: SurveyQuestionAggregation[] = [
 ];
 
 describe("EngagementSurveyResults", () => {
-  it("uses the joint row as the denominator and never prints a suppressed margin", () => {
-    const { rerender } = render(<EngagementSurveyResults approvedResponseCount={50} questions={[]} comparison={{
-      state: "shown", tables: [{ joint: 40, skipped: 10, rowPrompt: "Travel", columnPrompt: "Priority",
-        columns: ["Shade", "Shelters"], rows: [{ label: "Bus", counts: [30, 10], total: 40 }] }],
-    }} />);
-    expect(screen.getByRole("table", { name: /Travel.*Priority/ })).toBeInTheDocument();
-    expect(screen.getByText("30 · 75%")).toBeInTheDocument();
-    expect(screen.getByText(/40 answered both.*10 skipped/)).toBeInTheDocument();
-    rerender(<EngagementSurveyResults approvedResponseCount={50} questions={[]} comparison={{ state: "withheld", tables: [] }} />);
-    expect(screen.queryByRole("table")).toBeNull();
-    expect(screen.getByText(/protect small groups/)).toBeInTheDocument();
-    expect(screen.queryByText("No active survey questions.")).toBeNull();
-  });
-
   it("says how many more responses wait for review, and nothing when none do", () => {
     const { rerender } = render(<EngagementSurveyResults approvedResponseCount={12} waitingForReviewCount={1} questions={[]} />);
     expect(screen.getByText(/12 approved responses\..* 1 more is waiting for review\./)).toBeInTheDocument();

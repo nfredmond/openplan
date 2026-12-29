@@ -57,7 +57,6 @@ function appliedFilters(recorded: [string, unknown][]): [string, unknown][] {
   });
 }
 
-let savedQuestions: Record<string, unknown>[] = [];
 let sessionFilters: [string, unknown][] = [];
 
 let campaignRow: Record<string, unknown> | null = null;
@@ -156,14 +155,6 @@ function responseClient() {
         };
         return builder;
       }
-      if (table === "engagement_configuration_versions") {
-        return {
-          select(columns: string) { projections.push(`versions:${columns}`); return this; },
-          eq(column: string, value: string) { expect([column, value]).toEqual(["campaign_id", CAMPAIGN_ID]); return this; },
-          order() { return this; },
-          async range(from: number) { return { data: from ? [] : [{ id: "saved", definition_json: { questions: savedQuestions } }], error: null }; },
-        };
-      }
       if (table === "engagement_survey_question_options") {
         const builder = {
           select(columns: string) {
@@ -173,9 +164,15 @@ function responseClient() {
           eq() {
             return builder;
           },
-          order() { return builder; },
-          async range(from: number, to: number) {
-            return { data: optionError ? null : optionRows.slice(from, to + 1), error: optionError };
+          // The options read awaits the chain directly (no `.order()`).
+          then(
+            onFulfilled: (r: { data: unknown; error: unknown }) => unknown,
+            onRejected?: (e: unknown) => unknown
+          ) {
+            return Promise.resolve({
+              data: optionError ? null : optionRows,
+              error: optionError,
+            }).then(onFulfilled, onRejected);
           },
         };
         return builder;
@@ -225,7 +222,6 @@ function answer(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   projections = [];
-  savedQuestions = [];
   sessionFilters = [];
   answerFilters = [];
   campaignError = null;
@@ -457,12 +453,6 @@ describe("a planner can REACH the export", () => {
     expect(screen.getByText(/Export survey response register/i)).toBeTruthy();
   });
 
-  it("keeps the register and removes the linked answer download for paired surveys", () => {
-    render(<EngagementShareControls campaign={campaign} restrictSurveyExport />);
-    expect(screen.queryByText(/Export survey answers/i)).toBeNull();
-    expect(screen.getByText(/Export survey response register/i)).toBeInTheDocument();
-  });
-
   it("offers the answer export too — before this link, content=answers was reachable only by hand-editing the URL", () => {
     render(<EngagementShareControls campaign={campaign} />);
 
@@ -484,15 +474,6 @@ function answersRequest(extra = "") {
 }
 
 describe("the answer export carries what the community actually said", () => {
-  it.each(["&format=csv", "&format=json&status=approved", "&status=pending"])("does not export linked answers for a paired survey %s", async (suffix) => {
-    savedQuestions = ["a", "b"].map(id => ({ id, question_type: "single_choice" }));
-    const response = await GET(answersRequest(suffix), context);
-    expect(response.status).toBe(403);
-    expect(response.headers.has("Content-Disposition")).toBe(false);
-    expect(await response.text()).not.toContain("resp-1");
-    expect(projections.some(entry => entry.startsWith("versions:") && entry.includes("definition_json"))).toBe(true);
-  });
-
   it("exports one CSV row per answer, attributed to its response", async () => {
     const response = await GET(answersRequest(), context);
 

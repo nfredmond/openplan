@@ -434,7 +434,7 @@ const aggregateCampaignSurveySpy = vi.hoisted(() => vi.fn());
 // double answers every read with an empty page, so a failed survey read is a
 // state only this can reach.
 const surveyResultsStandIn = vi.hoisted(() => ({
-  value: null as null | { approvedResponseCount: number; questions: never[]; comparison?: { state: "withheld"; tables: never[] }; error: { message: string } | null },
+  value: null as null | { approvedResponseCount: number; questions: never[]; error: { message: string } | null },
 }));
 // Set by a test to stand in for the count of survey responses waiting for
 // review, for the same reason: the service-role double has no rows.
@@ -1086,16 +1086,6 @@ describe("EngagementCampaignDetailPage", () => {
       expect(screen.queryByRole("button", { name: /add layer/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /show to participants/i })).not.toBeInTheDocument();
       expect(screen.getByText(/map layers but not change them/i)).toBeInTheDocument();
-    });
-
-    it("keeps comparisons inside the campaign review team", async () => {
-      surveyResultsStandIn.value = { approvedResponseCount: 21, questions: [], comparison: { state: "withheld", tables: [] }, error: null };
-      await renderPage({ tab: "responses" });
-      expect(screen.getByText("Compare survey answers")).toBeInTheDocument();
-      await renderTabAfresh("responses", () => membershipMaybeSingleMock.mockResolvedValue({
-        data: { workspace_id: "50000000-0000-4000-8000-000000000002", role: "viewer" }, error: null,
-      }));
-      expect(screen.queryByText("Compare survey answers")).toBeNull();
     });
 
     it("offers a viewer no survey control the question routes would refuse", async () => {

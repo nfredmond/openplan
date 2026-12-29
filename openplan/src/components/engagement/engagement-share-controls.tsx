@@ -59,12 +59,10 @@ function useShareField<T extends string | boolean>(campaignId: string, saved: T,
 }
 
 export function EngagementShareControls({
-  restrictSurveyExport,
   campaign,
   timeZone,
 }: {
   campaign: ShareControlsCampaign;
-  restrictSurveyExport?: boolean;
   /** The workspace calendar's zone, for dates in the status line. Absent means UTC. */
   timeZone?: string;
 }) {
@@ -509,14 +507,13 @@ export function EngagementShareControls({
         <div className="space-y-2 border-t pt-4">
           <p className="text-compact font-semibold">Survey responses</p>
           <p className="text-xs text-muted-foreground">
-            {restrictSurveyExport ? "Only the response register is available. Linked answers could reveal small groups." : <>
             One row per survey response received: when it arrived, through what channel, and its
             moderation status. It leaves out respondent names and contact details, device
             fingerprints, self-reported demographics (which are only ever read as suppressed
             aggregates) and internal moderation notes. Answer content exports separately: the
             second file below carries what each respondent actually said, one row per answer, with
             the question wording they were shown. Each file opens with a few <code>#</code> lines
-            describing itself.</>}
+            describing itself.
           </p>
           <div className="flex flex-wrap gap-2">
             <a
@@ -527,14 +524,14 @@ export function EngagementShareControls({
               <Download className="h-4 w-4" />
               Export survey response register (CSV)
             </a>
-            {!restrictSurveyExport && <a
+            <a
               href={`/api/engagement/campaigns/${campaign.id}/survey/export?content=answers&format=csv`}
               className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-input bg-background px-4 py-2 text-sm font-medium shadow-xs transition hover:bg-accent hover:text-accent-foreground"
               download
             >
               <Download className="h-4 w-4" />
               Export survey answers (CSV)
-            </a>}
+            </a>
           </div>
         </div>
       </div>

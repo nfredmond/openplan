@@ -6,7 +6,6 @@ import { EngagementItemComposer } from "@/components/engagement/engagement-item-
 // Prop shapes are derived from the child components so this section can never
 // drift from what they actually accept.
 type OperatorActionsProps = {
-  restrictSurveyExport?: boolean;
   campaign: ComponentProps<typeof EngagementCampaignControls>["campaign"] &
     ComponentProps<typeof EngagementShareControls>["campaign"];
   projects: ComponentProps<typeof EngagementCampaignControls>["projects"];
@@ -29,7 +28,6 @@ type OperatorActionsProps = {
  */
 export function EngagementOperatorActions({
   campaign,
-  restrictSurveyExport,
   projects,
   categories,
   timeZone,
@@ -46,7 +44,7 @@ export function EngagementOperatorActions({
 
       <div className="grid gap-6 xl:grid-cols-2">
         <EngagementCampaignControls campaign={campaign} projects={projects} calendar={calendar} />
-        <EngagementShareControls restrictSurveyExport={restrictSurveyExport} campaign={campaign} timeZone={timeZone} />
+        <EngagementShareControls campaign={campaign} timeZone={timeZone} />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-1">
