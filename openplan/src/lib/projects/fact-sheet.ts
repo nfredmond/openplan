@@ -20,8 +20,8 @@
  */
 
 import { DRAWN_PLACE_SOURCE, UPLOADED_PLACE_SOURCE, placeHasResolvableIdentity } from "@/lib/geographies/place-of-record";
-import { esc } from "@/lib/invoicing/html-escape";
-import { formatProjectEstimate } from "@/lib/projects/estimated-cost";
+import { esc } from "@/lib/export/html-escape";
+import { formatProjectEstimateForReading, INVALID_RECORDED_ESTIMATE } from "@/lib/projects/estimated-cost";
 import {
   PROJECT_DELIVERY_PHASE_LABELS,
   PROJECT_STATUS_LABELS,
@@ -30,7 +30,7 @@ import {
 } from "@/lib/projects/project-record-fields";
 import { buildPacketGeographyFigure, type PacketGeographyInput } from "@/lib/reports/geography-figure";
 import { PACKET_GEOGRAPHY_SVG_STYLES, packetGeographySvg } from "@/lib/reports/html";
-import { formatRecordedMoment, formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatHandoutDay, formatRecordedMoment, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /** The most coming dates one sheet lists. */
 export const FACT_SHEET_UPCOMING_LIMIT = 5;
@@ -160,7 +160,7 @@ export function buildProjectFactSheet(input: ProjectFactSheetInput): ProjectFact
   if (project.estimated_cost_amount == null || !project.estimated_cost_currency) {
     notRecorded.push("an estimated cost");
   } else {
-    const amount = formatProjectEstimate(project.estimated_cost_amount, project.estimated_cost_currency);
+    const amount = formatProjectEstimateForReading(project.estimated_cost_amount, project.estimated_cost_currency);
     const priceYear = project.estimated_cost_basis_year
       ? `Price year ${project.estimated_cost_basis_year}.`
       : "Price year not entered.";
@@ -171,17 +171,17 @@ export function buildProjectFactSheet(input: ProjectFactSheetInput): ProjectFact
       : project.estimated_cost_source_document_id
         ? "Source document could not be read."
         : "Source not recorded.";
-    const detail = amount === "Invalid recorded estimate"
+    const detail = amount === INVALID_RECORDED_ESTIMATE
       ? "The estimate on the project record could not be read, so no amount is printed."
       : `Planning-level estimate. ${priceYear} ${source}`;
     costMarkup = `<section class="fact"><h2>Estimated cost</h2>${
-      amount === "Invalid recorded estimate" ? "" : `<p class="amount">${esc(amount)}</p>`
+      amount === INVALID_RECORDED_ESTIMATE ? "" : `<p class="amount">${esc(amount)}</p>`
     }<p>${esc(detail)}</p></section>`;
     costLines = 2.5 + wrapped(detail, figure.hasDrawing ? NARROW_CHARS_PER_LINE : WIDE_CHARS_PER_LINE);
   }
 
   // ---- Fixed blocks --------------------------------------------------------
-  const generated = formatWorkspaceRecordTime(input.generatedAt, input.calendar);
+  const generated = formatHandoutDay(input.generatedAt, input.calendar);
   const standing = [
     `<strong>Status:</strong> ${esc(label<ProjectStatus>(PROJECT_STATUS_LABELS, project.status))}`,
     `<strong>Phase:</strong> ${esc(label<ProjectDeliveryPhase>(PROJECT_DELIVERY_PHASE_LABELS, project.delivery_phase))}`,
@@ -281,7 +281,7 @@ ${PACKET_GEOGRAPHY_SVG_STYLES}
           : ""
       }
       ${gapsLine ? `<p class="gaps">${esc(gapsLine)}</p>` : ""}
-      <p class="foot">From the OpenPlan project record, generated ${esc(generated)}.</p>
+      <p class="foot">From the OpenPlan project record, ${esc(generated)}.</p>
     </main>
   </body>
 </html>`;

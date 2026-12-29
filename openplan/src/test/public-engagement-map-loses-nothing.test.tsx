@@ -297,6 +297,7 @@ describe("the vote a resident can reach from the map", () => {
     const onSupport = vi.fn();
     render(
       <PublicMapFeedPanel
+        timeZone="UTC"
         open
         onClose={vi.fn()}
         items={[ITEM]}

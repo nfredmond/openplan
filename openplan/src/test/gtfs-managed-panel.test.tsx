@@ -13,13 +13,8 @@ const polygon = JSON.stringify({ type: "Polygon", coordinates: [[[-122, 37], [-1
 vi.mock("@/components/models/study-area-picker", () => ({ StudyAreaPicker: ({ onCorridorChange }: { onCorridorChange: (text: string) => void }) => <button onClick={() => onCorridorChange(polygon)}>Use fixture study area</button> }));
 let failureCode: string | null, failureDetail: string | null;
 let state: "queued" | "ready" | "failed", current: boolean, material: boolean, unknown: boolean, cancelReceipt: unknown, decisionUnavailable: boolean;
+let compare: boolean;
 let posts: { path: string; init: RequestInit }[];
-const comparisonBasis = { ...basis, previousVersionId: id(9), previousRouteCount: 14, previousStopCount: 287 };
-let comparisonState: "off" | "ready" | "failed" | "stale";
-const windowDates = { start: "2026-12-21", end: "2026-12-28" };
-const measures = { date: windowDates.start, trips: 10, span: 8100, peak: 900, minimum: false, frequency: 10, hour: 23 };
-const line = { routeId: "R", name: "21", direction: 0, day: "monday", current: measures,
- proposed: { ...measures, trips: 6, frequency: 6, span: 18000, hour: 24, minimum: true, peak: 3600 }, difference: -4, reason: null };
 let countMode: "normal" | "missing" | "zero";
 const feed = { id: id(5), workspace_id: id(2), agency_name: "Fixture transit", source_kind: "url", feed_url: "https://example.org/feed.zip", status: "loaded", current_version_id: null };
 const version = { id: id(6), feed_id: id(5), workspace_id: id(2), status: "ready", route_count: 95, stop_count: 717, route_service_level_rows: 95, stop_service_level_rows: 717, created_at: "2026-10-10T12:00:00Z" };
@@ -30,7 +25,7 @@ function status(requestId: string) {
 function json(body: unknown, code = 200) { return new Response(JSON.stringify(body), { status: code }); }
 function registryVersion() { return countMode === "normal" ? version : { ...version, route_count: countMode === "zero" ? 0 : null, stop_count: countMode === "zero" ? 0 : null, trip_count: countMode === "zero" ? 0 : null, route_service_level_rows: countMode === "zero" ? 0 : null, stop_service_level_rows: countMode === "zero" ? 0 : null }; }
 beforeEach(() => {
- routerRefresh.mockClear(); comparisonState = "off"; failureCode = null; failureDetail = null;
+ compare = false; routerRefresh.mockClear(); failureCode = null; failureDetail = null;
  window.localStorage.clear(); posts = []; state = "queued"; current = false; material = false; unknown = false; cancelReceipt = null; decisionUnavailable = false; countMode = "normal";
  vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (path, rawInit) => {
   const url = String(path), init = rawInit ?? {};
@@ -50,15 +45,17 @@ beforeEach(() => {
   if (url.includes("/catalog/search")) return json({ status: "matched", feeds: [{ entry: { catalogId: "fixture-feed", name: "Fixture catalog", provider: "Fixture", statedLocation: { countryCode: "US", subdivisionName: "California", municipality: null }, feedContactEmail: null }, serviceAreaSpread: 0.1, focusOffsetDegrees: 0 }], disclosure: { staticEntriesConsidered: 1, supersededOrInactiveCoveringArea: 0, requiringApiKey: 0, withoutDownloadUrl: 0, entriesWithNoPublishedServiceAreaAnywhere: 0 }, catalogUrl: "https://example.org/catalog.csv" });
   if (url.includes("/submissions/")) return json(status(url.split("/").at(-1)!.split("?")[0]));
   if (url.includes("/versions/") && url.includes("/status?")) return json(status(id(4)));
-  if (url.includes("/review?") && comparisonState !== "off") {
-   const review = { basis: comparisonBasis, materialShrinkage: false, isCurrent: false };
-   if (!url.includes("&compareTo=" + id(9))) return json({ managed: true, review });
-   if (comparisonState === "failed") return json({}, 503);
-   if (comparisonState === "stale") review.basis = { ...comparisonBasis, previousVersionId: id(11) };
-   return json({ managed: true, review, comparison: {
-    current: windowDates, proposed: windowDates, notes: ["Limited holiday service."], caveats: ["Published service only."],
-    lines: [line, { ...line, routeId: "Q", current: null, difference: null, reason: "Unpaired route ID, direction or day" }],
-   } });
+  if (compare && url.includes("/review?")) {
+   const schedule = { start: "2026-12-01", end: "2026-12-31", dates: "Monday 2026-12-07", limited: false };
+   const before = { trips: 10, peak: 10, minimum: false, span: 12, method: "scheduled", mode: 3 };
+   const line = { routeId: "A", name: "Airport", direction: 0, day: "Weekday", before, after: { ...before, trips: 6 }, issue: null };
+   return json({ managed: true, review: { basis: { ...basis, previousVersionId: id(9), previousRouteCount: 14, previousStopCount: 287 },
+    materialShrinkage: false, isCurrent: false, changes: {
+     previous: { ...schedule, versionId: id(9) }, proposed: { ...schedule, versionId: id(6) },
+     lines: [line, ...Array.from({ length: 260 }, (_, i) => ({ ...line, routeId: String(i), after: before })),
+      { ...line, routeId: "S", direction: 1, day: "Sunday", after: { ...before, trips: 0, span: null, peak: null } },
+      { ...line, routeId: "X", issue: "unpaired", after: null }],
+    } } });
   }
   if (url.includes("/review?")) return json({ managed: true, review: { basis: current ? { ...basis, previousVersionId: id(6), previousRouteCount: 14, previousStopCount: 287 } : material ? { ...basis, previousVersionId: id(9), previousRouteCount: 20, previousStopCount: 500 } : basis, materialShrinkage: material && !current, isCurrent: current } });
   if (url.includes("/feeds?")) return json({ feeds: [{ ...feed, current_version_id: current ? id(6) : null }], currentVersions: current ? [registryVersion()] : [], recentVersions: [registryVersion()], caveatsByFeedId: {} });
@@ -98,6 +95,22 @@ describe("planner managed transit panel", () => {
   const view = await screen.findByRole("region", { name: "Selected transit version" }); expect(await within(view).findByText(/Completed schedule: 14 routes and 287 stops/)).toBeInTheDocument(); expect(within(view).queryByText(/Completed schedule: 95/)).toBeNull(); expect(posts).toHaveLength(0);
   fireEvent.click(within(view).getByRole("button", { name: "Use this reviewed version" })); await waitFor(() => expect(posts).toHaveLength(1)); const body = JSON.parse(String(posts[0].init.body)); expect(body.command.basis).toEqual(basis); expect(readGtfsClientDecisions(window.localStorage, scope)[0].commandId).toBe(body.command.commandId); expect(await screen.findByText("Exact command receipt confirmed in this session.", { exact: false })).toBeInTheDocument(); await within(view).findByText("This version is currently in use.");
  });
+ it("shows four fewer trips with equal route counts before a viewer takes any action", async () => {
+  state = "ready"; compare = true; await panel(true);
+  fireEvent.change(screen.getByRole("combobox", { name: "Open a recent version" }), { target: { value: id(6) } });
+  expect(await screen.findByText("4 fewer")).toBeInTheDocument();
+  expect(screen.getByText("In only one schedule")).toBeInTheDocument();
+  expect(screen.getByText("Not in this schedule")).toBeInTheDocument();
+  expect(screen.getByText("10 fewer")).toBeInTheDocument();
+  expect(screen.getByText("No trips counted")).toBeInTheDocument();
+  expect(screen.getByText("Direction 1")).toBeInTheDocument();
+  // Equal counts on one date each are not proof that nothing changes.
+  expect(screen.getAllByText("Same on the dates counted")).toHaveLength(260);
+  expect(screen.getByText(/busiest date for the day\. A change on any other date does not show here\./)).toBeInTheDocument();
+  expect(screen.queryByText("No change")).toBeNull();
+  expect(screen.getByRole("button", { name: "Use this reviewed version" })).toBeDisabled();
+  expect(posts).toHaveLength(0);
+ });
  it("requires explicit acceptance of material shrinkage", async () => {
   state = "ready"; material = true; await panel(); fireEvent.change(screen.getByRole("combobox", { name: "Open a recent version" }), { target: { value: id(6) } }); const accept = await screen.findByRole("checkbox", { name: /I accept the reduction/ }); const use = screen.getByRole("button", { name: "Use this reviewed version" }); expect(use).toBeDisabled(); fireEvent.click(accept); expect(use).toBeEnabled(); fireEvent.click(use); await waitFor(() => expect(posts).toHaveLength(1)); expect(JSON.parse(String(posts[0].init.body)).command).toMatchObject({ acceptMaterialShrinkage: true, basis: { previousRouteCount: 20, previousStopCount: 500 } });
  });
@@ -106,38 +119,6 @@ describe("planner managed transit panel", () => {
  });
  it("cancels an unconfirmed request with an explicit reason and preserves its identity", async () => {
   unknown = true; await panel(); fireEvent.click(screen.getByRole("tab", { name: "Paste a feed address" })); fireEvent.change(screen.getByRole("textbox", { name: "GTFS feed address" }), { target: { value: "https://example.org/feed.zip" } }); fireEvent.click(screen.getByRole("button", { name: "Fetch and read this feed" })); await screen.findByText("Submission unconfirmed"); const saved = readGtfsClientRequests(window.localStorage, scope)[0]; expect(screen.getByRole("button", { name: "Cancel this request" })).toBeDisabled(); fireEvent.change(screen.getByLabelText(`Reason for cancelling ${saved.requestId}`), { target: { value: "Wrong operator" } }); fireEvent.click(screen.getByRole("button", { name: "Cancel this request" })); await screen.findByText("Cancelled"); expect(posts[1].path).toBe(`/api/gtfs/submissions/${saved.requestId}/cancel`); expect(JSON.parse(String(posts[1].init.body)).reason).toBe("Wrong operator"); expect(readGtfsClientRequests(window.localStorage, scope)[0].requestId).toBe(saved.requestId);
- });
- it("lets a viewer compare before adoption without sending a command", async () => {
-  state = "ready"; comparisonState = "ready"; await panel(true);
-  fireEvent.change(screen.getByRole("combobox", { name: "Open a recent version" }), { target: { value: id(6) } });
-  fireEvent.click(await screen.findByRole("button", { name: "Compare route schedules" }));
-  const comparison = await screen.findByRole("region", { name: "Route changes" });
-  expect(await within(comparison).findByText("4 fewer trips")).toBeVisible();
-  expect(comparison).toHaveTextContent("Limited holiday service.");
-  expect(comparison).toHaveTextContent("Unpaired route ID");
-  expect(comparison).toHaveTextContent("2026-12-21");
-  expect(comparison).toHaveTextContent("2 h 15 min");
-  expect(comparison).toHaveTextContent("60 min or more");
-  expect(comparison).toHaveTextContent("24:00");
-  fireEvent.change(within(comparison).getByRole("combobox", { name: "Show rows" }), { target: { value: "unpaired" } });
-  expect(comparison).not.toHaveTextContent("4 fewer trips");
-  expect(comparison).toHaveTextContent("No matching count");
-  expect(comparison).not.toHaveTextContent("Same trip count");
-  fireEvent.change(within(comparison).getByRole("searchbox", { name: "Route name or ID" }), { target: { value: "other" } });
-  expect(comparison).toHaveTextContent("No matching routes. Try another name or ID.");
-  expect(screen.getByRole("button", { name: "Use this reviewed version" })).toBeDisabled();
-  expect(posts).toHaveLength(0);
- });
- it.each(["failed", "stale"] as const)("discards a %s comparison and lets the planner retry", async mode => {
-  state = "ready"; comparisonState = mode; await panel();
-  fireEvent.change(screen.getByRole("combobox", { name: "Open a recent version" }), { target: { value: id(6) } });
-  fireEvent.click(await screen.findByRole("button", { name: "Compare route schedules" }));
-  expect(await screen.findByText(/Could not compare/)).toBeVisible();
-  expect(screen.queryByText("4 fewer trips")).toBeNull();
-  comparisonState = "ready";
-  fireEvent.click(screen.getByRole("button", { name: "Compare route schedules" }));
-  expect(await screen.findByText("4 fewer trips")).toBeVisible();
-  expect(posts).toHaveLength(0);
  });
  it("keeps viewer review readable and adoption disabled", async () => {
   state = "ready"; await panel(true); fireEvent.change(screen.getByRole("combobox", { name: "Open a recent version" }), { target: { value: id(6) } }); expect(await screen.findByRole("button", { name: "Use this reviewed version" })).toBeDisabled(); expect(screen.queryByRole("button", { name: "Cancel this request" })).toBeNull(); expect(posts).toHaveLength(0);
@@ -169,17 +150,6 @@ describe("planner managed transit panel", () => {
   expect(await within(selected).findByText(explanation)).toBeInTheDocument();
   expect(within(selected).queryByText(/central directory|stuk.github.io/)).toBeNull();
   expect(within(selected).queryByRole("button", { name: "Use this reviewed version" })).toBeNull();
-  expect(posts).toHaveLength(0);
- });
- it("explains a missing calendar on the failed import without offering comparison or adoption", async () => {
-  state = "failed"; failureCode = "missing_required_file";
-  failureDetail = "This feed is missing its service calendar: it has neither calendar.txt nor calendar_dates.txt.";
-  await panel();
-  fireEvent.change(screen.getByRole("combobox", { name: "Open a recent version" }), { target: { value: id(6) } });
-  const selected = await screen.findByRole("region", { name: "Selected transit version" });
-  expect(await within(selected).findByText(/cannot compare this import/i)).toBeVisible();
-  expect(selected).toHaveTextContent("calendar_dates.txt");
-  expect(within(selected).queryByRole("button", { name: /Compare route schedules|Use this reviewed version/ })).toBeNull();
   expect(posts).toHaveLength(0);
  });
  it("keeps other recorded failures distinct from malformed ZIP recovery", async () => {

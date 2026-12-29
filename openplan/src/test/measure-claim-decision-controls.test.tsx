@@ -330,7 +330,7 @@ describe("saved claim focus across server refresh", () => {
     confirm.focus();
     fireEvent.click(confirm);
     await screen.findByText(`Claim set to ${label}.`);
-    expect(article).toHaveFocus();
+    await waitFor(() => expect(article).toHaveFocus());
     const refreshed = { ...original, status: next, updatedAt: refreshedAt };
     view.rerender(withOtherTask(refreshed));
     expect(screen.getByRole("article", { name: "Claim C1 for Synthetic City" })).toBe(article);
@@ -436,7 +436,7 @@ describe("saved claim focus across server refresh", () => {
     mocks.refresh.mockImplementationOnce(() => view.rerender(withOtherTask({ ...saved, status: "submitted", updatedAt: refreshedAt })));
     confirmSubmission();
     expect(await screen.findByText("Claim set to Submitted.")).toBeVisible();
-    expect(article).toHaveFocus();
+    await waitFor(() => expect(article).toHaveFocus());
     expect(within(article).getByText("Submitted", { exact: true })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Confirm submission" })).toBeNull();
   });

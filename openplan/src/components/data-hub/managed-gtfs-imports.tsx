@@ -1,11 +1,10 @@
 "use client";
 
-import { GtfsScheduleReview } from "./gtfs-schedule-review";
 import { useRouter } from "next/navigation";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { GtfsClientController, type GtfsClientJob, type GtfsClientSnapshot } from "@/lib/gtfs/managed-client-controller";
 import type { GtfsClientIntent, GtfsClientScope } from "@/lib/gtfs/managed-client";
-import type { GtfsAdoptionReview } from "@/lib/gtfs/managed-human-command";
+import { RouteChangeReview } from "./gtfs-route-changes";
 import type { readGtfsClientProgress } from "@/lib/gtfs/managed-progress";
 
 export type ManagedGtfsImportsHandle = {
@@ -50,7 +49,7 @@ function CancelRequest({ requestId, controller, disabled, report }: { requestId:
 }
 
 function VersionView({ version, controller, readOnly, deciding, report }: { version: ManagedGtfsVersion; controller: GtfsClientController; readOnly: boolean; deciding: boolean; report: (error: unknown) => void }) {
- const [view, setView] = useState<{ progress: Progress | null; review: GtfsAdoptionReview | null; error: string | null; loading: boolean }>({ progress: null, review: null, error: null, loading: true });
+ const [view, setView] = useState<{ progress: Progress | null; review: Awaited<ReturnType<GtfsClientController["review"]>> | null; error: string | null; loading: boolean }>({ progress: null, review: null, error: null, loading: true });
  const [accept, setAccept] = useState(false);
  const generation = useRef(0), alive = useRef(true);
  const reload = useCallback(() => {
@@ -72,18 +71,17 @@ function VersionView({ version, controller, readOnly, deciding, report }: { vers
  const status = view.progress?.status, review = view.review;
  const failure = failureMessage(status);
  const terminal = view.progress?.cancellation || ["ready", "failed", "cancelled"].includes(status?.state ?? "");
- return <section className="module-subpanel mt-3 min-w-0 space-y-2 [overflow-wrap:anywhere]" aria-label="Selected transit version">
+ return <section className="module-subpanel mt-3 space-y-2" aria-label="Selected transit version">
   <h4 className="font-semibold">{version.label}</h4>
   <p className="text-xs text-muted-foreground">Version {version.versionId}</p>
   <p>{view.loading ? "Reading version progress and review" : progressLabel(view.progress, view.error)}</p>
   {view.error && <p role="alert" className="text-sm text-muted-foreground">{view.error}</p>}
   {failure && <p className="text-sm">{failure}</p>}
-  {status?.failureCode === "missing_required_file" && <p>OpenPlan cannot compare this import. Supply the missing file and start a new import.</p>}
   {status?.submitterAccessUnavailable && <p className="text-sm">The original submitter&apos;s current write access is unavailable. Processing cannot assume their authority.</p>}
   {review && <div className="space-y-2 text-sm">
    <p>Completed schedule: {review.basis.routeCount} routes and {review.basis.stopCount} stops. These are parser counts, not derived service rows or measured coverage.</p>
    {review.basis.previousVersionId ? <p>Reviewed predecessor: {review.basis.previousRouteCount} routes and {review.basis.previousStopCount} stops. Version {review.basis.previousVersionId}.</p> : <p>No predecessor is currently in use.</p>}
-   {!review.isCurrent && !view.loading && <GtfsScheduleReview controller={controller} review={review} />}
+   {review.basis.previousVersionId && !review.isCurrent && <RouteChangeReview changes={review.changes} />}
    {review.materialShrinkage && <label className="flex items-start gap-2"><input type="checkbox" checked={accept} disabled={readOnly || deciding} onChange={event => setAccept(event.target.checked)} /><span>I accept the reduction greater than 20 percent in routes or stops for this reviewed version.</span></label>}
    {review.isCurrent ? <p>This version is currently in use.</p> : <button type="button" className={button} disabled={readOnly || deciding || view.loading || (review.materialShrinkage && !accept)} onClick={() => {
     void controller.decide({ operation: "adopt", commandId: crypto.randomUUID(), versionId: version.versionId, basis: review.basis, acceptMaterialShrinkage: accept }).then(() => { setView(previous => ({ ...previous, loading: true })); return reload(); }).catch(report);
@@ -155,7 +153,7 @@ export const ManagedGtfsImports = forwardRef<ManagedGtfsImportsHandle, { scope: 
  }));
  return <section className="mt-5 space-y-3" aria-label="Managed transit imports" data-testid="gtfs-managed-imports">
   <h3 className="font-semibold">Import progress and completed-version review</h3>
-  <p className="text-sm text-muted-foreground">Imports continue in the installed worker after this page closes. Processing completion does not put a version into use. Review route changes and counts before adopting it. Service results describe published schedules, not observed operations.</p>
+  <p className="text-sm text-muted-foreground">Imports continue in the installed worker after this page closes. Processing completion does not put a version into use. Review route changes before adoption. These schedules describe planned service.</p>
   <p className="text-sm text-muted-foreground">This browser retains request and command identities for this installation, selected planning team and account. Removing an entry from this browser does not cancel processing or retract a decision. ZIP bytes are retained privately on the installation, not in browser history.</p>
   {(error || snapshot.error) && <p role="alert" className="module-note text-sm">{error ?? snapshot.error}</p>}
   {!controller && !error && <p className="text-sm">Reading retained import history</p>}

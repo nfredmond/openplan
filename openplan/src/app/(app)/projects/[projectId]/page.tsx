@@ -16,7 +16,7 @@ import { loadAerialMissionsAndPackagesForProject, loadAerialProjectPosture } fro
 import { buildProjectBudgetSnapshot, type DeliverableBudgetSummary } from "@/lib/projects/budget";
 import { loadProjectBudgetInputs, projectDeliverableReadState, type ProjectBudgetQuerySupabaseLike } from "@/lib/projects/budget-queries";
 import { buildProjectControlsSummary } from "@/lib/projects/controls";
-import { awardForNextObligation, buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { awardForNextObligation, buildProjectFundingStackSummary, sumLikelyFunding } from "@/lib/projects/funding";
 import { buildProjectSpineCrosslinkSummary, geographyLaneInput } from "@/lib/projects/project-spine-crosslinks";
 import { buildProjectSpineReadinessRollup } from "@/lib/projects/spine-readiness";
 import {
@@ -61,7 +61,7 @@ import {
   type ProjectRecordLaneSupabaseLike,
 } from "./_components/_record-lanes";
 import { ProjectUnreadableNotice } from "./_components/project-unreadable-notice";
-import { loadWorkspaceCalendar, todayIn, verifiedCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, todayIn, UTC_TIME_ZONE, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ProjectBudgetPanel } from "./_components/project-budget-panel";
 import { ProjectFundingPanel } from "./_components/project-funding-panel";
 import { ProjectDeliveryBoard } from "./_components/project-delivery-board";
@@ -204,9 +204,10 @@ export default async function ProjectDetailPage({
   const { binding: stageGateBinding, unavailableReason: reviewUnavailableReason } =
     resolveBoundStageGateTemplate(workspaceData, workspaceRead.error);
 
-  // The clock and calendar every recorded time on this page is printed on.
-  const calendar = await loadWorkspaceCalendar(supabase, project.workspace_id);
-  const workspaceCalendar = verifiedCalendar(calendar);
+  // The one clock every recorded time on this page is printed and typed on. The
+  // calendar is null when it cannot be verified, and the page then runs on UTC.
+  const workspaceCalendar = verifiedCalendar(await loadWorkspaceCalendar(supabase, project.workspace_id));
+  const timeZone = workspaceCalendar?.timeZone ?? UTC_TIME_ZONE;
 
   // The project's own corridors, for the backdrop-presence panel. Read through
   // the pending-schema fallback like every other optional table on this page, so
@@ -755,7 +756,7 @@ export default async function ProjectDetailPage({
       }));
   const awardInvoiceTotalsWithheldReason = countedReadWithheldReason(awardInvoicesResult, awardInvoiceRows.length, { failed: "Award invoice records could not be read, so no reimbursement totals are shown.", withheld: "Reimbursement totals withheld", records: "award invoice records" });
   const obligationCompletedOnByAwardId = await loadObligationCompletedOnByAwardId(supabase, project.id, fundingAwardIds.length > 0, reads);
-  const obligationToday = todayIn(calendar.timeZone);
+  const obligationToday = todayIn(timeZone);
   const awardsWithObligations = fundingAwards.map((award) => ({
     ...award,
     obligationToday,
@@ -778,12 +779,7 @@ export default async function ProjectDetailPage({
   const monitorFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "monitor").length;
   const skipFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "skip").length;
   const openFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.opportunity_status === "open").length;
-  const pursuedFundingAmount = fundingOpportunities.reduce((sum, item) => {
-    if (item.awardRecorded || item.has_source_backed_issuance || item.decision_state !== "pursue" || item.opportunity_status === "awarded" || item.opportunity_status === "archived") {
-      return sum;
-    }
-    return sum + Number(item.expected_award_amount ?? 0);
-  }, 0);
+  const pursuedFundingAmount = sumLikelyFunding(fundingOpportunities, fundingAwards);
   const linkedRtpCycleCount = existingRtpLinks.length;
   const constrainedRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "constrained").length;
   const illustrativeRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "illustrative").length;
@@ -1157,7 +1153,7 @@ export default async function ProjectDetailPage({
     recentRuns,
     citedModelRuns,
     citedCountyRuns,
-    recentGateDecisions,
+    recentGateDecisions, gates: stageGateSummary?.gates,
   });
 
   // Null, not 0, when the read failed: a count is an assertion about the
@@ -1267,7 +1263,7 @@ export default async function ProjectDetailPage({
           spineRollup={projectSpineReadiness}
           stageGateSummary={stageGateSummary}
           reviewUnavailableReason={reviewUnavailableReason}
-          stageGateRunOptions={buildStageGateRunOptions(availableRunRows, recentRuns, calendar.timeZone)}
+          stageGateRunOptions={buildStageGateRunOptions(availableRunRows, recentRuns, timeZone)}
           canRecordDecision={Boolean(stageGateBinding) && canAccessWorkspaceAction("stage_gates.decisions.write", projectRole)}
           identity={{
             id: project.id,
@@ -1281,7 +1277,7 @@ export default async function ProjectDetailPage({
           }}
           canWriteIdentity={canAccessWorkspaceAction("plans.write", projectRole)}
           workspaceHomeGeographyLabel={workspaceHomeGeographyLabel ?? ""}
-          timeZone={calendar.timeZone}
+          timeZone={timeZone}
         />
       </PageTabPanel>
 
@@ -1307,7 +1303,7 @@ export default async function ProjectDetailPage({
             submittalsReadFailed={projectSubmittalsReadFailed}
             prioritizedSubmittals={prioritizedSubmittals}
             truncated={scheduleTruncated}
-            calendar={calendar}
+            calendar={workspaceCalendar}
             invoicesReadFailed={projectInvoicesReadFailed}
             deliverables={deliverables}
             deliverableReadState={deliverableReadState}
@@ -1320,7 +1316,7 @@ export default async function ProjectDetailPage({
 
       <PageTabPanel tabKey="funding" active={activeTab === "funding"}>
           <ProjectEstimatedCostEditor project={project} canWrite={canAccessWorkspaceAction("plans.write", projectRole)} documents={documentsLane.library.entries} estimateSource={documentsLane.estimateSource} />
-          <ProjectFundingPanel timeZone={calendar.timeZone} calendar={workspaceCalendar}
+          <ProjectFundingPanel timeZone={timeZone} calendar={workspaceCalendar}
             projectId={project.id}
             workspaceId={project.workspace_id}
             canWriteAwards={canAccessWorkspaceAction("programs.write", projectRole)}
@@ -1391,7 +1387,7 @@ export default async function ProjectDetailPage({
             canWrite={canAccessWorkspaceAction("plans.write", projectRole)}
           />
 
-          <ProjectEvidenceAndActivity timeZone={calendar.timeZone}
+          <ProjectEvidenceAndActivity timeZone={timeZone}
             dataHubMigrationPending={dataHubMigrationPending}
             linkedDatasets={linkedDatasets}
             linkedDatasetsReadFailed={datasetLinkLane.failed}
@@ -1407,7 +1403,7 @@ export default async function ProjectDetailPage({
             projectPlaceLabel={project.place_label ?? null}
           />
 
-          <ProjectDocumentsPanel timeZone={calendar.timeZone} library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />
+          <ProjectDocumentsPanel timeZone={timeZone} library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />
       </PageTabPanel>
 
       <PageTabPanel tabKey="record" active={activeTab === "record"}>
@@ -1426,11 +1422,11 @@ export default async function ProjectDetailPage({
             decisionsReadFailed={decisionsReadFailed}
             meetingsReadFailed={meetingsReadFailed}
             truncated={recordTruncated}
-            calendar={calendar}
+            calendar={workspaceCalendar}
             assigneeRoster={assigneeRoster}
           />
 
-          <ProjectActivityTimeline timeZone={calendar.timeZone} timelineItems={timelineItems} deliverableReadState={deliverableReadState} />
+          <ProjectActivityTimeline timeZone={timeZone} timelineItems={timelineItems} deliverableReadState={deliverableReadState} />
       </PageTabPanel>
     </section>
   );

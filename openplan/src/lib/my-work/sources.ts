@@ -61,6 +61,7 @@ import {
 } from "@/lib/work/deadlines";
 
 import type { MyWorkBlockId, MyWorkItem, MyWorkSourceId } from "./types";
+import { recordCodeLabel } from "@/lib/projects/project-record-fields";
 
 /** A project issue that has been dealt with (20260313000013 status CHECK). */
 const CLOSED_ISSUE_STATUS = "resolved";
@@ -346,7 +347,7 @@ const milestonesSource: MyWorkSource = {
         ownerLabel: asString(row.owner_label),
         badge: deadlineBadge("Milestone", overdue),
         detail: phase
-          ? `${humanizeStatus(phase)} phase checkpoint · target ${formatWorkDeadlineDate(dueOn, timeZone)}`
+          ? `${recordCodeLabel(phase)} phase checkpoint · target ${formatWorkDeadlineDate(dueOn, timeZone)}`
           : `Project checkpoint · target ${formatWorkDeadlineDate(dueOn, timeZone)}`,
         href: projectHref(asString(row.project_id), `project-milestone-${row.id}`),
         // An obligation milestone mirrors a funding award's own
@@ -384,7 +385,7 @@ const submittalsSource: MyWorkSource = {
       const dueOn = asString(row.due_date);
       const overdue = isDeadlinePast(dueOn, now);
       const agency = asString(row.agency_label);
-      const type = humanizeStatus(asString(row.submittal_type));
+      const type = asString(row.submittal_type);
       return {
         sourceId: "submittals",
         block: "deadlines",
@@ -400,7 +401,7 @@ const submittalsSource: MyWorkSource = {
         // is rendered as one.
         ownerLabel: null,
         badge: deadlineBadge("Submittal", overdue),
-        detail: [type ? `${type} packet` : "Packet", agency ? `for ${agency}` : null, `due ${formatWorkDeadlineDate(dueOn, timeZone)}`]
+        detail: [type ? recordCodeLabel(type) : "Packet", agency ? `for ${agency}` : null, `due ${formatWorkDeadlineDate(dueOn, timeZone)}`]
           .filter(Boolean)
           .join(" · "),
         href: projectHref(asString(row.project_id), `project-submittal-${row.id}`),

@@ -74,6 +74,8 @@ export function PublicMapShell({
   items,
   readFailures,
   demographicsEnabled = false,
+  emailUpdatesAvailable = false,
+  timeZone = "UTC",
   mapFraming,
   contextLayers = null,
   messages,
@@ -99,6 +101,10 @@ export function PublicMapShell({
   items: PublicMapShellItem[];
   readFailures: { comments: boolean; categories: boolean; closeLoop: boolean; project: boolean };
   demographicsEnabled?: boolean;
+  /** Offer email updates after a comment is sent. False with no email transport. */
+  emailUpdatesAvailable?: boolean;
+  /** The agency's calendar zone, for dates. Absent means UTC. */
+  timeZone?: string;
   mapFraming: PortalMapFraming;
   contextLayers?: ParticipantContextLayerSet | null;
   messages: PortalMessageBundle;
@@ -497,6 +503,8 @@ export function PublicMapShell({
           acceptingSubmissions={acceptingSubmissions}
           categories={categories}
           demographicsEnabled={demographicsEnabled}
+          emailUpdatesAvailable={emailUpdatesAvailable}
+          timeZone={timeZone}
           translator={translator}
           geometry={geometry}
           onClearGeometry={clearGeometry}
@@ -617,6 +625,7 @@ export function PublicMapShell({
                 onSupport={(itemId) => void onSupport(itemId)}
                 hasVoted={hasVoted}
                 previewMode={previewMode}
+                timeZone={timeZone}
                 translator={translator}
               />
             ),

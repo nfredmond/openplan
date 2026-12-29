@@ -26,6 +26,7 @@ import {
 import { getEngagementHandoffReadiness } from "@/lib/engagement/readiness";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { createClient } from "@/lib/supabase/server";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { moduleMetadata } from "@/lib/ui/page-title";
@@ -86,6 +87,8 @@ type CampaignRow = {
   share_token: string | null;
   allow_public_submissions: boolean;
   submissions_closed_at: string | null;
+  participation_starts_at: string | null;
+  participation_ends_at: string | null;
   created_at: string;
   updated_at: string;
   projects: { id: string; name: string } | Array<{ id: string; name: string }> | null;
@@ -114,12 +117,6 @@ type CampaignCategoryRow = {
   created_at: string | null;
   updated_at: string | null;
 };
-
-function fmtDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
 
 export default async function EngagementPage({
   searchParams,
@@ -166,13 +163,14 @@ export default async function EngagementPage({
   // cannot tell a quotation from the defect. That is deliberate on its part.)
   const reads = new ReadFailureLog();
 
-  const [campaignsResult, projectsResult] = await Promise.all([
+  const [campaignsResult, projectsResult, workspaceCalendar] = await Promise.all([
     supabase
       .from("engagement_campaigns")
-      .select("id, workspace_id, project_id, title, summary, status, engagement_type, share_token, allow_public_submissions, submissions_closed_at, created_at, updated_at, projects(id, name)")
+      .select("id, workspace_id, project_id, title, summary, status, engagement_type, share_token, allow_public_submissions, submissions_closed_at, participation_starts_at, participation_ends_at, created_at, updated_at, projects(id, name)")
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),
     supabase.from("projects").select("id, name").eq("workspace_id", membership.workspace_id).order("updated_at", { ascending: false }),
+    loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
 
   const campaignsUnreadable = reads.check("your engagement campaigns", campaignsResult);
@@ -531,7 +529,7 @@ export default async function EngagementPage({
                       <StatusBadge tone={engagementStatusTone(campaign.status)}>
                         {titleizeEngagementValue(campaign.status)}
                       </StatusBadge>
-                      <EngagementPortalStatusChip campaign={campaign} />
+                      <EngagementPortalStatusChip campaign={campaign} timeZone={workspaceCalendar.timeZone} />
                       {campaign.counts.moderationQueue.actionableCount > 0 ? (
                         <StatusBadge tone="warning">
                           {campaign.counts.moderationQueue.actionableCount} comment{campaign.counts.moderationQueue.actionableCount === 1 ? "" : "s"} waiting for review
@@ -545,7 +543,7 @@ export default async function EngagementPage({
                         <h3 className="module-record-title transition group-hover:text-primary">
                           {campaign.title}
                         </h3>
-                        <p className="module-record-stamp shrink-0">Updated {fmtDateTime(campaign.updated_at)}</p>
+                        <p className="module-record-stamp shrink-0">Updated {formatWorkspaceRecordTime(campaign.updated_at, verifiedCalendar(workspaceCalendar))}</p>
                       </div>
                       <p className="module-record-summary line-clamp-2">
                         {campaign.summary || "No summary yet."}

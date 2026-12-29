@@ -28,7 +28,7 @@ const PACIFIC: WorkspaceCalendar = { timeZone: "America/Los_Angeles", source: "w
 
 const fetchMock = vi.fn();
 
-function renderLog({ canWrite = true, calendar = PACIFIC }: { canWrite?: boolean; calendar?: WorkspaceCalendar } = {}) {
+function renderLog({ canWrite = true, calendar = PACIFIC }: { canWrite?: boolean; calendar?: WorkspaceCalendar | null } = {}) {
   render(
     <ProjectRiskAndDecisionLog
       projectId={PROJECT_ID}
@@ -152,6 +152,18 @@ describe("a saved meeting", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(lastRequest().body).toEqual({ recordType: "meeting", notes: "Corrected" });
+  });
+
+  it("types on UTC and says the calendar is unavailable when it could not be read", async () => {
+    renderLog({ calendar: null });
+    fireEvent.click(screen.getByRole("button", { name: "Edit Design sync" }));
+    const time = screen.getByLabelText("Date and time (UTC, workspace calendar unavailable)");
+    expect(time).toHaveValue("2026-12-10T22:00");
+    fireEvent.change(time, { target: { value: "2026-12-10T23:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(lastRequest().body).toEqual({ recordType: "meeting", meetingAt: "2026-12-10T23:30:00.000Z" });
   });
 });
 

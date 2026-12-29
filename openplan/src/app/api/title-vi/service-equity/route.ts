@@ -32,16 +32,17 @@ import {
  *
  * ============================================= WHAT IT REFUSES, AND WHY
  *
- * Four different absences, each with its own answer, because the one thing a
+ * Different absences, each with its own answer, because the one thing a
  * civil-rights finding must never do is present a gap in the data as a finding
  * about the world:
  *
  *   - no feed             → nothing to analyse
  *   - join never computed → REFUSE; an empty table is not "no service anywhere"
  *   - no tracts loaded    → name the load step
+ *   - other days have tract rows → no scheduled stops on the selected day
  *   - no adopted policy   → name the adoption step; supply no threshold
  *
- * The last three are decided by `compareServiceEquity`, which is pure and
+ * All but the first are decided by `compareServiceEquity`, which is pure and
  * tested; this route's job is to hand it honest inputs and to distinguish a
  * READ FAILURE from an empty result. A failed read rendered as zero tracts
  * would produce exactly the false finding above.
@@ -110,7 +111,16 @@ function looksLikePendingUniverseColumns(message: string | null | undefined): bo
  * look computed.
  */
 const FEED_VERSION_COLUMNS =
-  "id, feed_id, tract_service_rows, tract_service_computed_at, service_start_date, service_end_date";
+  "id, feed_id, tract_service_rows, tract_service_computed_at, service_start_date, service_end_date, " +
+  "feed:gtfs_feeds!gtfs_feed_versions_feed_same_workspace(agency_name)";
+
+type EquityVersion = {
+  id: string;
+  feed_id: string;
+  feed: { agency_name: string | null } | null;
+  tract_service_computed_at: string | null;
+  tract_service_rows: number | null;
+};
 
 /** What an unfinished read is logged as when no page failed. */
 const READ_STOPPED_EARLY = "the read stopped before its last page";
@@ -176,36 +186,42 @@ export async function GET(request: NextRequest) {
     }
     const policyRow = policyResult.data as unknown as TitleViPolicyRow | null;
 
-    // The one expression of "the feed this workspace analyses with" — both
-    // halves, for the reasons filterToCurrentReadyVersion documents.
-    // The query is widened to a loose shape BEFORE `filterToCurrentReadyVersion`
-    // sees it. Handing it the fully-inferred PostgREST builder for a projection
-    // this wide makes tsc report TS2589 (instantiation depth) — a recurring cost
-    // of this repo's deliberately untyped Supabase clients, not a defect in the
-    // query. The projection string is still asserted by this route's test.
-    const versionQuery = supabase
-      .from("gtfs_feed_versions")
-      .select(FEED_VERSION_COLUMNS)
-      .eq("workspace_id", workspaceId) as unknown as Parameters<
-      typeof filterToCurrentReadyVersion
-    >[0] & { limit: (count: number) => PromiseLike<{ data: unknown; error: { message: string } | null }> };
-
-    const versionResult = await filterToCurrentReadyVersion(versionQuery).limit(1);
+    // Use the most recently imported current schedule. Keep its name and
+    // every exclusion with the result, even if adoption changes before export.
+    const versionResult = await readEveryPage<EquityVersion>((from, to) => {
+      const versions = supabase.from("gtfs_feed_versions").select(FEED_VERSION_COLUMNS)
+        .eq("workspace_id", workspaceId);
+      return filterToCurrentReadyVersion(versions)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, to) as unknown as PromiseLike<{ data: EquityVersion[] | null; error: { message: string } | null }>;
+    });
 
     const versionFailure = classifyRouteReadFailure("transit feed version", versionResult, {
       pendingError: "Transit feed schema is not available yet",
       pendingHint: "Apply the latest Supabase migrations, then try again.",
     });
-    if (versionFailure) {
+    if (versionFailure?.pending) {
       audit.error("version_read_failed", { message: versionFailure.message });
       return NextResponse.json(versionFailure.body, { status: versionFailure.status });
     }
 
-    const versionRows = (versionResult.data ?? []) as unknown as Array<{
-      id: string;
-      tract_service_computed_at: string | null;
-      tract_service_rows: number | null;
-    }>;
+    // An unnamed or repeated feed means the list changed while it was read.
+    const versionRows = versionResult.rows;
+    const identified = versionRows.every(row => row.feed) &&
+      new Set(versionRows.map(row => row.feed_id)).size === versionRows.length;
+    if (!versionResult.complete || !identified) {
+      audit.error("version_read_failed", {
+        message: versionFailure?.message ?? (versionResult.complete ? "a current feed was unnamed or repeated" : READ_STOPPED_EARLY),
+      });
+      return NextResponse.json(
+        {
+          error: "Could not read every current transit feed",
+          hint: "This is a read failure, not a finding that a feed is missing. Try again.",
+        },
+        { status: 503 }
+      );
+    }
     const version = versionRows[0];
 
     if (!version) {
@@ -223,6 +239,15 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    const names = versionRows.map(row => row.feed?.agency_name?.trim() || "Unnamed feed");
+    const seen = new Set<string>(), repeated = new Set<string>();
+    for (const name of names) {
+      if (seen.has(name)) repeated.add(name);
+      seen.add(name);
+    }
+    const [feedName, ...excludedFeeds] = names.map((name, index) =>
+      repeated.has(name) || name === "Unnamed feed" ? `${name} (${versionRows[index].feed_id})` : name
+    );
     const service = createServiceRoleClient();
 
     // A large agency's envelope covers well over a thousand tracts, and the
@@ -345,13 +370,16 @@ export async function GET(request: NextRequest) {
       serviceDay,
       tracts,
       policy: policy ?? (null as never),
-      tractServiceComputed: version.tract_service_computed_at !== null,
+      tractServiceComputed: version.tract_service_computed_at != null,
+      tractRowsAllDays: version.tract_service_rows ?? null,
     });
 
     return NextResponse.json({
       serviceDay,
       availableServiceDays: SERVICE_DAYS,
       feedVersionId: version.id,
+      feedName,
+      excludedFeeds,
       tractServiceComputedAt: version.tract_service_computed_at,
       // The policy this result was measured under, so a download cites that
       // one even if another adoption is recorded while the page is open.
