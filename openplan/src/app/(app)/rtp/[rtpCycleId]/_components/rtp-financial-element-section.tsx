@@ -45,6 +45,7 @@ export function RtpFinancialElementSection({
   bands,
   lines,
   measures,
+  results,
   measuresReadFailed,
   canWrite,
   basisEditor,
@@ -58,6 +59,7 @@ export function RtpFinancialElementSection({
   bands: BandProp;
   lines: LineProp;
   measures: MeasureProp;
+  results?: React.ComponentProps<typeof RtpPerformanceMeasureEditor>["results"];
   measuresReadFailed: boolean;
   canWrite: boolean;
   basisEditor?: React.ReactNode;
@@ -175,6 +177,7 @@ export function RtpFinancialElementSection({
     <RtpPerformanceMeasureEditor
       rtpCycleId={rtpCycleId}
       measures={measures}
+      results={results}
       canWrite={canWrite}
       transcriptions={measureTranscriptions}
     />

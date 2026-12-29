@@ -649,6 +649,8 @@ describe("reference count projections", () => {
       "gtfs_stops_map",
       "project_bca_screenings_latest",
       "project_decision_package_my_work",
+      // Exact numeric text and place matching are exercised by measure-observations-rls.
+      "rtp_measure_results",
       "safety_crashes_latest",
       "scenario_comparison_summary",
     ]);

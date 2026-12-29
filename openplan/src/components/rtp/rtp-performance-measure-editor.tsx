@@ -37,6 +37,7 @@ import {
   transcriptionDocumentHref,
   type TranscriptionRecord,
 } from "@/lib/rtp/extraction/display";
+import { PerformanceResults, type PlanResults } from "./performance-results";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -50,6 +51,7 @@ import { Textarea } from "@/components/ui/textarea";
 type MeasureNumber = number | string | null;
 
 export type RtpPerformanceMeasureRow = {
+  updatedAt?: string;
   id: string;
   label: string;
   unit: string | null;
@@ -64,6 +66,7 @@ export type RtpPerformanceMeasureRow = {
 
 export type RtpPerformanceMeasureEditorProps = {
   rtpCycleId: string;
+  results?: PlanResults;
   measures: ReadonlyArray<RtpPerformanceMeasureRow>;
   canWrite: boolean;
   /**
@@ -526,6 +529,7 @@ function MeasureFields({
 export function RtpPerformanceMeasureEditor({
   rtpCycleId,
   measures,
+  results,
   canWrite,
   transcriptions,
 }: RtpPerformanceMeasureEditorProps) {
@@ -569,12 +573,16 @@ export function RtpPerformanceMeasureEditor({
     });
   }, [measures]);
 
+  const [continueResultId, setContinueResultId] = useState("");
+  const prior = [...new Map(results?.rows?.filter((row) => !row.measure_id).map((row) => [row.measure_key, row])).values()];
+
   const nextSortOrder = useMemo(() => {
     if (measures.length === 0) return 0;
     return measures.reduce((highest, measure) => Math.max(highest, toFiniteNumber(measure.sortOrder) ?? 0), 0) + 1;
   }, [measures]);
 
   function openCreateForm() {
+    setContinueResultId("");
     showForm("create", emptyDraft(nextSortOrder));
   }
 
@@ -617,7 +625,7 @@ export function RtpPerformanceMeasureEditor({
       const response = await fetch(`/api/rtp-cycles/${rtpCycleId}/performance-measures`, {
         method: editingId ? "PATCH" : "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(editingId ? { measureId: editingId, ...fields } : fields),
+        body: JSON.stringify(editingId ? { measureId: editingId, ...fields } : continueResultId ? { ...fields, continueResultId } : fields),
       });
 
       const payload = (await response.json()) as { error?: string };
@@ -703,6 +711,7 @@ export function RtpPerformanceMeasureEditor({
       {error && openForm === null ? <MeasureErrorBanner message={error} /> : null}
 
       <div className="mt-5 space-y-4">
+        {results && !results.rows && !orderedMeasures.length && <p role="alert">Performance results could not be loaded. Reload to try again.</p>}
         {orderedMeasures.length === 0 ? (
           <div className="module-empty-state text-sm">
             No performance measures yet. A measure gives the number today, the target and where both numbers come from.
@@ -805,6 +814,8 @@ export function RtpPerformanceMeasureEditor({
 
                   {notes ? <p className="module-record-summary">{notes}</p> : null}
 
+                  {results && <PerformanceResults key={results.userId} plan={results} cycleId={rtpCycleId} measure={measure} canWrite={canWrite} />}
+
                   {canWrite && isEditing ? (
                     <form ref={focus.formRef} onKeyDown={focus.onKeyDown} className="space-y-4 rounded-[0.5rem] border border-border/70 bg-muted/20 p-4" onSubmit={handleSubmit}>
                       <p className="text-xs font-semibold text-muted-foreground">
@@ -840,6 +851,18 @@ export function RtpPerformanceMeasureEditor({
               <p className="text-xs font-semibold text-muted-foreground">
                 New performance measure
               </p>
+              {prior.length > 0 && <label className="block text-sm">
+                Earlier results
+                <select className="block w-full min-w-0 rounded-md border bg-background p-2" value={continueResultId} disabled={isSaving}
+                  onChange={(event) => {
+                    const entry = prior.find((item) => item.id === event.target.value);
+                    setContinueResultId(event.target.value);
+                    if (entry) setDraft((current) => ({ ...current, label: entry.measure_label, unit: entry.unit ?? "" }));
+                  }}>
+                  <option value="">Start a new series</option>
+                  {prior.map((entry) => <option value={entry.id} key={entry.id}>{entry.measure_label} · {entry.plan_title} · {entry.unit}</option>)}
+                </select>
+              </label>}
               <MeasureFields
                 idPrefix="rtp-performance-measure-new"
                 draft={draft}

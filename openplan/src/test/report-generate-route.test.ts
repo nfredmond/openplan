@@ -668,6 +668,7 @@ const fromMock = vi.fn((table: string) => {
     table === "rtp_horizon_bands" ||
     table === "rtp_financial_assumptions" ||
     table === "rtp_performance_measures" ||
+    table === "rtp_measure_results" ||
     table === "engagement_closeloop_entries" ||
     // Where each figure in the packet came from. The export body cites the
     // document and page of anything transcribed out of a plan document

@@ -28,6 +28,7 @@ Install these database changes in this order, then deploy. They change no saved 
 - `20261230000200_submittal_steps.sql`
 - `20261230000300_report_deliveries.sql`
 - `20261230000400_measure_retention_payments.sql`
+- `20261230000500_measure_observations.sql`
 
 **Projects**
 - Open **Review history** on a project submittal to see when it went out, came back or was accepted, with the agency, reference and reason for a return.
@@ -38,6 +39,13 @@ Install these database changes in this order, then deploy. They change no saved 
 **Reports**
 - Record which organizations received each generated file and when. Correct or withdraw an entry with a reason.
 - An organization whose latest recorded receipt is for an older file in the same format is flagged.
+
+**Regional plans**
+- Record a yearly result and its source under each performance measure in a regional plan. Correct or withdraw it with a reason and review earlier entries.
+- A new regional plan for the same area can carry on an earlier plan's results for a measure.
+- The compiled plan, printed plan and board packet show each measure's results by year, the target in force when the result was recorded and the difference from it.
+- Results entered after a plan is adopted or archived stay in the editor and do not change that plan's document.
+- A published plan shows its yearly results for measures that have a target, without notes, reasons or names. Baselines and targets show up to four decimal places.
 
 **Invoicing and local measures**
 - Record later retention payments on a paid local measure claim, with a history of corrections and withdrawals.

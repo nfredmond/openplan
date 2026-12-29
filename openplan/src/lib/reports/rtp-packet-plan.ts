@@ -41,7 +41,7 @@ const labels = {
   header: "Plan details", counts: "Plan counts",
   cycle_overview: "Plan summary and dates", chapter_digest: "Chapters", project_lists: "Project lists",
   portfolio_posture: "Project priorities and funding", engagement_posture: "Engagement campaigns",
-  financial_element: "Financial lines and totals", comment_response: "Public comments and responses",
+  financial_element: "Financial lines, totals and performance results", comment_response: "Public comments and responses",
   adoption_readiness: "Adoption checklist", appendix_references: "Plan update date", traffic_modeling: "Traffic modeling",
 };
 

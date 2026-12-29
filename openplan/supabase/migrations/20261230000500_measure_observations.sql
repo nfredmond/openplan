@@ -1,0 +1,169 @@
+-- The year belongs to a series, even after the originating plan or measure is removed.
+CREATE TABLE public.measure_observations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id uuid NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
+  rtp_cycle_id uuid REFERENCES public.rtp_cycles(id) ON DELETE SET NULL,
+  plan_title text NOT NULL,
+  geography text,
+  measure_key text NOT NULL,
+  measure_label text NOT NULL,
+  unit text,
+  yr integer NOT NULL CHECK (yr BETWEEN 1900 AND 2200),
+  value numeric(18,4) NOT NULL,
+  source text NOT NULL CHECK (length(source) BETWEEN 1 AND 500),
+  note text CHECK (length(note) BETWEEN 1 AND 1000),
+  target_value numeric(18,4),
+  target_year integer,
+  request_id uuid NOT NULL,
+  request_hash text NOT NULL,
+  recorded_by uuid NOT NULL,
+  recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  corrects uuid UNIQUE REFERENCES public.measure_observations(id),
+  withdrawn boolean NOT NULL DEFAULT false,
+  reason text,
+  CHECK (corrects IS NULL OR coalesce(length(reason),0) BETWEEN 1 AND 500),
+  CHECK (NOT withdrawn OR corrects IS NOT NULL),
+  UNIQUE (workspace_id, request_id)
+);
+CREATE INDEX measure_observations_key ON public.measure_observations(workspace_id, measure_key, yr);
+CREATE INDEX measure_observations_cycle ON public.measure_observations(rtp_cycle_id);
+
+ALTER TABLE public.measure_observations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.measure_observations FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT ON public.measure_observations TO authenticated, service_role;
+CREATE POLICY measure_observations_read ON public.measure_observations FOR SELECT TO authenticated
+  USING (workspace_id IN (SELECT m.workspace_id FROM public.workspace_members m WHERE m.user_id = (SELECT auth.uid())));
+
+-- Monitoring continues after adoption. Published and printed copies stop at adoption.
+-- A previously finished plan has no cutoff and therefore no newly printed results.
+ALTER TABLE public.rtp_cycles ADD COLUMN performance_closed_at timestamptz;
+CREATE FUNCTION public.close_plan_performance() RETURNS trigger
+LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF NEW.status NOT IN ('adopted','archived') THEN
+    NEW.performance_closed_at := NULL;
+  ELSIF TG_OP = 'INSERT' OR OLD.status NOT IN ('adopted','archived') THEN
+    NEW.performance_closed_at := clock_timestamp();
+  ELSE
+    NEW.performance_closed_at := OLD.performance_closed_at;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.close_plan_performance() FROM PUBLIC, anon, authenticated, service_role;
+CREATE TRIGGER close_plan_performance BEFORE INSERT OR UPDATE OF status, performance_closed_at ON public.rtp_cycles
+  FOR EACH ROW EXECUTE FUNCTION public.close_plan_performance();
+
+-- A left join also supplies the choices for continuing a series in a new plan.
+-- Use decimal text across the JSON boundary, including for the signed difference.
+CREATE VIEW public.rtp_measure_results WITH (security_invoker = true) AS
+SELECT c.workspace_id, c.id AS rtp_cycle_id, m.id AS measure_id, m.label, m.sort_order,
+  o.id, o.measure_key, o.measure_label, o.plan_title, o.rtp_cycle_id = c.id AS own_plan,
+  o.yr, o.unit, trim_scale(o.value)::text AS value, o.source, o.note,
+  trim_scale(o.target_value)::text AS target_value, o.target_year,
+  m.unit IS DISTINCT FROM o.unit AS unit_differs,
+  CASE WHEN m.unit IS NOT DISTINCT FROM o.unit THEN trim_scale(o.value - o.target_value)::text END AS difference,
+  o.recorded_at, o.corrects, o.withdrawn, o.reason,
+  (c.status NOT IN ('adopted','archived') OR o.recorded_at <= c.performance_closed_at) AS in_document
+FROM public.rtp_cycles c
+JOIN public.measure_observations o ON o.workspace_id = c.workspace_id AND
+  (o.rtp_cycle_id = c.id OR nullif(lower(btrim(o.geography)), '') = nullif(lower(btrim(c.geography_label)), ''))
+LEFT JOIN public.rtp_performance_measures m ON m.rtp_cycle_id = c.id AND m.workspace_id = c.workspace_id AND m.measure_key = o.measure_key;
+REVOKE ALL ON public.rtp_measure_results FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT ON public.rtp_measure_results TO authenticated, service_role;
+
+CREATE FUNCTION public.record_measure_observation(p_workspace uuid, p_cycle uuid, p_measure uuid, p_request uuid, p_entry jsonb)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  m public.rtp_performance_measures;
+  c public.rtp_cycles;
+  r public.measure_observations;
+  saved public.measure_observations;
+  today date := public.record_writer(p_workspace, false);
+  h text := md5(jsonb_build_array(auth.uid(),p_cycle,p_measure,p_entry)::text);
+  previous uuid;
+  whitespace text := E' \t\r\n\f';
+BEGIN
+  SELECT * INTO c FROM public.rtp_cycles WHERE id=p_cycle AND workspace_id=p_workspace FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Record not found' USING ERRCODE='PT404'; END IF;
+  SELECT * INTO m FROM public.rtp_performance_measures
+    WHERE id=p_measure AND workspace_id=p_workspace AND rtp_cycle_id=p_cycle FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Record not found' USING ERRCODE='PT404'; END IF;
+
+  -- A request is unique even across different measures. Serialize the series too:
+  -- two simultaneous entries for the same year must not both pass the current-row check.
+  PERFORM pg_advisory_xact_lock(hashtextextended('result-request:'||p_workspace||':'||p_request,0));
+  SELECT * INTO saved FROM public.measure_observations WHERE workspace_id=p_workspace AND request_id=p_request;
+  IF FOUND THEN
+    IF saved.request_hash <> h THEN RAISE EXCEPTION 'This save was used for a different result. Reload and try again.' USING ERRCODE='PT409'; END IF;
+    RETURN saved.id;
+  END IF;
+  IF p_request IS NULL OR jsonb_typeof(p_entry) IS DISTINCT FROM 'object' THEN
+    RAISE EXCEPTION 'Check the result and try again.' USING ERRCODE='22023';
+  END IF;
+  IF p_entry->>'updatedAt' IS DISTINCT FROM (to_jsonb(m)->>'updated_at') OR
+     p_entry->>'planUpdatedAt' IS DISTINCT FROM (to_jsonb(c)->>'updated_at') THEN
+    RAISE EXCEPTION 'This plan or measure changed. Reload and try again.' USING ERRCODE='PT409';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('measure_observations:'||p_workspace||':'||m.measure_key,0));
+  IF p_entry ? 'corrects' THEN
+    BEGIN
+      previous := (p_entry->>'corrects')::uuid;
+    EXCEPTION WHEN invalid_text_representation THEN
+      RAISE EXCEPTION 'Choose the result to change.' USING ERRCODE='22023';
+    END;
+    SELECT * INTO r FROM public.measure_observations WHERE id=previous AND workspace_id=p_workspace
+      AND measure_key=m.measure_key AND (rtp_cycle_id=c.id OR nullif(lower(btrim(geography)), '')=nullif(lower(btrim(c.geography_label)), ''));
+    IF NOT FOUND THEN RAISE EXCEPTION 'Record not found' USING ERRCODE='PT404'; END IF;
+    IF r.withdrawn OR EXISTS (SELECT FROM public.measure_observations WHERE corrects=previous) THEN
+      RAISE EXCEPTION 'This result changed. Reload and try again.' USING ERRCODE='PT409';
+    END IF;
+    r.reason := nullif(btrim(p_entry->>'reason',whitespace),'');
+    IF jsonb_typeof(p_entry->'reason') IS DISTINCT FROM 'string' OR r.reason IS NULL OR length(r.reason)>500 THEN
+      RAISE EXCEPTION 'Give a reason in 500 characters or fewer.' USING ERRCODE='22023';
+    END IF;
+  ELSE
+    r.rtp_cycle_id := c.id; r.plan_title := c.title; r.geography := c.geography_label;
+    r.measure_label := m.label; r.unit := m.unit; r.target_value := m.target_value; r.target_year := m.target_year;
+  END IF;
+  IF p_entry ? 'withdrawn' AND jsonb_typeof(p_entry->'withdrawn') <> 'boolean' THEN
+    RAISE EXCEPTION 'Check the withdrawal.' USING ERRCODE='22023';
+  END IF;
+  r.withdrawn := coalesce((p_entry->>'withdrawn')::boolean,false);
+  IF r.withdrawn AND previous IS NULL THEN
+    RAISE EXCEPTION 'Choose the result to withdraw.' USING ERRCODE='22023';
+  END IF;
+  IF NOT r.withdrawn THEN
+    IF jsonb_typeof(p_entry->'value') IS DISTINCT FROM 'string' OR p_entry->>'value' !~ '^-?[0-9]{1,14}([.][0-9]{1,4})?$' THEN
+      RAISE EXCEPTION 'Enter a result with up to four decimal places.' USING ERRCODE='22023';
+    END IF;
+    IF coalesce(p_entry->>'year','') !~ '^[0-9]{4}$' THEN RAISE EXCEPTION 'Enter a four-digit year.' USING ERRCODE='22023'; END IF;
+    r.value := (p_entry->>'value')::numeric; r.yr := (p_entry->>'year')::integer;
+    IF r.yr < 1900 OR r.yr > least(2200,extract(year FROM today)) THEN
+      RAISE EXCEPTION 'Enter a year from 1900 through this year.' USING ERRCODE='22023';
+    END IF;
+    r.source := nullif(btrim(p_entry->>'source',whitespace),'');
+    r.note := nullif(btrim(p_entry->>'note',whitespace),'');
+    IF jsonb_typeof(p_entry->'source') IS DISTINCT FROM 'string' OR r.source IS NULL OR length(r.source)>500 THEN
+      RAISE EXCEPTION 'Name the source in 500 characters or fewer.' USING ERRCODE='22023';
+    END IF;
+    IF (p_entry ? 'note' AND jsonb_typeof(p_entry->'note') NOT IN ('null','string')) OR length(r.note)>1000 THEN
+      RAISE EXCEPTION 'Use 1,000 characters or fewer for the note.' USING ERRCODE='22023';
+    END IF;
+    IF EXISTS (SELECT FROM public.measure_observations x WHERE x.workspace_id=p_workspace AND x.measure_key=m.measure_key
+      AND x.id IS DISTINCT FROM previous AND x.yr=r.yr AND x.unit IS NOT DISTINCT FROM r.unit AND NOT x.withdrawn
+      AND NOT EXISTS (SELECT FROM public.measure_observations y WHERE y.corrects=x.id)
+      AND (x.rtp_cycle_id=r.rtp_cycle_id OR nullif(lower(btrim(x.geography)),'')=nullif(lower(btrim(r.geography)),''))) THEN
+      RAISE EXCEPTION 'This year already has a result. Correct it instead.' USING ERRCODE='PT409';
+    END IF;
+  END IF;
+  INSERT INTO public.measure_observations(workspace_id,rtp_cycle_id,plan_title,geography,measure_key,measure_label,unit,yr,value,
+    source,note,target_value,target_year,corrects,withdrawn,reason,request_id,request_hash,recorded_by)
+  VALUES (p_workspace,r.rtp_cycle_id,r.plan_title,r.geography,m.measure_key,r.measure_label,r.unit,r.yr,r.value,
+    r.source,r.note,r.target_value,r.target_year,previous,r.withdrawn,r.reason,p_request,h,auth.uid())
+  RETURNING id INTO r.id;
+  RETURN r.id;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.record_measure_observation(uuid,uuid,uuid,uuid,jsonb) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.record_measure_observation(uuid,uuid,uuid,uuid,jsonb) TO authenticated;
