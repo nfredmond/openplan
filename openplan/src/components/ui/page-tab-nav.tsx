@@ -60,12 +60,6 @@ export function PageTabNav<Key extends string>({
   pageAnchors?: readonly string[];
   className?: string;
 }) {
-  const carried = new URLSearchParams();
-  for (const [key, value] of Object.entries(searchParams ?? {})) {
-    if (typeof value === "string") carried.set(key, value);
-    else if (Array.isArray(value) && typeof value[0] === "string") carried.set(key, value[0]);
-  }
-
   const unreadableSentence = describeUnreadableTabs(tabs);
 
   return (
@@ -87,7 +81,7 @@ export function PageTabNav<Key extends string>({
           return (
             <Link
               key={tab.key}
-              href={pageTabHref(basePath, tab.key, carried)}
+              href={pageTabHref(basePath, tab.key, searchParams)}
               data-state={isActive ? "active" : "inactive"}
               data-page-tab={tab.key}
               aria-current={isActive ? "page" : undefined}
