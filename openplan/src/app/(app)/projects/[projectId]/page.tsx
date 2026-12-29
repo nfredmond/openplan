@@ -1346,7 +1346,7 @@ export default async function ProjectDetailPage({
           <ProjectFundingPanel timeZone={timeZone} calendar={workspaceCalendar}
             projectId={project.id}
             workspaceId={project.workspace_id}
-            contributionRead={{ histories: contributions, userId: user.id }}
+            contributionRead={{ ...contributions, userId: user.id }}
             canWriteAwards={canAccessWorkspaceAction("programs.write", projectRole)}
             canCloseAwards={canAccessWorkspaceAction("awards.close", projectRole)}
             projectFundingProfile={projectFundingProfile}

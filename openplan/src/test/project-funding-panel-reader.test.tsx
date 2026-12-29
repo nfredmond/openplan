@@ -93,9 +93,22 @@ describe("the project Funding tab for a reader", () => {
       fundingAwards: awards, fundingStackSummary: buildProjectFundingStackSummary(null, awards as Loose, [], []),
       canCloseAwards, contributionRead: { userId: "user", histories: new Map([["one", { current: [], past: [], repeated: [] }]]) },
     });
-    expect(screen.getByText(/Match required: not recorded/)).toBeInTheDocument();
+    expect(screen.getByText(/Match required: \$0\.00 or not entered/)).toBeInTheDocument();
     expect(screen.getByText("No contributions recorded")).toBeInTheDocument();
     expect(!!screen.queryByRole("button", { name: "Add contribution to Bridge" })).toBe(canCloseAwards);
+  });
+
+  it("says once that contributions could not be read, whatever the number of awards", () => {
+    const awards = ["one", "two"].map(id => ({ id, project_id: "project", title: `Award ${id}`, awarded_amount: 100, match_amount: 5,
+      risk_flag: "none", match_posture: "partial", spending_status: "active", updated_at: "2026-12-01T00:00:00Z" }));
+    renderPanel(true, {
+      fundingAwards: awards, fundingStackSummary: buildProjectFundingStackSummary(null, awards as Loose, [], []),
+      canCloseAwards: true, contributionRead: { userId: "user", histories: null, problem: "Contributions unread." },
+    });
+    expect(screen.getAllByRole("alert").map(alert => alert.textContent)).toEqual(["Contributions unread."]);
+    expect(screen.getAllByText(/^Award (one|two)$/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText(/No contributions recorded|Match required/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Add contribution/ })).toBeNull();
   });
 
   const register = () => Object.fromEntries(

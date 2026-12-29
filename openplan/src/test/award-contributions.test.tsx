@@ -31,9 +31,25 @@ describe("match contributions on the award", () => {
     const foreign = { ...row, id: "f", currency_code: "CAD" };
     render(<AwardContributions {...props} history={{ ...history, current: [row, proposed, foreign] }} />);
     expect(screen.getByText(/Match required:/)).toHaveTextContent("Match required: $50,000.00 · Award match status: Secured");
-    expect(screen.getByText(/Confirmed:/)).toHaveTextContent("Confirmed: $30,000.00 · Received of that: $10,000.00 · Still needed: $20,000.00");
+    expect(screen.getByText(/Confirmed:/)).toHaveTextContent("Confirmed: $30,000.00 (cash $0.00, in kind $30,000.00) · Received of that: $10,000.00 (cash $0.00, in kind $10,000.00) · Still needed: $20,000.00");
     expect(screen.getByText(/Left out of totals/)).toHaveTextContent("CAD");
     expect(screen.queryByRole("button")).toBeNull();
+  });
+  it("shows how much of the total is cash and how much is in kind", () => {
+    const cash = { ...row, id: "c", form: "cash" as const, amount: "20000", received_amount: "4000.50" };
+    const view = render(<AwardContributions {...props} history={{ ...empty, current: [row, cash] }} />);
+    expect(screen.getByText(/Confirmed:/)).toHaveTextContent("Confirmed: $50,000.00 (cash $20,000.00, in kind $30,000.00) · Received of that: $14,000.50 (cash $4,000.50, in kind $10,000.00) · Still needed: $0.00");
+    view.rerender(<AwardContributions {...props} history={{ ...empty, current: [cash] }} />);
+    expect(screen.getByText(/Confirmed:/)).toHaveTextContent("Confirmed: $20,000.00 · Received of that: $4,000.50 · Still needed: $30,000.00");
+  });
+  it("marks a replaced entry in the history", () => {
+    const next = { ...row, id: "new", corrects: row.id, reason: "New valuation" };
+    const gone = { ...next, id: "gone", withdrawn: true, corrects: "new", reason: "Pulled out" };
+    const view = render(<AwardContributions {...props} history={{ ...empty, past: [gone, next, row] }} />);
+    expect(screen.getAllByText(/In kind · .*Superseded/)).toHaveLength(2);
+    expect(screen.getByText("Withdrawn · Pulled out").parentElement?.querySelector("p")).not.toHaveTextContent("Superseded");
+    view.rerender(<AwardContributions {...props} history={history} />);
+    expect(screen.queryByText(/Superseded/)).toBeNull();
   });
   it("never relabels a prior amount when the currency changes", () => {
     render(<AwardContributions {...props} history={{ ...empty, current: [{ ...row, currency_code: "CAD" }] }} writer="admin" />);
@@ -49,9 +65,11 @@ describe("match contributions on the award", () => {
     expect(screen.queryByRole("button")).toBeNull();
     const zero = { ...award, match_amount: "0" };
     view.rerender(<AwardContributions {...props} award={zero} history={empty} />);
-    expect(screen.getByText(/Match required:/)).toHaveTextContent("Match required: not recorded");
+    expect(screen.getByText(/Match required:/)).toHaveTextContent("Match required: $0.00 or not entered");
     expect(screen.getByText("No contributions recorded")).toBeInTheDocument();
     expect(screen.queryByText(/Still needed/)).toBeNull();
+    view.rerender(<AwardContributions {...props} award={{ ...award, match_amount: null }} history={empty} />);
+    expect(screen.getByText(/Match required:/)).toHaveTextContent("Match required: not recorded");
     view.rerender(<AwardContributions {...props} award={{ ...zero, match_posture: "not_required" }} history={history} />);
     expect(screen.getByText(/Above the requirement/)).toHaveTextContent("Above the requirement: $30,000.00");
     view.rerender(<AwardContributions {...props} writer="owner" award={{ ...award, current_handoff_revision_id: "r",
@@ -67,7 +85,7 @@ describe("match contributions on the award", () => {
     range.mockResolvedValueOnce({ data: [corrected], count: 3 }).mockResolvedValueOnce({ data: [row, sibling], count: 3 })
       .mockResolvedValueOnce({ data: [{ ...row, id: "a", award_id: "third", contributor: " transit  DISTRICT ", reference: "a1" },
         { ...sibling, award_id: "third" }, { ...sibling, award_id: "third", id: "undo", withdrawn: true, corrects: "s" }], count: 3 });
-    const result = await load();
+    const result = (await load()).histories;
     expect(from).toHaveBeenCalledWith("award_contributions");
     expect(query.select.mock.calls[0][0]).toContain("amount::text, received_amount::text, received_on, currency_code");
     expect(query.eq).toHaveBeenCalledWith("workspace_id", "workspace");
@@ -86,9 +104,15 @@ describe("match contributions on the award", () => {
     const { load, range } = database();
     range.mockResolvedValueOnce({ data: null, error: { message: "schema cache" } }).mockResolvedValueOnce({ data: null })
       .mockResolvedValueOnce({ data: [row], count: 2 }).mockResolvedValueOnce({ data: [], count: 2 });
-    for (let i = 0; i < 3; i++) expect(await load()).toBeNull();
+    for (let i = 0; i < 3; i++) expect(await load()).toEqual({ histories: null, problem: expect.stringContaining("Reload") });
     range.mockResolvedValueOnce({ data: [row, { ...row, id: "w", withdrawn: true, corrects: row.id }], count: 2 });
-    expect((await load())?.get("first")?.current).toEqual([]);
+    expect((await load()).histories?.get("first")?.current).toEqual([]);
+  });
+  it("does not suggest a reload when the table is not installed", async () => {
+    const { load, range } = database();
+    const message = "Could not find the table 'public.award_contributions' in the schema cache";
+    range.mockResolvedValueOnce({ data: null, count: null, error: { code: "PGRST205", message } });
+    expect(await load()).toEqual({ histories: null, problem: expect.stringMatching(/^(?!.*Reload).*database update/) });
   });
   it("keeps a refused draft and retries the same exact save after a lost response", async () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ error: "Check evidence" }, { status: 422 }))
@@ -110,23 +134,81 @@ describe("match contributions on the award", () => {
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({ expectedUpdatedAt: award.updated_at, expectedCount: 0,
       contributor: "Road fund", amount: "1234.01", receivedAmount: "0", status: "proposed", form: "cash" });
   });
-  it("keeps the original version across a refresh, and asks before withdrawing", async () => {
-    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ error: "Changed" }, { status: 409 })).mockResolvedValueOnce(Response.json({ id: "w" }));
+  it("keeps the entry when the award changes elsewhere, then saves it against the refreshed award", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ error: "Changed. Reload and try again" }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ id: "saved" }));
+    vi.stubGlobal("fetch", fetch);
+    const view = render(<AwardContributions {...props} writer="admin" history={empty} />);
+    press("Add contribution to Bridge");
+    type("Contributor", "Road fund");
+    type("Amount (USD)", "10");
+    press("Save contribution");
+    expect(await screen.findByText("The award changed. Check the figures above, then save again.")).toBeInTheDocument();
+    expect(screen.queryByText(/Reload/)).toBeNull();
+    expect(refresh).toHaveBeenCalledOnce();
+    // A read that fails during that refresh must not take the entry with it.
+    view.rerender(<AwardContributions {...props} writer="admin" history={null} />);
+    expect(screen.getByLabelText("Contributor")).toHaveValue("Road fund");
+    expect(screen.queryByText(/No contributions|Still needed/)).toBeNull();
+    view.rerender(<AwardContributions {...props} award={{ ...award, updated_at: "newer" }} writer="admin" history={history} />);
+    expect(screen.getByLabelText("Contributor")).toHaveValue("Road fund");
+    expect(screen.getByLabelText("Amount (USD)")).toHaveValue("10");
+    press("Save contribution");
+    await screen.findByText("Contribution saved.");
+    const sent = fetch.mock.calls.map(call => JSON.parse(call[1].body));
+    expect(sent[0]).toMatchObject({ expectedUpdatedAt: award.updated_at, expectedCount: 0 });
+    expect(sent[1]).toMatchObject({ expectedUpdatedAt: "newer", expectedCount: 1, contributor: "Road fund", amount: "10" });
+  });
+  it("says the award changed while the form was open and saves on the first press", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ id: "saved" }));
     vi.stubGlobal("fetch", fetch);
     const view = render(<AwardContributions {...props} writer="admin" history={history} />);
     press("Correct contribution from Transit district");
     type("Reason", "Valuation");
+    expect(screen.queryByText(/The award changed/)).toBeNull();
     view.rerender(<AwardContributions {...props} award={{ ...award, updated_at: "newer" }} writer="admin" history={history} />);
+    expect(screen.getByText("The award changed. Check the figures above, then save again.")).toBeInTheDocument();
     press("Save correction");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Changed");
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ expectedUpdatedAt: award.updated_at, expectedCount: 1, corrects: row.id, reason: "Valuation" });
+    await screen.findByText("Contribution saved.");
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ expectedUpdatedAt: "newer", expectedCount: 1, corrects: row.id, reason: "Valuation" });
+  });
+  it("does not save over an entry someone else changed, or amounts typed in another currency", () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const view = render(<AwardContributions {...props} writer="admin" history={history} />);
+    press("Correct contribution from Transit district");
+    type("Reason", "Valuation");
+    view.rerender(<AwardContributions {...props} writer="admin" history={{ ...empty, current: [{ ...row, id: "new", corrects: row.id }], past: [row] }} />);
+    press("Save correction");
+    expect(screen.getByRole("alert")).toHaveTextContent("already corrected or withdrawn");
     press("Cancel");
+    press("Correct contribution from Transit district");
+    type("Reason", "Valuation");
+    view.rerender(<AwardContributions {...props} award={{ ...award, current_handoff_revision_id: "r", currency_code: "CAD" }} writer="admin"
+      history={{ ...empty, current: [{ ...row, id: "new", corrects: row.id }], past: [row] }} />);
+    expect(screen.getByLabelText("Amount (USD)")).toHaveValue("30000.00");
+    press("Save correction");
+    expect(screen.getByRole("alert")).toHaveTextContent("The award currency changed");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("says so when an earlier save is refused because the award changed", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ error: "Changed" }, { status: 409 })));
+    localStorage.setItem("award-contribution:admin:workspace:first", JSON.stringify({ requestId: "earlier", contributor: "Road fund" }));
+    render(<AwardContributions {...props} writer="admin" history={empty} />);
+    press("Retry");
+    expect(await screen.findByText(/the earlier save was refused/)).toBeInTheDocument();
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+  it("asks before withdrawing", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ id: "w" }));
+    vi.stubGlobal("fetch", fetch);
+    render(<AwardContributions {...props} writer="admin" history={history} />);
     press("Withdraw contribution from Transit district");
     type("Reason", "Cancelled");
     press("Withdraw contribution");
-    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).not.toHaveBeenCalled();
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Withdraw contribution" }));
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-    expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({ corrects: row.id, reason: "Cancelled", withdrawn: true });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ corrects: row.id, reason: "Cancelled", withdrawn: true });
   });
 });
