@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
 import { summarizeGrantsReimbursement } from "@/lib/grants/reimbursement-summary";
 import { awardBalancesByAward, summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records";
-import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { awardForNextObligation, buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { matchLeftOutText } from "@/lib/grants/award-handoff";
 import { GrantsAwardsReimbursementSection } from "@/components/grants/grants-awards-reimbursement-section";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -57,7 +58,7 @@ function props(item = stack()): Props {
   return {
     fundingAwardsCount: item.awards.length, fundingProjectStacks: [item], committedAwardAmount: item.summary.committedFundingAmount,
     trackedMatchAmount: item.summary.committedMatchAmount, uninvoicedCommittedAmount: item.summary.uninvoicedAwardAmount,
-    awardWatchCount: 0, linkedInvoiceSummary: invoices,
+    matchLeftOut: matchLeftOutText(item.awards), awardWatchCount: 0, linkedInvoiceSummary: invoices,
     reimbursementComposerStack: null, reimbursementProfile: null, activeFocusedProjectId: null,
     workspaceCalendar: { timeZone: "UTC", source: "utc_fallback" },
     workspaceId: "workspace-1", canWriteInvoices: true, canCloseOutAwards: true,
@@ -109,6 +110,22 @@ describe("Grants reimbursement closure presentation", () => {
     view.rerender(<GrantsAwardsReimbursementSection {...props({ ...item, obligationDatesUnavailable: true })} workspaceCalendar={calendar} />);
     expect(screen.getByText("Obligation dates unavailable")).toBeInTheDocument();
     expect(screen.queryByText(/Next obligation Synthetic/)).toBeNull();
+  });
+
+  it("still names the next deadline when another award keeps its dates in its award conditions", () => {
+    const open = award({ id: "open", title: "Open award", spending_status: "active", closure_basis: null, closed_at: null, obligation_due_at: "2027-01-07T17:00:00Z" });
+    const managed = award({ id: "managed", title: "Award with terms", currency_code: "USD", current_handoff_revision_id: "revision", latest_handoff_revision_id: "revision", obligation_due_at: "2027-01-02T17:00:00Z" });
+    const item = stack([managed, open]);
+    item.nextObligationAward = awardForNextObligation(item.awards, item.summary.nextObligationAt);
+    render(<GrantsAwardsReimbursementSection {...props(item)} />);
+    expect(screen.getByText("Next obligation Open award · Jan 7, 2027, 5:00 PM UTC (no workspace time zone set). Check the award conditions for other dates")).toBeInTheDocument();
+  });
+
+  it("does not print $0.00 when no award states its match", () => {
+    render(<GrantsAwardsReimbursementSection {...props(stack([award({ match_amount: 0, match_posture: "partial" })]))} trackedMatchAmount={Number.NaN} />);
+    expect(card("Match tracked")).not.toHaveTextContent("$0.00");
+    expect(card("Match tracked")).toHaveTextContent("1 award left out of match: zero or not entered.");
+    expect(screen.queryByText("Match $0.00")).toBeNull();
   });
 
   it("renders the released rehearsal as financially closed without changing requested or paid money", () => {

@@ -206,6 +206,25 @@ async function callExport(format = "html") {
 }
 
 describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
+  it.each(["rtp_extraction_candidates", "engagement_closeloop_entries"])(
+    "refuses a document with an incomplete page of %s", async (table) => {
+      rows[table] = Array.from({ length: 501 }, (_, i) => ({ id: String(i), campaign_id: "campaign-1" }));
+      failFromRow[table] = 500;
+      const response = await callExport();
+      expect(response.status).toBe(500);
+      expect(response.headers.get("content-type")).not.toContain("text/html");
+    }
+  );
+
+  it("prints every chapter in order and refuses loss of a later page", async () => {
+    const first = rows.rtp_cycle_chapters[0];
+    rows.rtp_cycle_chapters = Array.from({ length: 1001 }, (_, i) => ({ ...first, id: String(i), title: "Title " + i }));
+    const ok = await callExport();
+    expect(await ok.text()).toContain("Title 1000");
+    failFromRow.rtp_cycle_chapters = 500;
+    expect((await callExport()).status).toBe(500);
+  });
+
   beforeEach(() => {
     rows = baseRows();
     errors = {};

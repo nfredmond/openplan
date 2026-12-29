@@ -180,7 +180,7 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
         questionType: "map_point",
         prompt: "Where in this area do you feel unsafe or uncomfortable?",
         helpText:
-          "Drop a point on each location you want the project team to look at. You can add a note describing what happens there.",
+          "Give the place you most want the project team to look at, and describe what happens there.",
         sortOrder: 10,
         config: { geometry_types: ["Point"] },
       },
@@ -270,7 +270,7 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
         questionType: "map_point",
         prompt: "Where on the walk or ride to school does something feel unsafe?",
         helpText:
-          "Drop a point on each crossing, sidewalk, or street segment you are concerned about, and describe what happens there.",
+          "Give the crossing, sidewalk, or street segment you are most concerned about, and describe what happens there.",
         sortOrder: 10,
         config: { geometry_types: ["Point"] },
       },

@@ -1313,6 +1313,17 @@ describe("PATCH sections/[sectionId] — finalization gates", () => {
     expect(checked.response.status).toBe(200);
     expect(checked.update.update.mock.calls[0][0]).toMatchObject({ final_markdown: "One claim. [fact:fact_1]\n\nAnother claim." });
 
+    // The layout that was typed is kept, with the draft's own citations back in their places.
+    for (const [typed, stored] of [
+      ["One claim. [fact:fact_1]\n\nAnother\n\nclaim.", "One claim. [fact:fact_1]\n\nAnother\n\nclaim."],
+      ["One\n\nclaim.\n\nAnother claim.", "One\n\nclaim. [fact:fact_1]\n\nAnother claim."],
+      ["One claim.\n\nAnother claim. [fact:fact_9]", "One claim. [fact:fact_1]\n\nAnother claim."],
+    ]) {
+      const laidOut = await send(typed, exportableGrounding);
+      expect(laidOut.response.status).toBe(200);
+      expect(laidOut.update.update.mock.calls[0][0]).toMatchObject({ final_markdown: stored });
+    }
+
     const edited = await send("One claim, in my words.\n\nAnother claim.", flaggedGrounding);
     expect(edited.response.status).toBe(200);
     expect(edited.update.update.mock.calls[0][0]).toMatchObject({ final_markdown: "One claim, in my words.\n\nAnother claim." });

@@ -48,6 +48,8 @@ export interface CensusTractData {
    * nobody there can carry that burden.
    */
   withheldShares?: Array<keyof CensusTractOverlayAvailability>;
+  /** The ACS gave no commuter total, which reads as 0 in `totalCommuters`. */
+  commutersWithheld?: boolean;
   geoid: string;
   state: string;
   county: string;
@@ -615,6 +617,7 @@ async function fetchAcsForCounty({
         bikeCommutePct: totalCommuters > 0 && bike !== null,
         wfhCommutePct: totalCommuters > 0 && wfh !== null,
       },
+      commutersWithheld: numOrNull("B08301_001E") === null,
       withheldShares: (Object.keys(withheld) as Array<keyof typeof withheld>).filter((share) => withheld[share]),
     } satisfies CensusTractData;
   });
@@ -631,6 +634,42 @@ export async function fetchAcsForCounties(
 ): Promise<CensusTractData[]> {
   return (await Promise.all(counties.map(fetchAcsForCounty))).flatMap((tracts) => tracts ?? []);
 }
+
+const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : 0);
+
+const COMMUTE_SHARES = {
+  pctTransit: ["transitCommutePct", (t: CensusTractData) => t.transitCommuters],
+  pctWalk: ["walkCommutePct", (t: CensusTractData) => t.walkCommuters],
+  pctBike: ["bikeCommutePct", (t: CensusTractData) => t.bikeCommuters],
+  pctWfh: ["wfhCommutePct", (t: CensusTractData) => t.wfhCommuters],
+} as const;
+
+/**
+ * Commute shares of one group of commuters: the tracts that gave their commuter
+ * total and every count asked for. Only shares from one call may be added or
+ * subtracted. The shares on `CensusSummary` each stand on their own tracts, so
+ * two of them can describe different people and pass 100% together.
+ *
+ * `shares` is null when no tract gave everything, or nobody commutes. Each is
+ * rounded to a tenth like the single shares, so where no count is withheld a
+ * sum of them is the sum of the shares on the page.
+ */
+export function combinedCommuteShares<K extends keyof typeof COMMUTE_SHARES>(
+  tracts: CensusTractData[],
+  keys: readonly K[]
+): { shares: Record<K, number> | null; tractsLeftOut: number } {
+  const complete = (t: CensusTractData) => keys.every((key) => t.overlayAvailability?.[COMMUTE_SHARES[key][0]] !== false);
+  const group = tracts.filter((t) => t.totalCommuters > 0 && complete(t));
+  const commuters = group.reduce((s, t) => s + t.totalCommuters, 0);
+  const share = (key: K) => pct(group.reduce((s, t) => s + COMMUTE_SHARES[key][1](t), 0), commuters);
+  return {
+    shares: commuters > 0 ? (Object.fromEntries(keys.map((key) => [key, share(key)])) as Record<K, number>) : null,
+    tractsLeftOut: tracts.filter((t) => t.commutersWithheld || (t.totalCommuters > 0 && !complete(t))).length,
+  };
+}
+
+/** The commute shares the accessibility score adds together. */
+export const ACCESSIBILITY_COMMUTE_SHARES = ["pctTransit", "pctWalk", "pctBike"] as const;
 
 /**
  * Summarize tract-level data into corridor-level statistics.
@@ -660,16 +699,8 @@ export function summarizeCensusTracts(
     };
   }
 
-  const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : 0);
   const totalPop = tracts.reduce((s, t) => s + t.population, 0);
   const totalCommuters = tracts.reduce((s, t) => s + t.totalCommuters, 0);
-  // Use the same tracts in both parts of each rate, excluding any that lack
-  // that mode's count. A tract can still contribute to other modes.
-  const commuteShare = (share: keyof CensusTractOverlayAvailability, mode: (t: CensusTractData) => number) => {
-    const read = tracts.filter((t) => t.totalCommuters > 0 && t.overlayAvailability?.[share] !== false);
-    const commuters = read.reduce((s, t) => s + t.totalCommuters, 0);
-    return { pct: pct(read.reduce((s, t) => s + mode(t), 0), commuters), measured: commuters > 0 };
-  };
   const vehicleTracts = tracts.filter((t) => t.overlayAvailability?.zeroVehiclePct !== false);
   const totalZeroVeh = vehicleTracts.reduce((s, t) => s + t.zeroVehicleHouseholds, 0);
   const totalHH = vehicleTracts.reduce((s, t) => s + t.totalHouseholds, 0);
@@ -684,10 +715,12 @@ export function summarizeCensusTracts(
         )
       : null;
 
-  const transit = commuteShare("transitCommutePct", (t) => t.transitCommuters);
-  const walk = commuteShare("walkCommutePct", (t) => t.walkCommuters);
-  const bike = commuteShare("bikeCommutePct", (t) => t.bikeCommuters);
-  const wfh = commuteShare("wfhCommutePct", (t) => t.wfhCommuters);
+  // A share shown by itself skips only the tracts that lack its own count.
+  const ownShare = (key: keyof typeof COMMUTE_SHARES) => combinedCommuteShares(tracts, [key]).shares?.[key] ?? null;
+  const pctTransit = ownShare("pctTransit");
+  const pctWalk = ownShare("pctWalk");
+  const pctBike = ownShare("pctBike");
+  const pctWfh = ownShare("pctWfh");
 
   // MINORITY AND POVERTY ARE SUMS OF COUNTS OVER SUMS OF UNIVERSES — never means
   // of per-tract percentages.
@@ -722,10 +755,10 @@ export function summarizeCensusTracts(
     totalPopulation: totalPop,
     totalCommuters,
     medianIncomeWeighted: weightedIncome,
-    pctTransit: transit.pct,
-    pctWalk: walk.pct,
-    pctBike: bike.pct,
-    pctWfh: wfh.pct,
+    pctTransit: pctTransit ?? 0,
+    pctWalk: pctWalk ?? 0,
+    pctBike: pctBike ?? 0,
+    pctWfh: pctWfh ?? 0,
     pctZeroVehicle: pct(totalZeroVeh, totalHH),
     pctMinority: weightedMinority,
     pctBelowPoverty: weightedPoverty,
@@ -739,10 +772,10 @@ export function summarizeCensusTracts(
       race: totalRaceUniverse > 0,
       poverty: totalPovertyUniverse > 0,
       commuteMode: totalCommuters > 0,
-      transitCommute: transit.measured,
-      walkCommute: walk.measured,
-      bikeCommute: bike.measured,
-      wfhCommute: wfh.measured,
+      transitCommute: pctTransit !== null,
+      walkCommute: pctWalk !== null,
+      bikeCommute: pctBike !== null,
+      wfhCommute: pctWfh !== null,
       vehicleAccess: totalHH > 0,
       income: incomeTracts.length > 0,
     },

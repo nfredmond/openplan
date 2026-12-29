@@ -69,7 +69,7 @@ export function CampaignLinkedReportsSection({
           <p className="module-section-label">Project reports</p>
           <h2 className="module-section-title">Project-linked reports</h2>
           <p className="module-section-description">
-            Reports from every covered project, with explicit engagement sources identified separately.
+            Reports on this campaign&apos;s projects, and which of them use this campaign.
           </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-[color:var(--pine)]/10 text-[color:var(--pine)]">
@@ -82,7 +82,7 @@ export function CampaignLinkedReportsSection({
           <StateBlock
             tone="danger"
             title="Linked project unavailable"
-            description="This campaign is linked to a project. Because that record could not be read, OpenPlan cannot say which reports exist on it. This is not a campaign without reporting."
+            description="This campaign is linked to a project that could not be read, so its reports cannot be listed."
             compact
           />
         </div>
@@ -91,7 +91,7 @@ export function CampaignLinkedReportsSection({
           <StateBlock
             tone="danger"
             title="Project reports unavailable"
-            description="The report list could not be read, so OpenPlan cannot say whether this project has reports. This is not a statement that none exist."
+            description="The reports could not be read. This does not mean there are none."
             compact
           />
         </div>
@@ -99,7 +99,7 @@ export function CampaignLinkedReportsSection({
         <div className="mt-5">
           <EmptyState
             title="No linked project yet"
-            description="Attach this campaign to a project before expecting report-aware handoff cues."
+            description="Link this campaign to a project to see its reports here."
             compact
           />
         </div>
@@ -107,16 +107,16 @@ export function CampaignLinkedReportsSection({
         <div className="mt-5">
           <EmptyState
             title="No project reports yet"
-            description="Project-linked reports will appear here once reporting catches up with the campaign."
+            description="Reports on this campaign's projects appear here."
             compact
           />
         </div>
       ) : (
         <div className="mt-5 space-y-3">
           <MetaList>
-            <MetaItem>{explicitlyLinkedReportCount} explicit campaign-source reports</MetaItem>
-            <MetaItem>{projectOnlyReportCount} project-linked only</MetaItem>
-            <MetaItem>{packetAttentionCount} packet issue{packetAttentionCount === 1 ? "" : "s"}</MetaItem>
+            <MetaItem>{explicitlyLinkedReportCount} using this campaign</MetaItem>
+            <MetaItem>{projectOnlyReportCount} on the same project only</MetaItem>
+            <MetaItem>{packetAttentionCount} report{packetAttentionCount === 1 ? " needs" : "s need"} attention</MetaItem>
           </MetaList>
           {/* Without the section links every report below is labelled
               "project-linked only" — a statement that no report sources this
@@ -124,8 +124,8 @@ export function CampaignLinkedReportsSection({
           {reportSectionLinksUnreadable ? (
             <StateBlock
               tone="danger"
-              title="Campaign source references unavailable"
-              description="The report sections could not be read, so every report below is shown as project-linked only. That is the fallback label, not a finding. A report may well already name this campaign as a source."
+              title="Report sources unavailable"
+              description="The report sections could not be read. A report below may use this campaign even though it says it does not."
               compact
             />
           ) : null}
@@ -137,21 +137,21 @@ export function CampaignLinkedReportsSection({
             }`}
           >
             <h3 className="text-sm font-semibold text-foreground">
-              Linked report packets
+              Linked reports
             </h3>
             <p className="mt-2 text-sm font-semibold text-foreground">
               {packetAttentionCount > 0 && recommendedReport
-                ? `${recommendedReport.title} needs packet attention`
-                : "Linked campaign packets look current"}
+                ? `${recommendedReport.title} needs attention`
+                : "Linked reports look current"}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {recommendedReport
                 ? getReportPacketActionLabel(recommendedReport.packetFreshness.label)
-                : "Open reports to create the first linked packet for this campaign's project context."}
+                : "Create a report on this campaign's project."}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {recommendedReport?.packetFreshness.detail ??
-                "No project-linked reports are available for this campaign yet."}
+                "No linked reports yet."}
             </p>
           </div>
           {reports.slice(0, 4).map((report) => {
@@ -166,11 +166,11 @@ export function CampaignLinkedReportsSection({
                     </div>
                     <h3 className="module-record-title text-[1rem] transition group-hover:text-primary">{report.title}</h3>
                     {report.projectName ? <p className="module-record-summary">Project: {report.projectName}</p> : null}
-                    <p className="module-record-summary">{formatReportTypeLabel(report.report_type)} · {report.isExplicitCampaignSource ? "Campaign source linked" : "Project-linked only"}</p>
+                    <p className="module-record-summary">{formatReportTypeLabel(report.report_type)}</p>
                     <p className="module-record-summary">
                       {report.isExplicitCampaignSource
-                        ? "This report explicitly includes this campaign as an engagement source section."
-                        : "This report shares the project context, but does not explicitly source this campaign yet."}
+                        ? "Uses this campaign as a source."
+                        : "On the same project. Does not use this campaign."}
                     </p>
                     <p className="module-record-summary">{report.packetFreshness.detail}</p>
                     <p className="module-record-summary">{getReportPacketActionLabel(report.packetFreshness.label)}</p>

@@ -110,3 +110,13 @@ export function ModuleError({
     </Container>
   );
 }
+
+type ModuleErrorProps = Parameters<typeof ModuleError>[0];
+
+export function moduleErrorBoundary(
+  details: Required<Pick<ModuleErrorProps, "moduleName" | "backHref" | "backLabel" | "logTag">>
+) {
+  return function ModuleErrorBoundary({ error, reset }: Pick<ModuleErrorProps, "error" | "reset">) {
+    return <ModuleError error={error} reset={reset} {...details} />;
+  };
+}

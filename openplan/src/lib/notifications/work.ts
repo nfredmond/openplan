@@ -107,7 +107,7 @@ import {
   MEASURE_CLAIM_SWEEP_COLUMNS,
 } from "@/lib/measures/claims";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
-import { GRANT_DECISION_LABEL, fundingAwardEndsWork, fundingClosing, fundingClosingText, fundingDeadlineFacts, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
+import { GRANT_DECISION_LABEL, fundingClosing, fundingClosingText, fundingDeadlineFacts, isApplicationOutstanding, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { awardSpendByDue } from "@/lib/my-work/sources";
 import { inBatches, readEveryPage, readEveryPageByIds, type PagedReadOptions, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
@@ -144,7 +144,7 @@ import {
 
 import { enqueueEmail } from "./engagement";
 import { describeDeadlineChange, parseDeadlineChange, withReadableTimes } from "./deadline-change-notice";
-import { awardObligationStanding, loadAwardReminderFacts, loadGrantReminderFacts, wasPastWhenEntered } from "./reminder-facts";
+import { awardObligationStanding, loadRecordReminderFacts, loadGrantReminderFacts, wasPastWhenEntered } from "./reminder-facts";
 import { formatMoney } from "@/lib/money/format";
 import { REMINDER_KIND_LABELS } from "./reminder-kinds";
 import {
@@ -717,6 +717,23 @@ const grantDecisionsSource: SweepSource = {
     }),
 };
 
+/**
+ * What an application reminder says, on the workspace's calendar. Like `grantDecisionReminder`, the sweep
+ * stores it and the inbox says it again from the call as it stands, so a new time on the same day is shown.
+ */
+function grantApplicationReminder(row: Record<string, unknown>, now: Date, timeZone: string) {
+  const closesAt = fundingClosing(asString(row.closes_at));
+  const dueDay = calendarDayOf(closesAt, timeZone);
+  if (!closesAt || !dueDay) return null;
+  const isOverdue = isTimestampPast(closesAt, now);
+  const closes = formatRecordedMoment(closesAt, timeZone) ?? dueDay;
+  return {
+    dueDay,
+    isOverdue,
+    body: `${isOverdue ? `The call closed ${closes}. Set the decision to Under review if it went in, or Skip.` : `Application closes ${closes}. Check the official notice before submitting.`} You recorded this opportunity; grant deadlines carry no assignee.`,
+  };
+}
+
 /** The existing live My Work pursuit semantics, with creator-only reminders. */
 const grantApplicationsSource: SweepSource = {
   kind: "grant_application_due",
@@ -730,18 +747,13 @@ const grantApplicationsSource: SweepSource = {
     { kind: "notIn", column: "opportunity_status", values: ["archived", "awarded"] },
   ],
   toCandidates: (rows, now, _context, _todayFor, calendarFor = () => null) => rows.flatMap((row) => {
-    if (fundingAwardEndsWork(fundingDeadlineFacts(row))) return [];
-    if (row.decision_state !== "pursue" || ["archived", "awarded"].includes(String(row.opportunity_status))) return [];
+    if (!isApplicationOutstanding(fundingDeadlineFacts(row))) return [];
     const workspaceId = asString(row.workspace_id);
-    const closesAt = fundingClosing(asString(row.closes_at));
     const recipient = asString(row.created_by);
-    if (!workspaceId || !closesAt || !recipient) return [];
+    if (!workspaceId || !recipient) return [];
     if (wasPastWhenEntered(asString(row.closes_at), asString(row.created_at))) return [];
-    const timeZone = zoneOf(calendarFor(workspaceId));
-    const dueOn = calendarDayOf(closesAt, timeZone);
-    if (!dueOn) return [];
-    const isOverdue = isTimestampPast(closesAt, now);
-    const closes = formatRecordedMoment(closesAt, timeZone) ?? dueOn;
+    const reminder = grantApplicationReminder(row, now, zoneOf(calendarFor(workspaceId)));
+    if (!reminder) return [];
     return [{
       workspace_id: workspaceId,
       recipient_user_id: recipient,
@@ -749,10 +761,9 @@ const grantApplicationsSource: SweepSource = {
       subject_table: "funding_opportunities",
       subject_id: String(row.id),
       project_id: asString(row.project_id),
-      due_on: dueOn,
+      due_on: reminder.dueDay,
       title: asString(row.title) ?? "(untitled opportunity)",
-      body: `${isOverdue ? `The call closed ${closes}. Set the decision to Under review if it went in, or Skip.` : `Application closes ${closes}. Check the official notice before submitting.`} You recorded this opportunity; grant deadlines carry no assignee.`,
-      isOverdue,
+      ...reminder,
     }];
   }),
 };
@@ -1909,8 +1920,8 @@ export async function loadWorkNotifications(
       now
     );
     const [awards, grants] = await Promise.all([
-      loadAwardReminderFacts(supabase, stored, todayFor),
-      loadGrantReminderFacts(supabase, stored, (workspaceId) => zoneOf(calendarFor(workspaceId))),
+      loadRecordReminderFacts(supabase, stored, now, todayFor, calendarFor),
+      loadGrantReminderFacts(supabase, stored, calendarFor),
     ]);
     const current = stored.filter(
       (row) => !awards.obsoleteIds.has(String(row.id)) && !grants.obsoleteIds.has(String(row.id))
@@ -1922,10 +1933,12 @@ export async function loadWorkNotifications(
       const kind = asString(row.kind);
       const calendar = calendarFor(rowWorkspaceId(row) ?? "");
       const timeZone = zoneOf(calendar);
-      const grant = kind === "grant_decision_due" ? grants.byId.get(String(row.subject_id)) : undefined;
+      const grant = grants.byId.get(String(row.subject_id));
       const award = awards.byId.get(String(row.subject_id));
-      const said = grant
+      const said = grant && kind === "grant_decision_due"
         ? grantDecisionReminder(grant, now, timeZone)
+        : grant && kind === "grant_application_due"
+        ? grantApplicationReminder(grant, now, timeZone)
         : award && kind === "award_obligation_due"
           ? awardObligationReminder(award, now, timeZone)
           : award && kind === "award_expenditure_due"

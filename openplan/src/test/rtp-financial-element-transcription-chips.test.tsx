@@ -56,10 +56,7 @@ function renderSection(
   return render(
     <RtpFinancialElementSection
       rtpCycleId={CYCLE_ID}
-      cycleHorizonStartYear={2026}
-      cycleHorizonEndYear={2050}
-      cycleFinancialBasisYear={2026}
-      annualInflationRate={null}
+      plan={{ horizon_start_year: 2026, horizon_end_year: 2050, financial_basis_year: 2026, annual_inflation_rate: null }}
       projects={[]}
       readFailed={false}
       bands={[

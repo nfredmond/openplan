@@ -559,7 +559,8 @@ export async function loadReportArtifacts(
     .from("report_artifacts")
     .select("id, artifact_kind, generated_at, storage_path")
     .eq("report_id", reportId)
-    .order("generated_at", { ascending: false });
+    .order("generated_at", { ascending: false })
+    .order("id", { ascending: false });
   if (list.error) return { data: null, error: list.error };
   const newest = list.data?.[0];
   if (!newest) return { data: [], error: null };

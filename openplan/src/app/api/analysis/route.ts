@@ -8,6 +8,8 @@ import {
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import {
+  ACCESSIBILITY_COMMUTE_SHARES,
+  combinedCommuteShares,
   fetchCensusForCorridor,
   censusReportedFigures,
   censusIncompleteNote,
@@ -17,6 +19,7 @@ import {
   ACS_RETRIEVAL_URL,
   CENSUS_TOUCHING_TRACTS_NOTE,
 } from "@/lib/data-sources/census";
+import { commuteTractsLeftOutNote } from "@/lib/analysis/census-score-inputs";
 import { CORRIDOR_DECISION_USE_STATUS } from "@/lib/analysis/decision-use";
 import { resolveJustice40ForTracts } from "@/lib/data-sources/equity-designation/registry";
 import {
@@ -159,7 +162,8 @@ function generateSummary(
   crashes: Awaited<ReturnType<typeof fetchCrashesForStudyArea>>,
   equity: ReturnType<typeof screenEquity>,
   scorePresentation: ReturnType<typeof resolveScorePresentation>,
-  walkBikeAccess: ReturnType<typeof classifyWalkBikeAccess> | null
+  walkBikeAccess: ReturnType<typeof classifyWalkBikeAccess> | null,
+  leftOut: { accessibility: string; walkBike: string }
 ): string {
   const lines: string[] = [];
   // Every ACS figure below is read through the reported-figures boundary, never
@@ -240,6 +244,7 @@ function generateSummary(
   lines.push(walkBikeAccess
     ? `**Walk/Bike Access (baseline):** Tier ${walkBikeAccess.tier}. ${walkBikeAccess.rationale}`
     : "**Walk/Bike Access (baseline):** Not measured. Commute mode and vehicle-access data are required; no tier is assigned.");
+  if (leftOut.walkBike) lines.push(leftOut.walkBike);
 
   // Safety — the crash lane writes its own line so an unobserved run cannot be
   // narrated here as "0 fatal crashes".
@@ -273,6 +278,7 @@ function generateSummary(
       `Equity: ${scoreOrWithheld(scorePresentation.equity.value)}. ` +
       `Overall: ${scorePresentation.overall.withheldReason === null ? `${scorePresentation.overall.value}/100.` : `withheld. ${scorePresentation.overall.withheldReason}`} No low, medium, or high bands have been validated.`
   );
+  if (leftOut.accessibility) lines.push(leftOut.accessibility);
 
   return plainRunText(lines.join("\n"));
 }
@@ -575,22 +581,25 @@ export async function POST(request: NextRequest) {
       // once here so the persisted metrics, the scorecard, the report, and the
       // AI fact list cannot disagree about which demographics exist.
       const reportedCensus = censusReportedFigures(census);
+      // A figure that adds commute shares reads them all from the same tracts.
+      const accessibilityCommute = combinedCommuteShares(census.tracts, ACCESSIBILITY_COMMUTE_SHARES);
+      const walkBikeCommute = combinedCommuteShares(census.tracts, ["pctWalk", "pctBike"]);
+      const leftOut = {
+        accessibility: commuteTractsLeftOutNote("the accessibility score", accessibilityCommute.tractsLeftOut, census.tracts.length),
+        walkBike: commuteTractsLeftOutNote("the walk/bike rating", walkBikeCommute.tractsLeftOut, census.tracts.length),
+      };
       const scorePresentation = resolveScorePresentation(scores, {
         unjudgedEquityTracts: equity.scoreUnjudgedTracts,
         // A study area with no commuters or households has none to count.
-        accessibilityMeasured: ([
-          [reportedCensus.pctTransit, "transitCommutePct"],
-          [reportedCensus.pctWalk, "walkCommutePct"],
-          [reportedCensus.pctBike, "bikeCommutePct"],
-          [reportedCensus.pctZeroVehicle, "zeroVehiclePct"],
-        ] as const).every(([value, share]) => value !== null || !census.tracts.some((tract) => tract.withheldShares?.includes(share))),
+        accessibilityMeasured:
+          (accessibilityCommute.shares !== null || accessibilityCommute.tractsLeftOut === 0) &&
+          (reportedCensus.pctZeroVehicle !== null || !census.tracts.some((tract) => tract.withheldShares?.includes("zeroVehiclePct"))),
       });
       const presentedScores = presentableScoreMetrics(scorePresentation);
       const walkBikeAccess =
-        reportedCensus.pctWalk !== null && reportedCensus.pctBike !== null && reportedCensus.pctZeroVehicle !== null
+        walkBikeCommute.shares !== null && reportedCensus.pctZeroVehicle !== null
           ? classifyWalkBikeAccess({
-              pctWalk: reportedCensus.pctWalk,
-              pctBike: reportedCensus.pctBike,
+              ...walkBikeCommute.shares,
               pctZeroVehicle: reportedCensus.pctZeroVehicle,
               transitStopsPerSqMile: transit.stopsPerSqMile,
               transitStops: transit.totalStops,
@@ -630,7 +639,7 @@ export async function POST(request: NextRequest) {
       };
 
       // Generate human-readable summary
-      const summary = generateSummary(census, lodes, transit, crashes, equity, scorePresentation, walkBikeAccess);
+      const summary = generateSummary(census, lodes, transit, crashes, equity, scorePresentation, walkBikeAccess, leftOut);
       const analysisGeneratedAt = new Date().toISOString();
       // Crash provenance drives three separate disclosures below, so resolve it
       // once. `scores.dataQuality.crashDataAvailable` is derived in scoring.ts
@@ -695,7 +704,11 @@ export async function POST(request: NextRequest) {
         frequentServiceHeadwayMinutes: transit.frequentServiceHeadwayMinutes,
         walkBikeAccessTier: walkBikeAccess?.tier ?? null,
         walkBikeAccessScoreBoost: walkBikeAccess?.scoreBoost ?? null,
-        walkBikeAccessRationale: walkBikeAccess?.rationale ?? "Not measured: commute mode and vehicle-access data are required.",
+        walkBikeAccessRationale: [
+          walkBikeAccess?.rationale ?? "Not measured: commute mode and vehicle-access data are required.",
+          leftOut.walkBike,
+        ].filter(Boolean).join(" "),
+        ...(accessibilityCommute.tractsLeftOut > 0 ? { accessibilityTractsLeftOut: accessibilityCommute.tractsLeftOut } : {}),
 
         // Safety. null (not 0) whenever no source answered OR the source hit the
         // record cap: consumers render null as "Not measured", and

@@ -11,6 +11,7 @@ vi.mock("@/lib/reports/guided-comparison-server", async (importOriginal) => ({
 }));
 import { SAFETY_PLAN_PERSISTENCE_VERSION, type SafetyPlanPersistence } from "@/lib/reports/safety-plan-persistence";
 import { safetySeedFixture, SEED_PROJECT_PLACE } from "./fixtures/grants/safety-seed";
+import { rtpSectionTitle } from "@/lib/reports/catalog";
 import { readSafetyPlanSnapshot, safetyProjectPlaceHash, SAFETY_PLAN_FENCE_INGEST_SELECT } from "@/lib/reports/safety-plan-snapshot";
 import * as safetyPlanBuilder from "@/lib/reports/safety-action-plan";
 import type { HighInjuryNetworkCrashQuery } from "@/lib/safety/high-injury-network-loader";
@@ -97,7 +98,8 @@ const projectSelectMock = vi.fn((_columns: string) => ({ eq: projectEqMock }));
 
 const sectionsOrderMock = vi.fn();
 const sectionsEqMock = vi.fn(() => ({ order: sectionsOrderMock }));
-const sectionsSelectMock = vi.fn(() => ({ eq: sectionsEqMock }));
+const sectionsSelectMock = vi.fn((_columns: string, options?: { count: string }) => options?.count
+  ? pagingFake(() => sectionsOrderMock()).chain : ({ eq: sectionsEqMock }));
 
 const reportRunsOrderMock = vi.fn();
 const reportRunsEqMock = vi.fn(() => ({ order: reportRunsOrderMock }));
@@ -226,7 +228,9 @@ const runsSelectMock = vi.fn(
 );
 
 const rtpChaptersOrderMock = vi.fn();
-const rtpChaptersEqMock = vi.fn(() => ({ order: rtpChaptersOrderMock }));
+const rtpChaptersEqMock = vi.fn(() => ({ order: () => ({ order: () => ({
+  range: (from: number) => from ? { data: [], error: null } : rtpChaptersOrderMock(),
+}) }) }));
 const rtpChaptersSelectMock = vi.fn(() => ({ eq: rtpChaptersEqMock }));
 
 const projectRtpLinksReadMock = vi.fn();
@@ -297,11 +301,11 @@ const distributedWorkLoadingCustodyInMock = vi.fn(() => ({ order: distributedWor
 const distributedWorkLoadingCustodySelectMock = vi.fn(() => ({ in: distributedWorkLoadingCustodyInMock }));
 
 const modelingSourcesOrderMock = vi.fn();
-const modelingSourcesEqMock = vi.fn(() => ({ order: modelingSourcesOrderMock }));
+const modelingSourcesEqMock = vi.fn(() => pagingFake(() => modelingSourcesOrderMock()).chain);
 const modelingSourcesSelectMock = vi.fn(() => ({ eq: modelingSourcesEqMock }));
 
 const modelingValidationsOrderMock = vi.fn();
-const modelingValidationsEqTrackMock = vi.fn(() => ({ order: modelingValidationsOrderMock }));
+const modelingValidationsEqTrackMock = vi.fn(() => pagingFake(() => modelingValidationsOrderMock()).chain);
 const modelingValidationsEqCountyRunMock = vi.fn(() => ({ eq: modelingValidationsEqTrackMock }));
 const modelingValidationsSelectMock = vi.fn(() => ({ eq: modelingValidationsEqCountyRunMock }));
 
@@ -3180,6 +3184,53 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(html).not.toContain("packet record");
   });
 
+  describe("a board packet's sections", () => {
+    const generate = async (sections: Array<{ section_key: string; enabled: boolean }>, format = "html", generated_at: string | null = null) => {
+      reportNamesCountyRun({
+        project_id: null, rtp_cycle_id: "77777777-7777-4777-8777-777777777777", title: "RTP Packet",
+        report_type: "board_packet", created_at: "2026-04-24T00:00:00.000Z", generated_at,
+      });
+      sectionsOrderMock.mockResolvedValueOnce({ data: sections.map((s, i) => ({ ...s, id: "section-" + i, title: s.section_key, sort_order: i, config_json: {} })), error: null });
+      return postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format }),
+      }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    };
+    const saved = () => artifactsInsertMock.mock.calls.at(-1)![0] as unknown as {
+      generated_at: string;
+      metadata_json: { htmlContent: string; sourceContext: { enabledSectionKeys: string[]; enabledSectionCount: number; rtpFundingSnapshot: { capturedAt: string } } };
+    };
+
+    it.each(["html", "pdf"])("refuses before making a %s file when every section is turned off", async (format) => {
+      artifactsInsertMock.mockClear();
+      const response = await generate([{ section_key: "cycle_overview", enabled: false }, { section_key: "financial_element", enabled: false }], format);
+      expect(response.status).toBe(422);
+      expect(await response.json()).toEqual({ error: "Turn on at least one section to make this packet." });
+      expect(artifactsInsertMock).not.toHaveBeenCalled();
+    });
+
+    it("prints and records the whole plan when no choice was saved", async () => {
+      expect((await generate([])).status).toBe(200);
+      const { htmlContent, sourceContext } = saved().metadata_json;
+      const titles = [...htmlContent.matchAll(/<h2 class="section-title">([^<]*)/g)].map((match) => match[1]);
+      expect(sourceContext.enabledSectionCount).toBe(9);
+      expect(titles.filter((title) => title !== "Traffic modeling")).toEqual(sourceContext.enabledSectionKeys.map((key) => rtpSectionTitle(key)));
+    });
+
+    it("records only the sections it printed, in order", async () => {
+      expect((await generate([{ section_key: "financial_element", enabled: true }, { section_key: "retired_section", enabled: true },
+        { section_key: "chapter_digest", enabled: false }, { section_key: "cycle_overview", enabled: true }])).status).toBe(200);
+      expect(saved().metadata_json.sourceContext).toMatchObject({ enabledSectionKeys: ["financial_element", "cycle_overview"], enabledSectionCount: 2 });
+    });
+
+    it("dates the funding by this file, not by the one before it", async () => {
+      const started = Date.now();
+      expect((await generate([{ section_key: "portfolio_posture", enabled: true }], "html", "2026-12-01T00:00:00.000Z")).status).toBe(200);
+      const captured = Date.parse(saved().metadata_json.sourceContext.rtpFundingSnapshot.capturedAt);
+      expect(captured).toBeGreaterThanOrEqual(started);
+      expect(captured).toBeLessThanOrEqual(Date.parse(saved().generated_at));
+    });
+  });
+
   it("adds modeling evidence claim posture to RTP packet artifacts", async () => {
     reportNamesCountyRun({
       project_id: null,
@@ -3403,11 +3454,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const sourceContext = generatedArtifact?.metadata_json?.sourceContext as Record<string, unknown>;
     // Later pages judge the packet by this record of what it printed.
     expect(sourceContext.planRecord).toMatchObject({
-      schema: "openplan.rtp-packet-plan.v1",
-      plan: [{ id: "77777777-7777-4777-8777-777777777777" }],
-      chapters: expect.any(Array),
-      financialLines: expect.any(Array),
-      projects: [{ id: "link-1", name: "Nevada County Safety Action Program", values: { role: "constrained" } }],
+      schema: "openplan.rtp-packet-plan.v2",
+      groups: expect.objectContaining({
+        header: { digest: expect.stringMatching(/^[a-f0-9]{64}$/), rows: [] },
+        project_lists: expect.objectContaining({ rows: [expect.objectContaining({ label: "Nevada County Safety Action Program" })] }),
+      }),
     });
 
     expect(sourceContext.rtpFundingSnapshot).toMatchObject({
@@ -3730,7 +3781,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       // The projection carries the columns the counts are computed from, the
       // order is total (`id` breaks ties) so no comment is read twice or
       // skipped, and the read asked for every page until one came back empty.
-      expect(engagementItemsSelectMock).toHaveBeenCalledWith(ITEM_COLUMNS);
+      expect(engagementItemsSelectMock).toHaveBeenCalledWith(ITEM_COLUMNS, { count: "exact" });
       expect(engagementItemsInMock).toHaveBeenCalledWith("campaign_id", [FIRST_CAMPAIGN, SECOND_CAMPAIGN]);
       expect(engagementItemsInRangeMock.mock.calls.map(([from, toInclusive]) => [from, toInclusive])).toEqual([
         [0, 499],
@@ -3781,7 +3832,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       expect(await response.json()).toMatchObject({ error: "Failed to load RTP packet engagement records" });
       expect(mockAudit.error).toHaveBeenCalledWith(
         "rtp_report_engagement_load_failed",
-        expect.objectContaining({ message: expect.stringContaining("could not be completed"), code: null })
+        expect.objectContaining({ message: expect.stringContaining("could not be read in full"), code: null })
       );
       expect(artifactsInsertMock).not.toHaveBeenCalled();
       expect(reportUpdateMock).not.toHaveBeenCalled();

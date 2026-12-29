@@ -111,13 +111,30 @@ export function normalizeMapViewState(value: unknown): Partial<MapViewState> | n
 /** A setting the run never saved. Printing the usual default would state a setting nobody recorded. */
 export const NOT_RECORDED = "Not recorded";
 
+/**
+ * Which dataset and measure an overlay showed. Two datasets can share a name,
+ * so runs are compared on this and never on the label. A part the run did not
+ * save is null; the coverage footprint has no measure and says so.
+ */
+export type OverlayIdentity = { dataset: string; measure: string | null };
+
+function overlayIdentity(value: Partial<MapViewState>): OverlayIdentity | undefined {
+  const context = value.activeOverlayContext;
+  if (context) {
+    const measure = context.overlayMode === "thematic_overlay" ? context.thematicMetricKey : "coverage_footprint";
+    return { dataset: context.datasetId, measure };
+  }
+  return typeof value.activeDatasetOverlayId === "string" ? { dataset: value.activeDatasetOverlayId, measure: null } : undefined;
+}
+
 export function summarizeMapViewState(
   value: Partial<MapViewState> | null | undefined
-): Array<{ label: string; value: string }> {
+): Array<{ label: string; value: string; overlay?: OverlayIdentity }> {
   if (!value) {
     return [];
   }
 
+  const overlay = overlayIdentity(value);
   return [
     {
       label: "Tract theme",
@@ -150,6 +167,7 @@ export function summarizeMapViewState(
             : value.activeDatasetOverlayId === undefined
               ? NOT_RECORDED
               : "None",
+      ...(overlay ? { overlay } : {}),
     },
     ...(value.activeOverlayContext
       ? [

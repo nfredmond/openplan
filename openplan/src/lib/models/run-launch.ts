@@ -106,10 +106,13 @@ function comparisonProvenance(metrics: Record<string, unknown>) {
   const snapshots = metrics.sourceSnapshots as Record<string, unknown> | undefined;
   const transit = snapshots?.transit as Record<string, unknown> | undefined;
   const crashes = snapshots?.crashes as Record<string, unknown> | undefined;
+  const census = snapshots?.census as Record<string, unknown> | undefined;
   const quality = metrics.dataQuality as Record<string, unknown> | undefined;
   const result = {
     ...(transit && (transit.source !== undefined || transit.method !== undefined)
       ? { transit: { source: transit.source ?? null, method: transit.method ?? null } } : {}),
+    // Which area the census figures cover, so a county fallback is never compared with a corridor.
+    ...(typeof census?.clipStatus === "string" ? { census: { clipStatus: census.clipStatus } } : {}),
     ...(crashes ? { crashes: {
       source: crashes.source, label: crashes.label, yearsQueried: crashes.yearsQueried,
       severityCompleteness: crashes.severityCompleteness, publishedThrough: crashes.publishedThrough,
@@ -146,6 +149,8 @@ export function buildModelRunResultSummary(payload: {
     runId: payload.runId,
     overallScore: typeof metrics.overallScore === "number" ? metrics.overallScore : null,
     accessibilityScore: typeof metrics.accessibilityScore === "number" ? metrics.accessibilityScore : null,
+    ...(typeof metrics.accessibilityTractsLeftOut === "number" && metrics.accessibilityTractsLeftOut > 0
+      ? { accessibilityTractsLeftOut: metrics.accessibilityTractsLeftOut, tractCount: metrics.tractCount ?? null } : {}),
     safetyScore: typeof metrics.safetyScore === "number" ? metrics.safetyScore : null,
     equityScore: typeof metrics.equityScore === "number" ? metrics.equityScore : null,
     confidence: typeof metrics.confidence === "string" ? metrics.confidence : null,

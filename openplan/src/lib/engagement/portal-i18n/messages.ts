@@ -79,7 +79,9 @@ import { ZH_PORTAL_MESSAGES } from "./catalogs/zh";
  */
 export const EN_PORTAL_MESSAGES = {
   "recovery.changed": "The questions or categories changed since this draft. Review the current form and your answers before sending.",
-  "recovery.photoRestored": "Your text and drawing were restored. Reattach any photograph before sending unless it was already uploaded.",
+  "recovery.restored": "We brought back a comment saved in this browser. If it is not yours, start a new draft.",
+  "recovery.sharedComputer": "Your comment is still saved in this browser. On a shared computer, use the button below to clear it.",
+  "recovery.photoRestored": "We brought back your comment. Please attach your photo again.",
   "recovery.unreadable": "The saved draft on this computer could not be read. It has been kept. Download it before starting a new draft.",
   "recovery.download": "Download saved draft",
   "recovery.new": "Start a new draft",
@@ -533,6 +535,8 @@ export const EN_PORTAL_MESSAGES = {
   "survey.answersRestored": "We brought back your saved answers.",
   "survey.sharedComputer":
     "Your answers are still saved in this browser. On a shared computer, use the button below to clear them.",
+  "survey.nameHint": "Your name goes to the project team with your answers. You can leave it blank.",
+  "survey.reviewNotice": "The project team reviews each response. Your answers are not posted on this page.",
   "survey.draftSaved": "Saved. You can come back to this page on this device until {date}.",
   "survey.draftRestored": "We brought back the answers you saved on {date}.",
   "survey.draftGone": "The answers you saved earlier are no longer available, so this form is starting empty.",
@@ -583,7 +587,9 @@ export type PortalMessageCatalog = Partial<Record<PortalMessageKey, string>>;
  */
 const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "Las preguntas o categorías cambiaron desde este borrador. Revise el formulario actual y sus respuestas antes de enviarlas.",
-  "recovery.photoRestored": "Se restauraron su texto y dibujo. Vuelva a adjuntar la fotografía antes de enviar, salvo que ya se haya cargado.",
+  "recovery.restored": "Hemos recuperado un comentario guardado en este navegador. Si no es suyo, comience un borrador nuevo.",
+  "recovery.sharedComputer": "Su comentario sigue guardado en este navegador. En una computadora compartida, use el botón de abajo para borrarlo.",
+  "recovery.photoRestored": "Hemos recuperado su comentario. Vuelva a adjuntar su foto.",
   "recovery.unreadable": "No se pudo leer el borrador guardado en esta computadora. Se ha conservado. Descárguelo antes de comenzar uno nuevo.",
   "recovery.download": "Descargar borrador guardado",
   "recovery.new": "Comenzar un borrador nuevo",
@@ -893,6 +899,8 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.answersRestored": "Hemos recuperado sus respuestas guardadas.",
   "survey.sharedComputer":
     "Sus respuestas siguen guardadas en este navegador. En una computadora compartida, use el botón de abajo para borrarlas.",
+  "survey.nameHint": "Su nombre llega al equipo del proyecto junto con sus respuestas. Puede dejarlo en blanco.",
+  "survey.reviewNotice": "El equipo del proyecto revisa cada respuesta. Sus respuestas no se publican en esta página.",
   "survey.draftSaved": "Guardado. Puede volver a esta página desde este dispositivo hasta el {date}.",
   "survey.draftRestored": "Hemos recuperado las respuestas que guardó el {date}.",
   "survey.draftGone":

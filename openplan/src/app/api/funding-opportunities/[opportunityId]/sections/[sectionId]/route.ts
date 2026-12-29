@@ -17,10 +17,11 @@ import {
   type ApplicationSectionStatus,
 } from "@/lib/grants/application";
 import {
+  hasSameWords,
   isNarrativeExportable,
   listFlaggedNarrativeSentences,
   parseStoredNarrativeGrounding,
-  stripFactCitationTokens,
+  withDraftCitations,
 } from "@/lib/grants/narrative-grounding";
 import { GRANT_APPLICATION_EVIDENCE_KINDS } from "@/lib/grants/program-catalog";
 
@@ -55,12 +56,6 @@ const patchSectionSchema = z
   .refine(({ expectedUpdatedAt: _version, ...fields }) => Object.values(fields).some((item) => item !== undefined), {
     message: "At least one field must be updated",
   });
-
-/** Whether two texts differ only in spacing or citation marks, which is not an edit. */
-function hasSameWords(left: string, right: string): boolean {
-  const words = (text: string) => stripFactCitationTokens(text).replace(/\s+/g, " ");
-  return words(left) === words(right);
-}
 
 /** The section moved on. It goes back with the refusal, so the page can show it beside the unsaved text. */
 function sectionChangedResponse(section: unknown) {
@@ -286,7 +281,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           );
         }
 
-        updates.final_markdown = draft.draft_markdown;
+        // The checked words and citations, in the paragraphs the person typed.
+        updates.final_markdown = finalMarkdown === undefined ? draft.draft_markdown : withDraftCitations(finalMarkdown, draft.draft_markdown);
         updates.finalized_from_draft_id = sourceDraftId;
       } else if (!section.final_markdown) {
         // Re-finalizing after a reopen keeps the existing approved text; a

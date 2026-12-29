@@ -45,7 +45,7 @@ function MetricRow({ metric }: { metric: RepresentativenessMetric }) {
         <ChartShareBar
           layout="inline"
           tone="reference"
-          label="Area baseline"
+          label="Weighted tract average"
           valueText={metric.baselinePct === null ? "—" : `${metric.baselinePct}%`}
           fraction={metric.baselinePct === null ? null : metric.baselinePct / max}
         />
@@ -108,7 +108,8 @@ export function RepresentativenessPanel({
         <div className="space-y-1">
           <p className="text-sm font-semibold text-foreground">Spatial representativeness</p>
           <p className="text-xs text-muted-foreground">
-            Compares the ACS demographics of the tracts respondents came from against the study-area baseline.
+            Compares respondents&apos; tracts with the average of all study-area tract rates, weighted by population
+            (households for vehicles, commuters for transit). It can differ from the area&apos;s census rate.
           </p>
         </div>
         {canWrite ? (

@@ -11,7 +11,7 @@ import * as React from "react";
  * - An unknown value (`null`) draws no fill and says so in `valueText`; an
  *   empty track would otherwise read as zero.
  * - The fill is `--chart-1`, or `--muted-foreground` for a comparison row (an
- *   area baseline against respondents), or a colour the data itself carries
+ *   study-area average against respondents), or a colour the data itself carries
  *   (a category colour a planner chose). Meaning never rests on the colour:
  *   the label and the number say it.
  */

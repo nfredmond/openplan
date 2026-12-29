@@ -26,6 +26,7 @@ import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
 import { resolveDecisionUseDisclosure } from "@/lib/analysis/decision-use";
 import {
   censusNotMeasuredReason,
+  commuteTractsLeftOutNote,
   resolveCensusScoreInputCoverage,
   withCensusInputCaveat,
 } from "@/lib/analysis/census-score-inputs";
@@ -539,12 +540,15 @@ export function ExploreResultsBoard({
     {
       label: "Accessibility",
       value: accessibilityTile.value,
-      note: accessibilityTile.measured
-        ? withCensusInputCaveat(
-            "Transit reach, service availability, and jobs-access posture.",
-            censusScoreInputs
-          )
-        : scorePresentation?.accessibility.withheldReason ?? "Accessibility was withheld because required evidence is unavailable.",
+      note: [
+        accessibilityTile.measured
+          ? withCensusInputCaveat(
+              "Transit reach, service availability, and jobs-access posture.",
+              censusScoreInputs
+            )
+          : scorePresentation?.accessibility.withheldReason ?? "Accessibility was withheld because required evidence is unavailable.",
+        commuteTractsLeftOutNote("this score", analysisResult.metrics.accessibilityTractsLeftOut, analysisResult.metrics.tractCount),
+      ].filter(Boolean).join(" "),
       estimated: accessibilityTile.measured && accessibilityEstimatedNote !== null,
       estimatedNote: accessibilityTile.measured ? accessibilityEstimatedNote ?? undefined : undefined,
     },

@@ -30,30 +30,30 @@ export function EngagementAppendixReadinessNote({
 }) {
   return (
     <div className="module-note border-amber-300/40 bg-amber-50/70 dark:border-amber-900 dark:bg-amber-950/20">
-      <h3 className="text-sm font-semibold text-foreground">Report appendix readiness</h3>
+      <h3 className="text-sm font-semibold text-foreground">Comments for the report appendix</h3>
       <p className="mt-2 text-sm font-semibold text-foreground">
-        {appendixReadiness.appendixReadyCount} approved public comment{appendixReadiness.appendixReadyCount === 1 ? "" : "s"} ready for appendix review
+        {appendixReadiness.appendixReadyCount} approved public comment{appendixReadiness.appendixReadyCount === 1 ? "" : "s"} can go in the appendix
       </p>
       <p className="mt-2 text-sm text-muted-foreground">
-        This is a staff handoff cue, not a representativeness or legal sufficiency finding. Public comments, internal notes, meeting/email items, and duplicate-looking records stay separated before report use.
+        For staff. This does not show that the comments are representative or legally sufficient.
       </p>
       <div className="mt-3">
         <MetaList>
           <MetaItem>{appendixReadiness.publicApprovedCategorizedCount} approved public comment{appendixReadiness.publicApprovedCategorizedCount === 1 ? "" : "s"}</MetaItem>
-          <MetaItem>{appendixReadiness.nonPublicApprovedCategorizedCount} internal/meeting/email ready item{appendixReadiness.nonPublicApprovedCategorizedCount === 1 ? "" : "s"}</MetaItem>
-          <MetaItem>{appendixReadiness.duplicateReviewCount} duplicate-review item{appendixReadiness.duplicateReviewCount === 1 ? "" : "s"}</MetaItem>
-          <MetaItem>{appendixReadiness.duplicateExcludedCount} appendix candidate{appendixReadiness.duplicateExcludedCount === 1 ? "" : "s"} held for duplicate review</MetaItem>
+          <MetaItem>{appendixReadiness.nonPublicApprovedCategorizedCount} approved staff, meeting or email item{appendixReadiness.nonPublicApprovedCategorizedCount === 1 ? "" : "s"}</MetaItem>
+          <MetaItem>{appendixReadiness.duplicateReviewCount} possible duplicate{appendixReadiness.duplicateReviewCount === 1 ? "" : "s"} to review</MetaItem>
+          <MetaItem>{appendixReadiness.duplicateExcludedCount} approved comment{appendixReadiness.duplicateExcludedCount === 1 ? "" : "s"} held as possible duplicates</MetaItem>
         </MetaList>
       </div>
       <div className="mt-5 rounded-[0.5rem] border border-amber-200/70 bg-background/75 p-4 dark:border-amber-900/70">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h4 className="text-sm font-semibold text-foreground">Comment matrix export preview</h4>
+            <h4 className="text-sm font-semibold text-foreground">Comment matrix preview</h4>
             <p className="mt-1 text-sm font-semibold text-foreground">
-              {commentMatrixPreview.counts.includedCount} included · {commentMatrixPreview.counts.heldDuplicateReviewCount} held · {commentMatrixPreview.counts.excludedInternalPrivateCount} internal/private excluded
+              {commentMatrixPreview.counts.includedCount} included · {commentMatrixPreview.counts.heldDuplicateReviewCount} held · {commentMatrixPreview.counts.excludedInternalPrivateCount} staff or private left out
             </p>
           </div>
-          <StatusBadge tone="warning">Staff cue only</StatusBadge>
+          <StatusBadge tone="warning">For staff</StatusBadge>
         </div>
         <p className="mt-2 text-sm text-muted-foreground">{commentMatrixPreview.caveat}</p>
         <div className="mt-3 space-y-2">
@@ -90,13 +90,13 @@ export function EngagementAppendixReadinessNote({
           })}
           {commentMatrixPreview.rows.length === 0 ? (
             <div className="rounded-[0.5rem] border border-dashed border-border/80 bg-background/70 px-5 py-6 text-sm text-muted-foreground">
-              No comments are available for matrix preview yet.
+              No comments to preview yet.
             </div>
           ) : null}
         </div>
         {commentMatrixPreview.counts.previewedRowCount < commentMatrixPreview.counts.totalItemCount ? (
           <p className="mt-3 text-xs text-muted-foreground">
-            Showing {commentMatrixPreview.counts.previewedRowCount} of {commentMatrixPreview.counts.totalItemCount} comments in handoff order.
+            Showing {commentMatrixPreview.counts.previewedRowCount} of {commentMatrixPreview.counts.totalItemCount} comments.
           </p>
         ) : null}
       </div>

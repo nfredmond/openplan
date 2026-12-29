@@ -6,7 +6,7 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { buildSourceTransparency, runNarrativeSource } from "@/lib/analysis/source-transparency";
 import { resolveDecisionUseDisclosure } from "@/lib/analysis/decision-use";
 import { resolveTransitMethod, transitMethodLine } from "@/lib/data-sources/transit/method";
-import { resolveCensusScoreInputCoverage } from "@/lib/analysis/census-score-inputs";
+import { commuteTractsLeftOutNote, resolveCensusScoreInputCoverage } from "@/lib/analysis/census-score-inputs";
 import { renderReportPdf } from "@/lib/reports/pdf";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
@@ -305,6 +305,7 @@ function buildHtml(
   // are deflated; the PDF is the artifact most likely to be read by someone who
   // cannot ask, so the caveat rides on the cards themselves.
   const censusScoreInputs = resolveCensusScoreInputCoverage(m);
+  const accessibilityLeftOut = commuteTractsLeftOutNote("this score", m.accessibilityTractsLeftOut, m.tractCount);
   const title6Flags = (m.title6Flags ?? []) as string[];
   // Real federal Justice40 determination for this run, or null for a legacy run.
   const federalJ40 = reconstructFederalJustice40(m);
@@ -368,7 +369,7 @@ function buildHtml(
 <!-- SCORES -->
 <h2>Corridor Scores</h2>
 <div class="scores-grid">
-  ${scoreCard(scoreValueForPresentation(m, "accessibilityScore"), "Accessibility", scoreWithheldReason(m, "accessibilityScore") ?? "Accessibility was withheld.", censusScoreInputs.caveat)}
+  ${scoreCard(scoreValueForPresentation(m, "accessibilityScore"), "Accessibility", [scoreWithheldReason(m, "accessibilityScore") ?? "Accessibility was withheld.", accessibilityLeftOut].filter(Boolean).join(" "), censusScoreInputs.caveat ?? (accessibilityLeftOut || null))}
   ${scoreCard(scoreValueForPresentation(m, "safetyScore"), "Safety", scoreWithheldReason(m, "safetyScore") ?? missingSafetyScoreNote(m))}
   ${scoreCard(scoreValueForPresentation(m, "equityScore"), "Equity", scoreWithheldReason(m, "equityScore") ?? "Equity was withheld.", censusScoreInputs.caveat)}
 </div>

@@ -1015,41 +1015,6 @@ html.dark .op-cart-zoom button:hover {
   display: none;
 }
 
-/* ---------- WORKSPACE PENDING ALERT ---------- */
-
-.op-cart-alert {
-  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
-  background: color-mix(in srgb, var(--warn) 12%, var(--panel-solid));
-  border-radius: calc(10px * var(--corner-scale));
-  padding: 12px 14px;
-  margin-bottom: 16px;
-  color: var(--ink);
-}
-.op-cart-alert__hd {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  font-size: var(--fs-compact);
-  color: var(--warn);
-}
-.op-cart-alert__body {
-  margin: 4px 0 0;
-  font-size: var(--fs-label);
-  line-height: 1.5;
-  color: var(--ink-2);
-}
-.op-cart-alert__cta {
-  display: inline-block;
-  margin-top: 8px;
-  font-family: var(--font-body);
-  font-size: var(--fs-label);
-  font-weight: 700;
-  color: var(--warn);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 /* ---------- Route override: map-owning routes hide layers + inspector ---------- */
 
 /* The CartographicMapBackdrop handles its own route suppression. The inspector
@@ -1071,22 +1036,12 @@ body[data-map-owner="true"] .op-cart-inspector {
 
 /* ---------- Map-fills-surface override ---------- */
 
-/* A route whose MAP is its content — set by `SafetyMapFillsSurface`, which
-   carries the measurement that produced these two rules.
-
-   The surface panel keeps its frame, its border and its rounded corners; what
-   it gives up is the chrome stacked INSIDE it, because on this one kind of page
-   that chrome is the difference between a map and a letterbox. Measured at
-   1600×900: the section nav cost 244px and the body padding 96px, of a 800px
-   surface — so the map got 457px and the page it fills was 17.7% of the window.
+/* SafetyMapFillsSurface removes the body padding so the map fills its panel.
 
    Scoped to its own attribute rather than to `data-map-owner`, which `/explore`
    also sets: Corridor Analysis has its own studio layout and its own padding
    expectations, and quietly restyling it from here would be a change nobody
    measured. */
-body[data-map-fills-surface="true"] .op-cart-surface > .shell-ledger-panel {
-  display: none;
-}
 body[data-map-fills-surface="true"] .op-cart-surface__body {
   padding: 0;
   /* The gutter reserved a scrollbar track on both edges for a body that no
@@ -1480,13 +1435,6 @@ body[data-surface-wide="true"] .op-cart-legend:focus-within {
   .op-cart-mobile-account {
     display: block;
   }
-}
-
-/* ---------- Ensure legacy shell chrome doesn't double up inside cartographic ---------- */
-
-.op-cart-shell .openplan-left-rail,
-.op-cart-shell .openplan-topbar {
-  display: none;
 }
 
 /* Appearance controls in the header.

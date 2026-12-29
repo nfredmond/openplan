@@ -23,5 +23,5 @@ export default async function ContractPage({params}:{params:Promise<{engagementI
  // authorized contract read returned and reads only the zone columns. A failed read answers UTC.
  const calendar=await loadWorkspaceCalendar(access.service,state.engagement.workspace_id);
  // Only a member of the contract's workspace is offered the switch. A consultant who is not one reads the contract as before.
- return <RecordWorkspaceGate workspaceId={state.engagement.workspace_id}><ContractManagement initial={state} timeZone={calendar.timeZone}/></RecordWorkspaceGate>;
+ return <RecordWorkspaceGate workspaceId={state.engagement.workspace_id}><ContractManagement key={access.user.id} userId={access.user.id} initial={state} timeZone={calendar.timeZone}/></RecordWorkspaceGate>;
 }

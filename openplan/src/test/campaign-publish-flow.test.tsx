@@ -162,6 +162,8 @@ describe("CampaignPublishFlow", () => {
       );
       expect(screen.queryByTestId("publish-step-share_token")).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Set to Active/i })).not.toBeInTheDocument();
+      // The section's own heading, so a planner can find it.
+      expect(flow).toHaveTextContent("under Public access in Additional campaign settings.");
     });
 
     it("links the resident preview for this campaign in both states", () => {

@@ -364,7 +364,7 @@ describe("GET /api/engagement/campaigns/[campaignId]/export", () => {
       nonPublicApprovedCategorizedCount: 0,
     });
     expect(json.meta.commentMatrixPreview).toMatchObject({
-      caveat: expect.stringMatching(/staff cue only/i),
+      caveat: expect.stringMatching(/does not show that the comments are representative/i),
       counts: {
         includedCount: 1,
         heldDuplicateReviewCount: 0,
@@ -377,7 +377,7 @@ describe("GET /api/engagement/campaigns/[campaignId]/export", () => {
         expect.objectContaining({
           itemId: "66666666-6666-4666-8666-666666666666",
           posture: "included",
-          postureLabel: "Included in matrix preview",
+          postureLabel: "Included",
           categoryLabel: "Safety",
         }),
       ],

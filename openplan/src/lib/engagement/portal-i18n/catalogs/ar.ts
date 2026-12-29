@@ -3,7 +3,9 @@ import type { PortalMessageCatalog } from "../messages";
 /** Arabic (ar). Machine translation, 2026-10-11; not reviewed by a person. */
 export const AR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "تغيّرت الأسئلة أو الفئات منذ حفظ هذه المسودة. يُرجى مراجعة النموذج الحالي وإجاباتك قبل الإرسال.",
-  "recovery.photoRestored": "تمت استعادة النص والرسم. يُرجى إرفاق أي صورة مرة أخرى قبل الإرسال، ما لم تكن قد رُفعت من قبل.",
+  "recovery.restored": "استعدنا تعليقًا محفوظًا في هذا المتصفح. إذا لم يكن تعليقك، فابدأ مسودة جديدة.",
+  "recovery.sharedComputer": "لا يزال تعليقك محفوظًا في هذا المتصفح. على جهاز مشترك، استخدم الزر أدناه لمسحه.",
+  "recovery.photoRestored": "استعدنا تعليقك. يُرجى إرفاق صورتك مرة أخرى.",
   "recovery.unreadable": "تعذّرت قراءة المسودة المحفوظة على هذا الجهاز. وقد احتُفظ بها. يُرجى تنزيلها قبل بدء مسودة جديدة.",
   "recovery.download": "تنزيل المسودة المحفوظة",
   "recovery.new": "بدء مسودة جديدة",
@@ -249,6 +251,8 @@ export const AR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "تبقى إجاباتك في هذا المتصفح على هذا الجهاز. كما يحتفظ خيار «{save}» بمسودة على هذا الموقع لمدة {days} يومًا.",
   "survey.answersRestored": "استعدنا إجاباتك المحفوظة.",
   "survey.sharedComputer": "لا تزال إجاباتك محفوظة في هذا المتصفح. على جهاز مشترك، استخدم الزر أدناه لمسحها.",
+  "survey.nameHint": "يصل اسمك إلى فريق المشروع مع إجاباتك. يمكنك تركه فارغًا.",
+  "survey.reviewNotice": "يراجع فريق المشروع كل رد. لا تُنشر إجاباتك في هذه الصفحة.",
   "survey.draftSaved": "تم الحفظ. يمكنك العودة إلى هذه الصفحة على هذا الجهاز حتى {date}.",
   "survey.draftRestored": "استعدنا الإجابات التي حفظتها في {date}.",
   "survey.draftGone": "لم تعد الإجابات التي حفظتها سابقًا متاحة، لذا يبدأ هذا النموذج فارغًا.",

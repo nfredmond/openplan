@@ -26,6 +26,14 @@ describe("EngagementPublicLinkCompact", () => {
     expect(openLink).toHaveAttribute("target", "_blank");
   });
 
+  it("gives the address its own wrapping line on a phone", () => {
+    render(<EngagementPublicLinkCompact canManage campaign={campaign()} />);
+    const address = screen.getByText(/\/engage\/abcdef0123456789abcdef01/);
+    expect(address).toHaveClass("[overflow-wrap:anywhere]", "sm:truncate");
+    expect(address).not.toHaveClass("truncate");
+    expect(address.parentElement).toHaveClass("basis-full", "sm:flex-1");
+  });
+
   it("names a past participation end date in the workspace calendar on the status chip", () => {
     for (const [timeZone, named] of [
       ["America/Los_Angeles", "Oct 10, 2026, 7:30 PM PDT"],
