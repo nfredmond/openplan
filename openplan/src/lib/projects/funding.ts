@@ -60,6 +60,12 @@ function earliestOpenObligation(awards: readonly FundingAwardLike[]): string | n
     .sort((left, right) => new Date(left).getTime() - new Date(right).getTime())[0] ?? null;
 }
 
+/** Shown for awards closed with no evidence that they met their obligation date. */
+export const CLOSED_AWARD_REVIEW = {
+  label: "Check closed awards",
+  detail: "The closure record does not show when funds were obligated.",
+};
+
 /** A missing deadline matches no award. A finished award can share the next deadline. */
 export function awardForNextObligation<T extends FundingAwardLike>(awards: readonly T[], dueAt: string | null) {
   if (!dueAt) return null;
@@ -158,6 +164,10 @@ export type ProjectFundingSnapshot = FundingAmountsLeftOut & {
   draftReimbursementAmount: number | null;
   uninvoicedAwardAmount: number | null;
   nextObligationAt: string | null;
+  /** The obligation facts behind an empty `nextObligationAt`. Files saved earlier have none. */
+  obligationReviewCount?: number;
+  obligationMetCount?: number;
+  latestObligationMetOn?: string | null;
   awardRiskCount: number;
   awardCount: number;
   opportunityCount: number;
@@ -592,7 +602,7 @@ export function projectFundingProfileScanTone(
 const PLAIN_FUNDING_WORDS: Record<string, string> = {
   "Recorded ceilings; portfolio coverage unassessed": "Award limits recorded. Coverage unknown",
   "Reimbursement comparability requires award-version review": "Reimbursements not assessed",
-  "Unknown or unbound invoice coverage cannot establish a portfolio total.": "Check the currency and terms of each award before adding the requests.",
+  "Unknown or unbound invoice coverage cannot establish a portfolio total.": "Requests in different currencies or terms are not added together.",
   "Reimbursement availability unassessed": "Reimbursements not assessed",
   "No linked projects are attached to this RTP packet yet, so no portfolio funding posture can be reviewed.": "No projects are linked to this plan.",
   "No reimbursement posture is available for this linked project portfolio yet.": "There are no linked projects to check.",
@@ -752,13 +762,13 @@ export function buildProjectFundingProfileScan(input: {
       nextAction: "Record an award and its obligation date when funding is committed.",
       amount: null,
     });
-  } else if (!summary.nextObligationAt && "obligationReviewCount" in summary && summary.obligationReviewCount > 0) {
+  } else if (!summary.nextObligationAt && summary.obligationReviewCount) {
     lanes.push({
-      id: "obligation", label: "Obligation timing", status: "unknown", statusLabel: "Check closed awards",
-      detail: "The closure record does not show when funds were obligated.",
+      id: "obligation", label: "Obligation timing", status: "unknown", statusLabel: CLOSED_AWARD_REVIEW.label,
+      detail: CLOSED_AWARD_REVIEW.detail,
       nextAction: "Check the obligation evidence for the closed awards.", amount: null,
     });
-  } else if (!summary.nextObligationAt && "obligationMetCount" in summary && summary.obligationMetCount > 0) {
+  } else if (!summary.nextObligationAt && summary.obligationMetCount) {
     // Every award with an obligation date has met it (KI-2026-11-16-140).
     const metAll = summary.obligationMetCount >= summary.awardCount;
     lanes.push({
@@ -997,6 +1007,16 @@ export function amountsLeftOut(facts: FundingAmountsLeftOut): FundingAmountsLeft
   };
 }
 
+/** Adds nothing when no award is obligated or closed, so such a snapshot is saved exactly as before. */
+export function obligationFacts(
+  facts: Pick<ProjectFundingSnapshot, "obligationReviewCount" | "obligationMetCount" | "latestObligationMetOn">
+) {
+  return {
+    ...(facts.obligationReviewCount ? { obligationReviewCount: facts.obligationReviewCount } : {}),
+    ...(facts.obligationMetCount ? { obligationMetCount: facts.obligationMetCount, latestObligationMetOn: facts.latestObligationMetOn ?? null } : {}),
+  };
+}
+
 export function buildProjectFundingSnapshot(input: {
   profile: ProjectFundingProfileLike | null | undefined;
   awards: FundingAwardLike[];
@@ -1071,6 +1091,7 @@ export function buildProjectFundingSnapshot(input: {
     draftReimbursementAmount: assessedFundingNumber(summary.draftReimbursementAmount),
     uninvoicedAwardAmount: assessedFundingNumber(summary.uninvoicedAwardAmount),
     nextObligationAt: summary.nextObligationAt,
+    ...obligationFacts(summary),
     awardRiskCount: summary.awardRiskCount,
     awardCount: input.awards.length,
     opportunityCount: opportunities.length,

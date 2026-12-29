@@ -16,6 +16,7 @@ import {
   type ReimbursementProfileBinding,
 } from "@/lib/invoicing/reimbursement-profile-binding";
 import {
+  CLOSED_AWARD_REVIEW,
   projectFundingReimbursementTone,
   type ProjectFundingReimbursementStatus,
 } from "@/lib/projects/funding";
@@ -40,6 +41,7 @@ type ProjectFundingStack = {
     reimbursementReason: string;
     awardRiskCount: number;
     nextObligationAt: string | null;
+    obligationReviewCount?: number;
     obligationMetCount?: number;
     latestObligationMetOn?: string | null;
     committedFundingAmount: number;
@@ -73,6 +75,7 @@ function obligationLabel(
     return `Next obligation ${nextObligationAward.title} · ${formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar)}${inConditions ? ". Check the award conditions for other dates" : ""}`;
   }
   if (inConditions) return "Check obligation dates in the award conditions";
+  if (summary.obligationReviewCount) return `${CLOSED_AWARD_REVIEW.label}. ${CLOSED_AWARD_REVIEW.detail}`;
   if (summary.obligationMetCount === awards.length && summary.latestObligationMetOn) {
     return `${awards.length === 1 ? "Obligated" : "All obligated, latest"} on ${formatWorkDeadlineDate(summary.latestObligationMetOn)}`;
   }

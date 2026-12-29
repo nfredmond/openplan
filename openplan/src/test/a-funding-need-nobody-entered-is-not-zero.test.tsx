@@ -232,6 +232,18 @@ describe("the saved funding line on the project overview", () => {
     return container.textContent ?? "";
   }
 
+  it("shows award terms as money, without the records' ids", () => {
+    const award = { id: AWARD_ID, awarded_amount: "800000.00", match_amount: "100000.00", currency_code: "USD", current_handoff_revision_id: WORKSPACE_ID, latest_handoff_revision_id: WORKSPACE_ID };
+    const { label, reason, comparableFunding } = buildProjectFundingStackSummary(null, [award], [], []);
+    const { container } = render(
+      <ProjectPostureUnified timeZone="UTC" rtpPosture={{ label, reason, comparableFunding } as Loose}
+        rtpPostureUpdatedAt="2026-11-16T00:00:00.000Z" aerialPosture={null} aerialPostureUpdatedAt={null} />
+    );
+    expect(container).toHaveTextContent("$800,000 awarded, $100,000 match.");
+    expect(container).not.toHaveTextContent(WORKSPACE_ID);
+    expect(container).not.toHaveTextContent(/800000 USD|Recorded award ceilings/);
+  });
+
   it("says the need is not set, not a remaining gap of $0", () => {
     expect(savedLine(0)).toContain("Committed $200,000.00 · funding need not set · 1 award on record");
     expect(savedLine(0)).not.toContain("remaining gap");

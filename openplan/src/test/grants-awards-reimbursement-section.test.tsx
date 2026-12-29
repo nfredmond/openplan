@@ -136,6 +136,13 @@ describe("Grants reimbursement closure presentation", () => {
     expect(card("Match tracked")).not.toHaveTextContent("left out of match");
   });
 
+  it.each([[false], [true]])("says to check a closed award that passed its recorded obligation date, beside an obligated one: %s", (mixed) => {
+    const past = award({ obligation_due_at: "2026-11-01T17:00:00Z" });
+    render(<GrantsAwardsReimbursementSection {...props(stack([past, ...(mixed ? [award({ id: "met", spending_status: "active", closure_basis: null, closed_at: null, obligated_on: "2026-10-01" })] : [])]))} />);
+    expect(screen.getByText(/Check closed awards\. The closure record does not show when funds were obligated\./)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Next obligation date not recorded");
+  });
+
   it("does not print $0.00 when no award states its match", () => {
     render(<GrantsAwardsReimbursementSection {...props(stack([award({ match_amount: 0, match_posture: "partial" })]))} trackedMatchAmount={Number.NaN} />);
     expect(card("Match tracked")).not.toHaveTextContent("$0.00");

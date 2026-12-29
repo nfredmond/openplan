@@ -19,7 +19,11 @@ export function formatCurrencyTotals(totals: ReadonlyArray<{ amount: ExactMoneyA
   return totals.map(({ amount, currency }) => formatMoney(amount, { precision, currency })).join(" and ") || "Unassessed";
 }
 
-/** Public wording for the plan and its project rows. Keep separate currencies and every exclusion. */
+/**
+ * What screens and plans say about award amounts. Keeps separate currencies and
+ * every exclusion. A snapshot saved earlier holds reasons with no closing period.
+ * Drafting facts use `comparableFundingDisclosure`, whose words are hashed.
+ */
 export function planAwardAmounts(facts: ComparableFunding): string {
   const awards = comparableFundingTotals(facts, "ceiling");
   const match = comparableFundingTotals(facts, "match");
@@ -27,7 +31,7 @@ export function planAwardAmounts(facts: ComparableFunding): string {
     awards.length ? `${formatCurrencyTotals(awards, "auto")} awarded` : "Award amount not assessed",
     match.length ? `${formatCurrencyTotals(match, "auto")} match` : "match not assessed",
   ];
-  return [`${amounts.join(", ")}.`, ...facts.reasons, "The funding gap has not been assessed."].join(" ");
+  return [`${amounts.join(", ")}.`, ...facts.reasons.map((reason) => reason.replace(/\.?$/, ".")), "The funding gap has not been assessed."].join(" ");
 }
 
 export type RequestAward = Pick<ComparableAward, "id" | "latest_handoff_revision_id" | "current_handoff_revision_id"> | null | undefined;

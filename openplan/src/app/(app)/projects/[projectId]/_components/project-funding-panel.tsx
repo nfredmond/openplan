@@ -41,6 +41,7 @@ import { buildAwardDrawdownLedger, type AwardDrawdownLedger } from "@/lib/invoic
 import {
   GAP_LEAVES_OUT,
   buildProjectFundingProfileScan,
+  CLOSED_AWARD_REVIEW,
   buildProjectFundingStackSummary,
   projectFundingProfileScanTone,
   projectFundingReimbursementTone,
@@ -248,17 +249,18 @@ export function ProjectFundingPanel({
   projectInvoiceTotalsWithheldReason = null,
   canCloseAwards = false,
 }: ProjectFundingPanelProps) {
-  const { obligationMetCount, latestObligationMetOn, awardCount, comparableFunding } = fundingStackSummary;
+  const { obligationReviewCount, obligationMetCount, latestObligationMetOn, awardCount, comparableFunding } = fundingStackSummary;
   const emptyFunding = !projectFundingProfile && !projectFundingProfileReadFailed && !projectFundingProfilePending
     && !fundingAwardsPending && !fundingAwardsReadFailed && fundingAwards.length === 0
     && !fundingOpportunitiesPending && !fundingOpportunitiesReadFailed && fundingOpportunities.length === 0
     && !awardInvoiceTotalsWithheldReason && !projectInvoiceTotalsWithheldReason && !unlinkedProjectInvoices.length
     && !comparisonBackedFundingReport && !reportEvidenceUnavailable && !comparableFunding;
   const allObligated = obligationMetCount > 0 && obligationMetCount === awardCount;
-  const obligationTitle = nextObligationAward?.title ?? (comparableFunding ? "Review award conditions" : allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
+  const obligationTitle = nextObligationAward?.title ?? (comparableFunding ? "Review award conditions" : obligationReviewCount > 0 ? CLOSED_AWARD_REVIEW.label : allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
   const obligationDetail = nextObligationAward
     ? `Obligation due ${fmtDateTime(nextObligationAward.obligation_due_at, timeZone)}.${comparableFunding ? " Check the award conditions for other dates." : ""}`
     : comparableFunding ? "Check the obligation dates for each award version."
+    : obligationReviewCount > 0 ? CLOSED_AWARD_REVIEW.detail
     : allObligated && !latestObligationMetOn ? "No obligation deadline is ahead."
     : allObligated ? `${awardCount === 1 ? "Obligated" : "All obligated, latest"} on ${formatWorkDeadlineDate(latestObligationMetOn)}. No obligation deadline is ahead.`
     : obligationMetCount > 0 ? `${obligationMetCount} of ${awardCount} awards obligated. Check the missing obligation date.`

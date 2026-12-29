@@ -7,6 +7,7 @@ import {
   projectFundingReimbursementTone,
   projectFundingStackTone,
 } from "@/lib/projects/funding";
+import { parseStoredFundingSnapshot } from "@/lib/reports/catalog";
 
 describe("the next obligation date", () => {
   const closed = { title: "A", awarded_amount: 100, obligation_due_at: "2027-01-03T17:00:00Z", spending_status: "fully_spent", closure_basis: "recorded_on_import", closed_at: "2026-12-20T17:00:00Z" };
@@ -41,6 +42,28 @@ describe("the next obligation date", () => {
   it("asks for evidence when closure does not establish whether the date was met", () => {
     const summary = buildProjectFundingStackSummary({ funding_need_amount: 100, local_match_need_amount: 0 }, [{ ...closed, closed_at: null }], [], []);
     expect(buildProjectFundingProfileScan({ summary }).lanes.find(lane => lane.id === "obligation")).toMatchObject({ status: "unknown", statusLabel: "Check closed awards" });
+  });
+
+  it.each([
+    ["one closed award", [], "Check closed awards"],
+    ["a closed award beside an obligated one", [{ ...open, obligated_on: "2026-12-01" }], "Check closed awards"],
+    ["only an obligated award", null, "Obligated"],
+  ])("reads the same from a saved report as on the project: %s", (_case, others, statusLabel) => {
+    const past = { ...closed, closed_at: "2027-01-04T17:00:00Z" };
+    const awards = others ? [past, ...others] : [{ ...open, obligated_on: "2026-12-01" }];
+    const profile = { funding_need_amount: 100, local_match_need_amount: 0 };
+    const saved = parseStoredFundingSnapshot(JSON.parse(JSON.stringify({
+      sourceContext: { projectFundingSnapshot: buildProjectFundingSnapshot({ profile, awards }) },
+    })))!;
+    const lane = (summary: Parameters<typeof buildProjectFundingProfileScan>[0]["summary"]) =>
+      buildProjectFundingProfileScan({ summary }).lanes.find((item) => item.id === "obligation");
+    expect(lane(saved)).toEqual(lane(buildProjectFundingStackSummary(profile, awards, [], [])));
+    expect(lane(saved)).toMatchObject({ statusLabel });
+    expect(lane(saved)?.nextAction).not.toContain("Add the next obligation date");
+  });
+
+  it("adds no obligation counts to a snapshot of an award still ahead of its date", () => {
+    expect(Object.keys(buildProjectFundingSnapshot({ profile: null, awards: [open] })).filter((key) => /^(obligation|latestObligation)/.test(key))).toEqual([]);
   });
 
   it("keeps the date of an award with no current terms beside one that has them", () => {
