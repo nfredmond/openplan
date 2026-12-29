@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { flightSettingsRow, polygonGeoJsonSchema, repeatSettingsSchema } from "@/lib/aerial/flight-settings";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -17,7 +18,13 @@ const createAerialMissionSchema = z.object({
   geographyLabel: z.string().trim().max(200).optional(),
   collectedAt: z.string().datetime().optional(),
   notes: z.string().trim().max(4000).optional(),
-});
+  repeat: z.object({
+    missionId: z.string().uuid(),
+    // The grid generator supports a single ring. Never discard exclusions.
+    aoiGeojson: polygonGeoJsonSchema.refine((area) => area.coordinates.length === 1),
+    settings: repeatSettingsSchema,
+  }).strict().optional(),
+}).refine((data) => !data.repeat || (data.status === "planned" && !data.collectedAt && !data.notes));
 
 export async function POST(request: NextRequest) {
   const audit = createApiAuditLogger("aerial-missions.create", request);
@@ -62,6 +69,27 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
     }
 
+    // Repeat visits use the same project write permission as new missions.
+    const { repeat } = parsed.data;
+    let missionType = parsed.data.missionType;
+    if (repeat) {
+      const { data: source, error: sourceError } = await supabase
+        .from("aerial_missions")
+        .select("mission_type, aerial_flight_plans!inner(id)")
+        .eq("id", repeat.missionId)
+        .eq("workspace_id", access.project.workspace_id)
+        .eq("project_id", access.project.id)
+        .maybeSingle();
+      if (sourceError) {
+        audit.error("repeat_source_read_failed", { missionId: repeat.missionId, message: sourceError.message });
+        return NextResponse.json({ error: "Could not check the earlier plan. Try again." }, { status: 500 });
+      }
+      if (!source) {
+        return NextResponse.json({ error: "No saved flight plan found in this project. Reload the mission." }, { status: 404 });
+      }
+      missionType = source.mission_type;
+    }
+
     const { data: mission, error } = await supabase
       .from("aerial_missions")
       .insert({
@@ -69,7 +97,8 @@ export async function POST(request: NextRequest) {
         project_id: access.project.id,
         title: parsed.data.title.trim(),
         status: parsed.data.status,
-        mission_type: parsed.data.missionType,
+        mission_type: missionType,
+        ...(repeat ? { aoi_geojson: repeat.aoiGeojson } : {}),
         geography_label: parsed.data.geographyLabel?.trim() || null,
         collected_at: parsed.data.collectedAt ?? null,
         notes: parsed.data.notes?.trim() || null,
@@ -87,7 +116,26 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Failed to create aerial mission" }, { status: 500 });
     }
 
+    // These are two inserts. If the second fails, take the planner to the
+    // visit that already exists instead of inviting a duplicate POST.
+    let settingsSaved = false;
+    if (repeat) {
+      try {
+        const { error: planError } = await supabase.from("aerial_flight_plans").insert({
+          mission_id: mission.id,
+          workspace_id: access.project.workspace_id,
+          updated_by: user.id,
+          ...flightSettingsRow(repeat.settings),
+        });
+        if (planError) throw planError;
+        settingsSaved = true;
+      } catch (planError) {
+        audit.error("repeat_settings_save_failed", { missionId: mission.id, error: planError });
+      }
+    }
+
     audit.info("aerial_mission_created", {
+      ...(repeat ? { sourceMissionId: repeat.missionId, settingsSaved } : {}),
       missionId: mission.id,
       userId: user.id,
       workspaceId: access.project.workspace_id,
@@ -125,7 +173,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    return NextResponse.json({ missionId: mission.id, mission }, { status: 201 });
+    return NextResponse.json({ missionId: mission.id, mission, ...(repeat ? { settingsSaved } : {}) }, { status: 201 });
   } catch (error) {
     audit.error("aerial_mission_create_unhandled_error", { error, durationMs: Date.now() - startedAt });
     return NextResponse.json({ error: "Unexpected error while creating aerial mission" }, { status: 500 });

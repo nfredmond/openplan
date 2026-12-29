@@ -643,7 +643,14 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
           title="Flight plan"
           description="Set the camera, ground resolution or altitude, overlap, speed and margin for this area. Generate the grid, check every assumption, save it, then export it for DJI Pilot 2, Litchi or any GIS."
         >
-          <FlightPlanEditor missionId={mission.id} aoiGeojson={mission.aoi_geojson ?? null} canEdit={canWrite} />
+          <FlightPlanEditor
+            key={mission.id}
+            missionId={mission.id}
+            missionTitle={mission.title}
+            projectId={project?.id}
+            aoiGeojson={mission.aoi_geojson ?? null}
+            canEdit={canWrite}
+          />
         </MissionSection>
       </PageTabPanel>
 
