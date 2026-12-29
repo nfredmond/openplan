@@ -665,6 +665,69 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(screen.getByText("Sections at generation").nextElementSibling).toHaveTextContent("fiscal_constraint, project_list");
   });
 
+  /*
+    The header badge follows the comparison rows. A verdict worked out from an
+    unread list would turn a current packet into "Refresh recommended" when
+    nothing changed. Zero comments read "Public review active" where the packet
+    was generated as "Comment-response foundation ready".
+  */
+  describe("a packet whose only possible change is its public review verdict", () => {
+    const savedVerdict = "Comment-response foundation ready";
+    const savePacket = (extra: Record<string, unknown>) => artifactsOrderMock.mockResolvedValue({
+      data: [{ ...ARTIFACT_ROW, metadata_json: { ...ARTIFACT_ROW.metadata_json, sourceContext: {
+        ...ARTIFACT_ROW.metadata_json.sourceContext, rtpFundingSnapshot: null,
+        engagementPendingCommentCount: 0, engagementApprovedCommentCount: 1, engagementReadyCommentCount: 1,
+        publicReviewSummary: { label: savedVerdict, detail: "One approved comment.", tone: "success" },
+        ...extra,
+      } } }],
+      error: null,
+    });
+    beforeEach(() => {
+      rtpCycleMaybeSingleMock.mockResolvedValue({
+        data: {
+          id: "cycle-1", title: "2050 Regional Transportation Plan", status: "public_review", summary: null,
+          geography_label: "Regional planning area", horizon_start_year: 2026, horizon_end_year: 2050, adoption_target_date: null,
+          public_review_open_at: "2026-04-01T00:00:00.000Z", public_review_close_at: "2026-06-01T00:00:00.000Z",
+          updated_at: "2026-05-01T12:00:00.000Z",
+        },
+        error: null,
+      });
+      savePacket({});
+      engagementItemsInMock.mockResolvedValue({
+        data: [{ id: "item-1", campaign_id: "campaign-1", category_id: "category-1", status: "approved", source_type: "public",
+          latitude: null, longitude: null, moderation_notes: null, created_at: "2026-04-02T00:00:00.000Z", updated_at: "2026-04-02T00:00:00.000Z" }],
+        error: null,
+      });
+    });
+
+    it("stays current while every read succeeds, and says so in the public review row", async () => {
+      await renderPage();
+      expect(screen.getAllByText(`Still ${savedVerdict}.`).length).toBeGreaterThan(0);
+      expect(screen.queryByText("Refresh recommended")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["comments", () => engagementItemsInMock.mockResolvedValueOnce({ data: null, error: { message: "private comment diagnostic" } })],
+      ["campaigns", () => rtpCampaignsEqCycleMock.mockResolvedValueOnce({ data: null, error: { message: "private campaign diagnostic" } })],
+    ])("leaves the badge unchanged when the %s could not be read", async (_name, failRead) => {
+      failRead();
+      await renderPage();
+      expect(screen.getByText("Partial report data unavailable")).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(`Generated as ${savedVerdict}`);
+      expect(document.body).not.toHaveTextContent("Source records differ from the generated packet");
+      expect(screen.queryByText("Refresh recommended")).not.toBeInTheDocument();
+    });
+
+    it("does not call the packet customized when its sections could not be read", async () => {
+      savePacket({ packetPresetAlignment: { presetLabel: "Saved preset", statusLabel: "Preset-aligned" } });
+      sectionsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "private section diagnostic" } });
+      await renderPage();
+      expect(document.body).toHaveTextContent("Saved preset");
+      expect(document.body).not.toHaveTextContent("Customized");
+      expect(document.body).not.toHaveTextContent("Generated as Saved preset");
+    });
+  });
+
   it("does not present an unread section list as no sections configured", async () => {
     sectionsOrderMock.mockResolvedValueOnce({
       data: null,

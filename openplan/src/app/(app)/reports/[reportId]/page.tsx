@@ -598,6 +598,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
         updated_at: string | null;
       }>
     );
+    // Comments are read by campaign. An unread campaign list leaves them unknown too.
+    const commentsUnknown = rtpCommentsUnreadable || rtpCampaignsUnreadable;
     const cycleLevelCampaignCount = currentRtpCampaigns.filter((campaign) => !campaign.rtp_cycle_chapter_id).length;
     const chapterLevelCampaignCount = currentRtpCampaigns.length - cycleLevelCampaignCount;
     const currentRtpPublicReview = rtpCycle
@@ -692,23 +694,26 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           linkedProjectCount: rtpProjectLinksUnreadable ? null : currentRtpProjectLinks.length,
           engagementCampaignCount: rtpCampaignsUnreadable ? null : currentRtpCampaigns.length,
           cycleUpdatedAt: rtpCycle?.updated_at ?? null,
-          presetStage: currentPacketPresetAlignment.presetStage,
-          presetLabel: currentPacketPresetAlignment.presetLabel,
-          presetStatusLabel: currentPacketPresetAlignment.statusLabel,
-          presetDetail: currentPacketPresetAlignment.detail,
+          // A verdict worked out from an unread list is a guess. An empty
+          // section list reads "Customized", and zero comments turn a ready
+          // public review into an active one. Both now move the header badge.
+          presetStage: sectionsUnreadable ? null : currentPacketPresetAlignment.presetStage,
+          presetLabel: sectionsUnreadable ? null : currentPacketPresetAlignment.presetLabel,
+          presetStatusLabel: sectionsUnreadable ? null : currentPacketPresetAlignment.statusLabel,
+          presetDetail: sectionsUnreadable ? null : currentPacketPresetAlignment.detail,
           fundingSnapshot: rtpFundingUnreadable ? null : currentRtpFundingSnapshot,
-          publicReviewLabel: currentRtpPublicReview?.label ?? null,
-          publicReviewDetail: currentRtpPublicReview?.detail ?? null,
-          publicReviewTone: currentRtpPublicReview?.tone ?? null,
+          publicReviewLabel: commentsUnknown ? null : currentRtpPublicReview?.label ?? null,
+          publicReviewDetail: commentsUnknown ? null : currentRtpPublicReview?.detail ?? null,
+          publicReviewTone: commentsUnknown ? null : currentRtpPublicReview?.tone ?? null,
           cycleLevelCampaignCount: rtpCampaignsUnreadable ? null : cycleLevelCampaignCount,
           chapterLevelCampaignCount: rtpCampaignsUnreadable ? null : chapterLevelCampaignCount,
-          pendingCommentCount: rtpCommentsUnreadable
+          pendingCommentCount: commentsUnknown
             ? null
             : currentRtpEngagementCounts.moderationQueue.pendingCount,
-          approvedCommentCount: rtpCommentsUnreadable
+          approvedCommentCount: commentsUnknown
             ? null
             : currentRtpEngagementCounts.moderationQueue.approvedCount,
-          readyCommentCount: rtpCommentsUnreadable
+          readyCommentCount: commentsUnknown
             ? null
             : currentRtpEngagementCounts.moderationQueue.readyForHandoffCount,
         }}
