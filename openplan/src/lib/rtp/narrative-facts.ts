@@ -162,7 +162,7 @@ export function buildRtpChapterFacts(input: RtpChapterFactsInput): NarrativeFact
       ? `Linked-project funding posture: ${portfolioFunding.label}. ${portfolioFunding.reason}`
       : null,
     portfolioFunding && portfolioFunding.trackedProjectCount > 0
-      ? portfolioFunding.comparableFunding ? comparableFundingDisclosure(portfolioFunding.comparableFunding) : `Across ${portfolioFunding.trackedProjectCount} tracked project(s): ${formatAmount(portfolioFunding.committedFundingAmount)} committed, ${formatAmount(portfolioFunding.likelyFundingAmount)} pursued-likely, ${formatAmount(portfolioFunding.unfundedAfterLikelyAmount)} uncovered after likely dollars; ${portfolioFunding.fundedProjectCount} funded, ${portfolioFunding.gapProjectCount} with a funding gap${
+      ? portfolioFunding.comparableFunding ? comparableFundingDisclosure(portfolioFunding.comparableFunding) : `Across ${portfolioFunding.linkedProjectCount} linked project(s): ${formatAmount(portfolioFunding.committedFundingAmount)} committed, ${formatAmount(portfolioFunding.likelyFundingAmount)} pursued-likely, ${formatAmount(portfolioFunding.unfundedAfterLikelyAmount)} uncovered after likely dollars; ${portfolioFunding.fundedProjectCount} funded, ${portfolioFunding.likelyCoveredProjectCount} likely covered, ${portfolioFunding.gapProjectCount} with a funding gap${
           portfolioNeedNotSetCount(portfolioFunding) > 0
             ? `, ${portfolioNeedNotSetCount(portfolioFunding)} with no funding need set and left out of the uncovered amount`
             : ""
