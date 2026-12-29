@@ -36,7 +36,6 @@ export const metadata = moduleMetadata("Model validation");
  */
 type CountyRunsPageSearchParams = Promise<{ projectId?: string | string[] }>;
 
-/** First value of a repeatable query parameter, trimmed, or null. */
 type ProjectPlaceRowWithIdentity = Parameters<typeof placeOfRecordFromProject>[0] & {
   id: string;
   name: string | null;

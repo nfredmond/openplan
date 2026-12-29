@@ -53,7 +53,6 @@ const INGEST_SUMMARY_COLUMNS = "id,project_id,source_id,source_label,attribution
  */
 type SafetyPageSearchParams = Promise<{ projectId?: string | string[] }>;
 
-/** First value of a repeatable query parameter, trimmed, or null. */
 type ProjectPlaceRowWithIdentity = Parameters<typeof placeOfRecordFromProject>[0] & {
   id: string;
   name: string | null;

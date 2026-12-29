@@ -49,7 +49,6 @@ export const metadata = moduleMetadata("Aerial imagery");
  */
 type AerialIndexSearchParams = Promise<{ projectId?: string | string[] }>;
 
-/** First value of a repeatable query parameter, trimmed, or null. */
 type AerialMissionRow = {
   id: string;
   title: string;

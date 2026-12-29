@@ -38,7 +38,6 @@ export const metadata = moduleMetadata("Corridor analysis");
  */
 type ExplorePageSearchParams = Promise<{ projectId?: string | string[] }>;
 
-/** First value of a repeatable query parameter, trimmed, or null. */
 type ProjectPlaceRowWithIdentity = Parameters<typeof placeOfRecordFromProject>[0] & {
   id: string;
   name: string | null;
