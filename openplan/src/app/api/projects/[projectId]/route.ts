@@ -310,7 +310,7 @@ async function saveProjectBudget({
     if (approvedOn > calendar.today) {
       return NextResponse.json({ error: "The approval date cannot be in the future." }, { status: 400 });
     }
-    const money = (value: number | string) => formatMoney(value, { precision: "cents" });
+    const money = (value: number | string | null) => formatMoney(value, { precision: "cents" });
     const approvedDay = formatRecordedMoment(approvedOn, UTC_TIME_ZONE);
     let title: string;
     let impact = "";
@@ -323,10 +323,8 @@ async function saveProjectBudget({
     } else if (previous !== null) {
       title = `Project budget of ${money(previous)} cleared`;
       impact = CLEARED_BUDGET_IMPACT;
-    } else if (requested !== null) {
-      title = `Project budget set to ${money(requested)} after clearing`;
     } else {
-      return budgetChangedResponse();
+      title = `Project budget set to ${money(requested)} after clearing`;
     }
     decision = {
       id: crypto.randomUUID(),

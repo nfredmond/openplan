@@ -11,6 +11,7 @@ import { submittalApprovalHeaders, readSubmittalReceipt, recordSubmittalWithRece
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { refuseOutOfScopeAgentRequest } from "@/lib/assistant/agent-request-scope";
+import { isBudgetClear } from "@/lib/projects/budget-history";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
 import { instantFromWallClock, isDateOnly, loadWorkspaceCalendar, type WorkspaceCalendarReader } from "@/lib/time/workspace-calendar";
 
@@ -257,6 +258,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
     // before manual inserts. The approved path checks roles under SQL locks.
     const writeAccess = await requireWorkspaceWriteAccess(supabase, user.id, project.workspace_id);
     if (!writeAccess.ok) return writeAccess.response;
+
+    // The budget route finds an earlier clear by its generated decision text,
+    // so a typed decision may not carry that text whatever its status is now.
+    if (
+      parsed.data.recordType === "decision" &&
+      isBudgetClear({ status: "approved", title: parsed.data.title, impact_summary: parsed.data.impactSummary?.trim() ?? null })
+    ) {
+      return NextResponse.json({ error: "Clear the budget on the Funding tab. That records the decision." }, { status: 400 });
+    }
 
     const performInsert = async (): Promise<{ recordType: string; record: unknown }> => {
       if (parsed.data.recordType === "milestone") {
