@@ -148,10 +148,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
       questions.map((question) => ({ id: question.id, question_type: question.question_type, config: question.config_json })),
       answersByQuestion
     );
-    const answers: SurveyDraftAnswer[] = Object.entries(visibility.answers).map(([questionId, answer]) => ({
-      questionId,
-      answer,
-    }));
+    const answers: SurveyDraftAnswer[] = parsed.data.answers.flatMap(({ questionId, asked }) =>
+      questionId in visibility.answers
+        ? [{ questionId, answer: visibility.answers[questionId], ...(asked === undefined ? {} : { asked }) }]
+        : []
+    );
 
     const payload = buildSurveyDraftPayload(answers);
     const expiresAt = surveyDraftExpiryFrom().toISOString();

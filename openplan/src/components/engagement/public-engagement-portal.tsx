@@ -923,6 +923,7 @@ export function PublicEngagementPortal({
                   shareToken={shareToken}
                   questions={surveyQuestions}
                   messages={messages}
+                  onSendingChange={setSending}
                   previewMode={previewMode}
                 />
               ) : (

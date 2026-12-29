@@ -348,6 +348,10 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   // 2026-12-29: how to start over when survey answers are not yours, and a discard that failed; unreviewed machine translations
   "survey.notYours": "a138f303",
   "survey.draftDiscardFailed": "8ea3accc",
+  // 2026-12-29: a question that changed under a kept answer, and answers this browser could not keep; unreviewed machine translations
+  "survey.questionChanged": "b616f8b8",
+  "survey.keepAnswer": "e5b51096",
+  "survey.draftNotKept": "35b89919",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {
