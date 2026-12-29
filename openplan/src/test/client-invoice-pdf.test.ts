@@ -420,7 +420,8 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     const response = await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
     expect(response.status).toBe(200);
     const html = renderReportPdfMock.mock.calls[0][0] as string;
-    expect(html).toContain("Billed to date $44,999,999,999,999.55 before retention. Contract limit $999,999,999,999.99. Remaining -$43,999,999,999,999.56.");
+    expect(html).toContain("Billed to date $44,999,999,999,999.55 before retention. Contract limit $999,999,999,999.99.");
+    expect(html).not.toContain("Remaining -");
     expect(summaryRpcMock).toHaveBeenCalledWith("engagement_billed_summaries_v1", { p_workspace_id: WORKSPACE, p_engagement_id: ENGAGEMENT, p_exclude_invoice_id: null });
     expect(invoiceSelectMock).not.toHaveBeenCalledWith("id, status, engagement_id, subtotal_amount, retention_percent, retention_amount, total_amount");
     expect(engagementSelectMock).toHaveBeenCalledWith("id, title, reference_code, not_to_exceed_amount");
