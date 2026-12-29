@@ -79,9 +79,55 @@ const attempt = `create function pg_temp.attempt(statement text) returns text la
     ]);
   });
 
+  const change = (step: number, entry: object) => result(`record_submittal_step('${p}','${s}',${stamp},gen_random_uuid(),
+    '${JSON.stringify(entry)}'::jsonb || jsonb_build_object('corrects',(select id from submittal_steps x where submittal_id='${s}' and step=${step}
+      and not exists (select from submittal_steps y where y.corrects=x.id))))`);
+  const withdraw = { withdrawn: true, reason: "Wrong" };
+  const edited = (at: string) => `update project_submittals set submitted_at=${at} where id='${s}'; `;
+
+  it("changes a sent day edited on the submittal only when the step's own day changes", () => {
+    const again = { ...sent, day: "2025-01-10" };
+    const twice = `${result(call(returned))} ${result(call(again))}`;
+    expect(run(`
+      ${result(call(sent))} ${edited("'2025-01-06 15:30Z'")}
+      ${change(1, { ...sent, reference: "9", reason: "Typo" })} ${summary}
+      savepoint edited;
+      ${change(1, { ...sent, day: "2025-01-05", reason: "Postmark" })} ${summary} rollback to edited;
+      ${change(1, withdraw)} ${summary} rollback to edited;
+      ${twice} ${change(3, withdraw)} ${summary} rollback to edited;
+      ${twice} ${change(1, { ...sent, reference: "8", reason: "Typo" })} ${change(3, withdraw)} ${summary} rollback to edited;
+      ${twice} ${change(1, { ...sent, day: "2025-01-03", reason: "Postmark" })} ${change(3, withdraw)} ${summary} rollback to edited;
+      ${twice} ${edited("'2025-01-11 15:30Z'")} ${change(3, withdraw)} ${summary} rollback to edited;
+      ${twice} ${edited("null")} ${change(3, withdraw)} ${summary}
+    `)).toEqual([
+      "ok", "ok", "submitted|1|2025-01-06 10:30:00|2025-01-15",
+      "ok", "submitted|1|2025-01-05 12:00:00|2025-01-15",
+      "ok", "draft|1|2025-01-06 10:30:00|2025-01-15",
+      "ok", "ok", "ok", "revise_and_resubmit|1|2025-01-06 10:30:00|2025-01-15",
+      "ok", "ok", "ok", "ok", "revise_and_resubmit|1|2025-01-06 10:30:00|2025-01-15",
+      "ok", "ok", "ok", "ok", "revise_and_resubmit|1|2025-01-03 12:00:00|2025-01-15",
+      "ok", "ok", "ok", "revise_and_resubmit|1|2025-01-11 10:30:00|2025-01-15",
+      "ok", "ok", "ok", "revise_and_resubmit|1||2025-01-15",
+    ]);
+  });
+
+  it("keeps the stored time when a send repeats the day on record", () => {
+    // 11:30 p.m. in New York, already the next day in UTC.
+    expect(run(`${edited("'2025-01-05 04:30Z'")} ${result(call(sent))} ${summary}`))
+      .toEqual(["ok", "submitted|1|2025-01-04 23:30:00|2025-01-15"]);
+  });
+
+  it("records an earlier return once a mistaken acceptance is withdrawn", () => {
+    expect(run(`
+      ${result(call(sent))} ${result(call({ kind: "accepted", day: "2025-01-20" }))} ${change(2, withdraw)} ${summary}
+      ${result(call({ ...returned, day: "2025-01-15" }))} ${summary}
+    `)).toEqual(["ok", "ok", "ok", "submitted|1|2025-01-04 12:00:00|2025-01-15",
+      "ok", "revise_and_resubmit|1|2025-01-04 12:00:00|2025-01-15"]);
+  });
+
   it("rejects invalid order, missing reasons, changed retries, stale pages and foreign links", () => {
     const retry = call(sent, "'2025-01-01Z'", request);
-    const change = (entry: object) => result(`record_submittal_step('${p}','${s}',${stamp},gen_random_uuid(),
+    const changeFirst = (entry: object) => result(`record_submittal_step('${p}','${s}',${stamp},gen_random_uuid(),
       '${JSON.stringify(entry)}'::jsonb || jsonb_build_object('corrects',(select id from submittal_steps where submittal_id='${s}' and step=1 and corrects is null)))`);
     expect(run(`
       reset role; insert into kb_documents(id,workspace_id,title,source_kind) values ('${doc}','${w2}','Foreign','pasted_text');
@@ -92,10 +138,10 @@ const attempt = `create function pg_temp.attempt(statement text) returns text la
       ${result(call({ ...sent, agency: "Different" }, stamp, request))}
       ${result(call(returned, "'2025-01-01Z'"))} ${result(call({ ...returned, returnReason: " " }))}
       ${result(call({ ...returned, day: "2025-01-01" }))} ${result(call(returned))}
-      ${change({ kind: "returned", day: sent.day, reason: "Other" })}
-      ${change({ day: sent.day })} ${change({ reason: "Old", withdrawn: true })}
-      ${change({ day: "2025-01-06", reason: "Late" })} ${change({ day: "2025-01-02", reason: "Receipt" })}
-      ${change({ day: sent.day, reason: "Twice" })} ${summary} ${count}
+      ${changeFirst({ kind: "returned", day: sent.day, reason: "Other" })}
+      ${changeFirst({ day: sent.day })} ${changeFirst({ reason: "Old", withdrawn: true })}
+      ${changeFirst({ day: "2025-01-06", reason: "Late" })} ${changeFirst({ day: "2025-01-02", reason: "Receipt" })}
+      ${changeFirst({ day: sent.day, reason: "Twice" })} ${summary} ${count}
     `)).toEqual(["22023", "22023", "22023", "22023", "22023", "22023", "ok", "ok", "PT409", "PT409", "22023", "22023", "ok", "22023",
       "22023", "22023", "22023", "ok", "PT409", "revise_and_resubmit|1|2025-01-02 12:00:00|2025-01-15", "3"]);
   });

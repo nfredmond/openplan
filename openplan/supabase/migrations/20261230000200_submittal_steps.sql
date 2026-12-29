@@ -35,7 +35,7 @@ create policy submittal_steps_read on public.submittal_steps for select to authe
 create function public.record_submittal_step(p_project uuid, p_submittal uuid, p_seen timestamptz, p_request uuid, p_entry jsonb)
 returns timestamptz language plpgsql security definer set search_path='' as $$
 declare s public.project_submittals; o public.submittal_steps; last public.submittal_steps; r public.submittal_steps;
-  saved public.submittal_steps; w uuid; today date; h text := encode(sha256(convert_to(p_entry::text,'UTF8')),'hex'); zone text; sent public.submittal_steps; stamp timestamptz;
+  saved public.submittal_steps; w uuid; today date; h text := encode(sha256(convert_to(p_entry::text,'UTF8')),'hex'); zone text; sent public.submittal_steps; sent_day date; stamp timestamptz;
   results constant jsonb := '{"sent":"submitted","returned":"revise_and_resubmit","accepted":"accepted"}';
 begin
   perform pg_advisory_xact_lock(713,1);
@@ -119,12 +119,25 @@ begin
   elsif r.withdrawn and s.status = results->>r.kind then
     s.status := r.from_status; s.review_cycle := r.from_cycle;
   end if;
-  -- A response or an earlier correction must not replace a separately edited sent date.
+  -- The sent day can also be edited on the submittal, so it changes only when this save changes it.
   if r.kind='sent' then
-    select x.* into sent from public.submittal_steps x where x.submittal_id=s.id and x.kind='sent' and not x.withdrawn
-      and not exists (select from public.submittal_steps y where y.corrects=x.id) order by x.step desc limit 1;
-    if r.withdrawn or sent.step=r.step then
-      s.submitted_at := coalesce((sent.day + time '12:00') at time zone zone, r.from_submitted_at);
+    sent_day := (s.submitted_at at time zone zone)::date;
+    if r.withdrawn then
+      if sent_day = o.day then
+        s.submitted_at := r.from_submitted_at;
+        -- The send before may have been corrected since this one was recorded.
+        select x.* into sent from public.submittal_steps x where x.submittal_id=s.id and x.kind='sent' and x.step<r.step and not x.withdrawn
+          and not exists (select from public.submittal_steps y where y.corrects=x.id) order by x.step desc limit 1;
+        if sent.day is distinct from (select x.day from public.submittal_steps x where x.submittal_id=s.id and x.step=sent.step
+            and x.recorded_at < (select min(y.recorded_at) from public.submittal_steps y where y.submittal_id=s.id and y.step=r.step)
+            order by x.recorded_at desc limit 1) then
+          s.submitted_at := (sent.day + time '12:00') at time zone zone;
+        end if;
+      end if;
+    elsif (o.id is null and sent_day is distinct from r.day) or (r.day<>o.day and not exists (
+        select from public.submittal_steps x where x.submittal_id=s.id and x.kind='sent' and x.step>r.step and not x.withdrawn
+          and not exists (select from public.submittal_steps y where y.corrects=x.id))) then
+      s.submitted_at := (r.day + time '12:00') at time zone zone;
     end if;
   end if;
   update public.project_submittals set status=s.status, review_cycle=s.review_cycle, submitted_at=s.submitted_at
