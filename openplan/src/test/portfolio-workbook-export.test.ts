@@ -137,6 +137,34 @@ describe("portfolio XLSX round-trip", () => {
     expect(review.rows[0]).not.toHaveProperty("geometry");
   });
 
+  it("totals safe costs as numbers and preserves every cent beyond Excel precision", async () => {
+    const amounts = ["0.01", "12500000.20", "9999999999999.99", "999999999999999.99", "1000000000000000.00"];
+    const bytes = await buildPortfolioRoundTripWorkbook({
+      workspaceId: "workspace", workspaceName: "Agency", generatedAt,
+      projects: [...amounts.map((estimated_cost_amount, i) => ({
+        ...projects[0], id: String(i), name: "Project " + i, estimated_cost_amount,
+      })), projects[1]],
+    });
+    const sheet = XLSX.read(bytes, { type: "array" }).Sheets.Projects;
+    expect(sheet.D2).toMatchObject({ t: "n", v: 0.01 });
+    expect(sheet.D3).toMatchObject({ t: "n", v: 12500000.2 });
+    expect(sheet.D4).toMatchObject({ t: "n", v: 9999999999999.99 });
+    expect(sheet.D5).toMatchObject({ t: "s", v: amounts[3] });
+    expect(sheet.F2).toMatchObject({ t: "n", v: 2025 });
+    expect(sheet.D7?.v).toBeUndefined();
+    const review = await reviewPortfolioWorkbook({
+      bytes, filename: "portfolio.xlsx", contentType: PORTFOLIO_ROUND_TRIP_CONTENT_TYPE,
+      configurations: [{
+        worksheetIndex: 0, headerRow: 1, mapping: PORTFOLIO_ROUND_TRIP_MAPPING,
+        defaults: { planType: "capital_program", status: "draft", deliveryPhase: "programming", cost: { currency: "USD", scale: "ones", priceYear: null } },
+      }],
+    });
+    expect(review.rows.map(row => row.estimatedCost?.amount ?? null)).toEqual([
+      "0.01", "12500000.2", "9999999999999.99", "999999999999999.99", "1000000000000000", null,
+    ]);
+    expect(review.rows.every(row => !row.errors.length)).toBe(true);
+  });
+
   it("refuses to build a workbook that the importer would have to truncate", async () => {
     await expect(buildPortfolioRoundTripWorkbook({
       workspaceId: "44444444-4444-4444-8444-444444444444",
