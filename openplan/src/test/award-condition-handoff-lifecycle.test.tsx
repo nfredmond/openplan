@@ -108,7 +108,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     render(<AwardConditionHandoff canWrite={false} awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
     expect(await screen.findByRole("heading",{name:"Current terms"})).toBeInTheDocument();
     expect(screen.getByText(/^Work done: .*Synthetic actual receipt$/)).toBeInTheDocument();
-    expect(screen.getAllByRole("button").map((button)=>button.textContent)).toEqual(["Award conditions: Synthetic award","Download the exact record"]);
+    expect(screen.getAllByRole("button").map((button)=>button.textContent)).toEqual(["Award conditions: Synthetic award","Download the exact copy"]);
     for(const role of ["textbox","combobox","checkbox"])expect(screen.queryAllByRole(role),role).toHaveLength(0);
   });
 
@@ -149,7 +149,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     const partial=history(r1,o1);(partial.history[0].terms as Partial<AwardTerms>).sources=undefined;
     vi.stubGlobal("fetch",vi.fn(async()=>reply(partial)));
     render(<AwardConditionHandoff canWrite={false} awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
-    expect(await screen.findByText("The current terms could not be read completely. The stored record is under its revision.")).toBeInTheDocument();
+    expect(await screen.findByText("The current terms could not be read completely. The stored copy is under its revision.")).toBeInTheDocument();
     expect(screen.queryByText(/Recorded award ceiling/)).toBeNull();
   });
 
@@ -224,7 +224,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(version).toHaveTextContent("The crossing floods.");
     expect(document.querySelector("pre")).toBeNull();
     expect(version.textContent).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
-    fireEvent.click(within(version).getByRole("button",{name:"Download the exact record",hidden:true}));
+    fireEvent.click(within(version).getByRole("button",{name:"Download the exact copy",hidden:true}));
     const [content,name]=download.mock.calls[0];
     expect(name).toBe("award-terms-revision-1.json");
     expect(JSON.parse(content)).toEqual({proposal:saved.history[0].proposal,terms:saved.history[0].terms,receipt:saved.history[0].receipt});

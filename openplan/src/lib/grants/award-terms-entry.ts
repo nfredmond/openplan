@@ -7,7 +7,7 @@ export type AwardTermsEntry = { ok: true; terms: AwardTerms } | { ok: false; ref
 
 const CURRENCY = "Use the three-letter code of a currency with two decimal places, such as USD.";
 const CODE = "Use letters, numbers, dots, dashes or underscores, with no spaces.";
-const TOO_LARGE = "This amount is too large to record.";
+const TOO_LARGE = "This amount is too large to save.";
 const BOX_MESSAGES: Record<string, string> = {
   ceiling: TOO_LARGE,
   match: TOO_LARGE,

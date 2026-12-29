@@ -423,12 +423,16 @@ describe("reference count projections", () => {
         db.from("projects").select(MISSING);
         db.from("projects").select(EXTERNAL);
         { const renamed = dynamicColumns(); db.from("projects").select(renamed); }
+        db.from("projects").select(\`id, \${literal}\`);
+        db.from("projects").select(\`id, \${COMPUTED}\`);
+        const LOCAL = \`\${literal}, name\`; db.from("projects").select(LOCAL);
         function read(parameter) { db.from("projects").select(parameter); }
         { db.from("projects").select(beforeInit); let beforeInit; }
       `);
       const sites = collectSupabaseSelectSites({ files: [file] });
       expect(sites.map((site) => site.projection)).toEqual([
-        "id, jurisdiction_context", PROJECT_JURISDICTION_COLUMNS, null, null, null, null, null, null, null, null, null,
+        "id, jurisdiction_context", PROJECT_JURISDICTION_COLUMNS, null, null, null, null, null, null, null,
+        "id, id, jurisdiction_context", null, "id, jurisdiction_context, name", null, null,
       ]);
     } finally {
       rmSync(directory, { recursive: true, force: true });

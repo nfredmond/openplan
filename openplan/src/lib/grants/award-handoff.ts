@@ -64,13 +64,13 @@ export const awardTermsSchema = z.object({
   const actual=(value:string)=>value.trim().length>0 && !/not recorded|unresolved|unknown/i.test(value);
   // Each issue carries the path of the box it is about, so the form can say it there.
   if (["accepted", "declined"].includes(terms.acceptance)) {
-    if (!sourced(terms.acceptanceSourceId)) ctx.addIssue({ code: "custom", path: ["acceptanceSourceId"], message: "Select the document that records the acceptance or decline." });
-    if (!actual(terms.acceptanceEvidence)) ctx.addIssue({ code: "custom", path: ["acceptanceEvidence"], message: "Cite where the acceptance or decline is recorded." });
+    if (!sourced(terms.acceptanceSourceId)) ctx.addIssue({ code: "custom", path: ["acceptanceSourceId"], message: "Select the document showing the acceptance or decline." });
+    if (!actual(terms.acceptanceEvidence)) ctx.addIssue({ code: "custom", path: ["acceptanceEvidence"], message: "Cite the acceptance or decline in that document." });
   }
   if (terms.authorization.state !== "not_recorded" || terms.authorization.amount !== null) {
-    if (!sourced(terms.authorization.sourceId)) ctx.addIssue({ code: "custom", path: ["authorization", "sourceId"], message: "Select the document that records the spending authorization." });
+    if (!sourced(terms.authorization.sourceId)) ctx.addIssue({ code: "custom", path: ["authorization", "sourceId"], message: "Select the document showing the spending authorization." });
     for (const field of ["authority", "scope", "period", "evidence"] as const) {
-      if (!actual(terms.authorization[field])) ctx.addIssue({ code: "custom", path: ["authorization", field], message: "Fill this in from the document that records the spending authorization." });
+      if (!actual(terms.authorization[field])) ctx.addIssue({ code: "custom", path: ["authorization", field], message: "Fill this in from the document showing the spending authorization." });
     }
   }
   if(terms.authorization.amount!==null && (!terms.authorization.amountCurrencyCode || !currencySchema.safeParse({code:terms.authorization.amountCurrencyCode,minorUnits:2,source:terms.authorization.evidence}).success))ctx.addIssue({code:"custom",path:["authorization","amountCurrencyCode"],message:"Enter the currency of the authorized amount, such as USD."});

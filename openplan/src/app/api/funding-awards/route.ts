@@ -250,7 +250,7 @@ export async function POST(request: NextRequest) {
         {
           error: "Conflicting spending-status intents",
           details:
-            "This request both sets a spending status and records the award as already closed. Send " +
+            "This request both sets a spending status and marks the award as already closed. Send " +
             "one or the other, so the record states what was actually decided.",
         },
         { status: 400 }
