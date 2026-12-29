@@ -3,6 +3,7 @@ import { loadPublishedCloseLoopEntries } from "./close-loop";
 import { ENGAGEMENT_ITEM_ACTIONABLE_STATUSES } from "./catalog";
 import { hasPrivateEngagementMetadata } from "./comment-matrix";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isTimestampPast } from "@/lib/time/workspace-calendar";
 import { readEveryPage } from "@/lib/supabase/paged-read";
 import { isWriteFailure, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import {
@@ -11,6 +12,8 @@ import {
 } from "./geometry";
 import {
   SURVEY_QUESTION_TYPES,
+  SURVEY_COMPARISON_MINIMUM,
+  surveyComparisonPair,
   tallyChoice,
   summarizeLikert,
   summarizeRating,
@@ -64,8 +67,9 @@ export type SurveyResponseSessionRow = {
   updated_at: string;
 };
 export type SurveyAnswerRow = {
+  session_id: string;
   question_prompt_snapshot?: string | null;
-  engagement_survey_response_sessions?: { configuration_version_id?: string | null };
+  engagement_survey_response_sessions?: { updated_at?: string; configuration_version_id?: string | null };
   question_id: string | null;
   question_type: SurveyQuestionType;
   answer_json: unknown;
@@ -556,20 +560,17 @@ export async function loadApprovedSurveyAnswers(
       supabase
         .from("engagement_survey_answers")
         .select(
-          "question_id, question_type, question_prompt_snapshot, answer_json, answer_text, engagement_survey_response_sessions!inner(status, configuration_version_id)"
+          "session_id, question_id, question_type, question_prompt_snapshot, answer_json, answer_text, engagement_survey_response_sessions!inner(status, configuration_version_id, updated_at)"
         )
         .eq("campaign_id", campaignId)
         .eq("engagement_survey_response_sessions.status", "approved")
-        // This read had no ordering at all, which is unpaged-only behaviour: the
-        // primary key is ordered on (never selected — aggregation must not be
-        // able to follow one respondent across questions) purely to make paging
-        // total.
+        // Session ids stay in this reader. No linked records leave the aggregate.
         .order("id", { ascending: true })
         .range(from, toInclusive) as PromiseLike<{
         data: SurveyAnswerRow[] | null;
         error: { message: string } | null;
       }>
-  ).then((result) => ({ ...result, rows: result.rows.filter((row) => !(row.answer_json && typeof row.answer_json === "object" && "reviewed_redaction" in row.answer_json)) }));
+  );
 }
 
 // ── Full answer export (SENSITIVE; the door answer CONTENT leaves through) ──
@@ -590,11 +591,7 @@ export type SurveyAnswerExportRow = {
 
 /**
  * Every answer for a campaign, with its `session_id`, for the member-gated
- * answer export. This is deliberately the ONLY reader that hands answer content
- * out attributed to a response — `loadApprovedSurveyAnswers` above strips the
- * session on purpose because aggregation must not be able to follow one
- * respondent across questions. The export route may, because it sits behind the
- * same workspace-member gate as the moderation register and is audited.
+ * answer export. The route refuses files that would reconstruct a comparison.
  */
 export async function loadSurveyAnswersForExport(
   supabase: QueryClient,
@@ -630,11 +627,11 @@ export async function loadSurveyOptionLabels(
   supabase: QueryClient,
   campaignId: string
 ): Promise<SurveyRowsResult<SurveyOptionLabelRow>> {
-  const result = await supabase
+  return pageSurveyRows<SurveyOptionLabelRow>((from, to) => supabase
     .from("engagement_survey_question_options")
     .select("id, label")
-    .eq("campaign_id", campaignId);
-  return { rows: (result.data ?? []) as SurveyOptionLabelRow[], error: result.error ?? null };
+    .eq("campaign_id", campaignId)
+    .order("id").range(from, to));
 }
 
 /** A flattened answer: `text` for the CSV cell, `value` for the JSON export. */
@@ -1028,6 +1025,117 @@ export async function insertSurveyResponse(
 
 type SavedSurveyQuestion = SurveyQuestionRow & { options?: SurveyOptionRow[] };
 
+type Version = {
+  id: string;
+  created_at?: string | null;
+  definition_json: { questions: SavedSurveyQuestion[]; campaign?: { participation_ends_at?: string | null } };
+};
+
+export async function loadSurveyVersions(supabase: QueryClient, campaignId: string) {
+  const versions = await pageSurveyRows<Version>((from, to) => supabase.from("engagement_configuration_versions")
+    .select("id, created_at, definition_json").eq("campaign_id", campaignId).order("id").range(from, to));
+  const paired = versions.rows.some(version => surveyComparisonPair(version.definition_json.questions).length === 2);
+  return { ...versions, paired };
+}
+
+type ComparisonSession = {
+  id: string;
+  status: SurveyResponseSessionRow["status"];
+  updated_at?: string;
+  configuration_version_id?: string | null;
+  engagement_survey_review_history?: { count: number }[];
+};
+
+export type SurveyComparison = {
+  state: "shown" | "withheld" | "waiting";
+  tables: {
+    rowPrompt: string;
+    columnPrompt: string;
+    columns: string[];
+    rows: { label: string; counts: number[]; total: number }[];
+    joint: number;
+    skipped: number;
+  }[];
+};
+
+/**
+ * Release one fixed partition per saved definition. The submit RPC refuses
+ * that version after its own end, even if staff later reopen the campaign.
+ * Every final review adds immutable history. A second decision can therefore
+ * withdraw a release but can never produce a second, differenceable table.
+ * Test missing answers as an extra row AND column before dropping the margins.
+ */
+function compareSurveyAnswers(versions: Map<string, Version>, sessions: ComparisonSession[], answers: SurveyAnswerRow[]): SurveyComparison {
+  const withheld: SurveyComparison = { state: "withheld", tables: [] };
+  const waiting: SurveyComparison = { state: "waiting", tables: [] };
+  const byVersion = new Map<string, string[]>();
+  const bySession = new Map<string, Map<string, string>>();
+  const seen = new Map<string, ComparisonSession>();
+  for (const session of sessions) {
+    const id = session.configuration_version_id;
+    if (!id || !session.updated_at || !versions.has(id) || seen.has(session.id)) return withheld;
+    seen.set(session.id, session);
+    if (session.status !== "approved" && session.status !== "rejected") return waiting;
+    if (session.engagement_survey_review_history?.[0]?.count !== 1) return withheld;
+    if (session.status === "rejected") continue;
+    const group = byVersion.get(id) ?? [];
+    group.push(session.id);
+    byVersion.set(id, group);
+    bySession.set(session.id, new Map());
+  }
+  // The two paged reads can straddle a review. A real submission always
+  // has at least one answer, even when neither comparison question applied.
+  const answered = new Set<string>();
+  for (const answer of answers) {
+    const session = seen.get(answer.session_id);
+    const joined = answer.engagement_survey_response_sessions;
+    if (!session || session.status !== "approved" || session.configuration_version_id !== joined?.configuration_version_id ||
+        session.updated_at !== joined?.updated_at) return withheld;
+    answered.add(session.id);
+    if (answer.question_type !== "single_choice") continue;
+    const picks = bySession.get(answer.session_id);
+    const value = answer.answer_json as { option_id?: unknown } | null;
+    if (!value || Object.keys(value).length !== 1) return withheld;
+    const option = value.option_id;
+    if (!picks || !answer.question_id || picks.has(answer.question_id) || typeof option !== "string") return withheld;
+    picks.set(answer.question_id, option);
+  }
+  if (answered.size !== bySession.size) return withheld;
+  const tables: SurveyComparison["tables"] = [];
+  for (const [id, ids] of byVersion) {
+    const version = versions.get(id)!;
+    const end = version.definition_json.campaign?.participation_ends_at;
+    if (!isTimestampPast(end, new Date())) return waiting;
+    const [a, b] = surveyComparisonPair(version.definition_json.questions);
+    if (!a || !b || a.id === b.id || !a.options?.length || !b.options?.length) return withheld;
+    const rows = a.options;
+    const columns = b.options;
+    const cells = new Map<number, number>();
+    let joint = 0;
+    for (const sessionId of ids) {
+      const picks = bySession.get(sessionId)!;
+      const x = picks.get(a.id);
+      const y = picks.get(b.id);
+      const i = x === undefined ? rows.length : rows.findIndex(o => o.id === x);
+      const j = y === undefined ? columns.length : columns.findIndex(o => o.id === y);
+      if (i < 0 || j < 0) return withheld;
+      const key = i * (columns.length + 1) + j;
+      cells.set(key, (cells.get(key) ?? 0) + 1);
+      if (x !== undefined && y !== undefined) joint++;
+    }
+    if (!joint || [...cells.values()].some(n => n < SURVEY_COMPARISON_MINIMUM)) return withheld;
+    tables.push({
+      rowPrompt: a.prompt, columnPrompt: b.prompt, columns: columns.map(o => o.label),
+      joint, skipped: ids.length - joint,
+      rows: rows.map((option, i) => {
+        const counts = columns.map((_, j) => cells.get(i * (columns.length + 1) + j) ?? 0);
+        return { label: option.label, counts, total: counts.reduce((sum, n) => sum + n, 0) };
+      }),
+    });
+  }
+  return tables.length ? { state: "shown", tables } : waiting;
+}
+
 /** JSON with object keys in one order, so equal settings always compare equal. */
 function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
@@ -1079,15 +1187,26 @@ export async function aggregateCampaignSurvey(
 ): Promise<{
   approvedResponseCount: number;
   questions: SurveyQuestionAggregation[];
+  comparison?: SurveyComparison;
   error: { message: string } | null;
 }> {
+  const versions = await loadSurveyVersions(supabase, campaignId);
+  if (versions.error) return { approvedResponseCount: 0, questions: [], error: versions.error };
+  const sessions = versions.paired
+    ? await pageSurveyRows<ComparisonSession>((from, to) => supabase
+        .from("engagement_survey_response_sessions")
+        .select("id, status, updated_at, configuration_version_id, engagement_survey_review_history(count)")
+        .eq("campaign_id", campaignId).order("id").range(from, to))
+    : await pageSurveyRows<ComparisonSession>((from, to) => supabase
+        .from("engagement_survey_response_sessions")
+        .select("id, status")
+        .eq("campaign_id", campaignId).eq("status", "approved").order("id").range(from, to));
   const answers = await loadApprovedSurveyAnswers(supabase, campaignId);
-  const approvedSessions = await loadSurveyResponseSessions(supabase, campaignId, { status: "approved" });
-  const versions = await readEveryPage((from, to) => supabase.from("engagement_configuration_versions")
-    .select("id, created_at, definition_json").eq("campaign_id", campaignId).order("id").range(from, to));
-  if (!versions.complete) return { approvedResponseCount: approvedSessions.rows.length, questions: [], error: versions.error ?? { message: "Historical definitions unavailable" } };
-  type Version = { id: string; created_at?: string | null; definition_json: { questions: SavedSurveyQuestion[] } };
-  const versionById = new Map((versions.rows as Version[]).map(version => [version.id, version]));
+  const error = sessions.error ?? answers.error;
+  if (error) return { approvedResponseCount: 0, questions: [], error };
+  const approvedResponseCount = sessions.rows.filter(s => s.status === "approved").length;
+  const versionById = new Map(versions.rows.map(version => [version.id, version]));
+  const comparison = versions.paired ? compareSurveyAnswers(versionById, sessions.rows, answers.rows) : undefined;
   /** True when `a` was saved after `b`. The id settles a tie so the choice is repeatable. */
   const savedAfter = (a: Version, b: Version) => {
     const [at, bt] = [a.created_at ?? "", b.created_at ?? ""];
@@ -1097,9 +1216,14 @@ export async function aggregateCampaignSurvey(
   type Group = { version: Version | null; versionId: string | null; question: SavedSurveyQuestion | null; questionId: string | null; signature: string | null; answers: SurveyAnswerRow[] };
   const groups = new Map<string, Group>();
   for (const answer of answers.rows) {
+    // A separate choice card would disclose the very margins we withhold.
+    if (comparison && answer.question_type === "single_choice") continue;
+    if (answer.answer_json && typeof answer.answer_json === "object" && "reviewed_redaction" in answer.answer_json) continue;
     const versionId = answer.engagement_survey_response_sessions?.configuration_version_id ?? null;
     const version = versionId ? versionById.get(versionId) ?? null : null;
     const question = version?.definition_json.questions.find(saved => saved.id === answer.question_id) ?? null;
+    // A conditional card can itself be a count of one branch of the pair.
+    if (comparison && (!question || (question.config_json as { visible_when?: unknown } | null)?.visible_when)) continue;
     const signature = question ? savedQuestionSignature(question) : null;
     // With no saved question there is nothing to compare, so those answers stay
     // grouped by the definition they arrived under, as before.
@@ -1135,7 +1259,7 @@ export async function aggregateCampaignSurvey(
   });
   // Survey order when it is known; otherwise the order answers arrived in.
   aggregated.sort((a, b) => a.place.index - b.place.index || a.place.rank - b.place.rank || a.arrival - b.arrival);
-  return { approvedResponseCount: approvedSessions.rows.length, questions: aggregated.map(entry => entry.card), error: answers.error ?? approvedSessions.error ?? null };
+  return { approvedResponseCount, comparison, questions: aggregated.map(entry => entry.card), error: null };
 }
 
 /** Idempotent public survey writes commit the session and all answers in one transaction. */

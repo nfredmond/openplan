@@ -953,6 +953,7 @@ export default async function EngagementCampaignDetailPage({
 
           <EngagementSetupReuse campaignId={campaign.id} configurationVersionId={campaign.configuration_version_id} canWrite={canManageContextLayers} />
           <EngagementOperatorActions
+            restrictSurveyExport={surveyResultsUnreadable || Boolean(surveyResults.comparison)}
             campaign={{ ...campaign, public_slug: publicSlug }}
             projects={(projects ?? []) as Array<{ id: string; name: string }>}
             categories={builderCategories}
@@ -1128,6 +1129,7 @@ export default async function EngagementCampaignDetailPage({
             approvedResponseCount={surveyResults.approvedResponseCount}
             waitingForReviewCount={surveyWaitingCount ?? 0}
             questions={surveyResults.questions}
+            comparison={surveyResults.comparison && !canManageContextLayers ? "private" : surveyResults.comparison}
           />
         ) : surveyWaitingCount ? (
           <article className="module-section-surface">

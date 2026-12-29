@@ -8,6 +8,7 @@ import {
   flattenSurveyAnswerForExport,
   loadSurveyAnswersForExport,
   loadSurveyOptionLabels,
+  loadSurveyVersions,
   loadSurveyResponseSessions,
   type SurveyAnswerExportRow,
   type SurveyResponseSessionRow,
@@ -417,6 +418,15 @@ export async function GET(request: NextRequest, context: RouteContext) {
         message: answersFailure.message,
       });
       return NextResponse.json(answersFailure.body, { status: answersFailure.status });
+    }
+
+    // Apply the same rule to all statuses and formats. A file of linked
+    // answers would let the reader rebuild a suppressed cell offline.
+    const versions = await loadSurveyVersions(responsesClient, access.campaign.id);
+    const versionFailure = classifyRouteReadFailure("survey versions", versions);
+    if (versionFailure) return NextResponse.json(versionFailure.body, { status: versionFailure.status });
+    if (versions.paired) {
+      return NextResponse.json({ error: "To protect small groups, this survey only offers a response register. See Responses for comparisons." }, { status: 403 });
     }
 
     // A failed OPTIONS read is refused too: it would render every choice,

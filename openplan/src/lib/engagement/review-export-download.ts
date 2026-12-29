@@ -1,3 +1,5 @@
+import { decisionSynthesisDetails } from "./decision-synthesis-display";
+import { surveyComparisonPair } from "./survey";
 import { publicReviewStillCurrent } from "./survey-responses";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -20,6 +22,18 @@ export async function downloadEngagementReview(client:SupabaseClient,jobId:strin
  // Verify private archives too; public copies additionally track later withdrawal/redaction.
  try {
   const snapshot=await parseReviewSnapshot(retained.data.snapshot_text,row.snapshot_sha256,{campaignId:row.campaign_id,workspaceId:row.workspace_id,scope:row.scope});
+  // Even one category or date slice can be joined back to another download
+  // by session id. Refuse the entire file without rewriting retained evidence.
+  const paired = new Set(snapshot.definitions.filter(v => surveyComparisonPair(v.definition.questions).length === 2).map(v => v.id));
+  // Internal decision evidence carries its own sources outside the report filters.
+  const linkedEvidence = snapshot.decisionLinks?.some(row =>
+    decisionSynthesisDetails(row.context)?.some(history => history.events.some(({ source }) =>
+      source.sessions.length > 0 && source.definitions.some(v => source.sessions.some(s => s.configuration_version_id === v.id)
+        && surveyComparisonPair(JSON.parse(v.definitionText).questions).length === 2))));
+  if (linkedEvidence || snapshot.sessions.some(session => paired.has(String(session.configuration_version_id)))) {
+    return NextResponse.json({ error: "This file links survey answers that could reveal small groups. Use the response register instead." },
+      { status: 403, headers: { "Cache-Control": "private, no-store" } });
+  }
   if(row.scope==='public'&&!await publicReviewStillCurrent(service,snapshot))return denied();
  } catch { return denied(); }
  const downloaded=await service.storage.from('report-artifacts').download(artifact.path);

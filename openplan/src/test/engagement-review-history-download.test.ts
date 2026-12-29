@@ -29,6 +29,22 @@ describe("retained review download checks history before delivering bytes",()=>{
     expect(projections).toEqual([["engagement_report_jobs","id,workspace_id,campaign_id,report_id,scope,status,artifacts_json,snapshot_sha256"],["engagement_report_jobs","snapshot_text"]]);
     expect(m.current).not.toHaveBeenCalled();
   });
+  it.each(["public", "internal"])("refuses %s files that expose a comparison through a filtered answer", async (scope) => {
+    const questions = ["travel", "priority"].map(id => ({ id, question_type: "single_choice" }));
+    const base = snapshot();
+    const value = {
+      ...(scope === "internal" ? base : { schema: 1, campaign: base.campaign, items: [], responses: [] }),
+      scope, sessions: [{ id: "s", configuration_version_id: "v", status: "approved" }],
+      answers: [{ id: "a", session_id: "s", question_id: "priority", question_type: "single_choice" }],
+      definitions: [{ id: "v", definition: { questions } }],
+    };
+    job.scope = scope;
+    raw = JSON.stringify(value);
+    job.snapshot_sha256 = hash(raw);
+    expect((await call()).status).toBe(403);
+    expect(download).not.toHaveBeenCalled();
+  });
+
   it("refuses orphan history even when the saved snapshot hash matches",async()=>{
     const value=snapshot();value.decisionLinks.shift();value.decisionLinkCount=1;raw=JSON.stringify(value);job.snapshot_sha256=hash(raw);
     expect((await call()).status).toBe(404);expect(download).not.toHaveBeenCalled();

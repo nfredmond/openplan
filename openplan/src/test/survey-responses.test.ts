@@ -145,6 +145,8 @@ function mockReadClient(
   options: {
     /** Rows the server will return at most per request, however many were asked for. */
     serverCap?: number;
+    selects?: Map<string, string>;
+    campaign?: string;
     /** Optional recorder: every `.range(from, to)` this client is asked for, by table. */
     ranges?: Map<string, Array<[number, number]>>;
   } = {}
@@ -170,6 +172,11 @@ function mockReadClient(
       },
     };
     for (const method of ["select", "eq", "order", "limit"]) builder[method] = () => builder;
+    builder.select = (fields: string) => { options.selects?.set(table, fields); return builder; };
+    builder.eq = (column: string, value: string) => {
+      if (options.campaign && column === "campaign_id") expect(value).toBe(options.campaign);
+      return builder;
+    };
     return builder;
   };
   return { from } as unknown as SupabaseClient;
@@ -694,5 +701,77 @@ describe("counting survey responses that wait for review", () => {
 
     expect(result.error?.message).toBe("statement timeout");
     expect(result.pending + result.flagged).toBe(0);
+  });
+});
+
+describe("private survey comparisons", () => {
+  const choice = (id: string, label: string) => ({
+    id, question_type: "single_choice", prompt: id, config_json: {},
+    options: [{ id: "a", label }, { id: "b", label: "Second" }],
+  });
+  const version = (id = "saved", end: string | null = "2021-01-01T00:00:00Z") => ({
+    id, definition_json: { campaign: { participation_ends_at: end },
+      questions: [choice("Travel", id === "saved" ? "Bus" : "Train"), choice("Priority", "Shelters")] },
+  });
+  const selects = new Map<string, string>();
+  const run = (counts: number[], options: {
+    versions?: ReturnType<typeof version>[]; reverse?: boolean; changed?: boolean; waiting?: boolean;
+    duplicate?: boolean; unread?: boolean; redacted?: boolean; moved?: boolean;
+  } = {}) => {
+    const versions = options.versions ?? [version()];
+    const sessions = versions.flatMap(v => counts.flatMap((n, i) => Array.from({ length: n }, (_, j) => ({
+      id: `secret-${v.id}-${i}-${j}`, configuration_version_id: v.id, updated_at: "2020-12-30T00:00:00Z",
+      status: options.waiting && !i && !j ? "pending" : "approved",
+      engagement_survey_review_history: [{ count: options.changed && !i && !j ? 2 : 1 }],
+      pair: ["aa", "ab", "ba", "bb", "a-", "-a", "--"][i],
+    }))));
+    const answers = sessions.flatMap<Record<string, unknown>>(s => s.pair === "--" ? [{
+      session_id: s.id, question_id: "other", question_type: "rating", answer_json: { value: 3 }, answer_text: "3",
+      engagement_survey_response_sessions: { configuration_version_id: s.configuration_version_id, updated_at: s.updated_at },
+    }] : [...s.pair].flatMap((id, i) => id === "-" ? [] : [{
+      session_id: s.id, question_id: i ? "Priority" : "Travel", question_type: "single_choice",
+      answer_json: { option_id: id }, answer_text: "private text", engagement_survey_response_sessions: { configuration_version_id: s.configuration_version_id, updated_at: s.updated_at },
+    }]));
+    if (options.duplicate) answers.push(answers[0]);
+    if (options.redacted) answers[0].answer_json = { reviewed_redaction: "private text" };
+    if (options.moved) sessions[0].updated_at = "2020-12-31T00:00:00Z";
+    return aggregateCampaignSurvey(mockReadClient({
+      engagement_configuration_versions: { rows: versions },
+      engagement_survey_response_sessions: { rows: sessions },
+      engagement_survey_answers: options.unread ? { error: { message: "unavailable" } } : { rows: options.reverse ? answers.reverse() : answers },
+    }, { serverCap: 97, selects, campaign: "only-here" }), "only-here");
+  };
+
+  it("counts sessions once, including branches, across short pages and separate saved choices", async () => {
+    const counts = [500, 250, 200, 100, 10, 10, 10];
+    const versions = [version(), version("changed")];
+    const out = await run(counts, { versions });
+    expect(out.comparison?.tables).toHaveLength(2);
+    expect(out.comparison?.tables.map(t => t.rows[0].label).sort()).toEqual(["Bus", "Train"]);
+    expect(out.comparison?.tables[0]).toMatchObject({ joint: 1050, skipped: 30, rows: [
+      { counts: [500, 250], total: 750 }, { counts: [200, 100], total: 300 },
+    ] });
+    expect(JSON.stringify(out.comparison)).not.toMatch(/secret-|private text/);
+    expect(selects.get("engagement_survey_answers")).toContain("session_id");
+    expect(selects.get("engagement_survey_response_sessions")).toContain("configuration_version_id");
+    expect(selects.get("engagement_survey_response_sessions")).toContain("engagement_survey_review_history(count)");
+    expect((await run(counts, { versions, reverse: true })).comparison).toEqual(out.comparison);
+  });
+
+  it.each([[100, 13, 9, 30], [20, 20, 20, 20, 1, 15], [10, 10, 10, 10, 10, 10, 1]])("withholds all margins and the table for a small group, starting with %i", async (...counts) => {
+    for (const reverse of [true, false]) {
+      const out = await run(counts, { reverse });
+      expect(out.questions.filter(q => q.questionType === "single_choice")).toEqual([]);
+      expect(out.comparison).toEqual({ tables: [], state: "withheld" });
+    }
+  });
+
+  it("cannot be differenced across approvals, changes or an open intake", async () => {
+    for (const options of [{ waiting: true }, { changed: true }, { duplicate: true }, { redacted: true }, { moved: true }, { versions: [version("saved", null)] }, { versions: [version("saved", "2999-01-01T00:00:00Z")] }]) {
+      expect((await run([10, 10, 10, 10], options)).comparison?.tables).toEqual([]);
+    }
+    const failed = await run([10, 10, 10, 10], { unread: true });
+    expect(failed.error?.message).toBe("unavailable");
+    expect(failed.comparison).toBeUndefined();
   });
 });
