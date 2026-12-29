@@ -34,7 +34,7 @@ function normalizeText(value: unknown, fallback: string): string {
   return trimmed.length ? trimmed : fallback;
 }
 
-function formatSourceToken(value: string): string {
+export function formatSourceToken(value: string): string {
   return value
     .replaceAll(/[-_]+/g, " ")
     .replaceAll(/\s+/g, " ")
