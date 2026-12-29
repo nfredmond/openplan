@@ -2,7 +2,8 @@ import { federalJustice40NarrativeLine, proxyEquityNarrativeLine } from "@/lib/d
 import { notDeterminedJustice40 } from "@/lib/data-sources/equity-designation/types";
 import { resolveEstimatedDomains } from "./estimated-source";
 import { presentRunGeojson, presentRunMetrics, unmeasuredCensusFigures, withMeasuredFigures } from "./run-evidence";
-import { scoreValueForPresentation } from "./score-presentation";
+import { NOT_MEASURED_METHOD, NOT_RECORDED_METHOD } from "@/lib/data-sources/transit/method";
+import { readableScoreReason, scoreValueForPresentation } from "./score-presentation";
 
 /** Jobs an older run "estimated" from a population nobody read. */
 const JOBS_FROM_NOBODY = /(Employment:\**) ~0 jobs in the corridor area \(0 jobs per resident\)\. Source: acs-estimate\./g;
@@ -24,7 +25,9 @@ function withoutUnreadTracts(text: string): string {
  * instructions that were meant for the AI rather than for a reader.
  */
 export function plainRunText(text: string): string {
-  return withoutUnreadTracts(text)
+  return readableScoreReason(withoutUnreadTracts(text))
+    .replace(/Not (measured|recorded) cannot say how often service calls at a stop, so the accessibility score's transit term is stop density alone\./g,
+      (_, state) => state === "measured" ? NOT_MEASURED_METHOD.detail : NOT_RECORDED_METHOD.detail)
     .replace(JOBS_FROM_NOBODY, "$1 Not measured. The ACS estimate requires population data that is unavailable.")
     .replace(/\*\*/g, "")
     .replace(/^[ \t]*(?:#{1,6}|>)[ \t]*/gm, "")

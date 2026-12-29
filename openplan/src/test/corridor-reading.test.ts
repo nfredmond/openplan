@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { plainRunText } from "@/lib/analysis/run-summary-presentation";
+import { resolveScorePresentation, scoreWithheldReason } from "@/lib/analysis/score-presentation";
+import { NOT_MEASURED_METHOD, transitFrequencyHalfNote } from "@/lib/data-sources/transit/method";
 
 const source = (file: string) => readFileSync("src/" + file, "utf8");
 const css = source("app/globals.css");
@@ -11,6 +14,27 @@ it("sizes run controls by the width of their own panel", () => {
 
 it("gives the Safety project selector its own row", () => {
   expect(source("components/safety/safety-workspace.tsx")).toMatch(/action="\/safety" method="get" className="[^"]*basis-full/);
+});
+
+it("states the limit for unmeasured transit without claiming stop density was measured", () => {
+  expect(transitFrequencyHalfNote(NOT_MEASURED_METHOD)).toContain("No transit source answered");
+  expect(plainRunText("Not measured cannot say how often service calls at a stop, so the accessibility score's transit term is stop density alone."))
+    .toContain("No transit source answered");
+});
+
+it("joins complete sentences for newly withheld scores", () => {
+  const presentation = resolveScorePresentation({ dataQuality: {} } as Parameters<typeof resolveScorePresentation>[0]);
+  expect(presentation.overall.withheldReason).toMatch(/^The composite is withheld\. Accessibility is withheld/);
+});
+
+it("keeps the reason when displaying a saved withheld score", () => {
+  const reason = "The composite is withheld because Accessibility is withheld because transit inputs are unavailable.";
+  const saved = { scorePresentation: { overall: { eligible: false, withheldReason: reason } } };
+  for (const text of [plainRunText(reason), scoreWithheldReason(saved, "overallScore")]) {
+    expect(text).toContain("transit inputs are unavailable");
+    expect(text).not.toContain("because Accessibility is withheld");
+  }
+  expect(saved.scorePresentation.overall.withheldReason).toBe(reason);
 });
 
 it("counts the individual assumptions on the model form as on a scenario card", () => {
