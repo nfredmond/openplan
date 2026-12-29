@@ -1,3 +1,4 @@
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { isTimestampPast, latestTodayAnywhere } from "@/lib/time/workspace-calendar";
 import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
@@ -707,7 +708,7 @@ export function buildProjectFundingProfileScan(input: {
       status: metAll ? "ready" : "attention",
       statusLabel: metAll ? "Obligated" : "Date missing",
       detail: metAll
-        ? `${summary.obligationMetCount === 1 ? "Obligated" : `All ${summary.obligationMetCount} awards obligated; latest`} on ${summary.latestObligationMetOn}.`
+        ? `${summary.obligationMetCount === 1 ? "Obligated" : `All ${summary.obligationMetCount} awards obligated; latest`} on ${formatWorkDeadlineDate(summary.latestObligationMetOn)}.`
         : `${summary.obligationMetCount} of ${summary.awardCount} awards obligated; the rest have no obligation date.`,
       nextAction: metAll
         ? "No obligation deadline is ahead."

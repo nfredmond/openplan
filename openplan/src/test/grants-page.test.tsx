@@ -1278,7 +1278,7 @@ describe("GrantsPage", () => {
       error: null,
     });
     await renderPage({ tab: "awards" });
-    expect(screen.getByText("Obligated on 2026-03-31")).toBeInTheDocument();
+    expect(screen.getByText("Obligated on Mar 31, 2026")).toBeInTheDocument();
     expect(screen.queryByText(/^Next obligation /)).toBeNull();
   });
 

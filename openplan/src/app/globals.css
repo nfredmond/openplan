@@ -1440,6 +1440,11 @@
     gap: 0.85rem;
   }
 
+  /* A section's icon keeps its size beside a long heading on a phone. */
+  .module-section-header span:has(> svg:only-child) {
+    flex-shrink: 0;
+  }
+
   .module-section-heading {
     display: grid;
     gap: 0.1rem;
