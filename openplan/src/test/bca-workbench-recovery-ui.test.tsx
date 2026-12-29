@@ -123,3 +123,35 @@ it("shows stale retained place and malformed current place without enabling a ne
   expect(screen.getByRole("button", { name: "Review this place for a new version" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Save a version" })).toBeDisabled();
 });
+
+it.each(["saved", "moved", "lost reply", "second conflict"])("retries only a revision-only place conflict once: %s", async (outcome) => {
+  const doc = reviewBcaProjectPlace(exampleBcaDocument(project), bcaProjectPlace());
+  const snapshot = { ...bcaProjectPlace(), projectUpdatedAt: "2026-10-19T01:02:03.123457+00:00",
+    ...(outcome === "moved" ? moved : {}) };
+  sessionStorage.setItem(key, JSON.stringify({ document: doc, pending: { id, document: doc } }));
+  const calls: Array<{ id: string; document: typeof doc }> = [];
+  const retained: unknown[] = [];
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const request = JSON.parse(String(init.body));
+    calls.push(request);
+    retained.push(JSON.parse(sessionStorage.getItem(key)!).pending);
+    if (calls.length === 1 || (outcome === "second conflict" && calls.length === 2)) {
+      const current = calls.length === 1 ? snapshot : { ...snapshot, projectUpdatedAt: "2026-10-19T01:02:04Z" };
+      return Response.json({ error: "Review place", projectPlace: { status: "available", snapshot: current } }, { status: 409 });
+    }
+    if (outcome === "lost reply") throw new Error("Offline");
+    return Response.json({ version: { id: request.id, created_at: "2026-10-20T01:00:00Z", created_by: user, document_json: request.document } });
+  });
+  render(<BcaWorkbench {...props}/>);
+  fireEvent.click(screen.getByRole("button", { name: "Retry retained save" }));
+  await screen.findByText(outcome === "saved" ? /place is unchanged/i : /request is retained/i);
+  expect(calls).toHaveLength(outcome === "moved" ? 1 : 2);
+  expect(retained).toEqual(calls);
+  expect(calls[0]).toEqual({ id, document: doc });
+  if (outcome !== "moved") {
+    expect(calls[1].id).not.toBe(id);
+    expect(calls[1].document).toEqual({ ...doc, projectPlace: snapshot });
+  }
+  // React flushes the draft-storage effect after rendering the confirmation.
+  await waitFor(() => expect(JSON.parse(sessionStorage.getItem(key)!).pending).toEqual(outcome === "saved" ? null : calls.at(-1)));
+});
