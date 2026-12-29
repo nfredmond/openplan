@@ -62,7 +62,7 @@ describe("analysis comparison utilities", () => {
     expect(reason({ unclassifiedCrashes: 1, unclassifiedPossiblyFatal: 1 }, { publishedThrough: "2022-09-30" }).reason)
       .toBe("This run: 1 crash has no severity and could be fatal. Baseline: crash records stop at 2022-09-30.");
     expect(reason({}, { truncated: true }).reason).toBe("Baseline: not every crash record was read.");
-    expect(reason({}, { yearsQueried: [2020, 2022] }).reason).toBe("Baseline: crash year 2021 is missing.");
+    expect(reason({}, { yearsQueried: [2020, 2022] }).reason).toBe("The runs cover different crash years. Baseline: crash year 2021 is missing.");
     expect(reason({ unclassifiedCrashes: 0 }, {}).reason).toBeNull();
   });
 
@@ -306,7 +306,7 @@ describe("analysis comparison utilities", () => {
     );
 
     const overall = deltas.find((d) => d.key === "overallScore")!.incomparableReason;
-    expect(overall).toMatch(/^Measured differently: /);
+    expect(overall).toMatch(/^Both runs: no crash source recorded\. Measured differently: /);
     expect(overall).toMatch(/Different census areas: this run counted tracts centered inside the corridor, the baseline counted every tract the corridor touches\./);
     // The equity score reads no transit figure, so it carries the census reason alone.
     expect(deltas.find((d) => d.key === "equityScore")!.incomparableReason).toMatch(/^Different census areas: /);
