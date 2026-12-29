@@ -225,6 +225,7 @@ export const UR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "ہم ابھی آپ کو رجسٹر نہیں کر سکے۔ براہ کرم دوبارہ کوشش کریں۔",
   "portal.cancelReply": "جواب منسوخ کریں",
   "portal.removePhoto": "تصویر ہٹائیں",
+  "portal.photoKept": "آپ کی پہلے والی تصویر اب بھی منسلک ہے۔",
   "portal.shareAnother": "ایک اور جواب شیئر کریں",
   "portal.sortBy": "ترتیب بلحاظ",
   "survey.title": "سروے",

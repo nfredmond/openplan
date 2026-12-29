@@ -117,6 +117,33 @@ describe('photograph choices after an interrupted submission',()=>{
   next();next();fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));await waitFor(()=>expect(bodies).toHaveLength(2));
   expect(bodies[1].requestId).toBe(bodies[0].requestId);expect(bodies[1].photoPath).toBe(action==='remove'?undefined:'campaign/photo-2.png');expect(uploads).toEqual(action==='remove'?['first.png']:['first.png','second.png']);
  });
+ for(const action of ['send','remove'])it(`shows the uploaded photo after a reload and honors ${action}`,async()=>{
+  const bodies:Record<string,unknown>[]=[];
+  vi.stubGlobal('fetch',vi.fn(async(url:string,init:RequestInit)=>{
+   if(url.endsWith('/photo-upload'))return new Response(JSON.stringify({photoPath:'campaign/photo-1.png'}),{status:201});
+   bodies.push(JSON.parse(init.body as string));return new Response(JSON.stringify(bodies.length===1?{error:'Interrupted'}:{success:true,submissionId:'received-id'}),{status:bodies.length===1?503:201});
+  }));
+  setup();await waitFor(()=>expect(localStorage.length).toBeGreaterThan(0));next();fireEvent.change(document.querySelector('#portal-body')!,{target:{value:'A demonstration photo report'}});next();
+  fireEvent.change(document.querySelector('#portal-photo')!,{target:{files:[new File(['first'],'first.png',{type:'image/png'})]}});next();next();fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));await waitFor(()=>expect(bodies).toHaveLength(1));
+  // Two reloads: the file and its preview are gone, the upload is not.
+  for(let reload=0;reload<2;reload+=1){
+   cleanup();setup();await waitFor(()=>expect((document.querySelector('#portal-body') as HTMLTextAreaElement|null)?.value??screen.queryByRole('button',{name:'Next'})).toBeTruthy());
+   next();await waitFor(()=>expect((document.querySelector('#portal-body') as HTMLTextAreaElement).value).toBe('A demonstration photo report'));next();
+   expect(screen.getByText('Your earlier photo is still attached.')).toBeInTheDocument();
+   expect(screen.queryByText(/Reattach any photograph/)).toBeNull();
+  }
+  if(action==='remove'){fireEvent.click(screen.getByRole('button',{name:/Remove photo/i}));expect(screen.queryByText('Your earlier photo is still attached.')).toBeNull();}
+  next();next();fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));await waitFor(()=>expect(bodies).toHaveLength(2));
+  expect(bodies[1].requestId).toBe(bodies[0].requestId);expect(bodies[1].photoPath).toBe(action==='remove'?undefined:'campaign/photo-1.png');
+ });
+ it('never sends an uploaded photo the form does not show',async()=>{
+  localStorage.setItem('openplan-engagement-photo:photo-test:11111111-1111-4111-8111-111111111111','campaign/unseen.png');
+  const send=vi.fn(async(_url:string,_init:RequestInit)=>new Response(JSON.stringify({success:true,submissionId:'received-id'}),{status:201}));
+  vi.stubGlobal('fetch',send);
+  const input={shareToken:'photo-test',requestId:'11111111-1111-4111-8111-111111111111',body:'Crossing',website:''};
+  await submitPortalInput(input);await submitPortalInput({...input,keepUploadedPhoto:true});
+  expect(send.mock.calls.map(([,init])=>JSON.parse(init.body as string).photoPath)).toEqual([undefined,'campaign/unseen.png']);
+ });
  it('keeps participation available when browser storage cannot be read',async()=>{vi.spyOn(Storage.prototype,'getItem').mockImplementation(()=>{throw new Error('Storage disabled');});setup();await screen.findByText(/Browser storage is unavailable/);next();expect(document.querySelector('#portal-body')).toBeTruthy();});
 });
 

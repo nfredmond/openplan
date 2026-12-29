@@ -225,6 +225,7 @@ export const KO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "지금은 신청할 수 없습니다. 다시 시도해 주십시오.",
   "portal.cancelReply": "답글 취소",
   "portal.removePhoto": "사진 삭제",
+  "portal.photoKept": "이전에 올리신 사진이 아직 첨부되어 있습니다.",
   "portal.shareAnother": "다른 응답 보내기",
   "portal.sortBy": "정렬 기준",
   "survey.title": "설문조사",

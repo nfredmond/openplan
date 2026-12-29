@@ -44,6 +44,8 @@ export type PortalSubmissionInput = {
   submittedBy?: string;
   geometry?: EngagementGeometry | null;
   photoFile?: File | null;
+  /** True while the form shows a photo uploaded on an earlier try as still attached. */
+  keepUploadedPhoto?: boolean;
   /** The honeypot's current value — always sent, empty for a real person. */
   website: string;
   /**
@@ -81,7 +83,10 @@ export async function submitPortalInput(input: PortalSubmissionInput): Promise<P
   try {
     let photoPath: string | undefined;
     const photoKey = input.requestId ? `openplan-engagement-photo:${input.shareToken}:${input.requestId}` : null;
-    try { photoPath = photoKey ? localStorage.getItem(photoKey) || undefined : undefined; } catch { /* Storage may be disabled. */ }
+    // An uploaded photo is sent only while the form shows one as attached.
+    // A reload keeps the upload but not the file, and it must not ride along unseen.
+    const attached = Boolean(input.photoFile) || input.keepUploadedPhoto === true;
+    try { photoPath = attached && photoKey ? localStorage.getItem(photoKey) || undefined : undefined; } catch { /* Storage may be disabled. */ }
 
     if (input.photoFile && !photoPath) {
       const upload = await uploadPortalPhoto(input.shareToken, input.photoFile, { headers: participantDeviceHeaders() });
