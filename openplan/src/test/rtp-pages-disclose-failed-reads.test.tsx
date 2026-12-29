@@ -838,7 +838,7 @@ describe("the map and the comment-response record are reachable on the cycle pag
 
   it("prints the next steps in the page's own text colour, not the dark card's", async () => {
     await renderDetail("comments");
-    const step = screen.getByText("Create a campaign for comments on the whole plan.");
+    const step = screen.getByText("Set the opening and closing dates for public review.");
     expect(step.closest(".text-foreground")).not.toBeNull();
     expect(step.closest(".module-operator-item")).toBeNull();
   });
@@ -1090,7 +1090,7 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
         const comments = screen.getByText("Public comments and responses").closest("article");
         expect(comments?.querySelector(".module-section-description")).toBeNull();
         expect(document.body).not.toHaveTextContent(/Needs operator|proofing|workbench|chapter posture|rendered packet artifacts|operator review/i);
-        expect(screen.getByText("No planwide campaigns yet")).toBeInTheDocument();
+        expect(screen.getByText("No planwide campaigns")).toBeInTheDocument();
         // (c) for the public-review block: the real counts and the real
         // recommendations still render when nothing failed.
         expect(screen.queryByText(/Do not act on a recommendation to create a campaign or a packet/i)).not.toBeInTheDocument();

@@ -1271,7 +1271,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             </div>
 
             <ul className="space-y-1 text-sm text-foreground">
-              {publicReviewSummary.actionItems.filter((item) => item !== publicReviewSummary.detail).map((item) => (
+              {publicReviewSummary.actionItems.map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
@@ -1296,9 +1296,9 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             />
           ) : cycleLevelCampaigns.length === 0 ? (
             <EmptyState
-              title="No planwide campaigns yet"
+              title="No planwide campaigns"
               description={
-                canWritePlans
+                canWritePlans && reviewNow.actionItems.length > 0
                   ? "Create one above to collect comments on the whole plan."
                   : undefined
               }

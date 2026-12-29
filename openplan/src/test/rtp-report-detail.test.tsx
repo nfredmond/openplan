@@ -270,7 +270,7 @@ describe("RtpReportDetail", () => {
 
   it.each([true, false, "ceiling", "possible", "older", "setup"] as const)("keeps grant actions available with changed review counts: %s", (variant) => {
     const setup = variant === "setup";
-    const task = "Create a campaign for comments on the whole plan.";
+    const task = "Link a campaign to this plan.";
     const possible = variant === "possible" || variant === "older";
     const changed = variant === true || possible;
     // Awards with managed terms carry a recorded ceiling and no assessed dollars.
@@ -371,7 +371,7 @@ describe("RtpReportDetail", () => {
           presetDetail: null,
           fundingSnapshot: liveFunding,
           reviewNow: OPEN_REVIEW,
-          publicReview: setup ? { label: "Public review not set up", detail: task, tone: "warning", actionItems: [task] } : { label: "Public review active", detail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.", tone: "warning", actionItems: [] },
+          publicReview: setup ? { label: "Public review not set up", detail: "No campaign is linked to this plan.", tone: "warning", actionItems: [task] } : { label: "Public review active", detail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.", tone: "warning", actionItems: [] },
           campaignCounts: { wholePlan: 1, oneChapter: 1 },
           comments: { pending: 1, flagged: 3, ready: 2, held: 1 },
         }}
@@ -380,8 +380,8 @@ describe("RtpReportDetail", () => {
 
     if (setup) {
       expect(document.body.textContent?.split(task)).toHaveLength(2);
-      expect(document.body).toHaveTextContent("No campaign was linked for the whole plan.");
-      expect(document.body).not.toHaveTextContent(/plan\.\.|single RTP review target/);
+      // A task saved in an older packet is not where review stands.
+      expect(document.body).not.toHaveTextContent(/plan\.\.|single RTP review target|Review at generation|not set up/);
       return;
     }
     // The "refresh this report" links name the change list.
