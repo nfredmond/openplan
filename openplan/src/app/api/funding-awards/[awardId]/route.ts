@@ -1042,6 +1042,7 @@ async function handleEarnedCloseout({
     award,
     userId: user.id,
     event: "earned_coverage",
+    reviewedCoverage: coverage,
     calendarDate: evaluation.calendarDate,
     note,
     audit,

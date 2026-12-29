@@ -200,7 +200,7 @@ describe("POST /api/funding-awards/[awardId]/closeout", () => {
     expect(awardUpdateMock).not.toHaveBeenCalled();
     expect(rebuildProjectRtpPostureMock).not.toHaveBeenCalled();
     expect(invoicesSelectMock).toHaveBeenCalledWith(
-      `status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" }
+      `status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" }
     );
   });
 
@@ -276,6 +276,7 @@ describe("POST /api/funding-awards/[awardId]/closeout", () => {
       note: null,
       calendarDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       reopenSpendingStatus: null,
+      reviewed: { paid: "1000000.00", ceiling: "1000000.00" },
     });
     expect(awardUpdateMock).not.toHaveBeenCalled();
     expect(milestonesInsertMock).not.toHaveBeenCalled();
@@ -436,7 +437,7 @@ describe("POST /api/funding-awards/[awardId]/closeout", () => {
     const response = await postCloseout(closeoutRequest({ basis: "reconciled_with_balance", notes: "Finished under budget" }), context());
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ closureBasis: "reconciled_with_balance", releasedAmount: 600000 });
-    expect(closeoutCommandMock).toHaveBeenCalledWith(expect.objectContaining({ event: "reconciled_with_balance", note: "Finished under budget" }));
+    expect(closeoutCommandMock).toHaveBeenCalledWith(expect.objectContaining({ event: "reconciled_with_balance", note: "Finished under budget", reviewed: { paid: "400000.00", ceiling: "1000000.00" } }));
   });
 
   it("sends a reconciled close-out of a fully paid award back to the ordinary close-out", async () => {

@@ -364,6 +364,15 @@ describe("GET the reimbursement worksheet", () => {
     expect(renderedHtml()).toContain(title);
   });
 
+  it("withholds the ordinary worksheet when a payment is in another currency", async () => {
+    const invoices = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+    invoices.push({ ...invoices[0], id: handoffId(501), invoice_number: "CAD-40", currency_code: "CAD", amount: "40.00" });
+    const response = await GET(request(), context());
+    expect(response.status).toBe(422);
+    expect((await response.json()).error).toContain("US dollars");
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+  });
+
   it("asks the database for every column the ledger needs, including the payment date", async () => {
     await GET(request(), context());
 

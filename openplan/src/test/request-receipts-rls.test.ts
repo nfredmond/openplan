@@ -183,18 +183,28 @@ function refuses(sql: string, code = "22023") {
     expect(result).toBe("1001|980.00|20.00|Shared|980.00|20.00");
   });
 
-  it.each(["partial", "short"])("keeps a %s deposit unbound when the award later gains conditions", kind => {
+  it.each(["partial", "short", "withdraw", "retention"] as const)("keeps a %s deposit unbound when the award later gains conditions", kind => {
     const terms = awardTermsFixture();
     terms.noticeSourceId = terms.sources[0].id = document;
     terms.ceiling = "1000.00";
-    const received = kind === "partial" ? "400" : "980";
-    const details = { disallowed: kind === "partial" ? "0" : "20", note: "Excluded costs" };
+    const received = kind === "short" ? "980" : "400";
+    const details = { disallowed: kind === "short" ? "20" : "0", note: "Excluded costs" };
     const revision = `(select current_handoff_revision_id from public.funding_awards where id='${award}')`;
     const bind = `update public.billing_invoice_records set award_handoff_revision_id=${revision} where id='${a}';`;
     const coverage = `select public.managed_award_closeout('${owner}','${award}',${revision},'earned_coverage',null);`;
+    const correction = correct([update(received, "first", { ...details, reference: "revised" })]);
+    const withdraw = correct([{ corrects: "first", withdrawn: true, reason: "Wrong request" }]);
+    const finish = kind === "withdraw"
+      ? `${withdraw} update public.billing_invoice_records set status='rejected', rejection_reason='Rejected' where id='${a}';`
+      : kind === "short" ? correction
+      : kind === "partial" ? save([deposit("600")])
+      : `${save([deposit("500")])} ${save([deposit("100", {kind:"retention"})])}`;
     expect(trial(`${link}
-        update public.billing_invoice_records set currency_code='USD', net_amount=1000 where id='${a}';
-        ${approve} ${save([deposit(received, { ...details, reference: "first" })])}
+        update public.billing_invoice_records set currency_code='USD', retention_amount=${kind === "retention" ? 100 : 0},
+          net_amount=${kind === "retention" ? 900 : 1000} where id='${a}';
+        update public.billing_invoice_records set status='approved_for_payment' where id='${a}';
+        ${save([deposit(received, { ...details, reference: "first" })])}
+        update public.billing_invoice_records set funding_award_id='${award}' where id='${b}';
         INSERT INTO storage.buckets(id,name) VALUES ('kb-documents','kb-documents') ON CONFLICT (id) DO NOTHING;
         INSERT INTO storage.objects(bucket_id,name,metadata) VALUES('kb-documents','${w}/${document}/notice.pdf','{"size":5}');
         INSERT INTO public.kb_documents(id,workspace_id,title,source_kind,content_type,byte_size,checksum,storage_ref,status)
@@ -210,17 +220,60 @@ function refuses(sql: string, code = "22023") {
         END $setup$;
       ${refuses(bind, "23514")} ${refuses(coverage)}
       set local role authenticated;
-      ${refuses(correct([update(received, "first", { ...details, reference: "revised" })]))}
+      update public.billing_invoice_records set status='approved_for_payment' where id='${b}';
+      ${refuses(save([deposit("50")], b))}
+      update public.billing_invoice_records set status='rejected', rejection_reason='Duplicate work' where id='${b}';
+      ${login(viewer)} ${refuses(correction, "PT404")}
+      ${login(owner)} ${finish}
       update public.billing_invoice_records set notes='Checked' where id='${a}';
-      select ${revision} is not null, i.award_handoff_revision_id is null, r.amount, r.disallowed, i.notes
-        from public.billing_invoice_records i join public.request_receipts r on r.invoice_id=i.id
-        where i.id='${a}';`)).toBe(`t|t|${received}.00|${kind === "partial" ? "0.00" : "20.00"}|Checked`);
+      set local role service_role;
+      ${refuses(bind, "23514")} ${refuses(coverage)}
+      select ${revision} is not null, i.award_handoff_revision_id is null, i.status, t.paid, t.disallowed, t.released,
+        jsonb_array_length(i.request_receipt_history), i.notes
+        from public.billing_invoice_records i, lateral public.request_receipt_totals(i.id) t where i.id='${a}';`))
+      .toBe("t|t|" + ({
+        partial: "paid|1000.00|0.00|0|2", short: "paid|980.00|20.00|0|2",
+        withdraw: "rejected|0|0|0|2", retention: "paid|900.00|0.00|100.00|3",
+      })[kind] + "|Checked");
   });
 
-  it("serializes two windows with the same timestamp", async () => {
-    run(`begin; ${setup} ${approve} commit;`);
+  it.each(["USD", "CAD", null] as const)("checks comparable paid coverage with %s and a denied amount", currency => {
+    const check = currency === "CAD" ? refuses(close) : close;
+    expect(trial(`${link}
+      update public.billing_invoice_records set amount=980, currency_code='USD', status='approved_for_payment' where id='${a}';
+      ${save([deposit("960", { disallowed: "20", note: "Excluded costs" })])}
+      update public.billing_invoice_records set amount=40, currency_code=${currency ? `'${currency}'` : "null"},
+        funding_award_id='${award}' where id='${b}';
+      update public.billing_invoice_records set status='approved_for_payment',
+        over_ceiling_input='{"awardId":"${award}","requestId":"${b}","gross":40,"ceiling":1000,"claimedAfter":1020,"note":"Reviewed amendment"}'
+        where id='${b}';
+      ${manual.replace(a, b)} set local role service_role; ${check}
+      select spending_status from public.funding_awards where id='${award}';`))
+      .toBe(currency === "CAD" ? "active" : "fully_spent");
+  });
+
+  it.each([null, "Pacific/Kiritimati", "America/Los_Angeles"] as const)("checks both settlement and correction on the %s reimbursement calendar", zone => {
+    const day = `(clock_timestamp() at time zone '${zone ?? "UTC"}')::date`;
+    const dated = (sql: string, offset: number) => sql.replace("2025-01-02", `'||(${day}+${offset})::text||'`)
+      .replace(",'{", ",('{").replace("}');", "}')::jsonb);");
+    const settle = save([deposit("1000", { reference: "first" })]);
+    const change = correct([update("1000", "first")]);
+    expect(trial(`update public.workspaces set time_zone=${zone ? `'${zone}'` : "null"}, home_country_code='US' where id='${w}';
+      ${approve} set local role authenticated;
+      ${settle} ${refuses(dated(change, 1))} ${dated(change, 0)}
+      ${refuses(dated(save([deposit("1000")], b), 1))}
+      select paid_date=${day}, jsonb_array_length(i.request_receipt_history)
+        from public.billing_invoice_records i where id='${a}';`)).toBe("t|2");
+  });
+
+  it.each(["deposit", "closeout"])("serializes overlapping writes for %s", async action => {
+    const closing = action === "closeout";
+    const initial = save([deposit("980", { disallowed: "20", note: "Excluded", reference: "first" })]);
+    run(`begin; ${setup} ${closing ? link : ""} ${approve} ${closing ? initial : ""} commit;`);
     const stamp = run(`select ${seen(a)};`)[0];
-    const second = save([deposit("300")], a, randomUUID(), `'${stamp}'`);
+    const first = closing ? correct([update("950", "first", { disallowed: "50", note: "Correction" })]) : payment;
+    const reviewed = `select public.reviewed_funding_award_closeout('${owner}','${award}','reconciled_with_balance','Finished',current_date,980,1000);`;
+    const second = closing ? reviewed : save([deposit("300")], a, randomUUID(), `'${stamp}'`);
     try {
       const blocker = spawn("docker", args);
       let error = "";
@@ -230,7 +283,7 @@ function refuses(sql: string, code = "22023") {
         blocker.stdout.on("data", data => { if (String(data).includes("ready")) resolve(); });
         void done.then(() => reject(new Error(error || "No lock acquired")));
       });
-      blocker.stdin.end(`begin; ${login(owner)} ${payment} select 'ready';
+      blocker.stdin.end(`begin; ${login(owner)} ${first} select 'ready';
         do $$ declare deadline timestamptz:=clock_timestamp()+interval '8 seconds'; begin
           loop
             exit when exists(select from pg_stat_activity where application_name='${key}'
@@ -242,12 +295,24 @@ function refuses(sql: string, code = "22023") {
       await ready;
       const result = run(`begin; set local application_name='${key}'; ${login(owner)}
         create function pg_temp.compete() returns text language plpgsql as $$
-          begin ${second.replace("select public.record_request_receipts", "perform public.record_request_receipts")}
-            return 'Unexpected success'; exception when others then return sqlerrm; end $$;
+          begin ${second.replace("select public.", "perform public.")}
+            return 'Unexpected success'; exception when sqlstate 'PT409' then return sqlerrm; end $$;
+        ${closing ? "set local role service_role;" : ""}
         select pg_temp.compete(); commit;
         select sum(amount) from public.request_receipts where invoice_id='${a}';`);
       expect(await done, error).toBe(0);
       expect(result[0]).toContain("changed since");
+      if (closing) {
+        expect(run(`select spending_status, (select count(*) from public.project_milestones where funding_award_id='${award}')
+          from public.funding_awards where id='${award}';`)).toEqual(["active|0"]);
+        expect(run(`begin; set local role authenticated; ${refuses(reviewed, "42501")}
+          set local role service_role;
+          ${refuses(reviewed.replace(owner, viewer), "42501")}
+          ${refuses(reviewed.replace("980,1000", "950,999"), "PT409")}
+          ${reviewed.replace("980,1000", "950,1000")}
+          select closure_released_amount from public.funding_awards where id='${award}'; rollback;`).at(-1)).toBe("50.00");
+        return;
+      }
       expect(result[1]).toBe("400.00");
     } finally {
       run(`delete from public.workspaces where id in (select workspace_id from public.workspace_members where user_id in ('${owner}','${viewer}','${stranger}'));

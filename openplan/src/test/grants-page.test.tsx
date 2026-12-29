@@ -1579,6 +1579,21 @@ describe("GrantsPage", () => {
     expect(invoiceRecordsSelectMock).toHaveBeenCalledWith(expect.stringContaining("project_id, funding_award_id, invoice_number, status, due_date"), { count: "exact" });
   });
 
+  it.each([false, true])("keeps the Grants overview usable while deposit history is pending (managed %s)", async managed => {
+    seedComposerStackAward();
+    const awards = await fundingAwardsOrderMock();
+    if (managed) Object.assign(awards.data[0], { latest_handoff_revision_id: "r", current_handoff_revision_id: "r", currency_code: "USD" });
+    invoiceRecordsOrderMock.mockResolvedValue({ data: null, error: { message: "column billing_invoice_records.request_receipt_history does not exist", code: "42703" } });
+    await renderPage({ tab: "awards" });
+    expect(invoiceRecordsSelectMock.mock.calls[0][0]).toContain("request_receipt_history");
+    expect(document.body).toHaveTextContent(/database update/i);
+    expect(document.body).toHaveTextContent("Safety corridor construction award");
+    expect(document.getElementById("grants-award-conversion-lane")).not.toBeNull();
+    expect(screen.getByLabelText("Grants sections")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Paid \$0|Outstanding \$0|Uninvoiced|Award-linked invoices/);
+    expect(invoiceRecordComposerMock).not.toHaveBeenCalled();
+  });
+
   it("keeps the Grants composer closed when a current reference leaves reimbursement unassessed", async () => {
     seedComposerStackAward();
     const sample = (await fundingAwardsOrderMock()).data[0];

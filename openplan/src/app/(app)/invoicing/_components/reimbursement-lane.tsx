@@ -1,6 +1,6 @@
 import { RequestDeposits } from "@/components/invoicing/request-deposits";
 import { costMoney } from "@/lib/invoicing/request-costs";
-import { REQUEST_RECEIPT_COLUMNS, currentReceipts, depositReferenceTotals } from "@/lib/invoicing/invoice-records";
+import { REQUEST_RECEIPT_COLUMNS, isOrdinaryUsdRequest, currentReceipts, depositReferenceTotals } from "@/lib/invoicing/invoice-records";
 import { requestCurrency } from "@/lib/grants/award-currency";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { MILESTONE_AWARD_SELECT, withAwardObligation } from "@/lib/projects/award-obligation";
@@ -693,7 +693,10 @@ export async function ReimbursementLane({
               const rowAward = invoice.funding_award_id
                 ? workspaceFundingAwards.find((award) => award.id === invoice.funding_award_id)
                 : undefined;
-              const acceptsDeposits = !invoice.award_handoff_revision_id && requestCurrency(invoice, rowAward) === "USD";
+              const historicalDeposits = Boolean(invoice.request_receipts?.length &&
+                (rowAward?.latest_handoff_revision_id || rowAward?.current_handoff_revision_id));
+              const acceptsDeposits = isOrdinaryUsdRequest(invoice) &&
+                (historicalDeposits || requestCurrency(invoice, rowAward) === "USD");
               const substantiationProjectId = invoice.project_id ?? rowAward?.project_id ?? null;
               // Checked on every read, not only when the request is logged: the
               // obligated date is often entered after the first requests exist.
@@ -842,6 +845,7 @@ export async function ReimbursementLane({
                     </div>
                   ) : null}
 
+                  {historicalDeposits && <p>These deposits predate the award conditions and do not count toward managed coverage.</p>}
                   {(Boolean(invoice.request_receipts?.length) || (acceptsDeposits && (invoice.status === "approved_for_payment" || invoice.status === "paid"))) &&
                     <RequestDeposits
                       calendar={workspaceCalendar} invoice={invoice}

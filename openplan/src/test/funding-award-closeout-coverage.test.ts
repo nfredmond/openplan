@@ -1,3 +1,4 @@
+import { buildAwardDrawdownLedger, DRAWDOWN_INVOICE_COLUMNS } from "@/lib/invoicing/drawdown-ledger";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 vi.mock("server-only", () => ({}));
 import { describe, expect, it, vi } from "vitest";
@@ -54,10 +55,32 @@ describe("ordinary award close-out coverage", () => {
     const db = read([]);
     await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award });
     expect(db.select).toHaveBeenCalledWith(
-      `status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" }
+      `status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" }
     );
     expect(db.firstEq).toHaveBeenCalledWith("workspace_id", award.workspace_id);
     expect(db.secondEq).toHaveBeenCalledWith("funding_award_id", award.id);
+  });
+
+  it.each([
+    [null, null, null, true], ["USD", null, null, true], ["CAD", null, null, false],
+    ["USD", "revision", null, false], ["USD", null, "unresolved", false],
+  ] as const)("checks comparable coverage and worksheet amounts for %s / %s / %s", async (currency_code, award_handoff_revision_id, handoff_applicable_revision_id, comparable) => {
+    const rows: BillingInvoiceRecordLike[] = [
+      { status: "paid", currency_code: "USD", amount: 980, request_receipts: [{
+        id: "short", kind: "payment", day: "2025-04-15", amount: "960", disallowed: "20", reference: null,
+        note: "Excluded", corrects: null, withdrawn: false, reason: null, recorded_at: "", line: 1,
+      }] },
+      { status: "paid", currency_code, award_handoff_revision_id, handoff_applicable_revision_id, amount: 40 },
+    ];
+    const preview = await evaluateFundingAwardCloseoutCoverage({ supabase: read(rows).supabase, award });
+    const worksheet = buildAwardDrawdownLedger({ award, invoiceRead: { ok: true, invoices: rows } });
+    expect(preview).toMatchObject(comparable
+      ? { outcome: "evaluated", earned: true, coverage: { paidAmount: 1000 } }
+      : { outcome: "refused", status: 422 });
+    expect(worksheet).toMatchObject(comparable ? { ok: true, ledger: { paidToDate: 1000 } } : { ok: false, pending: false });
+    for (const field of ["currency_code", "award_handoff_revision_id", "handoff_applicable_revision_id"]) {
+      expect(DRAWDOWN_INVOICE_COLUMNS.split(", ")).toContain(field);
+    }
   });
 
   it.each([null, 0, 2])("refuses unverified or truncated totals when count is %s", async (count) => {

@@ -40,8 +40,10 @@ const INVOICE_SELECT =
   `id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, rejection_reason, resubmits_invoice_id, paid_date, over_ceiling_note, ${REQUEST_RECEIPT_COLUMNS}`;
 
 // Read before a change, and read again when the change matched nothing.
-const INVOICE_REVIEW_SELECT =
-  `id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at, ${REQUEST_RECEIPT_COLUMNS}`;
+const INVOICE_REVIEW_SCALARS =
+  "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at";
+const INVOICE_REVIEW_FIELDS = INVOICE_REVIEW_SCALARS.split(", ");
+const INVOICE_REVIEW_SELECT = `${INVOICE_REVIEW_SCALARS}, ${REQUEST_RECEIPT_COLUMNS}`;
 
 const REQUEST_CHANGED = "This request changed. Reload and try again.";
 
@@ -578,7 +580,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           const now = await supabase.from("billing_invoice_records").select(INVOICE_REVIEW_SELECT).eq("id", invoice.id).single();
           const before: Record<string, unknown> = invoice;
           const after: Record<string, unknown> | null = now.data;
-          if (isNoRowsMatchedError(now.error) || (after && Object.keys(before).some((key) => before[key] !== after[key]))) {
+          if (isNoRowsMatchedError(now.error) || (after && INVOICE_REVIEW_FIELDS.some((key) => before[key] !== after[key]))) {
             throw new InvoiceUpdateRefusedError(REQUEST_CHANGED, 409);
           }
           throw new InvoiceUpdateMatchedNoRowsError();

@@ -1,4 +1,4 @@
-import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
+import { isOrdinaryUsdRequest, REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { managedInvoiceTotals, comparableAwardFunding, type ManagedInvoiceTotals, type ComparableFunding, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
 import {
   CLAIMED_INVOICE_STATUSES,
@@ -215,7 +215,7 @@ export type DrawdownInvoiceRead =
 
 export type AwardDrawdownLedgerResult =
   | { ok: true; ledger: AwardDrawdownLedger }
-  | { ok: false; pending: boolean; message: string };
+  | { ok: false; pending: boolean; message: string; incompatible?: boolean };
 
 /**
  * Turn a Supabase `{ data, error }` into a `DrawdownInvoiceRead`.
@@ -240,7 +240,7 @@ export function toDrawdownInvoiceRead(result: {
 
 /** The columns a read feeding this ledger must select. */
 export const DRAWDOWN_INVOICE_COLUMNS =
-  `id, funding_award_id, invoice_number, status, amount, retention_percent, retention_amount, net_amount, invoice_date, due_date, paid_date, rejection_reason, resubmits_invoice_id, over_ceiling_note, period_start, ${REQUEST_RECEIPT_COLUMNS}`;
+  `id, funding_award_id, invoice_number, status, amount, retention_percent, retention_amount, net_amount, invoice_date, due_date, paid_date, rejection_reason, resubmits_invoice_id, over_ceiling_note, period_start, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`;
 
 /** Nullable award money: the column cannot tell 0 from "nobody entered it". */
 function recordedAwardAmount(value: number | string | null | undefined): number | null {
@@ -287,6 +287,10 @@ export function buildAwardDrawdownLedger({
       rejectedGross: Number.NaN, rejectedCount: rows.filter((invoice) => invoice.status === "rejected").length,
       remainingAgainstCeiling: null, lines: [],
     } };
+  }
+  if (!invoiceRead.invoices.every(isOrdinaryUsdRequest)) {
+    return { ok: false, pending: false, incompatible: true,
+      message: "Check the currency and award conditions. These requests cannot be combined in US dollars." };
   }
   const recordedAwardCeiling = recordedAwardAmount(award?.awarded_amount);
 

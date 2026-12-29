@@ -193,7 +193,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const readInvoices = (columns: string) =>
       supabase
         .from("billing_invoice_records")
-        .select(`${columns}, updated_at, workspace_id, project_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id`,{count:"exact"})
+        .select(`${columns}, updated_at, workspace_id, project_id`,{count:"exact"})
         .eq("funding_award_id", award.id)
         .eq("workspace_id", award.workspace_id)
         // Include older award-linked invoices without a project. Check conflicts below.
@@ -245,6 +245,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const ledgerResult = buildAwardDrawdownLedger({ award, invoiceRead });
 
     if (!ledgerResult.ok) {
+      if (ledgerResult.incompatible) {
+        return NextResponse.json({ error: ledgerResult.message }, { status: 422 });
+      }
       // A worksheet of zeros would be worse than no worksheet: it states that
       // this award has claimed nothing, which is a claim, not an outage.
       audit.error("drawdown_ledger_unavailable", {

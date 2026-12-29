@@ -239,6 +239,21 @@ describe("the totals above requests bound to award terms", () => {
     expect(document.body).not.toHaveTextContent(/Not recorded\b(?! by)|Version-bound/);
   });
 
+  it.each([true, false])("keeps historical deposits outside managed totals with controls only for writers (%s)", async canWriteInvoices => {
+    sources.rows = [invoice({
+      status: "approved_for_payment", award_handoff_revision_id: null, handoff_applicable_revision_id: null,
+      currency_code: "USD", updated_at: "2026-12-29T01:00:00Z", request_receipts: [{
+        id: "deposit", day: "2025-01-02", amount: "40", kind: "payment", disallowed: "0", recorded_at: "2026-12-29T01:00:00Z", line: 1,
+      }],
+    })];
+    render(await ReimbursementLane({ workspaceId: "w1", owner: "owner", canWriteInvoices, resolvedParams: {} }));
+    expect(tile("Net requested")).toHaveTextContent("Unassessed");
+    expect(document.body).toHaveTextContent("Deposit history");
+    for (const label of ["Record deposit", "Correct", "Withdraw"]) {
+      expect(Boolean(within(document.body).queryByText(label))).toBe(canWriteInvoices);
+    }
+  });
+
   it("leaves out a request recorded before its award's terms, as its row does", async () => {
     const item = await row({ status: "submitted", award_handoff_revision_id: null, handoff_applicable_revision_id: null, currency_code: null });
     expect(item.getByText("Net not known")).toBeInTheDocument();

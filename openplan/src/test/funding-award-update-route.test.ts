@@ -235,7 +235,7 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
     expect(awardUpdateMock).not.toHaveBeenCalled();
     expect(rebuildProjectRtpPostureMock).not.toHaveBeenCalled();
     expect(invoicesSelectMock).toHaveBeenCalledWith(
-      `status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" }
+      `status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" }
     );
   });
 
@@ -851,7 +851,7 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
     // The command closes the award and files the milestone in one transaction.
     // `closeoutNote`, not `notes`, becomes the milestone's summary.
     expect(closeoutCommandMock).toHaveBeenCalledWith(
-      expect.objectContaining({ actorId: USER_ID, awardId: AWARD_ID, event: "earned_coverage", note: "Final invoice package signed." })
+      expect.objectContaining({ actorId: USER_ID, awardId: AWARD_ID, event: "earned_coverage", note: "Final invoice package signed.", reviewed: { paid: "1000000.00", ceiling: "1000000.00" } })
     );
     expect(awardUpdateMock).not.toHaveBeenCalled();
     expect(milestonesInsertMock).not.toHaveBeenCalled();

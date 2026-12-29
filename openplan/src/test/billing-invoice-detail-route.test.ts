@@ -186,7 +186,10 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
   });
 
-  it("reports a zero-row update as a refused write, not as an opaque failure", async () => {
+  it.each([false, true])("reports a zero-row update as a refused write with separately decoded receipts (populated %s)", async (populated) => {
+    const read = await billingInvoicesSingleMock();
+    read.data.request_receipts = populated ? [{ id: "old", withdrawn: true }] : [];
+    billingInvoicesSingleMock.mockResolvedValueOnce(read).mockResolvedValueOnce(structuredClone(read));
     // `.maybeSingle()`-shaped news that nothing changed: no error, no row.
     billingInvoicesUpdateSingleMock.mockResolvedValueOnce({ data: null, error: null });
 
@@ -210,6 +213,17 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
       expect.objectContaining({ invoiceId: "99999999-9999-4999-8999-999999999999" })
     );
     expect(mockAudit.error).not.toHaveBeenCalledWith("billing_invoice_update_failed", expect.anything());
+  });
+
+  it("reports a changed timestamp even if the same receipt history is returned", async () => {
+    const read = await billingInvoicesSingleMock();
+    read.data.updated_at = "2026-12-29T20:00:00Z";
+    read.data.request_receipts = [];
+    billingInvoicesSingleMock.mockResolvedValueOnce(read).mockResolvedValueOnce({
+      data: { ...read.data, updated_at: "2026-12-29T21:00:00Z" }, error: null,
+    });
+    billingInvoicesUpdateSingleMock.mockResolvedValueOnce({ data: null, error: null });
+    expect((await patchInvoice(jsonRequest({ ...workspace, status: "submitted" }), invoiceParams)).status).toBe(409);
   });
 
   it("reports a PGRST116 update the same way, without retrying against the legacy select", async () => {

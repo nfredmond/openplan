@@ -73,7 +73,10 @@ begin
     raise exception 'Recording deposits requires read committed' using errcode='25000'; end if;
   select * into i from public.billing_invoice_records where id=p_invoice for update;
   if not found then raise exception 'Record not found' using errcode='PT404'; end if;
-  today := public.record_writer(i.workspace_id, true);
+  perform public.record_writer(i.workspace_id, true);
+  -- The shared writer permits UTC+14 for an unset zone. Reimbursement dates
+  -- follow the workspace calendar, including its UTC fallback, on every save.
+  today := (clock_timestamp() at time zone public.reimbursement_workspace_zone(i.workspace_id))::date;
   if p_request is null or p_entry is null then raise exception 'Check the deposit' using errcode='22023'; end if;
   select request_hash,recorded_at into saved,stamp from public.request_receipts where invoice_id=i.id and request_id=p_request limit 1;
   if found then
@@ -83,8 +86,11 @@ begin
   if i.updated_at is distinct from p_seen then
     raise exception 'This request changed since you opened it. Reload and try again' using errcode='PT409'; end if;
   if i.award_handoff_revision_id is not null or i.handoff_applicable_revision_id is not null
-     or exists (select from public.funding_awards a where a.id=i.funding_award_id
-                and (a.latest_handoff_revision_id is not null or a.current_handoff_revision_id is not null)) then
+     -- Only an existing ordinary ledger can continue after conditions arrive.
+     -- Neither a new ledger nor binding the old one to a revision is allowed.
+     or (not exists (select from public.request_receipts where invoice_id=i.id)
+         and exists (select from public.funding_awards a where a.id=i.funding_award_id
+                and (a.latest_handoff_revision_id is not null or a.current_handoff_revision_id is not null))) then
     raise exception 'Deposits cannot be recorded on a request under award conditions yet' using errcode='22023'; end if;
   if i.currency_code is not null and i.currency_code <> 'USD' then
     raise exception 'Record deposits on requests in US dollars' using errcode='22023'; end if;
@@ -203,7 +209,8 @@ create trigger request_receipts_guard before update of status, paid_date, invoic
   award_handoff_revision_id, handoff_applicable_revision_id on public.billing_invoice_records
   for each row execute function public.guard_request_receipts();
 
--- Preserve 20261215000300 except for the deposit adjustment.
+-- Preserve the existing command for installed clients. Only comparable
+-- ordinary USD requests support financial closure.
 CREATE OR REPLACE FUNCTION public.guard_reimbursement_request_status() RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -334,6 +341,7 @@ DECLARE
   a public.funding_awards;
   note text := nullif(btrim(coalesce(p_note, '')), '');
   paid numeric := 0;
+  comparable boolean;
   open_count integer := 0;
   open_statuses jsonb;
   released numeric;
@@ -377,9 +385,17 @@ BEGIN
   PERFORM FROM public.billing_invoice_records WHERE funding_award_id = a.id ORDER BY id FOR UPDATE;
   SELECT
     coalesce(sum(public.reimbursement_request_net(i.amount, i.retention_amount, i.retention_percent) - t.disallowed + t.released) FILTER (WHERE i.status = 'paid'), 0),
-    count(*) FILTER (WHERE i.status IN ('draft', 'internal_review', 'submitted', 'approved_for_payment'))
-  INTO paid, open_count
+    count(*) FILTER (WHERE i.status IN ('draft', 'internal_review', 'submitted', 'approved_for_payment')),
+    bool_and(i.award_handoff_revision_id IS NULL AND i.handoff_applicable_revision_id IS NULL
+               AND (i.currency_code IS NULL OR i.currency_code = 'USD'))
+  INTO paid, open_count, comparable
   FROM public.billing_invoice_records i CROSS JOIN LATERAL public.request_receipt_totals(i.id) t WHERE i.funding_award_id = a.id;
+  IF comparable IS FALSE THEN
+    IF p_event IN ('earned_coverage', 'reconciled_with_balance') THEN
+      RAISE EXCEPTION 'The linked requests cannot be compared in US dollars' USING ERRCODE = '22023';
+    END IF;
+    paid := NULL;
+  END IF;
   SELECT coalesce(jsonb_object_agg(s.status, s.n), '{}'::jsonb) INTO open_statuses
   FROM (SELECT i.status, count(*) AS n FROM public.billing_invoice_records i
          WHERE i.funding_award_id = a.id AND i.status IN ('draft', 'internal_review', 'submitted', 'approved_for_payment')
@@ -500,6 +516,30 @@ BEGIN
     'milestoneFiled', milestone_filed
   );
 END $$;
+
+-- Both financial routes submit the figures they reviewed. Compare with the
+-- locked command result inside this transaction. A conflict rolls back the
+-- award, milestone and posture changes together, even for the same basis.
+CREATE FUNCTION public.reviewed_funding_award_closeout(
+  p_actor uuid, p_award uuid, p_event text, p_note text, p_calendar_date date,
+  p_paid numeric, p_ceiling numeric
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
+DECLARE
+  receipt jsonb;
+BEGIN
+  IF p_event IS NULL OR p_event NOT IN ('earned_coverage', 'reconciled_with_balance') THEN
+    RAISE EXCEPTION 'Choose a financial close-out basis' USING ERRCODE = '22023';
+  END IF;
+  receipt := public.funding_award_closeout_command(p_actor, p_award, p_event, p_note, p_calendar_date);
+  IF (receipt->>'paid')::numeric IS DISTINCT FROM p_paid OR (receipt->>'ceiling')::numeric IS DISTINCT FROM p_ceiling THEN
+    RAISE EXCEPTION 'The award amounts changed since review. Reload and check the close-out again.' USING ERRCODE = 'PT409';
+  END IF;
+  RETURN receipt;
+END $$;
+REVOKE ALL ON FUNCTION public.reviewed_funding_award_closeout(uuid,uuid,text,text,date,numeric,numeric)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.reviewed_funding_award_closeout(uuid,uuid,text,text,date,numeric,numeric)
+  TO service_role;
 
 -- Preserve 20261212022752 except for the deposit adjustment.
 CREATE OR REPLACE FUNCTION public.guard_financial_closeout_retention() RETURNS trigger
