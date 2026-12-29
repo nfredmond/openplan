@@ -1,4 +1,5 @@
 import type { MetricDelta } from "@/lib/analysis/compare";
+import type { OverlayIdentity } from "@/lib/analysis/map-view-state";
 import type { SourceTransparencyItem } from "@/lib/analysis/source-transparency";
 import type { StatusTone } from "@/lib/ui/status";
 
@@ -25,6 +26,8 @@ export type ResultStatusBadge = {
 export type MapViewSummaryItem = {
   label: string;
   value: string;
+  /** Set on an overlay row. The label alone cannot say which dataset it was. */
+  overlay?: OverlayIdentity;
 };
 
 export type MapViewComparisonRow = {

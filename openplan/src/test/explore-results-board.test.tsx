@@ -272,6 +272,27 @@ describe("ExploreResultsBoard", () => {
     expect(screen.getAllByText(/Transit stop inventory unavailable, area-based estimate\./).length).toBeGreaterThanOrEqual(1);
   });
 
+  it("never calls two datasets with one name like for like", () => {
+    const board = (datasetId: string) => {
+      const current = buildAnalysisResult();
+      current.metrics = { ...current.metrics, pctDisadvantaged: 10 };
+      render(<ExploreResultsBoard analysisResult={current} queryText="Access" currentMapViewState={currentMapViewState}
+        comparisonRun={buildComparisonRun({ metrics: { ...current.metrics, mapViewState: {
+          ...currentMapViewState, activeDatasetOverlayId: datasetId, activeOverlayContext: { ...currentMapViewState.activeOverlayContext!, datasetId },
+        } } })} onClearComparison={vi.fn()} onError={vi.fn()} />);
+    };
+    board("dataset-1");
+    expect(screen.getByText("Like for like")).toBeInTheDocument();
+    cleanup();
+    board("dataset-2");
+    expect(screen.queryByText("Like for like")).not.toBeInTheDocument();
+    expect(screen.getByText("Equity overlay · Poverty share (another dataset)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Export Comparison CSV" }));
+    expect(downloadMocks.downloadRecordsCsv.mock.calls[0][0]).toContainEqual(expect.objectContaining({
+      rowType: "map_view", label: "Project overlay", baseline: "Equity overlay · Poverty share (another dataset)", changed: true,
+    }));
+  });
+
   it("renders comparison context and clears the pinned baseline", () => {
     const onClearComparison = vi.fn();
 
