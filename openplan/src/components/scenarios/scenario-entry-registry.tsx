@@ -362,7 +362,7 @@ function ScenarioEntryCard({
   const [label, setLabel] = useState(entry.label);
   const [summary, setSummary] = useState(entry.summary ?? "");
   const [status, setStatus] = useState<ScenarioEntryStatus>(entry.status as ScenarioEntryStatus);
-  // One evidence attachment per entry: either a legacy Analysis Studio run
+  // One evidence attachment per entry: either a Corridor Analysis run
   // ("run:<id>") or a worker model run ("model:<id>") — mirrored server-side by
   // the scenario_entries_one_attachment CHECK.
   const [attachedEvidence, setAttachedEvidence] = useState(
