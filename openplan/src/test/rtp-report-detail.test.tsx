@@ -275,7 +275,7 @@ describe("RtpReportDetail", () => {
           readinessLabel: "Ready",
           readinessReason: "Packet is aligned.",
           workflowLabel: "On track",
-          workflowDetail: "All source sections are captured.",
+          workflowDetail: "Every source section is captured.",
           chapterCount: 8,
           chapterCompleteCount: 8,
           chapterReadyForReviewCount: 8,
@@ -320,6 +320,11 @@ describe("RtpReportDetail", () => {
     if (variant === "ceiling") return;
     const link = screen.getByRole("link", { name: /Open gap resolution/i });
     expect(link).toHaveAttribute("href", "/grants#grants-gap-resolution-lane");
+    // 3 linked, 1 funded, 1 with a gap: the third has no need, so the gap total leaves it out.
+    expect(screen.getByText("Not counting 1 with no funding need set")).toBeInTheDocument();
+    // The workflow detail was reworded since the packet was made. The plan did not change.
+    expect(screen.getByText("Still On track.")).toBeInTheDocument();
+    expect(screen.queryByText("Generated as On track; current source is On track.")).not.toBeInTheDocument();
   });
 
 });

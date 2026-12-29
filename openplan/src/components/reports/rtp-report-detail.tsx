@@ -10,7 +10,7 @@ import { RtpReportSectionControls } from "@/components/reports/rtp-report-sectio
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/state-block";
-import type { PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import {
   buildRtpReleaseReviewSummary,
   formatRtpCycleStatusLabel,
@@ -670,6 +670,11 @@ export function RtpReportDetail({
               <div className="module-metric-card">
                 <p className="module-metric-label">Funding gap after likely</p>
                 <p className="module-metric-value text-sm">{formatCurrency(generationContext.fundingSnapshot?.unfundedAfterLikelyAmount)}</p>
+                {generationContext.fundingSnapshot && portfolioNeedNotSetCount(generationContext.fundingSnapshot) > 0 ? (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Not counting {portfolioNeedNotSetCount(generationContext.fundingSnapshot)} with no funding need set
+                  </p>
+                ) : null}
               </div>
               <div className="module-metric-card">
                 <p className="module-metric-label">Outstanding reimbursement</p>

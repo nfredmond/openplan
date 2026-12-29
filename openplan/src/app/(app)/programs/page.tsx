@@ -870,7 +870,12 @@ export default async function ProgramsPage({
                     {formatProgramFundingClassificationLabel(program.funding_classification)}
                   </span>
                   <span className="module-record-chip">Window {formatFiscalWindow(program.fiscal_year_start, program.fiscal_year_end)}</span>
-                  <span className="module-record-chip">Project {program.project?.name ?? "No primary project"}</span>
+                  {program.project ? (
+                    <span className="module-record-chip">Project {program.project.name}</span>
+                  ) : null}
+                  {rowBasisUnreadable || (program.project && program.linkageCounts.relatedProjects === 1) ? null : (
+                    <span className="module-record-chip">Projects {program.linkageCounts.relatedProjects}</span>
+                  )}
                   <span className="module-record-chip">Program lead {program.owner_label ?? "Not set"}</span>
                   <span className="module-record-chip">Program frequency {program.cadence_label ?? "Not set"}</span>
                   {rowBasisUnreadable ? (

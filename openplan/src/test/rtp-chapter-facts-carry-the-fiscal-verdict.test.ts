@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { buildPortfolioFundingSnapshot, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { buildRtpChapterFacts } from "@/lib/rtp/narrative-facts";
 import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary } from "@/lib/rtp/catalog";
@@ -47,7 +48,10 @@ const CHAPTER = {
   guidance: null,
 };
 
-function factsWith(fiscalConstraint: Parameters<typeof buildRtpChapterFacts>[0]["fiscalConstraint"]) {
+function factsWith(
+  fiscalConstraint: Parameters<typeof buildRtpChapterFacts>[0]["fiscalConstraint"],
+  portfolioFunding: PortfolioFundingSnapshot | null = null
+) {
   const readiness = buildRtpCycleReadiness({
     geographyLabel: CYCLE.geography_label,
     horizonStartYear: CYCLE.horizon_start_year,
@@ -63,7 +67,7 @@ function factsWith(fiscalConstraint: Parameters<typeof buildRtpChapterFacts>[0][
     readiness,
     workflow: buildRtpCycleWorkflowSummary({ status: CYCLE.status, readiness }),
     linkedProjects: [],
-    portfolioFunding: null,
+    portfolioFunding,
     engagement: null,
     modelingEvidence: [],
     fiscalConstraint,
@@ -129,5 +133,30 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
 
     expect(fiscal).toBeDefined();
     expect(fiscal).not.toMatch(/Do not state or imply/);
+  });
+
+  /**
+   * The funding fact once opened with the count of projects that had any
+   * funding record and ended with a count over every linked project, so a plan
+   * with 2 needs and 7 blanks read "Across 2 tracked project(s): ... 7 with no
+   * funding need set".
+   */
+  it("counts the funding fact over every linked project, so its parts add up", () => {
+    const short = { profile: { funding_need_amount: 100 }, awards: [] };
+    const pursued = {
+      ...short,
+      opportunities: [{ decision_state: "pursue", opportunity_status: "open", expected_award_amount: 100 }],
+    };
+    const unset = { profile: null, awards: [] };
+    const funding = (projects: Parameters<typeof buildPortfolioFundingSnapshot>[0]["projects"]) =>
+      factsWith(null, buildPortfolioFundingSnapshot({ projects })).find((claim) => claim.startsWith("Across "));
+
+    const mixed = funding([short, short, ...Array.from({ length: 7 }, () => unset)]);
+    expect(mixed).toMatch(/^Across 9 linked project\(s\): /);
+    expect(mixed).toContain("; 0 funded, 0 likely covered, 2 with a funding gap, 7 with no funding need set");
+
+    const known = funding([short, pursued]);
+    expect(known).toMatch(/^Across 2 linked project\(s\): /);
+    expect(known).toMatch(/; 0 funded, 1 likely covered, 1 with a funding gap\.$/);
   });
 });

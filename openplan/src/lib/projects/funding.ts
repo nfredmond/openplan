@@ -892,6 +892,27 @@ export function buildProjectFundingSnapshot(input: {
   };
 }
 
+/**
+ * Linked projects with no funding need on record. A stored snapshot carries no
+ * count of its own, but every project with a need is funded, likely covered or
+ * short, so the rest are the ones whose gap nobody can work out.
+ */
+export function portfolioNeedNotSetCount(
+  snapshot: Pick<
+    PortfolioFundingSnapshot,
+    "comparableFunding" | "linkedProjectCount" | "fundedProjectCount" | "likelyCoveredProjectCount" | "gapProjectCount"
+  >
+): number {
+  if (snapshot.comparableFunding) return 0;
+  return Math.max(
+    snapshot.linkedProjectCount -
+      snapshot.fundedProjectCount -
+      snapshot.likelyCoveredProjectCount -
+      snapshot.gapProjectCount,
+    0
+  );
+}
+
 export function buildPortfolioFundingSnapshot(input: {
   projects: Array<{
     projectUpdatedAt?: string | null;
@@ -947,6 +968,11 @@ export function buildPortfolioFundingSnapshot(input: {
     if (gapProjectCount === 0 && likelyCoveredProjectCount === 0 && fundedProjectCount === linkedProjectCount) {
       label = "All linked projects funded";
       reason = `${fundedProjectCount} of ${linkedProjectCount} linked projects are fully funded on committed dollars.`;
+    } else if (gapProjectCount === 0 && fundedProjectCount + likelyCoveredProjectCount < linkedProjectCount) {
+      // No gap was found only because some projects have no need to compare with.
+      const needNotSetCount = linkedProjectCount - fundedProjectCount - likelyCoveredProjectCount;
+      label = "Funding needs not set";
+      reason = `${needNotSetCount} of ${linkedProjectCount} linked projects have no funding need set, so any gap is not known.`;
     } else if (gapProjectCount === 0) {
       label = "Cycle funding covered through pipeline";
       reason = `${fundedProjectCount} linked projects are fully funded and ${likelyCoveredProjectCount} more look covered through pursued funding.`;

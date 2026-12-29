@@ -162,7 +162,7 @@ describe("the RTP document's words", () => {
       })
     );
     expect(text).toContain("In progress Not recorded: adoption target, public review window.");
-    expect(text).toContain("Setup still needed · Not recorded: adoption target, public review window.");
+    expect(text).toContain("Setup still needed · 2 of 4 plan details still missing.");
     expect(text).toContain("Adoption target Not recorded");
     expect(text).toContain("Public review window Not recorded");
     // What is recorded still prints as it did.

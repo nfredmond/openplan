@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildProjectFundingSnapshot } from "@/lib/projects/funding";
 import {
   buildProjectStageGateSnapshot,
   buildProjectStageGateSummary,
@@ -397,5 +398,22 @@ describe("buildAcceptedSectionNarratives", () => {
     );
     expect(resolved).toHaveLength(1);
     expect(resolved[0].sectionKey).toBe("executive_summary");
+  });
+});
+
+describe("the funding note in a printed report", () => {
+  it("does not report a missing funding need as no remaining gap", () => {
+    const html = (need: number | null) =>
+      buildReportHtml(baseData({
+        sections: [{ id: "section-1", section_key: "project_overview", title: "Project", enabled: true, sort_order: 0, config_json: {} }],
+        projectFundingSnapshot: buildProjectFundingSnapshot({
+          profile: need === null ? null : { funding_need_amount: need },
+          awards: [{ awarded_amount: 100 }],
+        }),
+      }));
+
+    expect(html(null)).toContain("Funding need not set, so the remaining gap is not known.");
+    expect(html(null)).not.toContain("No remaining funding gap");
+    expect(html(100)).toContain("No remaining funding gap was recorded in this snapshot.");
   });
 });

@@ -815,7 +815,7 @@ export default async function PlanDetailPage({
                 </h2>
               </div>
             </div>
-            {!readinessBasisUnreadable ? <p className="module-operator-copy">{readiness.reason}</p> : null}
+            {!readinessBasisUnreadable && readiness.ready ? <p className="module-operator-copy">{readiness.reason}</p> : null}
             {readinessBasisUnreadable ? (
               <p className="module-operator-copy">
                 Part of this plan&apos;s linked basis could not be read on this page load. The checklist below is derived

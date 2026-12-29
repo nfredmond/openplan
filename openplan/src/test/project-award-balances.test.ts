@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildPortfolioFundingSnapshot, buildProjectFundingProfileScan, buildProjectFundingSnapshot,
+  buildPortfolioFundingSnapshot, portfolioNeedNotSetCount, buildProjectFundingProfileScan, buildProjectFundingSnapshot,
   buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike,
 } from "@/lib/projects/funding";
 import { getReimbursementActionLabel } from "@/lib/grants/page-helpers";
@@ -161,6 +161,35 @@ describe("award ceilings remain independent in project totals", () => {
     expect(snapshot.uninvoicedAwardAmount).toBe(600);
     expect(closeout(snapshot)?.status).toBe("blocked");
     expect(closeout(snapshot)?.detail).toContain("$40.00");
+  });
+});
+
+describe("RTP packet funding when some projects have no funding need set", () => {
+  const funded = { profile: { funding_need_amount: 100 }, awards: [{ awarded_amount: 100 }] };
+  const short = { profile: { funding_need_amount: 100 }, awards: [] };
+  const unset = { profile: null, awards: [] };
+
+  it("does not call the plan covered when a need is missing", () => {
+    const packet = buildPortfolioFundingSnapshot({ projects: [funded, unset, unset] });
+    expect(packet.label).toBe("Funding needs not set");
+    expect(packet.reason).toContain("2 of 3 linked projects have no funding need set");
+    expect(portfolioNeedNotSetCount(packet)).toBe(2);
+  });
+
+  it("keeps the existing words when every need is known", () => {
+    expect(buildPortfolioFundingSnapshot({ projects: [funded, funded] }).label).toBe("All linked projects funded");
+    const packet = buildPortfolioFundingSnapshot({ projects: [
+      funded,
+      { ...short, opportunities: [{ decision_state: "pursue", opportunity_status: "open", expected_award_amount: 100 }] },
+    ] });
+    expect(packet.label).toBe("Cycle funding covered through pipeline");
+    expect(portfolioNeedNotSetCount(packet)).toBe(0);
+  });
+
+  it("counts the missing needs beside a known gap", () => {
+    const packet = buildPortfolioFundingSnapshot({ projects: [short, unset] });
+    expect(packet.gapProjectCount).toBe(1);
+    expect(portfolioNeedNotSetCount(packet)).toBe(1);
   });
 });
 

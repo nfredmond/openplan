@@ -145,7 +145,7 @@ function Reports({ project, readFailed }: { project: ProjectListTableRow; readFa
         <Chip value={readFailed ? "—" : reportSummary.totalCount}>Reports</Chip>
         {reportSummary.attentionCount > 0 ? <Chip value={reportSummary.attentionCount}>Need attention</Chip> : null}
         {reportSummary.governanceHoldCount > 0 ? (
-          <Chip value={reportSummary.governanceHoldCount}>Governance hold</Chip>
+          <Chip value={reportSummary.governanceHoldCount}>On hold</Chip>
         ) : null}
         {reportSummary.evidenceBackedCount > 0 ? (
           <Chip value={reportSummary.evidenceBackedCount}>Evidence-backed</Chip>
