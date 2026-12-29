@@ -64,6 +64,23 @@ describe("EngagementSurveyBuilder", () => {
     await waitFor(() => expect(screen.getByText("Pick your top priority")).toBeTruthy());
   });
 
+  it("holds the add form still while it saves, so nothing typed is lost when it clears", async () => {
+    // Words typed after the button was pressed were neither saved nor kept.
+    const saving = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(saving.promise));
+    render(<EngagementSurveyBuilder canWrite campaignId="c1" categories={[{ id: "cat1", label: "Access" }]} initialQuestions={[]} />);
+    const prompt = screen.getByPlaceholderText("What would you like to ask?");
+    const form = prompt.closest("form")!;
+    fireEvent.change(prompt, { target: { value: "Pick your top priority" } });
+    fireEvent.click(screen.getByRole("button", { name: /add question/i }));
+
+    await waitFor(() => expect(prompt).toBeDisabled());
+    for (const control of form.querySelectorAll("input, textarea, select, button")) expect(control).toBeDisabled();
+    saving.resolve(new Response(JSON.stringify({ question: { ...Q, id: "q2", prompt: "Pick your top priority" } }), { status: 201 }));
+    await waitFor(() => expect(prompt).toBeEnabled());
+    expect(prompt).toHaveValue("");
+  });
+
   it("surfaces the API error and does not add the question on failure", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ error: "Invalid question configuration" }), { status: 400, headers: { "content-type": "application/json" } })
@@ -654,6 +671,8 @@ describe("answer options can be fixed without losing their answers", () => {
     for (const name of ["Move Bus down", "Move Bike up", "Rename Bus", "Archive Bus", "Delete Bus"]) {
       expect(disabled(name)).toBe(true);
     }
+    // The box clears when the option is in, so nothing more can be typed into it until then.
+    expect(screen.getByLabelText("New option label")).toBeDisabled();
 
     adding.release(new Response(JSON.stringify({ option: option("o3", "Walk", 2) }), { status: 201, headers: { "content-type": "application/json" } }));
     await waitFor(() => expect(labels()).toEqual(["Rename Bus", "Rename Bike", "Rename Walk"]));

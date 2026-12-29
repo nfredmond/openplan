@@ -422,6 +422,7 @@ function OptionManager({ campaignId, question, canWrite, onChange, onUnsaved }: 
                     closeRename(option.id);
                   }}
                   autoFocus
+                  disabled={locked}
                 />
                 <Button type="submit" variant="outline" size="sm" disabled={locked || !editing.label.trim()}>
                   {pending === `${option.id}:rename` ? spinner : null} Rename
@@ -472,7 +473,7 @@ function OptionManager({ campaignId, question, canWrite, onChange, onUnsaved }: 
       </ul>
       {canWrite ? (
         <form onSubmit={add} className="flex items-center gap-2">
-          <Input data-focus-key="new-option" aria-label="New option label" value={label} onChange={(e) => { setLabel(e.target.value); answerNameError("new"); }} placeholder="Add an option label" />
+          <Input data-focus-key="new-option" aria-label="New option label" value={label} disabled={busy} onChange={(e) => { setLabel(e.target.value); answerNameError("new"); }} placeholder="Add an option label" />
           <Button type="submit" variant="outline" size="sm" disabled={locked || !label.trim()}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
           </Button>
@@ -1089,7 +1090,7 @@ export function EngagementSurveyBuilder({
       </div>
 
       {canWrite ? (
-        <form onSubmit={addQuestion} className="mt-6 space-y-3 border-t border-border/60 pt-5">
+        <form onSubmit={addQuestion} className="mt-6 border-t border-border/60 pt-5"><fieldset disabled={busy} className="min-w-0 space-y-3">
           <p className={LABEL_CLASS}>Add a question</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
@@ -1128,7 +1129,7 @@ export function EngagementSurveyBuilder({
           <p className="text-xs text-muted-foreground">
             A new question starts as a draft. Open it to {SURVEY_QUESTION_TYPES[type].usesOptions ? "add its options and " : ""}publish it.
           </p>
-        </form>
+        </fieldset></form>
       ) : null}
     </article>
   );
