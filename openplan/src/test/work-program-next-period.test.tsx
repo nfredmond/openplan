@@ -196,6 +196,15 @@ describe("the cutoff of a period not saved yet", () => {
     expect((await saved(save)).sourceCutoff).toBe("2026-10-05T18:31:00.000Z");
   });
 
+  it("refuses a preview with the end before the start",()=>{
+    open({periods:[],revisions:[PROGRAM]});
+    start();
+    type("Period end","2026-06-30");
+    click("Preview current budget position");
+    expect(screen.getByText("This cannot be before the start date.")).toBeTruthy();
+    expect(document.querySelector("#budget-position")).not.toHaveTextContent("Cost$");
+  });
+
   it("says a preview covers entries through the time they were read, not the time it was pressed", () => {
     vi.useFakeTimers({ now: new Date("2026-10-05T18:00:00Z"), toFake: ["Date"] });
     const through = () => screen.getByText(/^Version 1\. Entries saved through/).textContent;
