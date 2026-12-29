@@ -123,4 +123,45 @@ describe("the project Funding tab for a reader", () => {
       expect(badge.className).not.toMatch(/\bwhitespace-nowrap\b/);
     }
   });
+
+  it("names a rescinded award and keeps its money out of the committed total", () => {
+    const row = (id: string, awarded_amount: string, state: string) => ({
+      id, title: `Award ${id}`, awarded_amount, match_amount: "0.00", currency_code: "USD", spending_status: "active", risk_flag: "none",
+      match_posture: "unassessed", updated_at: "2026-12-01T00:00:00Z", current_handoff_revision_id: `rev-${id}`, latest_handoff_revision_id: `rev-${id}`,
+      current_terms: { state },
+    });
+    const awards = [row("standing", "40000.00", "source_confirmed"), row("gone", "900000.00", "rescinded")] as Loose;
+    const claim = (id: string) => ({
+      id: `inv-${id}`, funding_award_id: id, award_handoff_revision_id: `rev-${id}`, currency_code: "USD", status: "paid",
+      amount: "1000.00", retention_percent: "0", retention_amount: "0.00", net_amount: "1000.00", invoice_date: null, due_date: null, paid_date: null,
+    });
+    renderPanel(true, {
+      fundingAwards: awards, fundingStackSummary: buildProjectFundingStackSummary(null, awards, [], []),
+      invoiceRecordsByFundingAwardId: new Map(awards.map((award: Loose) => [award.id, [claim(award.id)]])),
+    });
+    expect(screen.getAllByText("Rescinded by the funder")).toHaveLength(1);
+    expect(screen.getByText("Ceiling before it was rescinded: $900,000.00. Not counted in the totals.")).toBeInTheDocument();
+    expect(document.body).toHaveTextContent("1 award left out: rescinded by the funder.");
+    expect(document.body).not.toHaveTextContent("$940,000.00");
+    expect(document.body).toHaveTextContent("$40,000.00");
+    // The standing award still says what is left to claim. The rescinded one says only what was claimed and paid.
+    expect(screen.getAllByText(/^Remaining against recorded award ceiling/)).toHaveLength(1);
+    expect(screen.getByText("Remaining against recorded award ceiling USD 39,000.00.")).toBeInTheDocument();
+    expect(screen.getByText(/^Claimed gross USD 1,000\.00\. Paid net USD 1,000\.00\.$/)).toBeInTheDocument();
+  });
+
+  it("does not say the need is missing beside a recorded need once an award has terms", () => {
+    const awards = [{
+      id: "a", title: "Award a", awarded_amount: "40000.00", match_amount: "0.00", currency_code: "USD", spending_status: "active", risk_flag: "none",
+      match_posture: "unassessed", updated_at: "2026-12-01T00:00:00Z", current_handoff_revision_id: "rev-a", latest_handoff_revision_id: "rev-a",
+    }] as Loose;
+    const fundingStackSummary = buildProjectFundingStackSummary({ funding_need_amount: 300000 }, awards, [], []);
+    const { unmount } = renderPanel(true, { fundingAwards: awards, fundingStackSummary });
+    expect(screen.getByText("Funding need", { selector: ".module-summary-label" }).nextElementSibling).toHaveTextContent("$300,000.00");
+    expect(screen.getByText("Pipeline comparison unassessed")).toBeInTheDocument();
+    expect(screen.queryByText("Funding target not set yet")).toBeNull();
+    unmount();
+    renderPanel(true, { fundingAwards: awards, fundingStackSummary, projectFundingProfile: null });
+    expect(screen.getByText("Funding target not set yet")).toBeInTheDocument();
+  });
 });

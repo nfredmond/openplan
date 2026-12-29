@@ -6,7 +6,7 @@ import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, type
 import { summarizeAwardBalances, type AwardClosureFacts } from "@/lib/grants/reimbursement-summary";
 import { roundCurrencyAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
-import { fundingAwardEndsWork, isActiveFundingCall, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
+import { fundingAwardEndsWork, isActiveFundingCall, isFundingWindowClosingSoon, isOpenFundingCall } from "@/lib/operations/funding-decision-status";
 import { counted } from "@/lib/text/words";
 
 export type ProjectFundingProfileLike = {
@@ -957,9 +957,7 @@ export function buildProjectFundingSnapshot(input: {
     invoices
   );
 
-  const openOpportunityCount = opportunities.filter(
-    (opportunity) => isActiveFundingCall(opportunity) && opportunity.opportunity_status === "open"
-  ).length;
+  const openOpportunityCount = opportunities.filter(isOpenFundingCall).length;
   const awardedOpportunityCount = opportunities.filter((opportunity) =>
     fundingAwardEndsWork({
       awardRecorded: opportunity.awardRecorded,
