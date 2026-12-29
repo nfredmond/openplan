@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createApiAuditLogger } from "@/lib/observability/audit";
+import { ProjectEvidenceBundleError } from "@/lib/project-evidence-bundles/archive";
 import { resolveInvoicePdfBytes } from "@/lib/project-evidence-bundles/bytes";
 import { createClient } from "@/lib/supabase/server";
 
@@ -110,6 +111,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
     });
   } catch (error) {
     audit.error("client_invoice_pdf_unhandled_error", { durationMs: Date.now() - startedAt, error });
-    return NextResponse.json({ error: "Unexpected error while generating the invoice PDF" }, { status: 500 });
+    return NextResponse.json(
+      { error: error instanceof ProjectEvidenceBundleError ? error.message : "Unexpected error while generating the invoice PDF" },
+      { status: 500 }
+    );
   }
 }

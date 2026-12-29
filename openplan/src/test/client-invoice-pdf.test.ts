@@ -7,8 +7,8 @@ import { paidButOpen, settlementPosition } from "@/lib/invoicing/contracts/close
 import type { SettlementEvent } from "@/lib/invoicing/contracts/closeout-schema";
 import type { ContractState } from "@/lib/invoicing/contracts/schema";
 
-const position = vi.hoisted(()=>vi.fn());
-vi.mock("@/lib/invoicing/contracts/invoice-position-server",()=>({readAssignmentInvoicePosition:position}));
+const {position,restricted} = vi.hoisted(()=>({position:vi.fn(),restricted:vi.fn()}));
+vi.mock("@/lib/invoicing/contracts/invoice-position-server",()=>({readAssignmentInvoicePosition:position,assignmentInvoicePositionRestricted:restricted}));
 const createClientMock = vi.fn();
 const createApiAuditLoggerMock = vi.fn();
 const authGetUserMock = vi.fn();
@@ -313,6 +313,8 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     createApiAuditLoggerMock.mockReturnValue(mockAudit);
+    position.mockReset().mockResolvedValue([issued("5000.00","0.00")]);
+    restricted.mockReset().mockResolvedValue(false);
     summaryRpcMock.mockReset().mockResolvedValue(summarySnapshot());
     countedInvoices = [];
 
@@ -379,17 +381,33 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
 
   it("reports payments and the documented balance, excluding staff cautions and other invoices",async()=>{
     position.mockResolvedValueOnce([
-     {id:"other",direction:"outgoing",payments:"555.00"},
-     {id:INVOICE,direction:"outgoing",currency:"USD",payments:"800.15",refunds:"0",open:"4199.85",currentlyDue:"4199.85",warnings:["Internal caution"]}
+     {...issued("5000.00","0.00",{payment:"555.00"}),id:"other"},
+     {...issued("5000.00","0.00",{payment:"800.15"}),warnings:[paidButOpen]}
     ]);
     await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`),context);
     expect(position).toHaveBeenCalledWith(ENGAGEMENT);
     const html=renderReportPdfMock.mock.calls[0][0] as string;
     expect(html).toContain("Payments received");
     expect(html).toContain("$800.15");
-    expect(html).toContain("Balance owed");
+    expect(html).toContain("Amount due now");
     expect(html).toContain("$4,199.85");
-    expect(html).not.toMatch(/Internal caution|Total due|555.00/);
+    expect(html).not.toMatch(/marked paid|555.00/);
+  });
+
+  it.each([["failed",null],["left this invoice out",[]]])("prints no PDF when the payments read %s",async(_label,read)=>{
+    position.mockResolvedValueOnce(read);
+    const response=await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`),context);
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toBe("The payments on this invoice could not be read. Try again.");
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+  });
+
+  it("prints the invoice as issued for a reader who may not see balances",async()=>{
+    position.mockResolvedValueOnce(null);
+    restricted.mockResolvedValueOnce(true);
+    const response=await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`),context);
+    expect(response.status).toBe(200);
+    expect(renderReportPdfMock.mock.calls[0][0]).not.toMatch(/Payments received|Amount due now/);
   });
 
   it("never prints an unsent draft on the client's copy", async () => {
