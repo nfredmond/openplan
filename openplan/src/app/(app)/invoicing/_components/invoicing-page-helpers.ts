@@ -1,11 +1,15 @@
 import {
   invoiceNeedsAwardRelink,
+  summarizeBillingInvoiceRecords,
   type BillingInvoiceLinkageFilter,
   type BillingInvoiceOverdueFilter,
+  type BillingInvoiceRecordLike,
   type FundingAwardSubstantiationReadiness,
   type FundingAwardSubstantiationSummary,
 } from "@/lib/invoicing/invoice-records";
+import { managedInvoiceTotals } from "@/lib/grants/award-handoff";
 import { formatMoney } from "@/lib/money/format";
+import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 export function titleCase(input: string | null | undefined): string {
@@ -122,7 +126,10 @@ export function describeAwardSubstantiation(summary: FundingAwardSubstantiationS
     summary.latestSubmittalAt ? ` (latest submitted ${summary.latestSubmittalAt.slice(0, 10)})` : ""
   }`;
 
-  return `${obligationPart} · ${milestonePart} · ${submittalPart}`;
+  const unlinked = summary.unlinkedSubmittalCount ?? 0;
+  const unlinkedPart = unlinked > 0 ? ` · ${unlinked} more on the project, award not recorded` : "";
+
+  return `${obligationPart} · ${milestonePart} · ${submittalPart}${unlinkedPart}`;
 }
 
 export function formatWorkspaceIdSnippet(workspaceId: string): string {
@@ -137,6 +144,77 @@ export function formatWorkspaceIdSnippet(workspaceId: string): string {
  */
 export function formatCurrency(value: number): string {
   return formatMoney(value, { precision: "cents" });
+}
+
+const UNASSESSED = "Unassessed";
+
+type RegisterFigure = "requested" | "outstanding" | "paid" | "unsettled" | "rejected";
+
+/**
+ * Requests that can be added together: ordinary ones, which are in dollars, and
+ * those bound to award terms, one group for each currency those terms name.
+ */
+function addableGroups(records: BillingInvoiceRecordLike[]): Map<string | null, BillingInvoiceRecordLike[]> {
+  const groups = new Map<string | null, BillingInvoiceRecordLike[]>();
+  for (const record of records) {
+    const key = record.award_handoff_revision_id || record.currency_code ? record.currency_code ?? "" : null;
+    groups.set(key, [...(groups.get(key) ?? []), record]);
+  }
+  return groups.size > 0 ? groups : new Map([[null, []]]);
+}
+
+/**
+ * A register figure, one entry for each group that can be added, ordinary
+ * dollars first. All are net, except that award-bound refusals are gross.
+ * "Unassessed" stands for a group whose amounts cannot be added.
+ */
+export function registerFigures(records: BillingInvoiceRecordLike[], figure: RegisterFigure): string[] {
+  return [...addableGroups(records)]
+    .sort(([a], [b]) => (a ?? "").localeCompare(b ?? ""))
+    .map(([currency, group]) => {
+      if (currency === null) {
+        const totals = summarizeBillingInvoiceRecords(group);
+        return formatCurrency({
+          requested: totals.claimedNetAmount,
+          outstanding: totals.outstandingNetAmount,
+          paid: totals.paidNetAmount,
+          unsettled: totals.outstandingNetAmount + totals.draftNetAmount,
+          rejected: totals.rejectedNetAmount,
+        }[figure]);
+      }
+      const totals = managedInvoiceTotals(group);
+      const parts = {
+        requested: [totals.paid, totals.outstanding],
+        outstanding: [totals.outstanding],
+        paid: [totals.paid],
+        unsettled: [totals.outstanding, totals.draft],
+        rejected: [totals.rejected],
+      }[figure];
+      let cents = BigInt(0);
+      for (const part of parts) {
+        if (part === null) return UNASSESSED;
+        cents += moneyCents(part);
+      }
+      const amount = formatMoney(moneyFromCents(cents), { precision: "cents", currency, currencyDisplay: "code" });
+      return figure === "rejected" ? `${amount} gross` : amount;
+    });
+}
+
+/** Why a register shows more than one figure, or none, for the same label. */
+export function registerFigureNotes(records: BillingInvoiceRecordLike[]): string[] {
+  const figures = registerFigures(records, "requested");
+  return [
+    ...(figures.length > 1 ? ["Requests under recorded award terms are totaled separately, by currency."] : []),
+    ...(figures.includes(UNASSESSED)
+      ? ["Some requests have an amount, currency or status that cannot be used, so their total is not shown."]
+      : []),
+  ];
+}
+
+/** What the funder refused, or null when part of it cannot be added up. */
+export function rejectedFigure(records: BillingInvoiceRecordLike[]): string | null {
+  const figures = registerFigures(records.filter((record) => record.status === "rejected"), "rejected");
+  return figures.includes(UNASSESSED) ? null : figures.join(" and ");
 }
 
 export function formatDateTime(value: string | null | undefined): string {

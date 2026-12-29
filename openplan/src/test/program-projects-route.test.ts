@@ -60,14 +60,30 @@ function start(role = "member") {
 }
 
 const context = { params: Promise.resolve({ programId: PROGRAM }) };
-const request = (method: string, body: unknown) =>
+const request = (method: string, body: unknown, headers: Record<string, string> = {}) =>
   new NextRequest(`http://localhost/api/programs/${PROGRAM}/projects`, {
     method,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 const add = (projectIds: string[]) => POST(request("POST", { projectIds }), context);
 const remove = (projectIds: string[]) => DELETE(request("DELETE", { projectIds }), context);
+const save = (body: unknown) => PATCH(request("PATCH", body), context);
+const plan = (linkedId: string) => ({ linkType: "plan", linkedId });
+const report = (linkedId: string) => ({ linkType: "report", linkedId });
+
+/** Fill the program with project links until it holds `total` links of every kind. */
+function fillTo(total: number) {
+  db.tables.program_links.push(
+    ...Array.from({ length: total - links().length }, (_, index) => ({
+      id: `full-${index}`,
+      program_id: PROGRAM,
+      link_type: "project_record",
+      linked_id: uuid("9", index + 1),
+      label: null,
+    }))
+  );
+}
 
 const links = (program = PROGRAM) => db.tables.program_links.filter((row) => row.program_id === program);
 const projectLinks = () => links().filter((row) => row.link_type === "project_record").map((row) => row.linked_id);
@@ -150,15 +166,7 @@ describe("/api/programs/[programId]/projects", () => {
   });
 
   it("never grows a program past what saving its form accepts", async () => {
-    db.tables.program_links.push(
-      ...Array.from({ length: 496 }, (_, index) => ({
-        id: `full-${index}`,
-        program_id: PROGRAM,
-        link_type: "project_record",
-        linked_id: uuid("9", index + 1),
-        label: null,
-      }))
-    );
+    fillTo(499);
 
     const refused = await add(PROJECTS.slice(0, 2));
     expect(refused.status).toBe(409);
@@ -191,70 +199,150 @@ describe("/api/programs/[programId]/projects", () => {
     expect((await response.json()).error).toBe("Failed to remove the projects. 0 of 3 were removed.");
   });
 
-  it("lets the edit form save a program with 60 projects and keeps every one", async () => {
+  it("keeps two people adding at once at the limit", async () => {
+    fillTo(499);
+
+    const responses = await Promise.all([add([PROJECTS[0]]), add([PROJECTS[1]])]);
+
+    expect(links().length).toBeLessThanOrEqual(500);
+    // Whoever was told yes has a link, and whoever was told no does not.
+    for (const [index, response] of responses.entries()) {
+      expect(projectLinks().includes(PROJECTS[index])).toBe(response.status === 200);
+      if (response.status !== 200) expect((await response.json()).error).toContain("Nothing was added. Try again.");
+    }
+    expect((await add([PROJECTS[2]])).status).toBe(links().length <= 500 ? 200 : 409);
+  });
+
+  it("takes its links back out when the limit cannot be checked again", async () => {
+    db.before("program_links", "insert", () => db.fail("program_links", "select"));
+
+    const response = await add(PROJECTS.slice(0, 3));
+
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toContain("Nothing was added");
+    expect(projectLinks()).toEqual([]);
+  });
+
+  it("refuses a request marked as coming from the Planner Agent, even from a writer", async () => {
+    await add(PROJECTS.slice(0, 2));
+    const before = structuredClone(db.tables);
+    const marked = { "x-openplan-assistant-execution-source": "planner_agent_quick_link" };
+
+    const responses = [
+      await POST(request("POST", { projectIds: [PROJECTS[5]] }, marked), context),
+      await DELETE(request("DELETE", { projectIds: [PROJECTS[0]] }, marked), context),
+      await PATCH(request("PATCH", { title: "Changed", removeLinks: [plan(PLAN)] }, marked), context),
+    ];
+
+    expect(responses.map((response) => response.status)).toEqual([403, 403, 403]);
+    expect(db.tables).toEqual(before);
+  });
+});
+
+describe("PATCH /api/programs/[programId]", () => {
+  const PLAN_B = uuid("4", 2);
+  const REPORT_B = uuid("5", 2);
+  const REPORT_C = uuid("5", 3);
+  const linkedReports = () => links().filter((row) => row.link_type === "report").map((row) => row.linked_id);
+
+  beforeEach(() => {
+    start();
+    db.tables.plans.push({ id: PLAN_B, workspace_id: WORKSPACE, title: "Second plan" });
+    db.tables.reports.push(
+      { id: REPORT_B, workspace_id: WORKSPACE, title: "Report B" },
+      { id: REPORT_C, workspace_id: WORKSPACE, title: "Report C" }
+    );
+  });
+
+  it("changes only the links it names", async () => {
     await add(PROJECTS);
 
-    const response = await PATCH(
-      request("PATCH", {
-        title: "2027 TIP, amended",
-        links: [...OTHER_LINKS, ...PROJECTS.map((linkedId) => ({ linkType: "project_record", linkedId }))],
-      }),
-      context
-    );
+    const response = await save({ title: "2027 TIP, amended", addLinks: [plan(PLAN_B)], removeLinks: [report(REPORT)] });
 
     expect(response.status).toBe(200);
     expect(db.tables.programs[0].title).toBe("2027 TIP, amended");
     expect(projectLinks().sort()).toEqual([...PROJECTS].sort());
-    expect(otherLinks()).toHaveLength(3);
-  });
-
-  const savePlans = (linkIds: string[], replaceLinkTypes: string[] = ["plan"]) =>
-    PATCH(
-      request("PATCH", {
-        title: "2027 TIP, amended",
-        links: linkIds.map((linkedId) => ({ linkType: "plan", linkedId })),
-        replaceLinkTypes,
-      }),
-      context
-    );
-
-  it("replaces only the named kinds of link", async () => {
-    await add(PROJECTS);
-
-    expect((await savePlans([])).status).toBe(200);
-
-    expect(projectLinks().sort()).toEqual([...PROJECTS].sort());
-    expect(otherLinks().map((row) => row.link_type).sort()).toEqual(["engagement_campaign", "report"]);
+    expect(otherLinks().map((row) => row.linked_id).sort()).toEqual([PLAN, PLAN_B, CAMPAIGN].sort());
+    expect(links().find((row) => row.linked_id === PLAN_B)).toMatchObject({ label: "Second plan", created_by: USER });
     expect(links(OTHER_PROGRAM)).toHaveLength(1);
   });
 
-  it("puts back only the named kinds when a save fails part way", async () => {
-    await add(PROJECTS);
-    const before = links().map((row) => `${row.link_type}:${row.linked_id}`).sort();
-    db.fail("programs", "update");
+  it("keeps both reports when two people each add one", async () => {
+    const responses = await Promise.all([save({ addLinks: [report(REPORT_B)] }), save({ addLinks: [report(REPORT_C)] })]);
 
-    expect((await savePlans([])).status).toBe(500);
-
-    expect(links().map((row) => `${row.link_type}:${row.linked_id}`).sort()).toEqual(before);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(linkedReports().sort()).toEqual([REPORT, REPORT_B, REPORT_C]);
   });
 
-  it("refuses links outside the named kinds, and a total past the limit", async () => {
-    expect((await savePlans([PLAN], ["report"])).status).toBe(400);
+  it("accepts a link already added and one already taken out", async () => {
+    expect((await save({ addLinks: [report(REPORT)], removeLinks: [report(REPORT_C)] })).status).toBe(200);
+    expect(linkedReports()).toEqual([REPORT]);
+  });
 
-    db.tables.program_links.push(
-      ...Array.from({ length: 498 }, (_, index) => ({
-        id: `full-${index}`,
-        program_id: PROGRAM,
-        link_type: "project_record",
-        linked_id: uuid("9", index + 1),
-        label: null,
-      }))
+  it("refuses a whole link list, which an older page would send", async () => {
+    expect((await save({ title: "Changed", links: [plan(PLAN)] })).status).toBe(400);
+    expect(db.tables.programs[0].title).toBe("2027 TIP");
+    expect(otherLinks()).toHaveLength(3);
+  });
+
+  it("does not report a save when the program is gone, and changes no link", async () => {
+    db.before("programs", "update", () => { db.tables.programs.length = 0; });
+
+    const response = await save({ title: "Changed", addLinks: [plan(PLAN_B)], removeLinks: [report(REPORT)] });
+
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toBe("The program was not saved");
+    expect(otherLinks().map((row) => row.linked_id)).toEqual([PLAN, REPORT, CAMPAIGN]);
+  });
+
+  it("does not write a program that moved to another workspace", async () => {
+    db.before("programs", "update", () => { db.tables.programs[0].workspace_id = OTHER_WORKSPACE; });
+
+    expect((await save({ title: "Changed" })).status).toBe(500);
+    expect(db.tables.programs[0].title).toBe("2027 TIP");
+  });
+
+  it("changes no link when the details cannot be saved", async () => {
+    db.fail("programs", "update");
+
+    const response = await save({ title: "Changed", removeLinks: [plan(PLAN)] });
+
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toBe("Failed to update program. Nothing was saved.");
+    expect(otherLinks()).toHaveLength(3);
+  });
+
+  it("says the details were saved when the links were not", async () => {
+    db.fail("program_links", "delete");
+
+    const response = await save({ title: "2027 TIP, amended", removeLinks: [plan(PLAN)] });
+
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toBe(
+      "The details were saved. Some linked records could not be removed. Save again to finish."
     );
-    // 498 projects, a report and a campaign are 500 without any plan.
-    const refused = await savePlans([PLAN]);
+    expect(db.tables.programs[0].title).toBe("2027 TIP, amended");
+  });
+
+  it("refuses to grow past the limit, and still lets a full program swap a link", async () => {
+    fillTo(500);
+
+    const refused = await save({ addLinks: [plan(PLAN_B)] });
     expect(refused.status).toBe(409);
     expect((await refused.json()).error).toContain("500 linked records");
-    expect(links()).toHaveLength(501);
-    expect(db.tables.programs[0].title).toBe("2027 TIP");
+    expect(links()).toHaveLength(500);
+
+    expect((await save({ addLinks: [plan(PLAN_B)], removeLinks: [plan(PLAN)] })).status).toBe(200);
+    expect(links()).toHaveLength(500);
+    expect(links().some((row) => row.linked_id === PLAN_B)).toBe(true);
+  });
+
+  it("checks one fiscal year against the stored other one", async () => {
+    Object.assign(db.tables.programs[0], { fiscal_year_start: 2027, fiscal_year_end: 2030 });
+
+    expect((await save({ fiscalYearEnd: 2026 })).status).toBe(400);
+    expect((await save({ fiscalYearStart: 2031 })).status).toBe(400);
+    expect((await save({ fiscalYearStart: 2031, fiscalYearEnd: 2032 })).status).toBe(200);
+    expect((await save({ fiscalYearStart: null, fiscalYearEnd: 2026 })).status).toBe(200);
   });
 });
