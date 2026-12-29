@@ -56,5 +56,6 @@ export default async function ReportRecordLayout({
 }) {
   const { reportId } = await params;
   await requireRecordRow(reportId, loadReportDetailRowForRequest);
-  return children;
+  // Printing any report page prints this sheet, without the app's menu.
+  return <section className="module-page grid-cols-1"><div className="safety-print-sheet">{children}</div></section>;
 }

@@ -2637,7 +2637,7 @@ body[data-page-flush="true"] .op-cart-shell .op-cart-surface__body > .analysis-e
   }
 }
 
-/* A printed sheet that is its page's own content (Project status report). On
+/* A printed sheet that is its page's own content (every report page). On
    screen the surface is fixed and scrolls inside itself, so paper got the first
    screenful and nothing after it. In print the sheet goes back into the normal
    flow, in black on white, and runs to as many pages as it needs. */
@@ -2647,7 +2647,7 @@ body[data-page-flush="true"] .op-cart-shell .op-cart-surface__body > .analysis-e
   }
   body:has(.module-page > .safety-print-sheet) .op-cart-shell > :not(.op-cart-surface),
   body:has(.module-page > .safety-print-sheet) .op-cart-surface > :not(.op-cart-surface__body),
-  body:has(.module-page > .safety-print-sheet) .module-page > :not(.safety-print-sheet) {
+  .module-page:has(> .safety-print-sheet) > :not(.safety-print-sheet) {
     display: none !important;
   }
   body:has(.module-page > .safety-print-sheet) :is(.op-cart-shell, .op-cart-surface, .op-cart-surface__body, .module-page, .safety-print-sheet) {
