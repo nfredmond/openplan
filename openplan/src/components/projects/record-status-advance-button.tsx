@@ -156,7 +156,7 @@ export function RecordStatusAdvanceButton({
         throw new Error(payload.error || `Failed to update ${recordType} status`);
       }
 
-      setMessage(`${recordLabel} moved to ${status.replace(/[_-]+/g, " ")}.`);
+      setMessage(`${recordLabel} moved to ${recordCodeLabel(status)}.`);
       setAskingFor(null);
       // The button that opened the form is about to change or go.
       setOpener("list");
