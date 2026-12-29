@@ -645,7 +645,7 @@ export function ClientInvoiceComposer({
                 </label>
               ) : null}
               {engagementId && !readyToPull ? (
-                <p className="text-xs text-muted-foreground">Enter both period dates to pull time, including the first and last day.</p>
+                <p className="text-xs text-muted-foreground">{periodStart && periodEnd && periodEnd < periodStart ? "The end date is before the start date." : "Enter both period dates to pull time, including the first and last day."}</p>
               ) : null}
               <div role="status" className="space-y-1 text-xs text-muted-foreground">
                 {pullNotice && <p>{pullNotice}</p>}

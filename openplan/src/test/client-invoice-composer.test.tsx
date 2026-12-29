@@ -84,6 +84,15 @@ async function pullUnbilledTime() {
 }
 
 describe("ClientInvoiceComposer", () => {
+  it("distinguishes reversed pull dates from missing ones",()=>{
+    render(<ClientInvoiceComposer {...baseProps}/>);
+    fillRequiredHeader();
+    fireEvent.change(screen.getByLabelText("Contract"),{target:{value:ENGAGEMENT_ID}});
+    fireEvent.change(screen.getByLabelText("Period start"),{target:{value:"2026-06-30"}});
+    fireEvent.change(screen.getByLabelText("Period end"),{target:{value:"2026-06-01"}});
+    expect(screen.getByText("The end date is before the start date.")).toBeTruthy();
+    expect(screen.getByRole("button",{name:"Pull unbilled time"})).toBeDisabled();
+  });
   it.each(["pending", "unavailable"] as const)("ESComplete shows %s summary after a successful authorized draft", async (state) => {
     stubFetch({ ntePositionSource: { state } });
     render(<ClientInvoiceComposer {...baseProps} />);
