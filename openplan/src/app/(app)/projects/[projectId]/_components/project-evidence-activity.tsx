@@ -42,8 +42,10 @@ type ProjectEvidenceAndActivityProps = {
   linkedDatasetsReadFailed?: boolean;
   recentRuns: RecentRun[] | null;
   recentRunsReadFailed?: boolean;
-  /** No run is linked to this project, so `recentRuns` holds the workspace's newest. */
+  /** `recentRuns` holds the workspace's newest, because no run of this project's own was found. */
   recentRunsAreWorkspaceWide?: boolean;
+  /** This project's own runs could not be read, so the note may not say none are linked. */
+  projectRunsUnread?: boolean;
   aerialProjectPosture: AerialProjectPosture;
   aerialProjectPostureDetail: string | null;
   aerialMissions: AerialMission[];
@@ -72,6 +74,7 @@ export function ProjectEvidenceAndActivity({
   recentRuns,
   recentRunsReadFailed = false,
   recentRunsAreWorkspaceWide = false,
+  projectRunsUnread = false,
   aerialProjectPosture,
   aerialProjectPostureDetail,
   aerialMissions,
@@ -141,7 +144,9 @@ export function ProjectEvidenceAndActivity({
               <div className="module-section-heading">
                 <h2 className="module-section-title">Recent analysis runs</h2>
                 {recentRunsAreWorkspaceWide && recentRuns?.length ? (
-                  <p className="module-section-description">None are linked to this project. These are the newest from any project.</p>
+                  <p className="module-section-description">
+                    {projectRunsUnread ? null : "None are linked to this project. "}These are the newest from any project.
+                  </p>
                 ) : null}
               </div>
             </div>

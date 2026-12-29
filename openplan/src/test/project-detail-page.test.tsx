@@ -872,6 +872,7 @@ describe("ProjectDetailPage", () => {
     });
 
     runsLimitMock.mockResolvedValue({ data: [], error: null });
+    modelRunsProjectLimitMock.mockResolvedValue({ data: [], error: null });
     reportArtifactsOrderMock.mockResolvedValue({
       data: [
         {
@@ -4172,7 +4173,20 @@ describe("ProjectDetailPage", () => {
     runsLimitMock.mockResolvedValue({ data: [run], error: null });
     await renderPage("evidence");
     expect(screen.queryByText(note)).toBeNull();
+    expect(screen.queryByText(/newest from any project/)).toBeNull();
   });
+
+  it.each(["permission denied for table runs", "column runs.project_id does not exist"])(
+    "says the listed runs are the workspace's, and not that none are linked, when this project's own could not be read: %s",
+    async (message) => {
+      const run = { id: "run-1", title: "Main Street screen", created_at: "2026-03-28T18:00:00.000Z", summary_text: null };
+      runsLimitMock.mockResolvedValueOnce({ data: null, error: { message } }).mockResolvedValueOnce({ data: [run], error: null });
+      await renderPage("evidence");
+      expect(screen.getByRole("link", { name: "Main Street screen" })).toBeInTheDocument();
+      expect(screen.getByText("These are the newest from any project.")).toBeInTheDocument();
+      expect(screen.queryByText(/None are linked to this project/)).toBeNull();
+    }
+  );
 
   describe("reads that need only the project row", () => {
     type Started = { table: string; turn: number };
