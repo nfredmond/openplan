@@ -63,8 +63,7 @@ export function useEntryRefusal() {
   const nextEntry = () => setShown(now => (now?.atTop ? null : now));
   return {
     pressed: {
-      onInputCapture: nextEntry,
-      onInvalidCapture: nextEntry,
+      ...clearSuccessOnEdit(nextEntry),
       onClickCapture(event: MouseEvent<HTMLElement>) {
         const button = (event.target as HTMLElement).closest("button");
         // A question asked in a dialog is not the save itself. Its clicks reach here through React, not the page.
@@ -90,4 +89,9 @@ export function useEntryRefusal() {
     },
     clear: () => setShown(null),
   };
+}
+
+/** Native validation may stop a new attempt before submit fires. */
+export function clearSuccessOnEdit(clear: () => void) {
+  return { onInputCapture: clear, onChangeCapture: clear, onInvalidCapture: clear };
 }

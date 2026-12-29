@@ -1,4 +1,5 @@
 "use client";
+import { clearSuccessOnEdit } from "@/components/ui/entry-refusal";
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -98,7 +99,7 @@ export function TimeEntryComposer({
   }
 
   return (
-    <form className="space-y-3 border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit}>
+    <form className="space-y-3 border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit} {...clearSuccessOnEdit(() => { setMessage(null); })}>
       <p className="text-xs font-semibold text-muted-foreground">Time entry</p>
 
       <div className="grid gap-3 md:grid-cols-3">

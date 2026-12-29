@@ -1,4 +1,5 @@
 "use client";
+import { clearSuccessOnEdit } from "@/components/ui/entry-refusal";
 
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
@@ -486,7 +487,7 @@ export function ClientInvoiceComposer({
             </div>
           </div>
 
-          <form className="mt-5" onSubmit={handleSubmit}>
+          <form className="mt-5" onSubmit={handleSubmit} {...clearSuccessOnEdit(() => { setMessage(null); setNteNotice(null); })}>
           <fieldset disabled={isPulling || isSaving} className="min-w-0 space-y-5">
             <div className="grid gap-4 md:grid-cols-3">
               <div className="space-y-2">

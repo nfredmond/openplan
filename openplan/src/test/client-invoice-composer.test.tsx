@@ -96,6 +96,11 @@ describe("ClientInvoiceComposer", () => {
     await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
     const notice = await screen.findByText(/billing totals could not be read/);
     expect(notice).toHaveTextContent("this invoice was not compared with the not-to-exceed");
+    const number=screen.getByLabelText("Invoice number");
+    if(state==="pending") fireEvent.invalid(number);
+    else fireEvent.change(number,{target:{value:"Next"}});
+    expect(screen.queryByText("Client invoice saved as draft.")).toBeNull();
+    expect(notice).not.toBeInTheDocument();
     expect(refreshMock).toHaveBeenCalled();
   });
   beforeEach(() => {
