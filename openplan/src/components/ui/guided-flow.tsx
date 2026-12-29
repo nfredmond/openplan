@@ -165,7 +165,7 @@ export type GuidedFlowController<V extends GuidedFlowValues> = {
   step: GuidedFlowStep<V> | null;
   stepIndex: number;
   values: V;
-  /** Problems the planner has been shown. Empty until they press Next or Save. */
+  /** Problems the planner has been shown and not yet put right. Empty until they press Next or Save. */
   problems: GuidedFlowProblem[];
   open: () => void;
   /** Open with some answers filled in — a row's current values, say. */
@@ -461,21 +461,32 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
     })();
   }, [focusField, isSubmitting, steps, values]);
 
+  // Only what is still wrong. An answer put right loses its message as it is typed.
+  const problems = React.useMemo(
+    () =>
+      shown.length === 0
+        ? shown
+        : collectProblems(steps, values)
+            .filter((now) => shown.some((was) => (was.field ?? was.message) === (now.field ?? now.message)))
+            .map(({ field, message }) => ({ field, message })),
+    [shown, steps, values]
+  );
+
   const problemFor = React.useCallback(
-    (name: keyof V & string) => shown.find((problem) => problem.field === name)?.message ?? null,
-    [shown]
+    (name: keyof V & string) => problems.find((problem) => problem.field === name)?.message ?? null,
+    [problems]
   );
 
   const fieldProps = React.useCallback(
     (name: keyof V & string) => {
-      const problem = shown.find((entry) => entry.field === name);
+      const problem = problemFor(name);
       return {
         id: fieldDomId(id, name),
         "aria-invalid": problem ? true : undefined,
         "aria-describedby": problem ? `${fieldDomId(id, name)}-problem` : undefined,
       };
     },
-    [id, shown]
+    [id, problemFor]
   );
 
   const text = React.useCallback(
@@ -503,7 +514,7 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
     step: steps[Math.min(stepIndex, Math.max(steps.length - 1, 0))] ?? null,
     stepIndex: Math.min(stepIndex, Math.max(steps.length - 1, 0)),
     values,
-    problems: shown,
+    problems,
     open,
     openWith,
     requestClose,
@@ -603,9 +614,28 @@ export function GuidedFlow<V extends GuidedFlowValues>({
           .join(", ")} but renders no control with that id. Spread flow.text(name) or flow.fieldProps(name) onto the control, or drop the field from the step.`
       );
     }
-  }, [flow.id, isOpen, step, stepIndex]);
+    // The summary leaves a field on this step to say its own problem, so it must.
+    const unsaid = flow.problems.find(
+      ({ field }) =>
+        step.fields.some(({ name }) => name === field) && !document.getElementById(`${flow.id}-${field}-problem`)
+    );
+    if (unsaid) {
+      throw new Error(
+        `Guided flow "${flow.id}" step "${step.id}" does not show the problem with "${unsaid.field}". Render it in a <GuidedFlowRow> or add a <GuidedFlowFieldProblem>.`
+      );
+    }
+  }, [flow.id, flow.problems, isOpen, step, stepIndex]);
 
-  const stepProblems = flow.problems;
+  // A field on this step says its own problem, so the summary does not repeat it.
+  const elsewhere = flow.problems.filter(
+    (problem) => !step?.fields.some((field) => field.name === problem.field)
+  );
+  const summary = [
+    flow.problems.length > 1 ? `${flow.problems.length} answers need attention.` : null,
+    elsewhere[0]?.message,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <>
@@ -719,15 +749,13 @@ export function GuidedFlow<V extends GuidedFlowValues>({
           >
             {step ? step.render(flow) : null}
 
-            {stepProblems.length > 0 ? (
+            {summary ? (
               <p
                 role="alert"
                 data-testid={`guided-flow-${flow.id}-problems`}
                 className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
               >
-                {stepProblems.length === 1
-                  ? stepProblems[0].message
-                  : `${stepProblems.length} answers need attention. ${stepProblems[0].message}`}
+                {summary}
               </p>
             ) : null}
 
