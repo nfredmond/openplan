@@ -671,18 +671,18 @@ export function ProjectFundingPanel({
         </SetupPendingNotice>
       ) : (
         <>
-          {fundingOpportunitiesReadFailed ? null : <div className="module-summary-grid cols-6 mt-5">
+          <div className="module-summary-grid cols-6 mt-5">
             <div className="module-summary-card">
               <p className="module-summary-label">Tracked</p>
-              <p className="module-summary-value">{fundingOpportunities.length}</p>
+              <p className="module-summary-value">{fundingOpportunitiesReadFailed ? "Unknown" : fundingOpportunities.length}</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Pursue</p>
-              <p className="module-summary-value">{awardsUnread ? "Unknown" : pursueFundingCount}</p>
+              <p className="module-summary-value">{likelyUnread ? "Unknown" : pursueFundingCount}</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Monitor</p>
-              <p className="module-summary-value">{awardsUnread ? "Unknown" : monitorFundingCount}</p>
+              <p className="module-summary-value">{likelyUnread ? "Unknown" : monitorFundingCount}</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely dollars</p>
@@ -691,13 +691,13 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Skip</p>
-              <p className="module-summary-value">{awardsUnread ? "Unknown" : skipFundingCount}</p>
+              <p className="module-summary-value">{likelyUnread ? "Unknown" : skipFundingCount}</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Open now</p>
-              <p className="module-summary-value">{awardsUnread ? "Unknown" : openFundingCount}</p>
+              <p className="module-summary-value">{likelyUnread ? "Unknown" : openFundingCount}</p>
             </div>
-          </div>}
+          </div>
 
           {fundingOpportunities.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">

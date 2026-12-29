@@ -99,7 +99,7 @@ describe("the project Funding tab for a reader", () => {
 
   it("shows no counts after a failed read of the calls", () => {
     renderPanel(true, { fundingOpportunitiesReadFailed: true, fundingOpportunities: [] });
-    expect(Object.values(register())).toEqual(Array(6).fill(undefined));
+    expect(Object.values(register())).toEqual(Array(6).fill("Unknown"));
     expect(screen.getByText(/could not be read, so none are listed/)).toBeInTheDocument();
   });
 

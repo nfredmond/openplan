@@ -198,20 +198,14 @@ const SUBMITTAL_COLUMNS =
  * failed answer returns null: calling an old row due would be a guess.
  */
 async function markWithdrawn<Row extends { id: string; handoff_origin_revision_id?: string | null }>(
-  supabase: ProjectRecordLaneSupabaseLike,
-  view: "active_project_milestones" | "active_project_submittals",
-  label: string,
   rows: Row[],
-  reads: ReadFailureLog
+  label: string,
+  reads: ReadFailureLog,
+  readActive: (batch: string[], from: number, to: number) => PromiseLike<unknown>
 ): Promise<Row[] | null> {
   const madeByTerms = rows.filter((row) => row.handoff_origin_revision_id).map((row) => row.id);
   if (madeByTerms.length === 0) return rows;
-  const active = await readEveryPageByIds<{ id: string }>(
-    madeByTerms,
-    (batch, from, to) =>
-      (supabase as unknown as ActiveRecordClient).from(view).select("id").in("id", batch).order("id", { ascending: true }).range(from, to),
-    `${label} could not be read to the end.`
-  );
+  const active = await readEveryPageByIds<{ id: string }>(madeByTerms, readActive, `${label} could not be read to the end.`);
   if (reads.check(label, active) || !active.data) return null;
   const current = new Set(active.data.map((row) => row.id));
   return rows.map((row) => (row.handoff_origin_revision_id && !current.has(row.id) ? { ...row, withdrawn: true } : row));
@@ -261,9 +255,12 @@ export async function loadProjectScheduleLanes(
   const milestones = boundRows(milestonesPending ? [] : (milestoneResult.data as MilestoneRow[] | null));
   const submittals = boundRows(submittalsPending ? [] : (submittalResult.data as SubmittalRow[] | null));
 
+  const active = supabase as unknown as ActiveRecordClient;
   const [markedMilestones, markedSubmittals] = await Promise.all([
-    markWithdrawn(supabase, "active_project_milestones", "this project's current milestones", milestones.rows, reads),
-    markWithdrawn(supabase, "active_project_submittals", "this project's current submittals", submittals.rows, reads),
+    markWithdrawn(milestones.rows, "this project's current milestones", reads, (batch, from, to) =>
+      active.from("active_project_milestones").select("id").in("id", batch).order("id", { ascending: true }).range(from, to)),
+    markWithdrawn(submittals.rows, "this project's current submittals", reads, (batch, from, to) =>
+      active.from("active_project_submittals").select("id").in("id", batch).order("id", { ascending: true }).range(from, to)),
   ]);
 
   return {
