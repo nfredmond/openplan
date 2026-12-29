@@ -206,7 +206,8 @@ describe("startMap", () => {
       onCannotStart,
     );
     await vi.waitFor(() => expect(onCannotStart).toHaveBeenCalledTimes(1));
-    expect(String(onCannotStart.mock.calls[0][0])).toContain("WebGL");
+    expect(onCannotStart).toHaveBeenCalledWith(true);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("could not start"), expect.objectContaining({ message: expect.stringContaining("WebGL") }));
   });
 
   it("reports a MapLibre chunk that never arrives", async () => {

@@ -34,10 +34,10 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Map as MapIcon } from "lucide-react";
 
-import { MAP_CANNOT_START_SENTENCE, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MAP_CANNOT_START_SENTENCE, MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import { hasInvalidPublicMapboxToken, resolvePublicMapboxToken } from "@/lib/mapbox/public-token";
-import { deploymentMapEngine, startMap, styleForEngine, type MapEngine } from "@/lib/maps/map-engine";
+import { deploymentMapEngine, MAP_ARRIVAL_LIMIT_MS, startMap, styleForEngine, type MapEngine } from "@/lib/maps/map-engine";
 import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
 import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
 import {
@@ -72,7 +72,6 @@ const MAP_ENGINE: MapEngine = HAS_UNUSABLE_MAPBOX_TOKEN
 
 const SOURCE_ID = "rtp-cycle-projects";
 const CIRCLE_LAYER_ID = "rtp-cycle-projects-circle";
-const STYLE_LOAD_WATCHDOG_MS = 15_000;
 
 /**
  * Colour per portfolio role.
@@ -264,7 +263,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
       ? fetched.result
       : { status: "loading" };
   const [mapStartupFailed, setMapStartupFailed] = useState(false);
-  const [backgroundFailed, setBackgroundFailed] = useState(false);
+  const [background, setBackground] = useState<"loading" | "loaded" | "failed">("loading");
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
@@ -373,10 +372,10 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
         if (disposed) return;
         backgroundLoaded = true;
         window.clearTimeout(watchdog);
-        setBackgroundFailed(false);
+        setBackground("loaded");
       };
       const onMapError = () => {
-        if (!disposed && !backgroundLoaded) setBackgroundFailed(true);
+        if (!disposed && !backgroundLoaded) setBackground("failed");
       };
       const onProjectClick = (event: mapboxgl.MapLayerMouseEvent) => {
         const feature = event.features?.[0];
@@ -419,8 +418,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
 
       try {
         mapRef.current = map;
-        setMapStartupFailed(false);
-        setBackgroundFailed(false);
+        setBackground("loading");
         // The Projects tab may be hidden when this map is constructed.
         stopSizing = keepMapSizedToContainer(map, container);
         map.addControl(new gl.NavigationControl({ showCompass: false }), "top-right");
@@ -428,8 +426,8 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
         map.on("style.load", onBackgroundLoaded);
         map.on("error", onMapError);
         watchdog = window.setTimeout(() => {
-          if (!disposed && !backgroundLoaded) setBackgroundFailed(true);
-        }, STYLE_LOAD_WATCHDOG_MS);
+          if (!disposed && !backgroundLoaded) setBackground("failed");
+        }, MAP_ARRIVAL_LIMIT_MS);
 
         stopWaitingForStyle = whenStyleAccepts(map, () => {
           const latest = latestCollectionRef.current;
@@ -463,9 +461,9 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
         throw error;
       }
       return stop;
-    }, () => setMapStartupFailed(true));
+    }, setMapStartupFailed);
     // Payload changes update the existing map without another engine load.
-  }, [hasDrawableProjects]);
+  }, [hasDrawableProjects, mapStartupFailed]);
 
   // Keeps the drawn dots in step with a payload that arrived after the map was
   // built (a re-fetch, a cycle switch). Separated from creation so new data
@@ -574,6 +572,8 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
             <div className="space-y-3">
               {mapStartupFailed ? (
                 <MapUnavailableNotice
+                  // The Projects tab's deep-link anchor, as on the canvas below.
+                  id="rtp-cycle-project-map-canvas"
                   cause="cannot_start"
                   residentMessage={isPublic ? MAP_CANNOT_START_SENTENCE : undefined}
                 >
@@ -581,8 +581,9 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
                     The {drawnCount.toLocaleString("en-US")} located{" "}
                     {drawnCount === 1 ? "project" : "projects"} in this plan are still listed on this page.
                   </p>
+                  <MapRetryButton mapRef={containerRef} onRetry={() => setMapStartupFailed(false)} />
                 </MapUnavailableNotice>
-              ) : backgroundFailed ? (
+              ) : background === "failed" ? (
                 <div role="status" className="rounded-[0.5rem] border border-dashed border-border/70 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
                   <p className="font-medium text-foreground">Map background unavailable</p>
                   <p className="mt-1.5">
@@ -592,15 +593,20 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
                   </p>
                 </div>
               ) : null}
-              <div
-                ref={attachContainer}
-                // Keep the Projects tab's deep-link anchor on the mounted canvas.
-                id="rtp-cycle-project-map-canvas"
-                data-testid="rtp-cycle-project-map-canvas"
-                role="region"
-                aria-label="Projects programmed in this RTP cycle"
-                className="h-[360px] w-full overflow-hidden rounded-[0.5rem] border border-border/70 bg-muted/10"
-              />
+              {mapStartupFailed ? null : (
+                <div className="relative">
+                  <div
+                    ref={attachContainer}
+                    // Keep the Projects tab's deep-link anchor on the mounted canvas.
+                    id="rtp-cycle-project-map-canvas"
+                    data-testid="rtp-cycle-project-map-canvas"
+                    role="region"
+                    aria-label="Projects programmed in this RTP cycle"
+                    className="h-[360px] w-full overflow-hidden rounded-[0.5rem] border border-border/70 bg-muted/10"
+                  />
+                  {background === "loading" ? <MapUnavailableNotice cause="loading" /> : null}
+                </div>
+              )}
             </div>
           )}
 

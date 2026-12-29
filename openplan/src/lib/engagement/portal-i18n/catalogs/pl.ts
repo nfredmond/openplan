@@ -147,6 +147,7 @@ export const PL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.hideForm": "Ukryj",
   "portal.mapMissingTitle": "Mapa niedostępna",
   "portal.mapRetry": "Spróbuj ponownie",
+  "portal.mapLoading": "Wczytywanie mapy…",
   "portal.mapMissingBody": "Nadal można podzielić się opinią. Prosimy odpowiedzieć na pytania poniżej i opisać miejsce własnymi słowami.",
   "portal.layersHeading": "Co jest na mapie",
   "portal.layersHint": "Elementy można włączać i wyłączać. Zmienia to wyłącznie Państwa widok.",

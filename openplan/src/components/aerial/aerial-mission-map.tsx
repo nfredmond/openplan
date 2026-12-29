@@ -206,6 +206,7 @@ export function AerialMissionMap({
 }: AerialMissionMapProps) {
   const [photoState, setPhotoState] = useState<PhotoState>({ status: "loading" });
   const [mapStartupFailed, setMapStartupFailed] = useState(false);
+  const [mapDrawn, setMapDrawn] = useState(false);
   const [showOrtho, setShowOrtho] = useState(true);
   const [showPhotos, setShowPhotos] = useState(true);
   const [showArea, setShowArea] = useState(true);
@@ -362,6 +363,7 @@ export function AerialMissionMap({
           },
         });
         styleLoadedRef.current = true;
+        setMapDrawn(true);
 
         // Frame the mission's own evidence: the ortho if placed, else its photos,
         // and its area to fly either way. Never a place constant: everything
@@ -384,8 +386,9 @@ export function AerialMissionMap({
         map.remove();
         mapRef.current = null;
         styleLoadedRef.current = false;
+        setMapDrawn(false);
       };
-    }, () => setMapStartupFailed(true));
+    }, setMapStartupFailed);
     // Rebuild on retry or a change in whether anything can be drawn. New photo data
     // rides in through the source-update effect below without a teardown.
   }, [hasSomethingToDraw, mapStartupFailed]);
@@ -484,11 +487,14 @@ export function AerialMissionMap({
           <MapRetryButton mapRef={containerRef} onRetry={() => setMapStartupFailed(false)} />
         </MapUnavailableNotice>
       ) : (
-        <div
-          ref={attachContainer}
-          data-testid="aerial-mission-map-canvas"
-          className={`${mapClassName} w-full overflow-hidden rounded-[0.5rem] border border-border/70 bg-muted/10`}
-        />
+        <div className="relative">
+          <div
+            ref={attachContainer}
+            data-testid="aerial-mission-map-canvas"
+            className={`${mapClassName} w-full overflow-hidden rounded-[0.5rem] border border-border/70 bg-muted/10`}
+          />
+          {mapDrawn ? null : <MapUnavailableNotice cause="loading" />}
+        </div>
       )}
 
       <div data-nothing-to-save className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">

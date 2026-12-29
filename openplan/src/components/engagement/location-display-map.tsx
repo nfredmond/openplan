@@ -128,7 +128,7 @@ export function LocationDisplayMap({
 }: {
   items: MapItem[];
   /** The public portal's own translated words for a map that cannot draw. A resident is not told about keys. */
-  residentNotice?: { title: string; message: string; retry: string };
+  residentNotice?: { title: string; message: string; retry: string; loading: string };
   onSelectItem?: (id: string) => void;
   onSupport?: SupportHandler;
   hasVoted?: (itemId: string) => boolean;
@@ -366,7 +366,7 @@ export function LocationDisplayMap({
         setBuiltMap(null);
         setMapReady(false);
       };
-    }, () => setCannotStart(true));
+    }, setCannotStart);
   }, [items, cannotStart]);
 
   // Operator context, painted UNDER the community's shapes. `beforeId` is the
@@ -448,6 +448,9 @@ export function LocationDisplayMap({
       ) : null}
       <div className="relative overflow-hidden rounded-[0.5rem] border border-border/70 mb-4">
         <div ref={mapContainerRef} className="h-[300px] w-full bg-muted/10" />
+        {!mapReady && (hasMappedItems || hasContextLayers) ? (
+          <MapUnavailableNotice cause="loading" residentMessage={residentNotice?.loading} />
+        ) : null}
         <div className="absolute top-3 left-3 flex items-center gap-2 rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
           <span className="font-medium text-foreground">Community Input Map</span>
         </div>

@@ -738,6 +738,7 @@ export function ExploreWorkbench({
           planner reads silence as broken software; the analyses still
           work without the basemap, and this says both things.
         */}
+        {!mapReady && !mapUnavailableReason ? <MapUnavailableNotice cause="loading" /> : null}
         {mapUnavailableReason ? (
           <div
             className="absolute inset-0 z-10 flex items-center justify-center p-6"

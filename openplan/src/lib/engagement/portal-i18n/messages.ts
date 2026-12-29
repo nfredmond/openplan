@@ -318,6 +318,7 @@ export const EN_PORTAL_MESSAGES = {
   */
   "portal.mapMissingTitle": "Map unavailable",
   "portal.mapRetry": "Try again",
+  "portal.mapLoading": "Loading the map…",
   "portal.mapMissingBody":
     "You can still tell us what you think. Answer the questions below, and describe the place in your own words.",
 
@@ -886,6 +887,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
 
   "portal.mapMissingTitle": "Mapa no disponible",
   "portal.mapRetry": "Volver a intentarlo",
+  "portal.mapLoading": "Cargando el mapa…",
   "portal.mapMissingBody":
     "Aun así puede contarnos qué opina. Responda las preguntas de abajo y describa el lugar con sus propias palabras.",
 

@@ -442,7 +442,7 @@ describe("traffic volume map", () => {
   it("keeps the Mapbox style when a key is set", async () => {
     useMapboxKey();
     await renderMap();
-    expectMapbox(lastFakeMap(), MAPBOX_DARK);
+    expectMapbox(await waitForMap(), MAPBOX_DARK);
   });
 
   it("names the run and says when only the busiest links are drawn", async () => {
@@ -544,7 +544,9 @@ describe("model agreement map", () => {
   it("states a MapLibre start failure as the map's failure", async () => {
     failNextFakeMapConstruction("Failed to initialize WebGL");
     await renderMap();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to initialize WebGL");
+    expect(await screen.findByText("This browser could not start the map.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expectOpenStyle(await waitForMap());
   });
 
   it("with neither, says the map is not set up in the words every other map uses", async () => {

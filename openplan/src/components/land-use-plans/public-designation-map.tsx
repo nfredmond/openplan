@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import { deploymentMapEngine, labelFontsFor, startMap, styleForEngine } from "@/lib/maps/map-engine";
 import { readWgs84Bbox } from "@/lib/geo/wgs84-bounds";
@@ -44,6 +45,7 @@ export function PublicDesignationMap({ endpoint, bbox, label }: { endpoint: stri
   const [notice, setNotice] = useState<string | null>(null);
   // The browser could not start the map library (no WebGL), or it never arrived.
   const [cannotStart, setCannotStart] = useState(false);
+  const [drawn, setDrawn] = useState(false);
   const extent = useMemo(() => readWgs84Bbox(bbox), [bbox]);
 
   useEffect(() => {
@@ -105,6 +107,7 @@ export function PublicDesignationMap({ endpoint, bbox, label }: { endpoint: stri
         const labelFonts = labelFontsFor(MAP_ENGINE, map, MAPBOX_LABEL_FONTS);
         if (labelFonts) map.addLayer({ id: "designation-label", type: "symbol", source: "designations", filter: ["!=", ["get", "label"], ""], layout: { "text-field": ["get", "label"], "text-font": labelFonts, "text-size": 12 }, paint: { "text-color": "#0f172a", "text-halo-color": "#ffffff", "text-halo-width": 1.5 } });
         if (extent && (extent[0] !== extent[2] || extent[1] !== extent[3])) map.fitBounds([[extent[0], extent[1]], [extent[2], extent[3]]], { padding: 36, maxZoom: 14, duration: 0 });
+        setDrawn(true);
         void refresh();
       });
       map.on("moveend", refresh);
@@ -114,19 +117,33 @@ export function PublicDesignationMap({ endpoint, bbox, label }: { endpoint: stri
         stopSizing();
         map.remove();
         mapRef.current = null;
+        setDrawn(false);
       };
-    }, () => setCannotStart(true));
-  }, [extent, endpoint]);
+    }, setCannotStart);
+  }, [extent, endpoint, cannotStart]);
 
   if (MAP_ENGINE.kind === "none" || cannotStart) {
     return (
-      <p className="mt-3 rounded-lg border p-4 text-sm" data-testid="designation-map-unavailable">
-        {cannotStart
+      <MapUnavailableNotice
+        className="mt-3"
+        testId="designation-map-unavailable"
+        residentMessage={cannotStart
           ? "The frozen map could not start in this browser."
-          : "The frozen map is unavailable because this OpenPlan instance has no map set up."}{" "}
-        The retained designation and feature hash are still available.
-      </p>
+          : "The frozen map is unavailable because this OpenPlan instance has no map set up."}
+        stillWorks="The retained designation and feature hash are still available."
+      >
+        {cannotStart ? <MapRetryButton mapRef={containerRef} onRetry={() => setCannotStart(false)} /> : null}
+      </MapUnavailableNotice>
     );
   }
-  return <div className="mt-4"><div ref={containerRef} className="h-80 w-full overflow-hidden rounded-lg border" role="img" aria-label={label}/>{!extent ? <p className="mt-2 text-sm text-muted-foreground">The retained designation extent is unavailable. Pan or zoom to choose a map view.</p> : null}{notice ? <p className="mt-2 text-sm text-muted-foreground">{notice}</p> : null}</div>;
+  return (
+    <div className="mt-4">
+      <div className="relative">
+        <div ref={containerRef} className="h-80 w-full overflow-hidden rounded-lg border" role="img" aria-label={label} />
+        {drawn ? null : <MapUnavailableNotice cause="loading" />}
+      </div>
+      {!extent ? <p className="mt-2 text-sm text-muted-foreground">The retained designation extent is unavailable. Pan or zoom to choose a map view.</p> : null}
+      {notice ? <p className="mt-2 text-sm text-muted-foreground">{notice}</p> : null}
+    </div>
+  );
 }

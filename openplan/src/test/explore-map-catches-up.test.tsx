@@ -54,6 +54,35 @@ function finishLoading() {
 }
 
 describe("the Corridor Analysis map", () => {
+  it("offers a retry for a stalled library and recovers when that library arrives late", async () => {
+    const library = Promise.withResolvers<void>();
+    vi.doMock("mapbox-gl", async () => {
+      await library.promise;
+      return createMapboxGlModuleFake();
+    });
+    const { ExploreWorkbench } = await import("@/app/(app)/explore/_components/explore-workbench");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      render(<CartographicProvider>
+        <ExploreWorkbench projectPlace={null} openedForProject={null} projectAreaNotice={null} />
+      </CartographicProvider>);
+      expect(screen.getByText("Loading the map…")).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(15_000); });
+      const button = screen.getByRole("button", { name: "Try again" });
+      button.focus();
+      expect(screen.queryByText("Loading the map…")).toBeNull();
+      expect(fakeMaps()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+      library.resolve();
+    }
+    await waitFor(() => expect(fakeMaps()).toHaveLength(1));
+    finishLoading();
+    expect(screen.queryByText("Loading the map…")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
   it("draws and frames the project's area once the library arrives", async () => {
     const library = Promise.withResolvers<void>();
     vi.doMock("mapbox-gl", async () => {

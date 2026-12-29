@@ -90,7 +90,7 @@ export function useExploreMapInstance() {
         mapRef.current = null;
         setMapReady(false);
       };
-    }, () => setCannotStart(true));
+    }, setCannotStart);
   }, [cannotStart]);
 
   return {

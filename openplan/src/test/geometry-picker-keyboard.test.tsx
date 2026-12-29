@@ -1,4 +1,4 @@
-import { render, fireEvent } from "@testing-library/react";
+import { act, render, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mapLibraryLoaded } from "@/test/helpers/map-library";
 
@@ -49,6 +49,9 @@ async function renderPicker(onChange: (g: unknown) => void) {
   const { GeometryPickerMap } = await import("@/components/engagement/geometry-picker-map");
   const utils = render(<GeometryPickerMap onGeometryChange={onChange} />);
   await mapLibraryLoaded();
+  const events = mapboxMocks.instances[0].on as ReturnType<typeof vi.fn>;
+  const load = events.mock.calls.find(([event]) => event === "load")?.[1];
+  act(() => { load(); });
   return utils;
 }
 

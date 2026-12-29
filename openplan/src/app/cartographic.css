@@ -546,6 +546,46 @@ html.dark .op-cart-rail__btn.is-active:hover {
 
 /* ---------- LAYERS PANEL ---------- */
 
+/* Keep the message in the open map area, clear of the mission list and dock. */
+.op-map-backdrop__notice {
+  position: absolute;
+  inset: 84px calc(272px + var(--cp-reserved, 0px)) var(--op-cart-safe-bottom) calc(var(--op-cart-rail-width) + 16px);
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  z-index: 1;
+}
+.op-map-backdrop__notice > div {
+  max-width: 24rem;
+  max-height: 100%;
+  overflow: auto;
+}
+@media (min-width: 1024px) {
+  body[data-surface-beside-map="true"] .op-map-backdrop__notice {
+    left: calc(var(--op-cart-rail-width) + var(--op-cart-beside-width) + 16px);
+  }
+  body[data-map-reading="true"] .op-map-backdrop__notice {
+    left: calc(var(--op-cart-rail-width) + 16px);
+  }
+}
+@media (width < 1024px) {
+  .op-map-backdrop__notice {
+    display: none;
+  }
+  body[data-map-reading="true"] .op-map-backdrop__notice {
+    display: grid;
+  }
+}
+@media (max-width: 720px) {
+  .op-map-backdrop__notice {
+    inset: 244px 16px var(--op-cart-safe-bottom);
+  }
+}
+/* The data notes still apply while the map and its switches are offline. */
+.op-cart-shell:has(.op-map-backdrop__notice) :is(.op-cart-layers > :not(.op-cart-layers__notes), .op-cart-layers:not(:has(.op-cart-layers__notes)), .op-cart-legend, .op-cart-zoom) {
+  display: none;
+}
+
 /* The right-hand map dock: layers on top, legend beneath, never overlapping.
    The two used to pin themselves independently — see cartographic-shell. */
 .op-cart-mapdock {

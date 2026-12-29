@@ -25,12 +25,13 @@
  */
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { describeSpatialFileSrs } from "@/lib/geo/crs/describe";
 import type { Bbox, CrsPlacementWarning } from "@/lib/geo/crs/area-of-use";
 import type { CrsRegistryEntry } from "@/lib/geo/crs/types";
 import type { SpatialFileImport } from "@/lib/geo/spatial-file-import";
+import { MapRetryButton } from "@/components/ui/map-unavailable-notice";
 import { deploymentMapEngine } from "@/lib/maps/map-engine";
 
 /**
@@ -112,6 +113,7 @@ export function LayerPlacementPreview({
   const imageUrl = useMemo(() => (bbox ? staticMapUrl(bbox) : null), [bbox]);
   // The browser could not start MapLibre (no WebGL2); the extent stays in words.
   const [mapCannotStart, setMapCannotStart] = useState(false);
+  const mapBoxRef = useRef<HTMLDivElement>(null);
   const extentLabel = bbox
     ? `The extent of this file, from ${formatLatitude(bbox.south)} ${formatDegrees(bbox.west)} ` +
       `to ${formatLatitude(bbox.north)} ${formatDegrees(bbox.east)}`
@@ -121,12 +123,12 @@ export function LayerPlacementPreview({
 
   return (
     <div className="op-gis-preview">
-      <div className="op-gis-preview__map">
+      <div ref={mapBoxRef} className="op-gis-preview__map">
         {imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={imageUrl} alt={extentLabel} width={480} height={300} />
         ) : bbox && MAP_ENGINE.kind === "maplibre" && !mapCannotStart ? (
-          <ExtentPreviewMap bbox={bbox} label={extentLabel} onCannotStart={() => setMapCannotStart(true)} />
+          <ExtentPreviewMap bbox={bbox} label={extentLabel} onCannotStart={setMapCannotStart} />
         ) : (
           <p className="op-gis-preview__no-map">
             {bbox
@@ -136,6 +138,7 @@ export function LayerPlacementPreview({
               : "This file carries no usable extent, so there is nothing to show."}
           </p>
         )}
+        {bbox && mapCannotStart ? <MapRetryButton mapRef={mapBoxRef} onRetry={() => setMapCannotStart(false)} /> : null}
       </div>
 
       <dl className="op-gis-preview__facts">

@@ -64,11 +64,12 @@ const CLOSED_TRIANGLE: AoiPolygon = {
   ],
 };
 
-async function renderEditor(initialPolygon: AoiPolygon | null = null) {
+async function renderEditor(initialPolygon: AoiPolygon | null = null, loaded = true) {
   vi.resetModules();
   const { MissionAoiEditor } = await import("@/components/aerial/mission-aoi-editor");
   const view = render(<MissionAoiEditor missionId="mission-1" initialPolygon={initialPolygon} />);
   await mapLibraryLoaded();
+  if (loaded) act(() => mapHandler("load")({}));
   return view;
 }
 
@@ -108,6 +109,7 @@ describe("MissionAoiEditor keyboard accessibility (WCAG 2.1.1)", () => {
     try {
       const { getByRole } = render(<MissionAoiEditor initialPolygon={original} onApply={apply} />);
       await mapLibraryLoaded();
+      act(() => mapHandler("load")({}));
       const map = getByRole("application");
       fireEvent.keyDown(map, { key: "Escape" });
       const points = [[-118, 36], [-118.01, 36], [-118, 36.01]];
@@ -141,6 +143,7 @@ describe("MissionAoiEditor keyboard accessibility (WCAG 2.1.1)", () => {
         </WorkspaceFollower>,
       );
       await mapLibraryLoaded();
+      act(() => mapHandler("load")({}));
       const map = getByRole("application");
       for (const key of ["Enter", "Enter", "Enter", "c"]) fireEvent.keyDown(map, { key });
       choose(willow);
@@ -159,6 +162,17 @@ describe("MissionAoiEditor keyboard accessibility (WCAG 2.1.1)", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("announces the wait on Enter and withholds drawing instructions until load", async () => {
+    const view = await renderEditor(null, false);
+    const map = view.getByRole("application");
+    expect(map).not.toHaveAttribute("aria-describedby");
+    fireEvent.keyDown(map, { key: "Enter" });
+    expect(view.container.querySelector("[aria-live]")).toHaveTextContent("Loading the map");
+    expect(mapboxMocks.instances[0].getCenter).not.toHaveBeenCalled();
+    act(() => mapHandler("load")({}));
+    expect(map).toHaveAttribute("aria-describedby");
   });
 
   it("exposes the map as a single focusable application widget with instructions", async () => {

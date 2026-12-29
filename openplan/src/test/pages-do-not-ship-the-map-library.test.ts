@@ -60,8 +60,9 @@ describe("map libraries load separately", () => {
     expect(reachesMapLibrary(entry)).toBe(false);
   });
 
-  it("detects a runtime import inside a separately loaded map", () => {
-    expect(reachesMapLibrary(path.join(SRC, "components/cartographic/cartographic-map-backdrop.tsx"))).toBe(true);
+  it("distinguishes a static map import from the lazy workspace map", () => {
+    expect(reachesMapLibrary(path.join(SRC, "test/fixtures/static-map-import.txt"))).toBe(true);
+    expect(reachesMapLibrary(path.join(SRC, "components/cartographic/cartographic-map-backdrop.tsx"))).toBe(false);
   });
 
   it("no route has a static path to a map library", { timeout: 60_000 }, () => {

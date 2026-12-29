@@ -8,10 +8,10 @@ import {
   trafficVolumeColor,
   trafficVolumeWidth,
 } from "@/lib/cartographic/traffic-volume-classes";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
 import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
 
@@ -96,7 +96,7 @@ export function TrafficVolumeMap({
 
     const request = new AbortController();
 
-    const stopMap = startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    const stopMap = startMap(MAP_ENGINE, (gl) => {
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/dark-v11") as string,
@@ -230,16 +230,13 @@ export function TrafficVolumeMap({
         map.remove();
         mapRef.current = null;
       };
-    }, () => {
-      setCannotStart(true);
-      setLoading(false);
-    });
+    }, setCannotStart);
 
     return () => {
       request.abort();
       stopMap();
     };
-  }, [geojsonUrl]);
+  }, [geojsonUrl, cannotStart]);
 
   if (MAP_ENGINE.kind === "none" || cannotStart) {
     return (
@@ -247,7 +244,9 @@ export function TrafficVolumeMap({
         title="Traffic volume map unavailable"
         cause={cannotStart ? "cannot_start" : "not_set_up"}
         unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
-      />
+      >
+        {cannotStart ? <MapRetryButton mapRef={containerRef} onRetry={() => setCannotStart(false)} /> : null}
+      </MapUnavailableNotice>
     );
   }
 
@@ -297,10 +296,7 @@ export function TrafficVolumeMap({
       {/* Loading state */}
       {loading && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-zinc-900/80">
-          <div className="flex items-center gap-2 text-sm text-zinc-400">
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-600 border-t-sky-400" />
-            Loading assignment results…
-          </div>
+          <MapUnavailableNotice cause="loading" className="text-zinc-300" />
         </div>
       )}
 
