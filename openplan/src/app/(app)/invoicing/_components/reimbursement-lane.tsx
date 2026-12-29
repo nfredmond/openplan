@@ -27,7 +27,7 @@ import {
   type FundingAwardSubstantiationSummary,
 } from "@/lib/invoicing/invoice-records";
 import {
-  INTERIM_DEFAULT_RATIONALE,
+  interimDefaultNotice,
   postureLabel,
   resolveReimbursementProfile,
 } from "@/lib/invoicing/reimbursement-profile-binding";
@@ -164,6 +164,7 @@ export async function ReimbursementLane({
   });
   const reimbursementProfile =
     reimbursementProfileResolution.kind === "resolved" ? reimbursementProfileResolution.binding : null;
+  const profileNotice = interimDefaultNotice(reimbursementProfile);
 
   // Every read below that can fail without a truer classification of its own is
   // registered here, so an outage arrives on screen as an outage. On this lane
@@ -853,11 +854,7 @@ export async function ReimbursementLane({
       <details className="text-sm text-muted-foreground">
         <summary className="cursor-pointer">About these requests</summary>
         <p className="mt-1">Staff prepare any required funder forms, exhibits and certified pay applications separately.</p>
-        {reimbursementProfile?.selection === "interim_unconfigured_default" ? (
-          <p className="mt-1">
-            Reimbursement stages follow {reimbursementProfile.profileName}, an interim default. {INTERIM_DEFAULT_RATIONALE}
-          </p>
-        ) : null}
+        {profileNotice ? <p className="mt-1">{profileNotice}</p> : null}
       </details>
     </section>
   );

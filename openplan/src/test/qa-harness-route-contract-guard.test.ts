@@ -490,9 +490,9 @@ const RUNTIME_COMPOSED_SELECTORS: ReadonlyArray<{ needle: string; reason: string
     reason: "grants registry section heading assembled at runtime (grants-awards-reimbursement-section.tsx)",
   },
   {
-    needle: "Review in-flight reimbursement in billing triage",
+    needle: "Check the pending request in Invoicing",
     reason:
-      "composed as `${getReimbursementActionLabel(…)} in billing triage` (grants-awards-reimbursement-section.tsx:298)",
+      "composed as `${getReimbursementActionLabel(…)} in Invoicing` (grants-awards-reimbursement-section.tsx)",
   },
   {
     needle: "Move into the right module lane",

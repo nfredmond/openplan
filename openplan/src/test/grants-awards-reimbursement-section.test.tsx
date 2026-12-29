@@ -11,8 +11,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 // Keep the section, money calculations, badges, links and closeout panel real.
 // The composer is a separate write workflow; expose the exact targets passed to it.
 vi.mock("@/components/invoicing/invoice-record-composer", () => ({
-  InvoiceRecordComposer: (props: { fundingAwards: { id: string; managed?: boolean }[]; defaultFundingAwardId: string }) => (
-    <div data-testid="composer" data-default-award={props.defaultFundingAwardId}>
+  InvoiceRecordComposer: (props: { fundingAwards: { id: string; managed?: boolean }[]; defaultFundingAwardId: string; titleLabel: string; description: string }) => (
+    <div data-testid="composer" data-default-award={props.defaultFundingAwardId} data-title={props.titleLabel} data-description={props.description}>
       {props.fundingAwards.map((award) => <span key={award.id} data-managed={String(award.managed)}>{award.id}</span>)}
     </div>
   ),
@@ -140,7 +140,7 @@ describe("Grants reimbursement closure presentation", () => {
     expect(card("Uninvoiced")).toHaveTextContent("$7,000.00");
     expect(screen.getByText("Requested $108,000.00")).toBeInTheDocument();
     expect(inline("1 active reimbursement")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Review in-flight reimbursement in billing triage" })).toHaveAttribute("href", expect.stringContaining("focusInvoiceId=open-request"));
+    expect(screen.getByRole("link", { name: "Check the pending request in Invoicing" })).toHaveAttribute("href", expect.stringContaining("focusInvoiceId=open-request"));
   });
 
   it("does not count money paid on closed awards as progress against an untouched open award", () => {
@@ -311,6 +311,64 @@ describe("Grants reimbursement closure presentation", () => {
   });
 });
 
+/**
+ * Grants > Awards said "Start reimbursement packet", "Advance draft
+ * reimbursement in billing triage" and "Record the first invoice against this
+ * award" above three awards, named none of them, quoted the registry's own
+ * sentence about an "interim default profile", and printed the same close-out
+ * paragraph in every card.
+ */
+describe("the awards list speaks plainly", () => {
+  const open = (id: string, title: string) =>
+    award({ id, title, spending_status: "active", closure_basis: null, closed_at: null, closure_note: null, closure_released_amount: null });
+  const other = { id: "project-2", name: "Cedar Flat synthetic paving" };
+
+  function twoProjects(): Props {
+    const first = stack([open("award-a", "Trail award")], []);
+    const second = { ...stack([open("award-b", "Paving award")], []), project: other };
+    return { ...props(first), fundingAwardsCount: 2, fundingProjectStacks: [first, second] };
+  }
+
+  it("says the close-out guidance once, however many awards are listed", () => {
+    render(<GrantsAwardsReimbursementSection {...twoProjects()} />);
+    expect(screen.getAllByText("Award close-out")).toHaveLength(2);
+    expect(screen.getAllByText(/Keep the award open while the funder holds retention/)).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Close out award" })).toHaveLength(2);
+  });
+
+  it("names what a new request is against", () => {
+    const input = twoProjects();
+    const [first] = input.fundingProjectStacks;
+    input.reimbursementComposerStack = { project, awards: first.awards, summary: { uninvoicedAwardAmount: 200000 }, nextObligationAward: null };
+    const view = render(<GrantsAwardsReimbursementSection {...input} />);
+    expect(screen.getByTestId("composer")).toHaveAttribute("data-title", "New reimbursement request");
+    expect(screen.getByTestId("composer")).toHaveAttribute("data-description", `Trail award, ${project.name}`);
+
+    const both = [...first.awards, open("award-c", "Bridge award")];
+    input.fundingProjectStacks = [stack(both, []), input.fundingProjectStacks[1]];
+    input.reimbursementComposerStack = { project, awards: both, summary: { uninvoicedAwardAmount: 400000 }, nextObligationAward: null };
+    view.rerender(<GrantsAwardsReimbursementSection {...input} />);
+    expect(screen.getByTestId("composer")).toHaveAttribute("data-description", project.name);
+  });
+
+  it("marks the selected project with one word and no build notes", () => {
+    const input = twoProjects();
+    input.reimbursementComposerStack = { project, awards: input.fundingProjectStacks[0].awards, summary: { uninvoicedAwardAmount: 200000 }, nextObligationAward: null };
+    input.reimbursementProfile = {
+      profileId: "generic", profileName: "Synthetic general process", postureOptions: [], defaultPostureId: "", selection: "interim_unconfigured_default",
+      interimDefaultReason: "no_profile_for_jurisdiction", submittedToHint: null,
+    } as unknown as Props["reimbursementProfile"];
+    const { container } = render(<GrantsAwardsReimbursementSection {...input} activeFocusedProjectId={project.id} />);
+    const text = container.textContent ?? "";
+    for (const phrase of ["workspace priority", "pre-targeted", "command board", "packet", "postures", "interim default", "billing triage", "this award"]) {
+      expect(text, phrase).not.toContain(phrase);
+    }
+    expect(screen.getByText("Selected")).toBeInTheDocument();
+    expect(container.querySelector("#grants-reimbursement-composer")?.className).toContain("ring-2");
+    expect(screen.getByText("OpenPlan has no reimbursement process for where this workspace works yet, so stages follow Synthetic general process.")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Start a reimbursement request" })).toHaveLength(2);
+  });
+});
 
 describe("Grants award project counts", () => {
   it.each([1, 2])("labels %i projects without implementation terms", (count) => {

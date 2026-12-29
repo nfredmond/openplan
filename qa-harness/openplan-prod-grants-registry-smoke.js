@@ -490,7 +490,7 @@ async function main() {
     await page.goto(`${productionBaseUrl}/grants`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: /^grants$/i }).waitFor({ timeout: 30000 });
     const refreshedAwardStackAfterQueueSection = page.locator('article').filter({ has: page.getByRole('heading', { name: /Workspace award stack and reimbursement posture/i }) }).first();
-    const awardStackTriageLink = refreshedAwardStackAfterQueueSection.getByRole('link', { name: /Review in-flight reimbursement in billing triage/i }).first();
+    const awardStackTriageLink = refreshedAwardStackAfterQueueSection.getByRole('link', { name: /Check the pending request in Invoicing/i }).first();
     await awardStackTriageLink.waitFor({ timeout: 30000 });
     await Promise.all([
       page.waitForURL(/\/invoicing\?.*focusInvoiceId=/i, { timeout: 30000 }),

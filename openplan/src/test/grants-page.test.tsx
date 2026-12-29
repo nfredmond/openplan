@@ -246,10 +246,7 @@ vi.mock("@/components/projects/project-funding-profile-editor", () => ({
 }));
 
 import GrantsPage from "@/app/(app)/grants/(overview)/page";
-import {
-  INTERIM_DEFAULT_RATIONALE,
-  resolveReimbursementProfile,
-} from "@/lib/invoicing/reimbursement-profile-binding";
+import { resolveReimbursementProfile } from "@/lib/invoicing/reimbursement-profile-binding";
 
 async function renderPage(searchParams: { tab?: string; focusOpportunityId?: string } = {}) {
   render(await GrantsPage({ searchParams: Promise.resolve(searchParams) }));
@@ -1054,7 +1051,9 @@ describe("GrantsPage", () => {
       })
     );
     // A posture vocabulary nobody chose is disclosed, never presented as chosen.
-    expect(screen.getByText(new RegExp(INTERIM_DEFAULT_RATIONALE.slice(0, 40)))).toBeInTheDocument();
+    expect(
+      screen.getByText(`OpenPlan does not know where this workspace works, so stages follow ${expectedResolution.binding.profileName}.`)
+    ).toBeInTheDocument();
   });
 
   it("offers award close-out to an admin, a role awards.close allows", async () => {
@@ -1212,7 +1211,7 @@ describe("GrantsPage", () => {
     );
     // A profile the workspace's own geography selected is not an interim
     // default, so no interim-default disclosure appears.
-    expect(screen.queryByText(new RegExp(INTERIM_DEFAULT_RATIONALE.slice(0, 40)))).toBeNull();
+    expect(screen.queryByText(/so stages follow/)).toBeNull();
   });
 
   /**
