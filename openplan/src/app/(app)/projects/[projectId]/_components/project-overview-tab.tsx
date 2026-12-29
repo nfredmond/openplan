@@ -1,4 +1,4 @@
-export { ProjectContracts } from "@/components/invoicing/contracts/project-contracts";
+export { ProjectContracts, readProjectContracts } from "@/components/invoicing/contracts/project-contracts";
 import type { ComponentProps, ReactNode } from "react";
 import Link from "next/link";
 import { Download } from "lucide-react";

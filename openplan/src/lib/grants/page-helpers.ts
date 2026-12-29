@@ -470,8 +470,11 @@ export function getReimbursementPriority(
 }
 
 export function getReimbursementActionLabel(
-  status: ReturnType<typeof buildProjectFundingStackSummary>["reimbursementStatus"]
+  status: ReturnType<typeof buildProjectFundingStackSummary>["reimbursementStatus"],
+  canWriteInvoices: boolean
 ) {
+  // Someone who cannot write a request gets a place to look, not a task.
+  if (!canWriteInvoices) return "View reimbursement requests";
   switch (status) {
     case "not_started":
       return "Start a reimbursement request";

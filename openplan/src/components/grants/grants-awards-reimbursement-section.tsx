@@ -298,7 +298,7 @@ export function GrantsAwardsReimbursementSection({
               const exactBillingTriageInvoice = resolveProjectExactBillingTriageTarget(item.linkedInvoices.filter((invoice) => presentation.openAwardIds.includes(invoice.funding_award_id ?? "")));
               const actionLabel = presentation.financiallyClosed ? "Review closed reimbursement records"
                 : presentation.closureUnassessed && presentation.openAwardIds.length === 0 ? "Review closure records"
-                  : getReimbursementActionLabel(presentation.reimbursementStatus);
+                  : getReimbursementActionLabel(presentation.reimbursementStatus, canWriteInvoices);
               const exactBillingTriageHref = exactBillingTriageInvoice
                 ? buildInvoiceTriageHref({
                     workspaceId,

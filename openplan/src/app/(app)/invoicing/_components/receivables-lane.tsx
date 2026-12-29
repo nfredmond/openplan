@@ -123,9 +123,12 @@ const ENGAGEMENT_KIND_LABELS: Record<string, string> = {
 export async function ReceivablesLane({
   workspaceId,
   canWriteInvoices,
+  canOpenContracts,
 }: {
   workspaceId: string;
   canWriteInvoices: boolean;
+  /** The contract read refuses a viewer, so the link would open a 404. */
+  canOpenContracts: boolean;
 }) {
   const supabase = await createClient();
   // Days past due count on the workspace's calendar; UTC when it cannot be read.
@@ -390,7 +393,7 @@ export async function ReceivablesLane({
                           <li key={engagement.id} className="border border-border/50 bg-background/80 px-3 py-3">
                             <div className="flex flex-wrap items-center gap-2">
                               <p className="text-sm font-semibold text-foreground">{engagement.title}</p>
-                              {engagement.project_id && <Link className="text-sm underline" href={`/invoicing/engagements/${engagement.id}`}>Manage contract</Link>}
+                              {canOpenContracts && engagement.project_id && <Link className="text-sm underline" href={`/invoicing/engagements/${engagement.id}`}>Manage contract</Link>}
                               <StatusBadge tone="info">
                                 {ENGAGEMENT_KIND_LABELS[engagement.engagement_kind] ?? titleCase(engagement.engagement_kind)}
                               </StatusBadge>

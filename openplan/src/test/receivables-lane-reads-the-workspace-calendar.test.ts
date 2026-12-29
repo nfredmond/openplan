@@ -70,7 +70,7 @@ import { ReceivablesLane } from "@/app/(app)/invoicing/_components/receivables-l
 type SummarizeCall = [[unknown, Date, string?], { overdueCount: number }];
 
 async function laneSummary(workspaceId: string) {
-  await ReceivablesLane({ workspaceId, canWriteInvoices: false });
+  await ReceivablesLane({ workspaceId, canWriteInvoices: false, canOpenContracts: true });
   expect(summarizeSpy).toHaveBeenCalledTimes(1);
   const [[, now, timeZone], result] = summarizeSpy.mock.calls[0] as SummarizeCall;
   return { now, timeZone, overdueCount: result.overdueCount };

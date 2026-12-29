@@ -1,0 +1,44 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const range = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => {
+    const query = { select: () => query, eq: () => query, order: () => query, range };
+    return { from: () => query };
+  },
+}));
+import { ProjectContracts, readProjectContracts } from "@/components/invoicing/contracts/project-contracts";
+
+afterEach(cleanup);
+const rows = [{ id: "eng-1", title: "Corridor contract", engagement_kind: "contract" }];
+const show = (props: { rows: typeof rows | null; canOpen: boolean; canCreate: boolean }) =>
+  render(<ProjectContracts projectId="project-1" workspaceId="workspace-1" {...props} />);
+const links = () => screen.queryAllByRole("link").map((link) => link.textContent);
+
+describe("a project's contracts", () => {
+  it("lets a viewer read the titles without a link to a page that refuses them", () => {
+    show({ rows, canOpen: false, canCreate: false });
+    expect(screen.getByText("Corridor contract")).toBeInTheDocument();
+    expect(links()).toEqual(["Open the engagement register"]);
+  });
+
+  it("offers to add a contract only to someone who can", () => {
+    show({ rows: [], canOpen: true, canCreate: false });
+    expect(screen.getByText("No contracts linked to this project yet.")).toBeInTheDocument();
+    expect(links()).toEqual(["Weekly assignment management", "Open the engagement register"]);
+    cleanup();
+    show({ rows: [], canOpen: true, canCreate: true });
+    expect(links()).toEqual(["Weekly assignment management", "Create a project-linked contract in Invoicing"]);
+    cleanup();
+    show({ rows, canOpen: true, canCreate: true });
+    expect(links()).toEqual(["Weekly assignment management", "Corridor contract", "Open the engagement register"]);
+  });
+
+  it("reports a list cut off by a failed read as unread, not as shorter", async () => {
+    range.mockResolvedValueOnce({ data: Array.from({ length: 200 }, (_, i) => ({ ...rows[0], id: `${i}` })), error: null }).mockResolvedValueOnce({ data: null, error: { message: "timeout" } });
+    expect(await readProjectContracts("project-1", "workspace-1")).toBeNull();
+    show({ rows: null, canOpen: true, canCreate: true });
+    expect(screen.getByText(/Contracts could not be read/)).toBeInTheDocument();
+  });
+});
