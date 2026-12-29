@@ -4,7 +4,8 @@ OpenPlan uses Public Sans 2.001 for body and interface text, Space Grotesk 2.000
 for page titles and large figures, and JetBrains Mono 2.211 for monospaced text.
 `layout.tsx` loads the unmodified variable TTF files through `next/font/local`.
 It requests weights 400–700, 400–700 and 400–500 respectively, with swap
-behavior. Public Sans was added on October 10, 2026 (decision D7 of the
+behavior. Pages preload Public Sans and Space Grotesk. JetBrains Mono, the
+largest file, is fetched only when a page shows monospaced text. Public Sans was added on October 10, 2026 (decision D7 of the
 October 1 UI review): it is the U.S. Web Design System typeface, drawn for
 long government text, where Space Grotesk's display letterforms slowed reading.
 Public Sans comes from the same pinned Google Fonts commit as the other two.

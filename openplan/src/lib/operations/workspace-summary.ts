@@ -36,14 +36,13 @@ import {
   describeComparisonSnapshotAggregate,
   getReportNavigationHref,
   getReportPacketFreshness,
-  getReportPacketWorkStatus,
   type ReportPacketFreshness,
   parseStoredFundingSnapshot,
   parseStoredComparisonSnapshotAggregate,
   resolveReportPacketSourceUpdatedAt,
 } from "@/lib/reports/catalog";
 import { artifactSafetyEvidenceReadFailed } from "@/lib/reports/report-registry-freshness";
-import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { PACKET_FRESHNESS_LABELS, getReportPacketWorkStatus } from "@/lib/reports/packet-labels";
 // The Safety module owns its own claim boundary; the operations queue reuses the
 // single-sentence variant verbatim rather than paraphrasing screening output
 // into something stronger on its way to the Command Center.

@@ -52,7 +52,11 @@ import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { buildEngagementCommentMatrixPreview } from "@/lib/engagement/comment-matrix";
 import { getEngagementHandoffReadiness, getEngagementPublicReviewCopyGuard } from "@/lib/engagement/readiness";
-import { loadSurveyBuilderDefinition, aggregateCampaignSurvey } from "@/lib/engagement/survey-responses";
+import {
+  loadSurveyBuilderDefinition,
+  aggregateCampaignSurvey,
+  countSurveyResponsesAwaitingReview,
+} from "@/lib/engagement/survey-responses";
 import { loadCloseLoopEntries } from "@/lib/engagement/close-loop";
 import { loadOperatorNotifications } from "@/lib/notifications/engagement";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
@@ -290,6 +294,14 @@ export default async function EngagementCampaignDetailPage({
   // "N approved responses" above "No active survey questions", and another
   // took the whole panel away as if nobody had answered.
   const surveyResultsUnreadable = reads.check("this campaign's survey results", surveyResults);
+  // Survey responses nobody has decided on yet. Results show approved responses
+  // only, so without this count a campaign with 45 unreviewed responses showed
+  // "Review queue 0" and a blank where the results would be. Null means the
+  // count could not be read, which is not zero.
+  const surveyWaiting = await countSurveyResponsesAwaitingReview(createServiceRoleClient(), campaign.id);
+  const surveyWaitingCount = reads.check("survey responses waiting for review", surveyWaiting)
+    ? null
+    : surveyWaiting.pending + surveyWaiting.flagged;
   // Close-loop entries are operator-authored (RLS client is fine — membership proven above).
   const closeLoopEntries = await loadCloseLoopEntries(supabase, campaign.id);
   // Operator inbox — engagement_notifications has a member SELECT policy, so the
@@ -653,9 +665,9 @@ export default async function EngagementCampaignDetailPage({
         <div data-testid="moderation-honesty-banner">
           <StateBlock
             tone="warning"
-            title="Submissions awaiting review"
+            title="Comments awaiting review"
             description={`${awaitingReviewCount} ${
-              awaitingReviewCount === 1 ? "submission is" : "submissions are"
+              awaitingReviewCount === 1 ? "comment is" : "comments are"
             } waiting for review. Residents currently see none of them. The public page shows approved comments only.`}
             action={
               activeTab === "responses" ? null : (
@@ -958,11 +970,12 @@ export default async function EngagementCampaignDetailPage({
           itemsUnreadable={itemsUnreadable}
           reportsUnreadable={reportsUnreadable}
           counts={counts}
+          surveyWaitingCount={surveyWaitingCount}
           handoffReadiness={handoffReadiness}
           reportCount={reportRecords.length}
           updatedAt={campaign.updated_at}
         />
-        {canManageContextLayers ? <SurveyReviewQueue campaignId={campaign.id} /> : null}
+        {canManageContextLayers ? <SurveyReviewQueue campaignId={campaign.id} calendar={{ timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source }} /> : null}
         <div className="mt-6 min-w-0 space-y-6">
         {/* Refresh Activity each time its tab opens. */}
         {activeTab === "responses" && <EngagementNotificationsInbox campaignId={campaign.id} initialNotifications={notifications} />}
@@ -1112,8 +1125,25 @@ export default async function EngagementCampaignDetailPage({
         ) : surveyResults.approvedResponseCount > 0 ? (
           <EngagementSurveyResults
             approvedResponseCount={surveyResults.approvedResponseCount}
+            waitingForReviewCount={surveyWaitingCount ?? 0}
             questions={surveyResults.questions}
           />
+        ) : surveyWaitingCount ? (
+          <article className="module-section-surface">
+            <div className="module-section-header">
+              <div className="module-section-heading">
+                <p className="module-section-label">Survey results</p>
+                <h2 className="module-section-title">Response summary</h2>
+              </div>
+            </div>
+            <div className="mt-5">
+              <EmptyState
+                title={`${surveyWaitingCount} ${surveyWaitingCount === 1 ? "response is" : "responses are"} waiting for review`}
+                description="Results show approved responses."
+                compact
+              />
+            </div>
+          </article>
         ) : null}
 
         {/*
@@ -1220,9 +1250,9 @@ export default async function EngagementCampaignDetailPage({
                 <p className="module-section-label">Participation insights</p>
                 <h2 className="module-section-title">Heatmap and spatial hotspots</h2>
                 <p className="module-section-description">
-                  Where residents engaged, the mix of what they said, and a screening-grade test for
-                  statistically elevated clusters of negative sentiment, the spatial signal no pure
-                  comment tool surfaces. Not an inferential or representativeness finding.
+                  Where residents engaged, what they said, and a screening test for clusters of
+                  negative comments. It is a screen, not a statistical finding, and does not show
+                  whether respondents represent the community.
                 </p>
               </div>
             </div>

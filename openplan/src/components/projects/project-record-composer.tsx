@@ -21,6 +21,7 @@ import {
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
 import { AssigneePicker } from "@/components/workspaces/assignee-picker";
+import { browserToday, todayIn, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * The record types this composer can create, in the order it presents them.
@@ -75,6 +76,8 @@ type ProjectRecordComposerProps = {
    * a member of two workspaces can be looking at either.
    */
   workspaceId: string;
+  /** The workspace's calendar, which says what day it is for a date that has already happened. */
+  calendar: WorkspaceCalendar;
   /**
    * Which record types this instance offers. The project page splits its record
    * lanes across two tabs — what is owed in Delivery, what was decided in
@@ -152,9 +155,12 @@ function AssigneeRow({
 export function ProjectRecordComposer({
   projectId,
   workspaceId,
+  calendar,
   recordTypes = PROJECT_RECORD_COMPOSER_TYPES,
 }: ProjectRecordComposerProps) {
   const router = useRouter();
+  /** The latest day the calendar offers for something that has already happened. */
+  const today = calendar.source === "utc_fallback" ? browserToday() : todayIn(calendar.timeZone);
 
   // Presentation order is this component's, not the caller's: two tabs whose
   // lists were written in different orders would otherwise offer the same
@@ -299,7 +305,7 @@ export function ProjectRecordComposer({
               <Input type="date" {...flow.text("milestoneTargetDate")} />
             </GuidedFlowRow>
             <GuidedFlowRow flow={flow} name="milestoneActualDate" label="Actual date">
-              <Input type="date" {...flow.text("milestoneActualDate")} />
+              <Input type="date" max={today} {...flow.text("milestoneActualDate")} />
             </GuidedFlowRow>
           </div>
           <GuidedFlowRow flow={flow} name="milestoneNotes" label="Notes">
@@ -448,7 +454,7 @@ export function ProjectRecordComposer({
               <Input type="date" {...flow.text("submittalDueDate")} />
             </GuidedFlowRow>
             <GuidedFlowRow flow={flow} name="submittalSubmittedAt" label="Submission date">
-              <Input type="datetime-local" {...flow.text("submittalSubmittedAt")} />
+              <Input type="datetime-local" max={`${today}T23:59`} {...flow.text("submittalSubmittedAt")} />
             </GuidedFlowRow>
           </div>
           <GuidedFlowRow flow={flow} name="submittalNotes" label="Notes">
@@ -912,7 +918,11 @@ export function ProjectRecordComposer({
               </select>
             </GuidedFlowRow>
             <GuidedFlowRow flow={flow} name="decisionAt" label="Decision date">
-              <Input type="datetime-local" {...flow.text("decisionAt")} />
+              <Input
+                type="datetime-local"
+                max={flow.values.decisionStatus === "proposed" ? undefined : `${today}T23:59`}
+                {...flow.text("decisionAt")}
+              />
             </GuidedFlowRow>
           </div>
           <GuidedFlowRow flow={flow} name="decisionImpact" label="Expected effects">

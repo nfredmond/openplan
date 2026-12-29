@@ -45,6 +45,9 @@ export function RtpBoardPacketsUpdate({
   const makeCount = missingCycleIds.length + makeReportIds.length;
   const updateCount = updateReportIds.length;
   const workCount = makeCount + updateCount;
+  // The button says what the press will do.
+  const [action, busyLabel] =
+    updateCount === 0 ? ["Make", "Making"] : makeCount === 0 ? ["Update", "Updating"] : ["Make or update", "Working"];
 
   async function handleUpdate() {
     setWorking(true);
@@ -114,7 +117,7 @@ export function RtpBoardPacketsUpdate({
           </p>
           <Button type="button" variant="outline" onClick={handleUpdate} disabled={busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCog className="h-4 w-4" />}
-            {busy ? "Updating" : "Update all board packets"}
+            {busy ? busyLabel : `${action} ${packets(workCount)}`}
           </Button>
         </>
       ) : null}

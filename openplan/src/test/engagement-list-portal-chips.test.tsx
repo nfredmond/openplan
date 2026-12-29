@@ -2,13 +2,16 @@ import { render, screen } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-/** A chain that is empty however it is terminated — awaited, or paged with `.range`. */
-function emptyPagedChain(): Record<string, unknown> {
+/** The comments the list reads. Empty unless a test sets it. */
+let itemRows: Record<string, unknown>[] = [];
+
+/** A chain that answers the same however it is terminated — awaited, or paged with `.range`. */
+function pagedChain(): Record<string, unknown> {
   const chain: Record<string, unknown> = {};
   for (const method of ["select", "eq", "in", "order", "limit"]) chain[method] = () => chain;
-  chain.range = async () => ({ data: [], error: null });
+  chain.range = async (from: number, to: number) => ({ data: itemRows.slice(from, to + 1), error: null });
   chain.then = (resolve: (v: { data: unknown[]; error: null }) => unknown) =>
-    resolve({ data: [], error: null });
+    resolve({ data: itemRows, error: null });
   return chain;
 }
 
@@ -30,9 +33,8 @@ const fromMock = vi.fn((table: string) => {
     return { select: () => ({ eq: () => ({ order: projectsOrderMock }) }) };
   }
   if (table === "engagement_items") {
-    // Paged read: `.in()` chains on to `.order().order().range()`. Empty either
-    // way — an empty page is what tells the paging loop it is exhausted.
-    return { select: () => ({ in: () => emptyPagedChain() }) };
+    // Paged read: `.in()` chains on to `.order().order().range()`.
+    return { select: () => ({ in: () => pagedChain() }) };
   }
   if (table === "engagement_categories") {
     return { select: () => ({ in: () => Promise.resolve({ data: [], error: null }) }) };
@@ -111,6 +113,7 @@ async function renderPage() {
 describe("EngagementPage portal status chips", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    itemRows = [];
 
     authGetUserMock.mockResolvedValue({ data: { user: { id: "user-1" } } });
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
@@ -168,5 +171,24 @@ describe("EngagementPage portal status chips", () => {
 
     expect(screen.queryByText(/Portal · Live/)).toBeNull();
     expect(screen.getByText(/Portal · Staged/)).toBeInTheDocument();
+  });
+
+  it("says how many comments wait on each campaign, and nothing when none do", async () => {
+    campaignsOrderMock.mockResolvedValueOnce({
+      data: [campaignRow({ id: "c-busy", title: "Busy campaign" }), campaignRow({ id: "c-done", title: "Reviewed campaign" })],
+      error: null,
+    });
+    const comment = (id: string, campaign_id: string, status: string) => ({
+      id, campaign_id, status, category_id: null, source_type: "public", latitude: null, longitude: null, created_at: "2026-03-10T00:00:00Z", updated_at: "2026-03-10T00:00:00Z",
+    });
+    itemRows = [
+      ...["pending", "pending", "pending", "flagged", "approved", "rejected"].map((status, i) => comment(`b${i}`, "c-busy", status)),
+      comment("d0", "c-done", "approved"),
+    ];
+
+    await renderPage();
+
+    expect(screen.getByRole("link", { name: /Busy campaign/ })).toHaveTextContent("4 comments waiting for review");
+    expect(screen.getByRole("link", { name: /Reviewed campaign/ })).not.toHaveTextContent("waiting for review");
   });
 });

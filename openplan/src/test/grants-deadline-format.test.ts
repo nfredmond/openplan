@@ -68,7 +68,7 @@ describe("formatDeadline", () => {
     expect(formatDeadline(null, "decision", "America/Chicago")).toBe("Not set");
   });
 
-  it("handles null and unparseable values like formatDateTime", () => {
+  it("says not set for null and repeats an unparseable value", () => {
     expect(formatDeadline(null, "closes")).toBe("Not set");
     expect(formatDeadline(undefined, "opens")).toBe("Not set");
     expect(formatDeadline("not-a-date", "closes")).toBe("not-a-date");

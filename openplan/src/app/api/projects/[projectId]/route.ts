@@ -10,14 +10,14 @@ import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { formatMoney } from "@/lib/money/format";
 import { compareMoney, parseOptionalMoney, subtractMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
-import { formatRecordedMoment, instantFromWallClock, todayInWorkspace, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
+import { formatRecordedMoment, instantFromWallClock, isAfterToday, loadWorkspaceCalendar, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import {
   projectDeliveryPhaseSchema,
   projectNameSchema,
   projectPlanTypeSchema,
   projectStatusSchema,
   projectSummarySchema,
-} from "@/lib/projects/project-record-fields";
+} from "@/lib/projects/project-record-schemas";
 import {
   projectDeleteRefusalBody,
   readProjectDeleteOutcome,
@@ -300,8 +300,8 @@ async function saveProjectBudget({
         { status: 400 }
       );
     }
-    const calendar = await todayInWorkspace(supabase, project.workspace_id);
-    if (approvedOn > calendar.today) {
+    const calendar = await loadWorkspaceCalendar(supabase, project.workspace_id);
+    if (isAfterToday(approvedOn, calendar)) {
       return NextResponse.json({ error: "The approval date cannot be in the future." }, { status: 400 });
     }
     const money = (value: number | string) => formatMoney(value, { precision: "cents" });

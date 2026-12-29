@@ -271,6 +271,18 @@ describe("project budget", () => {
     expect(db.decisions).toEqual([]);
   });
 
+  it("takes an approval day already begun somewhere when the workspace has no zone of its own", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-24T22:00:00Z"), toFake: ["Date"] });
+    try {
+      db.timeZone = null;
+      db.budget = "400000.00";
+      expect((await patchCurrent({ ...APPROVED_CHANGE, budgetApprovedOn: "2026-12-26" })).status).toBe(400);
+      expect((await patchCurrent({ ...APPROVED_CHANGE, budgetApprovedOn: "2026-12-25" })).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("accepts the largest amount the column holds", async () => {
     expect((await patchCurrent({ budgetAmount: 999_999_999_999.99 })).status).toBe(200);
     expect(db.budget).toBe("999999999999.99");

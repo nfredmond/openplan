@@ -115,6 +115,16 @@ describe("PATCH /api/workspaces/name", () => {
     }
   });
 
+  it.each([
+    ["!!!", "Use at least one letter or number."],
+    ["\u200b", "Use at least one letter or number."],
+    ["", "Enter a name of 1 to 120 characters."],
+    ["a".repeat(121), "Enter a name of 1 to 120 characters."],
+    ["Two\nlines", "Put the name on one line, without tabs."],
+  ])("names the rule %j broke", async (name, error) => {
+    expect(await (await patch({ workspaceId: A, name })).json()).toEqual({ error });
+  });
+
   it("does not claim a save the database refused", async () => {
     writeError = { message: "permission denied for table workspaces" };
     const response = await patch({ workspaceId: A, name: "Agency" });

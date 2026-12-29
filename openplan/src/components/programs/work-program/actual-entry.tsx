@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, SelectField } from "./fields";
-import { workProgramWord } from "./display";
+import { useEntryZone, workProgramWord } from "./display";
 import type { ActualCommand, ActualVersion } from "@/lib/programs/work-program/reporting";
 import type { WorkProgramDraft } from "@/lib/programs/work-program/schema";
 import { todayIn, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
@@ -22,7 +22,8 @@ const csvFields = { sourceKey: "source ID", entryDate: "date", description: "des
 export function newActual(revisionId: string, canManage: boolean, timeZone: string = UTC_TIME_ZONE): ActualCommand {
  return { requestId: crypto.randomUUID(), entryId: crypto.randomUUID(), expectedVersion: 0, revisionId, kind: "labor", status: "draft", entryDate: todayIn(timeZone), sourceKey: "", sourceReference: "", description: "", staffId: null, projectId: null, contractId: null, timeEntryId: null, spendEntryId: null, hours: null, amount: null, basis: canManage ? "recorded" : "unvalued", rateId: null, billable: false, allocations: [], openingStart: null, openingEnd: null, correctionNote: "", openingBasis: "", reconciliationNote: "", linkedRecordReference: "" };
 }
-export function ActualEntry({ programId, data, save, disabled, timeZone }: { programId: string; data: ReportingData; save: (command: ActualCommand) => Promise<boolean>; disabled: boolean; timeZone?: string }) {
+export function ActualEntry({ programId, data, save, disabled }: { programId: string; data: ReportingData; save: (command: ActualCommand) => Promise<boolean>; disabled: boolean }) {
+ const { timeZone } = useEntryZone();
  const [command, setCommand] = useState<ActualCommand>(() => newActual(data.revisions.at(-1)?.id ?? "", data.canManage, timeZone));
  const [csv, setCsv] = useState(""), [filename, setFilename] = useState("");
  const [mapping, setMapping] = useState<Record<string, string>>({ sourceKey: "source_key", entryDate: "date", description: "description", hours: "hours", amount: "amount" });

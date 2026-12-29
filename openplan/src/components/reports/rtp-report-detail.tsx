@@ -9,6 +9,7 @@ import { ReportReadOnlyDetails } from "@/components/reports/report-read-only-det
 import { RtpReportSectionControls } from "@/components/reports/rtp-report-section-controls";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zone-note";
 import { EmptyState } from "@/components/ui/state-block";
 import { portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import {
@@ -18,7 +19,6 @@ import {
 } from "@/lib/rtp/catalog";
 import {
   describeReportSectionKey,
-  formatDateTime,
   formatReportStatusLabel,
   formatReportTypeLabel,
   getReportPacketFreshness,
@@ -26,6 +26,7 @@ import {
   rtpSectionTitle,
 } from "@/lib/reports/catalog";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
+import { formatWorkspaceTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
 
 /** A missing historical count or a failed live read cannot establish a change. */
@@ -129,8 +130,10 @@ function formatCurrency(value: number | null | undefined) {
 export function RtpReportDetail({
   timeZone,
   canWrite = false,
+  canConfigure = false,
   permissionsUnavailable = false,
   artifactsUnreadable = false,
+  calendar,
   report,
   workspace,
   cycle,
@@ -143,8 +146,11 @@ export function RtpReportDetail({
 }: {
   timeZone?: string;
   canWrite?: boolean;
+  canConfigure?: boolean;
   permissionsUnavailable?: boolean;
   artifactsUnreadable?: boolean;
+  /** The clock for every time on the page. Null when it could not be read. */
+  calendar: WorkspaceCalendar | null;
   report: {
     id: string;
     title: string;
@@ -372,6 +378,8 @@ export function RtpReportDetail({
         }
       />
 
+      <WorkspaceTimeZoneNote calendar={calendar} canSet={canConfigure} />
+
       <div className="space-y-3">
         <div className="flex flex-wrap gap-2">
           {cycle ? <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{formatRtpCycleStatusLabel(cycle.status)}</StatusBadge> : null}
@@ -449,7 +457,7 @@ export function RtpReportDetail({
                 </p>
                 <p className="mt-1 text-xs text-amber-800/90 dark:text-amber-200/90">
                   {report.rtp_basis_stale_marked_at
-                    ? `Noted ${formatDateTime(report.rtp_basis_stale_marked_at, timeZone)}. Generate the report again to use the new run.`
+                    ? `Noted ${formatWorkspaceTime(report.rtp_basis_stale_marked_at, calendar)}. Generate the report again to use the new run.`
                     : "Generate the report again to use the new run."}
                 </p>
               </div>
@@ -464,8 +472,8 @@ export function RtpReportDetail({
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge tone={packetFreshness.tone}>{packetFreshness.label}</StatusBadge>
                 <StatusBadge tone={releaseReviewSummary.tone}>{releaseReviewSummary.label}</StatusBadge>
-                {cycle ? <StatusBadge tone="neutral">Cycle updated {formatDateTime(cycle.updated_at, timeZone)}</StatusBadge> : null}
-                {latestArtifactGeneratedAt ? <StatusBadge tone="neutral">Packet generated {formatDateTime(latestArtifactGeneratedAt, timeZone)}</StatusBadge> : null}
+                {cycle ? <StatusBadge tone="neutral" className="max-w-full shrink whitespace-normal">Cycle updated {formatWorkspaceTime(cycle.updated_at, calendar)}</StatusBadge> : null}
+                {latestArtifactGeneratedAt ? <StatusBadge tone="neutral" className="max-w-full shrink whitespace-normal">Packet generated {formatWorkspaceTime(latestArtifactGeneratedAt, calendar)}</StatusBadge> : null}
                 {comparisonDigest ? <StatusBadge tone="info">Comparison-backed</StatusBadge> : null}
               </div>
               <p className="mt-3 text-sm text-muted-foreground">{releaseReviewSummary.detail}</p>
@@ -563,7 +571,6 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Public comments and responses</h2>
-                <p className="module-section-description">Public engagement and comments on this plan now.</p>
               </div>
             </div>
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
@@ -613,7 +620,7 @@ export function RtpReportDetail({
                     : `${changedDriftItems.length} ${changedDriftItems.length === 1 ? "change" : "changes"}`}
                 </StatusBadge>
                 {currentContext.cycleUpdatedAt ? (
-                  <StatusBadge tone="neutral">Current source updated {formatDateTime(currentContext.cycleUpdatedAt, timeZone)}</StatusBadge>
+                  <StatusBadge tone="neutral" className="max-w-full shrink whitespace-normal">Current source updated {formatWorkspaceTime(currentContext.cycleUpdatedAt, calendar)}</StatusBadge>
                 ) : null}
               </div>
               <div className="mt-4 space-y-2">
@@ -640,7 +647,7 @@ export function RtpReportDetail({
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               <div className="module-metric-card">
                 <p className="module-metric-label">Packet generated</p>
-                <p className="module-metric-value text-sm">{formatDateTime(generationContext.generatedAt, timeZone)}</p>
+                <p className="module-metric-value text-sm">{formatWorkspaceTime(generationContext.generatedAt, calendar)}</p>
               </div>
               <div className="module-metric-card">
                 <p className="module-metric-label">Chapters in scope</p>
@@ -722,9 +729,11 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Packet structure</h2>
-                <p className="module-section-description">{currentContext.enabledSectionKeys === null
-                  ? "Section order and inclusion could not be read."
-                  : canWrite ? "Choose and order the sections. Reset returns to the usual set for this stage." : "Review the saved section order and inclusion below."}</p>
+                {currentContext.enabledSectionKeys === null || !canWrite ? (
+                  <p className="module-section-description">{currentContext.enabledSectionKeys === null
+                    ? "Section order and inclusion could not be read."
+                    : "Review the saved section order and inclusion below."}</p>
+                ) : null}
               </div>
             </div>
             {currentContext.enabledSectionKeys === null ? (
@@ -761,7 +770,6 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Generation history</h2>
-                <p className="module-section-description">Files generated for this report.</p>
               </div>
               <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
                 <FileOutput className="h-5 w-5" />
@@ -781,7 +789,7 @@ export function RtpReportDetail({
                       <StatusBadge tone="neutral">{artifact.artifact_kind.toUpperCase()}</StatusBadge>
                       {index === 0 ? <StatusBadge tone="success">Latest</StatusBadge> : null}
                     </div>
-                    <p className="text-sm text-muted-foreground">Generated {formatDateTime(artifact.generated_at, timeZone)}</p>
+                    <p className="text-sm text-muted-foreground">Generated {formatWorkspaceTime(artifact.generated_at, calendar)}</p>
                     <a
                       href={`/api/reports/${report.id}/artifacts/${artifact.id}/download`}
                       className="module-inline-action w-fit"
@@ -827,7 +835,7 @@ export function RtpReportDetail({
                   <p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground">
                     {cycle.summary?.trim() || "No cycle summary recorded yet."}
                   </p>
-                  <p className="mt-3 text-xs text-muted-foreground">Updated {formatDateTime(cycle.updated_at, timeZone)}</p>
+                  <p className="mt-3 text-xs text-muted-foreground">Updated {formatWorkspaceTime(cycle.updated_at, calendar)}</p>
                 </div>
               </div>
             ) : (
@@ -839,7 +847,6 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Latest HTML packet</h2>
-                <p className="module-section-description">The newest HTML file.</p>
               </div>
             </div>
             {latestHtml ? (

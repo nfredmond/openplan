@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { GrantsFundingNeedEditorSection } from "@/components/grants/grants-funding-need-editor-section";
 import { GrantsOpportunityCreatorSection } from "@/components/grants/grants-opportunity-creator-section";
 import { GrantsOpportunityRegistrySection } from "@/components/grants/grants-opportunity-registry-section";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { GrantsAwardsReimbursementSection } from "@/components/grants/grants-awards-reimbursement-section";
 import { GrantsModelingTriageSection } from "@/components/grants/grants-modeling-triage-section";
 import { GrantsReimbursementTriageSection } from "@/components/grants/grants-reimbursement-triage-section";
@@ -253,9 +253,7 @@ export default async function GrantsPage({
     loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
 
-  const workspaceCalendar = !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
-    ? { timeZone: calendar.timeZone, source: calendar.source }
-    : null;
+  const workspaceCalendar = verifiedCalendar(calendar);
 
   // Pursuit-column tolerance: a deployment that predates migration
   // 20260727000015 rejects the extended select. Fall back to the legacy
@@ -905,6 +903,7 @@ export default async function GrantsPage({
 
       <PageTabPanel tabKey="awards" active={activeTab === "awards"} className="grid gap-6">
           <GrantsAwardConversionSection
+            workspaceCalendar={workspaceCalendar}
             canRecordClosure={canAccessWorkspaceAction("awards.close", membership.role)}
             canLinkProject={canWritePrograms}
             awardedOpportunitiesMissingRecords={awardedOpportunitiesMissingRecords}

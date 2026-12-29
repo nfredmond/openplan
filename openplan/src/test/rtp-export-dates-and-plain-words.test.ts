@@ -16,6 +16,7 @@ process.env.TZ = "America/Los_Angeles";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildRtpExportHtml, type RtpExportHtmlInput } from "@/lib/rtp/export";
+import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const PACIFIC: WorkspaceCalendar = { timeZone: "America/Los_Angeles", source: "workspace_setting" };
@@ -23,7 +24,8 @@ const NO_ZONE_SET: WorkspaceCalendar = { timeZone: "UTC", source: "utc_fallback"
 
 function render(
   calendar: WorkspaceCalendar | null | undefined,
-  cycle: Partial<RtpExportHtmlInput["cycle"]> = {}
+  cycle: Partial<RtpExportHtmlInput["cycle"]> = {},
+  options: RtpExportHtmlInput["options"] = {}
 ): string {
   const input: RtpExportHtmlInput = {
     priorityCriteria: [],
@@ -50,7 +52,7 @@ function render(
       { id: "c1", title: "Draft plan open house", status: "open", engagement_type: "map_comment", summary: null, rtp_cycle_chapter_id: null },
       { id: "c2", title: "Transit chapter survey", status: "open", engagement_type: "survey", summary: null, rtp_cycle_chapter_id: "chapter-1" },
     ],
-    options: calendar === undefined ? {} : { calendar },
+    options: calendar === undefined ? options : { ...options, calendar },
   };
   return buildRtpExportHtml(input);
 }
@@ -76,27 +78,27 @@ describe("the RTP document's dates", () => {
     expect(text).not.toContain("3/14/2027");
   });
 
-  it("prints the public review window on the workspace calendar with the zone named at both ends", () => {
+  it("prints the public review window on the workspace calendar with the zone named once", () => {
     const text = readerText(render(PACIFIC));
-    expect(text).toContain("May 1, 2027, 08:00 PDT to May 20, 2027, 23:59 PDT");
+    expect(text).toContain("May 1, 2027 at 08:00 to May 20, 2027 at 23:59 (America/Los_Angeles)");
     expect(text).not.toContain("May 21");
   });
 
   it("says UTC out loud when the workspace has no time zone, and when the calendar could not be read", () => {
     expect(readerText(render(NO_ZONE_SET))).toContain(
-      "May 1, 2027, 15:00 UTC to May 21, 2027, 06:59 UTC (no workspace time zone set)"
+      "May 1, 2027 at 15:00 to May 21, 2027 at 06:59 (UTC, no workspace time zone set)"
     );
     for (const unread of [null, undefined]) {
       const text = readerText(render(unread));
-      expect(text).toContain("May 1, 2027, 15:00 UTC to May 21, 2027, 06:59 UTC (workspace calendar unavailable)");
-      expect(text).toContain("Generated Dec 25, 2026, 04:10 UTC (workspace calendar unavailable)");
+      expect(text).toContain("May 1, 2027 at 15:00 to May 21, 2027 at 06:59 (UTC, workspace calendar unavailable)");
+      expect(text).toContain("Generated December 25, 2026 at 04:10 (UTC, workspace calendar unavailable)");
     }
   });
 
   it("stamps the cover and the appendix in the workspace's zone", () => {
     const text = readerText(render(PACIFIC));
-    expect(text).toContain("Generated Dec 24, 2026, 20:10 PST");
-    expect(text).toContain("Plan last updated: Dec 19, 2026, 17:30 PST");
+    expect(text).toContain("Generated December 24, 2026 at 20:10 (America/Los_Angeles)");
+    expect(text).toContain("Plan last updated: December 19, 2026 at 17:30 (America/Los_Angeles)");
   });
 
   it("prints no time of day without a zone after it", () => {
@@ -106,7 +108,7 @@ describe("the RTP document's dates", () => {
       expect(times.length).toBeGreaterThanOrEqual(4);
       const unzoned = times.filter((match) => {
         const after = text.slice(match.index! + match[0].length, match.index! + match[0].length + 60);
-        return !/^ (?:UTC|PST|PDT)\b/.test(after);
+        return !/^(?: to [A-Z][a-z]+ \d{1,2}, \d{4} at \d{2}:\d{2})? \((?:UTC|[A-Z][A-Za-z_]+\/)/.test(after);
       });
       expect(unzoned.map((match) => match[0])).toEqual([]);
     }
@@ -189,12 +191,69 @@ describe("the RTP document's words", () => {
     }
   });
 
+  it("states what the financial element is missing without telling staff what to do", () => {
+    const period = {
+      id: "band-1",
+      label: "Near term",
+      startYear: 2027,
+      endYear: 2050,
+      escalationTargetYear: null,
+      costEstimateBasis: "itemized" as const,
+      sortOrder: 0,
+    };
+    const nothingEntered = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026,
+      annualInflationRate: null,
+      bands: [],
+      lines: [],
+      projects: [],
+    });
+    const noRevenue = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026,
+      annualInflationRate: null,
+      bands: [period],
+      lines: [],
+      projects: [],
+    });
+
+    const empty = readerText(render(PACIFIC, {}, { fiscalConstraint: nothingEntered }));
+    expect(empty).toContain("The agency has not published costs and revenue for this plan yet.");
+    const partial = readerText(render(PACIFIC, {}, { fiscalConstraint: noRevenue }));
+    expect(partial).toContain("The agency has not published expected revenue for this plan yet");
+    // A packet prints its project list with a cost subtotal, so a plan with a
+    // priced project and no periods must not say no costs are published.
+    const pricedNoPeriods = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026,
+      annualInflationRate: null,
+      bands: [],
+      lines: [],
+      projects: [
+        {
+          linkId: "link-1",
+          projectId: "project-1",
+          projectName: "Main Street",
+          portfolioRole: "constrained",
+          horizonBandId: null,
+          estimatedCost: 12_000_000,
+          costBasisYear: 2026,
+        },
+      ],
+    });
+    const priced = readerText(render(PACIFIC, {}, { fiscalConstraint: pricedNoPeriods }));
+    expect(priced).not.toContain("The agency has not published costs and revenue for this plan yet.");
+    expect(priced).toContain("The agency has not published the periods this plan");
+    expect(priced).toContain("1 project in the constrained program is not assigned to a funding period");
+    for (const text of [empty, partial, priced]) {
+      expect(text).not.toMatch(/Add the periods|Zero revenue|No revenue assumptions have been recorded/);
+    }
+  });
+
   it("prints what is recorded and no gap when nothing is missing", () => {
     const text = readerText(render(PACIFIC, { status: "draft" }));
     expect(text).toContain("Region Example region");
     expect(text).toContain("Plan years 2027–2050");
     expect(text).toContain(
-      "Adoption target: March 15, 2027 Public review window: May 1, 2027, 08:00 PDT to May 20, 2027, 23:59 PDT"
+      "Adoption target: March 15, 2027 Public review window: May 1, 2027 at 08:00 to May 20, 2027 at 23:59 (America/Los_Angeles)"
     );
     expect(text).not.toContain("Not set");
     expect(text).not.toContain("Setup complete");

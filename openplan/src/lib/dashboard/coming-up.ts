@@ -25,6 +25,7 @@ export type ComingUpKind =
   | "plan-review"
   | "public-review"
   | "adoption"
+  | "nominations"
   | "comment-period"
   | "contract-task"
   | "work-program-review";
@@ -82,6 +83,7 @@ export const COMING_UP_KIND_LABELS: Record<ComingUpKind, string> = {
   "plan-review": "Plan review closes",
   "public-review": "Public review closes",
   adoption: "Adoption target",
+  nominations: "Nominations due",
   "comment-period": "Comment period ends",
   "contract-task": "Contract task",
   "work-program-review": "Work program review",

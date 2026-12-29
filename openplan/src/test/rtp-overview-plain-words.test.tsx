@@ -61,6 +61,7 @@ describe("the regional plan overview", () => {
         scenarioComparisonReadyCount={0}
         workflow={buildRtpCycleWorkflowSummary({ status, readiness })}
         cycle={cycle}
+        calendar={{ timeZone: "UTC", source: "workspace_setting" }}
       />
     );
 

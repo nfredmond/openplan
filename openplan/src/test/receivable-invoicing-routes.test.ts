@@ -699,6 +699,48 @@ describe("POST /api/invoicing/client-invoices", () => {
     expect(response.status).toBe(400);expect(invoiceInsertMock).not.toHaveBeenCalled();
   });
 
+  // An invoice once saved with Invoice date 2026-12-10 and Due 2026-12-01.
+  // These dates have no edit path after the create, so the create refuses.
+  it("refuses a due date before the invoice date, and a period that ends before it starts", async () => {
+    const send = (dates: Record<string, string>) =>
+      postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, ...dates }));
+
+    const due = await send({ invoiceDate: "2026-12-10", dueDate: "2026-12-01" });
+    expect(due.status).toBe(422);
+    expect((await due.json()).error).toBe("The due date cannot be before the invoice date.");
+    const period = await send({ periodStart: "2026-12-15", periodEnd: "2026-12-14" });
+    expect(period.status).toBe(422);
+    expect((await period.json()).error).toBe("The billing period cannot end before it starts.");
+    expect(invoiceInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("accepts a due date on the invoice date, a due date alone and blank dates", async () => {
+    for (const dates of [
+      { invoiceDate: "2026-12-10", dueDate: "2026-12-10" },
+      { dueDate: "2026-12-01" },
+      { invoiceDate: "2026-12-10", dueDate: "", periodStart: "2026-12-01", periodEnd: "2026-12-01" },
+    ]) {
+      const response = await postClientInvoice(
+        jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, ...dates })
+      );
+      expect(response.status).toBe(201);
+      expect(invoiceInsertMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ invoice_date: dates.invoiceDate ?? null, due_date: dates.dueDate || null })
+      );
+    }
+  });
+
+  it("refuses a date that is not a calendar day before writing", async () => {
+    for (const value of ["2026-02-29", "12/10/2026", "soon"]) {
+      const response = await postClientInvoice(
+        jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, dueDate: value })
+      );
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toContain("valid calendar date");
+    }
+    expect(invoiceInsertMock).not.toHaveBeenCalled();
+  });
+
   it("creates the invoice, computes line amounts server-side, and stamps source time entries", async () => {
     const response = await postClientInvoice(
       jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", invoicePayload)

@@ -324,7 +324,7 @@ describe("PublicSurveyForm", () => {
     );
     expect(screen.getByText(/so this map opens on the whole country/i)).toBeTruthy();
     // With no camera the participant is also told what to do about it.
-    expect(screen.getByText(/zoom to your neighbourhood before dropping a pin/i)).toBeTruthy();
+    expect(screen.getByText(/zoom to your neighborhood before dropping a pin/i)).toBeTruthy();
     unmount();
 
     const framed: SourceQuestion = {
@@ -340,7 +340,7 @@ describe("PublicSurveyForm", () => {
       screen.getByText(/This map opens on Franklin County, Ohio, the linked project's study area\./i)
     ).toBeTruthy();
     // The continental instruction belongs only to the unframed case.
-    expect(screen.queryByText(/zoom to your neighbourhood before dropping a pin/i)).toBeNull();
+    expect(screen.queryByText(/zoom to your neighborhood before dropping a pin/i)).toBeNull();
   });
 
   it("blocks submission when nothing is answered and never calls the network", async () => {

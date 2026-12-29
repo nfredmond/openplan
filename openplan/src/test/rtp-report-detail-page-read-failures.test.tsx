@@ -419,6 +419,23 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(document.body).not.toHaveTextContent("private workspace diagnostic");
   });
 
+  it("shows the packet's times on the workspace clock, as the plan list and plan page do", async () => {
+    workspaceMaybeSingleMock.mockResolvedValue({
+      data: { id: "workspace-1", name: "Regional Agency", slug: "regional-agency", time_zone: "America/Denver" }, error: null,
+    });
+    await renderPage();
+    expect(screen.getByText("Packet generated May 1, 2026 at 06:00 (America/Denver)")).toBeInTheDocument();
+    expect(screen.getByText("Generated May 1, 2026 at 06:00 (America/Denver)")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/time zone|\d:\d{2}:\d{2} [AP]M/);
+  });
+
+  it.each([["admin", true], ["member", false]])("says once that no time zone is set, with a link for an %s: %s", async (role, linked) => {
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
+    await renderPage();
+    expect(document.body.textContent?.match(/No workspace time zone is set/g)).toHaveLength(1);
+    expect(screen.queryAllByRole("link", { name: "Set the time zone" })).toHaveLength(linked ? 1 : 0);
+  });
+
   it("still publishes the ordinary drift verdicts when every read SUCCEEDS", async () => {
     await renderPage();
 
@@ -580,7 +597,8 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     if (role === "owner") {
       expect(screen.getByText("Use the generation control to save the first packet file.")).toBeInTheDocument();
       expect(screen.getByText("Use the generation control to save an HTML packet preview.")).toBeInTheDocument();
-      expect(screen.getByText("Choose and order the sections. Reset returns to the usual set for this stage.")).toBeInTheDocument();
+      const structure = screen.getByRole("heading", { name: "Packet structure" }).closest("article")!;
+      expect(structure.querySelector(".module-section-description")).toBeNull();
       expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
       expect(screen.queryByText("A workspace editor can generate the first packet file.")).not.toBeInTheDocument();
     } else {
@@ -607,7 +625,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(structure).toHaveTextContent("Saved report sections could not be read. Reload this page to try again.");
     expect(within(structure).queryByText("No sections configured")).not.toBeInTheDocument();
     expect(structure).not.toHaveTextContent("This packet record has no sections yet.");
-    expect(structure).not.toHaveTextContent(/Choose and order the sections|Review the saved section order/);
+    expect(structure).not.toHaveTextContent(/Review the saved section order/);
     expect(screen.getByText("Files: 1")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
       "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");

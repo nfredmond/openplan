@@ -122,7 +122,7 @@ describe("RTP quick-create modeling evidence binding", () => {
     );
     expect(screen.getByText("2 board packets not made yet. 1 board packet out of date.")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+    fireEvent.click(screen.getByRole("button", { name: /\d+ board packets?$/ }));
 
     expect(await screen.findByText("Made 2 board packets. Updated 1 board packet.")).toBeInTheDocument();
     expect(createRtpPacketRecordMock).toHaveBeenCalledExactlyOnceWith({
@@ -148,7 +148,7 @@ describe("RTP quick-create modeling evidence binding", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+    fireEvent.click(screen.getByRole("button", { name: /\d+ board packets?$/ }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Stopped after 1 of 2. Try again to finish the rest."
@@ -157,7 +157,7 @@ describe("RTP quick-create modeling evidence binding", () => {
     expect(refreshMock).toHaveBeenCalled();
     expect(screen.getByRole("button")).toBeDisabled();
     finishRefresh();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Update all board packets" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: /board packets?$/ })).toBeEnabled());
   });
 
   it("resets changed layouts once, before it makes any file", async () => {
@@ -172,7 +172,7 @@ describe("RTP quick-create modeling evidence binding", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+    fireEvent.click(screen.getByRole("button", { name: /\d+ board packets?$/ }));
     expect(await screen.findByText("Updated 2 board packets.")).toBeInTheDocument();
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -189,7 +189,7 @@ describe("RTP quick-create modeling evidence binding", () => {
       <RtpBoardPacketsUpdate missingCycleIds={[]} resetCycleIds={["rtp-1"]} makeReportIds={[]} updateReportIds={["report-1", "report-2"]} />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+    fireEvent.click(screen.getByRole("button", { name: /\d+ board packets?$/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Stopped after 0 of 2.");
     expect(generateReportArtifactMock).not.toHaveBeenCalled();
   });

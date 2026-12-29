@@ -53,6 +53,7 @@ describe("RtpReportDetail", () => {
     const html = "<style>.grid { grid-template-columns: repeat(2, 1fr); }</style><p>Synthetic packet preview</p><script>window.packetScriptRan = true</script>";
     render(
       <RtpReportDetail
+        calendar={null}
         {...permissions}
         report={{
           id: "report-1",
@@ -201,6 +202,7 @@ describe("RtpReportDetail", () => {
     } : {};
     render(
       <RtpReportDetail
+        calendar={null}
         report={{
           id: "report-1",
           title: "Nevada County RTP Packet",

@@ -5,7 +5,7 @@ import { computeLineItemAmount, summarizeClientInvoiceTotals } from "@/lib/invoi
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
-import { loadWorkspaceCalendar, todayIn, todayInWorkspace } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, todayIn, todayInWorkspace, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import {
   isWriteFailure,
@@ -215,7 +215,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (enteredDay !== undefined) {
       const sending = parsed.data.status === "sent";
       const calendar = await loadWorkspaceCalendar(supabase, invoice.workspace_id);
-      if (calendar.readError !== null || (calendar.setting && calendar.source !== "workspace_setting")) {
+      if (!verifiedCalendar(calendar)) {
         audit.warn("workspace_calendar_unreadable", { workspaceId: invoice.workspace_id, message: calendar.readError });
         return NextResponse.json({ error: "Could not verify the workspace calendar. Check the time zone and try again." }, { status: 503 });
       }

@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money/format";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 export const PROGRAM_TYPE_OPTIONS = [
@@ -50,6 +51,23 @@ export const FUNDING_AWARD_MATCH_POSTURE_OPTIONS = [
   { value: "unfunded", label: "Unfunded" },
   { value: "not_required", label: "Not required" },
 ] as const;
+
+/**
+ * `funding_awards.match_amount` is NOT NULL DEFAULT 0, so a typed zero cannot
+ * be told from a match nobody entered unless the status says none is required.
+ * A surface prints `fundingAwardMatchZeroOrBlankText` for such a match instead
+ * of claiming either.
+ */
+export function isFundingAwardMatchZeroOrBlank(
+  amount: number | string | null | undefined,
+  posture: string | null | undefined
+): boolean {
+  return Number(amount ?? 0) === 0 && posture !== "not_required";
+}
+
+export function fundingAwardMatchZeroOrBlankText(currency?: string | null): string {
+  return `${formatMoney(0, { precision: "cents", currency })} or not entered`;
+}
 
 /**
  * The spending statuses a planner may set directly, on a create form or an edit.
@@ -347,12 +365,6 @@ export function fundingAwardRiskFlagTone(
   if (riskFlag === "watch") return "warning";
   if (riskFlag === "none") return "success";
   return "neutral";
-}
-
-export function formatProgramDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
 }
 
 export function formatFiscalWindow(

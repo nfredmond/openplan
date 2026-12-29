@@ -82,6 +82,6 @@ describe("Invoices & Reimbursements loads its reads together", () => {
     expect(cash.positions.map((position) => position.id)).toEqual(
       invoices.map((invoice) => invoice.id).filter((id) => id !== "invoice-3" && id !== "invoice-14")
     );
-    expect(cash).toMatchObject({ restrictedIds: ["invoice-14"], failed: false });
+    expect(cash).toMatchObject({ restrictedIds: ["invoice-14"], unreadIds: [], failed: false });
   });
 });

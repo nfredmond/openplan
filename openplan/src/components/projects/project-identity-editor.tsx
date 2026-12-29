@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, Loader2, MapPin, Pencil, Trash2, X } from "lucide-react";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -147,6 +148,11 @@ export function ProjectIdentityEditor({
    */
   const [uploadedBoundary, setUploadedBoundary] = useState<unknown>(null);
   const [savingPlace, setSavingPlace] = useState(false);
+
+  // Escape closes the form only while there is no typed summary to lose.
+  const focus = useInlineFormFocus<HTMLButtonElement>(editing, () => {
+    if (!saving && summary === (project.summary ?? "")) resetToRecord();
+  });
 
   function resetToRecord() {
     setName(project.name);
@@ -353,7 +359,7 @@ export function ProjectIdentityEditor({
           </div>
         </div>
         {canWrite && !editing ? (
-          <Button variant="outline" onClick={() => setEditing(true)}>
+          <Button ref={focus.triggerRef} variant="outline" onClick={() => setEditing(true)}>
             <Pencil className="h-4 w-4" />
             Edit project
           </Button>
@@ -391,7 +397,7 @@ export function ProjectIdentityEditor({
           ) : null}
         </dl>
       ) : (
-        <form className="mt-4 grid gap-4 md:grid-cols-2" onSubmit={handleSave}>
+        <form ref={focus.formRef} onKeyDown={focus.onKeyDown} className="mt-4 grid gap-4 md:grid-cols-2" onSubmit={handleSave}>
           <div className="space-y-2 md:col-span-2">
             <label className="text-sm font-medium text-foreground" htmlFor="project-name">
               Name

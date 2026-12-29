@@ -10,9 +10,11 @@ import {
 import {
   formatRtpChapterStatusLabel,
   formatRtpCycleStatusLabel,
+  formatRtpDate,
   formatRtpPortfolioRoleLabel,
   projectListPeriodOrder,
   projectListRoleRank,
+  formatRtpReviewWindow,
   titleizeRtpValue,
   type RtpPublicReviewSummary,
 } from "@/lib/rtp/catalog";
@@ -41,12 +43,9 @@ import {
   type PortfolioFundingSnapshot,
   type ProjectFundingProfileScan,
 } from "@/lib/projects/funding";
-import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 import { formatMoney, ROUNDED_MONEY_NOTE, type MoneyPrecision } from "@/lib/money/format";
 import {
-  calendarDayOf,
-  formatRecordedMoment,
-  UTC_TIME_ZONE,
+  formatWorkspaceRecordTime,
   type WorkspaceCalendar,
 } from "@/lib/time/workspace-calendar";
 
@@ -227,33 +226,9 @@ function esc(value: string): string {
  */
 type RtpExportCalendar = WorkspaceCalendar | null;
 
-/**
- * A stored day as "March 15, 2027". A date-only value (the adoption target) is
- * printed as stored and never shifted: read as an instant it is midnight UTC,
- * which is the evening before on a server west of UTC.
- */
-function formatRtpExportDay(value: string | null | undefined, calendar: RtpExportCalendar): string {
-  if (!value) return "Not set";
-  const day = calendarDayOf(value, calendar?.timeZone ?? UTC_TIME_ZONE);
-  return (day && formatRecordedMoment(day, UTC_TIME_ZONE)) ?? value;
-}
-
-/** Use the same clock as the other reports. Disclose why we fell back to UTC. */
+/** An instant with its clock and zone named: "May 20, 2027 at 23:59 (America/Los_Angeles)". */
 function formatRtpExportMoment(value: string | null | undefined, calendar: RtpExportCalendar): string {
-  if (!value) return "Not set";
-  const printed = formatEvidenceTimestamp(value, calendar?.timeZone);
-  if (!calendar) return printed + " (workspace calendar unavailable)";
-  return calendar.source === "utc_fallback" ? printed + " (no workspace time zone set)" : printed;
-}
-
-/** Name the zone at both ends. A window can span a daylight saving change. */
-function formatRtpReviewWindow(
-  openAt: string | null | undefined,
-  closeAt: string | null | undefined,
-  calendar: RtpExportCalendar
-): string {
-  if (!openAt || !closeAt) return "Not set";
-  return `${formatEvidenceTimestamp(openAt, calendar?.timeZone)} to ${formatRtpExportMoment(closeAt, calendar)}`;
+  return value ? formatWorkspaceRecordTime(value, calendar) : "Not set";
 }
 
 /**
@@ -303,9 +278,9 @@ function buildRtpAdoptionRecordChecklist(input: {
   cycle: RtpExportCycle;
   chapters: RtpExportChapter[];
   stats: ReturnType<typeof buildRtpExportStats>;
-  calendar: RtpExportCalendar;
+  reviewWindow: string;
 }): Array<{ label: string; status: string; detail: string }> {
-  const { cycle, chapters, stats, calendar } = input;
+  const { cycle, chapters, stats, reviewWindow } = input;
   const adoptionChapter = chapters.find(
     (chapter) =>
       chapter.section_type === "compliance" ||
@@ -322,12 +297,12 @@ function buildRtpAdoptionRecordChecklist(input: {
     },
     {
       label: "Adoption target",
-      status: formatRtpExportDay(cycle.adoption_target_date, calendar),
+      status: formatRtpDate(cycle.adoption_target_date),
       detail: cycle.adoption_target_date ? "" : "No adoption target date is recorded.",
     },
     {
       label: "Public review window",
-      status: formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar),
+      status: reviewWindow,
       detail: publicReviewReady ? "" : "The public review open and close dates are not both recorded.",
     },
     {
@@ -602,7 +577,13 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
   const composition: RtpExportComposition = options?.composition ?? "whole_plan";
   const stats = buildRtpExportStats({ chapters, linkedProjects, campaigns });
   const calendar = options?.calendar ?? null;
-  const adoptionRecordChecklist = buildRtpAdoptionRecordChecklist({ cycle, chapters, stats, calendar });
+  const reviewWindow = formatRtpReviewWindow(
+    cycle.public_review_open_at,
+    cycle.public_review_close_at,
+    calendar,
+    formatWorkspaceRecordTime
+  );
+  const adoptionRecordChecklist = buildRtpAdoptionRecordChecklist({ cycle, chapters, stats, reviewWindow });
   const documentTitle = options?.documentTitle?.trim() || cycle.title;
   const publicReviewSummary = options?.publicReviewSummary ?? null;
   const modelingEvidence = options?.modelingEvidence ?? [];
@@ -614,10 +595,8 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
     <h2 class="section-title">${esc(rtpSectionTitle("cycle_overview"))}</h2>
     <p>${esc(cycle.summary?.trim() || "No summary is recorded for this plan.")}</p>
     <div class="grid">
-      <div class="card"><strong>Adoption target</strong><br/>${esc(formatRtpExportDay(cycle.adoption_target_date, calendar))}</div>
-      <div class="card"><strong>Public review window</strong><br/>${esc(
-        formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar)
-      )}</div>
+      <div class="card"><strong>Adoption target</strong><br/>${esc(formatRtpDate(cycle.adoption_target_date))}</div>
+      <div class="card"><strong>Public review window</strong><br/>${esc(reviewWindow)}</div>
       <div class="card"><strong>Projects</strong><br/>${linkedProjects.length}</div>
       <div class="card"><strong>Engagement campaigns</strong><br/>${campaigns.length}</div>
     </div>
@@ -664,7 +643,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
               ? "Year-of-expenditure dollars"
               : "Constant dollars: no inflation rate recorded"
           )}</p>
-    <p>${esc(describeRtpFiscalConstraint(fiscal))}</p>
+    <p>${esc(describeRtpFiscalConstraint(fiscal, { audience: "public" }))}</p>
     ${
       fiscal.bands.length > 0
         ? `<div class="financial-table-wrap" role="region" aria-label="Revenue and costs by period" tabindex="0"><table class="financial-table"><thead><tr><th>Period</th><th>Revenue</th><th>Projects</th><th>O&amp;M</th><th>Balance</th></tr></thead><tbody>${fiscal.bands

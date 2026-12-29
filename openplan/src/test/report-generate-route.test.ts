@@ -1,6 +1,7 @@
 import { buildSafetySeedPreview } from "@/lib/grants/ss4a-safety-seed";
 import { guidedReportSelectionFixture } from "@/test/fixtures/guided-report-evidence";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
+import { formatWorkspaceRecordTime } from "@/lib/time/workspace-calendar";
 import { sortedSelectColumns } from "./helpers/sorted-select-columns";
 const verifyGuidedReportMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/reports/guided-comparison-server", async (importOriginal) => ({
@@ -1876,7 +1877,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
         expect(response.status).toBe(200);
         const [document, options] = renderReportPdfMock.mock.calls[0];
-        expect(document).toContain(formatEvidenceTimestamp(artifactsInsertMock.mock.calls[0][0].generated_at as string));
+        // The file prints the saved generation time, not a second reading of the clock.
+        const generatedAt = artifactsInsertMock.mock.calls[0][0].generated_at as string;
+        expect(document).toContain(target === "rtp"
+          ? formatWorkspaceRecordTime(generatedAt, { timeZone: "UTC", source: "utc_fallback" })
+          : formatEvidenceTimestamp(generatedAt));
         expect(options.generatedAt).toBeNull();
         expect(serviceStorageUploadMock).toHaveBeenCalledTimes(1);
         const [path, bytes] = serviceStorageUploadMock.mock.calls[0];

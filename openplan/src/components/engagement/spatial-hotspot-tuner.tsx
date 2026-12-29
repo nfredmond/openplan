@@ -104,7 +104,7 @@ export function SpatialHotspotTuner({
       <div className="rounded-lg border border-border/60 bg-background/40 px-4 py-3">
         <div className="flex flex-wrap items-end gap-4">
           <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-            <span>Cluster radius (metres)</span>
+            <span>Cluster radius (meters)</span>
             <input
               type="number"
               min={25}

@@ -118,7 +118,7 @@ vi.mock("@/lib/workspaces/current", () => ({
 }));
 
 vi.mock("@/components/programs/program-creator", () => ({
-  ProgramCreator: () => <div data-testid="program-creator" />,
+  ProgramCreator: ({ calendar }: { calendar: unknown }) => <div data-testid="program-creator" data-calendar={JSON.stringify(calendar)} />,
 }));
 
 vi.mock("@/components/programs/funding-opportunity-creator", () => ({
@@ -291,6 +291,12 @@ describe("ProgramsPage", () => {
     expect(screen.queryByText(/^(Owner|Cadence|How often) /)).not.toBeInTheDocument();
   });
 
+  it("tells the new-program form when the workspace calendar could not be read", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+    await renderPage();
+    expect(screen.getByTestId("program-creator")).toHaveAttribute("data-calendar", "null");
+  });
+
   // An opportunity's dates printed on the server's clock with no zone named, so
   // a 5 p.m. Central deadline read "11:00 PM" on a server that keeps UTC.
   it("shows an opportunity's dates on the workspace's clock and names the zone", async () => {
@@ -327,6 +333,7 @@ describe("ProgramsPage", () => {
     expect(screen.getByText("Opens February 1, 2027 at 09:00 (America/Chicago)")).toBeInTheDocument();
     expect(screen.getByText("Closes March 4, 2027 at 17:00 (America/Chicago)")).toBeInTheDocument();
     expect(screen.getByText("Decision due February 20, 2027 at 00:30 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Updated December 1, 2026 at 12:00 (America/Chicago)")).toBeInTheDocument();
   });
 
   it("counts linked projects when a cycle has no primary project", async () => {

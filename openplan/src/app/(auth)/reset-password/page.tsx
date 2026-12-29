@@ -1,8 +1,7 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { isResetSessionGone, passwordUpdateFailureMessage } from "@/lib/auth/auth-form-errors";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -22,12 +21,15 @@ function noticeClass(tone: "info" | "success" | "danger") {
 const MIN_PASSWORD_LENGTH = 8;
 
 function ResetPasswordForm() {
-  const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [sessionState, setSessionState] = useState<"checking" | "ready" | "missing">("checking");
+  const [sessionState, setSessionState] = useState<"checking" | "ready" | "missing" | "saved">("checking");
+  // The account the change applies to. The form is also opened by choice from
+  // the account area, where nothing else on the page names it.
+  const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  const savedHeadingRef = useRef<HTMLHeadingElement>(null);
 
   // The callback route redeems the emailed code into a session before landing
   // here, so a real recovery visit already has one. Arriving without a session
@@ -38,12 +40,19 @@ function ResetPasswordForm() {
     void createClient()
       .auth.getUser()
       .then(({ data }) => {
-        if (active) setSessionState(data.user ? "ready" : "missing");
+        if (!active) return;
+        setAccountEmail(data.user?.email ?? null);
+        setSessionState(data.user ? "ready" : "missing");
       });
     return () => {
       active = false;
     };
   }, []);
+
+  // The form and its focused button are gone once the password is saved.
+  useEffect(() => {
+    if (sessionState === "saved") savedHeadingRef.current?.focus();
+  }, [sessionState]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -73,8 +82,7 @@ function ResetPasswordForm() {
       return;
     }
 
-    router.push("/dashboard");
-    router.refresh();
+    setSessionState("saved");
   }
 
   if (sessionState === "checking") {
@@ -110,13 +118,37 @@ function ResetPasswordForm() {
     );
   }
 
+  if (sessionState === "saved") {
+    return (
+      <section className="rounded-xl border border-border bg-card shadow-sm">
+        <header className="border-b border-border/60 px-6 py-5 sm:px-7">
+          <h1
+            ref={savedHeadingRef}
+            tabIndex={-1}
+            className="text-2xl font-semibold tracking-tight outline-none sm:text-3xl"
+          >
+            Password changed
+          </h1>
+          {accountEmail ? (
+            <p className="mt-2 text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">{accountEmail}</p>
+          ) : null}
+        </header>
+        <div className="px-6 py-5 sm:px-7">
+          <Button asChild className="min-h-11 w-full">
+            <Link href="/dashboard">Go to your dashboard</Link>
+          </Button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="rounded-xl border border-border bg-card shadow-sm">
       <header className="border-b border-border/60 px-6 py-5 sm:px-7">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">New password</h1>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          At least {MIN_PASSWORD_LENGTH} characters. You&apos;ll go straight to your dashboard afterwards.
-        </p>
+        {accountEmail ? (
+          <p className="mt-2 text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">For {accountEmail}</p>
+        ) : null}
       </header>
 
       <div className="space-y-4 px-6 py-5 sm:px-7">
@@ -132,8 +164,12 @@ function ResetPasswordForm() {
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                aria-describedby="password-rule"
                 required
               />
+              <p id="password-rule" className="text-sm text-muted-foreground">
+                Use at least {MIN_PASSWORD_LENGTH} characters.
+              </p>
             </div>
             <div className="space-y-2">
               <label htmlFor="confirm" className="text-sm font-medium text-foreground">
@@ -156,9 +192,12 @@ function ResetPasswordForm() {
             </p>
           ) : null}
 
-          <div className="border-t border-border/60 pt-4">
-            <Button type="submit" className="min-h-11 w-full" disabled={loading}>
+          <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row">
+            <Button type="submit" className="min-h-11 sm:flex-1" disabled={loading}>
               {loading ? "Saving..." : "Set new password"}
+            </Button>
+            <Button asChild variant="outline" className="min-h-11 sm:flex-1">
+              <Link href="/dashboard">Cancel</Link>
             </Button>
           </div>
         </form>

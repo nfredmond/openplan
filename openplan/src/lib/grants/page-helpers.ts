@@ -11,7 +11,6 @@ import {
 } from "@/lib/grants/modeling-evidence";
 import type { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
-import { formatMoney } from "@/lib/money/format";
 import { isAwardedFundingOpportunity, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
 import { UTC_TIME_ZONE, formatRecordedMoment } from "@/lib/time/workspace-calendar";
 import { isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
@@ -338,11 +337,6 @@ export function buildFocusedOpportunityCardHref(opportunityId: string | null | u
   return `/grants?${params.toString()}#funding-opportunity-${opportunityId}`;
 }
 
-export function formatCurrency(value: number | string | null | undefined) {
-  if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value))) return "Unassessed";
-  return formatMoney(value, { precision: "cents", absent:"Unassessed" });
-}
-
 export function titleize(value: string | null | undefined): string {
   if (!value) return "Unknown";
   return value
@@ -377,14 +371,8 @@ export function formatInvoiceQueueReason(reason: string) {
   return reason.replace(/^Exact award relink is ready now:\s*/i, "");
 }
 
-export function formatDateTime(value: string | null | undefined) {
-  if (!value) return "Not set";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
 /**
- * Deadline-aware variant of formatDateTime. Records created from grants.gov
+ * An opportunity date with its time. Records created from grants.gov
  * synopses carry synthetic sentinel times (00:00:00Z opens, 23:59:59Z closes)
  * because the API publishes dates only — rendering those as precise local
  * timestamps would fabricate a deadline time. Sentinels render date-only,

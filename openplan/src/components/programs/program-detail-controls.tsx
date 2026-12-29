@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { PROGRAM_STATUS_OPTIONS, PROGRAM_TYPE_OPTIONS } from "@/lib/programs/catalog";
+import { dateTimeInputOf, instantFromWallClock, workspaceZoneLabel, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type ProjectOption = {
   id: string;
@@ -47,26 +48,9 @@ type ProgramDetailControlsProps = {
   };
   /** The program's links could not be read, so `selectedLinks` is empty rather than true. */
   linksUnreadable: boolean;
+  /** Dates are entered and shown on the workspace calendar. Null when it could not be read; the dates are then UTC. */
+  calendar?: WorkspaceCalendar | null;
 };
-
-function toLocalDateTimeValue(value: string | null | undefined): string {
-  if (!value) return "";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "";
-
-  const year = parsed.getFullYear();
-  const month = String(parsed.getMonth() + 1).padStart(2, "0");
-  const day = String(parsed.getDate()).padStart(2, "0");
-  const hour = String(parsed.getHours()).padStart(2, "0");
-  const minute = String(parsed.getMinutes()).padStart(2, "0");
-  return `${year}-${month}-${day}T${hour}:${minute}`;
-}
-
-function fromLocalDateTimeValue(value: string): string | null {
-  if (!value) return null;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
-}
 
 /** The kinds of link this form edits. The picker saves projects on its own. */
 const LINK_KINDS = ["plan", "report", "engagement_campaign"] as const;
@@ -88,8 +72,11 @@ export function ProgramDetailControls({
   engagementCampaigns,
   selectedLinks,
   linksUnreadable,
+  calendar,
 }: ProgramDetailControlsProps) {
   const router = useRouter();
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const zoneLabel = workspaceZoneLabel(calendar);
   const [title, setTitle] = useState(program.title);
   const [summary, setSummary] = useState(program.summary ?? "");
   const [status, setStatus] = useState(program.status);
@@ -101,8 +88,8 @@ export function ProgramDetailControls({
     program.fiscal_year_start ? String(program.fiscal_year_start) : ""
   );
   const [fiscalYearEnd, setFiscalYearEnd] = useState(program.fiscal_year_end ? String(program.fiscal_year_end) : "");
-  const [nominationDueAt, setNominationDueAt] = useState(toLocalDateTimeValue(program.nomination_due_at));
-  const [adoptionTargetAt, setAdoptionTargetAt] = useState(toLocalDateTimeValue(program.adoption_target_at));
+  const [nominationDueAt, setNominationDueAt] = useState(dateTimeInputOf(program.nomination_due_at, timeZone));
+  const [adoptionTargetAt, setAdoptionTargetAt] = useState(dateTimeInputOf(program.adoption_target_at, timeZone));
   const [links, setLinks] = useState<Record<LinkKind, string[]>>({
     plan: selectedLinks.plans,
     report: selectedLinks.reports,
@@ -140,8 +127,8 @@ export function ProgramDetailControls({
           sponsorAgency: sponsorAgency.trim() ? sponsorAgency.trim() : null,
           fiscalYearStart: fiscalYearStart ? Number(fiscalYearStart) : null,
           fiscalYearEnd: fiscalYearEnd ? Number(fiscalYearEnd) : null,
-          nominationDueAt: fromLocalDateTimeValue(nominationDueAt),
-          adoptionTargetAt: fromLocalDateTimeValue(adoptionTargetAt),
+          nominationDueAt: instantFromWallClock(nominationDueAt, timeZone),
+          adoptionTargetAt: instantFromWallClock(adoptionTargetAt, timeZone),
           ...(changedKinds.length > 0
             ? {
                 replaceLinkTypes: changedKinds,
@@ -309,7 +296,7 @@ export function ProgramDetailControls({
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="program-control-nomination" className="text-compact font-semibold">
-                Nomination due
+                Nomination due ({zoneLabel})
               </label>
               <Input
                 id="program-control-nomination"
@@ -321,7 +308,7 @@ export function ProgramDetailControls({
 
             <div className="space-y-1.5">
               <label htmlFor="program-control-adoption" className="text-compact font-semibold">
-                Adoption target
+                Adoption target ({zoneLabel})
               </label>
               <Input
                 id="program-control-adoption"

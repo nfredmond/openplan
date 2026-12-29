@@ -7,6 +7,7 @@ import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
 import { runGtfsIngest } from "@/lib/gtfs/ingest";
+import { FEED_NAME_MAX_LENGTH } from "@/lib/data-sources/record-input";
 import { managedGtfsEnabled, managedGtfsRouteSubmission } from "@/lib/gtfs/managed-route";
 import { resolveManagedGtfsSubmission } from "@/lib/gtfs/managed-source";
 import {
@@ -74,7 +75,7 @@ const uploadQuerySchema = z
     feedId: z.string().uuid().optional(),
     filename: z.string().trim().min(1).max(255).optional(),
     /** What to call the feed until the parse names it. */
-    label: z.string().trim().min(1).max(120).optional(),
+    label: z.string().trim().min(1).max(FEED_NAME_MAX_LENGTH).optional(),
   })
   .strict();
 

@@ -447,6 +447,13 @@ describe("/api/funding-awards", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("refuses an award obligated on a day still ahead", async () => {
+    const response = await postFundingAwards(jsonRequest({ projectId: PROJECT_ID, title: "ATP award", awardedAmount: 1000, obligatedOn: "2999-01-01" }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "The obligated date cannot be in the future." });
+    expect(awardsInsertMock).not.toHaveBeenCalled();
+  });
+
   it("never records an imported closure without a stated basis", async () => {
     const response = await postFundingAwards(
       jsonRequest({

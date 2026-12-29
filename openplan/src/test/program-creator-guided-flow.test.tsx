@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { ProgramCreator } from "@/components/programs/program-creator";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { PROGRAM_FUNDING_CLASSIFICATION_OPTIONS } from "@/lib/programs/catalog";
 
 /**
@@ -45,8 +46,8 @@ function next() {
 }
 
 /** Fill the two required answers and land on the dates step. */
-function openToDates() {
-  render(<ProgramCreator projects={PROJECTS} />);
+function openToDates(calendar: WorkspaceCalendar | null = { timeZone: "America/Denver", source: "workspace_setting" }) {
+  render(<ProgramCreator projects={PROJECTS} calendar={calendar} />);
   fireEvent.click(screen.getByTestId("program-creator-open"));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "2027 RTIP package" } });
   fireEvent.change(screen.getByLabelText("Funding cycle"), {
@@ -64,10 +65,15 @@ describe("the program creator", () => {
     expect(screen.queryByLabelText("Name")).toBeNull();
   });
 
+  it("says the calendar is unavailable, not unset, when it could not be read", () => {
+    openToDates(null);
+    expect(screen.getByLabelText("Nominations due (UTC, workspace calendar unavailable)")).toBeInTheDocument();
+  });
+
   it("posts every field the inline form posted", async () => {
     openToDates();
     fireEvent.change(screen.getByLabelText("First fiscal year"), { target: { value: "2027" } });
-    fireEvent.change(screen.getByLabelText("Nominations due"), {
+    fireEvent.change(screen.getByLabelText("Nominations due (America/Denver)"), {
       target: { value: "2026-11-01T17:00" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Create the program" }));
@@ -86,8 +92,8 @@ describe("the program creator", () => {
     expect(body.fundingClassification).toBe(PROGRAM_FUNDING_CLASSIFICATION_OPTIONS[0].value);
     // A number, not the string the input holds.
     expect(body.fiscalYearStart).toBe(2027);
-    // An instant, not the local wall-clock string.
-    expect(body.nominationDueAt).toBe(new Date("2026-11-01T17:00").toISOString());
+    // 5 p.m. on the workspace's clock (UTC-7 that evening), whatever zone the browser is in.
+    expect(body.nominationDueAt).toBe("2026-11-02T00:00:00.000Z");
     // Untouched optionals absent.
     for (const key of ["projectId", "sponsorAgency", "ownerLabel", "cadenceLabel", "summary", "fiscalYearEnd", "adoptionTargetAt"]) {
       expect(key in body, `${key} should be absent when blank`).toBe(false);

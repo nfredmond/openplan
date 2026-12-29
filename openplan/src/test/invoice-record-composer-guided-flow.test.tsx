@@ -208,6 +208,18 @@ describe("logging a consulting invoice record", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("refuses a due date before the invoice date", () => {
+    openToLinks();
+    next();
+    fireEvent.change(screen.getByLabelText("Gross amount"), { target: { value: "100" } });
+    next();
+    fireEvent.change(screen.getByLabelText("Invoice date"), { target: { value: "2026-12-10" } });
+    fireEvent.change(screen.getByLabelText("Due date"), { target: { value: "2026-12-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save the invoice record" }));
+    expect(screen.getAllByText("The due date cannot be before the invoice date.").length).toBeGreaterThanOrEqual(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("shows the server's specific reason when it refuses", async () => {
     fetchMock.mockResolvedValueOnce({
       ok: false,

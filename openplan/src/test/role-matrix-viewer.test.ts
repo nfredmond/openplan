@@ -5,6 +5,8 @@ import {
   canAccessWorkspaceAction,
   isReadOnlyWorkspaceRole,
   normalizeWorkspaceRole,
+  WORKSPACE_ROLES,
+  workspaceRoleLabel,
   type WorkspaceAction,
 } from "@/lib/auth/role-matrix";
 
@@ -100,5 +102,18 @@ describe("viewer role in the workspace action matrix", () => {
     expect(isReadOnlyWorkspaceRole("editor")).toBe(false);
     expect(isReadOnlyWorkspaceRole(null)).toBe(false);
     expect(isReadOnlyWorkspaceRole(undefined)).toBe(false);
+  });
+});
+
+describe("how a role is written on screen", () => {
+  it("names every role with a capital, whatever case it was stored in", () => {
+    expect(WORKSPACE_ROLES.map((role) => workspaceRoleLabel(role))).toEqual(["Owner", "Admin", "Member", "Viewer"]);
+    expect(workspaceRoleLabel(" ADMIN ")).toBe("Admin");
+  });
+
+  it("still shows a value outside the vocabulary, and shows nothing for none", () => {
+    expect(workspaceRoleLabel("consultant")).toBe("Consultant");
+    expect(workspaceRoleLabel(null)).toBe("");
+    expect(workspaceRoleLabel("")).toBe("");
   });
 });

@@ -11,7 +11,6 @@ import {
   getReportPacketActionLabel,
   getReportPacketFreshness,
   getReportPacketPriority,
-  getReportPacketWorkStatus,
   getRtpPacketActionButtonLabel,
   matchesReportFreshnessFilter,
   matchesReportPostureFilter,
@@ -23,6 +22,7 @@ import {
   resolveReportPacketSourceUpdatedAt,
   rtpSectionTitle,
 } from "@/lib/reports/catalog";
+import { getReportPacketWorkStatus } from "@/lib/reports/packet-labels";
 import { expectProvenanceLanguageOnly } from "./provenance-language-guards";
 
 it.each([defaultReportTitle, defaultTargetedReportTitle])("suggests a title the report can be saved with, whatever the project is called", (suggest) => {

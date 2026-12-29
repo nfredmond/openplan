@@ -94,7 +94,7 @@ export function resolveDatasetLineageReadiness(dataset: DatasetLineageReadinessI
     check("geography", "Geography", hasText(dataset.geographyScope), "Geography scope is captured.", "Add geography scope."),
     check(
       "geometryAttachment",
-      "Geometry attachment",
+      "Map layer",
       hasGeometryAttachment(dataset.geometryAttachment),
       "Geometry attachment is captured.",
       "Attach geometry or mark the dataset as registry-only."
@@ -113,9 +113,9 @@ export function resolveDatasetLineageReadiness(dataset: DatasetLineageReadinessI
   if (readyCount === checks.length) {
     return {
       level: "complete",
-      label: "Lineage complete",
+      label: "All details recorded",
       detail:
-        "Citation, source URL, license, vintage, schema, checksum, row count, refresh date, geography, and geometry attachment are captured.",
+        "Citation, source URL, license, vintage, schema, checksum, row count, refresh date, geography and map layer are recorded.",
       readyCount,
       totalCount: checks.length,
       missing,
@@ -126,8 +126,8 @@ export function resolveDatasetLineageReadiness(dataset: DatasetLineageReadinessI
   if (readyCount >= 8 && hasCoreTrace) {
     return {
       level: "usable",
-      label: "Lineage usable",
-      detail: `Core lineage is traceable; fill ${missing.slice(0, 2).join(" and ")} before calling this audit-complete.`,
+      label: "Most details recorded",
+      detail: `Add ${missing.slice(0, 2).join(" and ")} to complete the record.`,
       readyCount,
       totalCount: checks.length,
       missing,
@@ -138,8 +138,8 @@ export function resolveDatasetLineageReadiness(dataset: DatasetLineageReadinessI
   if (readyCount >= 4) {
     return {
       level: "partial",
-      label: "Lineage partial",
-      detail: `Some lineage fields are captured; missing ${missing.slice(0, 3).join(", ")}.`,
+      label: "Some details missing",
+      detail: `Missing ${missing.slice(0, 3).join(", ")}.`,
       readyCount,
       totalCount: checks.length,
       missing,
@@ -149,9 +149,8 @@ export function resolveDatasetLineageReadiness(dataset: DatasetLineageReadinessI
 
   return {
     level: "not_ready",
-    label: "Lineage not ready",
-    detail:
-      "Dataset lineage is too thin for audit handoff; capture source, license, vintage/schema, refresh, geography, and geometry posture.",
+    label: "Few details recorded",
+    detail: "Add the source, license, vintage, refresh date, geography and map layer.",
     readyCount,
     totalCount: checks.length,
     missing,

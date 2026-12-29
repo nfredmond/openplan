@@ -181,3 +181,12 @@ describe("a viewer", () => {
     expect(screen.queryByRole("button", { name: /cost/i })).toBeNull();
   });
 });
+
+it("moves focus into the cost form, and back to its button on Escape", () => {
+  renderEditor();
+  fireEvent.click(screen.getByRole("button", { name: "Add cost" }));
+  const cost = screen.getByLabelText("Programmed cost in this plan");
+  expect(cost).toHaveFocus();
+  fireEvent.keyDown(cost, { key: "Escape" });
+  expect(screen.getByRole("button", { name: "Add cost" })).toHaveFocus();
+});

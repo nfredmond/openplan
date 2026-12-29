@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -280,9 +280,128 @@ describe("DataHubPage", () => {
     await renderPage();
 
     expect(screen.getByText(/could not read source connections and project links/i)).toBeInTheDocument();
-    expect(screen.queryByText("Registry only")).toBeNull();
+    expect(screen.queryByText("No linked project")).toBeNull();
     expect(screen.queryByText("Manual dataset")).toBeNull();
     expect(screen.getByText("Connector unavailable")).toBeInTheDocument();
+  });
+
+  it("shows record times on the workspace's clock, names the zone, and hands it to the run form", async () => {
+    tableResults = {
+      workspaces: { data: { time_zone: "America/Chicago", home_country_code: "US" }, error: null },
+      data_connectors: {
+        data: [{ ...CONNECTOR, id: "c-1", display_name: "Census", updated_at: "2026-12-20T16:00:00.000Z" }],
+        error: null,
+      },
+      data_refresh_jobs: {
+        data: [
+          {
+            id: "j-1", job_name: "Weekly check", job_type: "refresh", status: "queued", refresh_mode: "manual",
+            dataset_id: null, connector_id: "c-1", started_at: "2026-12-20T16:00:00.000Z",
+            completed_at: "2026-12-20T17:30:00.000Z", created_at: "2026-12-21T00:00:00.000Z",
+          },
+          {
+            id: "j-2", job_name: "No start given", job_type: "refresh", status: "queued", refresh_mode: "manual",
+            dataset_id: null, connector_id: "c-1", started_at: null, completed_at: null,
+            created_at: "2026-12-21T06:00:00.000Z",
+          },
+        ],
+        error: null,
+      },
+    };
+
+    await renderPage();
+
+    // 16:00 UTC is 10:00 in Chicago in December, whatever clock the server runs on.
+    expect(screen.getByText("Updated December 20, 2026 at 10:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Started December 20, 2026 at 10:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Completed December 20, 2026 at 11:30 (America/Chicago)")).toBeInTheDocument();
+    // A run with no start time is not given one: the time shown is when it was logged.
+    expect(screen.getByText("Logged December 21, 2026 at 00:00 (America/Chicago)")).toBeInTheDocument();
+    expect(composerProps?.calendar).toEqual({ timeZone: "America/Chicago", source: "workspace_setting" });
+  });
+
+  it("labels times as UTC when the workspace has no time zone, or its calendar could not be read", async () => {
+    const connectors = {
+      data: [{ ...CONNECTOR, id: "c-1", display_name: "Census", updated_at: "2026-12-20T16:00:00.000Z" }],
+      error: null,
+    };
+    tableResults = { workspaces: { data: { time_zone: null, home_country_code: "US" }, error: null }, data_connectors: connectors };
+
+    await renderPage();
+
+    expect(screen.getByText("Updated December 20, 2026 at 16:00 (UTC, no workspace time zone set)")).toBeInTheDocument();
+    expect(composerProps?.calendar).toEqual({ timeZone: "UTC", source: "utc_fallback" });
+
+    cleanup();
+    tableResults = { workspaces: { data: null, error: { message: "timeout" } }, data_connectors: connectors };
+
+    await renderPage();
+
+    expect(
+      screen.getByText("Updated December 20, 2026 at 16:00 (UTC, workspace calendar unavailable)")
+    ).toBeInTheDocument();
+    expect(composerProps?.calendar).toBeNull();
+  });
+
+  it("describes a dataset and a logged refresh in plain words", async () => {
+    tableResults = {
+      data_datasets: { data: [{ ...DATASET, id: "d-1", name: "Tracts", thematic_metric_key: "pctMinority" }], error: null },
+      projects: { data: [{ id: "p-1", name: "Main Street", status: "active", delivery_phase: null, updated_at: "2026-08-01T00:00:00.000Z" }], error: null },
+      data_dataset_project_links: {
+        data: [{ dataset_id: "d-1", project_id: "p-1", relationship_type: "reference", linked_at: "2026-08-01T00:00:00.000Z" }],
+        error: null,
+      },
+      data_refresh_jobs: {
+        data: [{
+          id: "j-1", job_name: "Weekly check", job_type: "refresh", status: "queued", refresh_mode: "manual",
+          dataset_id: null, connector_id: null, created_at: "2026-08-01T00:00:00.000Z",
+        }],
+        error: null,
+      },
+    };
+
+    await renderPage();
+
+    for (const badge of ["Can be mapped", "Can color a map", "Source not recorded", "Few details recorded", "Needs details", "Recorded as planned"]) {
+      expect(screen.getByText(badge)).toBeInTheDocument();
+    }
+    expect(screen.getByText("Details recorded: 2 of 10. Missing Citation, Source URL, License, Vintage, Schema, Checksum, Row count, Refresh date.")).toBeInTheDocument();
+    const page = document.body.textContent ?? "";
+    for (const internal of [/provenance/i, /lineage/i, /overlay/i, /thematic/i, /handoff/i, /spine/i, /runner/i, /registry only/i]) {
+      expect(page).not.toMatch(internal);
+    }
+  });
+
+  it("asks a draft dataset that has its geography and map layer for Ready status only", async () => {
+    const full = {
+      citation_text: "ACS 2023 table B03002", source_url: "https://example.org/acs", license_label: "Public domain",
+      vintage_label: "2023", schema_version: "v1", checksum: "sha256:abc", row_count: 120,
+      last_refreshed_at: "2026-08-01T00:00:00.000Z",
+    };
+    tableResults = {
+      data_datasets: {
+        data: [
+          { ...DATASET, ...full, id: "d-1", name: "Draft tracts", status: "draft", thematic_metric_key: "pctMinority" },
+          { ...DATASET, ...full, id: "d-2", name: "Unplaced table", geography_scope: "none", geometry_attachment: "none" },
+        ],
+        error: null,
+      },
+      projects: { data: [{ id: "p-1", name: "Main Street", status: "active", delivery_phase: null, updated_at: "2026-08-01T00:00:00.000Z" }], error: null },
+      data_dataset_project_links: {
+        data: ["d-1", "d-2"].map((dataset_id) => ({
+          dataset_id, project_id: "p-1", relationship_type: "reference", linked_at: "2026-08-01T00:00:00.000Z",
+        })),
+        error: null,
+      },
+    };
+
+    await renderPage();
+
+    const row = (name: string) => screen.getByText(name).closest(".module-record-row") as HTMLElement;
+    // Its level and layer are recorded, so neither is listed as needed.
+    expect(within(row("Draft tracts")).getByText("Needs: Ready status")).toBeInTheDocument();
+    // A Ready dataset with no level a map can draw is told exactly that.
+    expect(within(row("Unplaced table")).getByText("Needs: A mappable geography")).toBeInTheDocument();
   });
 
   it("keeps an uninstalled database update separate from a failed read", async () => {
@@ -348,7 +467,9 @@ describe("DataHubPage", () => {
     // The claim that became a lie, pinned so it cannot come back.
     expect(screen.queryByText(/does not have a feed upload path yet/i)).toBeNull();
     expect(screen.queryByText(/Schema only — no ingest path yet/i)).toBeNull();
-    expect(screen.getByText(/No feed ingested yet. Add one below/i)).toBeInTheDocument();
+    expect(screen.getByText("No feed added yet")).toBeInTheDocument();
+    // The feed panel is above this card, so it may not send the planner down.
+    expect(screen.queryByText(/Add one below/i)).toBeNull();
   });
 
   /**

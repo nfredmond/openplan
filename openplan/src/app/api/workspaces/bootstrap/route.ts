@@ -11,7 +11,7 @@ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 // Help page renders the same list this response carries — the bootstrap
 // endpoint is off the real sign-up path (the handle_new_user trigger
 // provisions the workspace), so a list that lived only here was unreachable.
-import { NEW_WORKSPACE_GETTING_STARTED_STEPS } from "@/lib/onboarding/getting-started";
+import { NEW_WORKSPACE_GETTING_STARTED_TEXT } from "@/lib/onboarding/getting-started";
 import {
   createOwnedWorkspace,
   ownedWorkspaceLimitMessage,
@@ -24,7 +24,7 @@ const bootstrapSchema = z.object({
   stageGateTemplateId: z.string().trim().min(1).max(80).optional(),
 });
 
-const onboardingChecklist = NEW_WORKSPACE_GETTING_STARTED_STEPS;
+const onboardingChecklist = NEW_WORKSPACE_GETTING_STARTED_TEXT;
 
 const DUPLICATE_KEY_CODE = "23505";
 

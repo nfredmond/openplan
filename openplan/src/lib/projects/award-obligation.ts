@@ -18,13 +18,17 @@ function one(value: unknown): Row | null {
 
 const text = (value: unknown) => (typeof value === "string" && value ? value : null);
 
-/** For an award row selecting `project_milestones(milestone_type, status, actual_date)` and, unless filtered on, `obligated_on`. */
-export function awardRowObligationMet(row: Row): boolean {
+/** For an award row selecting `project_milestones(milestone_type, status, actual_date)` and, unless filtered on, `obligated_on`: the date it was met, or null. */
+export function awardRowObligationMetOn(row: Row): string | null {
   const milestones = Array.isArray(row.project_milestones) ? (row.project_milestones as Row[]) : [];
   const done = milestones.find(
     (item) => item.milestone_type === "obligation" && item.status === CLOSED_MILESTONE_STATUS && text(item.actual_date)
   );
-  return Boolean(awardObligationMetOn({ obligated_on: text(row.obligated_on), obligation_completed_on: text(done?.actual_date) }));
+  return awardObligationMetOn({ obligated_on: text(row.obligated_on), obligation_completed_on: text(done?.actual_date) })?.date ?? null;
+}
+
+export function awardRowObligationMet(row: Row): boolean {
+  return awardRowObligationMetOn(row) !== null;
 }
 
 /** For a milestone row selecting `milestone_type` and `funding_awards(obligated_on)`: the award's obligated date, or null. */

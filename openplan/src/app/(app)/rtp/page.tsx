@@ -18,6 +18,7 @@ import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
+  summarizeRtpPortfolioRoles,
 } from "@/lib/rtp/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
@@ -509,8 +510,9 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       return {
         ...cycle,
         linkedProjectCount: cycleLinks.length,
-        constrainedProjectCount: cycleLinks.filter((link) => link.portfolio_role === "constrained").length,
-        illustrativeProjectCount: cycleLinks.filter((link) => link.portfolio_role === "illustrative").length,
+        linkedProjectSummary: projectRtpLinksResult.error
+          ? "Could not be loaded"
+          : summarizeRtpPortfolioRoles(cycleLinks.map((link) => link.portfolio_role)),
         fundedProjectCount: cycleFundingSummaries.filter((summary) => summary.status === "funded").length,
         likelyCoveredProjectCount: cycleFundingSummaries.filter(
           (summary) => summary.status !== "funded" && summary.pipelineStatus === "likely_covered"
@@ -575,6 +577,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   );
   const uninvoicedAwardTotal = typedCycles.reduce((sum, cycle) => sum + cycle.uninvoicedAwardAmount, 0);
   const noPlansYet = !rtpCyclesReadFailed && allCycles.length === 0;
+  const canCreatePlans = canAccessWorkspaceAction("plans.write", membership.role);
 
   return (
     <section className="module-page">
@@ -631,9 +634,11 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
 
       <RtpRegistryOverview
         actions={
-          <div id="create-rtp-cycle" className="scroll-mt-24">
-            <RtpCycleCreator />
-          </div>
+          canCreatePlans ? (
+            <div id="create-rtp-cycle" className="scroll-mt-24">
+              <RtpCycleCreator timeZone={calendar.timeZone} />
+            </div>
+          ) : null
         }
         showFigures={!noPlansYet}
         cycleCount={typedCycles.length}
@@ -653,7 +658,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       {noPlansYet ? (
         <EmptyState
           title="No regional plans yet"
-          description="Start one with a name."
+          description={canCreatePlans ? "Start one with a name." : "An owner, admin or member can start one."}
         />
       ) : rtpCyclesReadFailed ? null : (
         <RtpCycleRegistryTable
@@ -667,6 +672,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           packetsUnavailable={packetsUnavailable}
           canMakePackets={canAccessWorkspaceAction("reports.write", membership.role)}
           calendar={calendar.readError ? null : calendar}
+          canSetTimeZone={canAccessWorkspaceAction("workspace.configure", membership.role)}
           transcriptionCountsUnavailable={transcriptionReadFailed}
           transcriptionCountsTruncated={transcriptionCountsTruncated}
         />

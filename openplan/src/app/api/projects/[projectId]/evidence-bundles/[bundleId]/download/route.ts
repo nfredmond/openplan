@@ -5,6 +5,7 @@ import { loadProjectAccess } from "@/lib/programs/api";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { sha256 } from "@/lib/project-evidence-bundles/archive";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
+import { calendarDayOf, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 export const runtime = "nodejs";
 
@@ -56,7 +57,9 @@ export async function GET(
       audit.error("project_evidence_bundle_checksum_mismatch", { bundleId: parsed.data.bundleId });
       return NextResponse.json({ error: "Bundle checksum mismatch" }, { status: 409 });
     }
-    const date = typeof read.data.generated_at === "string" ? read.data.generated_at.slice(0, 10) : "snapshot";
+    // The file is named for the day it was prepared on the workspace calendar; a failed read is UTC.
+    const { timeZone } = await loadWorkspaceCalendar(supabase, access.project.workspace_id);
+    const date = calendarDayOf(read.data.generated_at, timeZone) ?? "snapshot";
     audit.info("project_evidence_bundle_downloaded", {
       bundleId: parsed.data.bundleId,
       projectId: access.project.id,

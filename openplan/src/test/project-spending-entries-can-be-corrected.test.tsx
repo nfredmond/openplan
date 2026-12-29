@@ -93,6 +93,26 @@ describe("the project's spending entries", () => {
     expect(within(list()).queryByLabelText("Amount")).toBeNull();
   });
 
+  it("moves focus into a correction, and back to Edit on Escape unless the save is on its way", async () => {
+    let answer: (value: unknown) => void = () => {};
+    fetchMock.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    renderPanel([COUNTS]);
+    const edit = () => screen.getByRole("button", { name: "Edit Traffic counts" });
+    const amount = () => within(list()).getByLabelText("Amount");
+    fireEvent.click(edit());
+    expect(amount()).toHaveFocus();
+    fireEvent.keyDown(amount(), { key: "Escape" });
+    expect(edit()).toHaveFocus();
+
+    fireEvent.click(edit());
+    fireEvent.change(amount(), { target: { value: "15000" } });
+    fireEvent.click(within(list()).getByRole("button", { name: "Save changes" }));
+    fireEvent.keyDown(amount(), { key: "Escape" });
+    expect(amount()).toHaveValue("15000");
+    answer({ ok: true, json: async () => ({}) });
+    await waitFor(() => expect(edit()).toHaveFocus());
+  });
+
   it("clears a vendor and a deliverable as nothing, and sends nothing when nothing changed", async () => {
     renderPanel([COUNTS]);
     fireEvent.click(screen.getByRole("button", { name: "Edit Traffic counts" }));

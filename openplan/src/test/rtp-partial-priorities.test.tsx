@@ -105,6 +105,9 @@ describe("partial ratings on the public portfolio", () => {
     expect(screen.queryByText(/lower.priority/i)).toBeNull();
     expect(screen.queryByRole("heading", { name: "Projects, ranked by priority" })).toBeNull();
     expect(screen.getByText(/without a priority ranking/)).toBeInTheDocument();
+    // A resident is told what the plan does not state, not about a workspace.
+    expect(screen.getByText(/This plan does not state which statute or regulation each priority answers to\./)).toBeInTheDocument();
+    expect(screen.queryByText(/workspace has not recorded|OpenPlan cannot tell/)).toBeNull();
     const linkRead = reads.find((read) => read.table === "project_rtp_cycle_links" && read.columns.includes("priority_scores"));
     expect(linkRead?.columns.split(", ")).toContain("priority_scores");
     expect(linkRead?.filters).toEqual(expect.arrayContaining([["rtp_cycle_id", CYCLE_ID], ["workspace_id", WORKSPACE]]));

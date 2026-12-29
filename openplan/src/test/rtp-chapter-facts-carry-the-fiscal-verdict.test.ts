@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { buildPortfolioFundingSnapshot, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { buildRtpChapterFacts } from "@/lib/rtp/narrative-facts";
-import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
+import { buildRtpFiscalConstraint, describeRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary } from "@/lib/rtp/catalog";
 
 /**
@@ -50,7 +50,7 @@ const CHAPTER = {
 
 function factsWith(
   fiscalConstraint: Parameters<typeof buildRtpChapterFacts>[0]["fiscalConstraint"],
-  portfolioFunding: PortfolioFundingSnapshot | null = null
+  overrides: Partial<Pick<Parameters<typeof buildRtpChapterFacts>[0], "cycle" | "calendar" | "portfolioFunding">> = {}
 ) {
   const readiness = buildRtpCycleReadiness({
     geographyLabel: CYCLE.geography_label,
@@ -64,14 +64,16 @@ function factsWith(
   return buildRtpChapterFacts({
     chapter: CHAPTER,
     cycle: CYCLE,
+    calendar: null,
     readiness,
     workflow: buildRtpCycleWorkflowSummary({ status: CYCLE.status, readiness }),
     linkedProjects: [],
-    portfolioFunding,
+    portfolioFunding: null,
     engagement: null,
     modelingEvidence: [],
     fiscalConstraint,
     kbClaims: [],
+    ...overrides,
   }).map((fact) => fact.claim_text);
 }
 
@@ -112,6 +114,21 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
     expect(fiscal).toMatch(/revenues cover programmed costs/);
   });
 
+  /*
+    A chapter is written for the published plan. The fact used the planner's
+    sentence, so "Add the periods this plan programs money across" could be
+    drafted into a chapter while the packet and the public page said it in
+    words for residents.
+  */
+  it("gives the model the sentence residents read, with no instruction to staff", () => {
+    const fiscal = factsWith(EMPTY_PLAN_VERDICT).find((claim) =>
+      claim.startsWith("Fiscal constraint finding")
+    );
+
+    expect(fiscal).toContain(describeRtpFiscalConstraint(EMPTY_PLAN_VERDICT, { audience: "public" }));
+    expect(fiscal).not.toMatch(/Add the periods|Zero revenue/);
+  });
+
   /**
    * A ledger that could not be READ is not an empty ledger. The route passes
    * null in that case, and a fabricated "not determined" would be the same
@@ -149,7 +166,7 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
     };
     const unset = { profile: null, awards: [] };
     const funding = (projects: Parameters<typeof buildPortfolioFundingSnapshot>[0]["projects"]) =>
-      factsWith(null, buildPortfolioFundingSnapshot({ projects })).find((claim) => claim.startsWith("Across "));
+      factsWith(null, { portfolioFunding: buildPortfolioFundingSnapshot({ projects }) }).find((claim) => claim.startsWith("Across "));
 
     const mixed = funding([short, short, ...Array.from({ length: 7 }, () => unset)]);
     expect(mixed).toMatch(/^Across 9 linked project\(s\): /);
@@ -158,5 +175,23 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
     const known = funding([short, pursued]);
     expect(known).toMatch(/^Across 2 linked project\(s\): /);
     expect(known).toMatch(/; 0 funded, 1 likely covered, 1 with a funding gap\.$/);
+  });
+});
+
+describe("the dates a chapter draft may cite", () => {
+  it("are the workspace's days, with the zone named for the review window", () => {
+    const claims = factsWith(null, {
+      cycle: {
+        ...CYCLE,
+        adoption_target_date: "2026-10-01",
+        public_review_open_at: "2026-05-01T15:00:00+00:00",
+        public_review_close_at: "2026-06-16T05:00:00+00:00",
+      },
+      calendar: { timeZone: "America/Denver", source: "workspace_setting" },
+    });
+    expect(claims).toContain("The target board adoption date on record is October 1, 2026.");
+    expect(claims).toContain(
+      "The public review window on record runs May 1, 2026 at 09:00 to June 15, 2026 at 23:00 (America/Denver)."
+    );
   });
 });

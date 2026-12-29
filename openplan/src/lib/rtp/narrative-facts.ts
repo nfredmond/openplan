@@ -19,6 +19,7 @@ import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import {
   formatRtpChapterStatusLabel,
   formatRtpDate,
+  formatRtpReviewWindow,
   titleizeRtpValue,
   type RtpCycleReadinessSummary,
   type RtpCycleWorkflowSummary,
@@ -29,6 +30,7 @@ import {
   type RtpFiscalConstraintSummary,
 } from "@/lib/rtp/fiscal-constraint";
 import { formatMoney } from "@/lib/money/format";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 export type RtpChapterFactsInput = {
   chapter: {
@@ -48,6 +50,8 @@ export type RtpChapterFactsInput = {
     public_review_open_at: string | null;
     public_review_close_at: string | null;
   };
+  /** The clock for the public review window. Null when it could not be read. */
+  calendar: WorkspaceCalendar | null;
   readiness: RtpCycleReadinessSummary;
   workflow: RtpCycleWorkflowSummary;
   linkedProjects: Array<{ name: string | null; portfolioRole: string | null }>;
@@ -151,7 +155,7 @@ export function buildRtpChapterFacts(input: RtpChapterFactsInput): NarrativeFact
       ? `The target board adoption date on record is ${formatRtpDate(cycle.adoption_target_date)}.`
       : null,
     cycle.public_review_open_at && cycle.public_review_close_at
-      ? `The public review window on record runs ${formatRtpDate(cycle.public_review_open_at)} through ${formatRtpDate(cycle.public_review_close_at)}.`
+      ? `The public review window on record runs ${formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, input.calendar)}.`
       : null,
     `Cycle readiness: ${readiness.label}. ${readiness.reason} (${readiness.readyCheckCount} of ${readiness.totalCheckCount} readiness checks in place).`,
     `Cycle workflow posture: ${workflow.label}. ${workflow.detail}`,
@@ -174,16 +178,17 @@ export function buildRtpChapterFacts(input: RtpChapterFactsInput): NarrativeFact
     /*
       The fiscal verdict in the engine's OWN words.
 
-      `describeRtpFiscalConstraint` is the same sentence the export renders, so
-      a chapter draft and the exported financial element cannot describe the
-      plan's fiscal posture differently. Restating it here in friendlier prose
-      is exactly how two surfaces come to disagree about whether a plan is
-      constrained.
+      `describeRtpFiscalConstraint` for the public is the same sentence the
+      export and the published plan render, so a chapter draft and the financial
+      element cannot describe the plan's fiscal posture differently, and no
+      instruction to staff can be drafted into a chapter residents read.
+      Restating it here in friendlier prose is exactly how two surfaces come to
+      disagree about whether a plan is constrained.
     */
     input.fiscalConstraint
       ? `Fiscal constraint finding for this cycle: ${rtpFiscalVerdictLabel(
           input.fiscalConstraint.verdict
-        )}. ${describeRtpFiscalConstraint(input.fiscalConstraint)}${
+        )}. ${describeRtpFiscalConstraint(input.fiscalConstraint, { audience: "public" })}${
           input.fiscalConstraint.verdict === "not_determined"
             ? " Do not state or imply that this plan is fiscally constrained, that revenues cover programmed costs, or that a constraint demonstration exists, while this finding is not determined."
             : ""

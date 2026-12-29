@@ -4,7 +4,9 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { normalizeContractCommand } from "./calculation";
-import { contractCommandSchema } from "./schema";
+import { contractCommandSchema, type ContractCommand, type ContractState } from "./schema";
+import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
+import { refuseFutureDate } from "@/lib/time/refuse-future-date";
 import { reportingError } from "@/lib/programs/work-program/reporting-server";
 import { isUuid } from "@/lib/uuid";
 /**
@@ -26,6 +28,23 @@ export async function contractAccess(engagementId: string) {
  if (result.error) return { response: reportingError(result.error), refusedReader: contractReadRefusedReader(result.error) };
  return { user, client, service, state: result.data };
 }
+/** The date a command gives money as paid, when that date is being entered now. A date already saved is not checked again. */
+function enteredPaymentDate(command: ContractCommand, state: ContractState): string | null {
+ if (command.kind === "settlement") {
+  const { eventId, kind, state: eventState, date } = command.content;
+  const kept = state.closeout?.settlements.some(saved => saved.content.eventId === eventId && saved.content.date === date);
+  return (kind === "payment" || kind === "refund") && eventState === "recorded" && !kept ? date : null;
+ }
+ if (command.kind !== "actual" || command.category !== "payment" || command.status === "excluded") return null;
+ return state.actuals.some(saved => saved.entry_id === command.entryId && saved.command.entryDate === command.entryDate) ? null : command.entryDate;
+}
+/**
+ * Refuse a payment dated after the workspace's day. The calendar is read with the service client, as the
+ * contract page does, because a person with contract access may not be a workspace member.
+ */
+export async function refuseFuturePayment(service: NonNullable<Awaited<ReturnType<typeof contractAccess>>["service"]>, state: ContractState, commands: ContractCommand[]) {
+ return refuseFutureDate(service, state.engagement.workspace_id, commands.flatMap(command => enteredPaymentDate(command, state) ?? []), "payment date");
+}
 export async function saveContractCommand(request: NextRequest, engagementId: string, input: unknown) {
  const audit = createApiAuditLogger("invoicing.contract.command", request);
  const access = await contractAccess(engagementId);
@@ -33,6 +52,10 @@ export async function saveContractCommand(request: NextRequest, engagementId: st
  if (readAssistantExecutionSource(request) !== "manual") return NextResponse.json({ error: "Contract management is not a registered Planner Agent action. Use the contract management page." }, { status: 403 });
  const command = contractCommandSchema.safeParse(input);
  if (!command.success) return NextResponse.json({ error: "Check required dates, source evidence, exact amounts and allocations", issues: command.error.issues }, { status: 400 });
+ const dateOrderProblem = command.data.kind === "bill" ? invoiceDateOrderProblem(command.data) : null;
+ if (dateOrderProblem) return NextResponse.json({ error: dateOrderProblem }, { status: 422 });
+ const futurePayment = await refuseFuturePayment(access.service!, access.state as ContractState, [command.data]);
+ if (futurePayment) return futurePayment;
  let normalized:unknown;
  try{normalized=await normalizeContractCommand(access.service!,engagementId,access.user!.id,command.data);}catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Contract calculation unavailable"},{status:400});}
  const result = await access.service!.rpc("record_contract_command", { p_engagement_id: engagementId, p_actor_id: access.user!.id, p_command: normalized });

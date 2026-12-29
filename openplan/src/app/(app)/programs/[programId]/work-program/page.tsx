@@ -7,7 +7,7 @@ import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadWorkProgramPreparation } from "@/lib/programs/work-program/server";
 import { WorkProgramCalendar } from "@/components/programs/work-program/display";
 import { WorkProgramEditor } from "@/components/programs/work-program/editor";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { isUuid } from "@/lib/uuid";
 
 export default async function WorkProgramPage({ params }: { params: Promise<{ programId: string }> }) {
@@ -46,14 +46,14 @@ export default async function WorkProgramPage({ params }: { params: Promise<{ pr
     const staff = await supabase.from("invoicing_staff").select("id, name").eq("workspace_id", access.program.workspace_id).order("name");
     const contracts = await supabase.from("invoicing_engagements").select("id, title").eq("workspace_id", access.program.workspace_id).order("title");
     if (staff.error || contracts.error) throw new Error("Staff and contracts could not be read");
-    // New entries are dated today on the workspace calendar. A failed read answers UTC.
-    const calendar = await loadWorkspaceCalendar(supabase, access.program.workspace_id);
-    const reporting = <section aria-labelledby="reporting" className="space-y-4 min-w-0"><h2 id="reporting" className="text-2xl font-semibold">Reporting</h2><ReportingPanel programId={programId} workspaceId={access.program.workspace_id} userId={user.id} timeZone={calendar.timeZone} /></section>;
+    // New entries are dated today, and times are shown, on the workspace calendar. When it cannot be read they use UTC and say so.
+    const calendar = verifiedCalendar(await loadWorkspaceCalendar(supabase, access.program.workspace_id));
+    const reporting = <section aria-labelledby="reporting" className="space-y-4 min-w-0"><h2 id="reporting" className="text-2xl font-semibold">Reporting</h2><ReportingPanel programId={programId} workspaceId={access.program.workspace_id} userId={user.id} /></section>;
     const preparationSection = <section aria-labelledby="preparation" className="space-y-4 min-w-0"><h2 id="preparation" className="text-2xl font-semibold">Preparation and adoption history</h2><WorkProgramEditor programId={programId} workspaceId={access.program.workspace_id} userId={user.id} agency={access.program.sponsor_agency ?? ""} initial={preparation} documents={documents} evidenceDocuments={evidenceDocuments} projects={projects} staff={(staff.data ?? []).map((row) => ({ value: row.id, label: row.name }))} contracts={(contracts.data ?? []).map((row) => ({ value: row.id, label: row.title }))} canWrite={canAccessWorkspaceAction("programs.write", access.membership.role)} /></section>;
     return <section className="space-y-6 min-w-0">
       <Link href={`/programs/${programId}`} className="underline">Back to {access.program.title}</Link>
       <header><h1 className="text-3xl font-semibold">Work program</h1><p className="mt-2 text-muted-foreground">Prepare this year&apos;s work program from last year&apos;s adopted copy.</p></header>
-      <WorkProgramCalendar calendar={{ timeZone: calendar.timeZone, source: calendar.source }}>{adopted ? <>{reporting}{preparationSection}</> : <>{preparationSection}{reporting}</>}</WorkProgramCalendar>
+      <WorkProgramCalendar calendar={calendar}>{adopted ? <>{reporting}{preparationSection}</> : <>{preparationSection}{reporting}</>}</WorkProgramCalendar>
     </section>;
   } catch {
     return <section className="space-y-4"><Link href={`/programs/${programId}`} className="underline">Back to program</Link><p role="alert">The work program could not be loaded. Check Workspace setup &amp; health and retry. Your saved proposal is unchanged.</p></section>;

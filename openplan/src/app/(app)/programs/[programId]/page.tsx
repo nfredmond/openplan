@@ -21,7 +21,7 @@ import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
 import { formatDeadline } from "@/lib/grants/page-helpers";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ProgramCycleMetadataCard, ProgramReadinessCard } from "./_components/program-overview-cards";
 import { resolvePageTab, unreadableLanes, type PageTabDefinition } from "@/lib/ui/page-tabs";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -31,7 +31,6 @@ import {
   formatFundingOpportunityDecisionLabel,
   formatFundingOpportunityStatusLabel,
   formatFiscalWindow,
-  formatProgramDateTime,
   formatProgramStatusLabel,
   formatProgramTypeLabel,
   fundingOpportunityDecisionTone,
@@ -328,6 +327,7 @@ export default async function ProgramDetailPage({
       loadWorkspaceCalendar(supabase, program.workspace_id),
     ]);
 
+  const workspaceCalendar = verifiedCalendar(calendar);
   const selectableProjectsUnreadable = reads.check("selectable projects", projectsResult);
   const primaryProjectUnreadable = reads.check("this program's primary project", primaryProjectResult);
   const linksUnreadable = reads.check("this program's link set", linksResult);
@@ -913,7 +913,7 @@ export default async function ProgramDetailPage({
 
       <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
         <ProgramReadinessCard readiness={readiness} workflow={workflow} basisUnreadable={readinessBasisUnreadable} />
-        <ProgramCycleMetadataCard program={program} linkedProjectCount={linkedProjects.length} />
+        <ProgramCycleMetadataCard program={program} linkedProjectCount={linkedProjects.length} workspaceCalendar={workspaceCalendar} />
       </div>
         </div>
       </PageTabPanel>
@@ -996,7 +996,7 @@ export default async function ProgramDetailPage({
                               <h3 className="module-record-title text-[1.02rem]">{opportunity.title}</h3>
                               <Link className="text-sm underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Save award conditions</Link>
                               {opportunity.has_source_backed_issuance?<p className="text-sm">Source-backed issuance is documented, independent of pursuit status.</p>:null}
-                              <p className="module-record-stamp">Updated {formatProgramDateTime(opportunity.updated_at)}</p>
+                              <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(opportunity.updated_at, workspaceCalendar)}</p>
                             </div>
                             <p className="module-record-summary line-clamp-2">
                               {opportunity.summary || "No summary on file yet for this funding opportunity."}
@@ -1210,7 +1210,7 @@ export default async function ProgramDetailPage({
                                     : `${report.artifactCount} artifacts`}
                                 </MetaItem>
                                 <MetaItem>
-                                  {report.generated_at ? `Generated ${formatProgramDateTime(report.generated_at)}` : "Not generated"}
+                                  {report.generated_at ? `Generated ${formatWorkspaceRecordTime(report.generated_at, workspaceCalendar)}` : "Not generated"}
                                 </MetaItem>
                                 <MetaItem>{report.packetFreshness.detail}</MetaItem>
                               </MetaList>
@@ -1277,6 +1277,7 @@ export default async function ProgramDetailPage({
       {canEdit ? (
         <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
           <ProgramDetailControls
+            calendar={workspaceCalendar}
             // The form keeps its choices between reloads, so choices left empty by a failed read must not survive it.
             key={linksUnreadable ? "links-unreadable" : "links-read"}
             program={program}

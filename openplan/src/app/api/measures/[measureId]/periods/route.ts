@@ -40,6 +40,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { MEASURE_FUND_PERIOD_COLUMNS } from "@/lib/measures/fund";
 import { authorizeMeasureWrite } from "@/lib/measures/write-authorization";
+import { refuseFutureDate } from "@/lib/time/refuse-future-date";
 
 const POSTGRES_UNIQUE_VIOLATION = "23505";
 const POSTGRES_CHECK_VIOLATION = "23514";
@@ -152,6 +153,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ me
     const authorization = await authorizeMeasureWrite(supabase as unknown as Parameters<typeof authorizeMeasureWrite>[0], audit, parsedParams.data.measureId);
     if (!authorization.ok) return authorization.response;
 
+    if (receivedOn) {
+      const futureDate = await refuseFutureDate(supabase, authorization.workspaceId, [receivedOn], "date received");
+      if (futureDate) return futureDate;
+    }
+
     const { data, error } = await supabase
       .from("measure_fund_periods")
       .insert({
@@ -248,10 +254,23 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ m
       return NextResponse.json(readFailure.body, { status: readFailure.status });
     }
     const existing = existingResult.data as
-      | { id: string; period_start: string; period_end: string; received_amount: number | string | null }
+      | {
+          id: string;
+          period_start: string;
+          period_end: string;
+          received_amount: number | string | null;
+          received_on?: string | null;
+        }
       | null;
     if (!existing) {
       return NextResponse.json({ error: "Period not found" }, { status: 404 });
+    }
+
+    // Sending back the date already saved is not entering a date.
+    const enteredReceivedOn = payload.data.receivedOn;
+    if (enteredReceivedOn && enteredReceivedOn !== (existing.received_on ?? null)) {
+      const futureDate = await refuseFutureDate(supabase, authorization.workspaceId, [enteredReceivedOn], "date received");
+      if (futureDate) return futureDate;
     }
 
     const updates: Record<string, unknown> = {};
