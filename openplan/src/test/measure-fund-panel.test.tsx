@@ -123,7 +123,7 @@ describe("a recorded receipt cannot be erased by an empty Save", () => {
     const { send } = renderPanel();
     const form = openEdit("FY26 Q1");
 
-    expect(form.getByLabelText("Amount received")).toHaveValue(50000);
+    expect(form.getByLabelText("Amount received")).toHaveValue("50000");
     expect(form.getByLabelText("Date received")).toHaveValue("2025-10-20");
     expect(form.getByLabelText("Receipt source")).toHaveValue("Treasurer's remittance advice");
 
@@ -207,7 +207,7 @@ describe("a recorded receipt cannot be erased by an empty Save", () => {
     fireEvent.click(form.getByRole("button", { name: "Save" }));
 
     expect(await form.findByRole("alert")).toHaveTextContent("Recorded deductions fix the start date");
-    expect(form.getByLabelText("Amount received")).toHaveValue(51000);
+    expect(form.getByLabelText("Amount received")).toHaveValue("51000");
   });
 });
 
@@ -223,7 +223,7 @@ describe("a refresh that lands while the form is open", () => {
   it("does not send the amount the form opened on back over a newer saved amount", async () => {
     const { send, refreshWith } = renderPanel();
     const form = openEdit("FY26 Q1");
-    expect(form.getByLabelText("Amount received")).toHaveValue(50000);
+    expect(form.getByLabelText("Amount received")).toHaveValue("50000");
 
     refreshWith(Q1_RESAVED);
     const row = screen.getByRole("button", { name: "Edit FY26 Q1" }).closest("tr") as HTMLElement;
@@ -252,7 +252,7 @@ describe("a refresh that lands while the form is open", () => {
     const form = openEdit("FY26 Q1");
 
     refreshWith(Q1_RESAVED);
-    fireEvent.change(form.getByLabelText("Amount received"), { target: { value: "61000" } });
+    fireEvent.change(form.getByLabelText("Amount received"), { target: { value: "$61,000" } });
     fireEvent.click(form.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(send).toHaveBeenCalled());
@@ -310,7 +310,7 @@ describe("the edit form shows only its own outcome", () => {
     expect(form.queryByText("Period allocated from the ordinance rule in force.")).toBeNull();
     expect(form.queryByRole("alert")).toBeNull();
     // What was typed in the form is kept.
-    expect(form.getByLabelText("Amount received")).toHaveValue(51000);
+    expect(form.getByLabelText("Amount received")).toHaveValue("51000");
   });
 
   it("holds Edit while a save is in flight, so its answer cannot close another form", async () => {
@@ -373,14 +373,14 @@ describe("opening a period", () => {
 
   it("says why a forecast below zero cannot be saved, and sends nothing", () => {
     const { type, send } = openForm();
-    expect(screen.queryByText("Enter amounts of zero or more.")).toBeNull();
+    expect(screen.queryByText(/The forecast cannot/)).toBeNull();
     type("Adopted forecast", "-5");
-    expect(screen.getByText("Enter amounts of zero or more.")).toBeInTheDocument();
+    expect(screen.getByText("The forecast cannot be less than zero.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open the period" })).toBeDisabled();
     fireEvent.submit(screen.getByRole("form", { name: "Open a period" }));
     expect(send).not.toHaveBeenCalled();
     type("Adopted forecast", "0");
-    expect(screen.queryByText("Enter amounts of zero or more.")).toBeNull();
+    expect(screen.queryByText(/The forecast cannot/)).toBeNull();
   });
 
   // Enter submits a form through its submit button. The fields once sat in a div with neither.
@@ -423,7 +423,7 @@ describe("the agency can enter its own adopted forecast", () => {
   it("never offers a figure of its own", () => {
     renderPanel();
     const forecast = openEdit("FY26 Q2").getByLabelText("Adopted forecast");
-    expect(forecast).toHaveValue(null);
+    expect(forecast).toHaveValue("");
     expect(forecast).not.toHaveAttribute("placeholder");
   });
 
@@ -434,7 +434,7 @@ describe("the agency can enter its own adopted forecast", () => {
     fireEvent.change(screen.getByLabelText("Fiscal year"), { target: { value: "FY26" } });
     fireEvent.change(screen.getByLabelText("Starts"), { target: { value: "2026-01-01" } });
     fireEvent.change(screen.getByLabelText("Ends"), { target: { value: "2026-03-31" } });
-    fireEvent.change(screen.getByLabelText("Adopted forecast"), { target: { value: "61000" } });
+    fireEvent.change(screen.getByLabelText("Adopted forecast"), { target: { value: "$61,000" } });
     fireEvent.click(screen.getByRole("button", { name: "Open the period" }));
 
     await waitFor(() => expect(send).toHaveBeenCalled());
@@ -473,7 +473,7 @@ describe("what an edit sends", () => {
   });
 
   it("refuses an amount below zero", () => {
-    expect(measurePeriodEdit(period, { ...saved, amount: "-1" }).problem).toBe("Enter amounts of zero or more.");
+    expect(measurePeriodEdit(period, { ...saved, amount: "-1" }).problem).toBe("The amount received cannot be less than zero.");
   });
 
   it("saves a forecast on a period that has a saved source and no amount yet", async () => {

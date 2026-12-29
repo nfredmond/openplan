@@ -122,6 +122,7 @@ type Filter =
   | { kind: "neq"; column: string; value: unknown }
   | { kind: "notNull"; column: string }
   | { kind: "isNull"; column: string }
+  | { kind: "nullOrLater"; column: string; value: string }
   | { kind: "notIn"; column: string; values: string[] }
   | { kind: "lte"; column: string; value: string }
   | { kind: "in"; column: string; values: readonly string[] };
@@ -166,6 +167,8 @@ function passes(row: Row, filter: Filter): boolean {
       return value !== filter.value;
     case "notNull":
       return value !== null && value !== undefined;
+    case "nullOrLater":
+      return value == null || compare(value, filter.value) > 0;
     case "isNull":
       return value === null || value === undefined;
     case "notIn":
@@ -361,6 +364,12 @@ export class FakeWorkDb {
       },
       neq(column: string, value: unknown) {
         record.filters.push({ kind: "neq", column, value });
+        return chain;
+      },
+      or(filter: string) {
+        const match = /^([a-z_]+)\.is\.null,\1\.gt\."(\d{4}-\d{2}-\d{2})"$/.exec(filter);
+        if (!match) throw new Error("Unexpected date filter " + filter);
+        record.filters.push({ kind: "nullOrLater", column: match[1], value: match[2] });
         return chain;
       },
       is(column: string, _value: null) {

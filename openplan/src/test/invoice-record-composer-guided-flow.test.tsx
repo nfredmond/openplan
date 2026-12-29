@@ -188,7 +188,7 @@ describe("logging a consulting invoice record", () => {
     next();
 
     expect(
-      screen.getAllByText(/Give the gross amount as a plain number/i).length
+      screen.getAllByText(/Give the gross amount in dollars and cents/i).length
     ).toBeGreaterThanOrEqual(1);
     expect(fetchMock).not.toHaveBeenCalled();
   });

@@ -1,3 +1,4 @@
+import { checkObligationDate } from "@/lib/projects/award-obligation";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -256,7 +257,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     // KI-2026-11-16-140: completing an award's obligation milestone records the
     // date it was obligated, so the Funding scan can stop counting its due date.
-    if (parsed.data.recordType === "milestone" && parsed.data.status === "complete" && !parsed.data.actualDate) {
+    let checkedObligationDay: string | null = null;
+    if (parsed.data.recordType === "milestone" && (parsed.data.status === "complete" || parsed.data.actualDate)) {
       const kind = await supabase
         .from("project_milestones")
         .select("milestone_type, actual_date")
@@ -264,8 +266,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         .eq("project_id", project.id)
         .maybeSingle();
       if (kind.error) return NextResponse.json({ error: "Record origin unavailable" }, { status: 503 });
-      if (kind.data?.milestone_type === "obligation" && !kind.data.actual_date) {
-        return NextResponse.json({ error: "Completing an obligation milestone needs the date the award was obligated." }, { status: 400 });
+      if (kind.data?.milestone_type === "obligation") {
+        const day = parsed.data.actualDate === undefined ? kind.data.actual_date : parsed.data.actualDate;
+        if (!day) {
+          return NextResponse.json({ error: "Completing an obligation milestone needs the date the award was obligated." }, { status: 400 });
+        }
+        const refusal = await checkObligationDate(supabase, project.workspace_id, day);
+        if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+        checkedObligationDay = day;
       }
     }
 
@@ -376,7 +384,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       // row, the worksheet and the pre-obligation warning read one date. A date
       // already on the award is never overwritten.
       let awardObligatedOn: { saved: boolean; date: string } | null = null;
-      if (data.milestone_type === "obligation" && data.status === "complete" && data.actual_date && recordFundingAwardId) {
+      if (data.milestone_type === "obligation" && data.status === "complete" && checkedObligationDay && data.actual_date === checkedObligationDay && recordFundingAwardId) {
         const awardWrite = await supabase
           .from("funding_awards")
           .update({ obligated_on: data.actual_date })

@@ -1,3 +1,4 @@
+import { latestTodayAnywhere } from "@/lib/time/workspace-calendar";
 import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
@@ -19,6 +20,7 @@ export type FundingAwardLike = ComparableAward & AwardClosureFacts & {
   obligation_due_at?: string | null;
   /** The date the award was obligated, authorized or allocated (20261117000200). */
   obligated_on?: string | null;
+  obligationToday?: string;
   /** The actual date on the award's completed obligation milestone, when the caller read it. */
   obligation_completed_on?: string | null;
   updated_at?: string | null;
@@ -34,8 +36,10 @@ export type FundingAwardLike = ComparableAward & AwardClosureFacts & {
  * award with either no longer has an obligation deadline ahead of it.
  */
 export function awardObligationMetOn(award: FundingAwardLike): { date: string; source: "milestone" | "award" } | null {
-  if (award.obligated_on) return { date: award.obligated_on, source: "award" };
-  if (award.obligation_completed_on) return { date: award.obligation_completed_on, source: "milestone" };
+  if (!award.obligated_on && !award.obligation_completed_on) return null;
+  const today = award.obligationToday ?? latestTodayAnywhere();
+  if (award.obligated_on && award.obligated_on <= today) return { date: award.obligated_on, source: "award" };
+  if (award.obligation_completed_on && award.obligation_completed_on <= today) return { date: award.obligation_completed_on, source: "milestone" };
   return null;
 }
 
@@ -46,6 +50,7 @@ export function awardForNextObligation<T extends FundingAwardLike>(awards: reado
 }
 
 export type FundingOpportunityLike = {
+  awardRecorded?: boolean;
   has_source_backed_issuance?: boolean;
   expected_award_amount?: number | string | null;
   decision_state?: string | null;
@@ -210,7 +215,7 @@ export function buildProjectFundingStackSummary(
       requestedReimbursementAmount: Number.NaN, paidReimbursementAmount: Number.NaN, outstandingReimbursementAmount: Number.NaN,
       draftReimbursementAmount: Number.NaN, uninvoicedAwardAmount: Number.NaN,
       nextObligationAt: null, obligationMetCount: 0, latestObligationMetOn: null as string | null, awardRiskCount: awards.filter((a) => a.risk_flag === "watch" || a.risk_flag === "critical").length,
-      pursuedOpportunityCount: opportunities.filter((o) => o.decision_state === "pursue" && !o.has_source_backed_issuance).length,
+      pursuedOpportunityCount: opportunities.filter((o) => o.decision_state === "pursue" && !o.awardRecorded && !o.has_source_backed_issuance).length,
       status: "unknown" as ProjectFundingStackStatus, label: "Recorded award ceilings; coverage unassessed",
       reason: "Use the exact version/currency snapshot. Target currency and cost basis are not established for comparison.",
       pipelineStatus: "unknown" as ProjectFundingPipelineStatus, pipelineLabel: "Pipeline comparison unassessed", pipelineReason: "Issued opportunity estimates are excluded. Any remaining tranche needs its own source.",
@@ -226,7 +231,7 @@ export function buildProjectFundingStackSummary(
   const remainingMatchGap = Math.max(localMatchNeedAmount - committedMatchAmount, 0);
   const pursuedOpportunities = opportunities.filter(
     (opportunity) =>
-      opportunity.decision_state === "pursue" &&
+      !opportunity.awardRecorded && opportunity.decision_state === "pursue" &&
       !opportunity.has_source_backed_issuance &&
       opportunity.opportunity_status !== "awarded" &&
       opportunity.opportunity_status !== "archived"
@@ -812,7 +817,7 @@ export function buildProjectFundingSnapshot(input: {
     (opportunity) => opportunity.opportunity_status === "open"
   ).length;
   const pursuedOpportunityCount = opportunities.filter(
-    (opportunity) => !opportunity.has_source_backed_issuance && opportunity.decision_state === "pursue"
+    (opportunity) => !opportunity.awardRecorded && !opportunity.has_source_backed_issuance && opportunity.decision_state === "pursue"
   ).length;
   const awardedOpportunityCount = opportunities.filter((opportunity) =>
     isAwardedFundingOpportunity({
@@ -827,6 +832,7 @@ export function buildProjectFundingSnapshot(input: {
       {
         opportunityStatus: opportunity.opportunity_status,
         decisionState: opportunity.decision_state,
+        awardRecorded: opportunity.awardRecorded,
         closesAt: opportunity.closes_at,
         has_source_backed_issuance: opportunity.has_source_backed_issuance,
       },

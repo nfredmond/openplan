@@ -123,7 +123,7 @@ type ProjectFundingPanelProps = {
   /** The workspace's time zone. Every time here is printed on its clock. */
   timeZone: string;
   /** The same calendar, for the new award form to enter its time on and name. */
-  calendar?: WorkspaceCalendar | null;
+  calendar: WorkspaceCalendar | null;
   /**
    * The workspace this project belongs to, needed by the per-award reimbursement
    * worksheet download (the route answers 404 on a workspace mismatch rather
@@ -161,7 +161,7 @@ type ProjectFundingPanelProps = {
   /** True when the opportunity read FAILED for a reason the pending check does not own. */
   fundingOpportunitiesReadFailed?: boolean;
   fundingAwards: FundingAwardWithClosureProvenance[];
-  fundingOpportunities: FundingOpportunity[];
+  fundingOpportunities: (FundingOpportunity & { awardRecorded?: boolean })[];
   fundingStackSummary: FundingStackSummary;
   fundingNeedAmount: number;
   committedFundingAmount: number;
@@ -561,7 +561,7 @@ export function ProjectFundingPanel({
                         expenditureDeadlineAt={award.expenditure_deadline_at}
                         canWrite={canWriteAwards}
                       />}
-                      <AwardObligatedOnControl awardId={award.id} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
+                      <AwardObligatedOnControl timeZone={timeZone} awardId={award.id} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
 
                       {/*
                         Gross claimed beside net paid, each labelled, because
@@ -704,12 +704,14 @@ export function ProjectFundingPanel({
                 <div key={opportunity.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
+                      {opportunity.awardRecorded ? <StatusBadge tone="success">Award linked</StatusBadge> : <>
                       <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
                         {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
                       </StatusBadge>
                       <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
                         {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
                       </StatusBadge>
+                      </>}
                       {opportunity.program ? <StatusBadge tone="info">{opportunity.program.title}</StatusBadge> : null}
                     </div>
 

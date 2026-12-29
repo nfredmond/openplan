@@ -1,3 +1,4 @@
+import { checkObligationDate } from "@/lib/projects/award-obligation";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { managedCloseout } from "@/lib/grants/award-handoff-server";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
@@ -16,7 +17,6 @@ import {
   FUNDING_AWARD_SPENDING_STATUS_OPTIONS,
   formatFundingAwardClosureBasisLabel,
 } from "@/lib/programs/catalog";
-import { isAfterToday, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   CLOSEABLE_FUNDING_AWARD_COLUMNS,
   actOnFundingAwardClosure,
@@ -160,7 +160,7 @@ const patchFundingAwardSchema = z
      */
     expenditureDeadlineAt: z.string().datetime().nullable().optional(),
     /** The date the award was obligated, authorized or allocated (20261117000200). */
-    obligatedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    obligatedOn: z.string().date().nullable().optional(),
     expectedCurrentRevisionId:z.string().uuid().optional(),
     spendingStatus: z.enum(FUNDING_AWARD_SPENDING_STATUSES).optional(),
     riskFlag: z.enum(FUNDING_AWARD_RISK_FLAGS).optional(),
@@ -588,12 +588,10 @@ async function handleFieldEdit({
     );
   }
 
-  if (
-    payload.obligatedOn &&
-    payload.obligatedOn !== award.obligated_on &&
-    isAfterToday(payload.obligatedOn, await loadWorkspaceCalendar(supabase, award.workspace_id))
-  ) {
-    return NextResponse.json({ error: "The obligated date cannot be in the future." }, { status: 400 });
+  // A later date saved before this rule stays, so the rest of the award can still be edited.
+  if (payload.obligatedOn && payload.obligatedOn !== award.obligated_on) {
+    const refusal = await checkObligationDate(supabase, award.workspace_id, payload.obligatedOn);
+    if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
   }
 
   // Before the award, so a failure here leaves the old date on both records.

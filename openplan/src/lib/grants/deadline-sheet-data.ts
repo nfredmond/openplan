@@ -2,7 +2,7 @@ import type { DeadlineSheetAward } from "@/lib/grants/deadline-sheet";
 import { awardRowObligationMetOn } from "@/lib/projects/award-obligation";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar, type LoadedWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, todayIn, type LoadedWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 export const DEADLINE_SHEET_UNREADABLE = "The award records could not all be read, so no sheet was made. Try again.";
 
@@ -64,6 +64,7 @@ export async function loadDeadlineSheetData(
     return { ok: false, message: error?.message ?? "no rows were returned", code: error?.code ?? null };
   }
 
+  const today = todayIn(calendar.timeZone);
   const awards = awardsRead.data.map((row): DeadlineSheetAward => {
     const project = Array.isArray(row.projects) ? row.projects[0] : row.projects;
     return {
@@ -78,7 +79,7 @@ export async function loadDeadlineSheetData(
       obligationDueAt: row.obligation_due_at,
       // The award's own date, or its completed obligation milestone's: the
       // rule My Work and the reminder email use.
-      obligatedOn: awardRowObligationMetOn(row),
+      obligatedOn: awardRowObligationMetOn(row, today),
       expenditureDeadlineAt: row.expenditure_deadline_at,
       spendingStatus: row.spending_status,
       closureBasis: row.closure_basis,

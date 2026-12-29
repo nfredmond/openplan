@@ -67,6 +67,35 @@ describe("EngagementSurveyBuilder", () => {
   });
 });
 
+describe("the total on a budget question", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const BUDGET = { ...Q, question_type: "budget_allocation" as const, prompt: "Divide the money", config_json: { total: 5000, unit: "usd" } };
+
+  it("keeps an unreadable total on screen, sends nothing, then saves the corrected one", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ question: BUDGET }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<EngagementSurveyBuilder canWrite campaignId="c1" categories={[]} initialQuestions={[BUDGET]} />);
+    fireEvent.click(screen.getByRole("button", { name: /Divide the money/ }));
+    const total = screen.getByLabelText("Total budget");
+    expect(total).toHaveValue("5000");
+    // The first keys of the entry are valid figures, so the box holds 1000 by the time it stops being one.
+    fireEvent.change(total, { target: { value: "1,000" } });
+    fireEvent.change(total, { target: { value: "1,000,00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: /Divide the money/ }));
+    fireEvent.change(screen.getByLabelText("Unit"), { target: { value: "points" } });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Total budget")).toHaveValue("1,000,00");
+    expect(screen.getByLabelText("Total budget")).toHaveFocus();
+    expect(screen.getByLabelText("Unit")).toHaveValue("usd");
+
+    fireEvent.change(screen.getByLabelText("Total budget"), { target: { value: "1,000,000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body)).config).toEqual({ total: 1000000, unit: "usd" });
+  });
+});
+
 describe("a draft is visibly not public, and a person is the one who publishes it", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => vi.restoreAllMocks());

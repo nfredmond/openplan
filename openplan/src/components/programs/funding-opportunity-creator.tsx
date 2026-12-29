@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/guided-flow";
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { FUNDING_OPPORTUNITY_STATUS_OPTIONS } from "@/lib/programs/catalog";
-import { UTC_TIME_ZONE, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, workspaceZoneLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type ProgramOption = {
   id: string;
@@ -79,22 +79,24 @@ export function FundingOpportunityCreator({
   defaultProgramId,
   defaultProjectId,
   calendar,
+  compact = false,
   title = "New funding opportunity",
   description = "Record active and upcoming grant or formula opportunities and their linked projects and programs.",
 }: {
   programs: ProgramOption[];
   projects: ProjectOption[];
   /** The workspace's calendar. The three dates are entered on its clock, or on UTC without one. */
-  calendar?: WorkspaceCalendar | null;
+  calendar: WorkspaceCalendar | null;
   defaultProgramId?: string | null;
   defaultProjectId?: string | null;
   title?: string;
+  compact?: boolean;
   description?: string;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
-  const zoneLabel = timeZoneInputLabel(calendar);
+  const zoneLabel = workspaceZoneLabel(calendar);
 
   const steps = useMemo<GuidedFlowStep<OpportunityValues>[]>(
     () => [
@@ -225,7 +227,7 @@ export function FundingOpportunityCreator({
               flow={flow}
               name="expectedAwardAmount"
               label="Expected award"
-              hint="A plain number: no commas, no currency sign."
+              hint="For example, $250,000."
             >
               <Input {...flow.text("expectedAwardAmount")} placeholder="250000" />
             </GuidedFlowRow>
@@ -322,19 +324,8 @@ export function FundingOpportunityCreator({
     },
   });
 
-  return (
-    <article className="module-section-surface">
-      <div className="module-section-header">
-        <div className="module-section-heading">
-          <h2 className="module-section-title">{title}</h2>
-          <p className="module-section-description">{description}</p>
-        </div>
-        <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
-          <CalendarPlus2 className="h-5 w-5" />
-        </span>
-      </div>
-
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+  const controls = (
+    <>
         <Button
           type="button"
           onClick={() => {
@@ -354,9 +345,23 @@ export function FundingOpportunityCreator({
             {message}
           </p>
         ) : null}
-      </div>
-
       <GuidedFlow flow={flow} />
+    </>
+  );
+  if (compact) return <div className="flex flex-wrap items-center gap-3">{controls}</div>;
+
+  return (
+    <article className="module-section-surface">
+      <div className="module-section-header">
+        <div className="module-section-heading">
+          <h2 className="module-section-title">{title}</h2>
+          <p className="module-section-description">{description}</p>
+        </div>
+        <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
+          <CalendarPlus2 className="h-5 w-5" />
+        </span>
+      </div>
+      <div className="mt-5 flex flex-wrap items-center gap-3">{controls}</div>
     </article>
   );
 }

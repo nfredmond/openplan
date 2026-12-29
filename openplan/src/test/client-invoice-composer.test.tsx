@@ -202,7 +202,7 @@ describe("ClientInvoiceComposer", () => {
     fillRequiredHeader();
     await pullUnbilledTime();
 
-    fireEvent.change(screen.getByPlaceholderText("Required: no rate found"), { target: { value: "400" } });
+    fireEvent.change(screen.getByPlaceholderText("Required: no rate found"), { target: { value: "$400.00" } });
     fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
 
     await waitFor(() =>

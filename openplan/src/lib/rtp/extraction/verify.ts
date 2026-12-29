@@ -60,6 +60,7 @@
  *     marked so the surface can say so.
  */
 
+import { readTypedNumber } from "@/lib/money/typed-amount";
 import { numericCoresIn } from "@/lib/planner-pack/grounding";
 
 import {
@@ -170,16 +171,10 @@ function isBlank(value: unknown): boolean {
   return value === null || value === undefined || (typeof value === "string" && value.trim() === "");
 }
 
-/** JSON numbers, and the numeric strings an HTML form or a sloppy model sends. */
+/** JSON numbers, and the numeric strings an HTML form or a sloppy model sends. "1,00" is neither 1 nor 100. */
 function coerceNumber(value: unknown): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (typeof value === "string") {
-    const cleaned = value.replace(/[$,\s]/g, "");
-    if (cleaned === "") return null;
-    const parsed = Number(cleaned);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
+  return typeof value === "string" ? readTypedNumber(value.trim().replace(/^\$/, "")) : null;
 }
 
 type FieldOutcome =

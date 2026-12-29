@@ -15,6 +15,7 @@
  * cycles, in different periods, at different costs. That is also why the
  * control appears once per linked cycle rather than once on the project.
  */
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -69,9 +70,9 @@ export function RtpLinkCostEditor({
     event.preventDefault();
     setError(null);
 
-    const trimmedCost = estimatedCost.trim();
-    if (trimmedCost && (!Number.isFinite(Number(trimmedCost)) || Number(trimmedCost) < 0)) {
-      setError("A programmed cost must be a number and cannot be negative.");
+    const cost = readTypedAmount(estimatedCost, "programmed cost");
+    if (!cost.ok) {
+      setError(cost.message);
       return;
     }
 
@@ -85,7 +86,7 @@ export function RtpLinkCostEditor({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           linkId,
-          estimatedCost: trimmedCost ? Number(trimmedCost) : null,
+          estimatedCost: cost.value,
           costBasisYear: costBasisYear.trim() ? Number(costBasisYear) : null,
           horizonBandId: horizonBandId || null,
         }),
@@ -147,9 +148,8 @@ export function RtpLinkCostEditor({
           </label>
           <Input
             id={`rtp-cost-${linkId}`}
-            type="number"
-            min="0"
-            step="1"
+            type="text"
+            inputMode="decimal"
             value={estimatedCost}
             onChange={(event) => setEstimatedCost(event.target.value)}
           />

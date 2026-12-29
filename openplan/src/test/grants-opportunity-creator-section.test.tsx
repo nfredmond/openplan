@@ -23,6 +23,7 @@ describe("GrantsOpportunityCreatorSection", () => {
   it("renders the default title and description when no project is focused", () => {
     render(
       <GrantsOpportunityCreatorSection
+        calendar={null}
         fundingOpportunityCreatorProject={null}
         fundingOpportunityCreatorMode="default"
         focusedFundingGapProject={null}
@@ -43,6 +44,7 @@ describe("GrantsOpportunityCreatorSection", () => {
   it("uses sourcing-mode title when focused on a sourcing project", () => {
     render(
       <GrantsOpportunityCreatorSection
+        calendar={null}
         fundingOpportunityCreatorProject={baseProject}
         fundingOpportunityCreatorMode="sourcing"
         focusedFundingGapProject={null}
@@ -64,6 +66,7 @@ describe("GrantsOpportunityCreatorSection", () => {
   it("uses gap-mode title and remaining-gap callout when focused on a gap project", () => {
     render(
       <GrantsOpportunityCreatorSection
+        calendar={null}
         fundingOpportunityCreatorProject={baseProject}
         fundingOpportunityCreatorMode="gap"
         focusedFundingGapProject={{
@@ -91,6 +94,7 @@ describe("GrantsOpportunityCreatorSection", () => {
   it("does not show focused callout when creator project is not the active focused project", () => {
     render(
       <GrantsOpportunityCreatorSection
+        calendar={null}
         fundingOpportunityCreatorProject={baseProject}
         fundingOpportunityCreatorMode="sourcing"
         focusedFundingGapProject={null}

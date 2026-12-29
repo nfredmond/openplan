@@ -1,4 +1,5 @@
 "use client";
+import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -341,27 +342,16 @@ function InvoiceRecordComposerSession({
             : []),
         ],
         check: (values) => {
-          for (const [field, raw, label] of [
-            ["amount", values.amount, "gross amount"],
-            ["retentionPercent", values.retentionPercent, "retention percentage"],
-          ] as const) {
-            if (!raw.trim()) continue;
-            const parsed = Number.parseFloat(raw);
-            if (!Number.isFinite(parsed)) {
-              return {
-                field,
-                message: `Give the ${label} as a plain number, with no commas or currency sign.`,
-              };
-            }
-            // A minus sign is a plain number too, so the refusal names the real reason (lane 84).
-            if (parsed < 0) {
-              return { field, message: `The ${label} cannot be less than zero.` };
-            }
+          const amount = readTypedDecimal(values.amount, "gross amount");
+          if (!amount.ok) return { field: "amount", message: amount.message };
+          if (Number(values.retentionPercent) < 0) {
+            return { field: "retentionPercent", message: "The retention percentage cannot be less than zero." };
           }
           return null;
         },
         render: (flow) => {
-          const amountValue = flow.values.amount;
+          const entered = readTypedDecimal(flow.values.amount, "gross amount");
+          const amountValue = entered.ok ? entered.value ?? "" : "";
           const retentionPercentValue = flow.values.retentionPercent || "0";
           let retentionAmountPreview: number|string|null=null, netAmountPreview:number|string|null=null;
           try { const amounts=exactInvoiceAmounts(amountValue,retentionPercentValue);retentionAmountPreview=amounts.retentionAmount;netAmountPreview=amounts.netAmount; } catch { /* Invalid input remains unassessed until corrected. */ }
@@ -567,7 +557,9 @@ function InvoiceRecordComposerSession({
     },
     steps,
     onSubmit: async (values) => {
-      const amountValue = values.amount;
+      const entered = readTypedDecimal(values.amount, "gross amount");
+      if (!entered.ok) throw new Error(entered.message);
+      const amountValue = entered.value ?? "";
       const retentionPercentValue = values.retentionPercent || "0";
       exactInvoiceAmounts(amountValue,retentionPercentValue);
       if(!canWrite || !active.current)throw new Error("Invoice entry is unavailable.");

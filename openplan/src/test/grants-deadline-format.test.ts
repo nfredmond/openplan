@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { formatDeadline } from "@/lib/grants/page-helpers";
+import { formatDeadline } from "@/lib/grants/deadline-edit";
+import { formatWorkspaceRecordTime } from "@/lib/time/workspace-calendar";
 
 // Records tracked from grants.gov synopses carry synthetic sentinel times
 // (00:00:00Z opens, 23:59:59Z closes) because the API publishes dates only.
 // Rendering those as precise local timestamps would fabricate a deadline
 // time grants.gov never stated — sentinels must render date-only.
 describe("formatDeadline", () => {
+  it("uses the same named zone for updates and deadlines", () => {
+    const moment = "2027-03-04T23:00:00.000Z";
+    expect(formatWorkspaceRecordTime(moment, { timeZone: "America/Chicago", source: "workspace_setting" })).toBe(
+      formatDeadline(moment, "closes", "America/Chicago")
+    );
+  });
+
   it("renders the closes sentinel date-only with the NOFO pointer", () => {
     expect(formatDeadline("2026-08-31T23:59:59.000Z", "closes")).toBe(
       "Aug 31, 2026 (deadline time per NOFO)"

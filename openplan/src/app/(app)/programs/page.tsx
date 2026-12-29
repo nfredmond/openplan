@@ -13,7 +13,7 @@ import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
-import { formatDeadline } from "@/lib/grants/page-helpers";
+import { formatDeadline } from "@/lib/grants/deadline-edit";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -936,7 +936,7 @@ export default async function ProgramsPage({
           <FundingOpportunityCreator
             programs={typedPrograms.map((program) => ({ id: program.id, title: program.title }))}
             projects={(projectsData ?? []).map((project) => ({ id: project.id, name: project.name }))}
-            calendar={calendar}
+            calendar={workspaceCalendar}
             title="New funding opportunity"
             description="Keep open and upcoming calls visible, even before you have set up the grant itself."
           />

@@ -74,7 +74,7 @@ function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial" 
   const profile = need === null ? null : { funding_need_amount: need, local_match_need_amount: 0, notes: null };
   const summary = buildProjectFundingStackSummary(profile as Loose, awards as Loose, [], []);
   return render(
-    <ProjectFundingPanel timeZone="UTC"
+    <ProjectFundingPanel calendar={null} timeZone="UTC"
       projectId={PROJECT_ID}
       workspaceId={WORKSPACE_ID}
       canWriteAwards

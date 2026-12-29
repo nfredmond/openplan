@@ -93,6 +93,24 @@ function verifyFinancial(candidates: RawExtractionCandidate[]) {
   });
 }
 
+describe("a figure sent as text", () => {
+  const line = (amount: string) =>
+    verifyFinancial([
+      candidate({
+        fields: { entryKind: "revenue", sourceName: "Local Transportation Sales Tax Measure R", amount },
+        quote: "Local Transportation Sales Tax Measure R    $412,000,000    (2024 dollars)",
+      }),
+    ]);
+
+  it("reads complete groups and refuses anything it would have to guess at", () => {
+    expect(line("$412,000,000").accepted[0].proposedJson.amount).toBe(412000000);
+    // Each of these holds the quoted digits once the punctuation is stripped.
+    for (const wrong of ["4,12,000,000", "412,000,00,0", "412 000 000", "412.000.000,00"]) {
+      expect(line(wrong).discarded[0]?.reason, wrong).toBe("value_not_a_number");
+    }
+  });
+});
+
 describe("the verifier accepts a genuine transcription", () => {
   it("stages the revenue line the page actually prints, with the page from the passage", () => {
     const { accepted, discarded } = verifyFinancial([TRUE_REVENUE_LINE]);

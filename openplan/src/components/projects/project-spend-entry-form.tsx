@@ -7,7 +7,7 @@ import type { useInlineFormFocus } from "@/components/projects/use-inline-form-f
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ActionFeedback } from "@/components/ui/action-feedback";
-import { decimalUnitsAtScale, parseExactDecimal } from "@/lib/money/optional-amount";
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import type { ProjectSpendEntryRow } from "@/lib/projects/budget-queries";
 
 /**
@@ -60,12 +60,12 @@ export function ProjectSpendEntryForm({
     setMessage(null);
 
     // Fractions of a cent would be rounded by the ledger, so they are refused here.
-    const exactAmount = parseExactDecimal(amount);
-    if (!exactAmount || exactAmount.negative || decimalUnitsAtScale(exactAmount, 2, false) === null) {
-      setError("Enter the amount as a number, such as 1250.00.");
+    const entered = readTypedAmount(amount, "amount");
+    if (!entered.ok || entered.value === null) {
+      setError(entered.ok ? "Enter the amount as a number, such as 1250.00." : entered.message);
       return;
     }
-    const parsedAmount = Number(amount);
+    const parsedAmount = entered.value;
     if (!description.trim()) {
       setError("Enter a description.");
       return;

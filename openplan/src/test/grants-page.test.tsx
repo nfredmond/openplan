@@ -683,6 +683,33 @@ describe("GrantsPage", () => {
     expect(within(figure).getByText(`1 recorded award. ${missingProjects} project${missingProjects === 1 ? "" : "s"} missing an award record`)).toBeInTheDocument();
   });
 
+  it("offers manual entry beside the opportunities register", async () => {
+    await renderPage({ tab: "opportunities" });
+    const register = screen.getByText("Workspace funding opportunities").closest("article")!;
+    expect(within(register).getByTestId("funding-opportunity-creator")).toBeInTheDocument();
+  });
+
+  it("keeps the empty register on this tab and respects read-only access", async () => {
+    fundingOpportunitiesOrderMock.mockResolvedValue({ data: [], error: null });
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    await renderPage({ tab: "opportunities" });
+    const register = screen.getByText("Workspace funding opportunities").closest("article")!;
+    expect(within(register).getByText("No funding opportunities yet")).toBeInTheDocument();
+    expect(within(register).queryByTestId("funding-opportunity-creator")).toBeNull();
+    expect(within(register).queryByText("Add a funding opportunity")).toBeNull();
+  });
+
+  it("marks one current choice for each grant filter", async () => {
+    await renderPage({ tab: "opportunities" });
+    for (const group of ["Status", "Decision", "Pursuit"]) {
+      const links = screen.getAllByRole("link", { name: new RegExp("^" + group + ":") });
+      expect(links.filter((link) => link.getAttribute("aria-current") === "true").map((link) => link.textContent)).toEqual([group + ": All"]);
+    }
+  });
+
   it.each(["opportunities", "awards"])("shows unavailable rather than zero when the %s read fails", async (source) => {
     const query = source === "opportunities" ? fundingOpportunitiesOrderMock : fundingAwardsOrderMock;
     query.mockResolvedValue({ data: null, count: null, error: { message: "read denied" } });
@@ -979,9 +1006,11 @@ describe("GrantsPage", () => {
       });
       await renderPage({ tab: "gaps" });
       expect(document.getElementById("grants-gap-resolution-lane")).not.toBeNull();
-      expect(screen.queryAllByTestId("funding-opportunity-creator")).toHaveLength(shown);
       const landing = document.getElementById("grants-opportunity-creator")!;
       expect(landing).not.toBeNull();
+      expect(within(landing).queryAllByTestId("funding-opportunity-creator")).toHaveLength(shown);
+      // The other form is the opportunities list's own.
+      expect(screen.queryAllByTestId("funding-opportunity-creator")).toHaveLength(shown * 2);
       const refusal = "Your current access does not allow adding funding opportunities.";
       if (shown) expect(landing).not.toHaveTextContent(refusal);
       else expect(landing).toHaveTextContent(refusal);

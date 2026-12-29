@@ -20,7 +20,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
-import { formatDeadline } from "@/lib/grants/page-helpers";
+import { formatDeadline } from "@/lib/grants/deadline-edit";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ProgramCycleMetadataCard, ProgramReadinessCard } from "./_components/program-overview-cards";
 import { resolvePageTab, unreadableLanes, type PageTabDefinition } from "@/lib/ui/page-tabs";

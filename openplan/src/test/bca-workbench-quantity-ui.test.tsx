@@ -36,6 +36,23 @@ it("preserves a person injury count instead of converting its label to crashes",
 });
 
 
+it("refuses malformed hazard losses and accepts grouped dollars", () => {
+  const onChange = vi.fn();
+  render(<BcaQuantityBuilder doc={newBcaDocument("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")} onChange={onChange} />);
+  fireEvent.change(screen.getByLabelText("Quantity calculation"), {target:{value:"resilience"}});
+  fireEvent.change(screen.getByLabelText("Hazard bin"), {target:{value:"Flood"}});
+  fireEvent.change(screen.getByLabelText("Annual probability, 0 to 1"), {target:{value:"0.1"}});
+  fireEvent.change(screen.getByLabelText("Build loss, constant dollars"), {target:{value:"$1,000"}});
+  const loss = screen.getByLabelText("No Build loss, constant dollars");
+  fireEvent.change(loss, {target:{value:"$5,00"}});
+  fireEvent.click(screen.getByText("Calculate and add annual stream"));
+  expect(onChange).not.toHaveBeenCalled();
+  expect(loss).toHaveValue("$5,00");
+  fireEvent.change(loss, {target:{value:"$5,000"}});
+  fireEvent.click(screen.getByText("Calculate and add annual stream"));
+  expect(onChange.mock.calls[0][0].flows[0]).toMatchObject({noBuild:500, build:100});
+});
+
 it("plots zero dollars as zero width and scales nonzero annual cash flows proportionally", () => {
   const doc = exampleBcaDocument("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
   render(<BcaResults doc={doc}/>);

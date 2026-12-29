@@ -63,7 +63,7 @@ describe("ProjectRecordComposer — deliverable budget fields", () => {
     render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} calendar={CALENDAR} />);
     openDeliverableFlow();
 
-    fireEvent.change(screen.getByLabelText("Budget"), { target: { value: "25000" } });
+    fireEvent.change(screen.getByLabelText("Budget"), { target: { value: "$25,000" } });
     fireEvent.change(screen.getByLabelText("Percent complete"), { target: { value: "40" } });
     fireEvent.click(screen.getByRole("button", { name: "Add the deliverable" }));
 

@@ -28,7 +28,7 @@ export function GrantsOpportunityCreatorSection({
   projectOptions,
   calendar,
 }: {
-  calendar?: WorkspaceCalendar | null;
+  calendar: WorkspaceCalendar | null;
   fundingOpportunityCreatorProject: ProjectOption | null;
   fundingOpportunityCreatorMode: OpportunityCreatorMode;
   focusedFundingGapProject: FundingGapProjectContext | null;

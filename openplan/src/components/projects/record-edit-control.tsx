@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
-import { UTC_TIME_ZONE, browserToday, instantFromWallClock, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, browserToday, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * Edit the wording and dates of a saved project record.
@@ -204,8 +204,12 @@ export function RecordEditControl({
     if (offers("title") && !text("title")) return setError("Enter a title.");
     if (!fields.some((field) => changed(field.key))) return setOpen(false);
     // A cleared time is sent as null. A typed one that is not a real time is not.
-    const meetingAt = text("meetingAt") ? instantFromWallClock(text("meetingAt"), calendar?.timeZone ?? UTC_TIME_ZONE) : null;
-    if (changed("meetingAt") && text("meetingAt") && !meetingAt) return setError("Enter the date and time of the meeting.");
+    let meetingAt: string | null = null;
+    try {
+      if (changed("meetingAt")) meetingAt = typedInstant(text("meetingAt"), calendar?.timeZone ?? UTC_TIME_ZONE, "the meeting");
+    } catch (cause) {
+      return setError(cause instanceof Error ? cause.message : "Enter a date and time for the meeting.");
+    }
 
     setIsSaving(true);
     try {

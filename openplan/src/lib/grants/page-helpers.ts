@@ -12,8 +12,7 @@ import {
 import type { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import { isAwardedFundingOpportunity, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
-import { UTC_TIME_ZONE, formatRecordedMoment } from "@/lib/time/workspace-calendar";
-import { isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
+import { isDeadlinePast } from "@/lib/work/deadlines";
 
 export type GrantsPageSearchParams = Promise<{
   status?: string;
@@ -29,6 +28,7 @@ export type GrantsPageSearchParams = Promise<{
 }>;
 
 export type FundingOpportunityRow = {
+  awardRecorded?: boolean;
   has_source_backed_issuance?: boolean;
   id: string;
   workspace_id: string;
@@ -371,51 +371,9 @@ export function formatInvoiceQueueReason(reason: string) {
   return reason.replace(/^Exact award relink is ready now:\s*/i, "");
 }
 
-/**
- * An opportunity date with its time. Records created from grants.gov
- * synopses carry synthetic sentinel times (00:00:00Z opens, 23:59:59Z closes)
- * because the API publishes dates only — rendering those as precise local
- * timestamps would fabricate a deadline time. Sentinels render date-only,
- * with closes flagged to check the NOFO.
- *
- * A time a planner entered is shown on the workspace's clock with the zone
- * named: "March 4, 2027 at 17:00 (America/Chicago)". Printed on the server's
- * own clock with no zone, a 5:00 PM deadline read as 3:00 PM on one machine
- * and 11:00 PM on a UTC host, which is after the real deadline. A caller with
- * no workspace zone gets UTC, said out loud.
- *
- * A pursue-or-skip decision date ("decision") is always one a planner entered,
- * so it has no sentinel and always carries its time and zone. Shown as a day
- * alone, 6:00 PM on January 20 in Chicago read "Jan 21" in a workspace with
- * no saved zone, with nothing to say the day was a UTC one.
- */
-export function formatDeadline(
-  value: string | null | undefined,
-  kind: "opens" | "closes" | "decision",
-  timeZone: string = UTC_TIME_ZONE
-) {
-  if (!value) return "Not set";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  const isSentinel =
-    kind === "decision"
-      ? false
-      : kind === "opens"
-        ? parsed.getUTCHours() === 0 && parsed.getUTCMinutes() === 0 && parsed.getUTCSeconds() === 0
-        : parsed.getUTCHours() === 23 && parsed.getUTCMinutes() === 59 && parsed.getUTCSeconds() === 59;
-  if (!isSentinel) return formatRecordedMoment(value, validTimeZone(timeZone) ?? UTC_TIME_ZONE) ?? value;
-  const dateOnly = parsed.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-  return kind === "closes" ? `${dateOnly} (deadline time per NOFO)` : dateOnly;
-}
-
 /** The badge, the count and the list order all ask this one question. */
 export function isOpportunityClosingSoon(
-  opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "closes_at" | "has_source_backed_issuance">,
+  opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "closes_at" | "has_source_backed_issuance" | "awardRecorded">,
   now: Date = new Date()
 ) {
   return isFundingWindowClosingSoon(
@@ -423,6 +381,7 @@ export function isOpportunityClosingSoon(
       opportunityStatus: opportunity.opportunity_status,
       decisionState: opportunity.decision_state,
       closesAt: opportunity.closes_at,
+      awardRecorded: opportunity.awardRecorded,
       has_source_backed_issuance: opportunity.has_source_backed_issuance,
     },
     now
@@ -443,9 +402,11 @@ export function isDecisionSoon(value: string | null | undefined) {
  * dashboard list it by. Null once the decision is recorded.
  */
 export function opportunityDecisionTiming(
-  opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "decision_due_at">
+  opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "decision_due_at" | "awardRecorded" | "has_source_backed_issuance">
 ): "soon" | "overdue" | null {
   const outstanding = isFundingDecisionOutstanding({
+    awardRecorded: opportunity.awardRecorded,
+    has_source_backed_issuance: opportunity.has_source_backed_issuance,
     opportunityStatus: opportunity.opportunity_status,
     decisionState: opportunity.decision_state,
   });
@@ -455,15 +416,19 @@ export function opportunityDecisionTiming(
 }
 
 export function getOpportunityPriority(opportunity: {
+  awardRecorded?: boolean;
   has_source_backed_issuance?: boolean;
   opportunity_status: FundingOpportunityStatus;
   decision_state: FundingOpportunityDecision;
   closes_at: string | null;
   decision_due_at: string | null;
 }) {
+  if (opportunity.awardRecorded || opportunity.has_source_backed_issuance) return 5;
+  const timing = opportunityDecisionTiming(opportunity);
+  if (timing === "overdue") return -1;
   if (isOpportunityClosingSoon(opportunity)) return 0;
   if (opportunity.opportunity_status === "open" && opportunity.decision_state === "pursue") return 1;
-  if (opportunityDecisionTiming(opportunity) === "soon") return 2;
+  if (timing === "soon") return 2;
   // Before the status: an awarded call's status may still say open or upcoming.
   if (
     isAwardedFundingOpportunity({
