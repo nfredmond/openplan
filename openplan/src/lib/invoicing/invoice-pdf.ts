@@ -65,7 +65,12 @@ export type ClientInvoicePdfEngagement = {
   not_to_exceed_amount?: number | string | null;
 } | null;
 
+import { splitBalance } from "./contracts/closeout";
+import type { InvoicePosition } from "./contracts/closeout-schema";
+import { compareMoney } from "@/lib/money/optional-amount";
+
 export type ClientInvoicePdfData = {
+  position?: InvoicePosition;
   workspace: ClientInvoicePdfWorkspace;
   client: ClientInvoicePdfClient;
   invoice: ClientInvoicePdfInvoice;
@@ -133,6 +138,8 @@ const DOCUMENT_STYLES = `
  */
 export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
   const currency = data.invoice.currency_code ?? null;
+  const position = data.position;
+  const paid = position && position.currency === currency && compareMoney(position.payments, 0) > 0 ? position : null;
   const issuerName = data.workspace?.name?.trim() || "OpenPlan workspace";
   const clientName = data.client?.name?.trim() || "Client";
 
@@ -185,7 +192,8 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
     if (billed && billed.billedToDate !== null && code && code === currency?.trim().toUpperCase()) {
       figures.push(`${unsent ? "Billed on other invoices" : "Billed to date"} ${formatInvoiceMoney(billed.billedToDate, code)} before retention`);
       if (billed.notToExceed !== null && billed.remaining !== null) {
-        figures.push(`Contract limit ${formatInvoiceMoney(billed.notToExceed, code)}`, `${unsent ? "Remaining before this invoice" : "Remaining"} ${formatInvoiceMoney(billed.remaining, code)}`);
+        figures.push(`Contract limit ${formatInvoiceMoney(billed.notToExceed, code)}`);
+        if (compareMoney(billed.remaining, 0) >= 0) figures.push(`${unsent ? "Remaining before this invoice" : "Remaining"} ${formatInvoiceMoney(billed.remaining, code)}`);
       }
     }
 
@@ -252,7 +260,9 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
       <tbody>
         <tr><td>Subtotal</td><td class="num">${formatAmount(data.invoice.subtotal_amount, currency)}</td></tr>
         ${retentionRow}
-        <tr class="grand"><td>Total due</td><td class="num">${formatAmount(data.invoice.total_amount, currency)}</td></tr>
+        <tr class="grand"><td>Invoice total</td><td class="num">${formatAmount(data.invoice.total_amount, currency)}</td></tr>
+        ${paid ? `<tr><td>Payments received</td><td class="num">${formatAmount(paid.payments, currency)}</td></tr>
+        <tr class="grand"><td>Balance owed</td><td class="num">${formatAmount(splitBalance(paid).open, currency)}</td></tr>` : ""}
       </tbody>
     </table>
     ${

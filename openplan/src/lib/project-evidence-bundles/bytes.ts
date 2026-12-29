@@ -256,7 +256,11 @@ export async function resolveInvoicePdfBytes(
       not_to_exceed_amount: engagement?.not_to_exceed_amount });
   }
 
+  const positions = invoice.engagement_id && (invoice.status === "sent" || invoice.status === "paid")
+    ? await (await import("@/lib/invoicing/contracts/invoice-position-server")).readAssignmentInvoicePosition(invoice.engagement_id)
+    : null;
   const html = buildClientInvoiceHtml({
+    position: positions?.find(row => row.id === invoice.id && row.direction === "outgoing"),
     workspace: workspaceResult.data as { name: string | null },
     client: clientResult.data as ClientInvoicePdfClient,
     invoice,

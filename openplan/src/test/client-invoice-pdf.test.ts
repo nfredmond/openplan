@@ -4,6 +4,8 @@ import { NextRequest } from "next/server";
 import { currencyMix } from "@/lib/money/currency-mix";
 import { buildClientInvoiceHtml } from "@/lib/invoicing/invoice-pdf";
 
+const position = vi.hoisted(()=>vi.fn());
+vi.mock("@/lib/invoicing/contracts/invoice-position-server",()=>({readAssignmentInvoicePosition:position}));
 const createClientMock = vi.fn();
 const createApiAuditLoggerMock = vi.fn();
 const authGetUserMock = vi.fn();
@@ -223,7 +225,8 @@ describe("buildClientInvoiceHtml", () => {
       engagementBilled: { billedToDate: "90999999999999.09", draftedUnbilled: "91999999999999.08", notToExceed: "50000.01", remaining: "-90999999949999.08", isOverNte: true, source: { state: "complete" }, currencies: currencyMix([currencyCode]) },
     });
     const context = html.match(/<div class="engagement-context">([\s\S]*?)<\/div>/)![1];
-    expect(context).toContain(`<p>Billed to date ${billed} before retention. Contract limit ${limit}. Remaining ${remaining}.</p>`);
+    expect(context).toContain(`<p>Billed to date ${billed} before retention. Contract limit ${limit}.</p>`);
+    expect(context).not.toContain(remaining);
     expect(context).not.toMatch(/draft|91,999|no currency|compare the numbers/i);
     expect(html).toContain(invoiceTotal);
     expect(html).toContain(lineAmount);
@@ -337,6 +340,21 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
   /** The contract's name and nothing else: no figure, no draft, no note meant for staff. */
   const onlyTheContract = (html: string, name: string) =>
     expect(html.match(/<div class="engagement-context">([\s\S]*?)<\/div>/)![1].replace(/<[^>]+>/g, "").trim()).toBe(`Contract: ${name}`);
+
+  it("reports payments and the documented balance, excluding staff cautions and other invoices",async()=>{
+    position.mockResolvedValueOnce([
+     {id:"other",direction:"outgoing",payments:"555.00"},
+     {id:INVOICE,direction:"outgoing",currency:"USD",payments:"800.15",refunds:"0",open:"4199.85",currentlyDue:"4199.85",warnings:["Internal caution"]}
+    ]);
+    await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`),context);
+    expect(position).toHaveBeenCalledWith(ENGAGEMENT);
+    const html=renderReportPdfMock.mock.calls[0][0] as string;
+    expect(html).toContain("Payments received");
+    expect(html).toContain("$800.15");
+    expect(html).toContain("Balance owed");
+    expect(html).toContain("$4,199.85");
+    expect(html).not.toMatch(/Internal caution|Total due|555.00/);
+  });
 
   it("never prints an unsent draft on the client's copy", async () => {
     engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, title: "On-call modeling", reference_code: null, not_to_exceed_amount: "10000" }, error: null });
