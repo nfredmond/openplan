@@ -16,11 +16,12 @@ export const replacesSchema = z.record(z.string(), z.union([z.string(), z.number
 /**
  * Each field an edit can send: the column that stores it, what a planner calls
  * it and, when it is not text, how it reads. `show` prints the saved value in a
- * refusal. Changing one field of a `group` needs every field of it unchanged.
+ * refusal, with the stored row for what it needs beside it, such as a currency.
+ * Changing one field of a `group` needs every field of it unchanged.
  */
 export type EditFields = Record<
   string,
-  { column: string; label: string; kind?: FieldKind; group?: string; show?: (saved: unknown) => string }
+  { column: string; label: string; kind?: FieldKind; group?: string; show?: (saved: unknown, stored: Stored) => string }
 >;
 
 type Stored = Record<string, unknown> & { updated_at?: string | null };
@@ -50,7 +51,7 @@ export function editRefusal({ fields, edit, replaces, stored }: SeenEdit): strin
     (edit[field] === undefined || !sameAnswer(stored[column], edit[field], kind)));
   if (changed.length === 0) return null;
   const named = new Intl.ListFormat("en-US").format(changed.map(([, { label }]) => label));
-  const saved = changed.flatMap(([, { label, column, show }]) => (show ? [` Saved ${label}: ${show(stored[column])}.`] : [])).join("");
+  const saved = changed.flatMap(([, { label, column, show }]) => (show ? [` Saved ${label}: ${show(stored[column], stored)}.`] : [])).join("");
   return `The ${named} ${changed.length === 1 ? "was" : "were"} changed after you opened this form.${saved} Nothing was saved, and what you typed is still here. Copy what you need, then reload the page.`;
 }
 

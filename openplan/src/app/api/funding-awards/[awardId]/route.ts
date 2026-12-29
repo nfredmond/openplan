@@ -24,7 +24,8 @@ import {
 import { formatMoney } from "@/lib/money/format";
 import { buildAwardDrawdownLedger, DRAWDOWN_INVOICE_COLUMNS, type DrawdownInvoiceLike } from "@/lib/invoicing/drawdown-ledger";
 import { compareMoney, decimalUnitsAtScale, parseExactDecimal } from "@/lib/money/optional-amount";
-import { calendarDayOf, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, formatRecordStamp, loadWorkspaceCalendar, UTC_TIME_ZONE, verifiedCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
   CLOSEABLE_FUNDING_AWARD_COLUMNS,
   actOnFundingAwardClosure,
@@ -219,14 +220,17 @@ const FIELD_EDIT_KEYS = [
   "notes",
 ] as const;
 
-const savedMoney = (value: unknown) => formatMoney(Number(value ?? 0), { precision: "cents" });
+const savedMoney = (value: unknown, award: Record<string, unknown>) =>
+  formatMoney(Number(value ?? 0), { precision: "cents", currency: award.currency_code as string | null });
+const savedDay = (value: unknown) => formatWorkDeadlineDate(value as string | null) ?? "Not recorded";
 
 /**
  * Two people can change different fields of one award, and both are kept. The
  * money terms are one group: an amount, match or status is saved only while
  * the rest of them, and the currency, still read as the form showed them.
+ * `timeZone` is the clock a refusal prints the obligation due date on.
  */
-const AWARD_EDIT_FIELDS: EditFields = {
+const awardEditFields = (timeZone: string): EditFields => ({
   title: { column: "title", label: "award name", show: String },
   awardedAmount: { column: "awarded_amount", label: "award amount", kind: "number", group: "terms", show: savedMoney },
   matchAmount: { column: "match_amount", label: "local match", kind: "number", group: "terms", show: savedMoney },
@@ -239,16 +243,19 @@ const AWARD_EDIT_FIELDS: EditFields = {
     show: (value) => formatFundingAwardSpendingStatusLabel(value as string | null),
   },
   /** Checked with the terms. This route never changes it. */
-  currencyCode: { column: "currency_code", label: "currency", group: "terms" },
-  obligationDueAt: { column: "obligation_due_at", label: "obligation due date", kind: "instant" },
-  expenditureDeadlineAt: { column: "expenditure_deadline_at", label: "lapse date", kind: "instant" },
-  obligatedOn: { column: "obligated_on", label: "obligated date" },
+  currencyCode: { column: "currency_code", label: "currency", group: "terms", show: (value) => String(value ?? "Not recorded") },
+  obligationDueAt: {
+    column: "obligation_due_at", label: "obligation due date", kind: "instant",
+    show: (value) => (value ? formatRecordStamp(String(value), timeZone) : "Not recorded"),
+  },
+  expenditureDeadlineAt: { column: "expenditure_deadline_at", label: "lapse date", kind: "instant", show: savedDay },
+  obligatedOn: { column: "obligated_on", label: "obligated date", show: savedDay },
   riskFlag: {
     column: "risk_flag", label: "risk flag",
     show: (value) => formatFundingAwardRiskFlagLabel(value as string | null),
   },
   notes: { column: "notes", label: "note" },
-};
+});
 
 /** The award's ceiling and match. A closed award's final figures rest on them. */
 const CLOSED_AWARD_LOCKED_KEYS = ["awardedAmount", "matchAmount", "matchPosture"] as const;
@@ -838,7 +845,11 @@ async function handleFieldEdit({
 }: HandlerInput): Promise<NextResponse> {
   // `null` clears a field and `undefined` leaves it alone, all the way to the write.
   const edit = { ...payload, ...(payload.notes === "" ? { notes: null } : {}) };
-  const patch = columnUpdates(AWARD_EDIT_FIELDS, edit);
+  const { timeZone } = payload.obligationDueAt === undefined
+    ? { timeZone: UTC_TIME_ZONE }
+    : await loadWorkspaceCalendar(supabase, award.workspace_id);
+  const fields = awardEditFields(timeZone);
+  const patch = columnUpdates(fields, edit);
 
   if (Object.keys(patch).length === 0) {
     return NextResponse.json(
@@ -865,7 +876,7 @@ async function handleFieldEdit({
 
   // Checked before the claims and the milestone. The write then lands only on
   // the row read here, so everything checked below still holds when it is saved.
-  const refused = editRefusal({ fields: AWARD_EDIT_FIELDS, edit, replaces: payload.replaces, stored: award });
+  const refused = editRefusal({ fields, edit, replaces: payload.replaces, stored: award });
   if (refused) {
     audit.warn("funding_award_stale_edit_refused", { awardId: award.id, fields: Object.keys(patch) });
     return NextResponse.json({ error: refused }, { status: 409 });

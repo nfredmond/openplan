@@ -734,14 +734,28 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
       ["the match", { match_amount: 20_000 }, { awardedAmount: 1_200_000 }, "The local match was changed after you opened this form. Saved local match: $20,000.00."],
       ["the amount", { awarded_amount: 900_000 }, { spendingStatus: "delayed" }, "The award amount was changed after you opened this form. Saved award amount: $900,000.00."],
       ["the status", { spending_status: "delayed" }, { matchAmount: 5 }, "The spending status was changed after you opened this form. Saved spending status: "],
-      ["the currency", { currency_code: "CAD" }, { awardedAmount: 1_200_000 }, "The currency was changed after you opened this form."],
+      ["the currency", { currency_code: "CAD" }, { awardedAmount: 1_200_000 }, "The currency was changed after you opened this form. Saved currency: CAD."],
+      ["an amount in another currency", { awarded_amount: 900_000, currency_code: "CAD" }, { matchPosture: "secured", replaces: { ...terms, currencyCode: "CAD" } }, "Saved award amount: CA$900,000.00."],
     ])("saves no money term beside a change to %s this person did not see", async (_name, saved, edit, message) => {
       colleague(saved);
-      const response = await patchFundingAward(patchRequest({ ...edit, replaces: terms }), context());
+      const response = await patchFundingAward(patchRequest({ replaces: terms, ...edit }), context());
       expect(response.status).toBe(409);
       expect((await response.json()).error).toContain(message);
       expect(awardUpdateMock).not.toHaveBeenCalled();
       expect(invoicesSelectMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["obligationDueAt", "obligation_due_at", "2027-03-02T07:30:00.000Z", "Saved obligation due date: Mar 1, 2027, 11:30 PM PST."],
+      ["expenditureDeadlineAt", "expenditure_deadline_at", "2028-06-30T00:00:00.000Z", "Saved lapse date: Jun 30, 2028."],
+      ["obligatedOn", "obligated_on", "2026-04-10", "Saved obligated date: Apr 10, 2026."],
+      ["obligatedOn", "obligated_on", null, "Saved obligated date: Not recorded."],
+    ])("shows a colleague's %s as the project page does", async (field, column, saved, message) => {
+      workspaceRowMock.mockReturnValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+      colleague({ [column]: saved });
+      const response = await patchFundingAward(patchRequest({ [field]: null, replaces: { [field]: "2026-01-05T00:00:00.000Z" }, ...(saved ? {} : { obligatedOn: "2026-04-20" }) }), context());
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toContain(message);
     });
 
     it("saves a money term while a colleague changed only the note", async () => {
