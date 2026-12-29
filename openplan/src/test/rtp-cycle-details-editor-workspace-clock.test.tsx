@@ -155,7 +155,7 @@ describe("the inflation rate in the plan details form", () => {
     expect(rateBox()).toHaveValue("");
     expect(rateBox()).not.toHaveAttribute("placeholder");
     fireEvent.change(rateBox(), { target: { value: "3.5" } });
-    fireEvent.change(screen.getByLabelText("Cost basis year"), { target: { value: "2026" } });
+    fireEvent.change(screen.getByLabelText("Base year for costs"), { target: { value: "2026" } });
     save();
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({

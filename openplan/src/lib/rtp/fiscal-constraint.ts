@@ -444,7 +444,7 @@ export function buildRtpFiscalConstraint(
     const [are, them] = unstatedYearCount === 1 ? ["amount has", "it"] : ["amounts have", "them"];
     summaryBlockers.push({
       code: "unstated_base_year",
-      detail: `${unstatedYearCount} ${are} no base year, so the inflation rate cannot be applied to ${them}. Enter the cost basis year in the plan details, or a base year on each amount.`,
+      detail: `${unstatedYearCount} ${are} no base year, so the inflation rate cannot be applied to ${them}. Enter the base year for costs in the plan details, or a base year on each amount.`,
       publicDetail: `${unstatedYearCount} ${are} no published base year, so inflation cannot be applied to ${them}.`,
     });
   }

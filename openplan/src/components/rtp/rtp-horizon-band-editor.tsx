@@ -264,7 +264,8 @@ function HorizonBandForm({
   serverError,
   onSubmit,
   onCancel,
-  focus,
+  formRef,
+  onKeyDown,
 }: {
   idPrefix: string;
   heading: string;
@@ -281,8 +282,7 @@ function HorizonBandForm({
   serverError: string | null;
   onSubmit: (values: BandValues) => void;
   onCancel: () => void;
-  focus: Pick<ReturnType<typeof useInlineFormFocus<HTMLButtonElement>>, "formRef" | "onKeyDown">;
-}) {
+} & Pick<ReturnType<typeof useInlineFormFocus<HTMLButtonElement>>, "formRef" | "onKeyDown">) {
   const [draft, setDraft] = useState<BandDraft>(initialDraft);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -337,7 +337,7 @@ function HorizonBandForm({
   const selectedBasis = COST_BASIS_OPTIONS.find((option) => option.value === draft.costEstimateBasis);
 
   return (
-    <form ref={focus.formRef} onKeyDown={focus.onKeyDown} onSubmit={handleSubmit} className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"><fieldset disabled={isSaving} className="min-w-0 space-y-3">
+    <form ref={formRef} onKeyDown={onKeyDown} onSubmit={handleSubmit} className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"><fieldset disabled={isSaving} className="min-w-0 space-y-3">
       <p className="text-xs font-semibold text-muted-foreground">{heading}</p>
 
       {shownError ? (
@@ -938,7 +938,8 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
                     serverError={rowError}
                     onSubmit={(values) => void submitBand(values, editingBand)}
                     onCancel={closeEditForm}
-                    focus={focus}
+                    formRef={focus.formRef}
+                    onKeyDown={focus.onKeyDown}
                   />
                 </li>
               );

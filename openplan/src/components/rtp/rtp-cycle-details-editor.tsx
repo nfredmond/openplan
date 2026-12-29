@@ -327,7 +327,7 @@ function RtpCycleDetailsForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <label htmlFor={INPUT_IDS.financialBasisYear} className="text-xs font-medium text-foreground">
-            Cost basis year
+            Base year for costs
           </label>
           <Input {...control("financialBasisYear")} type="number" />
           {problemAt("financialBasisYear")}

@@ -115,7 +115,7 @@ const MONEY_TERMS = ["awardedAmount", "matchAmount", "matchPosture", "spendingSt
  * another person's change to the rest. Changing one money term sends them all:
  * none is saved beside terms this person did not see.
  */
-function replacedValues(award: EditableAward, patch: Record<string, unknown>): Record<string, unknown> {
+function replacedValues(award: EditableAward, patch: Record<string, unknown>) {
   const opened: Record<string, unknown> = {
     title: award.title,
     awardedAmount: award.awarded_amount,
