@@ -599,6 +599,8 @@ const milestonesSource: SweepSource = {
     }),
 };
 
+const RESCISSION_NOTICE = " The funder rescinded its award.";
+
 const submittalsSource: SweepSource = {
   kind: "submittal_due",
   table: "active_project_submittals",
@@ -631,7 +633,7 @@ const submittalsSource: SweepSource = {
             projectName,
             dueOn,
             isOverdue
-          ) + (submittalAwardRescinded(row) ? " The funder rescinded its award." : ""),
+          ) + (submittalAwardRescinded(row) ? RESCISSION_NOTICE : ""),
           isOverdue,
         },
       ];
@@ -1967,11 +1969,17 @@ export async function loadWorkNotifications(
             ? storedSpendByReminder(row, award, now, calendar)
             : null;
       const dueOn = said?.dueDay ?? asString(row.due_on);
+      const report = kind === "submittal_due" ? awards.reports.get(String(row.subject_id)) : undefined;
+      let body = said?.body ?? reminderBody(row, timeZone, actorName);
+      if (report) {
+        if (body.endsWith(RESCISSION_NOTICE)) body = body.slice(0, -RESCISSION_NOTICE.length);
+        if (submittalAwardRescinded(report)) body += RESCISSION_NOTICE;
+      }
       const common = {
         id: String(row.id),
         title: asString(row.title) ?? "(untitled reminder)",
         calendar,
-        body: said?.body ?? reminderBody(row, timeZone, actorName),
+        body,
         ...(row.subject_table === "funding_opportunities" && asString(row.subject_id) && asString(row.workspace_id)
           ? { opportunity: { id: String(row.subject_id), workspaceId: String(row.workspace_id) } } : {}),
         projectId: asString(row.project_id),

@@ -1,6 +1,8 @@
 import { fundingAwardEndsWork, fundingClosing, fundingDeadlineFacts, isApplicationOutstanding, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { FUNDING_AWARD_CLOSED_SPENDING_STATUS, fundingAwardObligationStanding } from "@/lib/programs/catalog";
 import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
+import { SUBMITTAL_AWARD_SELECT } from "@/lib/projects/submittal-award";
+import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { calendarDayOf, formatRecordedMoment, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { CLOSED_DELIVERABLE_STATUS, CLOSED_MILESTONE_STATUS, isDeadlinePast, isDraftInvoice, SETTLED_INVOICE_STATUSES, SUBMITTAL_STATUSES_NOT_OURS, validTimeZone } from "@/lib/work/deadlines";
 
@@ -17,8 +19,13 @@ import { INSTANT, parseDeadlineChange } from "./deadline-change-notice";
 
 type Row = Record<string, unknown>;
 type FactQuery = PromiseLike<{ data: unknown; error: { message?: string | null } | null }>;
+type FactSelection = {
+  in(column: string, values: readonly string[]): FactQuery & {
+    order(column: string, options: { ascending: boolean }): { range(from: number, to: number): FactQuery };
+  };
+};
 type FactClient = {
-  from(table: string): { select(columns: string): { in(column: string, values: readonly string[]): FactQuery } };
+  from(table: string): { select(columns: string, options?: { count: "exact" }): FactSelection };
 };
 
 const subjectIds = (rows: readonly Row[], kinds: readonly string[], table: string) => [
@@ -35,6 +42,21 @@ async function readRows(query: () => FactQuery): Promise<Row[]> {
     return error ? [] : ((data ?? []) as Row[]);
   } catch {
     return [];
+  }
+}
+
+/** Only a complete view read can establish that an occurrence was retired. */
+async function activeRows(ids: string[], query: () => FactSelection) {
+  try {
+    const { data, error } = await readEveryPageByIds<Row>(ids, async (batch, from, to) => {
+      const result = await query().in("id", batch).order("id", { ascending: true }).range(from, to);
+      if (!result.error && !Array.isArray(result.data)) throw new Error("Missing active dates");
+      return result;
+    },
+      "The active dates could not all be read.", { exactCount: true });
+    return error ? null : data;
+  } catch {
+    return null;
   }
 }
 
@@ -81,7 +103,7 @@ export async function loadRecordReminderFacts(
   now: Date,
   todayFor: (workspaceId: string) => string,
   calendarFor: (workspaceId: string) => WorkspaceCalendar | null
-): Promise<{ byId: ReadonlyMap<string, Row>; obsoleteIds: ReadonlySet<string> }> {
+): Promise<{ byId: ReadonlyMap<string, Row>; reports: ReadonlyMap<string, Row>; obsoleteIds: ReadonlySet<string> }> {
   const db = client as FactClient;
   const awardIds = subjectIds(rows, Object.keys(AWARD_DATE_COLUMNS), "funding_awards");
   const milestoneIds = subjectIds(rows, ["milestone_due"], "project_milestones");
@@ -94,17 +116,13 @@ export async function loadRecordReminderFacts(
           db.from("funding_awards").select("id, obligated_on, obligation_due_at, expenditure_deadline_at, spending_status, closure_basis, closed_at, current_handoff_revision_id, project_milestones(milestone_type, status, actual_date)").in("id", awardIds)
         )
       : [],
-    milestoneIds.length
-      ? readRows(() =>
-          db.from("project_milestones").select(`id, milestone_type, status, target_date, actual_date, ${MILESTONE_AWARD_SELECT}`).in("id", milestoneIds)
-        )
-      : [],
+    activeRows(milestoneIds, () => db.from("active_project_milestones")
+      .select(`id, milestone_type, status, target_date, actual_date, ${MILESTONE_AWARD_SELECT}`, { count: "exact" })),
     deliverableIds.length
       ? readRows(() => db.from("project_deliverables").select("id, status, due_date").in("id", deliverableIds))
       : [],
-    submittalIds.length
-      ? readRows(() => db.from("project_submittals").select("id, status, due_date").in("id", submittalIds))
-      : [],
+    activeRows(submittalIds, () => db.from("active_project_submittals")
+      .select(`id, status, due_date, ${SUBMITTAL_AWARD_SELECT}`, { count: "exact" })),
     invoiceIds.length
       ? readRows(() => db.from("billing_invoice_records").select("id, status, due_date").in("id", invoiceIds))
       : [],
@@ -112,7 +130,7 @@ export async function loadRecordReminderFacts(
   const byId = new Map(awards.map((award) => [String(award.id), award]));
   const recordsByKind = new Map(
     Object.entries({ milestone_due: milestones, deliverable_due: deliverables, submittal_due: submittals, invoice_due: invoices })
-      .map(([kind, records]) => [kind, new Map(records.map((record) => [String(record.id), record]))])
+      .map(([kind, records]) => [kind, new Map((records ?? []).map((record) => [String(record.id), record]))])
   );
   const isObsolete = (row: Row): boolean => {
     const workspaceId = String(row.workspace_id);
@@ -120,7 +138,10 @@ export async function loadRecordReminderFacts(
     const records = recordsByKind.get(String(row.kind));
     if (records) {
       const record = records.get(String(row.subject_id));
-      if (!record) return false;
+      if (!record) {
+        return (row.kind === "milestone_due" && milestones !== null && row.subject_table === "project_milestones") ||
+          (row.kind === "submittal_due" && submittals !== null && row.subject_table === "project_submittals");
+      }
       const status = text(record.status);
       if (dateMoved(row, row.kind === "milestone_due" ? record.target_date : record.due_date)) return true;
       if (row.kind === "milestone_due") return status === CLOSED_MILESTONE_STATUS || milestoneDateEnded(record, today);
@@ -138,7 +159,7 @@ export async function loadRecordReminderFacts(
     )) return true;
     return dateMoved(row, award[dateColumn]);
   };
-  return { byId, obsoleteIds: new Set(rows.filter(isObsolete).map((row) => String(row.id))) };
+  return { byId, reports: recordsByKind.get("submittal_due")!, obsoleteIds: new Set(rows.filter(isObsolete).map((row) => String(row.id))) };
 }
 
 /**

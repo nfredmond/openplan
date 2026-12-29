@@ -173,16 +173,38 @@ describe("a project reminder already waiting", () => {
     ["deliverable_due", "project_deliverables", "due_date", "in_progress"],
   ])("%s goes when its date moves or is cleared, and stays otherwise", async (kind, table, column, status) => {
     const told = reminder(kind, table, "2027-01-04");
-    const shown = (date: string | null, options = {}) => waiting(told, table, { status, [column]: date }, options);
+    const source = ["milestone_due", "submittal_due"].includes(kind) ? `active_${table}` : table;
+    const shown = (date: string | null, options = {}) => waiting(told, source, { status, [column]: date }, options);
     expect(await shown("2027-01-04")).toHaveLength(1);
     expect(await shown("2027-01-08")).toEqual([]);
     expect(await shown(null)).toEqual([]);
-    expect(await shown("2027-01-08", { errors: { [table]: down } })).toHaveLength(1);
+    expect(await shown("2027-01-08", { errors: { [source]: down } })).toHaveLength(1);
     expect(await shown("2027-01-04", { calendar: null })).toHaveLength(1);
   });
 
   it.each([["deliverable_due", "project_deliverables", "due_date"], ["milestone_due", "project_milestones", "target_date"]])("%s goes once the work is complete", async (kind, table, column) => {
-    expect(await waiting(reminder(kind, table, "2027-01-04"), table, { status: "complete", [column]: "2027-01-04" })).toEqual([]);
+    expect(await waiting(reminder(kind, table, "2027-01-04"), kind === "milestone_due" ? "active_project_milestones" : table, { status: "complete", [column]: "2027-01-04" })).toEqual([]);
+  });
+
+  it.each([["milestone_due", "project_milestones"], ["submittal_due", "project_submittals"]])(
+    "hides a retired %s only after a successful active read", async (kind, table) => {
+      const told = reminder(kind, table, "2027-01-04");
+      const history = { status: "draft", due_date: told.due_on, target_date: told.due_on };
+      expect(await waiting(told, table, history)).toEqual([]);
+      expect(await waiting(told, table, history, { errors: { [`active_${table}`]: down } })).toHaveLength(1);
+    });
+
+  it("refreshes the award notice without changing a report still owed", async () => {
+    const note = " The funder rescinded its award.";
+    const told = reminder("submittal_due", "project_submittals", "2027-01-04");
+    const source = "active_project_submittals";
+    const report = (state: string) => ({ status: "draft", due_date: told.due_on,
+      funding_awards: { current_handoff_revision_id: "terms", current_terms: { state } } });
+    const marked = { ...told, body: told.body + note };
+    expect(await waiting(told, source, report("rescinded"))).toEqual([[told.due_on, marked.body]]);
+    expect(await waiting(marked, source, report("rescinded"))).toEqual([[told.due_on, marked.body]]);
+    expect(await waiting(marked, source, report("issued"))).toEqual([[told.due_on, told.body]]);
+    expect(await waiting(marked, source, null, { errors: { [source]: down } })).toEqual([[told.due_on, marked.body]]);
   });
 
   it("keeps a draft invoice until its day has ended everywhere it could be", async () => {
