@@ -10,6 +10,9 @@ export { formatRecordStamp as fmtDateTime } from "@/lib/time/workspace-calendar"
 
 export { recordCodeLabel } from "@/lib/projects/project-record-fields";
 
+/** Said on a row whose award terms changed and no longer hold it. */
+export const WITHDRAWN_LABEL = "No longer in award terms";
+
 export type Tone = "info" | "success" | "warning" | "danger" | "neutral";
 
 /** Project money retains exact decimal strings and uses the shared absent-value contract. */

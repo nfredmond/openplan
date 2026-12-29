@@ -257,7 +257,9 @@ export function ProjectFundingPanel({
     : "Add obligation dates to your awards and this will warn you before a deadline passes.";
   // A pursued call with no amount is counted apart, never added as $0.
   const pursuedDollars = summarizePursuedDollars(fundingOpportunities, fundingAwards);
-  const likelyUnread = fundingAwardsReadFailed ? "The awards for these calls could not be read."
+  // Which calls are won, and so every figure below but the total, rests on the awards.
+  const awardsUnread = fundingAwardsReadFailed || fundingAwardsPending;
+  const likelyUnread = awardsUnread ? "The awards for these calls could not be read."
     : fundingOpportunitiesReadFailed || fundingOpportunitiesPending ? "Funding calls could not be read." : null;
   const { gapAtMost, pursuedWithoutAmountCount } = fundingStackSummary;
   const likelyPhrase = likelyUnread ? "likely amount unknown" : pursuedDollars.amount === null ? "likely amount not recorded"
@@ -566,10 +568,11 @@ export function ProjectFundingPanel({
                       */}
                       {award.latest_handoff_revision_id ? <Link className="text-sm underline" href={`/grants/award-conditions?awardId=${award.id}`}>Obligation, spending and report dates</Link> : <AwardExpenditureDeadlineControl
                         awardId={award.id}
+                        updatedAt={award.updated_at}
                         expenditureDeadlineAt={award.expenditure_deadline_at}
                         canWrite={canWriteAwards}
                       />}
-                      <AwardObligatedOnControl timeZone={timeZone} awardId={award.id} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
+                      <AwardObligatedOnControl timeZone={timeZone} awardId={award.id} updatedAt={award.updated_at} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
                       {canWriteAwards ? <AwardDetailsEditor award={award} calendar={calendar} /> : null}
 
                       {/*
@@ -671,15 +674,15 @@ export function ProjectFundingPanel({
           <div className="module-summary-grid cols-6 mt-5">
             <div className="module-summary-card">
               <p className="module-summary-label">Tracked</p>
-              <p className="module-summary-value">{fundingOpportunities.length}</p>
+              <p className="module-summary-value">{fundingOpportunitiesReadFailed ? "Unknown" : fundingOpportunities.length}</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Pursue</p>
-              <p className="module-summary-value">{pursueFundingCount}</p>
+              <p className="module-summary-value">{likelyUnread ? "Unknown" : pursueFundingCount}</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Monitor</p>
-              <p className="module-summary-value">{monitorFundingCount}</p>
+              <p className="module-summary-value">{likelyUnread ? "Unknown" : monitorFundingCount}</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely dollars</p>
@@ -688,11 +691,11 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Skip</p>
-              <p className="module-summary-value">{skipFundingCount}</p>
+              <p className="module-summary-value">{likelyUnread ? "Unknown" : skipFundingCount}</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Open now</p>
-              <p className="module-summary-value">{openFundingCount}</p>
+              <p className="module-summary-value">{likelyUnread ? "Unknown" : openFundingCount}</p>
             </div>
           </div>
 
@@ -753,7 +756,7 @@ export function ProjectFundingPanel({
                           initialReadinessNotes={opportunity.readiness_notes}
                           initialDecisionRationale={opportunity.decision_rationale}
                           awardHref={
-                            fundingAwards.some((award) => award.funding_opportunity_id === opportunity.id)
+                            awardsUnread || fundingAwards.some((award) => award.funding_opportunity_id === opportunity.id)
                               ? null
                               : buildFocusedGrantsAwardConversionHref(opportunity.id)
                           }

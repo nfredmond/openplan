@@ -31,6 +31,7 @@ import {
   WS_B,
   type Db,
 } from "./helpers/fake-my-work-tables";
+import { calendarIn } from "./helpers/workspace-calendar";
 
 /**
  * The by-person count, read over the same fake that models PostgREST's joins
@@ -77,7 +78,7 @@ async function load(
   timeZone = "UTC"
 ) {
   const fake = createFakeSupabase(db, failures, intercept);
-  const work = await loadTeamWork(fake.client, { workspaceId: WS_A, timeZone, dueOnOrBefore: THROUGH, now: NOW });
+  const work = await loadTeamWork(fake.client, { workspaceId: WS_A, calendar: calendarIn(timeZone), dueOnOrBefore: THROUGH, now: NOW });
   const lines = groupTeamWorkByPerson(work.items, ROSTER.ok ? ROSTER.members : []);
   const line = (key: string) => lines.find((candidate) => candidate.key === key) as TeamWorkLine;
   return { work, lines, line, queries: fake.queries };

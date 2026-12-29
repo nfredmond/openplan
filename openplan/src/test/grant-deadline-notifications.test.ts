@@ -192,7 +192,7 @@ describe("recorded grant deadline notifications", () => {
     const db = new FakeWorkDb({ tables: { funding_opportunities: [
       { ...opportunity("monitor", "monitor"), closes_at: "2020-01-01T00:00:00Z" }, opportunity("active"),
     ] }, reminderStage: "active" });
-    await sweepWorkDeadlines(db as unknown as WorkSweepClient, { now, limitPerSource: 1, horizonDays: 7,
+    await sweepWorkDeadlines(db as unknown as WorkSweepClient, { now, horizonDays: 7,
       loadRoster: async () => ({ ok: true, members: [{ userId: creator, email: null, role: "member" }] }),
     });
     expect(db.notifications.filter((r) => r.kind === "grant_application_due").map((r) => r.subject_id)).toEqual(["active"]);
@@ -351,7 +351,8 @@ describe("rollout batch classification across existing award kinds", () => {
     if (retainedKind) db.notifications.push({ ...retained });
     const result = await run();
     // The view has no obligated date, so the obligation source reads the award table.
-    expect(db.reads.filter((read) => /funding_awards$/.test(read.table)).map((read) => `${read.table}: ${read.select}`)).toEqual([
+    // Each source is read a page at a time, with the same columns on every page.
+    expect([...new Set(db.reads.filter((read) => /funding_awards$/.test(read.table)).map((read) => `${read.table}: ${read.select}`))]).toEqual([
       "funding_awards: id, workspace_id, project_id, title, obligation_due_at, obligated_on, spending_status, closure_basis, closed_at, created_by, project_milestones(milestone_type, status, actual_date)",
       "legacy_calendar_funding_awards: id, workspace_id, project_id, title, expenditure_deadline_at, spending_status, awarded_amount, match_amount, match_posture, created_by",
     ]);
@@ -474,11 +475,12 @@ describe("rollout batch classification across existing award kinds", () => {
     });
     const result = await run();
     expect(result).toMatchObject({ writeError: null, notificationsCreated: 1, notificationsAlreadyPresent: 1000, deferredByOldKey: [], digestsComposed: 1 });
-    expect(db.reminderWriteCalls).toHaveLength(1);
-    expect(db.reminderWriteCalls[0].rows).toHaveLength(1001);
-    expect(db.reminderWriteResponses[0]).toMatchObject({ protocol: WORK_NOTIFICATION_WRITE_PROTOCOL, requested_count: 1001,
-      inserted_count: 1, duplicate_count: 1000, deferred_count: 0, outcomes: expect.any(Array) });
-    expect((db.reminderWriteResponses[0] as { outcomes: unknown[] }).outcomes).toHaveLength(1001);
+    // Three writes of at most 500, each answering for every row it was sent.
+    expect(db.reminderWriteCalls.map((call) => call.rows.length)).toEqual([500, 500, 1]);
+    const answers = db.reminderWriteResponses as Array<{ protocol: string; requested_count: number; inserted_count: number; duplicate_count: number; outcomes: unknown[] }>;
+    expect(answers.map((answer) => answer.outcomes.length)).toEqual([500, 500, 1]);
+    expect(answers.every((answer) => answer.protocol === WORK_NOTIFICATION_WRITE_PROTOCOL)).toBe(true);
+    expect(answers.map((answer) => [answer.inserted_count, answer.duplicate_count])).toEqual([[0, 500], [0, 500], [1, 0]]);
     expect(db.outbox).toHaveLength(1);
     expect(db.outbox[0].payload_json).toMatchObject({ itemCount: 1 });
     expect(db.outbox[0].body).toContain("Only new submittal");
@@ -486,7 +488,7 @@ describe("rollout batch classification across existing award kinds", () => {
     expect(db.notifications.slice(0, 1000)).toEqual(before);
     const repeat = await run();
     expect(repeat).toMatchObject({ writeError: null, notificationsCreated: 0, notificationsAlreadyPresent: 1001, digestsComposed: 0 });
-    expect(db.reminderWriteCalls).toHaveLength(2);
+    expect(db.reminderWriteCalls).toHaveLength(6);
     expect(db.outbox).toHaveLength(1);
   });
 });

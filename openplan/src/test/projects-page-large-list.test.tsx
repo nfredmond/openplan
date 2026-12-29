@@ -195,7 +195,7 @@ describe("a workspace with 1,250 projects", () => {
     expect(table().textContent).not.toContain("than one page can summarize");
     // The milestone read went past the first 1,000 rows.
     const milestonePages = fake.queries
-      .filter((query) => query.table === "project_milestones")
+      .filter((query) => query.table === "active_project_milestones")
       .flatMap((query) => query.ops.filter((op) => op.verb === "range").map((op) => op.args[0]));
     expect(milestonePages).toContain(1000);
   });

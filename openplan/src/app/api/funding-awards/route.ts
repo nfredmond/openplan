@@ -1,5 +1,6 @@
 import { checkObligationDate } from "@/lib/projects/award-obligation";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -195,6 +196,14 @@ export async function POST(request: NextRequest) {
   const startedAt = Date.now();
 
   try {
+    if (readAssistantExecutionSource(request) !== "manual") {
+      audit.warn("planner_agent_execution_refused");
+      return NextResponse.json(
+        { error: "Recording an award is not a registered Planner Agent action. Record it on the project." },
+        { status: 403 }
+      );
+    }
+
     const payloadBody = await readJsonOrNullWithLimit(request, BODY_LIMITS.normalJson);
     if (!payloadBody.ok) return payloadBody.response;
     const payload = payloadBody.data;

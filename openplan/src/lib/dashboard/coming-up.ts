@@ -10,9 +10,10 @@ export { addDays } from "@/lib/time/workspace-calendar";
  * person, undated tasks). Coming up holds dated work. An item lands in one list
  * only, so the same obligation never appears twice on one screen.
  *
- * Dates are compared as calendar days. A due date of the 14th is not overdue
- * until the 14th has ended on the workspace's calendar. The page uses one
- * workspace day for the read boundaries, the rail and the deadline chart.
+ * Each item carries the overdue answer of the shared rule (`isDeadlinePast`),
+ * and every list here splits on that answer rather than comparing days again.
+ * The page uses one workspace day for the read boundaries, the rail and the
+ * deadline chart.
  */
 
 export type ComingUpKind =
@@ -44,7 +45,7 @@ export type ComingUpItem = {
   otherDate?: string | null;
   href: string;
   projectName: string | null;
-  /** The source's deadline status. The rail groups items by the workspace day. */
+  /** Whether the deadline has passed (`isDeadlinePast`). It decides which list the item is in. */
   overdue: boolean;
 };
 
@@ -98,11 +99,6 @@ export const COMING_UP_KIND_LABELS: Record<ComingUpKind, string> = {
   "contract-task": "Contract task",
   "work-program-review": "Work program review",
 };
-
-/** Whether a calendar date is before today. String order is date order for `YYYY-MM-DD`. */
-export function isCalendarDayPast(dueOn: string, today: string): boolean {
-  return dueOn < today;
-}
 
 /**
  * My Work items with a date become Coming up items; everything else is left out.
@@ -181,6 +177,17 @@ export function sortComingUp(items: readonly ComingUpItem[]): ComingUpItem[] {
     );
 }
 
+/** Each project's soonest date that has not passed, whatever kind of work it is. */
+export function nextDateByProject(items: readonly MyWorkItem[], timeZone: string): Map<string, ComingUpItem> {
+  const projectByKey = new Map(items.map((item) => [`${item.sourceId}:${item.id}`, item.projectId]));
+  const next = new Map<string, ComingUpItem>();
+  for (const entry of sortComingUp(comingUpFromMyWork(items, timeZone))) {
+    const projectId = projectByKey.get(entry.key);
+    if (projectId && !entry.overdue && !next.has(projectId)) next.set(projectId, entry);
+  }
+  return next;
+}
+
 /** Items due on or before `until`, inclusive. */
 export function withinWindow(items: readonly ComingUpItem[], until: string): ComingUpItem[] {
   return items.filter((item) => item.dueOn <= until);
@@ -198,7 +205,7 @@ export function cappedSourcesSentence(capped: readonly CappedSource[]): string |
   return `More ${named} may be due than are shown here. Check My Work for additional items.`;
 }
 
-/** Count from the workspace's current day through the last month shown. */
+/** Count the dates still ahead, from this month through the last month shown. */
 export function deadlinesByMonth(
   items: readonly ComingUpItem[],
   from: string,
@@ -215,7 +222,7 @@ export function deadlinesByMonth(
   });
   const byMonth = new Map(buckets.map((bucket) => [bucket.month, bucket]));
   for (const item of items) {
-    if (item.dueOn < from) continue;
+    if (item.overdue) continue;
     const bucket = byMonth.get(item.dueOn.slice(0, 7));
     if (bucket) bucket.count += 1;
   }

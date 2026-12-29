@@ -99,8 +99,9 @@ it("keeps known balances but labels aging incomplete for unassessed hold allocat
  it("counts days past due on the workspace calendar, not the UTC day",async()=>{
   // 01:00 UTC Oct 15 is 6 p.m. Oct 14 in Los Angeles and 3 p.m. Oct 14 in Honolulu: an invoice due Oct 14 is not yet past due.
   for(const zone of ["America/Los_Angeles","Pacific/Honolulu"]){const html=await ageOneInvoice("2026-10-14",zone,"2026-10-15T01:00:00Z");expect(agingCells(html)).toEqual(["20.00","0.00","0.00","0.00","0.00","0.00"]);expect(html).toContain("as of 2026-10-14");}
-  // With no zone it is UTC, said in the caption's date: already Oct 15.
-  expect(agingCells(await ageOneInvoice("2026-10-14",null,"2026-10-15T01:00:00Z"))).toEqual(["0.00","20.00","0.00","0.00","0.00","0.00"]);
+  // With no zone it is past due only once October 14 has ended everywhere, at noon UTC.
+  expect(agingCells(await ageOneInvoice("2026-10-14",null,"2026-10-15T11:59:59Z"))).toEqual(["20.00","0.00","0.00","0.00","0.00","0.00"]);
+  expect(agingCells(await ageOneInvoice("2026-10-14",null,"2026-10-15T12:00:00Z"))).toEqual(["0.00","20.00","0.00","0.00","0.00","0.00"]);
   // 20:00 UTC Oct 14 is 5 a.m. Oct 15 in Tokyo: one day past due there, not yet in UTC.
   const tokyo=await ageOneInvoice("2026-10-14","Asia/Tokyo","2026-10-14T20:00:00Z");expect(agingCells(tokyo)).toEqual(["0.00","20.00","0.00","0.00","0.00","0.00"]);expect(tokyo).toContain("as of 2026-10-15");
  });

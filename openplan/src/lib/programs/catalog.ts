@@ -1,5 +1,5 @@
 import { formatMoney } from "@/lib/money/format";
-import { isDeadlinePast } from "@/lib/work/deadlines";
+import { isTimestampPast } from "@/lib/time/workspace-calendar";
 import { noAmountNote, sumLikelyFunding, type FundingAwardLike } from "@/lib/projects/funding";
 import { titleize } from "@/lib/ui/value-label";
 
@@ -677,7 +677,7 @@ export function fundingAwardObligationStanding(
   },
   now: Date,
 ): FundingAwardObligationStanding {
-  const pastDue = isDeadlinePast(award.obligationDueAt, now);
+  const pastDue = isTimestampPast(award.obligationDueAt, now);
   if (award.spendingStatus !== FUNDING_AWARD_CLOSED_SPENDING_STATUS) return { state: "open", pastDue };
   const closedAt = award.closedAt ? Date.parse(award.closedAt) : Number.NaN;
   const dueAt = award.obligationDueAt ? Date.parse(award.obligationDueAt) : Number.NaN;

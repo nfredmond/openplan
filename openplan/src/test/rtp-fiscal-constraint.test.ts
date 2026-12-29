@@ -423,7 +423,9 @@ describe("per-period results", () => {
     });
     expect(summary.balance).toBe(9.5);
     expect(rtpFiscalVerdictTone(summary)).toBe("warning");
-    expect(rtpFiscalVerdictLabel(summary)).toMatch(/review periods/i);
+    expect(rtpFiscalVerdictLabel(summary)).toBe(
+      "Balances in total, but Later falls short, and Final has no recorded revenue"
+    );
     for (const audience of ["public", "staff"] as const) {
       const words = describeRtpFiscalConstraint(summary, { audience });
       expect(words).toContain("Later falls short by $11.50");
@@ -434,6 +436,17 @@ describe("per-period results", () => {
       expect(words).not.toMatch(/must|needs to/);
       expect(words).not.toMatch(/reasonably available|unprogrammed/i);
     }
+  });
+
+  it("names every period that falls short in the heading", () => {
+    const summary = buildRtpFiscalConstraint({
+      ...BASE,
+      bands: [BAND, { ...BAND, id: "mid", label: "Middle", startYear: 2036, endYear: 2045 },
+        { ...BAND, id: "last", label: "Final", startYear: 2046, endYear: 2050 }],
+      lines: [revenue(100), revenue(1, { horizonBandId: "mid" }), revenue(1, { horizonBandId: "last" })],
+      projects: [project(10), project(5, { horizonBandId: "mid" }), project(5, { horizonBandId: "last" })],
+    });
+    expect(rtpFiscalVerdictLabel(summary)).toBe("Balances in total, but Middle and Final fall short");
   });
 
   it("distinguishes an explicit zero from missing revenue and reconciles escalated cents", () => {

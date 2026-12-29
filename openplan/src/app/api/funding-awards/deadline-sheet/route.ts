@@ -34,8 +34,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
 
     const now = new Date();
-    const { timeZone, source } = data.calendar;
-    const csv = deadlineSheetCsv(data.awards, { now, timeZone, source });
+    const { timeZone } = data.calendar;
+    const csv = deadlineSheetCsv(data.awards, { now, calendar: data.calendar });
     const filename = `openplan-${workspaceFileSlug(workspace.name ?? "")}-award-deadlines-${todayIn(timeZone, now)}.csv`;
     audit.info("deadline_sheet_exported", {
       workspaceId: membership.workspace_id,

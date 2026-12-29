@@ -146,7 +146,8 @@ function asText(value: unknown): string | null {
  * and joining the two would let one hide the other.
  */
 export function describeRtpCycleProjectMapCoverage(
-  collection: RtpCycleProjectFeatureCollection
+  collection: RtpCycleProjectFeatureCollection,
+  audience: "operator" | "public" = "operator"
 ): string[] {
   const notes: string[] = [];
   const drawn = collection.features.length;
@@ -167,8 +168,11 @@ export function describeRtpCycleProjectMapCoverage(
     notes.push(
       `${n} ${ofFetched} ${fetched === 1 ? "project" : "projects"} ` +
         `${n === 1 ? "has" : "have"} no location recorded, so ${n === 1 ? "it is" : "they are"} ` +
-        `missing from the map rather than absent from the plan. Set a location on the project's own ` +
-        `page to place ${n === 1 ? "it" : "them"} here.`
+        `missing from the map rather than absent from the plan.` +
+        // A resident cannot open a project and set its location.
+        (audience === "public"
+          ? ""
+          : ` Set a location on the project's own page to place ${n === 1 ? "it" : "them"} here.`)
     );
   }
 
@@ -220,7 +224,7 @@ function buildPopupContent(properties: Record<string, unknown>): HTMLElement {
   cost.textContent =
     amount === null
       ? "No cost recorded in this plan"
-      : `${formatMoney(amount, { precision: "whole" })}${basisYear ? ` (${basisYear} dollars)` : ""}`;
+      : `${formatMoney(amount, { precision: "auto" })}${basisYear ? ` (${basisYear} dollars)` : ""}`;
   content.appendChild(cost);
 
   return content;
@@ -473,7 +477,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
     source?.setData(collection);
   }, [collection]);
 
-  const coverageNotes = collection ? describeRtpCycleProjectMapCoverage(collection) : [];
+  const coverageNotes = collection ? describeRtpCycleProjectMapCoverage(collection, props.audience) : [];
   const unknownRolePresent = Boolean(
     collection?.features.some(
       (feature) =>
@@ -529,7 +533,10 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
             whole story. Both facts are true at once, so both are stated.
           */}
           {MAP_ENGINE.kind === "none" ? (
-            <MapUnavailableNotice unusableToken={MAP_ENGINE.unusableToken}>
+            <MapUnavailableNotice
+              unusableToken={MAP_ENGINE.unusableToken}
+              message={isPublic ? "The map cannot be shown right now." : undefined}
+            >
               {drawnCount > 0 ? (
                 <p className="mt-1.5">
                   {drawnCount.toLocaleString("en-US")} of the{" "}
@@ -569,7 +576,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
                 <MapUnavailableNotice cause="cannot_start">
                   <p className="mt-1.5">
                     The {drawnCount.toLocaleString("en-US")} located{" "}
-                    {drawnCount === 1 ? "project" : "projects"} in this plan are still listed above.
+                    {drawnCount === 1 ? "project" : "projects"} in this plan are still listed on this page.
                   </p>
                 </MapUnavailableNotice>
               ) : backgroundFailed ? (

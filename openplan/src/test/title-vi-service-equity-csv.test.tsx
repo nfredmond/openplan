@@ -45,7 +45,7 @@ describe("the service equity file", () => {
     }
     expect(rows).toContainEqual(["Service day", "Saturday"]);
     expect(rows).toContainEqual(["Policy adopted on", "2026-01-15"]);
-    expect(rows).toContainEqual(["Disparate-impact threshold (%)", "20"]);
+    expect(rows).toContainEqual(["Disparate-impact threshold (% worse than the rest of the service area)", "20"]);
     expect(rows).toContainEqual(["Minority tracts", "At or above 50%"]);
     expect(rows).toContainEqual(["Minority tracts", "1", "1000", "1", "1000", ""]);
     expect(rows).toContainEqual(["Transit feed version", "feed-version-7"]);
@@ -80,7 +80,7 @@ describe("the service equity file", () => {
   });
 
   it("says no threshold is adopted for the half that has none", () => {
-    expect(rows).toContainEqual(["Disproportionate-burden threshold (%)", "No threshold adopted"]);
+    expect(rows).toContainEqual(["Disproportionate-burden threshold (% worse than the rest of the service area)", "No threshold adopted"]);
     for (const row of rows.filter((candidate) => candidate[0] === "Low-income tracts" && candidate.length === 11)) {
       expect(row[7]).toBe("No threshold adopted");
     }

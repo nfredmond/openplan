@@ -1722,7 +1722,7 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
       run: async ({ projectId, includeComplete }) => {
         if (!workspaceId) return refusal("No workspace is attached to this chat surface.");
         let query = supabase
-          .from("project_milestones")
+          .from("active_project_milestones")
           .select("id, project_id, title, milestone_type, status, target_date, actual_date, owner_label, funding_awards(obligated_on), projects!inner(id, name, workspace_id)")
           .eq("projects.workspace_id", workspaceId);
         if (projectId) query = query.eq("project_id", projectId);
