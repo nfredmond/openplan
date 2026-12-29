@@ -283,8 +283,9 @@ describe("a layer too dense to draw says so on screen", () => {
     const reads = vi.mocked(global.fetch).mock.calls.map(([url]) => String(url))
       .filter(url => url.startsWith("/api/map-features/workspace-gis/"));
     expect(reads.length).toBeGreaterThan(0);
+    // No view file is open, so no version is pinned and the current one is drawn.
     for (const url of reads) {
-      expect(new URL(url, "https://example.org").searchParams.get("versionId")).toBe("version-1");
+      expect(new URL(url, "https://example.org").searchParams.get("versionId")).toBeNull();
     }
     const note = screen.getByText(/214,391 shapes in this view/).textContent ?? "";
     // The true count, not the drawn count.

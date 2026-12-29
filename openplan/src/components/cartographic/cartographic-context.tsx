@@ -170,6 +170,11 @@ type CartographicContextValue = {
   /** The workspace's uploaded layers, as the backdrop last listed them. */
   workspaceLayers: WorkspaceGisLayerListing[];
   visibilityWorkspaceId: string | null;
+  /**
+   * An opened view file chose these layers and versions. Shape reads then
+   * refuse a later version. Without one, a map draws whatever is current.
+   */
+  workspaceViewOpen: boolean;
   registerWorkspaceLayers: (
     listings: WorkspaceGisLayerListing[],
     workspaceId: string | null,
@@ -273,6 +278,7 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
     {},
   );
   const [visibilityWorkspaceId, setVisibilityWorkspaceId] = useState<string | null>(null);
+  const [workspaceViewOpen, setWorkspaceViewOpen] = useState(false);
   const [workspaceCatalogError, setWorkspaceCatalogError] = useState<string | null>(null);
   const [mapReading, setMapReadingState] = useState(false);
   const [mapFocus, setMapFocus] = useState<FitInstruction | null>(null);
@@ -344,6 +350,7 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
     (listings: WorkspaceGisLayerListing[], workspaceId: string | null, visibleIds?: Set<string>) => {
       setWorkspaceLayers(listings);
       setVisibilityWorkspaceId(workspaceId);
+      setWorkspaceViewOpen(visibleIds !== undefined);
       // A successful read is what clears a previous failure — the two states are
       // set from the same place so they cannot drift into "failed, and here are
       // your layers".
@@ -430,6 +437,7 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
       registerLayerStatus,
       workspaceLayers,
       visibilityWorkspaceId,
+      workspaceViewOpen,
       registerWorkspaceLayers,
       workspaceCatalogError,
       registerWorkspaceCatalogError,
@@ -458,6 +466,7 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
       registerLayerStatus,
       workspaceLayers,
       visibilityWorkspaceId,
+      workspaceViewOpen,
       registerWorkspaceLayers,
       workspaceCatalogError,
       registerWorkspaceCatalogError,
@@ -536,6 +545,7 @@ export function useWorkspaceMapLayers() {
     return {
       workspaceLayers: EMPTY_WORKSPACE_LAYERS,
       visibilityWorkspaceId: null,
+      workspaceViewOpen: false,
       registerWorkspaceLayers: NOOP as CartographicContextValue["registerWorkspaceLayers"],
       workspaceCatalogError: null,
       registerWorkspaceCatalogError: NOOP as (message: string | null) => void,
@@ -549,6 +559,7 @@ export function useWorkspaceMapLayers() {
   return {
     workspaceLayers: ctx.workspaceLayers,
     visibilityWorkspaceId: ctx.visibilityWorkspaceId,
+    workspaceViewOpen: ctx.workspaceViewOpen,
     registerWorkspaceLayers: ctx.registerWorkspaceLayers,
     workspaceCatalogError: ctx.workspaceCatalogError,
     registerWorkspaceCatalogError: ctx.registerWorkspaceCatalogError,
