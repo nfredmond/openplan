@@ -1,16 +1,19 @@
 import Link from "next/link";
 import {
+  matchZeroOrBlankText,
   NOT_RECORDED,
   recordedAwardAmount,
   recordedMatchAmount,
   type DeadlineSheetSection,
 } from "@/lib/grants/deadline-sheet";
 import { formatMoney } from "@/lib/money/format";
-import { formatFundingAwardRiskFlagLabel, fundingAwardMatchZeroOrBlankText } from "@/lib/programs/catalog";
+import { formatFundingAwardRiskFlagLabel } from "@/lib/programs/catalog";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 function money(value: number | string | null, currency: string | null, absent: string = NOT_RECORDED): string {
-  return formatMoney(value, { precision: "auto", currency, absent });
+  const text = formatMoney(value, { precision: "auto", currency, absent });
+  // No dollar sign on an amount whose currency is not known, as the file says.
+  return currency || value === null ? text : `${text.replace("$", "")}, currency not recorded`;
 }
 
 /** A total, with what it leaves out. `absent` says what a left-out figure is. */
@@ -75,7 +78,7 @@ export function DeadlineSheetTable({
               </th>
               <td className={`${cell} text-right tabular-nums`}>{money(recordedAwardAmount(award), award.currencyCode)}</td>
               <td className={`${cell} text-right tabular-nums`}>
-                {money(recordedMatchAmount(award), award.currencyCode, fundingAwardMatchZeroOrBlankText(award.currencyCode))}
+                {money(recordedMatchAmount(award), award.currencyCode, matchZeroOrBlankText(award.currencyCode))}
               </td>
               {dateHeading ? (
                 <td className={cell}>
@@ -96,10 +99,10 @@ export function DeadlineSheetTable({
           {subtotals.map(({ currency, amount, amountMissing, match, matchMissing }) => (
             <tr key={currency ?? "none"} className="align-top">
               <th scope="row" colSpan={2} className={`${cell} text-left font-semibold`}>
-                {currency ? `Total (${currency})` : subtotals.length > 1 ? "Total (currency not recorded)" : "Total"}
+                {currency ? `Total (${currency})` : "Total"}
               </th>
               <Total value={amount} missing={amountMissing} currency={currency} />
-              <Total value={match} missing={matchMissing} currency={currency} absent={fundingAwardMatchZeroOrBlankText(currency)} />
+              <Total value={match} missing={matchMissing} currency={currency} absent={matchZeroOrBlankText(currency)} />
               <td colSpan={dateHeading ? 2 : 1} />
             </tr>
           ))}

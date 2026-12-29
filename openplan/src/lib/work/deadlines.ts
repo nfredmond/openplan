@@ -225,8 +225,8 @@ const SUBMITTAL_HOLDER_BY_STATUS: ReadonlyMap<string, SubmittalHolder> = new Map
  *
  * A due date is the day the packet must be sent. Once it is sent the packet
  * is with the reviewer, and a passed due date no longer means this agency is
- * late. A returned packet needs revision; {@link submittalDeadline} decides
- * whether its date still counts.
+ * late. A returned packet needs revision. {@link submittalDeadline} says why
+ * its date does not count.
  * A missing or unknown status is still this agency's, so a record is
  * never dropped from the overdue count by a status this file has not learned.
  */
@@ -234,47 +234,54 @@ export function submittalHolder(status: string | null | undefined): SubmittalHol
   return SUBMITTAL_HOLDER_BY_STATUS.get(status ?? "") ?? "ours";
 }
 
-/** The statuses with nothing left for this agency to send, for a database filter. */
+/** The statuses whose due date is not a deadline ({@link submittalDeadline}), for a database filter. */
 export const SUBMITTAL_STATUSES_NOT_OURS: readonly string[] = [...SUBMITTAL_HOLDER_BY_STATUS]
-  .filter(([, holder]) => holder === "reviewer" || holder === "closed")
+  .filter(([, holder]) => holder !== "ours")
   .map(([status]) => status);
 
 /**
  * The day this agency must send a submittal by, or null when it owes no date.
  *
- * A returned packet keeps one due date column for two meanings. A date on or
- * before the day it was last sent was the first deadline, already met. A later
- * date, or any date with no sent day to compare, is the day to resubmit by.
+ * A returned packet owes none. Its one due date column may hold the first due
+ * date or a day to resubmit by, and nothing stored tells them apart: no return
+ * day and no earlier value is kept, and a packet sent early has a later due
+ * date either way. So the date is shown and never counted as late. A separate
+ * `resubmit_by` column would be read here.
  */
 export function submittalDeadline(
-  submittal: { status?: string | null; due_date?: string | null; submitted_at?: string | null },
-  timeZone: string = "UTC"
+  submittal: { status?: string | null; due_date?: string | null }
 ): string | null {
-  const dueOn = submittal.due_date || null;
-  const holder = submittalHolder(submittal.status);
-  if (holder === "ours") return dueOn;
-  if (holder !== "returned" || !dueOn) return null;
-  const sentAt = new Date(submittal.submitted_at ?? "");
-  if (Number.isNaN(sentAt.getTime())) return dueOn;
-  return dueOn > calendarDateInTimeZone(sentAt, validTimeZone(timeZone) ?? "UTC") ? dueOn : null;
+  return submittalHolder(submittal.status) === "ours" ? submittal.due_date || null : null;
 }
 
 /** Submittal lanes: overdue to send, then open, then accepted. */
 export function submittalPriority(
-  submittal: { status?: string | null; due_date?: string | null; submitted_at?: string | null; withdrawn?: boolean },
+  submittal: { status?: string | null; due_date?: string | null; withdrawn?: boolean },
   now: Date,
   calendar: WorkspaceCalendar | null
 ): number {
   if (submittal.withdrawn) return 3;
-  if (isDeadlinePast(submittalDeadline(submittal, calendar?.timeZone), now, calendar)) return 0;
+  if (isDeadlinePast(submittalDeadline(submittal), now, calendar)) return 0;
   if (submittalHolder(submittal.status) !== "closed") return 1;
   return 2;
 }
 
+/** Not sent, so no payment is late. A request with no status counts as a draft, as in the register's totals. */
+export function isDraftInvoice(status: string | null | undefined): boolean {
+  return (status || "draft") === "draft";
+}
+
+/** Who a request goes to: "Submitted to" only once it has gone to the agency. Null when no agency is recorded. */
+export function invoiceRecipient(status: string | null | undefined, agency: string | null | undefined): string | null {
+  const name = agency?.trim();
+  if (!name) return null;
+  return isDraftInvoice(status) || status === "internal_review" ? `For ${name}` : `Submitted to ${name}`;
+}
+
 /**
- * With the funder or on its way there, and past its due date by the shared
- * {@link isDeadlinePast} rule. A draft has asked nobody for money yet, so it
- * is never an overdue request.
+ * Past its due date and still owed, by the shared {@link isDeadlinePast} rule.
+ * A draft is never overdue. Its money is not outstanding in the register
+ * either. A request in internal review is, so it can be.
  */
 export function isInvoiceOverdue(
   status: string | null | undefined,
@@ -282,7 +289,7 @@ export function isInvoiceOverdue(
   now: Date,
   calendar: WorkspaceCalendar | null
 ): boolean {
-  return status !== "draft" && !SETTLED_INVOICE_STATUSES.includes(status ?? "") && isDeadlinePast(dueDate, now, calendar);
+  return !isDraftInvoice(status) && !SETTLED_INVOICE_STATUSES.includes(status ?? "") && isDeadlinePast(dueDate, now, calendar);
 }
 
 /** How a draft reads once its due date has passed. Nobody is late, so it is never "overdue" or "due". */
@@ -295,7 +302,7 @@ export function invoiceDatePassedNote(
   now: Date,
   calendar: WorkspaceCalendar | null
 ): string | null {
-  return status === "draft" && isDeadlinePast(dueDate, now, calendar) ? DRAFT_DATE_PASSED : null;
+  return isDraftInvoice(status) && isDeadlinePast(dueDate, now, calendar) ? DRAFT_DATE_PASSED : null;
 }
 
 /**

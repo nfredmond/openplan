@@ -3,7 +3,7 @@ import type { AttemptInstrument } from "@/lib/models/attempt-instrument-read";
 import { formatProjectEstimateForReading } from "@/lib/projects/estimated-cost";
 import type { GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
 import { guidedComparisonReportMarkup } from "@/lib/reports/guided-comparison-html";
-import { buildSourceTransparency } from "@/lib/analysis/source-transparency";
+import { buildSourceTransparency, runNarrativeSource } from "@/lib/analysis/source-transparency";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
 import {
   AGREEMENT_METHOD_SENSITIVITY_STATEMENT,
@@ -64,7 +64,7 @@ import {
   buildEvidenceChainSummary,
   type EvidenceChainSummary,
 } from "@/lib/reports/evidence-chain";
-import { fundingGapText, type ProjectFundingSnapshot } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, fundingGapText, type ProjectFundingSnapshot } from "@/lib/projects/funding";
 import {
   buildPacketSafetyEvidence,
   PROJECT_SAFETY_SECTION_KEY,
@@ -574,7 +574,7 @@ function withheldScoreNote(metrics: Record<string, unknown>): string {
 function runMarkup(run: RunRecord): string {
   const metrics = run.metrics ?? {};
   const gate = evaluateReportArtifactGate(run);
-  const transparency = buildSourceTransparency(metrics, typeof run.ai_interpretation === "string" ? "ai" : "fallback");
+  const transparency = buildSourceTransparency(metrics, runNarrativeSource(metrics, run.ai_interpretation));
   const presentedOverall = scoreValueForPresentation(metrics, "overallScore");
   const score = presentedOverall === null ? "Withheld" : `${presentedOverall}/100`;
   const confidence = typeof metrics.confidence === "string" ? titleize(metrics.confidence) : "Unknown";
@@ -1146,7 +1146,7 @@ function fundingSnapshotMarkup(snapshot: ProjectFundingSnapshot | null): string 
     <strong>Funding posture at generation</strong>
     <p>${esc(snapshot.label)} • ${esc(snapshot.pipelineLabel)} • ${esc(snapshot.reimbursementLabel)}</p>
     <p>${snapshot.awardCount} award${snapshot.awardCount === 1 ? "" : "s"} • ${snapshot.pursuedOpportunityCount} pursued opportunit${snapshot.pursuedOpportunityCount === 1 ? "y" : "ies"} • ${esc(formatCurrency(snapshot.committedFundingAmount))} committed${snapshot.fundingNeedAmount !== null && snapshot.fundingNeedAmount > 0 ? ` • ${esc(formatCurrency(snapshot.fundingNeedAmount))} need` : ""}</p>
-    <p>${snapshot.unfundedAfterLikelyAmount !== null && snapshot.unfundedAfterLikelyAmount > 0 ? `Uncovered after likely dollars: ${esc(fundingGapText(formatCurrency(snapshot.unfundedAfterLikelyAmount), snapshot))}` : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0 ? `Current committed gap: ${esc(formatCurrency(snapshot.remainingFundingGap))}` : snapshot.hasTargetNeed ? "No remaining funding gap was recorded in this snapshot." : "Funding need not set, so the remaining gap is not known."}${snapshot.uninvoicedAwardAmount !== null && snapshot.uninvoicedAwardAmount > 0 ? ` • Uninvoiced awards: ${esc(formatCurrency(snapshot.uninvoicedAwardAmount))}` : ""}</p>
+    <p>${snapshot.unfundedAfterLikelyAmount !== null && snapshot.unfundedAfterLikelyAmount > 0 ? `Uncovered after likely dollars, ${GAP_LEAVES_OUT}: ${esc(fundingGapText(formatCurrency(snapshot.unfundedAfterLikelyAmount), snapshot))}` : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0 ? `Current committed gap, ${GAP_LEAVES_OUT}: ${esc(formatCurrency(snapshot.remainingFundingGap))}` : snapshot.hasTargetNeed ? "No remaining funding gap was recorded in this snapshot." : "Funding need not set, so the remaining gap is not known."}${snapshot.uninvoicedAwardAmount !== null && snapshot.uninvoicedAwardAmount > 0 ? ` • Uninvoiced awards: ${esc(formatCurrency(snapshot.uninvoicedAwardAmount))}` : ""}</p>
     ${snapshot.latestSourceUpdatedAt ? `<p>Funding source records current through ${esc(formatDateTime(snapshot.latestSourceUpdatedAt))}.</p>` : ""}
   </div>`;
 }

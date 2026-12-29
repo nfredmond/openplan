@@ -632,7 +632,8 @@ describe("aerial mission processing jobs are visible", () => {
     const container = await renderMissionPage();
     const text = container.textContent ?? "";
 
-    expect(text).toMatch(/Read from the database at/i);
+    // To the second: two reads 20 seconds apart must not look like one.
+    expect(text).toMatch(/Read from the database at \w+ \d+, \d{4}, \d+:\d\d:\d\d\s[AP]M \w+\./);
     expect(text).toMatch(/re-reads itself every 20 seconds while a job is open/i);
     expect(text).not.toMatch(/does not update on its own/i);
   });

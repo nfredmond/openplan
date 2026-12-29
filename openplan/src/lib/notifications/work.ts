@@ -114,14 +114,12 @@ import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   CLOSED_DELIVERABLE_STATUS,
   CLOSED_MILESTONE_STATUS,
-  DRAFT_DATE_PASSED,
   formatWorkDeadlineDate,
-  invoiceDatePassedNote,
   isDeadlinePast,
+  isDraftInvoice,
   isInvoiceOverdue,
   SETTLED_INVOICE_STATUSES,
   SUBMITTAL_STATUSES_NOT_OURS,
-  submittalDeadline,
 } from "@/lib/work/deadlines";
 import {
   isOnRoster,
@@ -288,8 +286,6 @@ function readReminderWriteOutcomes(data: unknown, requested: readonly WorkNotifi
 type Candidate = WorkNotificationRow & {
   isOverdue: boolean;
   needsReview?: boolean;
-  /** A draft whose due date has passed. It is neither overdue nor due. */
-  draftDatePassed?: boolean;
   /**
    * The day the reminder names, when it is not `due_on`. A grant decision or an
    * award date is said on the workspace's calendar but stored under its UTC day:
@@ -603,20 +599,16 @@ const milestonesSource: SweepSource = {
 const submittalsSource: SweepSource = {
   kind: "submittal_due",
   table: "active_project_submittals",
-  select: "id, project_id, title, due_date, status, submitted_at, agency_label, assignee_user_id, projects!inner(id, name, workspace_id)",
+  select: "id, project_id, title, due_date, agency_label, assignee_user_id, projects!inner(id, name, workspace_id)",
   dateColumn: "due_date",
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
-  // A sent packet is with its reviewer: no first reminder and no overdue one.
+  // A sent or returned packet has no date this agency owes, so no reminder.
   staticFilters: [{ kind: "notIn", column: "status", values: SUBMITTAL_STATUSES_NOT_OURS }],
   toCandidates: (rows, now, _context, _todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       const { workspaceId, projectName } = projectContext(row);
-      // A returned packet is reminded only of a date to resubmit by.
-      const dueOn = workDeadlineDueOn(submittalDeadline(
-        { status: asString(row.status), due_date: asString(row.due_date), submitted_at: asString(row.submitted_at) },
-        zoneOf(calendarFor(workspaceId ?? ""))
-      ));
+      const dueOn = workDeadlineDueOn(asString(row.due_date));
       const recipient = asString(row.assignee_user_id);
       if (!workspaceId || !dueOn || !recipient) return [];
       const isOverdue = isDeadlinePast(asString(row.due_date), now, calendarFor(workspaceId));
@@ -1110,12 +1102,11 @@ const invoiceWindowsSource: SweepSource = {
       const dueOn = workDeadlineDueOn(asString(row.due_date));
       const recipient = asString(row.created_by);
       if (!workspaceId || !dueOn || !recipient) return [];
-      const isOverdue = isInvoiceOverdue(asString(row.status), asString(row.due_date), now, calendarFor(workspaceId));
-      const draftDatePassed = Boolean(
-        invoiceDatePassedNote(asString(row.status), asString(row.due_date), now, calendarFor(workspaceId))
-      );
+      const calendar = calendarFor(workspaceId);
+      // A draft past its date is not a late payment, so nobody is reminded of it.
+      if (isDraftInvoice(asString(row.status)) && isDeadlinePast(asString(row.due_date), now, calendar)) return [];
+      const isOverdue = isInvoiceOverdue(asString(row.status), asString(row.due_date), now, calendar);
       const submittedTo = asString(row.submitted_to);
-      const noun = submittedTo ? `Reimbursement invoice to ${submittedTo}` : "Reimbursement invoice";
       return [
         {
           workspace_id: workspaceId,
@@ -1126,13 +1117,13 @@ const invoiceWindowsSource: SweepSource = {
           project_id: asString(row.project_id),
           due_on: dueOn,
           title: `Invoice ${asString(row.invoice_number) ?? "(unnumbered)"}`,
-          body: `${
-            draftDatePassed
-              ? `${noun} is still a draft. Its due date, ${formatWorkDeadlineDate(dueOn) ?? dueOn}, has passed.`
-              : deadlineSentence(noun, null, dueOn, isOverdue)
-          } You recorded this invoice; invoice windows carry no assignee.`,
+          body: `${deadlineSentence(
+            submittedTo ? `Reimbursement invoice to ${submittedTo}` : "Reimbursement invoice",
+            null,
+            dueOn,
+            isOverdue
+          )} You recorded this invoice; invoice windows carry no assignee.`,
           isOverdue,
-          draftDatePassed,
         },
       ];
     }),
@@ -1495,28 +1486,25 @@ async function rosterForWorkspace(
  * Each digest item belongs to exactly one section. A closed award listed for
  * review stays in the review section even when its date has passed.
  */
-function digestBuckets(items: readonly Candidate[]) {
+function digestBuckets(items: readonly Candidate[]): { toReview: Candidate[]; overdue: Candidate[]; upcoming: Candidate[] } {
   return {
     toReview: items.filter((item) => item.needsReview),
     overdue: items.filter((item) => item.isOverdue && !item.needsReview),
-    drafts: items.filter((item) => item.draftDatePassed),
-    upcoming: items.filter((item) => !item.isOverdue && !item.needsReview && !item.draftDatePassed),
+    upcoming: items.filter((item) => !item.isOverdue && !item.needsReview),
   };
 }
 
-function digestSubject(items: readonly Candidate[], horizonDays: number): string {
-  const { toReview: { length: toReview }, overdue: { length: overdue }, drafts: { length: drafts }, upcoming: { length: upcoming } } = digestBuckets(items);
-  const pastDrafts = drafts > 0 ? `${drafts} ${drafts === 1 ? "draft" : "drafts"} past the due date` : null;
+function digestSubject(overdue: number, upcoming: number, toReview: number, horizonDays: number): string {
   const review = toReview > 0 ? `${toReview} closed ${toReview === 1 ? "award" : "awards"} to review` : null;
   let due: string | null = null;
   if (overdue > 0 && upcoming > 0) {
     due = `${overdue} overdue, ${upcoming} due in the next ${horizonDays} days`;
   } else if (overdue > 0) {
     due = `${overdue} overdue ${overdue === 1 ? "deadline" : "deadlines"}`;
-  } else if (upcoming > 0 || !(review || pastDrafts)) {
+  } else if (upcoming > 0 || !review) {
     due = `${upcoming} due in the next ${horizonDays} days`;
   }
-  return `OpenPlan: ${[due, pastDrafts, review].filter(Boolean).join(", ")}`;
+  return `OpenPlan: ${[due, review].filter(Boolean).join(", ")}`;
 }
 
 function digestBody(
@@ -1525,7 +1513,7 @@ function digestBody(
   horizonDays: number,
   appOrigin: string | null
 ): string {
-  const { toReview, overdue, drafts, upcoming } = digestBuckets(items);
+  const { toReview, overdue, upcoming } = digestBuckets(items);
   // One record can have two dates, so the line says which one this is.
   const line = (item: Candidate) =>
     `  - ${REMINDER_KIND_LABELS[item.kind]}, ${formatWorkDeadlineDate(item.dueDay ?? item.due_on) ?? item.due_on}: ${item.title}${item.otherDate ? `. ${item.otherDate}` : ""}`;
@@ -1541,9 +1529,6 @@ function digestBody(
   if (overdue.length > 0) {
     parts.push(`Overdue (${overdue.length}):`, ...overdue.map(line), "");
   }
-  if (drafts.length > 0) {
-    parts.push(`${DRAFT_DATE_PASSED} (${drafts.length}):`, ...drafts.map(line), "");
-  }
   if (upcoming.length > 0) {
     parts.push(`Due in the next ${horizonDays} days (${upcoming.length}):`, ...upcoming.map(line), "");
   }
@@ -1558,7 +1543,7 @@ function digestBody(
   parts.push(
     appOrigin ? `See everything: ${appOrigin}/my-work` : "See everything on the My Work page in OpenPlan.",
     "",
-    `This is a once-a-day summary of deadlines recorded in OpenPlan. It is sent only when something is due within the next ${horizonDays} ${horizonDays === 1 ? "day" : "days"}, is overdue, is a draft past its due date, or needs review.`
+    `This is a once-a-day summary of deadlines recorded in OpenPlan. It is sent only when something is due within the next ${horizonDays} ${horizonDays === 1 ? "day" : "days"}, is overdue, or needs review.`
   );
   return parts.join("\n");
 }
@@ -1729,7 +1714,7 @@ export async function sweepWorkDeadlines(
   // still mailed: the next sweep finds them present and would never mail them.
   const outcomes: ReminderWriteOutcome[] = [];
   try {
-    const requested = eligible.map(({ isOverdue: _isOverdue, needsReview: _needsReview, draftDatePassed: _draftDatePassed, dueDay: _dueDay, otherDate: _otherDate, ...row }) => row);
+    const requested = eligible.map(({ isOverdue: _isOverdue, needsReview: _needsReview, dueDay: _dueDay, otherDate: _otherDate, ...row }) => row);
     if (new Set(requested.map(reminderIdentity)).size !== requested.length) {
       throw new Error("The reminder request contains duplicate identities.");
     }
@@ -1808,13 +1793,14 @@ export async function sweepWorkDeadlines(
     const buckets = digestBuckets(items);
     const toReview = buckets.toReview.length;
     const overdue = buckets.overdue.length;
+    const upcoming = buckets.upcoming.length;
     // The cast is the repo's untyped-client convention (`service as
     // RosterServiceClient`): every Supabase client here is structural, and the
     // outbox helper declares the slice it needs rather than the whole client.
     const outcome = await enqueueEmail(client as unknown as Parameters<typeof enqueueEmail>[0], {
       campaignId: null,
       to: email,
-      subject: digestSubject(items, preference.advanceDays),
+      subject: digestSubject(overdue, upcoming, toReview, preference.advanceDays),
       text: digestBody(items, workspaceNames.names.get(workspaceId) ?? null, preference.advanceDays, appOrigin),
       template: "work_deadline_digest",
       payload: { workspaceId, recipientUserId: recipientId, itemCount: items.length, overdue, toReview },

@@ -235,7 +235,8 @@ describe("describeStageGateBinding for a workspace row", () => {
     expect(disclosure.detail).toContain("interim default");
     // The consequence, not just the variable: a planner must be told the gate
     // names and form ids in front of them are not the ones their funder expects.
-    expect(disclosure.detail).toContain("exhibit/form ids");
+    expect(disclosure.detail).toContain("form numbers are the ones used in");
+    expect(disclosure.detail).not.toMatch(/United States's/);
     expect(disclosure.detail).toContain("not authoritative for this agency");
     expect(disclosure.action).toContain("Rebind");
   });

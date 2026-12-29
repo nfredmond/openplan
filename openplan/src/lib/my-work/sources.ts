@@ -59,11 +59,12 @@ import {
   formatWorkDeadlineDate,
   isDeadlinePast,
   invoiceDatePassedNote,
+  invoiceRecipient,
+  isDraftInvoice,
   isInvoiceOverdue,
   RETURNED_SUBMITTAL_STATUS,
   SETTLED_INVOICE_STATUSES,
   SUBMITTAL_STATUSES_NOT_OURS,
-  submittalDeadline,
 } from "@/lib/work/deadlines";
 import { isTimestampPast, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
@@ -378,6 +379,16 @@ const milestonesSource: MyWorkSource = {
 
 // ── 3. Submittals — agency_label names the REVIEWER, never the assignee ─────
 
+/** What a submittal is, who it goes to and the award it names, then its date. */
+function submittalDetail(row: Record<string, unknown>, date: string | null): string {
+  const agency = asString(row.agency_label);
+  const type = asString(row.submittal_type);
+  const award = submittalAwardTitle(row);
+  return [type ? recordCodeLabel(type) : "Packet", agency ? `for ${agency}` : null, award ? `award ${award}` : null, date]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 const submittalsSource: MyWorkSource = {
   id: "submittals",
   label: "Submittals",
@@ -385,7 +396,7 @@ const submittalsSource: MyWorkSource = {
   block: "deadlines",
   table: "active_project_submittals",
   select:
-    "id, project_id, title, status, due_date, submitted_at, agency_label, submittal_type, assignee_user_id, funding_award_id, funding_awards(title), projects!inner(id, name, workspace_id)",
+    "id, project_id, title, status, due_date, agency_label, submittal_type, assignee_user_id, funding_award_id, funding_awards(title), projects!inner(id, name, workspace_id)",
   workspaceFilterColumn: "projects.workspace_id",
   assigneeColumn: "assignee_user_id",
   orderColumn: "due_date",
@@ -394,7 +405,7 @@ const submittalsSource: MyWorkSource = {
     // Accepted is closed and sent is with the reviewer. Neither is this
     // agency's deadline, so neither takes a place under the per-source cap.
     // A returned packet is read by the next source.
-    { kind: "notIn", column: "status", values: [...SUBMITTAL_STATUSES_NOT_OURS, RETURNED_SUBMITTAL_STATUS] },
+    { kind: "notIn", column: "status", values: SUBMITTAL_STATUSES_NOT_OURS },
     { kind: "notNull", column: "due_date" },
   ],
   toItems: (rows, { now, calendar, timeZone }) =>
@@ -402,9 +413,6 @@ const submittalsSource: MyWorkSource = {
       const project = embedded(row.projects);
       const dueOn = asString(row.due_date);
       const overdue = isDeadlinePast(dueOn, now, calendar);
-      const agency = asString(row.agency_label);
-      const type = asString(row.submittal_type);
-      const award = submittalAwardTitle(row);
       return {
         sourceId: "submittals",
         ...optionalDeadline("Submittal", dueOn, overdue),
@@ -419,17 +427,15 @@ const submittalsSource: MyWorkSource = {
         // lane here names the reviewing AGENCY, which is a different fact and
         // is rendered as one.
         ownerLabel: null,
-        detail: [type ? recordCodeLabel(type) : "Packet", agency ? `for ${agency}` : null, award ? `award ${award}` : null, dueOn ? `due ${formatWorkDeadlineDate(dueOn, timeZone)}` : "no due date"]
-          .filter(Boolean)
-          .join(" · "),
+        detail: submittalDetail(row, dueOn ? `due ${formatWorkDeadlineDate(dueOn, timeZone)}` : "no due date"),
         href: projectHref(asString(row.project_id), `project-submittal-${row.id}`),
         dedupKey: null,
       } satisfies MyWorkItem;
     }),
 };
 
-// Read separately so a date the packet already met cannot take a place under
-// the deadline cap. A resubmittal date makes the row a deadline like any other.
+// Read separately because a returned packet is open work with no deadline
+// (`submittalDeadline`), so its date cannot take a place under the deadline cap.
 const returnedSubmittalsSource: MyWorkSource = {
   ...submittalsSource,
   id: "returned_submittals",
@@ -438,27 +444,22 @@ const returnedSubmittalsSource: MyWorkSource = {
   block: "undated",
   orderColumn: "updated_at",
   orderAscending: false,
-  dueColumn: "due_date",
   staticFilters: [{ kind: "eq", column: "status", value: RETURNED_SUBMITTAL_STATUS }],
-  toItems: (rows, { now, calendar, timeZone }) => rows.map((row) => {
-    const dueOn = submittalDeadline(
-      { status: RETURNED_SUBMITTAL_STATUS, due_date: asString(row.due_date), submitted_at: asString(row.submitted_at) },
-      timeZone
-    );
-    const overdue = isDeadlinePast(dueOn, now, calendar);
+  toItems: (rows, { timeZone }) => rows.map((row) => {
+    const dueDate = formatWorkDeadlineDate(asString(row.due_date), timeZone);
     return {
       sourceId: "returned_submittals",
-      block: dueOn ? "deadlines" : "undated",
+      block: "undated",
       id: String(row.id),
       title: asString(row.title) ?? "(untitled submittal)",
       projectId: asString(row.project_id),
       projectName: asString(embedded(row.projects)?.name) ?? PROJECT_UNAVAILABLE,
-      dueOn,
-      isOverdue: overdue,
+      dueOn: null,
+      isOverdue: false,
       ...assigneeKey(row),
       ownerLabel: null,
-      badge: overdue ? deadlineBadge("Resubmittal", true) : { label: "Returned for revision", tone: "warning" },
-      detail: dueOn ? `Resubmit by ${formatWorkDeadlineDate(dueOn)}` : "Revise and resubmit the packet.",
+      badge: { label: "Returned for revision", tone: "warning" },
+      detail: submittalDetail(row, dueDate ? `due date ${dueDate}` : null),
       href: projectHref(asString(row.project_id), `project-submittal-${row.id}`),
       dedupKey: null,
     } satisfies MyWorkItem;
@@ -1255,7 +1256,7 @@ const grantApplicationDueSource: MyWorkSource = {
     { kind: "eq", column: "decision_state", value: PURSUED_DECISION_STATE },
     { kind: "notIn", column: "opportunity_status", values: PURSUIT_ENDED_OPPORTUNITY_STATUSES },
   ],
-  toItems: (rows, { now, calendar, timeZone }) =>
+  toItems: (rows, { now, timeZone }) =>
     rows.filter((row) => !fundingAwardEndsWork(fundingDeadlineFacts(row))).map((row) => {
       const project = embedded(row.projects);
       const id = String(row.id);
@@ -1499,9 +1500,11 @@ const invoiceWindowsSource: MyWorkSource = {
     rows.map((row) => {
       const project = embedded(row.projects);
       const dueOn = asString(row.due_date);
-      const submittedTo = asString(row.submitted_to);
-      const overdue = isInvoiceOverdue(asString(row.status), dueOn, now, calendar);
-      const datePassedNote = invoiceDatePassedNote(asString(row.status), dueOn, now, calendar);
+      const status = asString(row.status);
+      const recipient = invoiceRecipient(status, asString(row.submitted_to));
+      const overdue = isInvoiceOverdue(status, dueOn, now, calendar);
+      const datePassedNote = invoiceDatePassedNote(status, dueOn, now, calendar);
+      const dueDate = formatWorkDeadlineDate(dueOn, timeZone);
       return {
         sourceId: "invoice_windows",
         block: "workspace_deadlines",
@@ -1515,9 +1518,9 @@ const invoiceWindowsSource: MyWorkSource = {
         ownerLabel: null,
         badge: datePassedNote ? { label: datePassedNote, tone: "neutral" } : deadlineBadge("Invoice", overdue),
         detail: [
-          submittedTo ? `Submitted to ${submittedTo}` : "Review and payment lane",
-          humanizeStatus(asString(row.status)),
-          `due ${formatWorkDeadlineDate(dueOn, timeZone)}`,
+          recipient ?? (isDraftInvoice(status) ? null : "Review and payment lane"),
+          datePassedNote ? null : humanizeStatus(status),
+          datePassedNote ? `due date ${dueDate}` : `due ${dueDate}`,
         ]
           .filter(Boolean)
           .join(" · "),

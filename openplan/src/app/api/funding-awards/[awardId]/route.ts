@@ -366,7 +366,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     if (award.latest_handoff_revision_id) {
-      if (payload.recordClosedOnImport) return NextResponse.json({error:"Managed award closure requires version-bound paid coverage. Original imported closure remains historical."},{status:422});
+      if (payload.recordClosedOnImport) return NextResponse.json({error:"Managed award closure requires version-bound paid coverage. The original closure stays in its history."},{status:422});
       if (payload.spendingStatus === FUNDING_AWARD_CLOSED_SPENDING_STATUS || payload.reopen) {
         if(FIELD_EDIT_KEYS.some((key)=>payload[key]!==undefined)) return NextResponse.json({error:"Closeout/reopen is a separate operation from field edits."},{status:422});
         return managedCloseout({actorId:user.id,awardId:award.id,expectedRevisionId:payload.expectedCurrentRevisionId,event:payload.reopen?"reopen":"earned_coverage",note:payload.reopen?.reason ?? payload.closeoutNote ?? null,reopenSpendingStatus:payload.reopen?.spendingStatus});
@@ -1111,7 +1111,7 @@ async function handleRecordClosedOnImport({
       closureNote: intent.note,
       details:
         "Recorded as closed on your statement. No invoice coverage was checked and no close-out " +
-        "milestone was filed, and this award will read as an imported closure wherever it is shown.",
+        "milestone was filed, and this award reads \"Recorded as already closed\" wherever it is shown.",
     },
     { status: 200 }
   );

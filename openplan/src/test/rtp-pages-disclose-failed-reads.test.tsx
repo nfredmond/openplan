@@ -1410,8 +1410,8 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
   });
 
   it.each([
-    { state: "complete nonempty", populated: true, badge: "Funded", funding: "Project funding: $10 committed · $0 still to raise", values: ["1", "0", "0", "$0", "$2.25", "$7.75"] },
-    { state: "successful exact-zero", populated: false, badge: "Unfunded", funding: "Project funding: $0 committed · $10 still to raise", values: ["0", "0", "1", "$0", "$0", "$0"] },
+    { state: "complete nonempty", populated: true, badge: "Funded", funding: "Project funding: $10 committed · $0 still to raise, not counting local match", values: ["1", "0", "0", "$0", "$2.25", "$7.75"] },
+    { state: "successful exact-zero", populated: false, badge: "Unfunded", funding: "Project funding: $0 committed · $10 still to raise, not counting local match", values: ["0", "0", "1", "$0", "$0", "$0"] },
   ])("retains ordinary Projects funding for $state reads", async ({ populated, badge, funding, values }) => {
     seedProjectsFunding(populated);
     if (populated) {

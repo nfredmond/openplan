@@ -70,7 +70,6 @@ const KIND_BY_SOURCE: Partial<Record<MyWorkSourceId, ComingUpKind>> = {
   deliverables: "deliverable",
   milestones: "milestone",
   submittals: "submittal",
-  returned_submittals: "submittal",
   land_use_plan_actions: "plan-action",
   land_use_plan_process: "plan-action",
   land_use_plan_review_closing: "plan-review",
@@ -104,6 +103,12 @@ export const COMING_UP_KIND_LABELS: Record<ComingUpKind, string> = {
   "contract-task": "Contract task",
   "work-program-review": "Work program review",
 };
+
+/** What kind of date a dated My Work item carries, in the words shown beside it. */
+export function dueKindLabel(item: MyWorkItem): string {
+  const kind = KIND_BY_SOURCE[item.sourceId];
+  return kind ? COMING_UP_KIND_LABELS[kind] : item.badge.label;
+}
 
 /**
  * My Work items with a date become Coming up items; everything else is left out.

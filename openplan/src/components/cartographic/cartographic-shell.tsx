@@ -13,6 +13,8 @@ import {
   loadWorkspaceContext,
   resolveWorkspaceShellState,
 } from "@/lib/workspaces/current";
+import { resolveWorkspaceTimeZone } from "@/lib/time/workspace-calendar";
+import { WorkspaceTimeZoneProvider } from "@/components/workspaces/workspace-time-zone-context";
 import {
   deriveHomeMapView,
   parseWorkspaceHomeGeography,
@@ -134,6 +136,7 @@ export async function CartographicShell({
     );
 
   return (
+    <WorkspaceTimeZoneProvider timeZone={resolveWorkspaceTimeZone(workspace).timeZone}>
     <CartographicProvider>
       <AerialOrthoLayerProvider
         key={membership?.workspace_id ?? "no-workspace"}
@@ -255,5 +258,6 @@ export async function CartographicShell({
       </div>
       </AerialOrthoLayerProvider>
     </CartographicProvider>
+    </WorkspaceTimeZoneProvider>
   );
 }

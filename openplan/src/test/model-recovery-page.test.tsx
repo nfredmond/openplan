@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   redirect: () => { throw new Error("SIGN_IN"); },
   notFound: () => { throw new Error("NOT_FOUND"); },
 }));

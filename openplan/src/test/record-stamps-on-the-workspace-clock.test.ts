@@ -95,14 +95,6 @@ describe("a regional plan's dates", () => {
 });
 
 describe("no app page prints a date on the server's clock", () => {
-  /**
-   * Known and still to convert. A client component here first renders on the
-   * server, so its text also changes once the browser takes over.
-   */
-  const LEFT = new Set([
-    "explore/_components/_helpers.ts",
-    "reports/[reportId]/_components/report-packet-review.tsx",
-  ]);
   // A date is recognised by how this codebase names one just before it prints it.
   const UNZONED = /(?:\bparsed|\bdate|\bd|new Date\([^()]*\))\.toLocale(?:Date|Time)?String\(([^()]*)\)/g;
   const unzoned = (source: string) => [...source.matchAll(UNZONED)].some((match) => !match[1].includes("timeZone"));
@@ -114,13 +106,13 @@ describe("no app page prints a date on the server's clock", () => {
     expect(unzoned('count.toLocaleString("en-US")')).toBe(false);
   });
 
-  it("finds no page beyond the ones listed", () => {
+  it("finds no page that does", () => {
     const root = path.join(process.cwd(), "src/app/(app)");
     const files = readdirSync(root, { recursive: true, encoding: "utf8" })
       .map((file) => file.replaceAll("\\", "/"))
       .filter((file) => /\.tsx?$/.test(file));
     expect(files.length).toBeGreaterThan(150);
     const found = files.filter((file) => unzoned(readFileSync(path.join(root, file), "utf8")));
-    expect(found.sort()).toEqual([...LEFT].sort());
+    expect(found).toEqual([]);
   });
 });

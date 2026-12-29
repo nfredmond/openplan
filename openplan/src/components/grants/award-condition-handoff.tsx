@@ -1,7 +1,9 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { changedFields } from "@/lib/api/changed-fields";
-import { inWords } from "@/lib/text/words";
+import { counted, inWords } from "@/lib/text/words";
+import { downloadText } from "@/lib/export/download";
+import { readAwardTermsEntry, type EntryRefusals } from "@/lib/grants/award-terms-entry";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { AwardNoticePicker } from "./award-notice-picker";
 import { serializeHandoffApply, awardTermsSchema, type AwardTerms, type AwardOccurrence } from "@/lib/grants/award-handoff";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { InvoiceAwardTermsReview } from "@/components/invoicing/invoice-award-terms";
+import { dispositionLabels, InvoiceAwardTermsReview } from "@/components/invoicing/invoice-award-terms";
 
 type Revision = { id: string; sequence: number; proposal: unknown; terms: AwardTerms; receipt: unknown; created_at: string };
 type History = { legacyObligations:Array<{id:string;title:string;status:string;actual_date:string|null;assignee_user_id:string|null;notes:string|null}>; issuance?:{source_backed_award_count:number|string;award_ids:string[]}|null; award: { id:string; workspace_id:string; project_id:string; current_handoff_revision_id: string | null; latest_handoff_revision_id: string | null; has_source_backed_issuance: boolean }; application:unknown; history: Revision[]; occurrences: Array<{ id: string; requirement: AwardOccurrence; submittal_id: string | null; milestone_id: string | null; submittal_status:string|null;submitted_at:string|null;fulfillment_evidence:string|null;milestone_status:string|null;actual_date:string|null }>; invoices:Array<{id:string;invoice_number:string;award_handoff_revision_id:string|null;currency_code:string|null;status:string}>; sourceLimits: string };
@@ -17,7 +19,12 @@ type Review = { reviewed: Record<string, unknown>; reviewHash: string };
 const unknown = "Not recorded; unresolved";
 const AUTHORIZATION_LABELS = { unknownReason: "Why the authorized amount is unknown", authority: "Who authorized spending", scope: "What the authorization covers", period: "Authorization period", evidence: "Evidence of authorization" } as const;
 const SOURCE_LABELS = { version: "version", sourceDate: "date", citation: "page or section" } as const;
-const INSTANT_LABELS = { value: "Date and time with UTC offset", sourceZone: "Time zone in the notice", calendarDate: "Calendar date YYYY-MM-DD", calendarDateBasis: "How the calendar date was set" } as const;
+const INSTANT_LABELS = { value: "Date and time with UTC offset", sourceZone: "Time zone in the notice", calendarDate: "Calendar date", calendarDateBasis: "How the calendar date was set" } as const;
+const CLOCK_LABELS = { date_only: "A date", instant: "A date and time", unresolved_trigger: "Something that has not happened yet" } as const;
+const ACCEPTANCE_LABELS = { not_recorded: "Not recorded", pending: "Pending", accepted: "Accepted", declined: "Declined" } as const;
+const AUTHORIZATION_STATES = { not_recorded: "Not recorded", not_authorized: "Not authorized", authorized: "Authorized" } as const;
+const FUNDER_DECISIONS = { issued: "Issued", rescinded: "Rescinded", corrected: "Corrected" } as const;
+const KIND_LABELS = { report: "Report", obligation: "Obligation", expenditure: "Expenditure" } as const;
 const emptyTerms: AwardTerms = {
   ceiling: "", match: "", currency: { code: "", minorUnits: 2, source: "" }, issued: true, issuanceDisposition:{state:"issued",evidence:"",priorRevisionId:null},
   recipient: "", funder: "", scope: "", differences: "", commitments: "", applicability: unknown,
@@ -26,8 +33,43 @@ const emptyTerms: AwardTerms = {
   authorization: { state: "not_recorded", amount: null, amountCurrencyCode:null, unknownReason: "Authorization amount not recorded", sourceId:null, authority: unknown, scope: unknown, period: unknown, evidence: unknown },
   effective: false, effectiveEvidence: "", sources: [], noticeSourceId: "", occurrences: [], invoiceApplicability: [],
 };
-function Field({ label, value, change, multiline = false }: { label: string; value: string; change: (v: string) => void; multiline?: boolean }) {
-  return <label className="grid gap-1 text-sm"><span>{label}</span>{multiline ? <Textarea value={value} onChange={(e) => change(e.target.value)} /> : <Input value={value} onChange={(e) => change(e.target.value)} />}</label>;
+/** What is wrong with each box, by its path in the terms. Empty until a review is asked for. */
+const Refusals = createContext<EntryRefusals>({});
+function useRefusal(path: string | undefined, label: string) {
+  const id = useId();
+  const refusals = useContext(Refusals);
+  const found = path === undefined ? undefined : refusals[path];
+  const text = found === undefined ? null : found || `${label} is missing.`;
+  return { id, text, described: text ? { "aria-invalid": true, "aria-describedby": `${id}-refusal` } : {} };
+}
+function RefusalText({ id, text }: { id: string; text: string | null }) {
+  return text ? <p id={`${id}-refusal`} className="break-words text-sm text-destructive">{text}</p> : null;
+}
+function Field({ label, value, change, path, type, multiline = false }: { label: string; value: string; change: (v: string) => void; path?: string; type?: "date"; multiline?: boolean }) {
+  const { id, text, described } = useRefusal(path, label);
+  const box = { id, value, onChange: (e: { target: { value: string } }) => change(e.target.value), ...described };
+  return <div className="grid gap-1 text-sm"><label htmlFor={id}>{label}</label>{multiline ? <Textarea {...box} /> : <Input type={type} {...box} />}<RefusalText id={id} text={text} /></div>;
+}
+function Choice({ label, value, options, change, path }: { label: string; value: string; options: ReadonlyArray<readonly [string, string]>; change: (v: string) => void; path?: string }) {
+  const { id, text, described } = useRefusal(path, label);
+  return <div className="grid gap-1 text-sm"><label htmlFor={id}>{label}</label><select id={id} className="module-select" value={value} onChange={(e) => change(e.target.value)} {...described}>{options.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select><RefusalText id={id} text={text} /></div>;
+}
+function messageOf(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : "The award terms could not be reached. Try again.";
+}
+
+/** The application text of a saved version, or of the application now. */
+function ApplicationText({ application }: { application: unknown }) {
+  const sections = (application as { sections?: unknown } | null)?.sections;
+  if (!Array.isArray(sections)) return <p>The application text could not be read.</p>;
+  if (sections.length === 0) return <p>No application text was saved.</p>;
+  return <>{(sections as Array<Record<string, unknown>>).map((section, index) => {
+    const text = section.finalText ?? section.final_markdown;
+    return <div key={index}><h5 className="font-medium">{String(section.title ?? "Untitled section")}</h5><p className="whitespace-pre-wrap">{text ? String(text) : "No final text."}</p></div>;
+  })}</>;
+}
+function ExactRecordButton({ record, filename }: { record: unknown; filename: string }) {
+  return <Button type="button" variant="outline" onClick={() => downloadText(JSON.stringify(record, null, 2), filename, "application/json")}>Download the exact copy</Button>;
 }
 
 type HandoffProps = { awardId:string; opportunityId:string; title:string; initiallyOpen?:boolean;
@@ -53,6 +95,9 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, initially
   const router = useRouter(); const [manualOpen, setOpen] = useState<boolean|null>(null); const open=manualOpen??initiallyOpen; const [history, setHistory] = useState<History | null>(null);
   const [terms, setTerms] = useState<AwardTerms>(emptyTerms); const [review, setReview] = useState<Review | null>(null);
   const [key, setKey] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<"checking"|"saving"|null>(null);
+  // Counts the refused reviews. Above zero, each box says what it still needs.
+  const [refused, setRefused] = useState(0); const form = useRef<HTMLFieldSetElement>(null);
   const [confirmed, setConfirmed] = useState(false); const storageKey = `award-handoff-pending:${awardId}`;
   const [recoveryBlocked,setRecoveryBlocked] = useState(false);
   const reviewRef=useRef<Review|null>(null); const active=useRef(false); const initialized=useRef(false); const request=useRef<AbortController|null>(null);
@@ -65,9 +110,9 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, initially
       if(pending){
         const restored:Review=JSON.parse(pending); serializeHandoffApply(restored); awardTermsSchema.parse(restored.reviewed.terms);
         if((restored.reviewed.state as {awardId?:string}|undefined)?.awardId!==awardId || restored.reviewed.opportunityId!==opportunityId)throw new Error("Retained review belongs to another selection");
-        retainReview(restored);setMessage("A reviewed request is pending. Retry that exact request to recover its receipt.");
+        retainReview(restored);setMessage("These reviewed terms may not have been saved. Save them again to be sure. They are never saved twice.");
       }
-    } catch {setRecoveryBlocked(true);setMessage("Pending request cannot be read for this selection. Retain this tab and its stored request before resolving recovery.");}
+    } catch {setRecoveryBlocked(true);setMessage("Terms reviewed earlier in this tab cannot be read here. To enter new terms, open this page in a new tab.");}
   },[storageKey,awardId,opportunityId,retainReview]);
   const load=useCallback(async(intent:"initialize"|"refresh"|"rebase"="initialize")=>{
     request.current?.abort(); const controller=new AbortController();request.current=controller;
@@ -80,101 +125,124 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, initially
       if(data.award.id!==awardId)throw new Error("Award history does not match this selection");
       if(!reviewRef.current && (intent==="rebase" || (intent==="initialize" && !initialized.current))){setTerms(editingTerms(data));initialized.current=true;}
       setHistory(data);
-    } catch(error){if(active.current && !controller.signal.aborted && request.current===controller)setMessage(String(error));}
+    } catch(error){if(active.current && !controller.signal.aborted && request.current===controller)setMessage(messageOf(error));}
     finally {if(active.current && request.current===controller)setBusy(false);}
   },[awardId,opportunityId]);
   useEffect(()=>{if(initiallyOpen)void load("initialize");},[initiallyOpen,load]);
   async function preview() {
-    setBusy(true); setMessage(""); try {
-      const parsed = awardTermsSchema.safeParse(terms); if (!parsed.success) throw new Error(parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
-      const response = await fetch(`/api/funding-awards/${awardId}/handoff`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation: "preview", requestKey: key, opportunityId, terms: parsed.data }) });
+    setMessage(""); const entry = readAwardTermsEntry(terms);
+    if (!entry.ok) { setRefused((count) => count + 1); return; }
+    setRefused(0); setBusy(true); setStep("checking"); try {
+      const response = await fetch(`/api/funding-awards/${awardId}/handoff`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation: "preview", requestKey: key, opportunityId, terms: entry.terms }) });
       const data = await response.json(); if (!active.current) return; if (!response.ok) throw new Error(data.error);
       serializeHandoffApply(data);
       sessionStorage.setItem(storageKey, JSON.stringify(data)); retainReview(data); setConfirmed(false);
-    } catch (error) { if(active.current)setMessage(String(error)); } finally { if(active.current)setBusy(false); }
+    } catch (error) { if(active.current)setMessage(messageOf(error)); } finally { if(active.current){setBusy(false);setStep(null);} }
   }
   async function apply() {
-    if (!review || !confirmed || recoveryBlocked) return; setBusy(true); try {
+    if (!review || !confirmed || recoveryBlocked) return; setBusy(true); setStep("saving"); try {
       const response = await fetch(`/api/funding-awards/${awardId}/handoff`, { method: "POST", headers: { "Content-Type": "application/json" }, body: serializeHandoffApply(review) });
-      const data = await response.json(); if (!active.current) return; if (!response.ok) throw new Error(`${data.error} The exact reviewed request remains retained in this tab.`);
-      sessionStorage.removeItem(storageKey); retainReview(null); setConfirmed(false); setKey(crypto.randomUUID()); setMessage(`Recorded revision ${data.receipt.sequence}. Receipt ${data.receipt.revisionId}.`); router.refresh(); await load("rebase");
-    } catch (error) { if(active.current)setMessage(String(error)); } finally { if(active.current)setBusy(false); }
+      const data = await response.json(); if (!active.current) return; if (!response.ok) throw new Error(`${data.error} Your reviewed terms are kept in this tab.`);
+      sessionStorage.removeItem(storageKey); retainReview(null); setConfirmed(false); setKey(crypto.randomUUID()); setMessage(`Saved as revision ${data.receipt.sequence}.`); router.refresh(); await load("rebase");
+    } catch (error) { if(active.current)setMessage(messageOf(error)); } finally { if(active.current){setBusy(false);setStep(null);} }
   }
   const set = <K extends keyof AwardTerms>(field: K, value: AwardTerms[K]) => setTerms((old) => ({ ...old, [field]: value }));
+  const refusals = useMemo<EntryRefusals>(() => {
+    const entry = refused ? readAwardTermsEntry(terms) : null;
+    return entry && !entry.ok ? entry.refusals : {};
+  }, [refused, terms]);
+  const refusalCount = Object.keys(refusals).length;
+  useEffect(() => { if (refused) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(); }, [refused]);
+  const revisionName = (id: string | null) => { const found = history?.history.find((revision) => revision.id === id); return found ? `revision ${found.sequence}` : id ? "not found" : "none"; };
+  const names = new Map<string, string>([
+    ...(history?.history.map((r) => [r.id, `revision ${r.sequence}`] as const) ?? []),
+    ...(history?.occurrences.map((o) => [o.id, o.requirement.requirement] as const) ?? []),
+    ...(history?.legacyObligations?.map((o) => [o.id, o.title] as const) ?? []),
+    ...(history?.invoices?.map((i) => [i.id, i.invoice_number] as const) ?? []),
+  ]);
+  const setAuthorization = (patch: Partial<AwardTerms["authorization"]>) => set("authorization", { ...terms.authorization, ...patch });
+  const setIssuance = (patch: Partial<AwardTerms["issuanceDisposition"]>) => set("issuanceDisposition", { ...terms.issuanceDisposition, ...patch });
+  const documentOptions = [["", "Not entered"], ...(canWrite ? terms.sources : []).map((source) => [source.id, source.version || "Selected PDF"])] as Array<[string, string]>;
   // A reader gets the complete current version, rescission included, or is told it cannot be shown.
   const current = history?.history.find((revision) => revision.id === history.award.current_handoff_revision_id);
   const currentTerms = current ? awardTermsSchema.safeParse(current.terms) : null;
   return <section className="module-section-surface space-y-4">
     <Button variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal text-start [overflow-wrap:anywhere]" onClick={() => { setOpen(!open); if (!open) void load(); }}>{canWrite ? "Record award conditions" : "Award conditions"}: {title}</Button>
     {open ? <>
-      <p className="text-sm">{history?.sourceLimits || "Load the current award history before reviewing terms."}</p>
-      {history ? <p className="text-sm">Issuance {history.award.has_source_backed_issuance ? "source-backed" : "unestablished"}. Current terms {history.award.current_handoff_revision_id || "not recorded"}. Latest retained version {history.award.latest_handoff_revision_id || "not recorded"}.</p> : null}
-      {history?.issuance?<p className="text-sm">Source-backed issuance across {history.issuance.source_backed_award_count} distinct awards. Pursuit status and recipient acceptance remain separate.</p>:null}
+      <p className="text-sm">{history?.sourceLimits || (busy ? "Loading the award terms." : "The award terms are not loaded.")}</p>
+      {history ? <p className="text-sm">Award notice {history.award.has_source_backed_issuance ? "on file" : "not on file"}. Terms in effect: {revisionName(history.award.current_handoff_revision_id)}. Latest saved: {revisionName(history.award.latest_handoff_revision_id)}.</p> : null}
+      {history?.issuance?<p className="text-sm">This grant has {counted(Number(history.issuance.source_backed_award_count), "award")} with a notice on file.</p>:null}
       {history?.occurrences.map((o)=><OccurrenceOutcome key={o.id} occurrence={o} projectId={history.award.project_id} awardId={awardId} onSaved={()=>void load("refresh")} canWrite={canWrite}/>)}
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="min-w-0 space-y-3"><h2 className="font-semibold">Retained proposal and earlier terms</h2>
-          {history?.application?<details><summary>Current application text and revision history</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify(history.application,null,2)}</pre></details>:null}
-          <p className="text-sm">Current application text does not prove what was submitted. Historical exports and external receipt remain separately qualified.</p>
-          {history?.history.map((r) => <details key={r.id}><summary>Revision {r.sequence}, {formatWorkspaceRecordTime(r.created_at, calendar)}</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify({ proposal: r.proposal, terms: r.terms, receipt: r.receipt }, null, 2)}</pre></details>)}
-          {canWrite && !history?.history.length ? <p className="text-sm">The complete current application will appear before you save the handoff.</p> : null}
+        <div className="min-w-0 space-y-3"><h2 className="font-semibold">Application and saved versions</h2>
+          {history?.application?<details><summary>Application text now</summary><div className="space-y-3 text-sm break-words"><ApplicationText application={history.application}/></div></details>:null}
+          <p className="text-sm">The application text may differ from what was submitted.</p>
+          {history?.history.map((r) => <details key={r.id}><summary>Revision {r.sequence}, {formatWorkspaceRecordTime(r.created_at, calendar)}</summary><SavedVersion revision={r} names={names}/></details>)}
         </div>
-        {canWrite ? <fieldset disabled={!!review || busy || !history || recoveryBlocked} className="min-w-0 space-y-3"><legend className="font-semibold">Award notice terms</legend>
-          <Field label="Recorded award ceiling, actual amount" value={String(terms.ceiling)} change={(v) => set("ceiling", v)} />
-          <Field label="Actual required match, enter zero explicitly" value={String(terms.match)} change={(v) => set("match", v)} />
-          <Field label="Currency code" value={terms.currency.code} change={(v) => set("currency", { ...terms.currency, code: v })} />
-          <Field label="Source confirming currency and two-decimal precision" value={terms.currency.source} change={(v) => set("currency", { ...terms.currency, source: v })} />
-          {([['recipient','Recipient'],['funder','Funder'],['scope','Awarded scope'],['differences','Differences from proposal, cite the notice even if unchanged'],['commitments','Actual commitments and conditions'],['applicability','Source-specific authorities and unresolved applicability'],['submissionReceipt','External submission/receipt evidence or explicit unresolved qualification'],['scheduleCoverage','Finite schedule coverage or further dates unresolved'],['acceptanceEvidence','Recipient acceptance/decline evidence or not recorded'],['effectiveEvidence','Actual notice version and effective-source basis']] as const).map(([field,label]) => <Field key={field} label={label} value={terms[field]} multiline change={(v) => set(field,v)} />)}
-          <label className="grid gap-1 text-sm">Recipient acceptance<select className="module-select" value={terms.acceptance} onChange={(e) => set("acceptance", e.target.value as AwardTerms["acceptance"])}>{['not_recorded','pending','accepted','declined'].map((s) => <option key={s} value={s}>{inWords(s)}</option>)}</select></label>
-          <label className="grid gap-1 text-sm">Spending authorization<select className="module-select" value={terms.authorization.state} onChange={(e) => set("authorization", { ...terms.authorization, state: e.target.value as AwardTerms["authorization"]["state"] })}>{['not_recorded','not_authorized','authorized'].map((s) => <option key={s} value={s}>{inWords(s)}</option>)}</select></label>
-          <Field label="Independently sourced authorization amount, blank means unknown" value={terms.authorization.amount === null ? "" : String(terms.authorization.amount)} change={(v) => set("authorization", { ...terms.authorization, amount: v || null })} />
-          <Field label="Authorization amount currency, independently recorded" value={terms.authorization.amountCurrencyCode??''} change={(v)=>set("authorization",{...terms.authorization,amountCurrencyCode:v||null})}/>
-          {(['unknownReason','authority','scope','period','evidence'] as const).map((field) => <Field key={field} label={AUTHORIZATION_LABELS[field]} value={terms.authorization[field]} change={(v) => set("authorization", { ...terms.authorization, [field]: v })} />)}
-          <label className="grid gap-1 text-sm">Current funder disposition<select className="module-select" value={terms.issuanceDisposition.state} onChange={(e)=>set("issuanceDisposition",{...terms.issuanceDisposition,state:e.target.value as AwardTerms['issuanceDisposition']['state']})}>{['issued','rescinded','corrected'].map((s)=><option key={s} value={s}>{inWords(s)}</option>)}</select></label>
-          <Field label="Disposition provision in this notice/amendment" value={terms.issuanceDisposition.evidence} change={(v)=>set("issuanceDisposition",{...terms.issuanceDisposition,evidence:v})}/>
-          {terms.issuanceDisposition.state!=='issued'?<Field label="Earlier retained revision corrected or rescinded" value={terms.issuanceDisposition.priorRevisionId??''} change={(v)=>set("issuanceDisposition",{...terms.issuanceDisposition,priorRevisionId:v||null})}/>:null}
+        {canWrite ? <Refusals.Provider value={refusals}><fieldset ref={form} disabled={!!review || busy || !history || recoveryBlocked} className="min-w-0 space-y-3"><legend className="font-semibold">Award notice terms</legend>
+          <Field path="ceiling" label="Award ceiling" value={String(terms.ceiling)} change={(v) => set("ceiling", v)} />
+          <Field path="match" label="Required match, or 0 if none" value={String(terms.match)} change={(v) => set("match", v)} />
+          <Field path="currency.code" label="Currency code, such as USD" value={terms.currency.code} change={(v) => set("currency", { ...terms.currency, code: v })} />
+          <Field path="currency.source" label="Where the notice gives the currency" value={terms.currency.source} change={(v) => set("currency", { ...terms.currency, source: v })} />
+          {([['recipient','Recipient'],['funder','Funder'],['scope','Awarded scope'],['differences','Differences from the application'],['commitments','Commitments and conditions'],['applicability','Rules that apply to this award'],['submissionReceipt','Evidence the application was received'],['scheduleCoverage','Period the schedule covers'],['acceptanceEvidence','Evidence of acceptance or decline'],['effectiveEvidence','What puts these terms in effect']] as const).map(([field,label]) => <Field key={field} path={field} label={label} value={terms[field]} multiline change={(v) => set(field,v)} />)}
+          <Choice label="Recipient acceptance" value={terms.acceptance} options={Object.entries(ACCEPTANCE_LABELS)} change={(v) => set("acceptance", v as AwardTerms["acceptance"])} />
+          <Choice label="Spending authorization" value={terms.authorization.state} options={Object.entries(AUTHORIZATION_STATES)} change={(v) => setAuthorization({ state: v as AwardTerms["authorization"]["state"] })} />
+          <Field path="authorization.amount" label="Authorized amount, blank if unknown" value={String(terms.authorization.amount ?? "")} change={(v) => setAuthorization({ amount: v || null })} />
+          <Field path="authorization.amountCurrencyCode" label="Currency of the authorized amount" value={terms.authorization.amountCurrencyCode ?? ""} change={(v) => setAuthorization({ amountCurrencyCode: v || null })} />
+          {(['unknownReason','authority','scope','period','evidence'] as const).map((field) => <Field key={field} path={`authorization.${field}`} label={AUTHORIZATION_LABELS[field]} value={terms.authorization[field]} change={(v) => setAuthorization({ [field]: v })} />)}
+          <Choice label="Funder's decision" value={terms.issuanceDisposition.state} options={Object.entries(FUNDER_DECISIONS)} change={(v) => setIssuance({ state: v as AwardTerms["issuanceDisposition"]["state"] })} />
+          <Field path="issuanceDisposition.evidence" label="Where the notice states the decision" value={terms.issuanceDisposition.evidence} change={(v) => setIssuance({ evidence: v })} />
+          {terms.issuanceDisposition.state!=='issued'?<Choice path="issuanceDisposition.priorRevisionId" label="Version corrected or rescinded" value={terms.issuanceDisposition.priorRevisionId ?? ""} options={[["", "Not entered"], ...(history?.history.map((r) => [r.id, `Revision ${r.sequence}, ${formatWorkspaceRecordTime(r.created_at, calendar)}`] as const) ?? [])]} change={(v) => setIssuance({ priorRevisionId: v || null })} />:null}
           <NoticeSources terms={terms} change={setTerms} workspaceId={history?.award.workspace_id??""} />
-          <label className="grid gap-1 text-sm">Recipient acceptance/decline source<select className="module-select" value={terms.acceptanceSourceId??''} onChange={(e)=>set("acceptanceSourceId",e.target.value||null)}><option value="">Not entered</option>{terms.sources.map((source)=><option key={source.id} value={source.id}>{source.version||source.id}</option>)}</select></label>
-          <label className="grid gap-1 text-sm">Spending authorization source<select className="module-select" value={terms.authorization.sourceId??''} onChange={(e)=>set("authorization",{...terms.authorization,sourceId:e.target.value||null})}><option value="">Not entered</option>{terms.sources.map((source)=><option key={source.id} value={source.id}>{source.version||source.id}</option>)}</select></label>
+          <Choice path="acceptanceSourceId" label="Document showing the acceptance or decline" value={terms.acceptanceSourceId ?? ""} options={documentOptions} change={(v) => set("acceptanceSourceId", v || null)} />
+          <Choice path="authorization.sourceId" label="Document showing the spending authorization" value={terms.authorization.sourceId ?? ""} options={documentOptions} change={(v) => setAuthorization({ sourceId: v || null })} />
           <OccurrenceEditor legacy={history?.legacyObligations??[]} rows={terms.occurrences} change={(v) => set("occurrences",v)} />
-          {history?.invoices.length ? <div className="space-y-2"><h3 className="font-semibold">Earlier invoice applicability</h3><p className="text-sm">Original invoice versions stay unchanged. Explicitly carry compatible invoices to the new current version, with a reason. Unknown currency or unbound invoices remain unassessed.</p>{history.invoices.map((invoice)=><div key={invoice.id}><label><input type="checkbox" disabled={!invoice.award_handoff_revision_id || invoice.currency_code!==terms.currency.code} checked={terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id)} onChange={(e)=>set("invoiceApplicability",e.target.checked?[...terms.invoiceApplicability,{invoiceId:invoice.id,reason:''}]:terms.invoiceApplicability.filter((i)=>i.invoiceId!==invoice.id))}/>{invoice.invoice_number}, {inWords(invoice.status)}, {invoice.currency_code??'currency unknown'}, original terms {invoice.award_handoff_revision_id??'unbound'}</label>{terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id)?<Field label="Source-backed applicability reason" value={terms.invoiceApplicability.find((i)=>i.invoiceId===invoice.id)!.reason} change={(v)=>set("invoiceApplicability",terms.invoiceApplicability.map((i)=>i.invoiceId===invoice.id?{...i,reason:v}:i))}/>:null}</div>)}</div>:null}
+          {history?.invoices.length ? <div className="space-y-2"><h3 className="font-semibold">Invoices on earlier terms</h3><p className="text-sm">Tick each invoice that these terms also cover, and say why. Only invoices in the same currency can be ticked.</p>{history.invoices.map((invoice)=><div key={invoice.id}><label><input type="checkbox" disabled={!invoice.award_handoff_revision_id || invoice.currency_code!==terms.currency.code.trim().toUpperCase()} checked={terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id)} onChange={(e)=>set("invoiceApplicability",e.target.checked?[...terms.invoiceApplicability,{invoiceId:invoice.id,reason:''}]:terms.invoiceApplicability.filter((i)=>i.invoiceId!==invoice.id))}/>{invoice.invoice_number}, {inWords(invoice.status)}, {invoice.currency_code??'currency unknown'}, {invoice.award_handoff_revision_id ? revisionName(invoice.award_handoff_revision_id) : 'no terms recorded'}</label>{terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id)?<Field path={`invoiceApplicability.${terms.invoiceApplicability.findIndex((i)=>i.invoiceId===invoice.id)}.reason`} label="Why these terms cover this invoice" value={terms.invoiceApplicability.find((i)=>i.invoiceId===invoice.id)!.reason} change={(v)=>set("invoiceApplicability",terms.invoiceApplicability.map((i)=>i.invoiceId===invoice.id?{...i,reason:v}:i))}/>:null}</div>)}</div>:null}
 
-          <label className="flex gap-2 text-sm"><input type="checkbox" checked={terms.effective} onChange={(e) => set("effective", e.target.checked)} />Use this source-confirmed version as current administrative terms. A pending amendment stays historical until explicitly effective.</label>
-        </fieldset> : history ? <div className="min-w-0 space-y-3"><h2 className="font-semibold">Current terms</h2>{currentTerms?.success ? <InvoiceAwardTermsReview terms={currentTerms.data}/> : <p className="text-sm">{currentTerms ? "The current terms could not be read completely. The stored record is under its revision." : "No current terms yet."}</p>}</div> : null}
+          <label className="flex gap-2 text-sm"><input type="checkbox" checked={terms.effective} onChange={(e) => set("effective", e.target.checked)} />These terms are in effect. Leave this clear for an amendment that is still pending.</label>
+        </fieldset></Refusals.Provider> : history ? <div className="min-w-0 space-y-3"><h2 className="font-semibold">Current terms</h2>{currentTerms?.success ? <InvoiceAwardTermsReview terms={currentTerms.data} names={names}/> : <p className="text-sm">{currentTerms ? "The current terms could not be read completely. The stored copy is under its revision." : "No current terms yet."}</p>}</div> : null}
       </div>
-      {!canWrite ? null : review ? <div className="space-y-3"><h2 className="font-semibold">Award condition review</h2><ReviewTerms terms={review.reviewed.terms as AwardTerms}/><details><summary>Exact proposal, sources and review record</summary><pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(review.reviewed,null,2)}</pre></details>
-        <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />I checked the actual notice, entered amounts, independent authority states and occurrence reconciliation.</label>
-        <Button disabled={busy || !confirmed} onClick={() => void apply()}>Save handoff or recover exact receipt</Button>
-        <Button variant="outline" disabled={busy} onClick={() => { sessionStorage.removeItem(storageKey); retainReview(null); setKey(crypto.randomUUID()); setConfirmed(false); void load("rebase"); }}>Discard review and reload current sources</Button>
-      </div> : <Button disabled={busy || !history || recoveryBlocked} onClick={() => void preview()}>Review handoff</Button>}
+      {!canWrite ? null : review ? <div className="space-y-3"><h2 className="font-semibold">Check these terms</h2><InvoiceAwardTermsReview terms={review.reviewed.terms as AwardTerms} names={names}/>
+        <details><summary>Application text saved with these terms</summary><div className="space-y-3 text-sm break-words"><ApplicationText application={(review.reviewed.state as { proposal?: unknown } | undefined)?.proposal}/></div></details>
+        <ExactRecordButton record={review.reviewed} filename="award-terms-under-review.json"/>
+        <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />I checked these amounts, approvals and dates against the award notice.</label>
+        <Button disabled={busy || !confirmed} onClick={() => void apply()}>{step === "saving" ? "Saving..." : "Save these terms"}</Button>
+        <Button variant="outline" disabled={busy} onClick={() => { sessionStorage.removeItem(storageKey); retainReview(null); setKey(crypto.randomUUID()); setConfirmed(false); void load("rebase"); }}>Discard and start from the saved terms</Button>
+      </div> : <div className="space-y-2"><Button disabled={busy || !history || recoveryBlocked} onClick={() => void preview()}>{step === "checking" ? "Checking..." : "Review these terms"}</Button>
+        {refusalCount ? <p role="alert" className="text-sm text-destructive">{counted(refusalCount, "box needs", "boxes need")} a change. {["sources", "occurrences", "invoiceApplicability"].map((list) => refusals[list]).filter(Boolean).join(" ")}</p> : null}</div>}
       <p role="status" className="text-sm whitespace-pre-wrap">{message}</p>
     </> : null}
   </section>;
 }
 
 function NoticeSources({ terms, change, workspaceId }: { terms: AwardTerms; change: (t: AwardTerms) => void; workspaceId:string }) {
+  const refusals = useContext(Refusals);
+  const refusalOf = (index: number, label: string, own?: string) => { const found = own ?? refusals[`sources.${index}.id`]; return found === undefined ? undefined : found || `${label} is missing.`; };
+  const noticeIndex = Math.max(0, terms.sources.findIndex((s) => s.id === terms.noticeSourceId));
   const notice = terms.sources.find((s) => s.id === terms.noticeSourceId) ?? { family: "kb_pdf" as const, id: "", version: "", sourceDate: "", citation: "" };
   function update(field: "id" | "version" | "sourceDate" | "citation", value: string) { const next = { ...notice, [field]: value }; change({ ...terms, noticeSourceId: next.id, sources: [next,...terms.sources.filter((s)=>s.id!==terms.noticeSourceId)] }); }
-  return <div className="space-y-3"><h3 className="font-semibold">Retained award notice</h3><p className="text-sm">Upload the ordinary PDF in Documents, then select it here by title or filename. Management exports, private attachments and URLs are excluded. This source must be intended for everyone with membership here.</p>
-    <AwardNoticePicker workspaceId={workspaceId} value={notice.id} onChange={(id)=>{const next={family:'kb_pdf' as const,id,version:'',sourceDate:'',citation:''};change({...terms,noticeSourceId:id,sources:[next,...terms.sources.filter((source)=>source.id!==terms.noticeSourceId)]});}} />
-    {(['version','sourceDate','citation'] as const).map((field) => <Field key={field} label={`Notice ${SOURCE_LABELS[field]}`} value={notice[field]} change={(v) => update(field,v)} />)}
-    {terms.sources.filter((s)=>s.id!==terms.noticeSourceId).map((source,index)=><fieldset key={index} className="space-y-2"><legend>Supporting retained PDF</legend><AwardNoticePicker workspaceId={workspaceId} label="Supporting notice PDF" value={source.id} onChange={(id)=>change({...terms,sources:terms.sources.map((entry)=>entry===source?{family:'kb_pdf',id,version:'',sourceDate:'',citation:''}:entry)})}/>{(['version','sourceDate','citation'] as const).map((field)=><Field key={field} label={`Supporting PDF ${SOURCE_LABELS[field]}`} value={source[field]} change={(v)=>change({...terms,sources:terms.sources.map((s)=>s===source?{...s,[field]:v}:s)})}/>)}</fieldset>)}
+  return <div className="space-y-3"><h3 className="font-semibold">Award notice</h3><p className="text-sm">Your whole team can open the PDF you select.</p>
+    <AwardNoticePicker workspaceId={workspaceId} value={notice.id} refusal={refusalOf(noticeIndex, "Award notice PDF", refusals.noticeSourceId)} onChange={(id)=>{const next={family:'kb_pdf' as const,id,version:'',sourceDate:'',citation:''};change({...terms,noticeSourceId:id,sources:[next,...terms.sources.filter((source)=>source.id!==terms.noticeSourceId)]});}} />
+    {(['version','sourceDate','citation'] as const).map((field) => <Field key={field} path={`sources.${noticeIndex}.${field}`} label={`Notice ${SOURCE_LABELS[field]}`} value={notice[field]} change={(v) => update(field,v)} />)}
+    {terms.sources.map((source,index)=>source.id===terms.noticeSourceId?null:<fieldset key={index} className="space-y-2"><legend>Supporting PDF</legend><AwardNoticePicker workspaceId={workspaceId} label="Supporting PDF" refusal={refusalOf(index, "Supporting PDF")} value={source.id} onChange={(id)=>change({...terms,sources:terms.sources.map((entry)=>entry===source?{family:'kb_pdf',id,version:'',sourceDate:'',citation:''}:entry)})}/>{(['version','sourceDate','citation'] as const).map((field)=><Field key={field} path={`sources.${index}.${field}`} label={`Supporting PDF ${SOURCE_LABELS[field]}`} value={source[field]} change={(v)=>change({...terms,sources:terms.sources.map((s)=>s===source?{...s,[field]:v}:s)})}/>)}</fieldset>)}
     <Button type="button" variant="outline" onClick={()=>change({...terms,sources:[...terms.sources,{family:'kb_pdf',id:'',version:'',sourceDate:'',citation:''}]})}>Add supporting PDF</Button>
   </div>;
 }
 function OccurrenceEditor({ rows, change, legacy }: { legacy:History["legacyObligations"]; rows: AwardOccurrence[]; change: (r: AwardOccurrence[]) => void }) {
-  return <div className="space-y-3"><h3 className="font-semibold">Award requirements and deadlines</h3><p className="text-sm">Keep condition and occurrence keys stable for unchanged work. Add separate occurrences for distinct report dates. Unresolved triggers retain no invented calendar date.</p>
-    {rows.map((row,index) => { const edit = (patch: Partial<AwardOccurrence>) => change(rows.map((r,i) => i === index ? { ...r,...patch } : r)); return <fieldset key={index} className="border-l-2 pl-3 space-y-2"><legend>Occurrence {index+1}</legend>
-      {(['conditionKey','occurrenceKey','requirement','responsibleParty','citation','distinctSourceIdentity','reason'] as const).map((field) => <Field key={field} label={({conditionKey:"Condition reference",occurrenceKey:"Occurrence reference",requirement:"Actual requirement",responsibleParty:"Responsible organization or role",citation:"Source page or clause",distinctSourceIdentity:"Distinct source identity for this occurrence",reason:"Reconciliation reason"})[field]} value={row[field]} change={(v) => edit({ [field]: v })} />)}
-      <label>Kind<select className="module-select" value={row.kind} onChange={(e) => edit({ kind: e.target.value as AwardOccurrence['kind'] })}>{['report','obligation','expenditure'].map((s) => <option key={s} value={s}>{inWords(s)}</option>)}</select></label>
-      <label>Disposition<select className="module-select" value={row.disposition} onChange={(e) => edit({ disposition: e.target.value as AwardOccurrence['disposition'] })}>{['new','carry','reschedule','replace','reopen','withdraw','adopt_legacy'].map((s) => <option key={s} value={s}>{inWords(s)}</option>)}</select></label>
-      {row.disposition==='adopt_legacy'?<label className="grid gap-1 text-sm">Reviewed legacy obligation<select className="module-select" value={row.legacyObligationId??''} onChange={(e)=>edit({legacyObligationId:e.target.value||null})}><option value="">Select the actual existing obligation</option>{legacy.map((m)=><option key={m.id} value={m.id}>{m.title}, {inWords(m.status)}, actual date {m.actual_date??'not recorded'}, assignee {m.assignee_user_id??'unassigned'}, evidence {m.notes??'not recorded'}</option>)}</select>Adoption preserves the actual outcome, assignment and evidence. Reopen creates new schedule work and retains the original completed obligation.</label>:null}
-      <label>Clock<select className="module-select" value={row.clock.kind} onChange={(e) => edit({ clock: e.target.value === 'date_only' ? { kind:'date_only', date:'' } : e.target.value === 'instant' ? { kind:'instant', value:'', sourceZone:'', calendarDate:'', calendarDateBasis:'' } : { kind:'unresolved_trigger', trigger:'' } })}>{['date_only','instant','unresolved_trigger'].map((s) => <option key={s} value={s}>{inWords(s)}</option>)}</select></label>
-      {row.clock.kind === 'date_only' ? <Field label="Source date YYYY-MM-DD" value={row.clock.date} change={(v) => edit({ clock:{ kind:'date_only',date:v } })} /> : row.clock.kind === 'unresolved_trigger' ? <Field label="Unresolved trigger" value={row.clock.trigger} change={(v) => edit({ clock:{ kind:'unresolved_trigger', trigger:v } })} /> : <>
-        {(['value','sourceZone','calendarDate','calendarDateBasis'] as const).map((field) => <Field key={field} label={INSTANT_LABELS[field]} value={row.clock.kind === 'instant' ? row.clock[field] : ''} change={(v) => { if (row.clock.kind === 'instant') edit({ clock:{ ...row.clock,[field]:v } }); }} />)}
+  const refusals = useContext(Refusals);
+  return <div className="space-y-3"><h3 className="font-semibold">Award requirements and deadlines</h3><p className="text-sm">Add one entry for each due date. Give entries for the same requirement the same requirement code, and keep both codes when the terms change.</p>
+    {rows.map((row,index) => { const edit = (patch: Partial<AwardOccurrence>) => change(rows.map((r,i) => i === index ? { ...r,...patch } : r)); const applies = refusals[`occurrences.${index}.fulfillmentStillApplies`]; const at = (field: string) => `occurrences.${index}.${field}`; return <fieldset key={index} className="border-l-2 pl-3 space-y-2"><legend>Entry {index+1}</legend>
+      {(['conditionKey','occurrenceKey','requirement','responsibleParty','citation','distinctSourceIdentity','reason'] as const).map((field) => <Field key={field} path={at(field)} label={({conditionKey:"Requirement code, such as report",occurrenceKey:"Date code, such as first",requirement:"Requirement",responsibleParty:"Responsible organization or role",citation:"Page or clause in the notice",distinctSourceIdentity:"What sets this entry apart in the notice",reason:"Reason for this entry"})[field]} value={row[field]} change={(v) => edit({ [field]: v })} />)}
+      <Choice path={at("kind")} label="Kind" value={row.kind} options={Object.entries(KIND_LABELS)} change={(v) => edit({ kind: v as AwardOccurrence["kind"] })} />
+      <Choice path={at("disposition")} label="What to do" value={row.disposition} options={Object.entries(dispositionLabels)} change={(v) => edit({ disposition: v as AwardOccurrence["disposition"] })} />
+      {row.disposition==='adopt_legacy'?<Choice path={at("legacyObligationId")} label="Existing obligation" value={row.legacyObligationId ?? ""} options={[["", "Select an obligation"], ...legacy.map((m) => [m.id, `${m.title}, ${inWords(m.status)}, completed ${m.actual_date ?? "date not recorded"}`] as const)]} change={(v) => edit({ legacyObligationId: v || null })} />:null}
+      <Choice label="Due on" value={row.clock.kind} options={Object.entries(CLOCK_LABELS)} change={(v) => edit({ clock: v === 'date_only' ? { kind:'date_only', date:'' } : v === 'instant' ? { kind:'instant', value:'', sourceZone:'', calendarDate:'', calendarDateBasis:'' } : { kind:'unresolved_trigger', trigger:'' } })} />
+      {row.clock.kind === 'date_only' ? <Field type="date" path={at("clock.date")} label="Due date" value={row.clock.date} change={(v) => edit({ clock:{ kind:'date_only',date:v } })} /> : row.clock.kind === 'unresolved_trigger' ? <Field path={at("clock.trigger")} label="What the date waits on" value={row.clock.trigger} change={(v) => edit({ clock:{ kind:'unresolved_trigger', trigger:v } })} /> : <>
+        {(['value','sourceZone','calendarDate','calendarDateBasis'] as const).map((field) => <Field key={field} path={at(`clock.${field}`)} type={field === "calendarDate" ? "date" : undefined} label={INSTANT_LABELS[field]} value={row.clock.kind === 'instant' ? row.clock[field] : ''} change={(v) => { if (row.clock.kind === 'instant') edit({ clock:{ ...row.clock,[field]:v } }); }} />)}
       </>}
-      <label className="flex gap-2 text-sm"><input type="checkbox" checked={row.fulfillmentStillApplies} onChange={(e) => edit({ fulfillmentStillApplies:e.target.checked })} />Earlier actual fulfillment still applies to this same requirement.</label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" aria-invalid={applies ? true : undefined} checked={row.fulfillmentStillApplies} onChange={(e) => edit({ fulfillmentStillApplies:e.target.checked })} />Work already done still meets this requirement.</label>{applies === undefined ? null : <p className="text-sm text-destructive">{applies}</p>}
     </fieldset>; })}
-    <Button type="button" variant="outline" onClick={() => change([...rows,{ conditionKey:'', occurrenceKey:'', requirement:'', responsibleParty:'',citation:'',kind:'report',clock:{ kind:'unresolved_trigger',trigger:'' }, disposition:'new',legacyObligationId:null,priorOccurrenceId:null,reason:'New source requirement',distinctSourceIdentity:'',fulfillmentStillApplies:false }])}>Add occurrence</Button>
+    <Button type="button" variant="outline" onClick={() => change([...rows,{ conditionKey:'', occurrenceKey:'', requirement:'', responsibleParty:'',citation:'',kind:'report',clock:{ kind:'unresolved_trigger',trigger:'' }, disposition:'new',legacyObligationId:null,priorOccurrenceId:null,reason:'New source requirement',distinctSourceIdentity:'',fulfillmentStillApplies:false }])}>Add an entry</Button>
   </div>;
 }
 
@@ -185,11 +253,18 @@ function OccurrenceOutcome({occurrence:o,projectId,onSaved,canWrite}:{occurrence
  // What this form opened with or last saved. A save names only what differs.
  const [saved,setSaved]=useState<Record<string,unknown>>(fields);
  const target=o.submittal_id??o.milestone_id;if(!target)return null;
- if(!canWrite)return <p className="text-sm">{[`Actual work: ${o.requirement.requirement} (${inWords(status)})`,date,evidence].filter(Boolean).join(". ")}</p>;
- async function save(){const changes=changedFields(saved,fields);if(Object.keys(changes).length===0){setMessage('No changes to save.');return;}try{const response=await fetch(`/api/projects/${projectId}/records/${target}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({recordType:o.submittal_id?'submittal':'milestone',...('status' in changes?{status}:{}),...('note' in changes?{note:evidence}:{}),...('submittedAt' in changes?{submittedAt:date||null}:{}),...('actualDate' in changes?{actualDate:date||null}:{})})});const result=await response.json();if(!response.ok)throw new Error(result.error);setSaved(fields);setMessage('Actual outcome recorded. Review again before applying another revision.');onSaved();}catch(e){setMessage(String(e));}}
- return <details><summary>Actual work: {o.requirement.requirement} ({inWords(status)})</summary><div className="space-y-2"><p className="text-sm">This records actual work and evidence. A scheduled draft does not establish fulfillment.</p><label>Status<select className="module-select" value={status} onChange={(e)=>setStatus(e.target.value)}>{(o.submittal_id?['draft','internal_review','submitted','accepted','revise_and_resubmit']:['not_started','scheduled','in_progress','blocked','complete']).map((s)=><option key={s} value={s}>{inWords(s)}</option>)}</select></label><Field label={o.submittal_id?'Actual submitted timestamp with offset, blank means unknown':'Actual completion date, blank means unknown'} value={date} change={setDate}/><Field label="Actual fulfillment/receipt evidence" value={evidence} change={setEvidence} multiline/><Button onClick={()=>void save()}>Record actual outcome</Button><p role="status">{message}</p></div></details>;
+ if(!canWrite)return <p className="text-sm">{[`Work done: ${o.requirement.requirement} (${inWords(status)})`,date,evidence].filter(Boolean).join(". ")}</p>;
+ async function save(){const changes=changedFields(saved,fields);if(Object.keys(changes).length===0){setMessage('No changes to save.');return;}try{const response=await fetch(`/api/projects/${projectId}/records/${target}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({recordType:o.submittal_id?'submittal':'milestone',...('status' in changes?{status}:{}),...('note' in changes?{note:evidence}:{}),...('submittedAt' in changes?{submittedAt:date||null}:{}),...('actualDate' in changes?{actualDate:date||null}:{})})});const result=await response.json();if(!response.ok)throw new Error(result.error);setSaved(fields);setMessage('Saved.');onSaved();}catch(e){setMessage(messageOf(e));}}
+ return <details><summary>Work done: {o.requirement.requirement} ({inWords(status)})</summary><div className="space-y-2"><Choice label="Status" value={status} options={(o.submittal_id?['draft','internal_review','submitted','accepted','revise_and_resubmit']:['not_started','scheduled','in_progress','blocked','complete']).map((s)=>[s,inWords(s)] as const)} change={setStatus}/><Field label={o.submittal_id?'Date and time submitted, with UTC offset':'Date completed'} type={o.submittal_id?undefined:'date'} value={date} change={setDate}/><Field label="Evidence" value={evidence} change={setEvidence} multiline/><Button onClick={()=>void save()}>Save work done</Button><p role="status">{message}</p></div></details>;
 }
 
-function ReviewTerms({terms:t}:{terms:AwardTerms}) {
- return <div className="space-y-2 text-sm"><p>Recorded award ceiling {String(t.ceiling)} {t.currency.code}. Required match {String(t.match)} {t.currency.code}.</p><p>Recipient: {t.recipient}. Funder: {t.funder}.</p><p>Scope: {t.scope}</p><p>Differences: {t.differences}</p><p>Commitments: {t.commitments}</p><p>Recipient acceptance: {inWords(t.acceptance)}. Spending authorization: {inWords(t.authorization.state)}. {t.authorization.amount===null?'Authorization amount not recorded':`Independently sourced authorization amount ${t.authorization.amount} ${t.authorization.amountCurrencyCode??"currency unassessed"}`}.</p><p>Authorization authority: {t.authorization.authority}. Scope: {t.authorization.scope}. Period: {t.authorization.period}. Evidence: {t.authorization.evidence}.</p><p>{t.effective?'This version becomes current administrative terms.':'This version remains a pending amendment.'} {t.effectiveEvidence}</p><p>Schedule coverage: {t.scheduleCoverage}</p>{t.occurrences.map((o)=><p key={`${o.conditionKey}/${o.occurrenceKey}`}>{o.conditionKey}, {o.occurrenceKey}: {o.requirement}. Clock: {o.clock.kind==='date_only'?o.clock.date:o.clock.kind==='instant'?`${o.clock.value}, source zone ${o.clock.sourceZone}`:o.clock.trigger}. Disposition: {inWords(o.disposition)}. {o.reason}</p>)}</div>;
+/** One saved version as text. The stored record is a download, for anyone who needs it exactly. */
+function SavedVersion({ revision, names }: { revision: Revision; names: ReadonlyMap<string, string> }) {
+  const terms = awardTermsSchema.safeParse(revision.terms);
+  return <div className="mt-2 space-y-3 text-sm break-words">
+    {terms.success ? <InvoiceAwardTermsReview terms={terms.data} names={names} /> : <p>These terms could not be read completely. Download the exact copy to see what was stored.</p>}
+    <h4 className="font-semibold">Application text saved with this version</h4>
+    <ApplicationText application={revision.proposal} />
+    <ExactRecordButton record={{ proposal: revision.proposal, terms: revision.terms, receipt: revision.receipt }} filename={`award-terms-revision-${revision.sequence}.json`} />
+  </div>;
 }

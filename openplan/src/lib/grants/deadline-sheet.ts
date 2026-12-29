@@ -33,6 +33,10 @@ export type DeadlineSheetAward = {
   awardedAmount: number | string | null;
   matchAmount: number | string | null;
   matchPosture: string | null;
+  /**
+   * The currency its money is counted in. An award with no terms recorded is in
+   * the register's dollars. Null when its terms are not current or name none.
+   */
   currencyCode: string | null;
   obligationDueAt: string | null;
   /** The award's own date, or the date on its completed obligation milestone. */
@@ -48,6 +52,8 @@ export type DeadlineSheetAward = {
    * dates are still the deadlines, as on My Work and in the reminder email.
    */
   conditions: "current" | "pending" | null;
+  /** Its current terms say the funder rescinded it. */
+  rescinded: boolean;
 };
 
 export type DeadlineSheetRow = {
@@ -60,7 +66,7 @@ export type DeadlineSheetRow = {
 };
 
 export type DeadlineSheetSubtotal = {
-  /** Null when the awards name no currency. Never added to a named one. */
+  /** Null when the awards have no currency to count in. Never added to a named one. */
   currency: string | null;
   /** Null when no award in the group has an amount. */
   amount: ExactMoneyAmount | null;
@@ -84,6 +90,8 @@ export type DeadlineSheet = {
   spend: DeadlineSheetSection;
   conditions: DeadlineSheetSection;
   undated: DeadlineSheetSection;
+  /** Listed so nobody looks for them, with no total: their money is not open. */
+  rescinded: DeadlineSheetSection;
 };
 
 export function deadlineSheetMonths(value: string | string[] | undefined): DeadlineSheetMonths {
@@ -104,6 +112,11 @@ export function recordedAwardAmount(award: DeadlineSheetAward): number | string 
 export function recordedMatchAmount(award: DeadlineSheetAward): number | string | null {
   if (award.conditions !== "current" && isFundingAwardMatchZeroOrBlank(award.matchAmount, award.matchPosture)) return null;
   return parseExactDecimal(award.matchAmount) ? award.matchAmount : null;
+}
+
+/** A match that is zero or was left blank, in the award's currency when it has one. */
+export function matchZeroOrBlankText(currency: string | null): string {
+  return currency ? fundingAwardMatchZeroOrBlankText(currency) : "0.00 or not entered";
 }
 
 function subtotalsOf(rows: readonly DeadlineSheetRow[]): DeadlineSheetSubtotal[] {
@@ -148,13 +161,14 @@ type PlacedAward = {
   award: DeadlineSheetAward;
   obligate: DeadlineSheetRow | null;
   spend: DeadlineSheetRow | null;
-  list: "dated" | "conditions" | "undated";
+  list: "dated" | "conditions" | "undated" | "rescinded";
 };
 
 /** Which lists an award belongs in, or null when it is finished with. */
 function placeAward(award: DeadlineSheetAward, now: Date, calendar: WorkspaceCalendar): PlacedAward | null {
   const { timeZone } = calendar;
   const closed = award.spendingStatus === FUNDING_AWARD_CLOSED_SPENDING_STATUS;
+  if (award.rescinded) return closed ? null : { award, obligate: null, spend: null, list: "rescinded" };
   if (award.conditions === "current") return closed ? null : { award, obligate: null, spend: null, list: "conditions" };
 
   let obligate: DeadlineSheetRow | null = null;
@@ -198,6 +212,7 @@ export function buildDeadlineSheet(
     spend: sectionOf(placed.flatMap((item) => item.spend ?? []), through),
     conditions: sectionOf(undatedRows("conditions"), through),
     undated: sectionOf(undatedRows("undated"), through),
+    rescinded: { ...sectionOf(undatedRows("rescinded"), through), subtotals: [] },
   };
 }
 
@@ -206,6 +221,7 @@ export const DEADLINE_SECTION_TITLES = {
   spend: "Must be spent",
   conditions: "Check award conditions",
   undated: "No open deadline recorded",
+  rescinded: "Rescinded by the funder",
 } as const;
 
 const CSV_COLUMNS = [
@@ -237,11 +253,11 @@ function csvCells({ award, obligate, spend, list }: PlacedAward, timeZone: strin
     award.title,
     recordedAwardAmount(award) ?? NOT_RECORDED,
     award.currencyCode ?? NOT_RECORDED,
-    recordedMatchAmount(award) ?? fundingAwardMatchZeroOrBlankText(award.currencyCode),
+    recordedMatchAmount(award) ?? matchZeroOrBlankText(award.currencyCode),
     day(award.obligationDueAt),
     award.obligatedOn ?? NOT_RECORDED,
     day(awardSpendByDue(award.expenditureDeadlineAt)),
-    formatFundingAwardSpendingStatusLabel(award.spendingStatus),
+    award.rescinded ? "Rescinded" : formatFundingAwardSpendingStatusLabel(award.spendingStatus),
     formatFundingAwardRiskFlagLabel(award.riskFlag),
     award.conditions ? "Yes" : "No",
   ];

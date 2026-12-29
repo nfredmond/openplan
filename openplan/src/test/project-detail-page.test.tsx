@@ -631,6 +631,14 @@ vi.mock("@/lib/supabase/server", () => ({
   createServiceRoleClient: (...args: unknown[]) => createServiceRoleClientMock(...args),
 }));
 
+/** Which runs a project may cite is settled in a-gate-decision-cites-only-its-own-project.test.ts. */
+const citableRunsMock = vi.fn(async (_client: unknown, _project: { id: string; workspace_id: string }, _kind: string) =>
+  ({ data: [] as unknown[], error: null }));
+vi.mock("@/lib/stage-gates/project-runs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/stage-gates/project-runs")>()),
+  readCitableProjectRuns: (...args: Parameters<typeof citableRunsMock>) => citableRunsMock(...args),
+}));
+
 vi.mock("@/lib/workspaces/current", () => ({
   loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
 }));
@@ -1078,7 +1086,6 @@ describe("ProjectDetailPage", () => {
         totalCount: 0,
         overdueCount: 0,
         upcomingCount: 0,
-        passedDraftCount: 0,
         withReviewerCount: 0,
         nextDeadline: null,
         items: [],
@@ -1393,20 +1400,53 @@ describe("ProjectDetailPage", () => {
     expect(document.body.textContent).not.toMatch(/\*\*|Do not state or imply/);
   });
 
-  it("asks model_runs for created_at and threads the read's own rows into the stage-gate citation picker", async () => {
-    // A run this page loaded from the database, with a title no component
-    // could invent. If the picker offers it, the page → board → recorder
-    // threading is real, not a fixture the recorder carries itself.
+  it("shows a run's scores and what was not measured in at most three lines, with a link to the full run", async () => {
+    const key = "Census figures need a Census API key and none is set.";
+    runsLimitMock.mockResolvedValue({
+      data: [{
+        id: "run-long",
+        title: "Harbor corridor",
+        created_at: "2026-12-01T00:00:00.000Z",
+        summary_text: [
+          "Corridor Analysis Summary (census tracts not measured, population: not measured)", "",
+          `Demographics: Not measured. ${key}`, `Commute Mode Share: Not measured. ${key}`,
+          "Employment: ~40 jobs in the corridor area. Source: LODES.",
+          "Safety (2022, 2023, Fatality Analysis Reporting System (FARS)): 21 fatal crashes, 26 fatalities.",
+          "Equity (proxy screening): Not measured. No census tracts were read for this run.", "",
+          "OpenPlan screening scores: Accessibility: withheld, Safety: 65/100, Equity: withheld. Overall: The composite is withheld because required inputs are unavailable. No low, medium, or high bands have been validated.",
+        ].join("\n"),
+        metrics: { safetyScore: 65, totalFatalCrashes: 21, totalFatalities: 26 },
+      }],
+      error: null,
+    });
+    const short =
+      "Screening scores: Accessibility: withheld, Safety: 65/100, Equity: withheld.\n" +
+      "Not measured: Demographics, Commute Mode Share, Equity.";
+    for (const tab of ["evidence", "record"] as const) {
+      await renderPage(tab);
+      const link = screen.getByRole("link", { name: "Open full run" });
+      expect(link).toHaveAttribute("href", "/explore?runId=run-long");
+      const summary = link.previousElementSibling as HTMLElement;
+      expect(summary.textContent).toBe(short);
+      expect(summary).toHaveClass("line-clamp-3");
+      expect(document.body.textContent).not.toContain(key);
+      cleanup();
+    }
+  });
+
+  it("offers the gate decision this project's own runs, not every run in the workspace", async () => {
     modelRunsLimitMock.mockResolvedValueOnce({
-      data: [
-        {
-          id: "5b6c7d8e-1111-4222-8333-944455566677",
-          run_title: "Harbor sketch 2050",
-          engine_key: "sketch_abm",
-          status: "succeeded",
-          created_at: "2026-06-30T12:00:00.000Z",
-        },
-      ],
+      data: [{ id: "run-bridge", run_title: "Bridge model run", engine_key: "sketch_abm", status: "succeeded" }],
+      error: null,
+    });
+    citableRunsMock.mockClear();
+    citableRunsMock.mockResolvedValueOnce({
+      data: [{
+        id: "5b6c7d8e-1111-4222-8333-944455566677",
+        title: "Harbor sketch 2050",
+        status: "succeeded",
+        created_at: "2026-06-30T12:00:00.000Z",
+      }],
       error: null,
     });
     // One undecided gate, so the recorder renders and can be opened.
@@ -1447,22 +1487,15 @@ describe("ProjectDetailPage", () => {
 
     render(await ProjectDetailPage({ params: Promise.resolve({ projectId: "70000000-0000-4000-8000-000000000001" }) }));
 
-    // Projection first: the picker renders created_at, and the mocked client
-    // returns the fixture whatever columns are asked for — so the .select()
-    // string itself is the artifact under test (same convention as the
-    // geometry_ref assertion above). Only the evidence-picker read names
-    // run_title here; the project-provenance count selects id alone.
-    const pickerSelects = modelRunsSelectMock.mock.calls
-      .map((call) => String(call[0]))
-      .filter((columns) => columns.includes("run_title"));
-    expect(pickerSelects.length).toBeGreaterThan(0);
-    for (const columns of pickerSelects) {
-      expect(columns).toContain("created_at");
-    }
+    expect(citableRunsMock.mock.calls.map(([, project, kind]) => [project.id, kind])).toEqual([
+      ["70000000-0000-4000-8000-000000000001", "modelRunId"],
+      ["70000000-0000-4000-8000-000000000001", "runId"],
+    ]);
 
     fireEvent.click(screen.getAllByRole("button", { name: "Record decision" })[0]);
     fireEvent.change(screen.getByDisplayValue("No run cited"), { target: { value: "modelRunId" } });
     expect(screen.getByRole("option", { name: /Harbor sketch 2050 · succeeded/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Bridge model run/ })).toBeNull();
   });
 
   it("runs each tab from what is opened most to what is set once", async () => {
@@ -2131,7 +2164,7 @@ describe("ProjectDetailPage", () => {
       checkRegionalCounts(Array(4).fill("Unavailable"));
       expect(screen.getByText(/Regional plan links could not be read/)).toBeVisible();
       expect(screen.queryByTestId("project-rtp-linker")).toBeNull();
-      expect(screen.queryByText(/RTP 1 linked/)).toBeNull();
+      expect(screen.queryByText(/In 1 RTP cycle/)).toBeNull();
     });
 
     it("keeps the four-report scope visible when all recent reports are current", async () => {
@@ -2611,7 +2644,7 @@ describe("ProjectDetailPage", () => {
 
     // The same vocabulary the /grants close-out control uses — one language for
     // one fact, sourced from the programs catalog by both surfaces.
-    expect(screen.getByText("Recorded as closed on import")).toBeInTheDocument();
+    expect(screen.getByText("Recorded as already closed")).toBeInTheDocument();
     expect(screen.getByText(/No invoice coverage was checked/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Closed in the agency ledger years before this workspace existed\./i)
@@ -3472,8 +3505,8 @@ describe("ProjectDetailPage", () => {
       await renderPage("funding");
 
       expect(obligationMilestonesEqMock).toHaveBeenCalledWith("milestone_type", "obligation");
-      expect(screen.getByText("Obligated on 2026-03-15.")).toBeInTheDocument();
-      expect(screen.getByText("Obligated on 2026-03-15. No obligation deadline is ahead.")).toBeInTheDocument();
+      expect(screen.getByText("Obligated on Mar 15, 2026.")).toBeInTheDocument();
+      expect(screen.getByText("Obligated on Mar 15, 2026. No obligation deadline is ahead.")).toBeInTheDocument();
       expect(screen.queryByText(/days? overdue/)).toBeNull();
     });
 
@@ -3497,8 +3530,8 @@ describe("ProjectDetailPage", () => {
 
       await renderPage("funding");
 
-      expect(screen.getByText("Obligated on 2026-03-10. No obligation deadline is ahead.")).toBeInTheDocument();
-      expect(screen.getByText("Obligated on 2026-03-10.")).toBeInTheDocument();
+      expect(screen.getByText("Obligated on Mar 10, 2026. No obligation deadline is ahead.")).toBeInTheDocument();
+      expect(screen.getByText("Obligated on Mar 10, 2026.")).toBeInTheDocument();
       expect(screen.getByLabelText("Date the award was obligated, authorized or allocated")).toHaveValue("2026-03-10");
       expect(screen.queryByText(/2026-03-15/)).toBeNull();
     });
@@ -3514,7 +3547,7 @@ describe("ProjectDetailPage", () => {
       await renderPage("funding");
 
       const card = within(screen.getByText("Next obligation").parentElement!);
-      expect(card.getByText("Obligated on 2026-03-31. No obligation deadline is ahead.")).toBeInTheDocument();
+      expect(card.getByText("Obligated on Mar 31, 2026. No obligation deadline is ahead.")).toBeInTheDocument();
       expect(card.queryByText(award.title)).toBeNull();
       expect(screen.queryByText(/Obligation (due )?Unknown/i)).toBeNull();
       expect(fundingAwardsSelectMock.mock.calls[0][0].split(/,\s*/)).toContain("obligated_on");

@@ -1,9 +1,4 @@
-import type { StageGateRunOptions } from "@/components/projects/stage-gate-decision-recorder";
-import type { RtpEvidenceRunRow } from "@/lib/rtp/modeling-evidence";
-
-import type { RecentRun } from "./_types";
 import { formatMoney } from "@/lib/money/format";
-import { calendarDayOf } from "@/lib/time/workspace-calendar";
 
 /** A recorded time on the workspace's clock with its zone named, or a stored day as that day. */
 export { formatRecordStamp as fmtDateTime } from "@/lib/time/workspace-calendar";
@@ -104,36 +99,4 @@ export function toneForDatasetStatus(status: string): Tone {
   if (status === "stale") return "warning";
   if (status === "error") return "danger";
   return "neutral";
-}
-
-/** The evidence-run read, plus the created_at the citation picker displays. */
-export type StageGateEvidenceRunRow = RtpEvidenceRunRow & { created_at?: string | null };
-
-/**
- * Runs the page already loaded, reshaped for the stage-gate decision
- * recorder's citation picker so a planner chooses a run instead of pasting a
- * uuid. Model runs come from the succeeded-runs read the RTP evidence picker
- * shares; Analysis Studio runs from the page's recency list. County validation
- * runs are NOT loaded by this page, so that citation kind is deliberately
- * absent and keeps its manual id field. Each run carries the day it was made on
- * the workspace's calendar.
- */
-export function buildStageGateRunOptions(
-  modelRuns: StageGateEvidenceRunRow[],
-  analysisRuns: RecentRun[],
-  timeZone: string
-): StageGateRunOptions {
-  return {
-    modelRunId: modelRuns.map((run) => ({
-      id: run.id,
-      title: run.run_title,
-      status: run.status,
-      createdAt: calendarDayOf(run.created_at, timeZone),
-    })),
-    runId: analysisRuns.map((run) => ({
-      id: run.id,
-      title: run.title,
-      createdAt: calendarDayOf(run.created_at, timeZone),
-    })),
-  };
 }

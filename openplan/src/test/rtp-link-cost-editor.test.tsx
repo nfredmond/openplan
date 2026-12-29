@@ -135,6 +135,8 @@ describe("submitting", () => {
 
     expect(screen.getByText("The programmed cost cannot be less than zero.")).toBeInTheDocument();
     expect(input).toHaveValue("-5");
+    expect(input).toHaveFocus();
+    expect(input).toHaveAccessibleDescription("The programmed cost cannot be less than zero.");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(fetchMock).not.toHaveBeenCalled();
   });

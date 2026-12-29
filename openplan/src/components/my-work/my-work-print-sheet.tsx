@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { PrintButton } from "@/components/ui/print-button";
@@ -23,7 +23,17 @@ import type { WeekAheadRow, WeekAheadSheet } from "@/lib/my-work/week-ahead";
 
 const subscribeNever = () => () => {};
 
-function SheetTable({ heading, rows, dated }: { heading: string; rows: readonly WeekAheadRow[]; dated: boolean }) {
+type Column = [heading: string, value: (row: WeekAheadRow) => ReactNode];
+
+const DATED: Column[] = [
+  ["Item", (row) => row.title], ["Date for", (row) => row.about], ["Project", (row) => row.project], ["Who", (row) => row.who], ["Due", (row) => row.due],
+];
+const BLOCKED: Column[] = [["Project", (row) => row.title], ["Reason", (row) => <span>{row.about}</span>]];
+const REVIEWS: Column[] = [
+  ["Item", (row) => row.title], ["Waiting on", (row) => <span>{row.about}</span>], ["Project", (row) => row.project], ["Who", (row) => row.who],
+];
+
+function SheetTable({ heading, rows, columns }: { heading: string; rows: readonly WeekAheadRow[]; columns: readonly Column[] }) {
   return (
     <section>
       <h2>{heading}</h2>
@@ -32,21 +42,11 @@ function SheetTable({ heading, rows, dated }: { heading: string; rows: readonly 
       ) : (
         <table>
           <thead>
-            <tr>
-              <th scope="col">Item</th>
-              <th scope="col">Project</th>
-              <th scope="col">Who</th>
-              {dated ? <th scope="col">Due</th> : null}
-            </tr>
+            <tr>{columns.map(([name]) => <th key={name} scope="col">{name}</th>)}</tr>
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.key}>
-                <td>{row.title}</td>
-                <td>{row.project ?? ""}</td>
-                <td>{row.who ?? ""}</td>
-                {dated ? <td>{row.due ?? ""}</td> : null}
-              </tr>
+              <tr key={row.key}>{columns.map(([name, value]) => <td key={name}>{value(row)}</td>)}</tr>
             ))}
           </tbody>
         </table>
@@ -76,13 +76,13 @@ export function MyWorkPrintSheet({
       {inBrowser
         ? createPortal(
             <div className="my-work-print-sheet" data-testid="my-work-print-sheet">
-              <h1>Week ahead</h1>
+              <h1>Next {sheet.days} days</h1>
               <p>{[workspaceName, sheet.today, scopeLabel].filter(Boolean).join(" · ")}</p>
-              <SheetTable heading="Overdue" rows={sheet.overdue} dated />
-              {sheet.draftsPastDate.length > 0 ? <SheetTable heading={DRAFT_DATE_PASSED} rows={sheet.draftsPastDate} dated /> : null}
-              <SheetTable heading={`Due in the next ${sheet.days} days`} rows={sheet.dueSoon} dated />
-              <SheetTable heading={MY_WORK_BLOCK_HEADINGS.blocked_projects} rows={sheet.blocked} dated={false} />
-              <SheetTable heading={MY_WORK_BLOCK_HEADINGS.needs_review} rows={sheet.reviews} dated={false} />
+              <SheetTable heading="Overdue" rows={sheet.overdue} columns={DATED} />
+              {sheet.draftsPastDate.length > 0 ? <SheetTable heading={DRAFT_DATE_PASSED} rows={sheet.draftsPastDate} columns={DATED} /> : null}
+              <SheetTable heading={`Due in the next ${sheet.days} days`} rows={sheet.dueSoon} columns={DATED} />
+              <SheetTable heading={MY_WORK_BLOCK_HEADINGS.blocked_projects} rows={sheet.blocked} columns={BLOCKED} />
+              <SheetTable heading={MY_WORK_BLOCK_HEADINGS.needs_review} rows={sheet.reviews} columns={REVIEWS} />
               {sheet.departedWorkLeftOut ? <p>Work left by people who have left the team is not listed.</p> : null}
               {sheet.mayBeMissing ? <p>{sheet.mayBeMissing}</p> : null}
               {sheet.sourceUnavailable ? <p>Some work is not set up in this copy of OpenPlan and is not listed.</p> : null}

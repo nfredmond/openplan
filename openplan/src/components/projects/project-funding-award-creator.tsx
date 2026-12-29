@@ -386,7 +386,7 @@ export function ProjectFundingAwardCreator({
       // Said at once: the flow has closed, and Grants takes a while to load.
       setMessage(
         values.isAlreadyClosed
-          ? `${values.title.trim()} saved and recorded as closed on your statement. No invoice coverage was checked, and it will read as an imported closure wherever it is shown.`
+          ? `${values.title.trim()} saved and recorded as closed on your statement. No invoice coverage was checked, and it reads "Recorded as already closed" wherever it is shown.`
           : `${values.title.trim()} saved.`
       );
       if (confirmInGrants && payload.awardId) router.replace(buildGrantsAwardSavedHref(payload.awardId));

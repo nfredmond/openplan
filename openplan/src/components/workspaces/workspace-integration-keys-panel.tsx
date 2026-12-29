@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordDay } from "@/components/workspaces/workspace-time-zone-context";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -83,6 +84,7 @@ export function WorkspaceIntegrationKeysPanel({
   providerIds,
   embedded = false,
 }: WorkspaceIntegrationKeysPanelProps) {
+  const day = useRecordDay();
   const { confirm, confirmDialog } = useConfirmDialog();
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
   const [storageAvailable, setStorageAvailable] = useState(false);
@@ -294,7 +296,7 @@ export function WorkspaceIntegrationKeysPanel({
         );
       }
       const saved = provider.storedKey.updatedAt
-        ? ` · saved ${new Date(provider.storedKey.updatedAt).toLocaleDateString("en-US")}`
+        ? ` · saved ${day(provider.storedKey.updatedAt)}`
         : "";
       return (
         <p className="mt-2 text-sm text-muted-foreground">

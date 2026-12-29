@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, type ReactNode, useId, useMemo, useState } from "react";
@@ -53,6 +54,7 @@ export function CountyRunsPageClient({
    */
   countyOnrampWorkerConfigured?: boolean | null;
 }) {
+  const stamp = useRecordStamp();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -432,12 +434,12 @@ export function CountyRunsPageClient({
                   <p className="mt-1 text-muted-foreground">{enqueueHelp}</p>
                   {item.lastEnqueuedAt ? (
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Last handoff attempt {new Date(item.lastEnqueuedAt).toLocaleString("en-US")}
+                      Last handoff attempt {stamp(item.lastEnqueuedAt)}
                     </p>
                   ) : null}
                 </div>
                 <div className="flex items-center justify-between gap-3 pt-2">
-                  <span className="text-xs text-muted-foreground">Updated {new Date(item.updatedAt).toLocaleString("en-US")}</span>
+                  <span className="text-xs text-muted-foreground">Updated {stamp(item.updatedAt)}</span>
                   <Button asChild variant="outline" size="sm">
                     <Link href={buildCountyRunDetailHref(item.id, currentViewHref)}>Open detail</Link>
                   </Button>
