@@ -586,6 +586,8 @@ describe("public RTP document page — links stay inside the plan's workspace", 
     // revenue and change the published verdict.
     expect(screen.getAllByText("Recorded revenue covers total costs").length).toBeGreaterThan(0);
     expect(screen.getByText("Main Street complete street")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Other costs" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Total cost" })).toBeTruthy();
   });
 });
 
@@ -1343,7 +1345,8 @@ describe("public RTP document page — the fiscal verdict is never computed from
 
     // The illustrative project in the fixture has no cost recorded.
     expect(screen.getByText("No cost recorded")).toBeTruthy();
-    expect(screen.queryByText("$0")).toBeNull();
+    // The new Other costs column is legitimately zero. No project may show $0.
+    expect(screen.getByText("$0").closest("tr")).toHaveTextContent("First ten years");
   });
 
   it("renders a measured zero as zero and a negative target as negative, never as absent", async () => {

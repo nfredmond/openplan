@@ -431,6 +431,14 @@ describe("per-period results", () => {
     }
   });
 
+  it("distinguishes an explicit zero from missing revenue and reconciles escalated cents", () => {
+    const summary = buildRtpFiscalConstraint({
+      ...BASE, annualInflationRate: 0.04,
+      lines: [revenue(0), revenue(0.02, { entryKind: "other_cost" })], projects: [project(0.02)],
+    });
+    expect(summary.bands[0]).toMatchObject({ revenue: 0, totalCost: 0.04, balance: -0.04, verdict: "over_committed" });
+  });
+
   it("reports each band separately so a planner sees which period is short", () => {
     const later: RtpHorizonBandInput = {
       id: "band-2",

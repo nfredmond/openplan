@@ -20,6 +20,9 @@ import type { ResolvedRtpPriorityCriterion } from "@/lib/rtp/priority-frameworks
 import {
   describeRtpFiscalConstraint,
   rtpFiscalVerdictLabel,
+  RTP_PERIOD_COLUMNS,
+  rtpPeriodCells,
+  type RtpFinancialLineInput,
   type RtpFiscalConstraintSummary,
 } from "@/lib/rtp/fiscal-constraint";
 import {
@@ -41,7 +44,7 @@ import {
   type PortfolioFundingSnapshot,
   type ProjectFundingProfileScan,
 } from "@/lib/projects/funding";
-import { formatMoney, ROUNDED_MONEY_NOTE, type MoneyPrecision } from "@/lib/money/format";
+import { formatMoney } from "@/lib/money/format";
 import {
   formatWorkspaceRecordTime,
   type WorkspaceCalendar,
@@ -229,14 +232,9 @@ function formatRtpExportMoment(value: string | null | undefined, calendar: RtpEx
   return value ? formatWorkspaceRecordTime(value, calendar) : "Not set";
 }
 
-/**
- * Recorded amounts print as they were entered: "$1,840,000", and cents only
- * when the amount has some. The financial element's figures are calculated, so
- * that table rounds to whole dollars and says so under it.
- */
-function formatRtpExportCurrency(value: number | null | undefined, precision: MoneyPrecision = "auto"): string {
+function formatRtpExportCurrency(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "Unassessed";
-  return formatMoney(value, { precision });
+  return formatMoney(value, { precision: "auto" });
 }
 
 function resolveEnabledSectionKeys(sectionKeys?: string[]): RtpExportSectionKey[] {
@@ -503,6 +501,7 @@ export type RtpExportOptions = {
    * report".
    */
   fiscalConstraint: RtpFiscalConstraintSummary | null;
+  financialLines: readonly RtpFinancialLineInput[];
   /** Periods, for grouping the project lists. */
   horizonBands: ReadonlyArray<{ id: string; label: string; startYear: number; endYear: number }> | null;
   /** What the public said and what the agency answered. */
@@ -644,18 +643,21 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     <p>${esc(describeRtpFiscalConstraint(fiscal, { audience: "public" }))}</p>
     ${
       fiscal.bands.length > 0
-        ? `<div class="financial-table-wrap" role="region" aria-label="Revenue and costs by period" tabindex="0"><table class="financial-table"><thead><tr><th>Period</th><th>Revenue</th><th>Projects</th><th>O&amp;M</th><th>Balance</th><th>Status</th></tr></thead><tbody>${fiscal.bands
-            .map(
-              (band) => `<tr><td>${esc(band.label)} <span class="period-years">(${band.startYear}–${band.endYear})</span></td><td>${esc(
-                formatRtpExportCurrency(band.revenue, "whole")
-              )}</td><td>${esc(formatRtpExportCurrency(band.capitalCost, "whole"))}</td><td>${esc(
-                formatRtpExportCurrency(band.operationsMaintenanceCost, "whole")
-              )}</td><td>${esc(
-                band.verdict === "not_determined" ? "—" : formatRtpExportCurrency(band.balance, "whole")
-              )}</td><td>${esc(rtpFiscalVerdictLabel(band))}</td></tr>`
-            )
+        ? `<div class="financial-table-wrap" role="region" aria-label="Revenue and costs by period" tabindex="0"><table class="financial-table"><thead><tr><th>Period</th>${RTP_PERIOD_COLUMNS.map((label) => `<th>${esc(label)}</th>`).join("")}</tr></thead><tbody>${fiscal.bands
+            .map((band) => `<tr><td>${esc(band.label)} <span class="period-years">(${band.startYear}–${band.endYear})</span></td>${rtpPeriodCells(band)
+              .map((cell) => `<td>${esc(cell)}</td>`).join("")}</tr>`)
             .join("")}</tbody></table></div>
-    <p class="muted">${esc(ROUNDED_MONEY_NOTE)}</p>`
+    ${fiscal.bands.map((band) => {
+      const lines = options?.financialLines?.filter((line) => line.horizonBandId === band.bandId);
+      if (!lines?.length) return "";
+      const entries = lines.map((line) => {
+        const kind = line.entryKind === "revenue" ? "Revenue" : line.entryKind === "other_cost" ? "Other costs" : "O&M";
+        const year = line.amountBasisYear ?? fiscal.basisYear;
+        const source = options?.transcriptions?.[line.id];
+        return `<li>${esc(kind)}: ${esc(line.sourceName)}, ${esc(formatRtpExportCurrency(parseOptionalAmount(line.amount)))} (${year ? `${year} dollars` : "base year unknown"})${source ? ` · ${esc(exportProvenanceLine(source))}` : ""}</li>`;
+      });
+      return `<h3>${esc(band.label)} (${band.startYear}–${band.endYear})</h3><p>Recorded amounts before escalation. Expenditure year ${band.expenditureYear}${band.expenditureYearAssumed ? " (midpoint assumed)" : ""}.</p><ul>${entries.join("")}</ul>`;
+    }).join("")}`
         : '<p class="muted">No periods are set for this plan, so revenue and costs are not split by period.</p>'
     }`
         : // Enabled but not supplied. Stated, never silent — a blank financial
@@ -940,7 +942,13 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     @media print {
       .grid .card { break-inside: avoid; }
       .financial-table-wrap { overflow: visible; }
-      .financial-table { font-size: 12px; }
+      .financial-table, .financial-table tbody { display: block; font-size: 12px; }
+      .financial-table thead { display: none; }
+      .financial-table tr { display: grid; grid-template-columns: 1fr 1fr; break-inside: avoid; }
+      .financial-table td { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+      .financial-table td:first-child { grid-column: 1 / -1; font-weight: bold; }
+      ${RTP_PERIOD_COLUMNS.map((label, i) => `.financial-table td:nth-child(${i + 2})::before { content: "${label}: "; }`).join("\n")}
+
     }
   </style>
 </head>

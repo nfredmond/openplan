@@ -24,7 +24,7 @@ import {
   rtpFiscalVerdictTone,
   type RtpFiscalConstraintInput,
 } from "@/lib/rtp/fiscal-constraint";
-import { formatMoney } from "@/lib/money/format";
+import { RtpFinancialTable } from "@/components/rtp/rtp-financial-table";
 
 type BandProp = React.ComponentProps<typeof RtpHorizonBandEditor>["bands"];
 type LineProp = React.ComponentProps<typeof RtpFinancialLedgerEditor>["lines"];
@@ -35,12 +35,6 @@ type MeasureProp = React.ComponentProps<typeof RtpPerformanceMeasureEditor>["mea
  * (Q2 — provenance everywhere, including in-app).
  */
 type TranscriptionProp = React.ComponentProps<typeof RtpFinancialLedgerEditor>["transcriptions"];
-
-/** Whole dollars: a financial element is read in millions, and cents are noise. */
-
-function formatPlanMoney(value: number): string {
-  return formatMoney(value, { precision: "whole" });
-}
 
 export function RtpFinancialElementSection({
   rtpCycleId,
@@ -158,44 +152,7 @@ export function RtpFinancialElementSection({
           ) : null}
         </div>
 
-        {constraint.bands.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[34rem] text-sm">
-              <thead>
-                <tr className="border-b border-border/60 text-left text-xs text-muted-foreground">
-                  <th scope="col" className="py-2 pr-3 font-medium">Period</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Revenue</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Projects</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">O&amp;M</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Balance</th>
-                  <th scope="col" className="py-2 text-left font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {constraint.bands.map((band) => (
-                  <tr key={band.bandId} className="border-b border-border/40">
-                    <th scope="row" className="py-2 pr-3 text-left font-normal">
-                      <span className="text-foreground">{band.label}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {band.startYear}–{band.endYear}
-                        {band.expenditureYearAssumed ? " · midpoint assumed for escalation" : null}
-                      </span>
-                    </th>
-                    <td className="py-2 pr-3 text-right tabular-nums">{formatPlanMoney(band.revenue)}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{formatPlanMoney(band.capitalCost)}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
-                      {formatPlanMoney(band.operationsMaintenanceCost)}
-                    </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
-                      {band.verdict === "not_determined" ? "—" : formatPlanMoney(band.balance)}
-                    </td>
-                    <td className="py-2">{rtpFiscalVerdictLabel(band)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
+        <RtpFinancialTable bands={constraint.bands} audience="staff" />
 
         <RtpHorizonBandEditor
           rtpCycleId={rtpCycleId}

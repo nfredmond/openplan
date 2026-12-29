@@ -496,6 +496,8 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
 
     expect(screen.getByText("Recorded revenue covers total costs")).toBeInTheDocument();
     expect(screen.getByText(/of recorded revenue/i)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Other costs" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Total cost" })).toBeInTheDocument();
   });
 
   it("says NOT DETERMINED for the same revenue once one project is unpriced", async () => {

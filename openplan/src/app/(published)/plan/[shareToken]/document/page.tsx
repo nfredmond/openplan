@@ -77,6 +77,7 @@ import {
   type RtpTranscriptionSupabaseLike,
 } from "@/lib/rtp/extraction/provenance-queries";
 import { ExtractionProvenanceCitation } from "@/components/rtp/extraction-provenance-chip";
+import { RtpFinancialTable } from "@/components/rtp/rtp-financial-table";
 import { formatMoney } from "@/lib/money/format";
 import { keepLinksInsideWorkspace } from "@/lib/rtp/link-workspace-scope";
 import {
@@ -994,47 +995,7 @@ export default async function PublicRtpDocumentPage({
               </p>
             </div>
 
-            {fiscal.bands.length > 0 ? (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[34rem] border-collapse text-sm">
-                  <caption className="sr-only">
-                    Revenue, cost, and balance for each period of this plan
-                  </caption>
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                      <th scope="col" className="py-2 pr-3 font-medium">Period</th>
-                      <th scope="col" className="py-2 pr-3 font-medium">Revenue</th>
-                      <th scope="col" className="py-2 pr-3 font-medium">Cost</th>
-                      <th scope="col" className="py-2 pr-3 font-medium">Balance</th>
-                      <th scope="col" className="py-2 font-medium">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {fiscal.bands.map((band) => (
-                      <tr key={band.bandId} className="border-b border-border/50 align-top">
-                        <td className="py-2 pr-3">
-                          <span className="font-medium text-foreground">{band.label}</span>
-                          <span className="block text-xs text-muted-foreground">
-                            {band.startYear}–{band.endYear}
-                          </span>
-                        </td>
-                        <td className="py-2 pr-3 tabular-nums">{formatMoney(band.revenue, { precision: "whole" })}</td>
-                        <td className="py-2 pr-3 tabular-nums">{formatMoney(band.totalCost, { precision: "whole" })}</td>
-                        <td className="py-2 pr-3 tabular-nums">{formatMoney(band.balance, { precision: "whole" })}</td>
-                        <td className="py-2 text-xs text-muted-foreground">
-                          {rtpFiscalVerdictLabel(band)}
-                          {band.blockers.map((blocker) => (
-                            <span key={blocker.code} className="block">
-                              {blocker.publicDetail}
-                            </span>
-                          ))}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
+            <RtpFinancialTable bands={fiscal.bands} audience="public" />
 
             {anyAssumedExpenditureYear ? (
               <p className="mt-2 text-xs text-muted-foreground">
