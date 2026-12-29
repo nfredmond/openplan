@@ -29,6 +29,7 @@ import { UTC_TIME_ZONE, dateTimeInputOf, workspaceZoneLabel, typedInstant, type 
 
 export type RtpCycleDetailsEditorProps = {
   rtpCycleId: string;
+  financialOnly?: boolean;
   initialTitle: string;
   initialGeographyLabel: string | null;
   initialHorizonStartYear: number | null;
@@ -177,7 +178,7 @@ export function RtpCycleDetailsEditor(props: RtpCycleDetailsEditorProps) {
         aria-disabled={isRefreshing} onClick={() => { if (!isRefreshing) setIsOpen(true); }}
       >
         <PencilLine className="mr-1.5 h-4 w-4" />
-        Edit plan details
+        {props.financialOnly ? "Edit base year and inflation" : "Edit plan details"}
       </Button>
     );
   }
@@ -292,40 +293,42 @@ function RtpCycleDetailsForm({
 
   return (
     <form ref={ref} onSubmit={handleSubmit} className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"><fieldset disabled={isSaving} className="min-w-0 space-y-3">
-      <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-xs font-semibold text-muted-foreground">Plan details</h2>
+      <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-xs font-semibold text-muted-foreground">{props.financialOnly ? "Plan base year and inflation" : "Plan details"}</h2>
 
-      <div className="space-y-1">
-        <label htmlFor="rtp-edit-title" className="text-xs font-medium text-foreground">
-          Plan title
-        </label>
-        <Input {...control("title")} maxLength={160} required />
-        {problemAt("title")}
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="rtp-edit-geography" className="text-xs font-medium text-foreground">
-          Geography label
-        </label>
-        <Input {...control("geographyLabel")} maxLength={160} />
-        {problemAt("geographyLabel")}
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
+      {!props.financialOnly && <>
         <div className="space-y-1">
-          <label htmlFor="rtp-edit-horizon-start" className="text-xs font-medium text-foreground">
-            Horizon start year
+          <label htmlFor="rtp-edit-title" className="text-xs font-medium text-foreground">
+            Plan title
           </label>
-          <Input {...control("horizonStartYear")} type="number" />
-          {problemAt("horizonStartYear")}
+          <Input {...control("title")} maxLength={160} required />
+          {problemAt("title")}
         </div>
+
         <div className="space-y-1">
-          <label htmlFor="rtp-edit-horizon-end" className="text-xs font-medium text-foreground">
-            Horizon end year
+          <label htmlFor="rtp-edit-geography" className="text-xs font-medium text-foreground">
+            Geography label
           </label>
-          <Input {...control("horizonEndYear")} type="number" />
-          {problemAt("horizonEndYear")}
+          <Input {...control("geographyLabel")} maxLength={160} />
+          {problemAt("geographyLabel")}
         </div>
-      </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <label htmlFor="rtp-edit-horizon-start" className="text-xs font-medium text-foreground">
+              Horizon start year
+            </label>
+            <Input {...control("horizonStartYear")} type="number" />
+            {problemAt("horizonStartYear")}
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="rtp-edit-horizon-end" className="text-xs font-medium text-foreground">
+              Horizon end year
+            </label>
+            <Input {...control("horizonEndYear")} type="number" />
+            {problemAt("horizonEndYear")}
+          </div>
+        </div>
+      </>}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
@@ -344,58 +347,60 @@ function RtpCycleDetailsForm({
         </div>
       </div>
 
-      <div className="space-y-1">
-        <label htmlFor="rtp-edit-adoption" className="text-xs font-medium text-foreground">
-          Adoption target date
-        </label>
-        <Input {...control("adoptionTargetDate")} type="date" />
-        {problemAt("adoptionTargetDate")}
-      </div>
+      {!props.financialOnly && <>
+        <div className="space-y-1">
+          <label htmlFor="rtp-edit-adoption" className="text-xs font-medium text-foreground">
+            Adoption target date
+          </label>
+          <Input {...control("adoptionTargetDate")} type="date" />
+          {problemAt("adoptionTargetDate")}
+        </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
-          <label htmlFor="rtp-edit-review-open" className="text-xs font-medium text-foreground">
-            Public review opens ({zoneLabel})
-          </label>
-          <Input {...control("publicReviewOpenAt")} type="datetime-local" />
-          {problemAt("publicReviewOpenAt")}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <label htmlFor="rtp-edit-review-open" className="text-xs font-medium text-foreground">
+              Public review opens ({zoneLabel})
+            </label>
+            <Input {...control("publicReviewOpenAt")} type="datetime-local" />
+            {problemAt("publicReviewOpenAt")}
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="rtp-edit-review-close" className="text-xs font-medium text-foreground">
+              Public review closes ({zoneLabel})
+            </label>
+            <Input {...control("publicReviewCloseAt")} type="datetime-local" />
+            {problemAt("publicReviewCloseAt")}
+          </div>
         </div>
-        <div className="space-y-1">
-          <label htmlFor="rtp-edit-review-close" className="text-xs font-medium text-foreground">
-            Public review closes ({zoneLabel})
-          </label>
-          <Input {...control("publicReviewCloseAt")} type="datetime-local" />
-          {problemAt("publicReviewCloseAt")}
-        </div>
-      </div>
 
-      <div className="space-y-1">
-        <label htmlFor="rtp-edit-summary" className="text-xs font-medium text-foreground">
-          Summary
-        </label>
-        <Textarea {...control("summary")} rows={3} maxLength={4000} />
-        {problemAt("summary")}
-      </div>
+        <div className="space-y-1">
+          <label htmlFor="rtp-edit-summary" className="text-xs font-medium text-foreground">
+            Summary
+          </label>
+          <Textarea {...control("summary")} rows={3} maxLength={4000} />
+          {problemAt("summary")}
+        </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
-          <label htmlFor="rtp-edit-lat" className="text-xs font-medium text-foreground">
-            Map pin latitude
-          </label>
-          <Input {...control("anchorLatitude")} />
-          {problemAt("anchorLatitude")}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <label htmlFor="rtp-edit-lat" className="text-xs font-medium text-foreground">
+              Map pin latitude
+            </label>
+            <Input {...control("anchorLatitude")} />
+            {problemAt("anchorLatitude")}
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="rtp-edit-lon" className="text-xs font-medium text-foreground">
+              Map pin longitude
+            </label>
+            <Input {...control("anchorLongitude")} />
+            {problemAt("anchorLongitude")}
+          </div>
+          <p className="text-label text-muted-foreground sm:col-span-2">
+            Clearing both removes this plan&apos;s pin from the shared map.
+          </p>
         </div>
-        <div className="space-y-1">
-          <label htmlFor="rtp-edit-lon" className="text-xs font-medium text-foreground">
-            Map pin longitude
-          </label>
-          <Input {...control("anchorLongitude")} />
-          {problemAt("anchorLongitude")}
-        </div>
-        <p className="text-label text-muted-foreground sm:col-span-2">
-          Clearing both removes this plan&apos;s pin from the shared map.
-        </p>
-      </div>
+      </>}
 
       {error ? (
         <p role="alert" className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">

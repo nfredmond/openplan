@@ -706,6 +706,7 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
 
     expect(screen.getByTestId("rtp-horizon-band-editor")).toBeInTheDocument();
     expect(screen.getByTestId("rtp-financial-ledger-editor")).toBeInTheDocument();
+    expect(screen.getByTestId("rtp-cycle-details-editor")).toBeInTheDocument();
     expect(screen.getByTestId("rtp-performance-measure-editor")).toBeInTheDocument();
   });
 

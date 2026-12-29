@@ -102,6 +102,7 @@ export type RtpFinancialLedgerEditorProps = {
   bands: ReadonlyArray<RtpFinancialLedgerBand>;
   lines: ReadonlyArray<RtpFinancialLedgerLine>;
   canWrite: boolean;
+  planBasisYear?: number | null;
   /**
    * Which of these lines were copied out of a document, keyed by line id, so
    * each one can cite its page beside the figure (Nathaniel's Q2 decision,
@@ -331,6 +332,7 @@ export function RtpFinancialLedgerEditor({
   bands,
   lines,
   canWrite,
+  planBasisYear,
   transcriptions,
 }: RtpFinancialLedgerEditorProps) {
   const router = useRouter();
@@ -642,7 +644,7 @@ export function RtpFinancialLedgerEditor({
 
           <div className="space-y-1">
             <label htmlFor={`${idPrefix}-basis-year`} className="text-xs font-medium text-foreground">
-              Base year of this amount (optional)
+              Base year of this amount{planBasisYear ? " (optional)" : ""}
             </label>
             <Input
               {...fieldProps("basis-year")}
@@ -650,7 +652,7 @@ export function RtpFinancialLedgerEditor({
               type="number"
               value={draft.amountBasisYear}
               onChange={(event) => setDraft((current) => ({ ...current, amountBasisYear: event.target.value }))}
-              placeholder="Leave blank to use the plan's base year"
+              placeholder={planBasisYear ? `Leave blank to use ${planBasisYear}` : "Enter the year of these dollars"}
             />
             {fieldError("basis-year")}
           </div>

@@ -208,6 +208,15 @@ it("lets the period totals and Add a line wrap together in a narrow card", () =>
   expect(row).toHaveClass("flex-wrap", "[overflow-wrap:anywhere]");
 });
 
+it("names the price year to use only when the plan has one", () => {
+  const view = render(moneyLine);
+  press("Add a line");
+  const year = () => screen.getByLabelText(/^Base year of this amount/);
+  expect(year()).not.toHaveAttribute("placeholder", "Leave blank to use the plan's base year");
+  view.rerender(<RtpFinancialLedgerEditor rtpCycleId={ID} bands={BANDS} lines={[LINE]} canWrite planBasisYear={2025} />);
+  expect(year().getAttribute("placeholder")).toContain("2025");
+});
+
 it("marks a bad amount beside the field and returns focus on add and edit", () => {
   for (const adding of [true, false]) {
     const view = render(moneyLine);

@@ -627,6 +627,22 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     comments: { campaigns: campaignsState === "failed", items: engagementItemsState === "failed" },
   });
 
+  const details = {
+    rtpCycleId: cycle.id,
+    initialTitle: cycle.title,
+    initialGeographyLabel: cycle.geography_label,
+    initialHorizonStartYear: cycle.horizon_start_year,
+    initialHorizonEndYear: cycle.horizon_end_year,
+    initialFinancialBasisYear: cycle.financial_basis_year,
+    initialAnnualInflationRate: toOptionalNumber(cycle.annual_inflation_rate),
+    initialAdoptionTargetDate: cycle.adoption_target_date,
+    initialPublicReviewOpenAt: cycle.public_review_open_at,
+    initialPublicReviewCloseAt: cycle.public_review_close_at,
+    initialSummary: cycle.summary,
+    initialAnchorLatitude: toOptionalNumber(cycle.anchor_latitude),
+    initialAnchorLongitude: toOptionalNumber(cycle.anchor_longitude),
+    calendar,
+  };
   const activeTab = resolvePageTab(cycleTabs, resolvedSearchParams[PAGE_TAB_QUERY_KEY], "overview");
 
   return (
@@ -719,22 +735,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
         {canWritePlans ? (
           <>
-            <RtpCycleDetailsEditor
-              rtpCycleId={cycle.id}
-              initialTitle={cycle.title}
-              initialGeographyLabel={cycle.geography_label}
-              initialHorizonStartYear={cycle.horizon_start_year}
-              initialHorizonEndYear={cycle.horizon_end_year}
-              initialFinancialBasisYear={cycle.financial_basis_year}
-              initialAnnualInflationRate={toOptionalNumber(cycle.annual_inflation_rate)}
-              initialAdoptionTargetDate={cycle.adoption_target_date}
-              initialPublicReviewOpenAt={cycle.public_review_open_at}
-              initialPublicReviewCloseAt={cycle.public_review_close_at}
-              initialSummary={cycle.summary}
-              initialAnchorLatitude={toOptionalNumber(cycle.anchor_latitude)}
-              initialAnchorLongitude={toOptionalNumber(cycle.anchor_longitude)}
-              calendar={calendar}
-            />
+            <RtpCycleDetailsEditor {...details} />
 
             <RtpCyclePhaseControls
               cycle={{ id: cycle.id, status: cycle.status }}
@@ -978,6 +979,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
       <PageTabPanel tabKey="financial" active={activeTab === "financial"} className="mt-6 space-y-4">
         <RtpFinancialElementSection
+          basisEditor={canWritePlans ? <RtpCycleDetailsEditor {...details} financialOnly /> : null}
           rtpCycleId={cycle.id}
           plan={cycle}
           projects={projectLinks.map((link) => ({
