@@ -689,6 +689,20 @@ describe("the annual statement route", () => {
     for (const line of scenario.allocations) line.recipient_id = null;
   }
 
+  it("says a year with nothing reported is not reported yet, and keeps a reported zero", async () => {
+    const revenue = async () => {
+      const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+      expect(response.status).toBe(200);
+      return figureText(await response.text(), "Measure revenue").replaceAll("\u00a0", " ");
+    };
+    for (const period of scenario.periods.slice(1)) period.received_amount = null;
+    expect(await revenue()).toBe("Not reported yet");
+    scenario.periods[1].received_amount = "0.00";
+    expect(await revenue()).toBe("USD 0.00 At least this much");
+    scenario.periods[2].received_amount = "0.00";
+    expect(await revenue()).toBe("USD 0.00");
+  });
+
   it("states what the year could not distribute, without moving any total", async () => {
     amendYear();
     for (const line of scenario.allocations) line.recipient_id = null;

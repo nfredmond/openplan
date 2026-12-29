@@ -299,6 +299,9 @@ export function MeasureFundPanel({
     });
   }
 
+  // A reported zero is a report, so this counts periods, not money.
+  const nothingReported = ledger.coverage.reportedPeriodCount === 0;
+
   return (
     <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -306,11 +309,15 @@ export function MeasureFundPanel({
           <h2 id="measure-receipts" className="text-base font-semibold">Fund receipts</h2>
           {/* THE TOTAL AND ITS COVERAGE, in one block on purpose. */}
           <p className="mt-1 text-2xl font-semibold tabular-nums">
-            {formatLedgerMoney(ledger.receivedTotal, currencyCode)}
-            {ledger.coverage.isFloor ? <span className="text-base font-normal text-muted-foreground"> or more</span> : null}
+            {nothingReported ? "Not reported yet" : formatLedgerMoney(ledger.receivedTotal, currencyCode)}
+            {ledger.coverage.isFloor && !nothingReported ? <span className="text-base font-normal text-muted-foreground"> or more</span> : null}
           </p>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            {ledger.coverage.isFloor
+            {nothingReported
+              ? ledger.coverage.openedPeriodCount > 0
+                ? `No receipt has been reported for ${ledger.coverage.missingPeriods.join(", ")}.`
+                : null
+              : ledger.coverage.isFloor
               ? `This is a floor, not the total. ${ledger.coverage.reportedPeriodCount} of ` +
                 `${ledger.coverage.openedPeriodCount} periods have a reported receipt` +
                 (ledger.coverage.missingPeriodCount > 0

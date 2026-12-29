@@ -682,6 +682,8 @@ describe("the public measure oversight page", () => {
     periods.push({ ...periods[3], id: "p4", period_label: "FY27 Q1", fiscal_year_label: "FY 2027",
       period_start: "2026-07-01", period_end: "2026-09-30" });
     await renderPage("FY 2027");
+    const receipts = screen.getByText("Recorded receipts").closest("div")!;
+    expect(receipts.textContent).toBe("Recorded receiptsNot reported yetNo amount has been recorded yet for FY27 Q1.");
     expect(screen.getByText("No claims are recorded for FY 2027.")).toBeTruthy();
     expect(screen.getByText("No local-spending commitments are recorded for FY 2027.")).toBeTruthy();
     expect(screen.getByText(
@@ -691,6 +693,15 @@ describe("the public measure oversight page", () => {
       /filed a claim against this measure|recorded for this measure|taken out of this measure|divided up under the ordinance yet/
     );
     expect(document.body.textContent).not.toMatch(/FY26|FY25|Administration|Rainy-day|465,000/);
+  });
+
+  it("keeps a reported zero as an amount", async () => {
+    const periods = tableData.measure_fund_periods as Record<string, unknown>[];
+    periods.push({ ...periods[3], id: "p4", period_label: "FY27 Q1", fiscal_year_label: "FY 2027",
+      period_start: "2026-07-01", period_end: "2026-09-30", received_amount: "0.00" });
+    await renderPage("FY 2027");
+    const receipts = screen.getByText("Recorded receipts").closest("div")!;
+    expect(receipts.textContent).toContain("USD 0.00Adds up the 1 reporting period");
   });
 
   it("keeps the whole-measure wording when All years has nothing recorded", async () => {

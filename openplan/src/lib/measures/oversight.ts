@@ -289,16 +289,19 @@ export function oversightFigure(input: {
 /**
  * What the received total counted, over what period, and what it is missing.
  *
- * Three distinct shapes, because the three states of a period are the whole
- * design of `measure_fund_periods`: no period opened at all, periods opened and
- * fully reported, periods opened with receipts still unreported. The third also
- * names the periods, because "two periods are missing" sends a committee
+ * Four distinct shapes, because the states of a period are the whole design of
+ * `measure_fund_periods`: no period opened at all, none of them reported, all
+ * reported, and some still unreported. The last also names the periods, because "two periods are missing" sends a committee
  * member to ask which — and the answer is already in the ledger.
  */
 export function receiptCoverageSentence(ledger: MeasureReceiptLedger): string {
   const coverage = ledger.coverage;
   if (coverage.openedPeriodCount === 0) {
     return "No reporting period has been opened for this measure yet, so there is nothing to add up here.";
+  }
+
+  if (coverage.reportedPeriodCount === 0) {
+    return `No amount has been recorded yet for ${joinList(coverage.missingPeriods)}.`;
   }
 
   // The span of the periods that WERE reported, not of every period on the
@@ -1440,16 +1443,19 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
     };
   } else {
     const ledger = input.receiptResult.ledger;
-    const coverage = receiptCoverageSentence(ledger);
+    const total = oversightFigure({
+      amount: ledger.receivedTotal,
+      currencyCode,
+      coverageSentence: receiptCoverageSentence(ledger),
+      isFloor: ledger.coverage.isFloor,
+    });
     receipts = {
       ok: true,
       value: {
-        total: oversightFigure({
-          amount: ledger.receivedTotal,
-          currencyCode,
-          coverageSentence: coverage,
-          isFloor: ledger.coverage.isFloor,
-        }),
+        // With nothing reported there is no sum. A reported zero is still one.
+        total: ledger.coverage.reportedPeriodCount === 0
+          ? { ...total, amountText: "Not reported yet", isFloor: false }
+          : total,
         unreportedPeriodLabels: [...ledger.coverage.missingPeriods],
         periods: ledger.lines.map((line) => ({
           periodLabel: line.periodLabel,

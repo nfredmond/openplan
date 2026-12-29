@@ -691,6 +691,19 @@ describe("the allocation column says little, and says it once", () => {
   });
 });
 
+describe("the receipts total before anything is reported", () => {
+  const heading = () => screen.getByRole("heading", { name: "Fund receipts" }).parentElement!;
+
+  it("says so instead of a zero, and keeps a reported zero", () => {
+    const { refreshWith } = renderPanel([ROWS[1]]);
+    expect(heading()).toHaveTextContent(/Not reported yet\s*No receipt has been reported for FY26 Q2\./);
+    expect(heading()).not.toHaveTextContent(/0\.00|or more|floor/);
+    refreshWith([{ ...ROWS[1], received_amount: "0.00" }]);
+    expect(heading()).toHaveTextContent("0.00");
+    expect(heading()).not.toHaveTextContent("Not reported yet");
+  });
+});
+
 describe("the receipts table fits a phone", () => {
   it("stacks each period under its column names instead of forcing a wide table", () => {
     renderPanel();
