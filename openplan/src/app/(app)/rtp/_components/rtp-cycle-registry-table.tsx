@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { CartographicSelectionLink } from "@/components/cartographic/cartographic-selection-link";
 import { EmptyState } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zone-note";
 import { RtpBoardPacketsUpdate } from "@/components/rtp/rtp-board-packets-update";
 import { RtpRegistryPacketRowAction } from "@/components/rtp/rtp-registry-packet-row-action";
 import {
@@ -11,7 +12,7 @@ import {
   formatRtpReviewWindow,
   rtpCycleStatusTone,
 } from "@/lib/rtp/catalog";
-import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { cn } from "@/lib/utils";
 import {
   BOARD_PACKET_FILTERS,
@@ -41,6 +42,8 @@ type Props = {
   canMakePackets: boolean;
   /** The clock for the times on each row. Null when it could not be read. */
   calendar: WorkspaceCalendar | null;
+  /** Whether this person's role may set the workspace time zone. */
+  canSetTimeZone: boolean;
   /** The staged-transcription counts could not be read; rows must not show zeroes. */
   transcriptionCountsUnavailable: boolean;
 };
@@ -81,7 +84,7 @@ function FilterRow({
 function boardPacketFact(cycle: RtpRegistryCycle, calendar: WorkspaceCalendar | null): string {
   const state = boardPacketState(cycle.packetAttention);
   if (state === "none") return "Not made yet";
-  const made = `Made ${formatWorkspaceRecordTime(cycle.packetReport?.generated_at, calendar)}`;
+  const made = `Made ${formatWorkspaceTime(cycle.packetReport?.generated_at, calendar)}`;
   return state === "outdated" ? `Out of date. ${made}` : made;
 }
 
@@ -96,6 +99,7 @@ export function RtpCycleRegistryTable({
   packetsUnavailable,
   canMakePackets,
   calendar,
+  canSetTimeZone,
   transcriptionCountsUnavailable,
 }: Props) {
   /** A link names only the filter it changes, so no link can drop the others. */
@@ -172,6 +176,7 @@ export function RtpCycleRegistryTable({
             </>
           ) : null}
         </p>
+        {typedCycles.length > 0 ? <WorkspaceTimeZoneNote calendar={calendar} canSet={canSetTimeZone} /> : null}
       </div>
 
       {offerPacketButtons ? (
@@ -245,8 +250,8 @@ export function RtpCycleRegistryTable({
                   </p>
                 </div>
                 <div className="text-right text-xs text-muted-foreground">
-                  <div>Updated {formatWorkspaceRecordTime(cycle.updated_at, calendar)}</div>
-                  <div>Created {formatWorkspaceRecordTime(cycle.created_at, calendar)}</div>
+                  <div>Updated {formatWorkspaceTime(cycle.updated_at, calendar)}</div>
+                  <div>Created {formatWorkspaceTime(cycle.created_at, calendar)}</div>
                 </div>
               </div>
 
@@ -277,10 +282,7 @@ export function RtpCycleRegistryTable({
                 </div>
                 <div>
                   <dt>Projects</dt>
-                  <dd>
-                    {cycle.linkedProjectCount} linked: {cycle.constrainedProjectCount} constrained,{" "}
-                    {cycle.illustrativeProjectCount} illustrative
-                  </dd>
+                  <dd>{cycle.linkedProjectSummary}</dd>
                 </div>
                 <div>
                   <dt>Funding</dt>

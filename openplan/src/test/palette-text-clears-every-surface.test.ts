@@ -427,20 +427,22 @@ describe("tab labels use a token ink", () => {
  *
  * `bg-muted` now paints `--secondary` (KI-2026-11-17-032), so a full fill is
  * legible, but a surface that holds text still names `bg-secondary`: the
- * palette test measures that name, and full-strength `bg-muted` stays where
- * nothing is read, loading skeletons and the empty track of a bar. Tints are
- * measured by "text on a bg-muted tint clears 4.5:1" above.
+ * palette test measures that name. Shapes where nothing is read, loading
+ * skeletons and the empty track of a bar, used the full-strength fill until
+ * December 24 and nearly vanished in dark (KI-2026-11-17-070). They now name
+ * `bg-placeholder`, which `placeholder-fill-is-visible.test.ts` measures, so no
+ * file uses the full-strength fill. Tints are measured by "text on a bg-muted
+ * tint clears 4.5:1" above.
  */
 describe("a full-strength bg-muted holds no text", () => {
   const ROOTS = ["src/components", "src/app"];
   const FULL_STRENGTH_MUTED_FILL = /(?<![\w:-])bg-muted(?![\w/-])/;
 
-  /** Files whose full-strength fills are skeletons or bar tracks, with no text inside. */
-  const DECORATIVE_ONLY = new Set([
-    "src/components/aerial/aerial-processing-jobs-panel.tsx",
-    "src/components/invoicing/contracts/schedule-timeline.tsx",
-    "src/components/models/model-run-manager.tsx",
-  ]);
+  /**
+   * Files allowed a full-strength fill with no text inside. Empty since the
+   * progress tracks and the timeline track moved to bg-placeholder.
+   */
+  const DECORATIVE_ONLY = new Set<string>([]);
 
   /**
    * Text on a full-strength fill that is still open. An entry leaves this list
@@ -470,11 +472,11 @@ describe("a full-strength bg-muted holds no text", () => {
     return [...found].sort();
   }
 
-  it("uses the fill only for skeletons and bar tracks", () => {
+  it("uses the fill nowhere", () => {
     const unexpected = filesWithTheFill().filter((file) => !DECORATIVE_ONLY.has(file) && !STILL_OPEN.has(file));
     expect(
       unexpected,
-      "A full-strength bg-muted is for skeletons and bar tracks. Put text on bg-secondary.",
+      "Put text on bg-secondary. Draw a skeleton or a bar track with bg-placeholder.",
     ).toEqual([]);
   });
 

@@ -1,5 +1,5 @@
 import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
-import { formatCurrency } from "@/lib/grants/page-helpers";
+import { formatCurrency } from "@/lib/grants/award-currency";
 import type { ProgramOption, ProjectOption } from "@/lib/grants/page-helpers";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
@@ -28,7 +28,7 @@ export function GrantsOpportunityCreatorSection({
   projectOptions,
   calendar,
 }: {
-  calendar?: WorkspaceCalendar | null;
+  calendar: WorkspaceCalendar | null;
   fundingOpportunityCreatorProject: ProjectOption | null;
   fundingOpportunityCreatorMode: OpportunityCreatorMode;
   focusedFundingGapProject: FundingGapProjectContext | null;

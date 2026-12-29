@@ -5,8 +5,84 @@ import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import {
+  isRecordedMoment,
+  mapLayerProblem,
+  runOrderProblem,
+  webAddressProblem,
+  wholeCountSentence,
+  countTooLargeSentence,
+  MAX_RECORDED_COUNT,
+  RUN_TARGET_PROBLEM,
+  WEB_ADDRESS_PROBLEM,
+} from "@/lib/data-sources/record-input";
 
 const DUPLICATE_KEY_CODE = "23505";
+
+/** The form's own words for each field a planner types, so a refusal can name it. */
+const FIELD_LABELS: Record<string, string> = {
+  displayName: "Connector name",
+  key: "Short key",
+  endpointUrl: "Endpoint or source URL",
+  ownerLabel: "Source manager",
+  description: "Description",
+  lastSuccessAt: "Last success time",
+  lastErrorAt: "Last error time",
+  lastErrorMessage: "Last error message",
+  name: "Dataset name",
+  thematicMetricLabel: "Legend label",
+  coverageSummary: "Coverage summary",
+  vintageLabel: "Vintage",
+  sourceUrl: "Source URL",
+  licenseLabel: "License and permitted uses",
+  citationText: "Source citation",
+  schemaVersion: "Schema version",
+  checksum: "Checksum",
+  rowCount: "Row count",
+  lastRefreshedAt: "Last refreshed time",
+  notes: "Notes",
+  jobName: "Job name",
+  startedAt: "Started at",
+  completedAt: "Finished at",
+  recordsWritten: "Rows written",
+  triggeredByLabel: "Initiating user or process",
+  errorSummary: "Failure details",
+};
+const COUNT_FIELDS = new Set(["rowCount", "recordsWritten"]);
+
+const webAddress = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((value) => !webAddressProblem(value), WEB_ADDRESS_PROBLEM);
+
+const recordedMoment = z
+  .string()
+  .trim()
+  .max(40)
+  .refine((value) => value === "" || isRecordedMoment(value), "must be a date and time.");
+
+type RecordIssue = { code?: string; path: PropertyKey[]; message: string; origin?: string; maximum?: unknown };
+
+/** One plain sentence for the first thing wrong with the request, and the field it is about. */
+function describeRecordIssue(issue: RecordIssue | undefined): { error: string; field?: string } {
+  const field = typeof issue?.path[0] === "string" ? issue.path[0] : "";
+  const label = FIELD_LABELS[field];
+  if (!issue || !label) {
+    return { error: "This record could not be read. Reload the page and try again." };
+  }
+  if (COUNT_FIELDS.has(field)) {
+    return { error: issue.code === "too_big" ? countTooLargeSentence(label) : wholeCountSentence(label), field };
+  }
+  if (issue.code === "custom") {
+    return { error: issue.message.startsWith("must ") ? `${label} ${issue.message}` : issue.message, field };
+  }
+  if (issue.code === "too_big" && typeof issue.maximum === "number") {
+    return { error: `${label} is too long. Use ${issue.maximum} characters or fewer.`, field };
+  }
+  if (issue.code === "too_small") return { error: `${label} is required.`, field };
+  return { error: `${label} could not be read. Check it and try again.`, field };
+}
 
 const createRecordSchema = z.discriminatedUnion("recordType", [
   z.object({
@@ -21,12 +97,12 @@ const createRecordSchema = z.discriminatedUnion("recordType", [
     status: z.enum(["draft", "active", "degraded", "offline"]).optional(),
     cadence: z.enum(["manual", "daily", "weekly", "monthly", "quarterly", "annual", "ad_hoc"]).optional(),
     authMode: z.enum(["none", "api_key", "oauth", "service_account", "manual_upload"]).optional(),
-    endpointUrl: z.string().trim().max(500).optional(),
+    endpointUrl: webAddress.optional(),
     ownerLabel: z.string().trim().max(120).optional(),
     description: z.string().trim().max(2000).optional(),
     policyMonitorEnabled: z.boolean().optional(),
-    lastSuccessAt: z.string().trim().max(40).optional(),
-    lastErrorAt: z.string().trim().max(40).optional(),
+    lastSuccessAt: recordedMoment.optional(),
+    lastErrorAt: recordedMoment.optional(),
     lastErrorMessage: z.string().trim().max(2000).optional(),
   }),
   z.object({
@@ -63,14 +139,14 @@ const createRecordSchema = z.discriminatedUnion("recordType", [
     thematicMetricLabel: z.string().trim().max(120).optional(),
     coverageSummary: z.string().trim().max(500).optional(),
     vintageLabel: z.string().trim().max(120).optional(),
-    sourceUrl: z.string().trim().max(500).optional(),
+    sourceUrl: webAddress.optional(),
     licenseLabel: z.string().trim().max(160).optional(),
     citationText: z.string().trim().max(2000).optional(),
     schemaVersion: z.string().trim().max(80).optional(),
     checksum: z.string().trim().max(160).optional(),
-    rowCount: z.number().int().nonnegative().optional(),
+    rowCount: z.number().int().nonnegative().max(MAX_RECORDED_COUNT).optional(),
     refreshCadence: z.enum(["manual", "daily", "weekly", "monthly", "quarterly", "annual", "ad_hoc"]).optional(),
-    lastRefreshedAt: z.string().trim().max(40).optional(),
+    lastRefreshedAt: recordedMoment.optional(),
     notes: z.string().trim().max(3000).optional(),
   }),
   z.object({
@@ -82,9 +158,9 @@ const createRecordSchema = z.discriminatedUnion("recordType", [
     jobType: z.enum(["ingest", "refresh", "validation", "backfill"]).optional(),
     status: z.enum(["queued", "running", "succeeded", "failed", "cancelled"]).optional(),
     refreshMode: z.enum(["manual", "scheduled", "pipeline", "analysis_runtime"]).optional(),
-    startedAt: z.string().trim().max(40).optional(),
-    completedAt: z.string().trim().max(40).optional(),
-    recordsWritten: z.number().int().nonnegative().optional(),
+    startedAt: recordedMoment.optional(),
+    completedAt: recordedMoment.optional(),
+    recordsWritten: z.number().int().nonnegative().max(MAX_RECORDED_COUNT).optional(),
     triggeredByLabel: z.string().trim().max(120).optional(),
     errorSummary: z.string().trim().max(2000).optional(),
   }),
@@ -123,7 +199,17 @@ export async function POST(request: NextRequest) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+      return NextResponse.json(describeRecordIssue(parsed.error.issues[0]), { status: 400 });
+    }
+
+    // Refused before anything is looked up, so the form hears about its own
+    // fields first.
+    if (parsed.data.recordType === "refreshJob") {
+      if (!parsed.data.connectorId && !parsed.data.datasetId) {
+        return NextResponse.json({ error: RUN_TARGET_PROBLEM, field: "connectorId" }, { status: 400 });
+      }
+      const order = runOrderProblem(parsed.data.startedAt, parsed.data.completedAt);
+      if (order) return NextResponse.json({ error: order, field: "completedAt" }, { status: 400 });
     }
 
     const supabase = await createClient();
@@ -233,41 +319,9 @@ export async function POST(request: NextRequest) {
     }
 
     if (parsed.data.recordType === "dataset") {
-      if (parsed.data.geometryAttachment === "analysis_tracts" && parsed.data.geographyScope !== "tract") {
-        return NextResponse.json(
-          { error: "Tract geometry attachments require geography scope = tract" },
-          { status: 400 }
-        );
-      }
-
-      if (
-        parsed.data.geometryAttachment === "analysis_corridor" &&
-        parsed.data.geographyScope !== "corridor" &&
-        parsed.data.geographyScope !== "route"
-      ) {
-        return NextResponse.json(
-          { error: "Corridor geometry attachments require geography scope = corridor or route" },
-          { status: 400 }
-        );
-      }
-
-      if (parsed.data.geometryAttachment === "analysis_crash_points" && parsed.data.geographyScope !== "point") {
-        return NextResponse.json(
-          { error: "Crash-point geometry attachments require geography scope = point" },
-          { status: 400 }
-        );
-      }
-
-      if (
-        (parsed.data.geometryAttachment === "analysis_tracts" ||
-          parsed.data.geometryAttachment === "analysis_corridor" ||
-          parsed.data.geometryAttachment === "analysis_crash_points") &&
-        !parsed.data.thematicMetricKey
-      ) {
-        return NextResponse.json(
-          { error: "Geometry attachments require a thematic metric key" },
-          { status: 400 }
-        );
+      const mapLayer = mapLayerProblem(parsed.data);
+      if (mapLayer) {
+        return NextResponse.json({ error: mapLayer.message, field: mapLayer.field }, { status: 400 });
       }
 
       if (parsed.data.connectorId) {
@@ -417,13 +471,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!parsed.data.connectorId && !parsed.data.datasetId) {
-      return NextResponse.json(
-        { error: "Refresh jobs must reference a connector, a dataset, or both" },
-        { status: 400 }
-      );
-    }
-
     if (parsed.data.connectorId) {
       const { data: connectors, error: connectorError } = await supabase
         .from("data_connectors")
@@ -473,7 +520,7 @@ export async function POST(request: NextRequest) {
     // refresh work, not commands to a runner — nothing in OpenPlan executes
     // them. Honesty lives in the display layer:
     // src/lib/data-sources/refresh-log.ts renders every status as recorded
-    // state ("Recorded — no runner attached"), never as orchestrated work.
+    // state ("Recorded as planned"), never as orchestrated work.
     const { data: refreshJob, error: refreshJobError } = await supabase
       .from("data_refresh_jobs")
       .insert({

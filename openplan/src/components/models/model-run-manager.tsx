@@ -69,7 +69,7 @@ import { formatModelDateTime } from "@/lib/models/catalog";
 
 const TrafficVolumeMap = dynamic(
   () => import("@/components/models/traffic-volume-map").then((m) => m.TrafficVolumeMap),
-  { ssr: false, loading: () => <div className="h-[520px] w-full animate-pulse rounded-[0.5rem] bg-zinc-800/50" /> }
+  { ssr: false, loading: () => <div className="h-[520px] w-full animate-pulse rounded-[0.5rem] bg-placeholder" /> }
 );
 const DemandAgreementMap = dynamic(
   () => import("@/components/models/demand-agreement-map").then((module) => module.DemandAgreementMap),
@@ -1742,7 +1742,7 @@ function RunProgressBar({ stages }: { stages: ModelRunStage[] }) {
         </span>
       </div>
       <div
-        className="h-2 w-full overflow-hidden rounded-full bg-muted"
+        className="h-2 w-full overflow-hidden rounded-full bg-placeholder"
         role="progressbar"
         aria-valuenow={progress.percent}
         aria-valuemin={0}

@@ -1,6 +1,7 @@
 vi.mock("server-only", () => ({}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { OBLIGATION_DATE_MESSAGE } from "@/lib/projects/award-obligation";
 
 /**
  * PATCH /api/funding-awards/[awardId] — the route that ended two defects at
@@ -338,6 +339,12 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
       ["is", "handoff_origin_revision_id", null],
     ];
 
+    it.each(["2099-01-01", "2026-02-30"])("refuses %s before changing the award or its milestone", async (day) => {
+      expect((await save(day, "2026-04-10")).status).toBe(400);
+      expect(awardUpdateMock).not.toHaveBeenCalled();
+      expect(milestoneUpdates).toEqual([]);
+    });
+
     it("rebuilds the funding posture when it is recorded or cleared", async () => {
       expect((await save("2026-04-10", null)).status).toBe(200);
       expect(rebuildProjectRtpPostureMock).toHaveBeenCalledTimes(1);
@@ -346,6 +353,15 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
 
       await save(null, "2026-04-10");
       expect(rebuildProjectRtpPostureMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("refuses a day still ahead, and lets one already on record stand", async () => {
+      const response = await save("2999-01-01", null);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: OBLIGATION_DATE_MESSAGE });
+      expect(awardUpdateMock).not.toHaveBeenCalled();
+
+      expect((await save("2999-01-01", "2999-01-01")).status).toBe(200);
     });
 
     it("reopens the milestone completed on a date that is cleared", async () => {

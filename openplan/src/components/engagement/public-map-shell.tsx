@@ -15,6 +15,7 @@ import {
   type PortalMessageBundle,
 } from "@/lib/engagement/portal-i18n/translator";
 import { portalMapFramingSentence } from "@/lib/engagement/portal-i18n/map-framing-words";
+import { portalHrefForView, type PortalContextView } from "@/lib/engagement/portal-search-params";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { PortalOperatorText } from "./portal-operator-text";
 import { PortalPendingCopyNotice } from "./portal-pending-copy-notice";
@@ -372,13 +373,21 @@ export function PublicMapShell({
     Comments are on the map now, so the door names what is only behind it: the
     survey first, then the team's published response, then everything else.
   */
+  const detailsView: PortalContextView | null = detailsContents.survey
+    ? "survey"
+    : detailsContents.closeLoop
+      ? "closeloop"
+      : null;
   const detailsLabel = t(
-    detailsContents.survey
+    detailsView === "survey"
       ? "portal.openDetailsSurvey"
-      : detailsContents.closeLoop
+      : detailsView === "closeloop"
         ? "portal.openDetailsHint"
         : "portal.openDetails"
   );
+  // The link opens what its label names. One decision feeds both, so a link
+  // that says "Take the survey" cannot open the comment form.
+  const detailsLinkHref = portalHrefForView(detailsHref, detailsView);
 
   // Keep the language picker first. The campaign title stays above both the map
   // and the form in reading order, including when the phone sheet is closed.
@@ -531,7 +540,7 @@ export function PublicMapShell({
   */
   const railDoor = (
       <a
-        href={detailsHref}
+        href={detailsLinkHref}
         target={detailsTarget}
         rel={detailsTarget ? "noopener noreferrer" : undefined}
         data-testid="portal-details-link"

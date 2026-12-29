@@ -1,4 +1,4 @@
-import { dateTimeInputOf, instantFromWallClock } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, dateTimeInputOf, formatRecordedMoment, instantFromWallClock } from "@/lib/time/workspace-calendar";
 import { validTimeZone } from "@/lib/work/deadlines";
 
 export type RecordedGrantDeadlines = { closesAt: string | null; decisionDueAt: string | null };
@@ -9,6 +9,48 @@ export const GRANT_DEADLINE_FIELDS = [
   { name: "closesAt", label: "Application closing deadline" },
   { name: "decisionDueAt", label: "Grant decision deadline" },
 ] as const;
+
+/**
+ * An opportunity date with its time. Records created from grants.gov
+ * synopses carry synthetic sentinel times (00:00:00Z opens, 23:59:59Z closes)
+ * because the API publishes dates only — rendering those as precise local
+ * timestamps would fabricate a deadline time. Sentinels render date-only,
+ * with closes flagged to check the NOFO.
+ *
+ * A time a planner entered is shown on the workspace's clock with the zone
+ * named: "March 4, 2027 at 17:00 (America/Chicago)". Printed on the server's
+ * own clock with no zone, a 5:00 PM deadline read as 3:00 PM on one machine
+ * and 11:00 PM on a UTC host, which is after the real deadline. A caller with
+ * no workspace zone gets UTC, said out loud.
+ *
+ * A pursue-or-skip decision date ("decision") is always one a planner entered,
+ * so it has no sentinel and always carries its time and zone. Shown as a day
+ * alone, 6:00 PM on January 20 in Chicago read "Jan 21" in a workspace with
+ * no saved zone, with nothing to say the day was a UTC one.
+ */
+export function formatDeadline(
+  value: string | null | undefined,
+  kind: "opens" | "closes" | "decision",
+  timeZone: string = UTC_TIME_ZONE
+) {
+  if (!value) return "Not set";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  const isSentinel =
+    kind === "decision"
+      ? false
+      : kind === "opens"
+        ? parsed.getUTCHours() === 0 && parsed.getUTCMinutes() === 0 && parsed.getUTCSeconds() === 0
+        : parsed.getUTCHours() === 23 && parsed.getUTCMinutes() === 59 && parsed.getUTCSeconds() === 59;
+  if (!isSentinel) return formatRecordedMoment(value, validTimeZone(timeZone) ?? UTC_TIME_ZONE) ?? value;
+  const dateOnly = parsed.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  return kind === "closes" ? `${dateOnly} (deadline time per NOFO)` : dateOnly;
+}
 
 /** Display minutes on the workspace's clock without replacing the original timestamp strings. */
 export function grantDeadlineDraft(recorded: RecordedGrantDeadlines, timeZone: string): GrantDeadlineDraft {

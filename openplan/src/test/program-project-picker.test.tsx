@@ -42,6 +42,34 @@ const offered = () =>
   within(screen.getByRole("list", { name: "Projects to add" })).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent);
 const tick = (name: string) => fireEvent.click(screen.getByRole("checkbox", { name }));
 
+describe("the dates on a program", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says the calendar is unavailable, not unset, when it could not be read", () => {
+    render(<ProgramDetailControls {...props()} calendar={null} />);
+    expect(screen.getByLabelText("Nomination due (UTC, workspace calendar unavailable)")).toBeInTheDocument();
+  });
+
+  it("reads and saves on the workspace's clock, not the browser's", async () => {
+    answer({});
+    const base = props();
+    // 8 p.m. in Honolulu (UTC-10) on October 14.
+    const program = { ...base.program, nomination_due_at: "2026-10-15T06:00:00+00:00" };
+    render(<ProgramDetailControls {...base} program={program} calendar={{ timeZone: "Pacific/Honolulu", source: "workspace_setting" }} />);
+    expect(screen.getByLabelText("Nomination due (Pacific/Honolulu)")).toHaveValue("2026-10-14T20:00");
+
+    fireEvent.change(screen.getByLabelText("Adoption target (Pacific/Honolulu)"), { target: { value: "2026-12-01T09:00" } });
+    fireEvent.submit(screen.getByLabelText("Title").closest("form")!);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    // The date nobody touched is not sent.
+    expect(sent().body).toEqual({ adoptionTargetAt: "2026-12-01T19:00:00.000Z" });
+  });
+});
+
 describe("the project picker on a program", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -179,18 +207,16 @@ describe("the project picker on a program", () => {
   });
 
   it.each([
-    ["a year with a fifth digit", "20277-03-01T17:00"],
-    ["a time the clocks skip", "2027-03-14T02:30"],
-  ])("refuses %s and sends nothing", async (_name, typed) => {
+    ["a year with a fifth digit", "20277-03-01T17:00", "Enter a date and time for the nomination deadline."],
+    ["a time the clocks skip", "2027-03-14T02:30", "The clocks skip that time in America/New_York. Choose another for the nomination deadline."],
+  ])("refuses %s and sends nothing", async (_name, typed, refusal) => {
     render(<ProgramDetailControls {...props({ program: { ...props().program, ...dates } })} />);
     const nomination = screen.getByLabelText("Nomination due (America/New_York)");
     fireEvent.change(nomination, { target: { value: typed } });
     expect(nomination).toHaveValue(typed);
     fireEvent.click(saveButton());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Nomination due is not a valid date and time in America/New_York. Choose another."
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(refusal);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(nomination).toHaveValue(typed);
     expect(saveButton()).toBeEnabled();

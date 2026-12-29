@@ -25,12 +25,11 @@ import {
   getReportNavigationHref,
   type ReportPacketFreshness,
   getReportPacketPriority,
-  getReportPacketWorkStatus,
   parseStoredComparisonSnapshotAggregate,
   parseStoredEvidenceChainSummary,
   titleize,
 } from "@/lib/reports/catalog";
-import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { PACKET_FRESHNESS_LABELS, getReportPacketWorkStatus } from "@/lib/reports/packet-labels";
 import { FigureRow } from "@/components/ui/figure-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { StateBlock } from "@/components/ui/state-block";
@@ -55,7 +54,7 @@ import {
 import { loadProjectPortfolioInputs } from "@/lib/projects/portfolio-queries";
 import { workPlanTemplateRegistry } from "@/lib/work-plans/built-in";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
@@ -114,14 +113,17 @@ const DOWNLOAD_LINK =
 function getProjectPacketCommandPriority(project: {
   reportSummary: {
     attentionCount: number;
-    governanceHoldCount: number;
     comparisonBackedCount: number;
   };
 }) {
   if (project.reportSummary.attentionCount > 0) return 0;
-  if (project.reportSummary.governanceHoldCount > 0) return 1;
-  if (project.reportSummary.comparisonBackedCount > 0) return 2;
-  return 3;
+  if (project.reportSummary.comparisonBackedCount > 0) return 1;
+  return 2;
+}
+
+/** Whether the saved evidence shows a required sign-off still blocking this report. */
+function isReportOnHold(report: { evidenceChainDigest: { blockedGateDetail: string | null } | null }) {
+  return Boolean(report.evidenceChainDigest?.blockedGateDetail);
 }
 
 /** What a row says when the reports read failed, in place of a count of zero. */
@@ -132,8 +134,6 @@ function describeProjectPacketCommand(
   project: {
     reportSummary: {
       attentionCount: number;
-      refreshRecommendedCount: number;
-      noPacketCount: number;
       comparisonBackedCount: number;
       governanceHoldCount: number;
       recommendedReport: {
@@ -177,7 +177,7 @@ function describeProjectPacketCommand(
 
   if (project.reportSummary.governanceHoldCount > 0) {
     return {
-      label: `Review governance hold in ${report.title}`,
+      label: `Review the hold on ${report.title}`,
       detail: "A report backed by evidence exists, but at least one report is still waiting for sign-off.",
     };
   }
@@ -307,7 +307,7 @@ export default async function ProjectsPage({
     packetLoad,
     { missions: aerialMissions, packages: aerialPackages },
     portfolioInputs,
-    { timeZone },
+    calendar,
   ] = await Promise.all([
       Promise.all(
         inBatches(projectIds).map((ids) =>
@@ -334,6 +334,7 @@ export default async function ProjectsPage({
       }),
       loadWorkspaceCalendar(supabase, workspaceId),
     ]);
+  const calendarNotice = workspaceCalendarNotice(calendar);
   const failedRtpLinkRead = projectRtpLinkResults.find((result) => result.error);
   const rtpLinksReadFailed = reads.check("RTP cycle links", failedRtpLinkRead ?? { error: null });
   const projectRtpLinksData = rtpLinksReadFailed
@@ -415,26 +416,25 @@ export default async function ProjectsPage({
       if (freshnessPriority !== 0) {
         return freshnessPriority;
       }
+      // A held report goes first among equals, so the first action names it.
+      const holdPriority = Number(isReportOnHold(right)) - Number(isReportOnHold(left));
+      if (holdPriority !== 0) {
+        return holdPriority;
+      }
 
       return (
         new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime()
       );
     });
-    const refreshRecommendedCount = reports.filter(
-      (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED
-    ).length;
-    const noPacketCount = reports.filter(
-      (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET
-    ).length;
-    const unassessedCount = reports.filter(
-      (report) => getReportPacketWorkStatus(report.packetFreshness.label).key === "review-evidence"
-    ).length;
     const evidenceUnavailable = reportsReadFailed || reports.some((report) => packetEvidenceUnavailable(packetsById.get(report.id)));
     const evidenceBackedCount = reports.filter((report) =>
       report.evidenceChainDigest?.hasEvidence === true
     ).length;
-    const governanceHoldCount = reports.filter((report) =>
-      Boolean(report.evidenceChainDigest?.blockedGateDetail)
+    const governanceHoldCount = reports.filter(isReportOnHold).length;
+    // Each report counts once, and a held report needs attention even when its
+    // packet is current. The project page counts the same way.
+    const attentionCount = reports.filter(
+      (report) => report.packetFreshness.label !== PACKET_FRESHNESS_LABELS.CURRENT || isReportOnHold(report)
     ).length;
     const comparisonBackedCount = reports.filter((report) =>
       Boolean(report.comparisonDigest)
@@ -453,10 +453,8 @@ export default async function ProjectsPage({
       ...project,
       reportSummary: {
         totalCount: reports.length,
-        attentionCount: refreshRecommendedCount + noPacketCount + unassessedCount,
+        attentionCount,
         evidenceUnavailable,
-        refreshRecommendedCount,
-        noPacketCount,
         evidenceBackedCount,
         comparisonBackedCount,
         governanceHoldCount,
@@ -477,7 +475,6 @@ export default async function ProjectsPage({
     const packetCommand = describeProjectPacketCommand(projectRecord, reportsReadFailed);
     if (
       projectRecord.reportSummary.attentionCount === 0 &&
-      projectRecord.reportSummary.governanceHoldCount === 0 &&
       projectRecord.reportSummary.comparisonBackedCount > 0 &&
       projectRecord.grantModelingEvidence
     ) {
@@ -570,8 +567,7 @@ export default async function ProjectsPage({
   type ListProject = (typeof listProjects)[number];
   const withReports = (project: ListProject) => ({
     row: project.portfolio,
-    reportsNeedAttention:
-      project.reportSummary.attentionCount > 0 || project.reportSummary.governanceHoldCount > 0,
+    reportsNeedAttention: project.reportSummary.attentionCount > 0,
   });
   const compareBySort: Record<ProjectListSort, (left: ListProject, right: ListProject) => number> = {
     attention: (left, right) => comparePortfolioAttention(withReports(left), withReports(right)),
@@ -586,9 +582,7 @@ export default async function ProjectsPage({
 
   const packetQueueProjects = projects.filter(
     (project) =>
-      project.reportSummary.attentionCount > 0 ||
-      project.reportSummary.governanceHoldCount > 0 ||
-      project.reportSummary.comparisonBackedCount > 0
+      project.reportSummary.attentionCount > 0 || project.reportSummary.comparisonBackedCount > 0
   );
 
   return (
@@ -641,8 +635,8 @@ export default async function ProjectsPage({
               note: reportCountsUnknown
                 ? "Reports could not be read, so unknown, not zero."
                 : projects.some((project) => project.reportSummary.evidenceUnavailable)
-                  ? "Governance holds unassessed until report evidence is readable."
-                  : `${governanceHoldReportCount} on governance hold`,
+                  ? "Reports on hold are unknown until report evidence can be read."
+                  : `${governanceHoldReportCount} ${governanceHoldReportCount === 1 ? "report" : "reports"} on hold`,
             },
             {
               label: "RTP-linked",
@@ -672,6 +666,7 @@ export default async function ProjectsPage({
           </div>
         </div>
 
+        {calendarNotice && <p className="module-note">{calendarNotice}</p>}
         {projectsReadFailed ? (
           /* Never "No project records yet" on a failed read: that sentence
              tells an agency it has no portfolio, and invites a planner to
@@ -740,7 +735,7 @@ export default async function ProjectsPage({
                   {portfolioSummary.disclosures.map((sentence) => (
                     <p key={sentence} className="mt-2 text-xs leading-relaxed text-muted-foreground">{sentence}</p>
                   ))}
-                  <ProjectListTable projects={listPage.rows} reportsReadFailed={reportsReadFailed} timeZone={timeZone} />
+                  <ProjectListTable projects={listPage.rows} reportsReadFailed={reportsReadFailed} timeZone={calendar.timeZone} />
                 </>
               )}
             </div>
@@ -789,7 +784,7 @@ export default async function ProjectsPage({
               badges.push({ label: "Comparison-backed", value: project.reportSummary.comparisonBackedCount });
             }
             if (project.reportSummary.governanceHoldCount > 0) {
-              badges.push({ label: "Governance hold", value: project.reportSummary.governanceHoldCount });
+              badges.push({ label: "On hold", value: project.reportSummary.governanceHoldCount });
             }
             return {
               key: `queue-${project.id}`,

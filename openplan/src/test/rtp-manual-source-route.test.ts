@@ -78,10 +78,18 @@ describe("manual retained-page routes (source tests, not executed in this lane)"
   it.each([
     ["MANUAL_TOTAL_REFUSAL", "Total revenue $8.", { sourceName: "Total revenue", entryKind: "revenue", amount: "8" }],
     ["MANUAL_EXACT_DOLLARS", "Source A $8.01.", { sourceName: "Source A", entryKind: "revenue", amount: "8.01" }],
-  ])("%s: refuses otherwise source-matching totals or fractional dollars", async (_label, text, fields) => {
+    ["MANUAL_GROUPING", "Source A $100.", { sourceName: "Source A", entryKind: "revenue", amount: "1,00" }],
+    ["MANUAL_DECIMAL_COMMA", "Source A $1.0005.", { sourceName: "Source A", entryKind: "revenue", amount: "1.000,50" }],
+  ])("%s: refuses otherwise source-matching totals, fractional dollars or unclear grouping", async (_label, text, fields) => {
     rpc.mockResolvedValue({ data: { ...page, text }, error: null });
     expect((await post({ ...input("financial_line", fields as Record<string, unknown>), quote: text })).status).toBe(400);
     expect(write).not.toHaveBeenCalled();
+  });
+  it("MANUAL_GROUPED_DOLLARS: reads a correctly grouped amount", async () => {
+    rpc.mockResolvedValue({ data: { ...page, text: "Source A $1,250,000." }, error: null });
+    const body = { ...input("financial_line", { sourceName: "Source A", entryKind: "revenue", amount: "$1,250,000" }), quote: "Source A $1,250,000." };
+    expect((await post(body)).status).toBe(201);
+    expect(write.mock.calls[0][1].p_proposed.amount).toBe(1250000);
   });
   it.each([
     { ...page, documentId: actor }, { ...page, extractionId: actor }, { ...page, page: 111 },

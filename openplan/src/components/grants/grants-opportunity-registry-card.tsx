@@ -28,6 +28,7 @@ import {
   type ProjectGrantDualDemandAgreementEvidence,
 } from "@/lib/grants/modeling-evidence";
 import { AGREEMENT_METHOD_SENSITIVITY_STATEMENT } from "@/lib/models/verified-dual-demand-agreement";
+import { formatDeadline } from "@/lib/grants/deadline-edit";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   buildGrantEvidenceReadinessCues,
@@ -37,7 +38,6 @@ import {
   type FundingOpportunityRow,
   PURSUIT_KIND_LABELS,
   buildRecordAwardHref,
-  formatDeadline,
   isOpportunityClosingSoon,
   opportunityDecisionTiming,
   resolveOpportunityPursuitKind,
@@ -75,7 +75,6 @@ export function GrantsOpportunityRegistryCard({
   draftUnavailable = false,
   projectLinkOptions = null,
   calendar,
-  awardRecorded = false,
 }: {
   opportunity: NormalizedOpportunity;
   activeFocusedOpportunityId: string | null;
@@ -90,8 +89,6 @@ export function GrantsOpportunityRegistryCard({
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
   /** The workspace's calendar. Dates and times are shown and edited on its clock. */
   calendar?: WorkspaceCalendar | null;
-  /** An award record already names this opportunity. */
-  awardRecorded?: boolean;
 }) {
   const timeZone = calendar?.timeZone;
   const projectHref = opportunity.project
@@ -138,12 +135,14 @@ export function GrantsOpportunityRegistryCard({
           <StatusBadge tone={pursuitKind === "proposal" ? "info" : "neutral"}>
             {PURSUIT_KIND_LABELS[pursuitKind]}
           </StatusBadge>
+          {opportunity.awardRecorded ? <StatusBadge tone="success">Award linked</StatusBadge> : <>
           <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
             {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
           </StatusBadge>
           <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
             {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
           </StatusBadge>
+          </>}
           {isFocused ? <StatusBadge tone="info">Selected workspace priority</StatusBadge> : null}
           {closesSoon ? <StatusBadge tone="warning">Closing soon</StatusBadge> : null}
           {decisionTiming === "soon" ? <StatusBadge tone="warning">Decision due soon</StatusBadge> : null}
@@ -174,7 +173,7 @@ export function GrantsOpportunityRegistryCard({
           <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
           <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens", timeZone)}</span>
           <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}</span>
-          <span className="module-record-chip">Decision due {formatDeadline(opportunity.decision_due_at, "decision", timeZone)}</span>
+          <span className="module-record-chip">{opportunity.awardRecorded ? "Decision date" : "Decision due"} {formatDeadline(opportunity.decision_due_at, "decision", timeZone)}</span>
           {projectGrantModelingEvidence ? (
             <>
               <span className="module-record-chip">
@@ -415,7 +414,7 @@ export function GrantsOpportunityRegistryCard({
           closesAt={opportunity.closes_at}
           decisionDueAt={opportunity.decision_due_at}
           decisionState={opportunity.decision_state}
-          calendar={calendar}
+          calendar={calendar ?? null}
         />
 
         <details className="mt-4" open={isFocused || undefined}>
@@ -430,7 +429,7 @@ export function GrantsOpportunityRegistryCard({
             initialDecisionRationale={opportunity.decision_rationale}
             modelingSupport={decisionModelingSupport}
             awardHref={
-              awardRecorded || !projectLinkOptions
+              opportunity.awardRecorded || !projectLinkOptions
                 ? null
                 : buildRecordAwardHref(opportunity.id, opportunity.project?.id ?? null)
             }

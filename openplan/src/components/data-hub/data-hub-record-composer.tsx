@@ -19,14 +19,19 @@
  * REQUEST BODY, unchanged field for field:
  *   - `rowCount` and `recordsWritten` still go as numbers or not at all,
  *     never as an empty string;
- *   - `startedAt` / `completedAt` are still converted to ISO, and omitted when
- *     blank rather than sent as `""`;
+ *   - `startedAt` / `completedAt` are still converted to ISO, read on the
+ *     workspace's clock, and omitted when blank rather than sent as `""`;
  *   - `relationshipType` is still sent only when a project was chosen;
  *   - `thematicMetricKey` / `thematicMetricLabel` are still sent only when the
  *     dataset is actually bound to a geometry — sending a metric for a dataset
  *     bound to nothing would name a column no map layer reads;
  *   - the error surfaced is still the server's own three-part sentence
  *     (`error — details — hint`), not a generic one.
+ *
+ * WHAT A STEP CHECKS BEFORE MOVING ON. A web address, a count, the order of a
+ * run's two times and what the run refreshed are checked on the step that
+ * holds them, with the sentence beside the field. The rules live in
+ * `@/lib/data-sources/record-input`, which the route uses too.
  */
 
 import { useState } from "react";
@@ -36,6 +41,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { GuidedFlow, GuidedFlowRow, useGuidedFlow } from "@/components/ui/guided-flow";
+import {
+  mapLayerProblem,
+  runOrderProblem,
+  webAddressProblem,
+  wholeCountProblem,
+} from "@/lib/data-sources/record-input";
+import {
+  instantFromWallClock,
+  workspaceZoneLabel,
+  UTC_TIME_ZONE,
+  type WorkspaceCalendar,
+} from "@/lib/time/workspace-calendar";
 
 const selectClassName = "module-select";
 
@@ -56,6 +73,8 @@ type DataHubRecordComposerProps = {
   connectors: SelectOption[] | null;
   projects: SelectOption[] | null;
   datasets: DatasetOption[] | null;
+  /** The workspace's clock for run times. Null when it could not be read, and the times are then UTC. */
+  calendar: WorkspaceCalendar | null;
 };
 
 /** The metric lists depend on what the dataset is bound to. */
@@ -219,9 +238,24 @@ export function DataHubRecordComposer({
   connectors,
   projects,
   datasets,
+  calendar,
 }: DataHubRecordComposerProps) {
   const router = useRouter();
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  // Run times are typed and shown on the workspace's clock, not the browser's
+  // or the server's, so the time a planner enters is the time the page shows.
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const zoneLabel = workspaceZoneLabel(calendar);
+  // What to say when a run names neither. A list that could not be read is
+  // not an empty one: telling that planner to add a connector invites a
+  // duplicate of one they already have.
+  const unreadLists = [connectors === null ? "connector" : null, datasets === null ? "dataset" : null].filter(Boolean);
+  const runTargetProblem =
+    connectors?.length || datasets?.length
+      ? "Choose a connector or a dataset."
+      : unreadLists.length > 0
+        ? `The ${unreadLists.join(" and ")} ${unreadLists.length === 1 ? "list" : "lists"} could not be read. Reload the page and try again.`
+        : "Add a connector or a dataset first, then log the run.";
 
   async function submitRecord(payload: Record<string, unknown>) {
     const response = await fetch("/api/data-hub/records", {
@@ -257,11 +291,12 @@ export function DataHubRecordComposer({
           {
             name: "connectorName",
             label: "Connector name",
+            maxLength: 120,
             required: true,
             requiredMessage: "Give the source a name you will recognise in a list.",
           },
-          { name: "connectorKey", label: "Connector key" },
-          { name: "connectorDescription", label: "Description" },
+          { name: "connectorKey", label: "Connector key", maxLength: 80 },
+          { name: "connectorDescription", label: "Description", maxLength: 2000 },
         ],
         render: (flow) => (
           <>
@@ -368,11 +403,15 @@ export function DataHubRecordComposer({
         title: "Source access and stewardship",
         hint: "All optional. Fill in what you know now; the record can be edited later.",
         fields: [
-          { name: "connectorEndpointUrl", label: "Endpoint or source URL" },
+          { name: "connectorEndpointUrl", label: "Endpoint or source URL", maxLength: 500 },
           { name: "connectorAuthMode", label: "Auth mode" },
-          { name: "connectorOwner", label: "Owner label" },
+          { name: "connectorOwner", label: "Owner label", maxLength: 120 },
           { name: "connectorPolicyMonitorEnabled", label: "Policy monitoring" },
         ],
+        check: (values) => {
+          const problem = webAddressProblem(values.connectorEndpointUrl);
+          return problem ? { field: "connectorEndpointUrl", message: problem } : null;
+        },
         render: (flow) => (
           <>
             <GuidedFlowRow flow={flow} name="connectorEndpointUrl" label="Endpoint or source URL">
@@ -458,6 +497,7 @@ export function DataHubRecordComposer({
           {
             name: "datasetName",
             label: "Dataset name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the dataset a name you will recognise in a list.",
           },
@@ -541,8 +581,8 @@ export function DataHubRecordComposer({
         fields: [
           { name: "datasetStatus", label: "Status", required: true },
           { name: "datasetGeographyScope", label: "Geography", required: true },
-          { name: "datasetCoverageSummary", label: "Coverage summary" },
-          { name: "datasetVintageLabel", label: "Vintage" },
+          { name: "datasetCoverageSummary", label: "Coverage summary", maxLength: 500 },
+          { name: "datasetVintageLabel", label: "Vintage", maxLength: 120 },
           { name: "datasetRefreshCadence", label: "Refresh cadence", required: true },
         ],
         render: (flow) => (
@@ -612,8 +652,21 @@ export function DataHubRecordComposer({
         fields: [
           { name: "datasetGeometryAttachment", label: "Geometry attachment", required: true },
           { name: "datasetThematicMetricKey", label: "Thematic metric" },
-          { name: "datasetThematicMetricLabel", label: "Thematic label" },
+          { name: "datasetThematicMetricLabel", label: "Thematic label", maxLength: 120 },
         ],
+        check: (values) => {
+          const problem = mapLayerProblem({
+            geometryAttachment: values.datasetGeometryAttachment,
+            geographyScope: values.datasetGeographyScope,
+            thematicMetricKey: values.datasetThematicMetricKey,
+          });
+          if (!problem) return null;
+          return {
+            field:
+              problem.field === "thematicMetricKey" ? "datasetThematicMetricKey" : "datasetGeometryAttachment",
+            message: problem.message,
+          };
+        },
         render: (flow) => {
           const attachment = flow.values.datasetGeometryAttachment;
           const bound = isGeometryBound(attachment);
@@ -686,14 +739,20 @@ export function DataHubRecordComposer({
         title: "Source and citation",
         hint: "All optional, and all of it is what lets somebody else defend this number in a hearing.",
         fields: [
-          { name: "datasetSourceUrl", label: "Source URL" },
-          { name: "datasetLicenseLabel", label: "License and permitted use" },
-          { name: "datasetSchemaVersion", label: "Schema version" },
-          { name: "datasetChecksum", label: "Checksum" },
+          { name: "datasetSourceUrl", label: "Source URL", maxLength: 500 },
+          { name: "datasetLicenseLabel", label: "License and permitted use", maxLength: 160 },
+          { name: "datasetSchemaVersion", label: "Schema version", maxLength: 80 },
+          { name: "datasetChecksum", label: "Checksum", maxLength: 160 },
           { name: "datasetRowCount", label: "Row count" },
-          { name: "datasetCitationText", label: "Citation" },
-          { name: "datasetNotes", label: "Notes" },
+          { name: "datasetCitationText", label: "Citation", maxLength: 2000 },
+          { name: "datasetNotes", label: "Notes", maxLength: 3000 },
         ],
+        check: (values) => {
+          const address = webAddressProblem(values.datasetSourceUrl);
+          if (address) return { field: "datasetSourceUrl", message: address };
+          const count = wholeCountProblem(values.datasetRowCount, "Row count");
+          return count ? { field: "datasetRowCount", message: count } : null;
+        },
         render: (flow) => (
           <>
             <GuidedFlowRow flow={flow} name="datasetSourceUrl" label="Source URL">
@@ -788,23 +847,30 @@ export function DataHubRecordComposer({
       {
         id: "what",
         title: "Refresh target",
-        hint: "A refresh job is the record of one attempt to bring data up to date.",
+        hint: "One attempt to bring data up to date. Choose its connector, its dataset, or both.",
         fields: [
           {
             name: "jobName",
             label: "Job name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the run a name you will recognise in the history.",
           },
           { name: "jobConnectorId", label: "Connector" },
           { name: "jobDatasetId", label: "Dataset" },
         ],
+        // The route refuses a run attached to nothing, so the step that holds
+        // both lists asks first.
+        check: (values) =>
+          values.jobConnectorId || values.jobDatasetId
+            ? null
+            : { field: "jobConnectorId", message: runTargetProblem },
         render: (flow) => (
           <>
             <GuidedFlowRow flow={flow} name="jobName" label="Job name">
               <Input {...flow.text("jobName")} placeholder="Weekly ACS refresh check" />
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="jobConnectorId" label="Connector (optional)">
+            <GuidedFlowRow flow={flow} name="jobConnectorId" label="Connector">
               <select {...flow.text("jobConnectorId")} className={selectClassName}>
                 <option value="">
                   {connectors === null
@@ -820,7 +886,7 @@ export function DataHubRecordComposer({
                 ))}
               </select>
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="jobDatasetId" label="Dataset (optional)">
+            <GuidedFlowRow flow={flow} name="jobDatasetId" label="Dataset">
               <select {...flow.text("jobDatasetId")} className={selectClassName}>
                 <option value="">
                   {datasets === null
@@ -848,6 +914,10 @@ export function DataHubRecordComposer({
           { name: "jobRefreshMode", label: "Execution mode", required: true },
           { name: "jobRecordsWritten", label: "Records written" },
         ],
+        check: (values) => {
+          const problem = wholeCountProblem(values.jobRecordsWritten, "Rows written");
+          return problem ? { field: "jobRecordsWritten", message: problem } : null;
+        },
         render: (flow) => (
           <>
             <GuidedFlowRow flow={flow} name="jobType" label="Job type">
@@ -896,13 +966,27 @@ export function DataHubRecordComposer({
       {
         id: "when",
         title: "Run timing and notes",
-        hint: "All optional. Leave the times blank if you are recording this after the fact.",
+        hint: `All optional. Times use ${zoneLabel}.`,
         fields: [
           { name: "jobStartedAt", label: "Started at" },
           { name: "jobCompletedAt", label: "Completed at" },
-          { name: "jobTriggeredBy", label: "Triggered by" },
-          { name: "jobErrorSummary", label: "Failure note" },
+          { name: "jobTriggeredBy", label: "Triggered by", maxLength: 120 },
+          { name: "jobErrorSummary", label: "Failure note", maxLength: 2000 },
         ],
+        check: (values) => {
+          const started = values.jobStartedAt ? instantFromWallClock(values.jobStartedAt, timeZone) : null;
+          const completed = values.jobCompletedAt
+            ? instantFromWallClock(values.jobCompletedAt, timeZone)
+            : null;
+          if (values.jobStartedAt && !started) {
+            return { field: "jobStartedAt", message: "Enter the start as a date and time." };
+          }
+          if (values.jobCompletedAt && !completed) {
+            return { field: "jobCompletedAt", message: "Enter the finish as a date and time." };
+          }
+          const order = runOrderProblem(started, completed);
+          return order ? { field: "jobCompletedAt", message: order } : null;
+        },
         render: (flow) => (
           <>
             <GuidedFlowRow flow={flow} name="jobStartedAt" label="Started at">
@@ -939,10 +1023,9 @@ export function DataHubRecordComposer({
         jobType: values.jobType,
         status: values.jobStatus,
         refreshMode: values.jobRefreshMode,
-        startedAt: values.jobStartedAt ? new Date(values.jobStartedAt).toISOString() : undefined,
-        completedAt: values.jobCompletedAt
-          ? new Date(values.jobCompletedAt).toISOString()
-          : undefined,
+        startedAt: (values.jobStartedAt && instantFromWallClock(values.jobStartedAt, timeZone)) || undefined,
+        completedAt:
+          (values.jobCompletedAt && instantFromWallClock(values.jobCompletedAt, timeZone)) || undefined,
         recordsWritten: values.jobRecordsWritten ? Number(values.jobRecordsWritten) : undefined,
         triggeredByLabel: values.jobTriggeredBy,
         errorSummary: values.jobErrorSummary,

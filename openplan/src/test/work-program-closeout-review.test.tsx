@@ -100,7 +100,7 @@ describe("OWP closeout review boundaries", () => {
     vi.stubGlobal("fetch", fetcher);
     try {
       render(<ReimbursementPanel programId={randomUUID()} userId={randomUUID()} reports={[source]}/>);
-      await screen.findByRole("button", { name: "Synthetic packet · accepted" });
+      await screen.findByRole("button", { name: "Synthetic packet · Accepted" });
       fireEvent.change(screen.getByLabelText("Closeout source report"), { target: { value: source.id } });
       expect(screen.getByRole("button", { name: "Save private closeout review JSON" })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Reload packet history" }));

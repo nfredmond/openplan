@@ -58,6 +58,7 @@ import {
 import { claimWriteFailure, duplicateClaimReference } from "@/lib/measures/claim-write-failure";
 import { checkClaimFiling } from "@/lib/measures/claim-filing";
 import { authorizeMeasureWrite } from "@/lib/measures/write-authorization";
+import { refuseFutureDate } from "@/lib/time/refuse-future-date";
 import { todayInWorkspace } from "@/lib/time/workspace-calendar";
 
 const paramsSchema = z.object({ measureId: z.string().uuid(), claimId: z.string().uuid() });
@@ -255,6 +256,12 @@ export async function PATCH(
           },
           { status: 400 }
         );
+      }
+
+      // A payment cannot have been made on a day the workspace has not reached.
+      if (nextStatus === "paid" && payload.data.paidOn) {
+        const futurePayment = await refuseFutureDate(supabase, authorization.workspaceId, [payload.data.paidOn], "payment date");
+        if (futurePayment) return futurePayment;
       }
 
       updates.status = nextStatus;

@@ -57,15 +57,13 @@ vi.mock("@/lib/programs/work-program/server", () => ({
   loadWorkProgramPreparation: async () => ({ sources: [], latest: null, revisions: [] }),
 }));
 
+// The zone each panel reads is exposed so the page's calendar wiring can be checked.
 vi.mock("@/components/programs/work-program/reporting-panel", () => ({
-  // The zone is exposed so the page's calendar wiring can be checked.
-  ReportingPanel: ({ timeZone }: { timeZone?: string }) => (
-    <div data-testid="reporting-panel" data-time-zone={timeZone ?? ""} />
-  ),
+  ReportingPanel: () => <div data-testid="reporting-panel" data-time-zone={useEntryZone().zoneLabel} />,
 }));
 
 vi.mock("@/components/programs/work-program/editor", () => ({
-  WorkProgramEditor: () => <div data-testid="preparation-editor" />,
+  WorkProgramEditor: () => <div data-testid="preparation-editor" data-time-zone={useEntryZone().zoneLabel} />,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -85,6 +83,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+import { useEntryZone } from "@/components/programs/work-program/display";
 import WorkProgramPage from "@/app/(app)/programs/[programId]/work-program/page";
 
 async function renderPage() {
@@ -109,18 +108,19 @@ describe("work program page order", () => {
     workspaceCalendarRow = null;
   });
 
-  it("dates new reporting entries on the workspace calendar", async () => {
+  it("hands both panels the workspace calendar", async () => {
     workflowMaybeSingleMock.mockResolvedValue({ data: null, error: null });
     for (const zone of ["Pacific/Honolulu", "Asia/Tokyo"]) {
       workspaceCalendarRow = { time_zone: zone, home_country_code: null };
       await renderPage();
       expect(screen.getByTestId("reporting-panel")).toHaveAttribute("data-time-zone", zone);
+      expect(screen.getByTestId("preparation-editor")).toHaveAttribute("data-time-zone", zone);
       cleanup();
     }
     expect(calendarEqMock).toHaveBeenCalledWith("id", "workspace-1");
     workspaceCalendarRow = null;
     await renderPage();
-    expect(screen.getByTestId("reporting-panel")).toHaveAttribute("data-time-zone", "UTC");
+    expect(screen.getByTestId("reporting-panel")).toHaveAttribute("data-time-zone", "UTC, workspace calendar unavailable");
   });
 
   it("shows preparation before reporting while nothing is adopted", async () => {

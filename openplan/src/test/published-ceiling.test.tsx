@@ -60,7 +60,9 @@ describe("published validation ceiling", () => {
     expect(container).toHaveTextContent(/approve or withhold/);
     expect(container).toHaveTextContent(/coverage varies by source and place/i);
     expect(container).toHaveTextContent(/missing data do not mean/i);
-    expect(container).toHaveTextContent(/cannot establish a forecast, an engineering design or a CEQA determination/);
+    expect(container).toHaveTextContent(/cannot establish a forecast, an engineering design or an environmental review finding/);
+    // The first page a planner in any state reads names no one state's law or agency type.
+    expect(container).not.toHaveTextContent(/CEQA|RTPA/);
     expect(container).not.toHaveTextContent(/person reading it first|good for comparing options, setting priorities/i);
   });
 

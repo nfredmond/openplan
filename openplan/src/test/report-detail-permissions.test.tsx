@@ -45,20 +45,20 @@ describe("report detail permissions", () => {
 
   it.each(["owner", "admin", "member"])("permits the report workspace %s through the existing action matrix", async (role) => {
     const reader = membershipReader(role);
-    expect(await loadReportPermissions(reader.client, "workspace-c", "user-1")).toEqual({ canWrite: true, permissionsUnavailable: false });
+    expect(await loadReportPermissions(reader.client, "workspace-c", "user-1")).toEqual({ canWrite: true, canConfigure: role !== "member", permissionsUnavailable: false });
     expectScopedRead(reader);
   });
 
   it.each(["viewer", "reader", "unknown"])("denies the report workspace %s despite an owner role in active workspace A", async (role) => {
     const reader = membershipReader(role);
-    expect(await loadReportPermissions(reader.client, "workspace-c", "user-1")).toEqual({ canWrite: false, permissionsUnavailable: false });
+    expect(await loadReportPermissions(reader.client, "workspace-c", "user-1")).toEqual({ canWrite: false, canConfigure: false, permissionsUnavailable: false });
     expectScopedRead(reader);
   });
 
   it("keeps a missing report membership read-only", async () => {
     const reader = membershipReader();
     reader.read.mockResolvedValue({ data: null, error: null });
-    expect(await loadReportPermissions(reader.client, "workspace-c", "user-1")).toEqual({ canWrite: false, permissionsUnavailable: false });
+    expect(await loadReportPermissions(reader.client, "workspace-c", "user-1")).toEqual({ canWrite: false, canConfigure: false, permissionsUnavailable: false });
     expectScopedRead(reader);
   });
 
@@ -78,7 +78,7 @@ describe("report detail permissions", () => {
   ])("withholds report rights for %s without returning diagnostics", async (_fault, result) => {
     const reader = membershipReader();
     reader.read.mockResolvedValue(result);
-    expect(await loadReportPermissions(reader.client, "workspace-c", "user-1")).toEqual({ canWrite: false, permissionsUnavailable: true });
+    expect(await loadReportPermissions(reader.client, "workspace-c", "user-1")).toEqual({ canWrite: false, canConfigure: false, permissionsUnavailable: true });
     expectScopedRead(reader);
   });
 
@@ -88,7 +88,7 @@ describe("report detail permissions", () => {
     const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
     const warningLog = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      expect(await loadReportPermissions(reader.client, "workspace-c", "user-1")).toEqual({ canWrite: false, permissionsUnavailable: true });
+      expect(await loadReportPermissions(reader.client, "workspace-c", "user-1")).toEqual({ canWrite: false, canConfigure: false, permissionsUnavailable: true });
       expectScopedRead(reader);
       expect(errorLog).not.toHaveBeenCalled();
       expect(warningLog).not.toHaveBeenCalled();
@@ -101,7 +101,7 @@ describe("report detail permissions", () => {
   it.each([["", "user-1"], ["workspace-c", ""], ["  ", "user-1"], ["workspace-c", "  "]])(
     "does not query with an empty report or user scope %j %j", async (workspaceId, userId) => {
       const reader = membershipReader("owner");
-      expect(await loadReportPermissions(reader.client, workspaceId, userId)).toEqual({ canWrite: false, permissionsUnavailable: true });
+      expect(await loadReportPermissions(reader.client, workspaceId, userId)).toEqual({ canWrite: false, canConfigure: false, permissionsUnavailable: true });
       expect(reader.from).not.toHaveBeenCalled();
     });
 });

@@ -227,7 +227,7 @@ describe("the collapsed bottom sheet", () => {
 
     const door = screen.getByTestId("portal-details-link");
     expect(door.className).not.toContain("hidden");
-    expect(door.getAttribute("href")).toBe("/engage/share-token-12345/about");
+    expect(door.getAttribute("href")).toBe("/engage/share-token-12345/about?view=survey#portal-sections");
   });
 
   it("still opens without JavaScript: the handle is a label for the checkbox", async () => {

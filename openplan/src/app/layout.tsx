@@ -24,11 +24,14 @@ const spaceGrotesk = localFont({
   variable: "--font-display",
 });
 
+// The monospace face is the largest file and few pages show it, so the browser
+// fetches it only when monospaced text is on the page.
 const jetBrainsMono = localFont({
   src: "./fonts/jetbrainsmono/JetBrainsMono[wght].ttf",
   weight: "400 500",
   style: "normal",
   display: "swap",
+  preload: false,
   variable: "--font-mono-sys",
 });
 
@@ -44,7 +47,7 @@ export const metadata: Metadata = {
     template: "%s · OpenPlan",
   },
   description:
-    "Free, open-source Apache-2.0 planning software for agencies, tribes, RTPAs, counties, cities, non-profits, and consultants.",
+    "Free, open-source Apache-2.0 planning software for cities, counties, regional agencies, tribes, non-profits and consultants.",
   creator: OPENPLAN_SITE_NAME,
   publisher: OPENPLAN_SITE_NAME,
   category: "civic planning software",

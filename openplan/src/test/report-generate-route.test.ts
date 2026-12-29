@@ -3100,26 +3100,21 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const html = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent as string;
 
     // It says which document it is …
-    // `esc()` turns the apostrophe into `&#39;`, so the assertion is split
-    // rather than written as prose that never appears in the output.
-    expect(html).toContain("Composed from this report");
-    expect(html).toContain("own section selection");
-    expect(html).not.toContain("whole-plan export");
+    expect(html).not.toContain("This is the whole plan");
     // … names what it left out, because a reader cannot see an omission …
-    expect(html).toContain("are excluded from this document");
-    expect(html).toContain("Comment Response");
+    expect(html).toMatch(/Not in this document: [^.<]*Comment-response record/);
     // … and actually leaves it out.
-    expect(html).toContain("<h2>Cycle overview</h2>");
-    expect(html).not.toContain("<h2>Comment-response record</h2>");
+    expect(html).toContain('<h2 class="section-title">Plan overview</h2>');
+    expect(html).not.toContain('<h2 class="section-title">Comment-response record</h2>');
 
     // The packet IS a packet record and is generating that record's artifact,
     // so it must not borrow the whole-plan export's "not examined" answer — the
-    // same falsehood in the other direction. (Mutation-checked: without the
-    // review window and campaign above, flipping the packet route to
-    // `{ examined: false }` left the suite green — neither answer reached the
-    // rendered page, so the assertion could not fail.)
-    expect(html).toContain("1 packet record (1 generated)");
-    expect(html).not.toContain("did not examine packet records");
+    // same falsehood in the other direction. The answer is staff review, so it
+    // lives in the saved record and not in the document.
+    expect(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.sourceContext).toMatchObject({
+      publicReviewSummary: { detail: expect.stringContaining("1 packet record (1 generated)") },
+    });
+    expect(html).not.toContain("packet record");
   });
 
   it("adds modeling evidence claim posture to RTP packet artifacts", async () => {
@@ -3223,7 +3218,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(metadata).toEqual(
       expect.objectContaining({
         generationMode: "rtp_html_packet",
-        htmlContent: expect.stringContaining("Assignment modeling claim posture"),
+        htmlContent: expect.stringContaining("Traffic modeling</h2>"),
         sourceContext: expect.objectContaining({
           reportOrigin: "rtp_cycle_packet",
           modelingEvidenceCount: 1,
@@ -3243,7 +3238,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     );
     expect(metadata?.htmlContent).toContain("Worst matched facility APE 237.62% exceeds the 50% claim-grade threshold.");
     expect(metadata?.htmlContent).toContain("Observed count validation");
-    expect(metadata?.htmlContent).toContain("not describe it as a validated behavioral forecast or certified calibration");
+    expect(metadata?.htmlContent).toContain("not a validated behavioral forecast or a certified calibration");
     expectProvenanceLanguageOnly(metadata?.htmlContent);
   });
 
@@ -3380,12 +3375,12 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expectProvenanceLanguageOnly(JSON.stringify(sourceContext.rtpFundingSourceContextReadiness));
 
     const htmlContent = String(generatedArtifact?.metadata_json?.htmlContent ?? "");
-    expect(htmlContent).toContain("Funding source context");
-    expect(htmlContent).toContain("Captured during packet generation");
+    // The document carries the funding. The staff review of it, saved above,
+    // stays out of what a board reads.
+    expect(htmlContent).toContain("<h3>Project funding</h3>");
+    expect(htmlContent).toContain("does not promise or predict an award");
     expect(htmlContent).toContain("Nevada County Safety Action Program");
-    expect(htmlContent).toContain("Funding profile needs operator review");
-    expect(htmlContent).toContain("Operator-review caveat");
-    expect(htmlContent).toContain("not legal compliance automation, award prediction, or autonomous approval");
+    expect(htmlContent).not.toMatch(/operator/i);
     expect(htmlContent).not.toMatch(/grant-award/i);
     expect(htmlContent).not.toMatch(/legal (?:sign-off|approval|determination) (?:is|was) (?:ready|complete|granted)/i);
     expect(htmlContent).not.toMatch(/autonomous (?:approval|planning|decision) (?:is|was) (?:ready|complete|granted)/i);

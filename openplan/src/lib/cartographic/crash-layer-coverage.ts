@@ -71,6 +71,7 @@
  * PURE — no I/O, no clock. Facts in, sentences out.
  */
 
+import { WORKSPACE_SETUP_PAGE_LABEL } from "@/lib/geographies/census-tract-scope";
 import { COVERAGE_STATE_COPY } from "@/lib/safety/client-types";
 import {
   SAFETY_GEOCODING_CAVEAT,
@@ -294,10 +295,10 @@ export function describeCrashLayerCoverage(input: CrashLayerCoverageInput): stri
       recordHoldsCrashes
         ? "Crashes: this workspace has not stated a home geography, so OpenPlan cannot check whether a crash " +
             "source covers anywhere beyond what its acquisitions already requested. Set the area in the " +
-            "Workspace geography panel on the dashboard to have coverage checked."
+            `Workspace geography panel in ${WORKSPACE_SETUP_PAGE_LABEL} to have coverage checked.`
         : "Crashes: this workspace has not stated a home geography, so OpenPlan cannot say whether a crash " +
             "source covers your area. An empty crash layer here is not a finding that no crashes occurred. " +
-            "Set the area in the Workspace geography panel on the dashboard."
+            `Set the area in the Workspace geography panel in ${WORKSPACE_SETUP_PAGE_LABEL}.`
     );
   }
 

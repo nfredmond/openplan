@@ -268,7 +268,9 @@ function fundingSummaryClaims(
       : null,
     `${projectLabel} committed award dollars: ${formatAmount(summary.committedFundingAmount)} across ${summary.awardCount} award record(s)`,
     `${projectLabel} pursued (likely) opportunity dollars: ${formatAmount(summary.likelyFundingAmount)} across ${summary.pursuedOpportunityCount} pursued opportunit(ies)`,
-    `${projectLabel} remaining gap after committed + pursued dollars: ${formatAmount(summary.unfundedAfterLikelyAmount)}`,
+    summary.hasTargetNeed
+      ? `${projectLabel} remaining gap after committed + pursued dollars: ${formatAmount(summary.unfundedAfterLikelyAmount)}`
+      : `${projectLabel} has no funding need set, so its remaining gap is not known`,
     `${projectLabel} reimbursement posture: ${summary.reimbursementLabel}. ${summary.reimbursementReason}`,
   ].filter((claim): claim is string => claim !== null);
 }

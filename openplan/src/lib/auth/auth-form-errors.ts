@@ -1,6 +1,6 @@
 /**
- * What the sign-in, sign-up and new-password forms say when the provider
- * refuses.
+ * What the sign-in, sign-up, reset-request and new-password forms say when the
+ * provider refuses.
  *
  * The pages used to print the provider's own message. "Email not confirmed"
  * named the problem and offered nothing to press, and any other wording the
@@ -70,6 +70,13 @@ export const SIGN_IN_FAILURE_COPY: Record<SignInFailure, string> = {
   failed: "Could not sign in. Try again.",
 };
 
+/**
+ * The reply for an address that already has an account and for any failure
+ * with no better reason. The sign-up page follows it with links to sign in and
+ * to reset the password, as the sign-in page does for a wrong password.
+ */
+export const SIGN_UP_FAILED = "Could not create the account.";
+
 export function signUpFailureMessage(error: ProviderError): string {
   const { code, message } = parts(error);
   if (isWeakPassword(error)) return weakPasswordMessage(error);
@@ -80,8 +87,15 @@ export function signUpFailureMessage(error: ProviderError): string {
   if (code === "email_address_invalid" || /email address .*invalid|invalid email/.test(message)) {
     return "Check the email address and try again.";
   }
-  return "Could not create the account. If you already have one, sign in or reset your password.";
+  return SIGN_UP_FAILED;
 }
+
+/**
+ * A reset request that really failed, so no email went out. Unknown addresses
+ * and rate limits never reach this: `recoveryErrorLooksLikeSuccess` shows them
+ * the same notice as a sent email.
+ */
+export const RESET_REQUEST_FAILED = "Could not send the email. Try again in a few minutes.";
 
 /** The reset link's session is gone, so no retry of this form can work. */
 export function isResetSessionGone(error: ProviderError): boolean {

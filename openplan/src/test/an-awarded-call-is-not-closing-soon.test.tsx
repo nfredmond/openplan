@@ -46,6 +46,14 @@ describe("closing soon", () => {
     expect(isOpportunityClosingSoon(call({ has_source_backed_issuance: true }), NOW)).toBe(false);
   });
 
+  it("stops prompting for a recorded award without claiming that a notice was filed", () => {
+    const opportunity = { ...call(), awardRecorded: true, decision_due_at: null, expected_award_amount: 500 };
+    expect(isOpportunityClosingSoon(opportunity, NOW)).toBe(false);
+    const snapshot = buildProjectFundingSnapshot({ profile: null, opportunities: [opportunity], awards: [] });
+    expect(snapshot.likelyFundingAmount).toBe(0);
+    expect(snapshot.closingSoonOpportunityCount).toBe(0);
+  });
+
   it("is not a call with nothing left to send in", () => {
     for (const decision_state of ["under_review", "denied", "skip"] as const) {
       expect(isOpportunityClosingSoon(call({ decision_state }), NOW), decision_state).toBe(false);

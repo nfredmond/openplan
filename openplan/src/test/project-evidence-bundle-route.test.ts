@@ -36,6 +36,8 @@ vi.mock("@/lib/project-evidence-bundles/archive", async (importOriginal) => {
 vi.mock("@/lib/observability/audit", () => ({ createApiAuditLogger: () => audit }));
 
 import { POST } from "@/app/api/projects/[projectId]/evidence-bundles/route";
+import { GET as downloadBundle } from "@/app/api/projects/[projectId]/evidence-bundles/[bundleId]/download/route";
+import { sha256 } from "@/lib/project-evidence-bundles/archive";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
@@ -476,5 +478,41 @@ describe("POST /api/projects/[projectId]/evidence-bundles", () => {
     expect(service.updates).toEqual([
       expect.objectContaining({ status: "failed", failure_code: "workspace_storage_unreadable" }),
     ]);
+  });
+});
+
+describe("GET /api/projects/[projectId]/evidence-bundles/[bundleId]/download", () => {
+  const BUNDLE_ID = "88888888-8888-4888-8888-888888888888";
+  const bytes = Buffer.from("zip");
+
+  async function downloadName(workspace: { time_zone: string | null } | null) {
+    const row = (data: unknown) => {
+      const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data, error: null }) };
+      return chain;
+    };
+    createClientMock.mockResolvedValue({
+      auth: { getUser: async () => ({ data: { user: { id: USER_ID } } }) },
+      from: (table: string) => row(table === "workspaces" ? workspace : {
+        id: BUNDLE_ID, workspace_id: WORKSPACE_ID, project_id: PROJECT_ID, status: "ready",
+        storage_bucket: "project-evidence-bundles", storage_path: `${WORKSPACE_ID}/${PROJECT_ID}/${BUNDLE_ID}.zip`,
+        // 7 p.m. December 24 in Los Angeles.
+        bundle_sha256: sha256(bytes), generated_at: "2026-12-25T03:00:00+00:00", manifest_json: { entries: [] },
+      }),
+    });
+    createServiceRoleClientMock.mockReturnValue({
+      storage: { from: () => ({ download: async () => ({ data: new Blob([new Uint8Array(bytes)]), error: null }) }) },
+    });
+    const response = await downloadBundle(
+      new NextRequest(`http://localhost/api/projects/${PROJECT_ID}/evidence-bundles/${BUNDLE_ID}/download`),
+      { params: Promise.resolve({ projectId: PROJECT_ID, bundleId: BUNDLE_ID }) }
+    );
+    expect(response.status).toBe(200);
+    return response.headers.get("content-disposition");
+  }
+
+  it("names the file for the workspace's day, and for the UTC day when no calendar can be read", async () => {
+    expect(await downloadName({ time_zone: "America/Los_Angeles" })).toBe('attachment; filename="openplan-project-evidence-2026-12-24.zip"');
+    expect(await downloadName({ time_zone: null })).toBe('attachment; filename="openplan-project-evidence-2026-12-25.zip"');
+    expect(await downloadName(null)).toBe('attachment; filename="openplan-project-evidence-2026-12-25.zip"');
   });
 });

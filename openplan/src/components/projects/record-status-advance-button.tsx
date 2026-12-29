@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { browserToday } from "@/lib/time/workspace-calendar";
 import {
   nextProjectRecordStatus,
@@ -114,8 +115,13 @@ export function RecordStatusAdvanceButton({
   }
 
   const datePrompt = askingFor ? datePromptFor(askingFor) : null;
-  /** One day for the prefill and for the latest date the obligation prompt accepts, so the prefill is always valid. */
+  /** One day for the prefill and for the latest date the prompt accepts, so the prefill is always valid. */
   const promptDay = today ?? browserToday();
+
+  // The button goes away while the form is open and may not come back, so focus returns to the status list.
+  const focus = useInlineFormFocus<HTMLSelectElement>(Boolean(datePrompt), () => {
+    if (!isSaving) setAskingFor(null);
+  });
 
   async function applyStatus(status: string, date?: string, dateAnswered = false) {
     if (status === currentStatus) return;
@@ -178,6 +184,7 @@ export function RecordStatusAdvanceButton({
           </Button>
         ) : null}
         <select
+          ref={focus.triggerRef}
           aria-label={`Set ${recordType} status`}
           className="module-select h-8 w-auto px-2 text-xs"
           value={currentStatus}
@@ -193,6 +200,8 @@ export function RecordStatusAdvanceButton({
       </div>
       {askingFor && datePrompt ? (
         <form
+          ref={focus.formRef}
+          onKeyDown={focus.onKeyDown}
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
@@ -209,7 +218,7 @@ export function RecordStatusAdvanceButton({
               type="date"
               required={datePrompt.required}
               value={actualDate}
-              max={completeNeedsDate ? promptDay : undefined}
+              max={promptDay}
               disabled={isSaving}
               onChange={(event) => setActualDate(event.target.value)}
             />

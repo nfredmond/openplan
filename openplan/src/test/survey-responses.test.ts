@@ -7,6 +7,7 @@ import {
   insertSurveyResponse,
   loadApprovedSurveyAnswers,
   loadSurveyAnswersForExport,
+  countSurveyResponsesAwaitingReview,
   loadSurveyResponseSessions,
   readSurveyConditionRefs,
 } from "@/lib/engagement/survey-responses";
@@ -643,5 +644,55 @@ describe("flattenSurveyAnswerForExport — the edges the route test's fixtures d
     );
     expect(flat.text).toBe("");
     expect(flat.value).toEqual({ allocations: [] });
+  });
+});
+
+/**
+ * WHAT WAITS FOR A STAFF DECISION. The campaign page shows this count in its
+ * review queue and where survey results would be. The fake applies the filters
+ * it is given, because the status filter is the whole of what is being counted.
+ */
+describe("counting survey responses that wait for review", () => {
+  function filteringClient(rows: Array<{ id: string; campaign_id: string; status: string }>, error?: { message: string }) {
+    const from = () => {
+      const filters: Array<[string, unknown]> = [];
+      const matching = () => rows.filter((row) => filters.every(([column, value]) => (row as Record<string, unknown>)[column] === value));
+      const builder: Record<string, unknown> = {
+        select: () => builder,
+        order: () => builder,
+        eq: (column: string, value: unknown) => {
+          filters.push([column, value]);
+          return builder;
+        },
+        range: (rangeFrom: number, rangeTo: number) =>
+          Promise.resolve(error ? { data: null, error } : { data: matching().slice(rangeFrom, rangeTo + 1), error: null }),
+      };
+      return builder;
+    };
+    return { from } as unknown as SupabaseClient;
+  }
+
+  const row = (id: string, status: string, campaign_id = "camp-1") => ({ id, status, campaign_id });
+
+  it("counts pending and flagged responses of this campaign, and nothing else", async () => {
+    const supabase = filteringClient([
+      row("a", "pending"),
+      row("b", "pending"),
+      row("c", "flagged"),
+      row("d", "approved"),
+      row("e", "rejected"),
+      row("f", "pending", "camp-2"),
+    ]);
+
+    expect(await countSurveyResponsesAwaitingReview(supabase, "camp-1")).toEqual({ pending: 2, flagged: 1, error: null });
+  });
+
+  it("hands back the error and no count when the read fails", async () => {
+    const supabase = filteringClient([row("a", "pending")], { message: "statement timeout" });
+
+    const result = await countSurveyResponsesAwaitingReview(supabase, "camp-1");
+
+    expect(result.error?.message).toBe("statement timeout");
+    expect(result.pending + result.flagged).toBe(0);
   });
 });

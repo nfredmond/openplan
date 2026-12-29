@@ -225,6 +225,14 @@ function seedPage(overrides: Record<string, unknown> = {}) {
 }
 
 /**
+ * The linked-run card in `ReportCompositionAudit` heads each citation with its
+ * title. A reader without edit access also gets the saved evidence panel on
+ * this tab, which names runs from the project's picker list. This file's fake
+ * ignores that list's project filter, so the checks below read the audit card.
+ */
+const auditRunTitle = () => screen.queryByRole("heading", { level: 3, name: MODEL_RUN_ROW.run_title });
+
+/**
  * The report page is tabbed, and this file renders only the open tab (`helpers/open-tab-only`). The cited
  * runs and their claim tiers are listed by `ReportCompositionAudit`, on the
  * "evidence" tab, so that is the default here. The notice above the tab strip
@@ -385,7 +393,7 @@ describe("report-lane run citations carry their claim tier", () => {
       tableData.runs = new Error("private analysis connection failure");
       await renderReportPage("evidence");
       expect(screen.getByText("Analysis details unavailable for 2 saved runs.")).toBeInTheDocument();
-      expect(screen.getByText(MODEL_RUN_ROW.run_title)).toBeInTheDocument();
+      expect(auditRunTitle()).toBeInTheDocument();
       expect(screen.getByText(/roughly 56% below the CARB reference/i)).toBeInTheDocument();
       expect(document.body).not.toHaveTextContent("private analysis connection failure");
     });
@@ -424,11 +432,11 @@ describe("report-lane run citations carry their claim tier", () => {
         await renderReportPage("evidence");
         expect(selectCalls.model_runs).toContain("id, workspace_id, project_id, run_title, engine_key, status, created_at");
         if (scope === "matched") {
-          expect(screen.getByText(MODEL_RUN_ROW.run_title)).toBeInTheDocument();
+          expect(auditRunTitle()).toBeInTheDocument();
           expect(screen.getByText(/roughly 56% below the CARB reference/i)).toBeInTheDocument();
         } else {
           expect(screen.getByText("Model run")).toBeInTheDocument();
-          expect(screen.queryByText(MODEL_RUN_ROW.run_title)).not.toBeInTheDocument();
+          expect(auditRunTitle()).not.toBeInTheDocument();
           expect(screen.queryByText(/roughly 56% below the CARB reference/i)).not.toBeInTheDocument();
           expect(screen.getByText(/Cited run: no longer readable/i)).toBeInTheDocument();
         }
@@ -502,7 +510,7 @@ describe("report-lane run citations carry their claim tier", () => {
     it("renders the resolved citation by its own title when the read succeeds", async () => {
       await renderReportPage();
 
-      expect(screen.getByText("2050 Baseline Assignment")).toBeInTheDocument();
+      expect(auditRunTitle()).toBeInTheDocument();
       expect(screen.queryByText(/could not be resolved/i)).not.toBeInTheDocument();
       cleanup();
       await expectOnNoReportTab(/could not be resolved/i);

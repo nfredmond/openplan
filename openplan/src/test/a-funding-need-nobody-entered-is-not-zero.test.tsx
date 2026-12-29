@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { ProjectFundingPanel } from "@/app/(app)/projects/[projectId]/_components/project-funding-panel";
+import { ProjectPostureUnified } from "@/app/(app)/projects/[projectId]/_components/project-posture-unified";
 import { summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records";
 import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 
@@ -73,7 +74,7 @@ function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial" 
   const profile = need === null ? null : { funding_need_amount: need, local_match_need_amount: 0, notes: null };
   const summary = buildProjectFundingStackSummary(profile as Loose, awards as Loose, [], []);
   return render(
-    <ProjectFundingPanel timeZone="UTC"
+    <ProjectFundingPanel calendar={null} timeZone="UTC"
       projectId={PROJECT_ID}
       workspaceId={WORKSPACE_ID}
       canWriteAwards
@@ -151,5 +152,26 @@ describe("the Funding tab says Not recorded for money nobody entered", () => {
   it("prints a recorded match as its amount", () => {
     renderPanel({ need: null, matchAmount: "50000.00", matchPosture: "partial" });
     expect(awardLine()).toContain("Match $50,000.00");
+  });
+});
+
+describe("the saved funding line on the project overview", () => {
+  function savedLine(fundingNeedAmount: number) {
+    const { container } = render(
+      <ProjectPostureUnified
+        timeZone="UTC"
+        rtpPosture={{ fundingNeedAmount, committedFundingAmount: 200000, remainingFundingGap: Math.max(fundingNeedAmount - 200000, 0), awardCount: 1 } as Loose}
+        rtpPostureUpdatedAt="2026-11-16T00:00:00.000Z"
+        aerialPosture={null}
+        aerialPostureUpdatedAt={null}
+      />
+    );
+    return container.textContent ?? "";
+  }
+
+  it("says the need is not set, not a remaining gap of $0", () => {
+    expect(savedLine(0)).toContain("Committed $200,000.00 · funding need not set · 1 award on record");
+    expect(savedLine(0)).not.toContain("remaining gap");
+    expect(savedLine(300000)).toContain("remaining gap $100,000.00");
   });
 });

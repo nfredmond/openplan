@@ -1,4 +1,5 @@
 import {
+  datasetMapFacts,
   resolveDatasetDependentOutputContext,
   type DatasetDependentOutputContext,
 } from "@/lib/data-sources/dataset-dependent-output-context";
@@ -67,26 +68,6 @@ export function buildReportRefreshLogNote(
   return `Refresh log: ${recordedOnly.length} dataset entr${recordedOnly.length === 1 ? "y is" : "ies are"} "${described.label}". ${described.caveat}`;
 }
 
-function isOverlayReadyDataset(dataset: ReportDataHubDatasetRow): boolean {
-  return (
-    dataset.status === "ready" &&
-    ["point", "route", "corridor", "tract", "county", "region", "statewide", "national"].includes(
-      dataset.geography_scope
-    )
-  );
-}
-
-function isThematicReadyDataset(dataset: ReportDataHubDatasetRow): boolean {
-  return (
-    dataset.status === "ready" &&
-    Boolean(dataset.thematic_metric_key) &&
-    ((dataset.geography_scope === "tract" && dataset.geometry_attachment === "analysis_tracts") ||
-      ((dataset.geography_scope === "corridor" || dataset.geography_scope === "route") &&
-        dataset.geometry_attachment === "analysis_corridor") ||
-      (dataset.geography_scope === "point" && dataset.geometry_attachment === "analysis_crash_points"))
-  );
-}
-
 export function buildReportDatasetOutputContexts(input: {
   datasets: ReportDataHubDatasetRow[];
   links: ReportDataHubProjectLinkRow[];
@@ -120,8 +101,7 @@ export function buildReportDatasetOutputContexts(input: {
       status: dataset.status,
       linkedProjectCount,
       lineageLevel: lineageReadiness.level,
-      overlayReady: isOverlayReadyDataset(dataset),
-      thematicReady: isThematicReadyDataset(dataset),
+      ...datasetMapFacts(dataset),
       latestRefreshStatus: latestRefreshJob?.status,
       latestRefreshAt:
         latestRefreshJob?.completed_at ||

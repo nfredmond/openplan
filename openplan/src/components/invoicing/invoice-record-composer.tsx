@@ -1,4 +1,5 @@
 "use client";
+import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -15,6 +16,7 @@ import {
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
 import { BILLING_BASIS_OPTIONS, SUPPORTING_DOCS_OPTIONS } from "@/lib/invoicing/invoice-records";
+import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import type { ReimbursementProfileBinding } from "@/lib/invoicing/reimbursement-profile-binding";
 import { formatMoney } from "@/lib/money/format";
 import { todayIn, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -166,9 +168,9 @@ function InvoiceRecordComposerSession({
   const moneyFor=useCallback((value:number|string|null,values:InvoiceValues)=>{
     if(!values.fundingAwardId)return formatMoney(value,{precision:"cents"});
     const current=termsFor(values);
-    if(!current)return "Currency unassessed";
+    if(!current)return "Not known yet";
     if(!current.award.latest_handoff_revision_id)return formatMoney(value,{precision:"cents"});
-    return current.award.currency_code ? formatMoney(value,{precision:"cents",currency:current.award.currency_code,currencyDisplay:"code"}) : "Currency unassessed";
+    return current.award.currency_code ? formatMoney(value,{precision:"cents",currency:current.award.currency_code,currencyDisplay:"code"}) : "No currency stated";
   },[termsFor]);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -185,7 +187,7 @@ function InvoiceRecordComposerSession({
       <p>Saving will assign this invoice to the award’s project, {projects.find((project) => project.id === current.award.project_id)?.name ?? "name unavailable"}.</p>
     ) : null;
     if (!current.award.latest_handoff_revision_id) {
-      return <>{projectNotice}<p>No retained award conditions are recorded. Award applicability remains unassessed.</p></>;
+      return <>{projectNotice}<p>No retained award conditions are recorded. OpenPlan cannot tell whether this award covers the request.</p></>;
     }
     if (!current.award.current_handoff_revision_id) {
       return <p role="alert">No effective award terms are available. Reimbursement cannot be saved against this managed award.</p>;
@@ -221,10 +223,11 @@ function InvoiceRecordComposerSession({
           {
             name: "invoiceNumber",
             label: "an invoice number",
+            maxLength: 120,
             required: true,
             requiredMessage: "Give the invoice number before you log it.",
           },
-          { name: "consultantName", label: "a consultant" },
+          { name: "consultantName", label: "a consultant", maxLength: 160 },
           { name: "billingBasis", label: "a billing basis" },
         ],
         render: (flow) => (
@@ -332,34 +335,23 @@ function InvoiceRecordComposerSession({
             requiredMessage: "Give the gross amount before you log it.",
           },
           { name: "retentionPercent", label: "a retention percentage" },
-          { name: "submittedTo", label: "who it was submitted to" },
+          { name: "submittedTo", label: "who it was submitted to", maxLength: 160 },
           { name: "supportingDocsStatus", label: "a supporting-documents status" },
           ...(reimbursementProfile
             ? [{ name: "reimbursementPosture" as const, label: "a reimbursement posture" }]
             : []),
         ],
         check: (values) => {
-          for (const [field, raw, label] of [
-            ["amount", values.amount, "gross amount"],
-            ["retentionPercent", values.retentionPercent, "retention percentage"],
-          ] as const) {
-            if (!raw.trim()) continue;
-            const parsed = Number.parseFloat(raw);
-            if (!Number.isFinite(parsed)) {
-              return {
-                field,
-                message: `Give the ${label} as a plain number, with no commas or currency sign.`,
-              };
-            }
-            // A minus sign is a plain number too, so the refusal names the real reason (lane 84).
-            if (parsed < 0) {
-              return { field, message: `The ${label} cannot be less than zero.` };
-            }
+          const amount = readTypedDecimal(values.amount, "gross amount");
+          if (!amount.ok) return { field: "amount", message: amount.message };
+          if (Number(values.retentionPercent) < 0) {
+            return { field: "retentionPercent", message: "The retention percentage cannot be less than zero." };
           }
           return null;
         },
         render: (flow) => {
-          const amountValue = flow.values.amount;
+          const entered = readTypedDecimal(flow.values.amount, "gross amount");
+          const amountValue = entered.ok ? entered.value ?? "" : "";
           const retentionPercentValue = flow.values.retentionPercent || "0";
           let retentionAmountPreview: number|string|null=null, netAmountPreview:number|string|null=null;
           try { const amounts=exactInvoiceAmounts(amountValue,retentionPercentValue);retentionAmountPreview=amounts.retentionAmount;netAmountPreview=amounts.netAmount; } catch { /* Invalid input remains unassessed until corrected. */ }
@@ -497,7 +489,7 @@ function InvoiceRecordComposerSession({
           { name: "periodEnd", label: "a period end" },
           { name: "invoiceDate", label: "an invoice date" },
           { name: "dueDate", label: "a due date" },
-          { name: "notes", label: "notes" },
+          { name: "notes", label: "notes", maxLength: 4000 },
         ],
         check: (values) => {
           if (values.periodStart && values.periodEnd && values.periodEnd < values.periodStart) {
@@ -506,7 +498,8 @@ function InvoiceRecordComposerSession({
               message: "The period cannot end before it starts.",
             };
           }
-          return null;
+          const problem = invoiceDateOrderProblem(values);
+          return problem ? { field: "dueDate", message: problem } : null;
         },
         render: (flow) => (
           <>
@@ -564,7 +557,9 @@ function InvoiceRecordComposerSession({
     },
     steps,
     onSubmit: async (values) => {
-      const amountValue = values.amount;
+      const entered = readTypedDecimal(values.amount, "gross amount");
+      if (!entered.ok) throw new Error(entered.message);
+      const amountValue = entered.value ?? "";
       const retentionPercentValue = values.retentionPercent || "0";
       exactInvoiceAmounts(amountValue,retentionPercentValue);
       if(!canWrite || !active.current)throw new Error("Invoice entry is unavailable.");

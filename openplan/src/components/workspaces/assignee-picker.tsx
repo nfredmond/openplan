@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import { DEPARTED_ASSIGNEE_SENTENCE } from "@/lib/workspaces/roster";
 
 /**
@@ -130,7 +131,7 @@ export function AssigneePicker({
       ) : null}
       {members.map((member) => (
         <option key={member.userId} value={member.userId}>
-          {member.email ?? "Member (email unavailable)"} ({member.role})
+          {member.email ?? "Member (email unavailable)"} ({workspaceRoleLabel(member.role)})
         </option>
       ))}
     </select>

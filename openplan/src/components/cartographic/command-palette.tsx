@@ -38,7 +38,13 @@ const SEARCH_GIVE_UP_MS = 8000;
  */
 type PaletteItem = { href: string; label: string; detail: string; found: boolean; rank: number };
 
-/** A page found only through its group or keywords: below every matching name. */
+/**
+ * A page found by a whole keyword, as "tip" finds Programming cycles: below
+ * names with a word that starts that way, above names that only contain the
+ * letters ("Multipurpose trail").
+ */
+const PAGE_SHORT_NAME_RANK = 2.25;
+/** A page found by its group or the start of a keyword: below every matching name. */
 const PAGE_KEYWORD_RANK = 4;
 
 /**
@@ -63,20 +69,15 @@ const NOTHING_FOUND_YET: Found = { answered: null, records: [], unsearched: [], 
  * its group's or keywords' words. Keywords are not on screen, so a hit in the
  * middle of one ("main" in "cross-domain") would list a page the planner cannot
  * explain. A page whose name holds every word is ranked like a record's name.
- * One that needed its group or a keyword ranks below every name.
  */
 function pageMatchRank(command: AppNavPaletteCommand, query: string): number | null {
-  const words = recordSearchWords(query);
   const label = command.label.toLowerCase();
-  const hidden = `${command.group} ${command.keywords ?? ""}`.toLowerCase().split(/\s+/);
-  let inName = true;
-  for (const typed of words) {
-    const word = typed.toLowerCase();
-    if (label.includes(word)) continue;
-    if (!hidden.some((hiddenWord) => hiddenWord.startsWith(word))) return null;
-    inName = false;
-  }
-  return inName ? recordMatchRank(command.label, query, words) : PAGE_KEYWORD_RANK;
+  const keywords = (command.keywords ?? "").toLowerCase().split(/\s+/);
+  const hidden = [...command.group.toLowerCase().split(/\s+/), ...keywords];
+  const beyondName = recordSearchWords(query.toLowerCase()).filter((word) => !label.includes(word));
+  if (beyondName.length === 0) return recordMatchRank(command.label, query);
+  if (beyondName.every((word) => keywords.includes(word))) return PAGE_SHORT_NAME_RANK;
+  return beyondName.every((word) => hidden.some((hiddenWord) => hiddenWord.startsWith(word))) ? PAGE_KEYWORD_RANK : null;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 /**
@@ -200,6 +200,49 @@ describe("PATCH a project record's wording and dates", () => {
       { table: "project_submittals", values: { submitted_at: "2026-12-18T20:00:00.000Z" } },
       { table: "project_submittals", values: { submitted_at: null } },
     ]);
+  });
+
+  /** 2031 was accepted as the day a milestone was completed. */
+  describe("a completion or sent date the workspace has not reached", () => {
+    // 6 p.m. on December 24 in Los Angeles, already December 25 in UTC.
+    beforeEach(() => { vi.useFakeTimers({ now: new Date("2026-12-25T02:00:00Z"), toFake: ["Date"] }); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it("is refused in plain words and nothing is written", async () => {
+      for (const [payload, message] of [
+        [{ recordType: "milestone", status: "complete", actualDate: "2031-01-01" }, "The completion date cannot be in the future."],
+        [{ recordType: "milestone", actualDate: "2026-12-25" }, "The completion date cannot be in the future."],
+        [{ recordType: "submittal", status: "submitted", submittedOn: "2026-12-25" }, "The sent date cannot be in the future."],
+        [{ recordType: "submittal", submittedAt: "2026-12-25T12:00:00-08:00" }, "The sent date cannot be in the future."],
+      ] as const) {
+        const response = await patch(payload);
+        expect(response.status, JSON.stringify(payload)).toBe(400);
+        expect(await response.json()).toEqual({ error: message });
+      }
+      expect(updates).toEqual([]);
+    });
+
+    it("is not today or earlier on the workspace calendar, and a target date may be ahead", async () => {
+      for (const payload of [
+        { recordType: "milestone", status: "complete", actualDate: "2026-12-24" },
+        { recordType: "submittal", status: "submitted", submittedOn: "2026-12-24" },
+        { recordType: "milestone", targetDate: "2031-01-01" },
+      ]) {
+        expect((await patch(payload)).status, JSON.stringify(payload)).toBe(200);
+      }
+    });
+
+    it("allows a day already begun somewhere when the workspace has no zone of its own", async () => {
+      timeZone = null;
+      vi.setSystemTime(new Date("2026-12-24T22:00:00Z"));
+      expect((await patch({ recordType: "milestone", actualDate: "2026-12-25" })).status).toBe(200);
+      expect((await patch({ recordType: "milestone", actualDate: "2026-12-26" })).status).toBe(400);
+    });
+
+    it("refuses a completion day that does not exist", async () => {
+      expect((await patch({ recordType: "milestone", actualDate: "2026-02-31" })).status).toBe(400);
+      expect(updates).toEqual([]);
+    });
   });
 
   it("still refuses a risk update that names nothing", async () => {

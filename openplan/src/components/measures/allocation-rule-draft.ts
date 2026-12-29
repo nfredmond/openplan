@@ -6,6 +6,7 @@ import {
   type MeasureAllocationRule,
   type MeasureCapBasis,
 } from "@/lib/measures/allocation";
+import { readTypedAmount, readTypedNumber } from "@/lib/money/typed-amount";
 
 /**
  * WHAT THE ORDINANCE FORM HOLDS WHILE SOMEONE IS STILL TYPING IT, and the one
@@ -244,30 +245,23 @@ export function effectiveReference(row: { reference: string; label: string }): s
  * ONLY DECIMAL SPELLINGS ARE ACCEPTED. `Number()` reads `0x64` and `1e2` as
  * 100, and a share silently recorded as 100 because someone's paste carried a
  * stray `x` is the worst available behaviour for a fund an oversight committee
- * audits. A trailing `%` and thousands separators ARE tolerated and normalised
- * away, because a planner types `33.5%` in a box labelled "Share (%)" and
- * `1,000,000` in a box labelled "Amount" every time.
+ * audits. A trailing `%` IS tolerated, because a planner types `33.5%` in a box
+ * labelled "Share (%)" every time. Dollar boxes go through `amountBoxValue`.
  */
 type NumberBoxReading =
   | { kind: "empty" }
   | { kind: "unreadable"; text: string }
   | { kind: "number"; value: number };
 
-/** Digits, with optional 3-digit grouping and an optional fractional part. */
-const DECIMAL_SPELLING = /^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$|^[+-]?\.\d+$/;
-
 function readNumberBox(text: string): NumberBoxReading {
   const trimmed = text.trim();
   if (!trimmed) return { kind: "empty" };
-  const withoutPercent = (trimmed.endsWith("%") ? trimmed.slice(0, -1) : trimmed).trim();
-  if (!DECIMAL_SPELLING.test(withoutPercent)) return { kind: "unreadable", text: trimmed };
-  const value = Number(withoutPercent.replace(/,/g, ""));
-  if (!Number.isFinite(value)) return { kind: "unreadable", text: trimmed };
-  return { kind: "number", value };
+  const value = readTypedNumber(trimmed.replace(/%$/, ""));
+  return value === null ? { kind: "unreadable", text: trimmed } : { kind: "number", value };
 }
 
 function unreadableNumberMessage(text: string): string {
-  return `"${text}" is not a number this form can read. Write it in digits: 33.5, 33.5% and 1,000 are all fine.`;
+  return `"${text}" is not a number this form can read. Write it in digits, such as 33.5 or 33.5%.`;
 }
 
 /**
@@ -286,6 +280,17 @@ function numberBoxValue(
     field: options.field,
     message: reading.kind === "empty" ? options.emptyMessage : unreadableNumberMessage(reading.text),
   });
+  return null;
+}
+
+/** Read one dollar box the way every other dollar box in OpenPlan is read. */
+function amountBoxValue(
+  text: string,
+  options: { field: string; label: string; emptyMessage: string; problems: MeasureRuleProblem[] }
+): number | null {
+  const amount = readTypedAmount(text, options.label);
+  if (amount.ok && amount.value !== null) return amount.value;
+  options.problems.push({ field: options.field, message: amount.ok ? options.emptyMessage : amount.message });
   return null;
 }
 
@@ -463,15 +468,17 @@ export function composeMeasureRuleDraft(draft: MeasureRuleDraft): MeasureRuleDra
         : null;
     const amount =
       item.mode === "amount"
-        ? numberBoxValue(item.amount, {
+        ? amountBoxValue(item.amount, {
             field,
+            label: "amount",
             emptyMessage: "State the amount this deduction takes.",
             problems,
           })
         : null;
     const capAmount = item.capEnabled
-      ? numberBoxValue(item.capAmount, {
+      ? amountBoxValue(item.capAmount, {
           field,
+          label: "cap",
           emptyMessage: "State the most this deduction may take.",
           problems,
         })
@@ -577,8 +584,9 @@ export function composeMeasureRuleDraft(draft: MeasureRuleDraft): MeasureRuleDra
 
     const floor = category.floorEnabled
       ? (() => {
-          const amount = numberBoxValue(category.floorAmount, {
+          const amount = amountBoxValue(category.floorAmount, {
             field: `${field}:floor`,
+            label: "minimum",
             emptyMessage: "State the least a recipient may receive for one period.",
             problems,
           });
