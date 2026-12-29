@@ -679,7 +679,7 @@ export function RtpReportDetail({
                 <p className="module-metric-label">Funding gap after likely</p>
                 <p className="module-metric-value text-sm">{generationContext.fundingSnapshot?.gapAtMost ? "At most " : ""}{formatCurrency(generationContext.fundingSnapshot?.unfundedAfterLikelyAmount)}</p>
                 {generationContext.fundingSnapshot?.gapAtMost ? (
-                  <p className="mt-1 text-xs text-muted-foreground">{noAmountNote(generationContext.fundingSnapshot.pursuedWithoutAmountCount ?? 0)}.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{noAmountNote(generationContext.fundingSnapshot.gapWithoutAmountCount ?? 0)}.</p>
                 ) : null}
                 {generationContext.fundingSnapshot && portfolioNeedNotSetCount(generationContext.fundingSnapshot) > 0 ? (
                   <p className="mt-1 text-xs text-muted-foreground">

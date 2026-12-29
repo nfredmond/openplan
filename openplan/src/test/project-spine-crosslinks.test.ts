@@ -103,7 +103,9 @@ describe("buildProjectSpineCrosslinkSummary", () => {
     expect(summary.rows.find((row) => row.id === "engagement_evidence")?.statusLabel).toBe(
       "Moderation/handoff pending"
     );
-    expect(summary.rows.find((row) => row.id === "funding_profile")?.evidence).toContain("$250,000 remains");
+    expect(summary.rows.find((row) => row.id === "funding_profile")?.evidence).toMatch(/^\$250,000 remains/);
+    const possible = buildProjectSpineCrosslinkSummary({ ...baseInput, funding: { ...baseInput.funding, gapAtMost: true } });
+    expect(possible.rows.find((row) => row.id === "funding_profile")?.evidence).toMatch(/^At most \$250,000 remains/);
     expect(summary.rows.find((row) => row.id === "rtp_packets")?.detail).toContain(
       "roles 1 constrained / 0 illustrative / 0 candidate"
     );
