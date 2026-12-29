@@ -238,6 +238,21 @@ describe("/api/models", () => {
     expect(await response.json()).toMatchObject({ error: "Invalid input" });
   });
 
+  it("POST treats a scenario set from the planner's other workspace as missing", async () => {
+    scenarioMaybeSingleMock.mockResolvedValue({
+      data: { id: SCENARIO_SET_ID, workspace_id: "99999999-9999-4999-8999-999999999999", project_id: "other-project" },
+      error: null,
+    });
+
+    const response = await postModels(
+      jsonRequest({ title: "Mixed", projectId: PROJECT_ID, scenarioSetId: SCENARIO_SET_ID, modelFamily: "travel_demand" })
+    );
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "Scenario set not found" });
+    expect(modelsInsertMock).not.toHaveBeenCalled();
+  });
+
   it("POST creates a model record", async () => {
     const response = await postModels(
       jsonRequest({

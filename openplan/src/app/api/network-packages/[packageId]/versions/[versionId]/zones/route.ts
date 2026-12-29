@@ -55,7 +55,7 @@ export async function POST(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const writeAccess = await requireNetworkPackageWriteAccess(supabase, packageId, user.id);
+  const writeAccess = await requireNetworkPackageWriteAccess(supabase, packageId, user.id, versionId);
   if (!writeAccess.ok) return writeAccess.response;
 
   const { data, error } = await supabase
