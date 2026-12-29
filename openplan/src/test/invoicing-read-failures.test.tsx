@@ -1,4 +1,5 @@
 import { exactCountResult } from "./helpers/exact-count-result";
+import { pagingFake } from "./helpers/paging-fake";
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only",()=>({}));
@@ -59,13 +60,15 @@ const invoicesEqMock = vi.fn(() => ({ order: invoicesOrderMock }));
 const invoicesSelectMock = vi.fn((_columns: string) => ({ eq: invoicesEqMock }));
 
 const milestonesInMock = vi.fn(async () => ({ data: [] as Array<Record<string, unknown>>, error: null }));
-const milestonesSelectMock = vi.fn((_columns: string) => ({ in: milestonesInMock }));
+const milestonesPages = pagingFake(milestonesInMock);
+const milestonesSelectMock = vi.fn((_columns: string) => milestonesPages.chain);
 
 const submittalsInMock = vi.fn(async () => ({ data: [], error: null }));
-const submittalsSelectMock = vi.fn(() => ({ in: submittalsInMock }));
+const submittalsPages = pagingFake(submittalsInMock);
+const submittalsSelectMock = vi.fn(() => submittalsPages.chain);
 
-const fulfillmentInMock = vi.fn(async () => ({ data: [], count: 0, error: null }));
-const fulfillmentSelectMock = vi.fn(() => ({ in: fulfillmentInMock }));
+const fulfillmentPages = pagingFake(async () => ({ data: [], error: null }));
+const fulfillmentSelectMock = vi.fn((_columns: string) => fulfillmentPages.chain);
 
 const fromMock = vi.fn((table: string) => {
   if (table === "funding_award_handoff_fulfillment") return { select: fulfillmentSelectMock };
@@ -144,6 +147,7 @@ async function renderLane() {
 describe("the reimbursement lane does not render a failed read as an answer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    for (const pages of [milestonesPages, submittalsPages, fulfillmentPages]) pages.reset();
 
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
@@ -302,9 +306,9 @@ describe("the reimbursement lane does not render a failed read as an answer", ()
   });
 
   it("discloses an incomplete fulfillment read without calling it an empty schedule", async () => {
-    fulfillmentInMock.mockResolvedValueOnce({ data: [], count: 1, error: null });
+    fulfillmentPages.failPage(1, { message: "statement timeout" });
     await renderLane();
-    expect(fulfillmentSelectMock).toHaveBeenCalledWith("award_id, revision_id, submittal_status, submitted_at, fulfillment_evidence, milestone_status, actual_date", { count: "exact" });
+    expect(fulfillmentSelectMock).toHaveBeenCalledWith("award_id, revision_id, submittal_status, submitted_at, fulfillment_evidence, milestone_status, actual_date");
     expect(screen.getAllByText(/managed award fulfillment/i).length).toBeGreaterThan(0);
   });
 

@@ -46,7 +46,9 @@ vi.mock("@/lib/supabase/server", () => ({
       const answer = (value: unknown) => (read ??= hold(table, value));
       const query = {
         select: () => query, eq: () => query, in: () => query, order: () => query,
-        range: async (from: number) => ({ data: from === 0 ? invoices : [], error: null }),
+        range: async (from: number) => table === "client_invoices"
+          ? { data: from === 0 ? invoices : [], error: null }
+          : hold(table, { data: [], error: null }),
         maybeSingle: () => answer({ data: {}, error: null }),
         then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) =>
           answer({ data: rows, count: rows.length, error: null }).then(resolve, reject),
