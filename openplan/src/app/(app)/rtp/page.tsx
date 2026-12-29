@@ -8,7 +8,6 @@ import { buildProjectFundingStackSummary, countPossibleGaps } from "@/lib/projec
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import {
   getReportNavigationHref,
-  getReportPacketFreshness,
   getRtpPacketPresetAlignment,
 } from "@/lib/reports/catalog";
 import { buildProjectGrantModelingEvidenceByProjectId } from "@/lib/grants/modeling-evidence";
@@ -21,7 +20,8 @@ import {
   buildRtpCycleWorkflowSummary,
   summarizeRtpPortfolioRoles,
 } from "@/lib/rtp/catalog";
-import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { loadReportPacketFreshness, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
+import { isPacketFreshnessLabel, PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   loadCurrentWorkspaceMembership,
@@ -304,6 +304,12 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   );
 
   classifyRead(reads, "the section layout of those packets", packetSectionsResult);
+  const packetLoad = await loadReportPacketFreshness(supabase, {
+    workspaceId: membership.workspace_id,
+    reportIds: latestPacketReportIds,
+  });
+  classifyRead(reads, "the plan records those packets are compared with", { error: packetLoad.failures[0] });
+  const packetFreshnessById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry.freshness]));
   const packetSectionsByReportId = new Map<string, ReportSectionRow[]>();
   for (const section of packetSectionsResult.data ?? []) {
     const current = packetSectionsByReportId.get(section.report_id) ?? [];
@@ -324,13 +330,9 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         publicReviewOpenAt: cycle.public_review_open_at,
         publicReviewCloseAt: cycle.public_review_close_at,
       });
+      // The packet page and the reports list ask the same loader, so all three give one answer.
       const packetFreshness = packetReport
-        ? getReportPacketFreshness({
-            latestArtifactKind: packetReport.latest_artifact_kind,
-            generatedAt: packetReport.generated_at,
-            // Report row writes happen during generation; compare freshness to the upstream RTP source.
-            updatedAt: cycle.updated_at,
-          }).label
+        ? (packetFreshnessById.get(packetReport.id) ?? UNASSESSED_PACKET_FRESHNESS).label
         : null;
       // A layout that could not be read is not a changed layout. Only a layout
       // known to differ is put back to the standard one.
@@ -419,6 +421,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         ),
         packetReport,
         packetAttention,
+        packetCompared: packetFreshness === null || isPacketFreshnessLabel(packetFreshness),
         packetNavigationHref,
         grantsFollowThrough,
         readiness,

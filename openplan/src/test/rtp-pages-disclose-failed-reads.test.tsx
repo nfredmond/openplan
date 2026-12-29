@@ -30,6 +30,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  *       is genuinely nothing.
  */
 
+vi.mock("server-only", () => ({}));
+
 const notFoundMock = vi.fn(() => {
   throw new Error("NEXT_NOT_FOUND");
 });

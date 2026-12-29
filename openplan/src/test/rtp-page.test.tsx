@@ -1,3 +1,4 @@
+import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { pagingFake } from "./helpers/paging-fake";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
@@ -6,6 +7,36 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
 const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
   pagingFake(() => read(...args), { serverCap: 1000 }).chain;
+
+vi.mock("server-only", () => ({}));
+
+/** Rows only the packet comparison reads, and the reads that should fail. */
+let planTables: Db = {};
+let planReadErrors: Record<string, string> = {};
+/** What each packet's file recorded beyond which plan it came from. */
+let savedPacketContext: Record<string, unknown> = {};
+// The real shared rule, over the same plans, links and packets the page lists.
+vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
+  return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
+    const rows = async (read: () => Promise<{ data: Array<Record<string, unknown>> | null }>) => (await read())?.data ?? [];
+    const reports = (await rows(reportsOrderMock)).map((row) => ({ workspace_id: options.workspaceId, project_id: null, ...row }));
+    const cycles = await rows(rtpCyclesOrderMock);
+    const db: Db = {
+      reports,
+      rtp_cycles: cycles,
+      project_rtp_cycle_links: await rows(projectRtpLinksInMock),
+      report_artifacts: reports.flatMap((row: Record<string, unknown>) => row.generated_at
+        ? [{ id: `file-${row.id}`, report_id: row.id, generated_at: row.generated_at, metadata_json: {
+          generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: row.updated_at },
+          sourceContext: { reportOrigin: "rtp_cycle_packet", rtpCycleId: row.rtp_cycle_id,
+            rtpCycleUpdatedAt: cycles.find((cycle) => cycle.id === row.rtp_cycle_id)?.updated_at, ...savedPacketContext },
+        } }] : []),
+      ...planTables,
+    };
+    return actual.loadReportPacketFreshness(createFakeSupabase(db, planReadErrors).client, options);
+  } };
+});
 
 const createClientMock = vi.fn();
 const redirectMock = vi.fn((..._args: unknown[]) => {
@@ -177,6 +208,9 @@ async function renderPage(searchParams: Record<string, string> = {}) {
 describe("RtpPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    planTables = {};
+    planReadErrors = {};
+    savedPacketContext = {};
 
     authGetUserMock.mockResolvedValue({
       data: {
@@ -603,6 +637,24 @@ describe("RtpPage", () => {
     expect(newestFilesInMock).toHaveBeenCalledWith("id", ["report-project-1"]);
     // No request names the stored column whole, which also holds the report document.
     for (const [columns] of reportsSelectMock.mock.calls) expect(columns).not.toMatch(/metadata_json(?!->sourceContext::text)/);
+  });
+
+  it("calls a packet out of date when a chapter changed, though the plan's own row did not move", async () => {
+    reportsOrderMock.mockResolvedValue({ data: [packet("rtp-1", "2026-04-14T07:00:00.000Z")], error: null });
+    planTables = { rtp_cycle_chapters: [{
+      id: "chapter-7", rtp_cycle_id: "rtp-1", title: "Adoption package", section_type: "compliance", status: "in_progress",
+      summary: null, content_markdown: "New text.", sort_order: 70, updated_at: "2026-04-14T09:00:00.000Z",
+    }] };
+    const changed = await renderPage();
+    expect(screen.getByText(/^Out of date\. Made April 14, 2026/)).toBeInTheDocument();
+    changed.unmount();
+
+    // A read that failed cannot say the packet is up to date, and says so.
+    planTables = {};
+    planReadErrors = { rtp_cycle_chapters: "permission denied" };
+    await renderPage();
+    expect(screen.getByText(/^Made April 14, 2026 .* Could not be compared with the plan\.$/)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 
   it("does not treat the packet report self-write as stale immediately after generation", async () => {

@@ -69,6 +69,7 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
   project_issues: { projects: { fk: "project_id", parent: "projects" } },
   stage_gate_decisions: { projects: { fk: "project_id", parent: "projects" } },
   funding_opportunities: { projects: { fk: "project_id", parent: "projects" } },
+  project_rtp_cycle_links: { projects: { fk: "project_id", parent: "projects" } },
   funding_awards: { projects: { fk: "project_id", parent: "projects" } },
   billing_invoice_records: { projects: { fk: "project_id", parent: "projects" } },
   // Engagement comments are scoped through their CAMPAIGN, and the campaign's
