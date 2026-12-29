@@ -37,6 +37,7 @@ import { buildInterpretationFacts } from "@/lib/ai/interpret";
 import { describeCrashSafety, type CrashSummary } from "@/lib/data-sources/crashes";
 import { notDeterminedJustice40 } from "@/lib/data-sources/equity-designation/types";
 import { CORRIDOR_DECISION_USE_STATUS } from "@/lib/analysis/decision-use";
+import { evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
 
 const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
 const USER_ID = "33333333-3333-4333-8333-333333333333";
@@ -560,6 +561,8 @@ describe("the results board a planner actually sees, fed by what the API persist
     expect(persisted.metrics.accessibilityScore).toBeNull();
     expect(typeof (persisted.metrics.rawScores as Record<string, unknown>).equityScore).toBe("number");
     expect(typeof (persisted.metrics.rawScores as Record<string, unknown>).accessibilityScore).toBe("number");
+    // The run is finished, so a withheld score is no reason to refuse its report.
+    expect(evaluateReportArtifactGate(persisted).missingArtifacts).not.toContain("metrics.overallScore");
 
     renderBoard(boardResultFrom(persisted));
 

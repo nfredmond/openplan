@@ -126,5 +126,11 @@ export function scoreWithheldReason(
   const presentation = metrics?.scorePresentation as Partial<Record<string, { withheldReason?: unknown }>> | undefined;
   const presentationKey = key.replace("Score", "") as "accessibility" | "safety" | "equity" | "overall";
   const reason = presentation?.[presentationKey]?.withheldReason;
-  return typeof reason === "string" ? reason : null;
+  if (typeof reason === "string") return reason;
+  if (!metrics || key !== "overallScore") return null;
+  // Older runs recorded no reason, but the composite goes with its parts.
+  const parts = (["accessibility", "safety", "equity"] as const).filter(
+    (part) => scoreValueForPresentation(metrics, `${part}Score`) === null
+  );
+  return parts.length > 0 ? `It is built from three scores, and this run has no ${parts.join(" or ")} score to show.` : null;
 }

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { DecisionUseDisclosure } from "@/lib/analysis/decision-use";
+import { scoreWithheldReason } from "@/lib/analysis/score-presentation";
 import type { AnalysisResult } from "./_types";
 import { withPlanningContext } from "@/lib/projects/planning-context";
 import type {
@@ -130,7 +131,7 @@ export function ExploreCurrentResultCard({
               <p className="mt-2 text-sm text-muted-foreground">
                 {typeof analysisResult.metrics.overallScore === "number"
                   ? "OpenPlan screening composite. No qualitative score bands have been validated."
-                  : analysisResult.metrics.scorePresentation?.overall.withheldReason ?? "Composite overall score is withheld because required source evidence is unavailable; supported component evidence remains below."}
+                  : scoreWithheldReason(analysisResult.metrics, "overallScore") ?? "Composite overall score is withheld because required source evidence is unavailable; supported component evidence remains below."}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

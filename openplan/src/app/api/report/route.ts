@@ -8,7 +8,7 @@ import { resolveCensusScoreInputCoverage } from "@/lib/analysis/census-score-inp
 import { renderReportPdf } from "@/lib/reports/pdf";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
-import { evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
+import { describeMissingArtifacts, evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
 import {
@@ -766,7 +766,7 @@ export async function POST(request: NextRequest) {
     if (gateResult.decision === "HOLD") {
       return NextResponse.json(
         {
-          error: "Required report artifacts missing",
+          error: `No report was made. This run is missing: ${describeMissingArtifacts(gateResult.missingArtifacts)}. Run the analysis again, then make the report from the new run.`,
           decision: gateResult.decision,
           missingArtifacts: gateResult.missingArtifacts,
         },

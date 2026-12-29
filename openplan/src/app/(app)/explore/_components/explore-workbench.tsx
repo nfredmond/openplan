@@ -495,6 +495,25 @@ export function ExploreWorkbench({
     setActiveDatasetOverlayId,
   });
 
+  const requestReport = async (format: "html" | "pdf") => {
+    const response = await fetch("/api/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        runId: analysisResult?.runId,
+        format,
+        template: reportTemplate,
+        mapViewState: currentMapViewState,
+      }),
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      throw new Error(payload.error ?? "The report was not made. Try again.");
+    }
+    return response;
+  };
+
   const generateReport = async () => {
     if (!analysisResult?.runId) {
       setError("Run an analysis before generating a report.");
@@ -505,24 +524,7 @@ export function ExploreWorkbench({
     setIsGeneratingReport(true);
 
     try {
-      const response = await fetch("/api/report", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          runId: analysisResult.runId,
-          template: reportTemplate,
-          mapViewState: currentMapViewState,
-        }),
-      });
-
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(payload.error ?? "Report generation failed.");
-      }
-
-      const html = await response.text();
+      const html = await (await requestReport("html")).text();
       const reportWindow = window.open("", "_blank");
       if (!reportWindow) {
         throw new Error("Popup blocked. Allow popups to view the report.");
@@ -547,24 +549,7 @@ export function ExploreWorkbench({
     setIsDownloadingPdf(true);
 
     try {
-      const response = await fetch("/api/report", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          runId: analysisResult.runId,
-          format: "pdf",
-          template: reportTemplate,
-          mapViewState: currentMapViewState,
-        }),
-      });
-
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(payload.error ?? "PDF report generation failed.");
-      }
-
+      const response = await requestReport("pdf");
       const blob = await response.blob();
       const disposition = response.headers.get("content-disposition");
       const nameMatch = disposition?.match(/filename=\"([^\"]+)\"/i);
@@ -579,8 +564,7 @@ export function ExploreWorkbench({
       link.remove();
       window.URL.revokeObjectURL(url);
     } catch (reportError) {
-      const message = reportError instanceof Error ? reportError.message : "PDF report generation failed.";
-      setError(message);
+      setError(describeRequestFailure(reportError, "download the PDF report"));
     } finally {
       setIsDownloadingPdf(false);
     }
@@ -1104,7 +1088,7 @@ export function ExploreWorkbench({
             ) : (
               <>
                 <ReadOnlyAccessNote />
-                {error ? <ErrorState compact title="Input review required" description={error} /> : null}
+                {error ? <ErrorState compact title="Could not continue" description={error} /> : null}
               </>
             )}
           </div>

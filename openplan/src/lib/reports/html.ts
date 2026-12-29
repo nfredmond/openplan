@@ -10,7 +10,7 @@ import {
   AGREEMENT_NO_AVERAGE_STATEMENT,
   type DualDemandAgreementSnapshotV1,
 } from "@/lib/models/verified-dual-demand-agreement";
-import { evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
+import { describeMissingArtifacts, evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
 import { type ProjectStageGateSnapshot } from "@/lib/stage-gates/summary";
 import { listStageGateTemplates } from "@/lib/stage-gates/template-loader";
 import { stageGateTemplateRegistry } from "@/lib/stage-gates/template-registry";
@@ -104,7 +104,7 @@ import {
 // runtime (narrative-drafts imports compactModelRunKpiLine from here).
 import type { AcceptedSectionNarrative } from "@/lib/reports/narrative-drafts";
 import { formatMoney } from "@/lib/money/format";
-import { scoreValueForPresentation, type HeadlineScoreKey } from "@/lib/analysis/score-presentation";
+import { scoreValueForPresentation, scoreWithheldReason, type HeadlineScoreKey } from "@/lib/analysis/score-presentation";
 import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { normalizeMapViewState, summarizeMapViewState } from "@/lib/analysis/map-view-state";
 import { resolveSiteOrigin } from "@/lib/public-page-metadata";
@@ -565,6 +565,12 @@ function timelineMarkup(data: ReportGenerationData): string {
     .join("")}</ol>`;
 }
 
+/** Why a run shows no overall score, or nothing when it has one. */
+function withheldScoreNote(metrics: Record<string, unknown>): string {
+  if (scoreValueForPresentation(metrics, "overallScore") !== null) return "";
+  return `<p class="meta">Overall score withheld. ${esc(scoreWithheldReason(metrics, "overallScore") ?? "This run did not record why.")}</p>`;
+}
+
 function runMarkup(run: RunRecord): string {
   const metrics = run.metrics ?? {};
   const gate = evaluateReportArtifactGate(run);
@@ -590,6 +596,7 @@ function runMarkup(run: RunRecord): string {
       <div><span class="metric-label">Overall score</span><strong>${esc(score)}</strong></div>
       <div><span class="metric-label">Recorded run confidence (not validation)</span><strong>${esc(confidence)}</strong></div>
     </div>
+    ${withheldScoreNote(metrics)}
     <p class="meta">The source status below belongs to this linked analysis run. It does not describe the separately selected project collision acquisition in the Reported collisions section.</p>
     <div class="transparency-grid">
       ${transparency
@@ -604,7 +611,7 @@ function runMarkup(run: RunRecord): string {
     </div>
     ${
       gate.missingArtifacts.length > 0
-        ? `<div class="warning-box"><strong>On hold.</strong><p>Missing from this run: ${esc(gate.missingArtifacts.join(", "))}</p></div>`
+        ? `<div class="warning-box"><strong>On hold.</strong><p>Missing from this run: ${esc(describeMissingArtifacts(gate.missingArtifacts))}.</p></div>`
         : ""
     }
     <p><strong>Question asked:</strong> ${esc(run.query_text)}</p>
