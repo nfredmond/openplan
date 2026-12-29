@@ -5,8 +5,8 @@ import {
   USDOT_PARAMETERS,
   USDOT_2026_SOURCE,
 } from "@/lib/bca/workbench/profiles";
-import { bcaLabel, bcaWords } from "@/lib/bca/workbench/labels";
-import { bcaExplanation } from "@/lib/bca/workbench/safety-evidence";
+import { BCA_COUNT_WORDS, bcaLabel, bcaWords } from "@/lib/bca/workbench/labels";
+import { bcaExplanation, importedSafetyOutcome } from "@/lib/bca/workbench/safety-evidence";
 import { Field, NumberField, selectClass, buttonClass } from "./fields";
 export function BcaFlowEditor({
   flow,
@@ -21,6 +21,8 @@ export function BcaFlowEditor({
   onDocument: (doc: BcaDocument) => void;
   onRemove: () => void;
 }) {
+  const outcome = importedSafetyOutcome(flow.id);
+  const wrongUnit = outcome && flow.unit !== outcome;
   const set = <K extends keyof BcaFlow>(key: K, value: BcaFlow[K]) =>
     onChange({ ...flow, [key]: value });
   const at = (key: string) => `flows.${doc.flows.findIndex((row) => row.id === flow.id)}.${key}`;
@@ -92,6 +94,7 @@ export function BcaFlowEditor({
           <select
             className={selectClass}
             value={flow.unit}
+            disabled={!!outcome}
             onChange={(e) => {
               if (focusInvalidAmount(e.currentTarget.closest("section"))) return;
               set("unit", e.target.value as BcaFlow["unit"]);
@@ -102,6 +105,21 @@ export function BcaFlowEditor({
             ))}
           </select>
         </Field>
+        {wrongUnit && (
+          <button
+            type="button"
+            className={buttonClass}
+            onClick={() => onChange({
+              ...flow,
+              unit: outcome,
+              unitValue: null,
+              parameterSourceId: null,
+              annualOverrides: flow.annualOverrides.map((row) => ({ ...row, unitValue: null })),
+            })}
+          >
+            Use {BCA_COUNT_WORDS[outcome]} and clear incompatible rates
+          </button>
+        )}
         <NumberField
           label="First flow year"
           path={at("startYear")}
@@ -163,6 +181,7 @@ export function BcaFlowEditor({
         <select
           className={selectClass}
           value=""
+          disabled={!!wrongUnit}
           onChange={(e) => {
             const p = USDOT_PARAMETERS.find((p) => p.id === e.target.value);
             if (!p || p.unit !== flow.unit) return;

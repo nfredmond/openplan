@@ -22,6 +22,7 @@ import {
   type BcaTreatedSegment,
 } from "@/lib/safety/bca-evidence";
 import { newBcaDocument } from "@/lib/bca/workbench/document";
+import { calculateBcaDocument } from "@/lib/bca/workbench/engine";
 import { loadRoadView } from "@/lib/safety/road-cells";
 import { ANSWERS_THAT_ARE_NOT_WHOLE, censusRoadService, roadCellTable } from "./helpers/road-cells";
 
@@ -456,6 +457,24 @@ describe("a safety stream enters the analysis only when the planner adds it", ()
     expect(next.evidence.map((e) => e.reference)).toEqual([`/reports/${REPORT}`, "https://cmfclearinghouse.fhwa.dot.gov/detail.php?facid=123"]);
     expect(doc.flows).toHaveLength(0);
     expect(() => addBcaSafetyStream(next, plan, a, { outcome: "fatality", persons: null, cmf: 0.75, cmfId: 123 })).toThrow("already in the analysis");
+  });
+
+  it.each(["fatality", "serious-injury"] as const)("keeps imported %s counts in persons on reload and replacement", async (outcome) => {
+    const { plan } = await load(ccrsCrashes(), "kabco_full", "ccrs-ca");
+    const segment = counted(plan.segments[0]);
+    const input = { outcome, persons: 2, cmf: 0.75, cmfId: 123 };
+    const doc = addBcaSafetyStream(newBcaDocument(PROJECT), plan, segment, input);
+    const flow = doc.flows[0];
+    expect(flow.unit).toBe(outcome);
+    expect(calculateBcaDocument(doc).issues.some((i) => i.code === "safety-count-unit")).toBe(false);
+    flow.unit = "crash";
+    flow.unitValue = 9700;
+    flow.parameterSourceId = "usdot-2026-pdo-crash";
+    const reopened = calculateBcaDocument(JSON.parse(JSON.stringify(doc)));
+    expect(reopened.issues).toContainEqual(expect.objectContaining({ code: "safety-count-unit", severity: "error", flowId: flow.id }));
+    expect(reopened.rows.some((r) => r.flowId === flow.id)).toBe(false);
+    expect(reopened.benefitCostRatio).toBeNull();
+    expect(() => addBcaSafetyStream(doc, plan, segment, { ...input, replace: true })).toThrow("quantity unit");
   });
 
   it("replaces a stream's count and factor only when asked, and keeps the planner's other entries", async () => {

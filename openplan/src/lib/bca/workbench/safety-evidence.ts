@@ -40,6 +40,12 @@ function bcaSafetySourceId(reportId: string, segmentId: string, outcome: BcaSafe
   return `safety-${reportId.slice(0, 8)}-${segmentId}-${outcome}`;
 }
 
+/** A safety plan import keeps its outcome in the stream ID even if its source is later removed. */
+export function importedSafetyOutcome(streamId: string): BcaSafetyOutcome | null {
+  const match = /^safety-.+-(fatality|serious-injury)-stream$/.exec(streamId);
+  return match ? match[1] as BcaSafetyOutcome : null;
+}
+
 /** Whether the analysis has a stream for this segment and outcome. A crash source left from a removed stream is not one. */
 export function hasBcaSafetyStream(doc: BcaDocument, reportId: string, segmentId: string, outcome: BcaSafetyOutcome): boolean {
   return doc.flows.some((flow) => flow.id === `${bcaSafetySourceId(reportId, segmentId, outcome)}-stream`);
@@ -115,6 +121,8 @@ export function addBcaSafetyStream(
   if (!input.replace && hasBcaSafetyStream(doc, plan.reportId, segment.segmentId, input.outcome))
     throw new Error("This segment and outcome are already in the analysis. Review the existing stream.");
   const held = doc.flows.find((flow) => flow.id === `${id}-stream`);
+  if (held && held.unit !== input.outcome)
+    throw new Error("Correct the quantity unit under Benefits and costs before replacing this count.");
   if (held?.annualOverrides.length)
     throw new Error("This stream has values for single years, which a new count would not change. Clear them under Benefits and costs first.");
   const result = safetyQuantity({ events: persons, years: plan.years.length, cmf: input.cmf });

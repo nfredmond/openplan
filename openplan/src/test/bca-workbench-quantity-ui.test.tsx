@@ -3,6 +3,22 @@ import { expect, it, vi } from "vitest";
 import { BcaQuantityBuilder } from "@/components/grants/bca-workbench/quantity-builder";
 import { BcaResults } from "@/components/grants/bca-workbench/results";
 import { exampleBcaDocument, newBcaDocument } from "@/lib/bca/workbench/document";
+import { BcaFlowEditor } from "@/components/grants/bca-workbench/flow-editor";
+
+it("keeps a safety plan count in persons and lets a planner repair an old mismatch", () => {
+  const doc = exampleBcaDocument("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  const flow = doc.flows[1];
+  const onChange = vi.fn();
+  const props = { doc, onChange, onDocument: vi.fn(), onRemove: vi.fn() };
+  const id = "safety-12345678-road-segment-fatality-stream";
+  const { rerender } = render(<BcaFlowEditor {...props} flow={{ ...flow, id, unit: "fatality" }} />);
+  expect(screen.getByLabelText("Quantity unit")).toBeDisabled();
+  expect(screen.getByRole("option", { name: /Property-damage-only crash/ })).toBeDisabled();
+  rerender(<BcaFlowEditor {...props} flow={{ ...flow, id, unit: "crash", unitValue: 9700, parameterSourceId: "usdot-2026-pdo-crash" }} />);
+  fireEvent.click(screen.getByRole("button", { name: /Use fatalities and clear/ }));
+  expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ unit: "fatality", unitValue: null, parameterSourceId: null }));
+});
+
 it("preserves a person injury count instead of converting its label to crashes", () => {
   const onChange = vi.fn();
   render(

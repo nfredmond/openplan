@@ -1,7 +1,8 @@
 import { presentValue } from "../engine";
 import { getBcaProfile, USDOT_PARAMETERS } from "./profiles";
 import { bcaDocumentSchema, type BcaDocument } from "./schema";
-import { bcaWords } from "./labels";
+import { BCA_COUNT_WORDS, bcaWords } from "./labels";
+import { importedSafetyOutcome } from "./safety-evidence";
 
 export const WORKBENCH_ENGINE_VERSION = "annual-ledger-1";
 export type BcaIssue = {
@@ -110,6 +111,14 @@ export function calculateBcaDocument(input: BcaDocument) {
   const groups = new Map<string, string[]>();
   for (const flow of doc.flows) {
     const name = flow.label || "Untitled stream";
+    const outcome = importedSafetyOutcome(flow.id);
+    if (outcome && outcome !== flow.unit)
+      add(
+        "safety-count-unit",
+        "error",
+        `${name}: the safety plan counts ${BCA_COUNT_WORDS[outcome]}. Use the matching unit and value per person.`,
+        flow.id,
+      );
     const preset = USDOT_PARAMETERS.find(
       (parameter) => flow.parameterSourceId === `usdot-2026-${parameter.id}`,
     );

@@ -14,6 +14,14 @@ import * as XLSX from "xlsx";
 const project = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const example = () => exampleBcaDocument(project);
 describe("annual BCA calculation", () => {
+  it("keeps an independently counted property-damage-only crash stream usable", () => {
+    const doc = example();
+    Object.assign(doc.flows[1], { category: "safety", unit: "crash", parameterSourceId: "usdot-2026-pdo-crash", unitValue: 9700 });
+    const result = calculateBcaDocument(doc);
+    expect(result.issues.filter((i) => i.severity === "error")).toEqual([]);
+    expect(result.benefitCostRatio).not.toBeNull();
+  });
+
   it("matches an independent annuity and preserves inputs", () => {
     const doc = example(),
       before = JSON.stringify(doc),
