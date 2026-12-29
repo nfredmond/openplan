@@ -77,7 +77,7 @@ export function PageTabNav<Key extends string>({
         />
       ) : null}
 
-      <nav aria-label={ariaLabel} className="module-tabs-list inline-flex items-center" data-testid="page-tabs-nav">
+      <nav aria-label={ariaLabel} className="module-tabs-list inline-flex items-center print:hidden" data-testid="page-tabs-nav">
         {tabs.map((tab) => {
           const isActive = tab.key === activeKey;
           const failed = pageTabHasUnreadable(tab);

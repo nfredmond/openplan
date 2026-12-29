@@ -197,7 +197,7 @@ export function RtpReportDetail({
           {report.latest_artifact_kind ? <StatusBadge tone="neutral">{report.latest_artifact_kind.toUpperCase()}</StatusBadge> : null}
           <StatusBadge tone={releaseReviewSummary.tone}>{releaseReviewSummary.label}</StatusBadge>
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3 print:hidden">
           {cycle ? (
             <>
               <Link href={`/rtp/${cycle.id}`} className="module-inline-action">
