@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useEffectEvent, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 
@@ -223,6 +223,33 @@ export function ProjectWorkspaceCreator() {
       }
     },
   });
+
+  const openFromLink = useEffectEvent(() => {
+    if (!flow.isOpen) flow.open();
+  });
+
+  useEffect(() => {
+    function openForHash() {
+      if (window.location.hash === "#create-project") openFromLink();
+    }
+    // Activating the same fragment twice does not fire another hashchange.
+    function openForClick(event: MouseEvent) {
+      if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (link instanceof HTMLAnchorElement && link.hash === "#create-project" &&
+          link.origin === location.origin && link.pathname === location.pathname &&
+          link.search === location.search && !link.target && !link.hasAttribute("download")) {
+        openFromLink();
+      }
+    }
+    openForHash();
+    window.addEventListener("hashchange", openForHash);
+    document.addEventListener("click", openForClick);
+    return () => {
+      window.removeEventListener("hashchange", openForHash);
+      document.removeEventListener("click", openForClick);
+    };
+  }, []);
 
   // Only the trigger and the flow. The projects page mounts this in its page
   // header, so "New project" opens the questions directly.
