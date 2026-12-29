@@ -23,7 +23,6 @@ import {
 } from "./road-context";
 import { lookUpUsRoadCells, US_ROAD_SOURCE_ID, type UsRoadLookup, type UsRoadPiece } from "./us-road-context-adapter";
 
-export const ROAD_CELL_TABLE = "safety_road_cells";
 /** Cells read or written in one request, and requests open at once. */
 const CELL_BATCH = 50;
 const OPEN_REQUESTS = 6;
@@ -105,7 +104,7 @@ export async function loadRoadView(
   if (projectId && needed.length > 0) {
     const keys = await readEveryPageByIds<{ cell: number; source_vintage: string }>(
       needed.map(String),
-      (batch, from, to) => db.from(ROAD_CELL_TABLE)
+      (batch, from, to) => db.from("safety_road_cells")
         .select("cell, source_vintage")
         .eq("project_id", projectId)
         .eq("source_id", US_ROAD_SOURCE_ID)
@@ -116,7 +115,7 @@ export async function loadRoadView(
       "The stored road cells could not be read in full.",
     );
     // Before the table is installed every place is simply not looked up yet.
-    if (isMissingPublicTable(keys.error, ROAD_CELL_TABLE)) lookUp = undefined;
+    if (isMissingPublicTable(keys.error, "safety_road_cells")) lookUp = undefined;
     else if (keys.error) return null;
     for (const row of keys.data ?? []) addStored(row.source_vintage, Number(row.cell));
   }
@@ -128,7 +127,7 @@ export async function loadRoadView(
       const { vintage, cells } = fresh;
       for (const batch of inBatches([...cells], CELL_BATCH)) {
         try {
-          const { error } = await (lookUp.service() as SupabaseClient).from(ROAD_CELL_TABLE).upsert(
+          const { error } = await (lookUp.service() as SupabaseClient).from("safety_road_cells").upsert(
             batch.map(([cell, { roads, confirmedCount }]) => ({
               project_id: projectId, source_id: US_ROAD_SOURCE_ID, source_vintage: vintage, cell, roads, confirmed_count: confirmedCount,
             })),
@@ -162,7 +161,7 @@ export async function loadRoadView(
   if (projectId && vintage) {
     const cells = needed.filter((cell) => stored.get(vintage)?.has(cell));
     for (const open of inBatches(inBatches(cells, CELL_BATCH), OPEN_REQUESTS)) {
-      const pages = await Promise.all(open.map((batch) => db.from(ROAD_CELL_TABLE)
+      const pages = await Promise.all(open.map((batch) => db.from("safety_road_cells")
         .select("cell, roads")
         .eq("project_id", projectId)
         .eq("source_id", US_ROAD_SOURCE_ID)
