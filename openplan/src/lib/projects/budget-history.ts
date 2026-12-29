@@ -14,11 +14,12 @@ export function isBudgetClear(row: { status: string; title: string; impact_summa
 /** Recorded clears whatever their text says now, and older ones by their text. Null means the history could not be verified. */
 export async function readBudgetClear(supabase: Awaited<ReturnType<typeof createClient>>, projectId: string) {
   const worded = `and(title.like."${prefix}%${suffix}",impact_summary.like."${CLEARED_BUDGET_IMPACT} Approved %")`;
-  const result = await supabase.from("project_decisions").select("id, project_budget_clears(decision_id)")
+  const recorded = await supabase.from("project_decisions").select("id, project_budget_clears(decision_id)")
     .eq("project_id", projectId).eq("status", "approved").or(`project_budget_clears.not.is.null,${worded}`).limit(1).maybeSingle();
   // PostgREST's code for an embed it knows no link for: this installation has no table of clears yet.
-  if (result.error?.code !== "PGRST200") return result.error ? null : Boolean(result.data);
-  const older = await supabase.from("project_decisions").select("id")
-    .eq("project_id", projectId).eq("status", "approved").or(worded).limit(1).maybeSingle();
-  return older.error ? null : Boolean(older.data);
+  const found = recorded.error?.code === "PGRST200"
+    ? await supabase.from("project_decisions").select("id")
+        .eq("project_id", projectId).eq("status", "approved").or(worded).limit(1).maybeSingle()
+    : recorded;
+  return found.error ? null : Boolean(found.data);
 }
