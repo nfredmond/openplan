@@ -2178,7 +2178,7 @@ export function PublicSurveyForm({
 
   return (
     <form className="public-form-shell" onSubmit={handleSubmit} {...rootLanguage}>
-      <h2 className="public-section-title"><Copy of={portalMessageView(translator, "survey.title")} /></h2>
+      <h2 className="public-section-title mb-4"><Copy of={portalMessageView(translator, "survey.title")} /></h2>
       {localProblem ? <div role="alert"><p><PortalRecoveryCopy translator={translator} message="recovery.unreadable"/></p><Button type="button" onClick={() => { const raw=localStorage.getItem(localAnswerKey); if(!raw)return; const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})); const link=document.createElement('a');link.href=url;link.download='unreadable-survey-draft.json';link.click();URL.revokeObjectURL(url); }}><PortalRecoveryCopy translator={translator} message="recovery.download"/></Button><Button type="button" onClick={() => { localStorage.removeItem(localAnswerKey);setLocalProblem(null);setLocalReady(true);requestId.current=null;setAnswers({});setRestoredAnswers({});setFormNonce(nonce=>nonce+1); }}><PortalRecoveryCopy translator={translator} message="recovery.new"/></Button></div> : null}
       {hasUntranslatedCopy ? (
         <p

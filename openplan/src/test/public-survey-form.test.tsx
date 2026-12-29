@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -431,6 +432,16 @@ describe("PublicSurveyForm", () => {
     fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveFocus());
     expect(screen.getByRole("alert")).toHaveTextContent("earlier-id");
+  });
+
+  it("leaves room inside the survey's frame at every width", () => {
+    const css = readFileSync("src/app/globals.css", "utf8").replace(/\r/g, "");
+    const padded = [...css.matchAll(/([^{}]*\.public-form-shell[^{}]*)\{([^{}]*)\}/g)]
+      .filter(([, , body]) => /padding:/.test(body))
+      .map(([, selector]) => selector.trim());
+    // Phone, wider, and widest. The phone rule has to beat the one that clears form padding.
+    expect(padded).toHaveLength(3);
+    expect(padded.some((selector) => selector.endsWith(".public-page .public-surface form.public-form-shell"))).toBe(true);
   });
 
   it("gives no map instructions when there is no map to tap", async () => {
