@@ -114,7 +114,7 @@ function applicationPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function openWorkspace(getPayload: Record<string, unknown>, props: { trackedCatalogKey?: string | null } = {}) {
+async function openWorkspace(getPayload: Record<string, unknown>, props: { trackedCatalogKey?: string | null; canEdit?: boolean } = {}) {
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     if ((init?.method ?? "GET") === "GET") {
       return jsonResponse(200, getPayload);
@@ -148,6 +148,51 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
     expect(screen.getByRole("textbox", { name: "New section title" })).toHaveValue("Letters");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Review of walk defect 240: every save in the workspace needs programs.write, so a viewer's edits all ended in a refusal.
+  it("reads the saved application to a viewer with nothing to fill in, move, draft or export", async () => {
+    await openWorkspace(
+      applicationPayload({
+        sections: [
+          sectionRow({ status: "final", final_markdown: "Approved scope text." }),
+          budgetSectionRow({ source: "custom" }),
+        ],
+        attachments: [attachmentRow({ status: "attached", kb_document_id: KB_DOCUMENT_ID, note: "Signed copies on file" })],
+        latestDraftsBySectionId: {
+          [SECTION_ID]: { id: DRAFT_ID, section_id: SECTION_ID, draft_markdown: "Working draft text.", model: null, created_at: "2026-07-27T00:00:00.000Z" },
+        },
+      }),
+      { canEdit: false }
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Project description and scope" }));
+    expect(screen.getByText("Approved scope text.")).toBeInTheDocument();
+    expect(screen.getByText("Working draft text.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Budget and cost estimate" }));
+    expect(screen.getByTestId("never-ai-note")).toBeInTheDocument();
+
+    const checklist = screen.getByTestId("application-attachment-letters-of-support");
+    expect(checklist).toHaveTextContent("Attached");
+    expect(checklist).toHaveTextContent("Note: Signed copies on file");
+    expect(checklist).toHaveTextContent("Fulfilled by Knowledge Base document Adopted active transportation plan");
+
+    for (const role of ["textbox", "combobox", "checkbox"]) expect(screen.queryAllByRole(role), role).toHaveLength(0);
+    // What is left opens and closes; nothing sets up, adds, edits, moves, removes, drafts, attaches or exports.
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Close application workspace",
+      "Project description and scope",
+      "Budget and cost estimate",
+    ]);
+    expect(screen.queryByTestId("application-export")).toBeNull();
+    expect(recordedCalls().every((call) => call.method === "GET")).toBe(true);
+  });
+
+  it("tells a viewer an application is not set up, without the set-up form", async () => {
+    await openWorkspace(applicationPayload({ sections: [], attachments: [] }), { canEdit: false });
+    expect(await screen.findByText("No application is set up yet.")).toBeInTheDocument();
+    expect(screen.queryByTestId("application-init")).toBeNull();
+    expect(screen.queryByRole("button", { name: /initialize/i })).toBeNull();
   });
 
   it("shows a protected code seed in a never-AI budget section and offers explicit code finalization", async () => {

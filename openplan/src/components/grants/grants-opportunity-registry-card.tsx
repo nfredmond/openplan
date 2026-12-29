@@ -87,8 +87,9 @@ export function GrantsOpportunityRegistryCard({
   draftUnavailable?: boolean;
   /**
    * Workspace projects for the link control. Null is a reader who cannot save
-   * (the routes behind this card need programs.write): every form is left out
-   * and the saved decision, notes and dates read as text.
+   * (the routes behind this card need programs.write): the card's forms are
+   * left out and the application workspace opens to read only. The saved
+   * decision, notes and dates are already text higher on the card.
    */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
   /** The workspace's calendar. Dates and times are shown and edited on its clock. */
@@ -337,6 +338,7 @@ export function GrantsOpportunityRegistryCard({
           linkedProjectId={opportunity.project?.id ?? null}
           // A proposal has no template picker and its set-up refuses a catalog key (review 76).
           trackedCatalogKey={trackedCatalogKey}
+          canEdit={canEdit}
         />
 
         {projectHref || programHref || projectGrantModelingEvidence || projectGrantDualDemandAgreementEvidence ? (
@@ -442,24 +444,7 @@ export function GrantsOpportunityRegistryCard({
             </div>
           </details>
           </>
-        ) : (
-          <details className="mt-4" open={isFocused || undefined}>
-            <summary className="cursor-pointer text-sm font-semibold text-foreground">Decision and notes</summary>
-            <dl className="mt-3 space-y-2 text-sm">
-              {([
-                ["Decision", formatFundingOpportunityDecisionLabel(opportunity.decision_state)],
-                ["Fit notes", opportunity.fit_notes],
-                ["Readiness notes", opportunity.readiness_notes],
-                ["Decision rationale", opportunity.decision_rationale],
-              ] as const).map(([label, value]) => (
-                <div key={label}>
-                  <dt className="font-semibold text-foreground">{label}</dt>
-                  <dd className="whitespace-pre-wrap break-words text-muted-foreground">{value || "Not recorded"}</dd>
-                </div>
-              ))}
-            </dl>
-          </details>
-        )}
+        ) : null}
       </div>
     </div>
   );

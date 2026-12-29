@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -252,10 +252,10 @@ describe("GrantsOpportunityRegistryCard", () => {
 
   // Walk defect 240: every save behind this card needs programs.write, and a
   // viewer was offered the decision form, the dates form and the draft button.
-  it("reads the saved decision and notes to a viewer, with no form on the card", () => {
+  it("reads the saved decision and notes to a viewer once, with no form on the card", () => {
     const card = (projectLinkOptions: [] | null) => (
       <GrantsOpportunityRegistryCard
-        opportunity={{ ...baseOpportunity, readiness_notes: null }}
+        opportunity={baseOpportunity}
         activeFocusedOpportunityId="op-1"
         projectGrantModelingEvidence={null}
         projectLinkOptions={projectLinkOptions}
@@ -268,11 +268,10 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(screen.queryByTestId("narrative-draft-panel")).toBeNull();
     expect(screen.queryByText("Save award conditions")).toBeNull();
     expect(screen.getByRole("link", { name: "Award conditions" })).toHaveAttribute("href", "/grants/award-conditions?opportunityId=op-1");
-    const saved = screen.getByText("Decision and notes").closest("details") as HTMLElement;
-    expect(saved).toHaveTextContent("Fit notesStrong fit");
-    expect(saved).toHaveTextContent("Readiness notesNot recorded");
-    expect(saved).toHaveTextContent("Decision rationaleBoard approved pursue");
-    for (const role of ["textbox", "combobox", "checkbox"]) expect(within(saved).queryAllByRole(role), role).toHaveLength(0);
+    // The card's own list and badge are the record. A second copy under the focused card made a viewer read each note twice.
+    expect(screen.queryByText("Decision and notes")).toBeNull();
+    for (const text of ["Strong fit", "NEPA cleared", "Board approved pursue", "Pursuing"]) expect(screen.getAllByText(text), text).toHaveLength(1);
+    for (const role of ["textbox", "combobox", "checkbox"]) expect(screen.queryAllByRole(role), role).toHaveLength(0);
     // The dates stay on the card.
     expect(screen.getByText(/^Closes June 30, 2027/)).toBeInTheDocument();
 
@@ -281,7 +280,33 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(screen.getByText("Edit recorded dates")).toBeInTheDocument();
     expect(screen.getByTestId("narrative-draft-panel")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Save award conditions" })).toBeInTheDocument();
-    expect(screen.queryByText("Decision and notes")).toBeNull();
+  });
+
+  // Review of 240: the card handed a viewer the whole application workspace, whose saves all need programs.write.
+  it("opens the application workspace to a viewer to read, and to an editor to set up", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ sections: [], attachments: [] }) })));
+    const open = (projectLinkOptions: [] | null) => {
+      const view = render(
+        <GrantsOpportunityRegistryCard
+          opportunity={baseOpportunity}
+          activeFocusedOpportunityId={null}
+          projectGrantModelingEvidence={null}
+          projectLinkOptions={projectLinkOptions}
+        />
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Open application workspace" }));
+      return view;
+    };
+    try {
+      const viewer = open(null);
+      expect(await screen.findByText("No application is set up yet.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Initialize application" })).toBeNull();
+      viewer.unmount();
+      open([]);
+      expect(await screen.findByRole("button", { name: "Initialize application" })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("points the decision at the award form, the project link step, or nowhere", () => {
