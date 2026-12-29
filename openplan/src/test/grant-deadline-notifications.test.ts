@@ -1,15 +1,13 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadWorkNotifications, sweepWorkDeadlines, WORK_NOTIFICATION_WRITE_COLUMNS, WORK_NOTIFICATION_WRITE_PROTOCOL, WORK_SWEEP_SOURCES, type WorkSweepClient } from "@/lib/notifications/work";
 import { capWorkRpcRows, FakeWorkDb, workNotificationUniqueKey, type FakeWorkDbOptions } from "./helpers/fake-work-notification-tables";
-import { blankComments, migrationFiles, readMigration } from "./migrations/read-migrations";
+import { blankComments, readMigration } from "./migrations/read-migrations";
 import { loadSchemaInventory } from "./migrations/schema-inventory";
 import { loadGrantInventory } from "./migrations/grant-inventory";
 
 const MIGRATION = "20261018000001_grant_deadline_changes.sql";
 const sql = () => blankComments(readMigration(MIGRATION));
-const activationProposal = "20261018000004_work_notification_kind_activation.sql";
+const ACTIVATION = "20261229040000_application_closing_reminders.sql";
 const workspace = "11111111-1111-4111-8111-111111111111";
 const creator = "aaaaaaaa-0000-4000-8000-00000000000a";
 const now = new Date("2026-10-18T18:00:00Z");
@@ -31,19 +29,21 @@ async function sweep(rows: Array<Record<string, unknown>>, errors = {}) {
 }
 
 describe("recorded grant deadline notifications", () => {
-  it("preserves the old arbiter in stage one and keeps activation outside migration up", () => {
-    expect(workNotificationUniqueKey("ux_work_notifications_subject_recipient"))
+  it("preserves the old arbiter in stage one and drops it when a later file turns application reminders on", () => {
+    expect(workNotificationUniqueKey("ux_work_notifications_subject_recipient")).toEqual([]);
+    expect(workNotificationUniqueKey("ux_work_notifications_subject_recipient", MIGRATION))
       .toEqual(["subject_table", "subject_id", "recipient_user_id", "due_on"]);
     expect(workNotificationUniqueKey()).toEqual(["subject_table", "subject_id", "recipient_user_id", "due_on", "kind"]);
     expect(sql()).not.toMatch(/DROP\s+INDEX\s+public\.ux_work_notifications_subject_recipient\b/);
     expect(sql()).toMatch(/work_notification_kind_activation\(\)[\s\S]*?SELECT false;/);
     expect(sql()).toContain("GRANT EXECUTE ON FUNCTION public.work_notification_kind_activation() TO service_role");
     expect(sql()).toContain("REVOKE ALL ON FUNCTION public.work_notification_kind_activation() FROM PUBLIC, anon, authenticated, service_role");
-    expect(migrationFiles()).not.toContain(activationProposal);
-    const proposal = blankComments(readFileSync(path.join(process.cwd(), "..", "docs/reviews/2026-10-18-grant-deadline-alerts", activationProposal), "utf8"));
-    expect(proposal).toContain("DROP INDEX public.ux_work_notifications_subject_recipient;");
-    expect(proposal).toMatch(/work_notification_kind_activation\(\)[\s\S]*?SELECT true;/);
-    expect(proposal).not.toMatch(/DROP\s+INDEX[^;]*subject_recipient_kind|DELETE FROM|UPDATE public\.work_notifications/);
+    const activation = blankComments(readMigration(ACTIVATION));
+    expect(activation).toContain("DROP INDEX public.ux_work_notifications_subject_recipient;");
+    expect(activation).toMatch(/work_notification_kind_activation\(\)[\s\S]*?SELECT true;/);
+    expect(activation).toContain("REVOKE ALL ON FUNCTION public.work_notification_kind_activation() FROM PUBLIC, anon, authenticated, service_role");
+    expect(activation).toContain("GRANT EXECUTE ON FUNCTION public.work_notification_kind_activation() TO service_role");
+    expect(activation).not.toMatch(/DROP\s+INDEX[^;]*subject_recipient_kind|DELETE FROM|UPDATE public\.work_notifications/);
   });
 
   it("declares a service-only invoker batch writer with targetless insertion and post-conflict classification", () => {
@@ -73,7 +73,7 @@ describe("recorded grant deadline notifications", () => {
   });
 
   it("lets an old four-column writer insert and retry after stage one without 42P10", async () => {
-    const db = new FakeWorkDb({ tables: {} });
+    const db = new FakeWorkDb({ tables: {}, reminderStage: "bridge" });
     const row = { workspace_id: workspace, recipient_user_id: creator, subject_table: "funding_opportunities", subject_id: "one",
       kind: "grant_decision_due", due_on: "2026-10-19", title: "Synthetic", body: "Existing reminder", project_id: null };
     const write = () => db.from("work_notifications").upsert([row], {
@@ -87,7 +87,7 @@ describe("recorded grant deadline notifications", () => {
   it("models the stage-one four-column collision and the active-stage old-writer refusal", async () => {
     const row = { workspace_id: workspace, recipient_user_id: creator, subject_table: "funding_opportunities", subject_id: "one",
       kind: "grant_decision_due", due_on: "2026-10-19", title: "Synthetic", body: "Existing reminder", project_id: null };
-    const bridge = new FakeWorkDb({ tables: {} });
+    const bridge = new FakeWorkDb({ tables: {}, reminderStage: "bridge" });
     bridge.notifications.push(row);
     const blocked = await bridge.from("work_notifications").upsert([{ ...row, kind: "grant_application_due" }], {
       onConflict: "subject_table,subject_id,recipient_user_id,due_on,kind", ignoreDuplicates: true,
@@ -104,7 +104,7 @@ describe("recorded grant deadline notifications", () => {
 
   it("runs the bridge sweep while explicitly deferring application reminders, including a same-instant collision", async () => {
     const db = new FakeWorkDb({ tables: { funding_opportunities: [opportunity("one"), opportunity("other", "monitor")],
-      workspaces: [{ id: workspace, time_zone: "UTC" }] } });
+      workspaces: [{ id: workspace, time_zone: "UTC" }] }, reminderStage: "bridge" });
     db.notifications.push({ recipient_user_id: creator, subject_table: "funding_opportunities", subject_id: "one",
       kind: "grant_decision_due", due_on: "2026-10-19" });
     const options = { now, horizonDays: 7, loadRoster: async () => ({ ok: true as const, members: [{ userId: creator, email: null, role: "member" }] }) };
@@ -328,7 +328,7 @@ describe("rollout batch classification across existing award kinds", () => {
   beforeEach(() => { resendKey = process.env.RESEND_API_KEY; delete process.env.RESEND_API_KEY; });
   afterEach(() => { if (resendKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = resendKey; });
 
-  function batch(options: Partial<FakeWorkDbOptions> = {}) {
+  function batch(options: Partial<FakeWorkDbOptions> = { reminderStage: "bridge" }) {
     const award = { id: awardId, workspace_id: workspace, project_id: project, created_by: creator,
       title: "Same award", spending_status: "active", obligation_due_at: due, expenditure_deadline_at: due,
       awarded_amount: 100, match_amount: 0, match_posture: "not_required" };
@@ -384,7 +384,7 @@ describe("rollout batch classification across existing award kinds", () => {
   });
 
   it.each([false, true])("inserts both award kinds after activation without an arbiter race, activation during write=%s", async (activateBeforeWrite) => {
-    const { db, award, run } = batch(activateBeforeWrite ? { activateBeforeWrite: true } : { reminderStage: "active" });
+    const { db, award, run } = batch({ reminderStage: activateBeforeWrite ? "bridge" : "active", activateBeforeWrite });
     const result = await run();
     expect(result).toMatchObject({ writeError: null, notificationsCreated: 3, deferredByOldKey: [], digestsComposed: 1 });
     expect(db.notifications.filter((row) => row.subject_id === awardId).map((row) => row.kind).sort()).toEqual([...kinds].sort());
@@ -399,7 +399,7 @@ describe("rollout batch classification across existing award kinds", () => {
     "null", "missing_row", "duplicate_row", "missing_kind", "missing_due", "missing_classification", "extra_field",
     "foreign_subject", "changed_date", "changed_kind", "changed_body", "unknown_classification", "missing_blocker", "same_blocker",
   ])("refuses malformed batch return %s before claiming an inserted row or composing a digest", async (fault) => {
-    const { db, run } = batch({ reminderWriteResult: (envelope) => {
+    const { db, run } = batch({ reminderStage: "bridge", reminderWriteResult: (envelope) => {
       const changed = (envelope.outcomes as Array<Record<string, unknown>>).map((row) => ({ ...row }));
       const deferred = changed.find((row) => row.classification === "deferred_old_key");
       if (fault === "null") return null;
@@ -428,7 +428,7 @@ describe("rollout batch classification across existing award kinds", () => {
     "array", "missing_protocol", "wrong_protocol", "extra_field", "missing_count", "string_count", "negative_count",
     "fraction_count", "unsafe_count", "nan_count", "wrong_requested_count", "wrong_sum", "wrong_status_counts", "missing_outcomes",
   ])("refuses scalar envelope fault %s before any counts or mail", async (fault) => {
-    const { db, run } = batch({ reminderWriteResult: (response) => {
+    const { db, run } = batch({ reminderStage: "bridge", reminderWriteResult: (response) => {
       const envelope = { ...response };
       if (fault === "array") return envelope.outcomes;
       if (fault === "missing_protocol") delete envelope.protocol;

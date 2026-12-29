@@ -205,6 +205,7 @@ const CUSTODY_REFUSALS = [
   { code: "42501", message: "Mapped actuals require a recorded correction", error: "This entry is already part of a contract or work program. Correct it there." },
   { code: "42501", message: "Contract source requires a traceable correction", error: "This entry is already part of a contract or work program. Correct it there." },
   { code: "23514", message: "Reopen the contract before changing its financial source", error: "This entry belongs to a closed contract. Reopen the contract to change it." },
+  { code: "23514", message: "Contract billing identity is retained", error: "This invoice was billed from contract entries, so it cannot be changed or voided once sent. Record a credit under Settlement." },
   { code: "PT409", message: "This accounting period is closed.", error: "This entry is in a closed accounting period. Reopen the period to change it." },
 ] as const;
 

@@ -3,6 +3,11 @@
 October 18, 2026. Source candidate for M13e/B4, based on `cb73e2e61`.
 This does not establish native database or browser acceptance.
 
+December 29, 2026: the proposed 000004 is now the migration
+`20261229040000_application_closing_reminders.sql`, and the proposal file is gone.
+Where the text below calls activation or application reminders pending, that
+file ends the wait once it is installed. A database without it still sends none.
+
 Application-closing and pursue-or-skip deadline additions, changes and removals
 append a journal event and creator notice in the opportunity transaction.
 Each event retains its field, exact old/new instants, actor or unknown actor,

@@ -5,6 +5,7 @@ import { LINKED_RECORD_NOT_FOUND } from "@/lib/http/write-outcome";
 import { fakeLinkTables } from "./helpers/fake-link-tables";
 
 const createClientMock = vi.fn();
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => createClientMock() }));
 vi.mock("@/lib/observability/audit", () => ({
   createApiAuditLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
@@ -12,6 +13,8 @@ vi.mock("@/lib/observability/audit", () => ({
 
 import { PATCH as patchModel } from "@/app/api/models/[modelId]/route";
 import { PATCH as patchPlan } from "@/app/api/plans/[planId]/route";
+import { PATCH as patchProgram } from "@/app/api/programs/[programId]/route";
+import { PATCH as patchReport } from "@/app/api/reports/[reportId]/route";
 
 const uuid = (group: string, n: number) => `${group}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const USER = uuid("1", 1);
@@ -191,12 +194,17 @@ describe.each(ROUTES)("saving link changes on a $kind", ({ kind, patch }) => {
   });
 });
 
-describe("saving plan details over what the person was looking at", () => {
+const id = <Key extends string>(key: Key) => ({ params: Promise.resolve({ [key]: RECORD } as Record<Key, string>) });
+describe.each([
+  ["plans", "active", (request: NextRequest) => patchPlan(request, id("planId"))],
+  ["programs", "submitted", (request: NextRequest) => patchProgram(request, id("programId"))],
+  ["reports", "archived", (request: NextRequest) => patchReport(request, id("reportId"))],
+] as const)("saving details of %s over what the person was looking at", (records, status, patch) => {
   let db: ReturnType<typeof fakeLinkTables>;
-  const stored = () => db.tables.plans[0];
+  const stored = () => db.tables[records][0];
   const save = async (body: unknown) => {
-    const response = await ROUTES[0].patch(
-      new NextRequest(`http://localhost/api/plans/${RECORD}`, {
+    const response = await patch(
+      new NextRequest(`http://localhost/api/${records}/${RECORD}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
@@ -208,9 +216,10 @@ describe("saving plan details over what the person was looking at", () => {
   beforeEach(() => {
     db = fakeLinkTables(
       {
-        plans: [{ id: RECORD, workspace_id: WORKSPACE, title: "Before", status: "draft", summary: null, updated_at: "2027-01-01T00:00:00Z" }],
+        [records]: [{ id: RECORD, workspace_id: WORKSPACE, title: "Before", status: "draft", summary: null, updated_at: "2027-01-01T00:00:00Z" }],
         workspace_members: [{ workspace_id: WORKSPACE, user_id: USER, role: "member" }],
         plan_links: [],
+        report_sections: [{ id: "section", report_id: RECORD }],
       },
       USER
     );
@@ -219,22 +228,22 @@ describe("saving plan details over what the person was looking at", () => {
 
   /** A colleague's save that lands between this request's check and its write. */
   const colleagueSaves = (values: Record<string, unknown>) =>
-    db.before("plans", "update", () => {
-      db.tables.plans[0] = { ...stored(), ...values, updated_at: "2027-01-01T00:05:00Z" };
+    db.before(records, "update", () => {
+      db.tables[records][0] = { ...stored(), ...values, updated_at: "2027-01-01T00:05:00Z" };
     });
 
   it("refuses the same field saved by someone else a moment earlier", async () => {
     colleagueSaves({ title: "Theirs" });
-    const response = await save({ title: "Mine", status: "active", replaces: { title: "Before", status: "draft" } });
+    const response = await save({ title: "Mine", status, replaces: { title: "Before", status: "draft" } });
     expect(response.status).toBe(409);
     expect(response.error).toMatch(/^The title was changed after you opened this form\. Nothing was saved/);
     expect(stored()).toMatchObject({ title: "Theirs", status: "draft" });
   });
 
   it("still saves when the colleague changed something else", async () => {
-    colleagueSaves({ status: "active" });
+    colleagueSaves({ status });
     expect((await save({ title: "Mine", replaces: { title: "Before" } })).status).toBe(200);
-    expect(stored()).toMatchObject({ title: "Mine", status: "active" });
+    expect(stored()).toMatchObject({ title: "Mine", status });
   });
 
   it("accepts the same save sent twice", async () => {
@@ -243,7 +252,35 @@ describe("saving plan details over what the person was looking at", () => {
     expect((await save(body)).status).toBe(200);
   });
 
+  it("refuses a title a colleague changed before this save was sent", async () => {
+    db.tables[records][0] = { ...stored(), title: "Theirs" };
+    expect((await save({ title: "Mine", replaces: { title: "Before" } })).status).toBe(409);
+    expect(stored().title).toBe("Theirs");
+  });
+
+  it("does not say it saved a record deleted meanwhile", async () => {
+    db.before(records, "update", () => { db.tables[records] = []; });
+    expect((await save({ title: "Mine", replaces: { title: "Before" } })).status).toBe(500);
+  });
+
   it("needs a field to change, not only what it replaces", async () => {
     expect((await save({ replaces: { title: "Before" } })).status).toBe(400);
+  });
+});
+
+describe("saving a program's dates", () => {
+  // The form shows minutes, so it cannot say which second was stored.
+  it("compares them to the minute the form showed", async () => {
+    const stored = { id: RECORD, workspace_id: WORKSPACE, nomination_due_at: "2027-06-01T17:00:37+00:00", updated_at: "2027-01-01T00:00:00Z" };
+    const db = fakeLinkTables({ programs: [stored], workspace_members: [{ workspace_id: WORKSPACE, user_id: USER, role: "member" }] }, USER);
+    createClientMock.mockResolvedValue(db.client);
+    const save = async (replaced: string) => (await patchProgram(new NextRequest(`http://localhost/api/programs/${RECORD}`, {
+      method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ nominationDueAt: "2027-07-01T17:00:00.000Z", replaces: { nominationDueAt: replaced } }),
+    }), id("programId"))).status;
+    expect(await save("2027-06-01T17:01:00.000Z")).toBe(409);
+    expect(db.tables.programs[0].nomination_due_at).toBe("2027-06-01T17:00:37+00:00");
+    expect(await save("2027-06-01T17:00:00.000Z")).toBe(200);
+    expect(db.tables.programs[0].nomination_due_at).toBe("2027-07-01T17:00:00.000Z");
   });
 });

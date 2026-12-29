@@ -28,7 +28,7 @@ Install these database changes in this order, then deploy. They change no saved 
 
 ### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
 
-Install the 14 database changes in this order, then deploy. They change no saved record. After `20261229000800_private_comment_codes.sql`, an app older than the release below cannot open comment review or comment history, so install and deploy in one sitting. Run the last two when no crash retrieval is running.
+Install the 15 database changes in this order, then deploy. They change no saved record. After `20261229000800_private_comment_codes.sql`, an app older than the release below cannot open comment review or comment history, so install and deploy in one sitting. Run `20261229030000` and `20261229030100` when no crash retrieval is running.
 
 - `20261229000100_model_links_same_workspace.sql`
 - `20261229000200_record_links_same_workspace.sql`
@@ -44,6 +44,7 @@ Install the 14 database changes in this order, then deploy. They change no saved
 - `20261229020000_safety_road_cells_near_points.sql`
 - `20261229030000_nearby_crashes_by_place.sql`
 - `20261229030100_tract_crash_counts_by_place.sql`
+- `20261229040000_application_closing_reminders.sql`
 
 Before you install, run the check in `docs/ops/hosted-install-windows/20261229-same-workspace-links`. It lists saved links between workspaces that the new rules would refuse.
 
@@ -61,6 +62,9 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - The benefit-cost Evidence tab lists safety plans and counts a plan's crashes only when you ask. Each count shows when it was made and its road edition.
 - The workbench says when a saved safety stream no longer matches its plan or the new count, and changes it only when you replace it.
 - Two people who add the last projects a program can hold no longer both lose their work: one save goes in and the other sees the limit.
+- A Title VI policy with a number that cannot be stored is refused beside the box before anything is saved. If a colleague has already changed the current policy, or the new one cannot be recorded, OpenPlan says which policy is current and keeps your entries.
+- A reporting period or progress report clears an old preview when its dates change and flags reversed dates beside the button.
+- Discarding a draft local measure claim asks first.
 
 **Public engagement**
 
@@ -123,6 +127,16 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - Funding deadlines count days on the workspace calendar, including when clocks change.
 - A recorded funding need stays visible when the remaining gap cannot be worked out.
 - My Work shows the latest change to each grant date you have not read, and drops notices for grants you stop pursuing.
+- Program and report details no longer replace a colleague's change to the same field, and saving report details says so when nothing was saved.
+- The Reports list no longer calls a packet current when its funding was not compared. A Funding not checked filter finds those.
+- You now get an Application closing reminder for each grant call you recorded and are pursuing. These reminders were built in October but were never switched on. The first daily run also reminds you of pursued calls that have already closed, so their decisions can be updated.
+- An award whose obligation and spend-by dates fall on the same day gets both reminders.
+- Contract billing lists only entries not yet on an invoice, with each fee and the total before retention, and asks for a due date or No due date.
+- A client's invoice PDF lists payments, credits, refunds, adjustments, retention still held and the amount due now. If payments cannot be read, no PDF is made.
+- A contract's position shows its limit and how far billing is over it, and a baseline shows how far its task fees are from the approved fee.
+- New costs and imports start with no staff member chosen, and a time entry needs one.
+- Money boxes take dollar signs and commas and refuse more than two decimals instead of rounding.
+- Settlement and delivery lists show only documents with an original file, a dispute larger than the balance is questioned, and a correction is kept when a newer version was saved first.
 
 **Plans**
 

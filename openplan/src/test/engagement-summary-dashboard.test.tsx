@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Children, isValidElement, type ReactNode } from "react";
 import { EngagementNteBar } from "@/components/invoicing/engagement-nte-bar";
 import { ClientInvoiceComposer } from "@/components/invoicing/client-invoice-composer";
+import { ClientInvoiceStatusControl } from "@/components/invoicing/client-invoice-status-control";
 import type { EngagementBilledSummary } from "@/lib/invoicing/receivables";
 import { resolveHourlyRate, type RateTableLike } from "@/lib/invoicing/time-billing";
 import { COUNTED_INVOICE_COLUMNS, countedInvoicesQuery, type CountedInvoiceFixture } from "./helpers/counted-invoices-fake";
@@ -140,6 +141,23 @@ describe("ESComplete dashboard caller", () => {
     // The register the page lists stops at 500 rows. The currencies are read past it.
     expect(await lane(Array.from({ length: 500 }, (_, i) => invoice(`i-${i}`, "USD")))).toEqual([{ addable: true, currency: "USD", stated: ["USD"] }]);
     expect(await lane([...Array.from({ length: 700 }, (_, i) => invoice(`i-${i}`, "USD")), invoice("late", "CAD")])).toEqual([{ addable: false, currency: null, stated: ["CAD", "USD"] }]);
+  });
+  it("marks the due date fixed only on drafts billed from contract entries, and asks only about undated drafts", async () => {
+    const draft = (id: string, more: object = {}) => ({ id, client_id: "client-1", engagement_id: "eng-1", status: "draft", due_date: null, total_amount: 1, invoice_number: id, currency_code: "USD", ...more });
+    results.set("client_invoices", { data: [draft("billed"), draft("typed"), draft("dated", { due_date: "2026-12-31" }), draft("sent", { status: "sent" })], error: null });
+    results.set("contract_billing_sources", { data: [{ id: "s1", invoice_id: "billed" }, { id: "s2", invoice_id: "billed" }], error: null });
+    const fixed = (node: ReactNode): Array<[string, unknown]> => Children.toArray(node).flatMap((child) => {
+      if (!isValidElement<{ invoiceId: string; dueDateFixed?: boolean; children?: ReactNode }>(child)) return [];
+      return child.type === ClientInvoiceStatusControl ? [[child.props.invoiceId, child.props.dueDateFixed] as [string, unknown]] : fixed(child.props.children);
+    });
+    const lane = async (canWriteInvoices: boolean) => fixed(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices, canOpenContracts: true }));
+    expect(await lane(true)).toEqual([["billed", true], ["typed", false], ["dated", false], ["sent", false]]);
+    expect(calls).toContainEqual({ table: "contract_billing_sources", method: "in", args: ["invoice_id", ["billed", "typed"]] });
+    results.set("contract_billing_sources", { data: null, error: { message: "timed out" } });
+    expect((await lane(true)).every(([, fixedState]) => fixedState === "unreadable")).toBe(true);
+    calls.length = 0;
+    await lane(false);
+    expect(calls.some((call) => call.table === "contract_billing_sources")).toBe(false);
   });
   it("links the contract page only for a reader it does not refuse", async () => {
     results.set("invoicing_engagements", { data: [{ id: "eng-1", client_id: "client-1", project_id: "project-1", title: "Corridor contract", status: "active", engagement_kind: "contract" }], error: null });

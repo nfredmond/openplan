@@ -153,6 +153,7 @@ describe("project evidence candidate inventory", () => {
       defaultSelected: false,
       retrievalState: "rendered_on_freeze",
       custodyState: "rendered_on_freeze",
+      knownLimits: expect.arrayContaining([expect.stringContaining("leaves out payments")]),
     });
     expect(inventory.candidates.find((item) => item.id === "aerial_artifact_custody:custody-1")).toMatchObject({
       selectable: false,

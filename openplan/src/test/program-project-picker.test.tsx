@@ -66,7 +66,7 @@ describe("the dates on a program", () => {
     fireEvent.submit(screen.getByLabelText("Title").closest("form")!);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     // The date nobody touched is not sent.
-    expect(sent().body).toEqual({ adoptionTargetAt: "2026-12-01T19:00:00.000Z" });
+    expect(sent().body).toEqual({ adoptionTargetAt: "2026-12-01T19:00:00.000Z", replaces: { adoptionTargetAt: null } });
   });
 });
 
@@ -172,7 +172,8 @@ describe("the project picker on a program", () => {
     await press();
 
     expect(sent()).toEqual({
-      url: "/api/programs/program-1", method: "PATCH", body: { title: "2027 TIP, amended", projectId: "p-elm" },
+      url: "/api/programs/program-1", method: "PATCH",
+      body: { title: "2027 TIP, amended", projectId: "p-elm", replaces: { title: "2027 TIP", projectId: null } },
     });
 
     // Saved once, they are not sent again.
@@ -193,17 +194,17 @@ describe("the project picker on a program", () => {
     answer({ ok: true });
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "2027 TIP, amended" } });
     await press();
-    expect(sent().body).toEqual({ title: "2027 TIP, amended" });
+    expect(sent().body).toEqual({ title: "2027 TIP, amended", replaces: { title: "2027 TIP" } });
 
     answer({ ok: true });
     fireEvent.change(nomination, { target: { value: "2027-07-01T17:00" } });
     await press();
-    expect(sent(1).body).toEqual({ nominationDueAt: "2027-07-01T21:00:00.000Z" });
+    expect(sent(1).body).toEqual({ nominationDueAt: "2027-07-01T21:00:00.000Z", replaces: { nominationDueAt: "2027-03-01T22:00:00.000Z" } });
 
     answer({ ok: true });
     fireEvent.change(nomination, { target: { value: "" } });
     await press();
-    expect(sent(2).body).toEqual({ nominationDueAt: null });
+    expect(sent(2).body).toEqual({ nominationDueAt: null, replaces: { nominationDueAt: "2027-07-01T21:00:00.000Z" } });
   });
 
   it.each([
@@ -259,7 +260,7 @@ describe("the project picker on a program", () => {
 
     answer({ ok: true });
     await press();
-    expect(sent(1).body).toEqual({ title: "Amended" });
+    expect(sent(1).body).toEqual({ title: "Amended", replaces: { title: "2027 TIP" } });
   });
 
   it("points to Projects when the workspace has none", () => {
@@ -281,6 +282,6 @@ describe("the project picker on a program", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Amended" } });
     await press();
 
-    expect(sent().body).toEqual({ title: "Amended" });
+    expect(sent().body).toEqual({ title: "Amended", replaces: { title: "2027 TIP" } });
   });
 });

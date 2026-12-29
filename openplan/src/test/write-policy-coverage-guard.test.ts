@@ -346,10 +346,12 @@ const UNVERIFIED_CALLER_WRITES: Record<string, number> = {
   // projection on purpose: a DELETE returns the caller no record, and asking
   // for the financial columns would 503 every delete on a deployment that has
   // not run 20260805000003.
+  // Read back through saveOverSeenValues too; see the rtp-cycles note below.
+  "src/app/api/programs/[programId]/route.ts": 1,
   // 6 -> 0: generation-writeback observes all returned revisions and handles zero rows.
   "src/app/api/reports/[reportId]/route.ts": 4,
   "src/app/api/rtp-cycles/[rtpCycleId]/public-share/route.ts": 1,
-  // The plan and cycle saves read the row back, but through saveOverSeenValues,
+  // The plan, program and cycle saves read the row back, but through saveOverSeenValues,
   // which the scanner cannot follow (src/lib/api/replaced-fields.ts).
   "src/app/api/rtp-cycles/[rtpCycleId]/route.ts": 1,
   "src/app/api/rtp-cycles/packet-presets/route.ts": 1,

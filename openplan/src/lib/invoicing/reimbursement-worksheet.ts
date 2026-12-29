@@ -632,7 +632,7 @@ function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetIn
   const rows = orderResubmissionsAfterOriginals(selection.lines)
     .map(
       (line) => `<tr>
-        <td>${textOr(line.invoiceNumber, "<span class=\"empty\">Not numbered</span>")}${
+        <td${(line.invoiceNumber?.length ?? 0)>14 ? ' class="long-number"' : ""}>${textOr(line.invoiceNumber, "<span class=\"empty\">Not numbered</span>")}${
           line.resubmitsInvoiceId
             ? `<span class="row-note">resubmits ${textOr(numberById.get(line.resubmitsInvoiceId) ?? null, "a rejected request")}</span>`
             : ""
@@ -672,7 +672,7 @@ function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetIn
           ${rows}
         </tbody>
       </table>
-      <p class="note">Totals for this award appear once, under Award position. This table is the record behind them.</p>
+      <p class="note">Totals for this award appear once, under Award position.</p>
       ${missingDateNotice(selection)}
       ${overCeilingScopeNotice(data, selection)}
     </section>`;
@@ -897,7 +897,14 @@ const DOCUMENT_STYLES = `
   table.lines th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #52607a; border-bottom: 1px solid #c6cdda; padding: 5px 8px; }
   table.lines td { border-bottom: 1px solid #e4e8ef; padding: 6px 8px; vertical-align: top; }
   table.lines time { white-space: nowrap; }
-  .invoices table.lines td:nth-child(-n+2) { overflow-wrap: anywhere; }
+  .invoices table.lines { font-size: 11px; }
+  .invoices table.lines th, .invoices table.lines td { padding: 5px 4px; }
+  .invoices table.lines td:first-child { min-width: 6.5em; overflow-wrap: anywhere; }
+  .invoices table.lines td:first-child:not([colspan]):not(.long-number) { white-space: nowrap; }
+  .invoices table.lines td:nth-child(2) { min-width: 7em; white-space: nowrap; }
+  .invoices table.lines .row-note { white-space: normal; overflow-wrap: anywhere; }
+  .invoices table.lines th:nth-child(n+3):nth-child(-n+5) { width: 12%; }
+  table.lines th.num { text-align: right; }
   table.lines tr.ceiling-explanation { break-inside: avoid; page-break-inside: avoid; }
   table.lines tr.ceiling-explanation td { white-space: pre-wrap; overflow-wrap: anywhere; }
   table.lines tfoot th { border-top: 2px solid #1a2330; border-bottom: none; text-align: right; }

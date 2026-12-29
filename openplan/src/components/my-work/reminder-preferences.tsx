@@ -41,7 +41,7 @@ export function ReminderPreferencesPanel({
   return (
     <article className="module-section-surface" data-testid="reminder-preferences">
       <h2 className="module-section-title">Reminder preferences</h2>
-      <p className="module-note">In-app reminders always stay on. Choose how far ahead they appear and whether OpenPlan also prepares an email digest.</p>
+      <p className="module-note">Choose how far ahead reminders appear and whether OpenPlan also prepares an email digest.</p>
       <div className="mt-4 flex flex-wrap items-end gap-4">
         <label className="space-y-1 text-sm">
           <span className="block font-medium">Advance window</span>
