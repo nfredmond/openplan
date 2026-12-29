@@ -87,7 +87,7 @@ describe("EngagementCloseLoopBuilder", () => {
     await screen.findByRole("button", { name: /unpublish/i });
     // The reason was for publishing, so the next change asks for its own.
     expect(screen.getByLabelText("Reason for this change")).toHaveValue("");
-    expect(hasUnsavedForms()).toBe(false);
+    await waitFor(() => expect(hasUnsavedForms()).toBe(false));
   });
 
   it("names the older comments left out of a capped model draft", async () => {

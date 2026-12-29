@@ -147,7 +147,7 @@ describe("ClientInvoiceComposer", () => {
     fireEvent.submit(form);
     await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
     // The client and terms stay for the next invoice, with nothing left to lose.
-    expect(hasUnsavedForms()).toBe(false);
+    await waitFor(() => expect(hasUnsavedForms()).toBe(false));
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, { body: string }];
     expect(JSON.parse(init.body)).toMatchObject({ invoiceDate: "2026-12-10", dueDate: "2026-12-10" });
   });

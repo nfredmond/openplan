@@ -34,7 +34,7 @@ describe("project budget editor", () => {
     expect(hasUnsavedForms()).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Save budget" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Project budget saved.");
-    expect(hasUnsavedForms()).toBe(false);
+    await waitFor(() => expect(hasUnsavedForms()).toBe(false));
     expect(sent()).toEqual({ budgetAmount: 500000, budgetReplaces: null });
     expect(refresh).toHaveBeenCalled();
   });
