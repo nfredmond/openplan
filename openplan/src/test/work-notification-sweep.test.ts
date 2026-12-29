@@ -887,7 +887,7 @@ describe("the daily deadline sweep", () => {
     await run(db);
 
     // The new kind inherits the unique index rather than a check of its own:
-    // (subject_table, subject_id, recipient_user_id, due_on) is the same key
+    // (subject_table, subject_id, recipient_user_id, due_on, kind) is the key
     // the other six are de-duplicated by.
     expect(db.notifications.filter((row) => row.subject_id === "fa-lapse")).toHaveLength(1);
     // One digest mentioned it, on the first day only. The second run wrote no
