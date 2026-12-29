@@ -21,6 +21,7 @@ import type { EngagementGeometry } from "@/lib/engagement/geometry";
 import type { EngagementDrawMode } from "@/lib/engagement/draw-state";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
 import type { PortalMapFraming } from "@/lib/engagement/public-portal-data";
+import { replaceHeld, type HeldText } from "@/lib/engagement/held-text";
 import { submitPortalInput } from "@/lib/engagement/submit-portal-input";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { PORTAL_DEFAULT_LOCALE, PORTAL_LOCALE_DIRECTION } from "@/lib/engagement/portal-i18n/locales";
@@ -257,8 +258,13 @@ export function PortalSubmissionForm({
   // may be saved under the new one.
   const [restoredKey, setRestoredKey] = useState<string | null>(null);
   const draftReady = restoredKey === draftKey;
-  // The key a cancelled reply was moved from. It goes once the new key holds the text.
-  const movedFrom = useRef<string | null>(null);
+  // Counts reads of the same key again, after another tab wrote to it.
+  const [rereads, setRereads] = useState(0);
+  const heldDraft = useRef<HeldText>({ key: draftKey, text: null });
+  // What a cancelled reply was moved from. It goes once the new key holds the text.
+  const movedFrom = useRef<HeldText | null>(null);
+  // What the resident had here when it was last kept. Null while a read draft goes on screen.
+  const keptWords = useRef<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<PortalDisclosureView | null>(null);
   /*
@@ -313,11 +319,14 @@ export function PortalSubmissionForm({
         let raw: string | null;
         try { raw = localStorage.getItem(draftKey); }
         catch { setRequestId(crypto.randomUUID()); setDraftWarning("recovery.storageUnavailable"); setRestoredKey(draftKey); return; }
+        const before = heldDraft.current;
+        heldDraft.current = { key: draftKey, text: raw };
+        keptWords.current = null;
         let saved = raw ? JSON.parse(raw) : null;
         if (saved && (saved.version !== 1 || typeof saved.body !== "string" || typeof saved.requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(saved.requestId) || [saved.whereWords,saved.categoryId,saved.title,saved.submittedBy,saved.ageBand,saved.zip5,saved.primaryLanguage,saved.householdTenure].some(value => value != null && typeof value !== "string") || (saved.raceEthnicity && (!Array.isArray(saved.raceEthnicity) || saved.raceEthnicity.some((value: unknown) => typeof value !== "string"))) || (saved.priorReceipt && typeof saved.priorReceipt.submissionId !== "string") || (saved.receipt && typeof saved.receipt.submissionId !== "string"))) throw new Error("Unrecognized draft");
         const unsent = saved && !saved.receipt && (saved.hadPhoto || saved.geometry || saved.raceEthnicity?.length || [saved.body, saved.whereWords, saved.categoryId, saved.title, saved.submittedBy, saved.ageBand, saved.zip5, saved.primaryLanguage, saved.householdTenure].some((value) => value?.trim()));
         // In a form already open, only another unsent comment replaces what is on screen.
-        if (restoredKey !== null && !unsent) { saved = null; movedFrom.current = restoredKey; }
+        if (restoredKey !== null && !unsent) { saved = null; movedFrom.current = before; }
         setRequestId((current) => saved?.requestId || current || crypto.randomUUID());
         if (saved) {
           // A photo chosen for the reply does not belong to this comment.
@@ -345,15 +354,26 @@ export function PortalSubmissionForm({
         setDraftWarning("recovery.unreadable");
       }
     });
-  }, [draftKey, draftReady, restoredKey, previewMode, configurationVersionId, shareToken]);
+  }, [draftKey, draftReady, restoredKey, rereads, previewMode, configurationVersionId, shareToken]);
 
   useEffect(() => {
     if (!draftReady || previewMode || !requestId) return;
-    try {
-      localStorage.setItem(draftKey, JSON.stringify({ version: 1, configurationVersionId, requestId, body, whereWords, categoryId, title, submittedBy, ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure, priorReceipt,
-        geometry: place.source === "stage" ? place.geometry ?? inlineGeometry : inlineGeometry, hadPhoto: photoName !== null, photoName: receipt ? undefined : photoName, receipt }));
-      if (movedFrom.current) { localStorage.removeItem(movedFrom.current); movedFrom.current = null; }
-    } catch { setDraftWarning("recovery.storageUnavailable"); }
+    const typed = { body, whereWords, categoryId, title, submittedBy, ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure,
+      geometry: place.source === "stage" ? place.geometry ?? inlineGeometry : inlineGeometry, hadPhoto: photoName !== null, photoName };
+    const words = JSON.stringify(typed);
+    const kept = replaceHeld(
+      heldDraft.current,
+      JSON.stringify({ version: 1, configurationVersionId, requestId, ...typed, priorReceipt, photoName: receipt ? undefined : photoName, receipt }),
+      !receipt && keptWords.current !== null && keptWords.current !== words
+    );
+    if (kept === "blocked") {
+      // What was sent does not stay behind as an unsent copy.
+      if (receipt) replaceHeld(heldDraft.current, null);
+      setDraftWarning("recovery.storageUnavailable");
+      return;
+    }
+    keptWords.current = words;
+    if (kept === "done" && movedFrom.current) { replaceHeld(movedFrom.current, null); movedFrom.current = null; }
   }, [draftReady, previewMode, draftKey, configurationVersionId, requestId, body, whereWords, categoryId, title, submittedBy, place, inlineGeometry, photoName, receipt, ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure, priorReceipt]);
 
   const photoLimit = formatPortalMegabytes(PORTAL_PHOTO_BYTES, bcp47);
@@ -489,11 +509,13 @@ export function PortalSubmissionForm({
 
   function resetForm() {
     // A reply keeps its text under its own key, which nothing writes again.
-    try { localStorage.removeItem(draftKey); } catch { /* Storage may be disabled. */ }
+    const newer = replaceHeld(heldDraft.current, null) === "newer";
     setRequestId(crypto.randomUUID());
     setReceipt(null);
     setDraftWarning(null);
-    setRestoredKey(draftKey);
+    // What another tab wrote since is not cleared but opened.
+    setRestoredKey(newer ? null : draftKey);
+    if (newer) setRereads((count) => count + 1);
     setSubmitted(false);
     setBody("");
     setWhereWords("");
@@ -586,7 +608,11 @@ export function PortalSubmissionForm({
     setIsSubmitting(false);
 
     if (result.ok) {
-      setReceipt({ submissionId: result.submissionId, receivedAt: result.receivedAt, ...sent });
+      const received = { submissionId: result.submissionId, receivedAt: result.receivedAt, ...sent };
+      const copy = heldDraft.current;
+      // Kept at once: the form may have been closed before this reply came.
+      if (copy.text) replaceHeld(copy, JSON.stringify({ ...JSON.parse(copy.text), receipt: received }));
+      setReceipt(received);
       setSubmitted(true);
       setFocusReceipt(true);
       return;

@@ -354,6 +354,8 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "survey.answerGone": "6014c390",
   "survey.leaveBlank": "5f9b719a",
   "survey.draftNotKept": "35b89919",
+  // 2026-12-29: the way back to a saved survey draft after its answers were cleared here; unreviewed machine translations
+  "survey.draftOpen": "39fc0495",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {

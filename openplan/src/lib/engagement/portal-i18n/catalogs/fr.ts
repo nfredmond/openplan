@@ -266,6 +266,7 @@ export const FR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftCheckFailed": "Nous n'avons pas pu vérifier vos réponses enregistrées pour le moment. Si vous en aviez enregistré, elles ne sont pas perdues. Rechargez cette page pour réessayer.",
   "survey.draftSaveFailed": "Vos réponses n'ont pas pu être enregistrées pour le moment. Rien de ce que vous avez saisi n'a été perdu. Vous pouvez réessayer.",
   "survey.draftFilesNotSaved": "Les fichiers joints ne sont pas enregistrés avec vos réponses. Vous devrez les joindre de nouveau.",
+  "survey.draftOpen": "Ouvrir les réponses enregistrées",
   "survey.draftDiscard": "Supprimer les réponses enregistrées",
   "survey.draftDiscarded": "Vos réponses enregistrées ont été supprimées.",
   "survey.draftDiscardFailed": "Vos réponses enregistrées n'ont pas pu être supprimées. Vous pouvez réessayer.",
