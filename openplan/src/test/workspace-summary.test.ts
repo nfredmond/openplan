@@ -1,3 +1,4 @@
+import { comparableAwardFunding } from "@/lib/grants/award-handoff";
 import { chapterPacket } from "./helpers/rtp-chapter-packet";
 import { buildAssistantOperations } from "@/lib/assistant/operations";
 import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
@@ -213,6 +214,18 @@ describe("workspace summary RTP funding review", () => {
     expect(detail(0, 12345.67)).toMatch(/^\$12,345\.67 of awarded funding/);
     expect(detail(12345, 0)).toMatch(/^\$12,345 was/);
   });
+
+  it.each([{ currencies: ["USD"] }, { currencies: ["USD", "USD"] }, { currencies: ["USD", "CAD"] }])(
+    "does not infer why project coverage is unknown for $currencies awards", ({ currencies }) => {
+      const comparableFunding = comparableAwardFunding(currencies.map((currency_code, index) => ({
+        id: String(index), current_handoff_revision_id: "rev-" + index, latest_handoff_revision_id: "rev-" + index,
+        currency_code, awarded_amount: "500.00", match_amount: "0.00",
+      })));
+      expect(comparableFunding.versions).toHaveLength(currencies.length);
+      const review = parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: { comparableFunding } } });
+      expect(review).toEqual({ label: "Funding coverage unknown", needsAttention: true,
+        detail: "The packet does not establish whether the awards cover project costs." });
+    });
 
   it("says a packet had no projects in plain words", () => {
     expect(parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: {

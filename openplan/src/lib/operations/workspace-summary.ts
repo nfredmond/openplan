@@ -583,7 +583,13 @@ export function parseStoredRtpFundingReview(
     return null;
   }
 
-  if(snapshot.comparableFunding) return {label:"Funding coverage unknown",detail:"The awards use different terms or currencies, so they could not be compared with project costs.",needsAttention:true};
+  if (snapshot.comparableFunding) {
+    return {
+      label: "Funding coverage unknown",
+      detail: "The packet does not establish whether the awards cover project costs.",
+      needsAttention: true,
+    };
+  }
   const gapProjectCount = asNumber(snapshot.gapProjectCount) ?? 0;
   const likelyCoveredProjectCount = asNumber(snapshot.likelyCoveredProjectCount) ?? 0;
   const outstandingReimbursementAmount = asNumber(snapshot.outstandingReimbursementAmount);
