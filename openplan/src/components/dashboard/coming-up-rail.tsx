@@ -85,6 +85,7 @@ function Row({ item, today, overdue }: { item: ComingUpItem; today: string; over
           <span className={overdue ? "dashboard-rail-overdue" : undefined}>
             {relativeDays(item.dueOn, today)}
           </span>
+          {item.otherDate ? <span>{item.otherDate}</span> : null}
         </p>
       </div>
     </li>
