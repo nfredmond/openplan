@@ -478,7 +478,7 @@ function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview
         : `${context.counts.linkedDatasets} linked datasets are visible, with ${context.counts.overlayReadyDatasets} already usable as analysis overlays.`,
       recentRunsFailure
         ? unknownBecauseUnread(recentRunsFailure, "recent analysis activity")
-        : `${context.counts.recentRuns} recent analysis runs are visible from the same workspace.`,
+        : `This project has ${pluralize(context.counts.recentRuns, "recent analysis run")}.`,
     ].filter(Boolean) as string[],
     operatorCue: context.stageGateSummary.blockedGate
       ? {

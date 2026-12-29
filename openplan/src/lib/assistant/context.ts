@@ -2322,10 +2322,12 @@ async function loadProjectContext(
           templateId: boundStageGateTemplateId,
         })
       : Promise.resolve(null),
+    // This project's own runs. The workspace's newest are not its evidence.
     supabase
       .from("runs")
       .select("id, title, created_at, summary_text")
       .eq("workspace_id", project.workspace_id)
+      .eq("project_id", project.id)
       .order("created_at", { ascending: false })
       .limit(5),
     supabase
