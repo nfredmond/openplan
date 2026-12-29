@@ -141,9 +141,9 @@ describe("the lapse date is reachable from the project funding lane", () => {
 
     // Not silence, and not a blank. An award with no lapse date is an award
     // whose money can lapse with no warning, and the row says so.
-    expect(
-      screen.getByText(/no lapse date recorded: no expenditure reminder will be sent for this award/)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/No lapse date recorded\. No reminder will be sent for this award\./)).toBeInTheDocument();
+    // The sentence once ran on: "Funds must be spent by no lapse date recorded".
+    expect(screen.queryByText(/Funds must be spent by/)).toBeNull();
   });
 
   it("sends the date to the award PATCH route in the shape its schema accepts", async () => {
@@ -209,7 +209,7 @@ describe("the lapse date is reachable from the project funding lane", () => {
     renderPanel({ expenditureDeadlineAt: undefined });
 
     expect(screen.getByText(/Lapse date not loaded on this view/)).toBeInTheDocument();
-    expect(screen.queryByText(/no lapse date recorded/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/no lapse date recorded/i)).not.toBeInTheDocument();
   });
 
   it("round-trips a calendar date through UTC midnight", () => {

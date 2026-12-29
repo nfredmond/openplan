@@ -121,11 +121,12 @@ export function AwardExpenditureDeadlineControl({
     <div className="mt-1.5">
       <p className="text-label text-muted-foreground">
         <CalendarClock className="mr-1 inline h-3 w-3" aria-hidden />
-        Funds must be spent by{" "}
         {recorded ? (
-          <span className="font-semibold text-foreground">{recorded}</span>
+          <>
+            Funds must be spent by <span className="font-semibold text-foreground">{recorded}</span>
+          </>
         ) : (
-          <span>no lapse date recorded: no expenditure reminder will be sent for this award</span>
+          "No lapse date recorded. No reminder will be sent for this award."
         )}
       </p>
 
