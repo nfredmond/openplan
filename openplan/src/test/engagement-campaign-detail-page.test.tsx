@@ -1656,6 +1656,9 @@ describe("EngagementCampaignDetailPage", () => {
         await renderTabAfresh(tab, failItems);
         // Proof this tab was rendered from the failure, not from the defaults.
         expect(screen.getByText(/Partial campaign data unavailable/i)).toBeInTheDocument();
+        // Said once. The strip marks the tabs and does not repeat the notice above it.
+        expect(screen.queryByTestId("page-tabs-unreadable-notice")).not.toBeInTheDocument();
+        expect(screen.getByTestId("page-tab-unreadable-responses")).toBeInTheDocument();
         expect(screen.queryByText("No comments yet")).not.toBeInTheDocument();
         expect(screen.queryByText("No flagged items")).not.toBeInTheDocument();
         expect(screen.queryByText("Pending: 0")).not.toBeInTheDocument();

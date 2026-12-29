@@ -712,6 +712,7 @@ export default async function EngagementCampaignDetailPage({
         basePath={`/engagement/${campaign.id}`}
         searchParams={query}
         ariaLabel="Campaign sections"
+        statedAbove={reads.all.map((read) => read.label)}
       />
 
       <PageTabPanel tabKey="setup" active={activeTab === "setup"}>
