@@ -62,6 +62,7 @@ import { formatProjectEstimate } from "@/lib/projects/estimated-cost";
 import type { SafetyCrashEvidence } from "@/lib/safety/crash-evidence";
 import { crashAreaBasisLabel, crashBoundaryCountLabel } from "@/lib/safety/crash-study-area";
 import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
+import { backToWholeWord } from "@/lib/whole-words";
 
 export type AtpAppendix = EvidenceAppendix<AtpAppendixKey>;
 
@@ -159,12 +160,12 @@ function notReady<K extends AtpAppendixKey>(
   return absentEvidenceAppendix(shell, "unreadable", read.reason);
 }
 
-/** How long a stored run title is when the analysis route cut it: 57 characters of the question and three dots. */
+/** How long a run title is when the analysis route cut it mid-word: 57 characters of the question and three dots. */
 const CUT_RUN_TITLE_LENGTH = 60;
 
 /**
- * The run's title on the source line. The analysis route stores a long
- * question's first 57 characters and three dots, wherever that falls, so a
+ * The run's title on the source line. The analysis route used to store a long
+ * question's first 57 characters and three dots, wherever that fell, so a
  * title printed "what cr...", and the sentence's own period made four dots
  * (KI-2026-11-16-104). A title cut that way is cut back to its last whole
  * word here and keeps its three dots. A title that already ends its own
@@ -175,11 +176,7 @@ export function atpRunTitleLine(title: string): string {
   // The stored length is read before trimming: the route counts every character it keeps.
   const cut = title.length === CUT_RUN_TITLE_LENGTH && title.endsWith("...");
   if (!cut) return `Run title: ${text}${/[.?!…]$/.test(text) ? "" : "."}`;
-  const kept = text.slice(0, -3);
-  // Ending in a space, the cut fell between two words and the last one is whole.
-  const lastSpace = /\s$/.test(kept) ? -1 : kept.lastIndexOf(" ");
-  const whole = (lastSpace > 0 ? kept.slice(0, lastSpace) : kept).trimEnd();
-  return `Run title: ${whole}...`;
+  return `Run title: ${backToWholeWord(text.slice(0, -3))}...`;
 }
 
 function runSource(run: AtpPacketRun): EvidenceAppendixSource {

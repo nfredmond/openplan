@@ -197,7 +197,7 @@ describe("a planner reaches deadlines and budgets on /projects", () => {
   it("writes status, phase and the kind of deadline as words, not stored values", async () => {
     await renderPage();
     const row = screen.getByRole("link", { name: "Corridor Rehabilitation" }).closest("tr");
-    expect(row).toHaveTextContent("Active · Delivery · Corridor Plan");
+    expect(row).toHaveTextContent("Active · Delivery · Corridor plan");
     expect(row).toHaveTextContent("Deliverable · Aug 1, 2026");
   });
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { PORTAL_PHOTO_BYTES, uploadPortalPhoto } from "@/lib/engagement/portal-photo";
+
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { PortalPriorReceipt, type PriorReceipt, PortalRecoveryCopy } from "./portal-recovery-copy";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -235,7 +237,7 @@ const PENDING_PORTAL_COPY = {
   textMinLength: (count: string) => `At least ${count} characters.`,
   /** → survey.fileHint (the max_files === 1 case reuses portal.photoHint) */
   fileHint: (count: string, one: boolean, limit: string) =>
-    `Up to ${count} JPEG, PNG, or WebP file${one ? "" : "s"}, each up to ${limit}.`,
+    `Up to ${count} JPEG, PNG, or WebP file${one ? "" : "s"}, each resized to fit ${limit}.`,
   /** → survey.fileTooMany */
   fileTooMany: (count: string, one: boolean) => `Attach at most ${count} file${one ? "" : "s"}.`,
 } as const;
@@ -1282,12 +1284,13 @@ type UploadedFile = { path: string; mime: string; size: number; original_name?: 
 
 function FileUploadWidget({
   initialAnswer,
+  onUploadChange,
   question,
   translator,
   shareToken,
   onChange,
   previewMode = false,
-}: WidgetProps & { shareToken: string; previewMode?: boolean }) {
+}: WidgetProps & { shareToken: string; previewMode?: boolean; onUploadChange: (change: number) => void }) {
   const cfg = cfgOf<{ max_files: number; max_size_bytes: number; accept: string[] }>(fileUploadConfigSchema, question.config);
   const [files, setFiles] = useState<UploadedFile[]>(() => {
     const saved = asAnswerRecord(initialAnswer)?.files;
@@ -1297,7 +1300,7 @@ function FileUploadWidget({
   const [uploadError, setUploadError] = useState<PortalDisclosureView | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const sizeLimit = formatPortalMegabytes(cfg.max_size_bytes, translator.bcp47);
+  const sizeLimit = formatPortalMegabytes(Math.min(PORTAL_PHOTO_BYTES, cfg.max_size_bytes), translator.bcp47);
   const fileCount = formatPortalNumber(cfg.max_files, translator.bcp47);
 
   function emit(next: UploadedFile[]) {
@@ -1322,25 +1325,19 @@ function FileUploadWidget({
       setUploadError(portalMessageView(translator, "portal.photoWrongType"));
       return;
     }
-    if (file.size > cfg.max_size_bytes) {
-      setUploadError(portalMessageView(translator, "portal.photoTooLarge", { limit: sizeLimit }));
-      return;
-    }
-
     setUploading(true);
+    onUploadChange(1);
     try {
-      const response = await fetch(`/api/engage/${shareToken}/photo-upload`, {
-        method: "POST",
-        headers: { "content-type": file.type },
-        body: file,
+      const upload = await uploadPortalPhoto(shareToken, file, {
+        maxBytes: cfg.max_size_bytes, accept: cfg.accept,
       });
-      const payload = (await response.json()) as { error?: string; photoPath?: string };
-      if (!response.ok || !payload.photoPath) {
-        // The route's own words, which are English. Thrown so the catch below
-        // marks it as the source language rather than as the participant's.
-        throw new Error(payload.error || "");
+      if (!upload.ok) {
+        setUploadError(upload.photoError === "tooLarge" ? portalMessageView(translator, "portal.photoTooLarge", { limit: sizeLimit })
+          : upload.photoError === "unreadable" ? portalMessageView(translator, "portal.photoUnreadable")
+          : upload.serverMessage ? englishSentence(upload.serverMessage) : portalMessageView(translator, "portal.photoFailed"));
+        return;
       }
-      const next = [...files, { path: payload.photoPath, mime: file.type, size: file.size, original_name: file.name }];
+      const next = [...files, { path: upload.path, mime: upload.mime, size: upload.size, original_name: file.name }];
       setFiles(next);
       emit(next);
     } catch (error) {
@@ -1348,6 +1345,7 @@ function FileUploadWidget({
       setUploadError(fromServer ? englishSentence(fromServer) : portalMessageView(translator, "portal.photoFailed"));
     } finally {
       setUploading(false);
+      onUploadChange(-1);
       if (inputRef.current) inputRef.current.value = "";
     }
   }
@@ -1373,6 +1371,7 @@ function FileUploadWidget({
           </span>
           <button
             type="button"
+            disabled={uploading}
             onClick={() => removeFile(file.path)}
             className="shrink-0 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
@@ -1416,6 +1415,7 @@ function FileUploadWidget({
 }
 
 function QuestionField({
+  onUploadChange,
   question,
   translator,
   shareToken,
@@ -1432,6 +1432,7 @@ function QuestionField({
   /** This participant's saved answer, when they are resuming. */
   initialAnswer?: unknown;
   onChange: (answer: unknown) => void;
+  onUploadChange: (change: number) => void;
   /** Operator preview — reaches only the file widget, the one that uploads on selection. */
   previewMode?: boolean;
 }) {
@@ -1460,6 +1461,7 @@ function QuestionField({
       case "file_upload":
         return (
           <FileUploadWidget
+            onUploadChange={onUploadChange}
             initialAnswer={initialAnswer}
             question={question}
             translator={translator}
@@ -1608,6 +1610,7 @@ export function PublicSurveyForm({
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [submittedBy, setSubmittedBy] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
+  const [pendingUploads, setPendingUploads] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [priorReceipt, setPriorReceipt] = useState<PriorReceipt | null>(null);
   const [receiptId, setReceiptId] = useState<string | null>(null);
@@ -1917,6 +1920,7 @@ export function PublicSurveyForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pendingUploads > 0) return;
     if (previewMode || localProblem) return;
     setError(null);
     setFieldErrors({});
@@ -2185,6 +2189,7 @@ export function PublicSurveyForm({
         */}
         {visibleQuestions.map((question) => (
           <QuestionField
+            onUploadChange={(change) => setPendingUploads((count) => count + change)}
             key={question.id}
             question={question}
             translator={translator}
@@ -2261,7 +2266,7 @@ export function PublicSurveyForm({
           type="button"
           variant="outline"
           size="sm"
-          disabled={isSavingDraft || isSubmitting || previewMode}
+          disabled={isSavingDraft || isSubmitting || pendingUploads > 0 || previewMode}
           onClick={(event) => {
             // A draft may omit required answers, but must not send the last
             // valid allocation while a different amount is on screen.
@@ -2287,7 +2292,7 @@ export function PublicSurveyForm({
             type="button"
             variant="ghost"
             size="sm"
-            disabled={isSavingDraft || isSubmitting || previewMode}
+            disabled={isSavingDraft || isSubmitting || pendingUploads > 0 || previewMode}
             onClick={() => void discardDraft()}
           >
             <Trash2 className="h-4 w-4" />
@@ -2309,7 +2314,7 @@ export function PublicSurveyForm({
         </p>
         <Button
           type="submit"
-          disabled={isSubmitting || previewMode}
+          disabled={isSubmitting || pendingUploads > 0 || previewMode}
           className="min-w-[13rem] justify-center"
         >
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}

@@ -210,14 +210,36 @@ describe("my work — the union read", () => {
     expect(idsOf(blocks.deadlines)).not.toContain("s-accepted");
   });
 
+  it("names the award a submittal goes out under, and says nothing when it names none", async () => {
+    const detail = async (db = buildDb()) => (await load({ db })).result.items.find((item) => item.id === "s-mine")?.detail;
+    expect(await detail()).not.toMatch(/award/i);
+    const db = buildDb();
+    const submittal = db.project_submittals.find((row) => row.id === "s-mine")!;
+    submittal.funding_award_id = db.funding_awards.find((row) => row.title === "Construction award")!.id;
+    expect(await detail(db)).toContain("award Construction award");
+  });
+
   it("leaves out a submittal that has been sent, and lists it again when it comes back", async () => {
     // `s-sent` was due August 3 and NOW is August 11. It is with the reviewer.
     expect(idsOf((await load({ scope: "all_projects" })).result.items)).not.toContain("s-sent");
 
     const db = buildDb();
-    db.project_submittals.find((row) => row.id === "s-sent")!.status = "revise_and_resubmit";
-    const returned = (await load({ db })).result.items.find((item) => item.id === "s-sent");
-    expect(returned).toMatchObject({ isOverdue: true, badge: { label: "Submittal overdue", tone: "danger" } });
+    const packet = db.project_submittals.find((row) => row.id === "s-sent")!;
+    Object.assign(packet, { status: "revise_and_resubmit", submitted_at: "2026-08-03T19:00:00.000Z" });
+    const read = async () => (await load({ db })).result.items.filter((item) => item.id === "s-sent");
+    expect(await read()).toEqual([expect.objectContaining({
+      block: "undated", dueOn: null, isOverdue: false, badge: { label: "Returned for revision", tone: "warning" },
+    })]);
+
+    // A date after the day it was sent is the day to resubmit by, listed once.
+    packet.due_date = "2026-08-20";
+    expect(await read()).toEqual([expect.objectContaining({
+      block: "deadlines", dueOn: "2026-08-20", isOverdue: false, detail: "Resubmit by Aug 20, 2026",
+    })]);
+    packet.due_date = "2026-08-09";
+    expect(await read()).toEqual([expect.objectContaining({
+      block: "deadlines", dueOn: "2026-08-09", isOverdue: true, badge: { label: "Resubmittal overdue", tone: "danger" },
+    })]);
   });
 
   it("does not let a sent submittal take a place under the per-source cap", async () => {
@@ -644,7 +666,8 @@ describe("my work gate history paging", () => {
     expect(selects.stage_gate_decisions).toBe(
       "id, workspace_id, project_id, template_id, gate_id, decision, rationale, decided_at, projects!stage_gate_decisions_project_id_fkey!inner(id, name)"
     );
-    expect(countSelects).toEqual({ stage_gate_decisions: "exact" });
+    // The report freshness read counts too: it ends on the server's total, not on an empty page.
+    expect(countSelects).toEqual({ reports: "exact", stage_gate_decisions: "exact" });
     const pages = queries.filter((query) => query.table === "stage_gate_decisions");
     expect(pages).toHaveLength(2);
     expect(pages.map((page) => page.ops.filter((op) => op.verb === "range"))).toEqual([

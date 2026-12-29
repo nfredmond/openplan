@@ -4,7 +4,13 @@ import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import {
+  custodyRefusal,
+  isWriteFailure,
+  noRowsMatchedResponse,
+  saveFailedResponse,
+  writeMatchedNoRows,
+} from "@/lib/http/write-outcome";
 import { todayInWorkspace } from "@/lib/time/workspace-calendar";
 
 /**
@@ -125,23 +131,6 @@ async function loadSpendEntryAccess(
 }
 
 /**
- * What the ledger's custody triggers say when they refuse a change, and what a
- * planner is told instead. Matched on the trigger's own words as well as its
- * code: 42501 is also what a broken grant raises, and that is not a conflict.
- */
-const CUSTODY_REFUSALS = [
-  { code: "42501", message: "Mapped actuals require a recorded correction", error: "This entry is already part of a contract or work program. Correct it there." },
-  { code: "42501", message: "Contract source requires a traceable correction", error: "This entry is already part of a contract or work program. Correct it there." },
-  { code: "23514", message: "Reopen the contract before changing its financial source", error: "This entry belongs to a closed contract. Reopen the contract to change it." },
-  { code: "PT409", message: "This accounting period is closed.", error: "This entry is in a closed accounting period. Reopen the period to change it." },
-] as const;
-
-function custodyRefusal(error: { code?: string; message: string } | null): NextResponse | null {
-  const refusal = CUSTODY_REFUSALS.find((known) => error?.code === known.code && error.message.startsWith(known.message));
-  return refusal ? NextResponse.json({ error: refusal.error }, { status: 409 }) : null;
-}
-
-/**
  * The integrity check the schema cannot express: a spend entry may only be
  * attributed to a deliverable of ITS OWN project.
  */
@@ -230,7 +219,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     if (error) {
       audit.error("spend_entry_insert_failed", { projectId: project.id, message: error.message });
-      return NextResponse.json({ error: "Failed to record spend entry", details: error.message }, { status: 500 });
+      return saveFailedResponse(error, "Failed to record spend entry");
     }
 
     audit.info("spend_entry_created", {

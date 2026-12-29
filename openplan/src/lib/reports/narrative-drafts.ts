@@ -18,7 +18,7 @@ import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
 import { createHash } from "node:crypto";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
 import { countyRunStageLabelFor } from "@/lib/models/county-onramp";
-import { type ProjectFundingSnapshot } from "@/lib/projects/funding";
+import { fundingGapText, type ProjectFundingSnapshot } from "@/lib/projects/funding";
 import { formatFactDateTime, titleize } from "@/lib/reports/catalog";
 import {
   compactModelRunKpiLine,
@@ -199,7 +199,7 @@ function fundingSnapshotClaims(snapshot: ProjectFundingSnapshot, projectName: st
       ? `${projectName} recorded funding need: ${formatAmount(snapshot.fundingNeedAmount)}.`
       : null,
     snapshot.unfundedAfterLikelyAmount !== null && snapshot.unfundedAfterLikelyAmount > 0
-      ? `${projectName} remaining gap after committed and pursued dollars: ${formatAmount(snapshot.unfundedAfterLikelyAmount)}.`
+      ? `${projectName} remaining gap after committed and pursued dollars: ${fundingGapText(formatAmount(snapshot.unfundedAfterLikelyAmount), snapshot)}.`
       : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0
         ? `${projectName} current committed funding gap: ${formatAmount(snapshot.remainingFundingGap)}.`
         : null,

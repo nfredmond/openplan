@@ -19,7 +19,10 @@ replaces the matching line here.
   Railway address and needs a public route or a Railway check instead.
 - **Deep health and migration check.** The workflow's second step reads
   `/api/health/deep` and the hosted migration list, and fails when the
-  deployed code expects a migration the database lacks. It stays off until the
+  deployed code expects a migration the database lacks. It also fails when a
+  scheduled job in `vercel.json` that has succeeded before goes past its limit
+  (three intervals, or two days and three hours for a daily job); a job that
+  has never succeeded is only a notice. It stays off until the
   owner sets the three values listed under "Secrets and where they live."
 - **Error reports.** Error pages send scrubbed reports to `/api/client-errors`,
   which appear in Vercel's runtime log as `client_error`. They reach Sentry

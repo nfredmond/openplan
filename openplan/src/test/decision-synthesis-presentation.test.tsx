@@ -114,6 +114,27 @@ describe("retained decision synthesis presentation", () => {
     expect(escaped).toContain("&lt;svg onload=unsafe()&gt;");
     expect(escaped).not.toContain("<script>unsafe"); expect(escaped).not.toContain("<img src=x");
   });
+  it.each([[null, false], ["   ", false], ["Main Street crossing", true]])("prints a synthesis source's title %j only when it has text", async (title, printed) => {
+    const saved = await snapshot(), entry = saved.decisionLinks![0].context;
+    if (entry.schema !== 2) throw new Error("Expected new capture");
+    for (const captured of entry.synthesisHistory.histories[0].entries) {
+      const action = JSON.parse(captured.eventText), evidence = JSON.parse(action.context.contextText);
+      const source = JSON.parse(evidence.source.snapshotText); source.items[0].title = title;
+      evidence.source.snapshotText = JSON.stringify(source);
+      action.context.contextText = JSON.stringify(evidence); captured.eventText = JSON.stringify(action);
+    }
+    const html = buildCampaignReviewHtml(saved, "test");
+    const document = new DOMParser().parseFromString(html, "text/html");
+    const headings = [...document.querySelectorAll('[id^="synthesis-source-"] h3')].map(heading => heading.textContent ?? "");
+    // The record's name alone, with no made-up title and no comma left hanging.
+    // (This selection holds no contributions, so the name is not a number.)
+    const name = "Synthesis source 2: A contribution not in this selection";
+    const heading = printed ? `${name}, Main Street crossing` : name;
+    expect(headings).toEqual(["Synthesis source 1: A survey answer not in this selection, SYNTHETIC original question", heading]);
+    const links = [...document.querySelectorAll('a[href^="#synthesis-source-"]')].map(link => link.textContent ?? "");
+    expect(links.filter(link => link === heading)).toHaveLength(3);
+    expect(html).not.toContain("Untitled contribution");
+  });
   it("exports complete action and member registers with exact continuation text", async () => {
     const saved = await snapshot(), book = XLSX.read(await buildCampaignReviewWorkbook(saved, "test"), { type: "buffer" });
     const events = XLSX.utils.sheet_to_json<Record<string, unknown>>(book.Sheets["Synthesis actions"]);

@@ -6,6 +6,7 @@ import { summarizeAwardBalances, type AwardClosureFacts } from "@/lib/grants/rei
 import { roundCurrencyAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
 import { isAwardedFundingOpportunity, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
+import { counted } from "@/lib/text/words";
 
 export type ProjectFundingProfileLike = {
   funding_need_amount?: number | string | null;
@@ -101,7 +102,15 @@ export type ProjectFundingProfileScan = {
   lanes: ProjectFundingProfileScanLane[];
 };
 
-export type ProjectFundingSnapshot = {
+/** What the funding figures leave out. A snapshot has these only when something is left out. */
+export type FundingAmountsLeftOut = {
+  /** Pursued calls behind the likely total with no expected amount. Not known is not $0. */
+  pursuedWithoutAmountCount?: number;
+  /** The gap after likely money leaves out an amount, so it is the most the gap can be. */
+  gapAtMost?: boolean;
+};
+
+export type ProjectFundingSnapshot = FundingAmountsLeftOut & {
   comparableFunding?: ComparableFunding;
   capturedAt: string | null;
   projectUpdatedAt: string | null;
@@ -165,7 +174,7 @@ export type ProjectFundingSnapshot = {
   paidReimbursementCoverageRatio: number | null;
 };
 
-export type PortfolioFundingSnapshot = {
+export type PortfolioFundingSnapshot = FundingAmountsLeftOut & {
   comparableFunding?: ComparableFunding;
   capturedAt: string | null;
   latestSourceUpdatedAt: string | null;
@@ -230,15 +239,46 @@ export function likelyFundingOpportunities<T extends FundingOpportunityLike>(
   );
 }
 
-/** The sum of the expected amounts of `likelyFundingOpportunities`. */
+/**
+ * The expected amounts of `likelyFundingOpportunities`. A call with no amount
+ * is counted, never added as $0: `amount` is null when calls are pursued and
+ * none has one.
+ */
 export function sumLikelyFunding(
   opportunities: readonly FundingOpportunityLike[],
   awards: ReadonlyArray<Pick<FundingAwardLike, "funding_opportunity_id">>
-): number {
-  return likelyFundingOpportunities(opportunities, awards).reduce(
-    (sum, opportunity) => sum + toNumber(opportunity.expected_award_amount),
-    0
-  );
+): { amount: number | null; pursuedCount: number; withoutAmountCount: number } {
+  const pursued = likelyFundingOpportunities(opportunities, awards);
+  const amounts = pursued
+    .map((opportunity) => Number.parseFloat(String(opportunity.expected_award_amount ?? "")))
+    .filter(Number.isFinite);
+  return {
+    amount: pursued.length > 0 && amounts.length === 0 ? null : amounts.reduce((sum, value) => sum + value, 0),
+    pursuedCount: pursued.length,
+    withoutAmountCount: pursued.length - amounts.length,
+  };
+}
+
+/** The one wording for pursued calls nobody entered an amount for. */
+export function noAmountNote(count: number): string {
+  return `No amount on ${counted(count, "pursued call")}`;
+}
+
+const noAmountAside = (count = 0) => (count > 0 ? ` (n${noAmountNote(count).slice(1)})` : "");
+
+/** A printed gap: "$5", or "at most $5 (no amount on 1 pursued call)". */
+export function fundingGapText(amount: string, leftOut: FundingAmountsLeftOut): string {
+  return leftOut.gapAtMost ? `at most ${amount}${noAmountAside(leftOut.pursuedWithoutAmountCount)}` : amount;
+}
+
+/** A printed likely total: "$5", "at least $5 (no amount on 1 pursued call)", or "not recorded" with the same note. */
+export function likelyFundingText(
+  amount: string,
+  summary: FundingAmountsLeftOut & { likelyFundingAmount: number | null }
+): string {
+  if (!summary.pursuedWithoutAmountCount) return amount;
+  const known = summary.likelyFundingAmount !== null && Number.isFinite(summary.likelyFundingAmount);
+  return `${known ? `at least ${amount}` : "not recorded"}${noAmountAside(summary.pursuedWithoutAmountCount)}`;
 }
 
 export function buildProjectFundingStackSummary(
@@ -246,7 +286,11 @@ export function buildProjectFundingStackSummary(
   awards: FundingAwardLike[],
   opportunities: FundingOpportunityLike[] = [],
   invoices: FundingInvoiceLike[] = [],
-  options: { reimbursementWithheldReason?: string | null } = {}
+  options: {
+    reimbursementWithheldReason?: string | null;
+    /** The project's calls did not load, so `opportunities` being empty says nothing. */
+    opportunitiesUnread?: boolean;
+  } = {}
 ) {
   const managed = awards.some((a) => a.latest_handoff_revision_id || a.current_handoff_revision_id);
   if (managed) {
@@ -266,6 +310,7 @@ export function buildProjectFundingStackSummary(
       reason: "Use the exact version/currency snapshot. Target currency and cost basis are not established for comparison.",
       pipelineStatus: "unknown" as ProjectFundingPipelineStatus, pipelineLabel: "Pipeline comparison unassessed", pipelineReason: "Issued opportunity estimates are excluded. Any remaining tranche needs its own source.",
       reimbursementStatus: "unknown" as ProjectFundingReimbursementStatus, reimbursementLabel: "Review version-bound award ledger", reimbursementReason: "Legacy project-wide totals cannot establish comparable award coverage.",
+      pursuedWithoutAmountCount: 0, gapAtMost: false,
       hasTargetNeed: false, coverageRatio:null, pipelineCoverageRatio:null, reimbursementCoverageRatio:null, paidReimbursementCoverageRatio:null,
     };
   }
@@ -275,10 +320,14 @@ export function buildProjectFundingStackSummary(
   const committedMatchAmount = awards.reduce((sum, award) => sum + toNumber(award.match_amount), 0);
   const remainingFundingGap = Math.max(fundingNeedAmount - committedFundingAmount, 0);
   const remainingMatchGap = Math.max(localMatchNeedAmount - committedMatchAmount, 0);
-  const pursuedOpportunities = likelyFundingOpportunities(opportunities, awards);
-  const likelyFundingAmount = sumLikelyFunding(opportunities, awards);
-  const totalPotentialFundingAmount = committedFundingAmount + likelyFundingAmount;
-  const unfundedAfterLikelyAmount = Math.max(fundingNeedAmount - totalPotentialFundingAmount, 0);
+  const likely = sumLikelyFunding(opportunities, awards);
+  const likelyFundingAmount = options.opportunitiesUnread ? Number.NaN : likely.amount ?? Number.NaN;
+  // The dollars on record. An amount nobody entered could only add to them.
+  const recordedFundingAmount = committedFundingAmount + (likely.amount ?? 0);
+  const totalPotentialFundingAmount =
+    recordedFundingAmount > 0 || Number.isFinite(likelyFundingAmount) ? recordedFundingAmount : Number.NaN;
+  const unfundedAfterLikelyAmount = Math.max(fundingNeedAmount - recordedFundingAmount, 0);
+  const gapAtMost = unfundedAfterLikelyAmount > 0 && (likely.withoutAmountCount > 0 || Boolean(options.opportunitiesUnread));
   const awardRiskCount = awards.filter((award) => award.risk_flag === "watch" || award.risk_flag === "critical").length;
   const balances = options.reimbursementWithheldReason ? null : summarizeAwardBalances(awards, invoices);
   const withheld = options.reimbursementWithheldReason ?? (balances ? null
@@ -333,11 +382,11 @@ export function buildProjectFundingStackSummary(
       pipelineStatus = "funded";
       pipelineLabel = "Funded";
       pipelineReason = "Committed awards meet or exceed the current project funding need.";
-    } else if (totalPotentialFundingAmount >= fundingNeedAmount && likelyFundingAmount > 0) {
+    } else if (recordedFundingAmount >= fundingNeedAmount && likelyFundingAmount > 0) {
       pipelineStatus = "likely_covered";
       pipelineLabel = "Likely covered";
       pipelineReason = "Committed awards plus actively pursued opportunities now cover the current project funding need, pending award outcomes.";
-    } else if (totalPotentialFundingAmount > 0) {
+    } else if (recordedFundingAmount > 0) {
       pipelineStatus = "partially_covered";
       pipelineLabel = "Gap remains";
       pipelineReason = "Committed awards plus pursued opportunities cover part of the current funding need, but a gap still remains.";
@@ -346,7 +395,13 @@ export function buildProjectFundingStackSummary(
       pipelineLabel = "Unfunded";
       pipelineReason = "No committed awards or pursued opportunity dollars are attached against the current project funding need.";
     }
-  } else if (totalPotentialFundingAmount > 0) {
+    if (gapAtMost) {
+      pipelineLabel = "Possible gap";
+      pipelineReason = likely.withoutAmountCount > 0
+        ? `${noAmountNote(likely.withoutAmountCount)}, so the gap could be smaller.`
+        : "Funding calls could not be read, so the gap could be smaller.";
+    }
+  } else if (recordedFundingAmount > 0) {
     pipelineStatus = "unknown";
     pipelineLabel = "Funding pipeline logged";
     pipelineReason = "Funding dollars are recorded in awards or pursued opportunities, but no project funding need exists yet to classify posture.";
@@ -428,6 +483,8 @@ export function buildProjectFundingStackSummary(
     remainingFundingGap,
     remainingMatchGap,
     unfundedAfterLikelyAmount,
+    pursuedWithoutAmountCount: likely.withoutAmountCount,
+    gapAtMost,
     awardCount: awards.length,
     opportunityCount: opportunities.length,
     reimbursementPacketCount: invoices.length,
@@ -451,7 +508,7 @@ export function buildProjectFundingStackSummary(
     label,
     reason,
     // The calls behind likelyFundingAmount, not every call decided "pursue".
-    pursuedOpportunityCount: pursuedOpportunities.length,
+    pursuedOpportunityCount: likely.pursuedCount,
     pipelineStatus,
     pipelineLabel,
     pipelineReason,
@@ -460,7 +517,7 @@ export function buildProjectFundingStackSummary(
     reimbursementReason,
     hasTargetNeed: fundingNeedAmount > 0,
     coverageRatio: fundingNeedAmount > 0 ? Math.min(committedFundingAmount / fundingNeedAmount, 1) : null,
-    pipelineCoverageRatio: fundingNeedAmount > 0 ? Math.min(totalPotentialFundingAmount / fundingNeedAmount, 1) : null,
+    pipelineCoverageRatio: fundingNeedAmount > 0 ? Math.min(recordedFundingAmount / fundingNeedAmount, 1) : null,
     reimbursementCoverageRatio:
       balances && committedFundingAmount > 0 ? balances.coveredGross / committedFundingAmount : null,
     paidReimbursementCoverageRatio:
@@ -544,15 +601,22 @@ export function buildProjectFundingProfileScan(input: {
       amount: null,
     });
   } else if (summary.unfundedAfterLikelyAmount > 0) {
+    const likely = summary.gapAtMost && !Number.isFinite(summary.likelyFundingAmount)
+      ? "no likely amount recorded"
+      : `${summary.gapAtMost ? "at least " : ""}${formatScanCurrency(summary.likelyFundingAmount)} likely`;
     lanes.push({
       id: "funding_target",
       label: "Funding target",
       status: summary.committedFundingAmount > 0 || summary.likelyFundingAmount > 0 ? "attention" : "blocked",
       statusLabel: summary.pipelineLabel,
-      detail: `${formatScanCurrency(summary.committedFundingAmount)} committed and ${formatScanCurrency(summary.likelyFundingAmount)} likely against a ${formatScanCurrency(summary.fundingNeedAmount)} target.`,
-      nextAction: `Resolve the remaining ${formatScanCurrency(summary.unfundedAfterLikelyAmount)} funding gap or keep it explicit in RTP/grant packet language.`,
+      detail: `${formatScanCurrency(summary.committedFundingAmount)} committed and ${likely} against a ${formatScanCurrency(summary.fundingNeedAmount)} target.`,
+      nextAction: summary.pursuedWithoutAmountCount
+        ? `${noAmountNote(summary.pursuedWithoutAmountCount)}. Add amounts to confirm the gap.`
+        : summary.gapAtMost
+          ? "Funding calls could not be read. Reload the page to confirm the gap."
+          : `Resolve the remaining ${formatScanCurrency(summary.unfundedAfterLikelyAmount)} funding gap or keep it explicit in RTP/grant packet language.`,
       amount: summary.unfundedAfterLikelyAmount,
-      amountLabel: "still unfunded",
+      amountLabel: summary.gapAtMost ? "still unfunded at most" : "still unfunded",
     });
   } else {
     lanes.push({
@@ -560,10 +624,12 @@ export function buildProjectFundingProfileScan(input: {
       label: "Funding target",
       status: "ready",
       statusLabel: summary.pipelineLabel,
-      detail: `${formatScanCurrency(summary.committedFundingAmount)} committed plus ${formatScanCurrency(summary.likelyFundingAmount)} likely covers the current target need.`,
+      detail: Number.isFinite(summary.likelyFundingAmount)
+        ? `${formatScanCurrency(summary.committedFundingAmount)} committed plus ${summary.pursuedWithoutAmountCount ? "at least " : ""}${formatScanCurrency(summary.likelyFundingAmount)} likely covers the current target need.`
+        : `${formatScanCurrency(summary.committedFundingAmount)} committed covers the current target need.`,
       nextAction: "Keep the funding basis current when award, scope, or estimate records change.",
       amount: summary.totalPotentialFundingAmount,
-      amountLabel: "committed and likely",
+      amountLabel: summary.pursuedWithoutAmountCount ? "committed and likely at least" : "committed and likely",
     });
   }
 
@@ -834,6 +900,14 @@ export function buildProjectFundingProfileScan(input: {
   };
 }
 
+/** Adds nothing when every amount is on record, so such a snapshot is saved exactly as before. */
+export function amountsLeftOut(facts: FundingAmountsLeftOut): FundingAmountsLeftOut {
+  return {
+    ...(facts.pursuedWithoutAmountCount ? { pursuedWithoutAmountCount: facts.pursuedWithoutAmountCount } : {}),
+    ...(facts.gapAtMost ? { gapAtMost: true } : {}),
+  };
+}
+
 export function buildProjectFundingSnapshot(input: {
   profile: ProjectFundingProfileLike | null | undefined;
   awards: FundingAwardLike[];
@@ -898,6 +972,7 @@ export function buildProjectFundingSnapshot(input: {
     remainingFundingGap: assessedFundingNumber(summary.remainingFundingGap),
     remainingMatchGap: assessedFundingNumber(summary.remainingMatchGap),
     unfundedAfterLikelyAmount: assessedFundingNumber(summary.unfundedAfterLikelyAmount),
+    ...amountsLeftOut(summary),
     requestedReimbursementAmount: assessedFundingNumber(summary.requestedReimbursementAmount),
     paidReimbursementAmount: assessedFundingNumber(summary.paidReimbursementAmount),
     outstandingReimbursementAmount: assessedFundingNumber(summary.outstandingReimbursementAmount),
@@ -994,8 +1069,15 @@ export function buildPortfolioFundingSnapshot(input: {
     (snapshot) => snapshot.pipelineStatus === "unfunded" || snapshot.pipelineStatus === "partially_covered"
   ).length;
   const committedFundingAmount = sumAssessedFunding(projectSnapshots.map((snapshot)=>snapshot.committedFundingAmount));
-  const likelyFundingAmount = sumAssessedFunding(projectSnapshots.map((snapshot)=>snapshot.likelyFundingAmount));
-  const totalPotentialFundingAmount = sumAssessedFunding(projectSnapshots.map((snapshot)=>snapshot.totalPotentialFundingAmount));
+  const pursuedWithoutAmountCount = projectSnapshots.reduce((sum, snapshot) => sum + (snapshot.pursuedWithoutAmountCount ?? 0), 0);
+  const gapAtMost = projectSnapshots.some((snapshot) => snapshot.gapAtMost);
+  // A project whose calls all lack an amount adds nothing. The count says so.
+  const sumOnRecord = (key: "likelyFundingAmount" | "totalPotentialFundingAmount") => {
+    const total = sumAssessedFunding(projectSnapshots.map((snapshot) => snapshot[key] ?? (snapshot.pursuedWithoutAmountCount ? 0 : null)));
+    return total === 0 && pursuedWithoutAmountCount > 0 ? null : total;
+  };
+  const likelyFundingAmount = sumOnRecord("likelyFundingAmount");
+  const totalPotentialFundingAmount = sumOnRecord("totalPotentialFundingAmount");
   const unfundedAfterLikelyAmount = sumAssessedFunding(projectSnapshots.map((snapshot)=>snapshot.unfundedAfterLikelyAmount));
   const paidReimbursementAmount = sumAssessedFunding(projectSnapshots.map((snapshot)=>snapshot.paidReimbursementAmount));
   const outstandingReimbursementAmount = sumAssessedFunding(projectSnapshots.map((snapshot)=>snapshot.outstandingReimbursementAmount));
@@ -1026,6 +1108,12 @@ export function buildPortfolioFundingSnapshot(input: {
     } else {
       label = "Mixed funding posture across linked projects";
       reason = `${fundedProjectCount} funded, ${likelyCoveredProjectCount} likely covered, and ${gapProjectCount} still carrying a gap.`;
+    }
+    if (gapAtMost) {
+      if (label === "Funding gaps across linked projects" && projectSnapshots.filter((snapshot) => snapshot.gapAtMost).length === gapProjectCount) {
+        label = "Possible funding gaps across linked projects";
+      }
+      reason += ` ${noAmountNote(pursuedWithoutAmountCount)}, so gaps could be fewer or smaller.`;
     }
   }
 
@@ -1073,6 +1161,7 @@ export function buildPortfolioFundingSnapshot(input: {
     likelyFundingAmount,
     totalPotentialFundingAmount,
     unfundedAfterLikelyAmount,
+    ...amountsLeftOut({ pursuedWithoutAmountCount, gapAtMost }),
     paidReimbursementAmount,
     outstandingReimbursementAmount,
     uninvoicedAwardAmount,

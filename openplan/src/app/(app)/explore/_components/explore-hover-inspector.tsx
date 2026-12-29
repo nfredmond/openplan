@@ -148,7 +148,7 @@ export function ExploreHoverInspector({
                         key={`legend-${item.label}`}
                         className={[
                           "flex items-center justify-between gap-2 rounded-md px-1.5 py-0.5 text-xs",
-                          isActive ? "bg-sky-400/10 text-sky-100 ring-1 ring-sky-300/25" : "text-muted-foreground",
+                          isActive ? "bg-accent/10 text-foreground ring-1 ring-accent/40" : "text-muted-foreground",
                         ].join(" ")}
                       >
                         <span className="flex items-center gap-2">
@@ -158,7 +158,7 @@ export function ExploreHoverInspector({
                           />
                           {item.label}
                         </span>
-                        {isActive ? <span className="text-label text-sky-200/80">hovered</span> : null}
+                        {isActive ? <span className="text-label text-foreground">hovered</span> : null}
                       </div>
                     );
                   })}

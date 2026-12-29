@@ -27,6 +27,12 @@
  *    requested page size returns a short FIRST page, so the loop ends
  *    immediately having dropped everything else while reporting success. One
  *    extra empty round-trip at the end buys correctness under any server cap.
+ *    The one other proof is the server's own exact total. A caller that selects
+ *    with `{ count: "exact" }` and passes `exactCount` is done when it holds
+ *    exactly that many rows, a trip sooner. Any other count proves nothing and
+ *    the empty page still decides. (PostgREST refuses a counted request that
+ *    starts past its total, which reports the read as unfinished, never as
+ *    complete.)
  *
  * 2. **The caller must impose a stable TOTAL order.** `LIMIT`/`OFFSET` across
  *    separate HTTP requests has no defined row order without `ORDER BY`, so
@@ -46,16 +52,18 @@
 export type PagedReadPage<Row, Err = { message: string }> = {
   data: Row[] | null;
   error: Err | null;
+  /** The server's exact total for the whole read, when the caller asked for one. */
+  count?: number | null;
 };
 
 export type PagedReadResult<Row, Err = { message: string }> = {
   /** Every row read. Meaningless as a total unless `complete` is true. */
   rows: Row[];
   /**
-   * True only when an empty page proved there was nothing more. False when a
-   * page errored or the page ceiling was hit — in both cases `rows` holds a
-   * PREFIX of the answer, and presenting it as a total is the defect this
-   * module exists to prevent.
+   * True only when an empty page, or the server's exact total, proved there
+   * was nothing more. False when a page errored or the page ceiling was hit:
+   * in both cases `rows` holds a PREFIX of the answer, and presenting it as a
+   * total is the defect this module exists to prevent.
    */
   complete: boolean;
   /**
@@ -77,6 +85,13 @@ export const DEFAULT_PAGED_READ_SIZE = 500;
  */
 export const DEFAULT_PAGED_READ_MAX_PAGES = 200;
 
+export type PagedReadOptions = {
+  pageSize?: number;
+  maxPages?: number;
+  /** Set when the query selects with `{ count: "exact" }`: holding exactly that total also ends the read. */
+  exactCount?: boolean;
+};
+
 /**
  * Page through a read until it is exhausted.
  *
@@ -87,7 +102,7 @@ export const DEFAULT_PAGED_READ_MAX_PAGES = 200;
  */
 export async function readEveryPage<Row, Err = { message: string }>(
   fetchPage: (from: number, toInclusive: number) => PromiseLike<PagedReadPage<Row, Err>>,
-  options: { pageSize?: number; maxPages?: number } = {}
+  options: PagedReadOptions = {}
 ): Promise<PagedReadResult<Row, Err>> {
   const pageSize = options.pageSize ?? DEFAULT_PAGED_READ_SIZE;
   const maxPages = options.maxPages ?? DEFAULT_PAGED_READ_MAX_PAGES;
@@ -96,7 +111,7 @@ export async function readEveryPage<Row, Err = { message: string }>(
   let from = 0;
 
   for (let page = 0; page < maxPages; page += 1) {
-    const { data, error } = await fetchPage(from, from + pageSize - 1);
+    const { data, error, count } = await fetchPage(from, from + pageSize - 1);
 
     if (error) {
       // The rows already gathered are deliberately DISCARDED. Returning a
@@ -108,8 +123,8 @@ export async function readEveryPage<Row, Err = { message: string }>(
     const batch = Array.isArray(data) ? data : [];
     rows.push(...batch);
 
-    // Rule 1. Only an empty page proves exhaustion.
-    if (batch.length === 0) return { rows, complete: true, error: null };
+    // Rule 1. Only an empty page, or holding exactly the server's own total, proves exhaustion.
+    if (batch.length === 0 || (options.exactCount && rows.length === count)) return { rows, complete: true, error: null };
 
     from += batch.length;
   }
@@ -134,7 +149,7 @@ export type IncompletePagedRead = { message: string; code?: null };
 export async function readEveryPageAsResult<Row, Err extends { message: string } = { message: string }>(
   fetchPage: (from: number, toInclusive: number) => PromiseLike<PagedReadPage<Row, Err>>,
   incompleteMessage: string,
-  options: { pageSize?: number; maxPages?: number } = {}
+  options: PagedReadOptions = {}
 ): Promise<{ data: Row[] | null; error: Err | IncompletePagedRead | null }> {
   const read = await readEveryPage<Row, Err>(fetchPage, options);
   if (read.complete) return { data: read.rows, error: null };

@@ -184,10 +184,10 @@ describe("RtpChapterDraftAssist", () => {
     fireEvent.click(screen.getByRole("button", { name: "Draft this chapter" }));
 
     const alert = await screen.findByTestId("chapter-draft-fiscal-alert");
-    expect(alert).toHaveTextContent(/fiscal constraint undetermined/i);
+    expect(alert).toHaveTextContent(/costs and revenue not compared yet/i);
     // The prohibition names the claim that actually shipped, not a vague caution.
-    expect(alert).toHaveTextContent(/may state or imply that the plan is fiscally constrained/i);
-    expect(alert).toHaveTextContent(/revenues cover programmed costs/i);
+    expect(alert).toHaveTextContent(/implies the plan is fiscally constrained/i);
+    expect(alert).toHaveTextContent(/revenues cover its costs/i);
     // The engine's own blocker, so the planner knows what would settle it.
     expect(alert).toHaveTextContent(/No revenue assumptions have been recorded/i);
 

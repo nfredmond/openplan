@@ -8,9 +8,11 @@ import {
 } from "@/lib/invoicing/reimbursement-profiles";
 import {
   INTERIM_DEFAULT_RATIONALE,
+  interimDefaultNotice,
   isValidPosture,
   postureLabel,
   resolveReimbursementProfile,
+  type ReimbursementInterimDefaultReason,
 } from "@/lib/invoicing/reimbursement-profile-binding";
 import { US_CA_LAPM_REIMBURSEMENT_PROFILE } from "@/lib/invoicing/profiles/us-ca-lapm";
 import { US_FEDERAL_GENERIC_REIMBURSEMENT_PROFILE } from "@/lib/invoicing/profiles/us-federal-generic";
@@ -299,6 +301,16 @@ describe("resolveReimbursementProfile — selection provenance", () => {
         interimDefaultReason: "ambiguous_jurisdiction_profiles",
       },
     });
+  });
+
+  it("tells a screen why nobody chose the process, in a planner's words", () => {
+    const said = (reason: ReimbursementInterimDefaultReason) =>
+      interimDefaultNotice({ selection: "interim_unconfigured_default", profileName: "General process", interimDefaultReason: reason });
+    expect(said("no_workspace_jurisdiction")).toBe("OpenPlan does not know where this workspace works, so stages follow General process.");
+    expect(said("no_profile_for_jurisdiction")).toBe("OpenPlan has no reimbursement process for where this workspace works yet, so stages follow General process.");
+    expect(said("ambiguous_jurisdiction_profiles")).toBe("More than one reimbursement process covers where this workspace works, so stages follow General process.");
+    expect(interimDefaultNotice({ selection: "jurisdiction_matched", profileName: "General process", interimDefaultReason: null })).toBeNull();
+    expect(interimDefaultNotice(null)).toBeNull();
   });
 
   it("quotes one rationale for every interim default", () => {

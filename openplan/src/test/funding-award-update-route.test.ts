@@ -900,7 +900,7 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
     expect(response.status).toBe(500);
     const json = await response.json();
     expect(json.error).toBe("The funding award was not saved");
-    expect(json.details).toContain("row-level security policy");
+    expect(json.details).toContain("not be allowed to make this change");
   });
 
   it("denies a reader whose role cannot write programs", async () => {

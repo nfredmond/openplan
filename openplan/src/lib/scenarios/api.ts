@@ -42,6 +42,15 @@ type RunRow = {
   created_at?: string | null;
 };
 
+export type ScenarioEntryRow = {
+  id: string;
+  scenario_set_id: string;
+  label: string;
+  entry_type: string;
+  status: string;
+  assumptions_json: Record<string, unknown> | null;
+};
+
 type ModelRunRow = {
   id: string;
   workspace_id: string;
@@ -194,4 +203,31 @@ export async function validateModelRunAccess(
     .maybeSingle()) as Awaited<{ data: ModelRunRow | null; error: QueryError }>;
 
   return { modelRun, error };
+}
+
+/** A scenario entry carries no workspace of its own, and row access only proves
+ * the caller belongs to the entry's workspace. An entry from any workspace but
+ * the one named here therefore reads as missing. */
+export async function validateScenarioEntryAccess(
+  supabase: unknown,
+  workspaceId: string,
+  scenarioEntryId: string
+): Promise<{ entry: ScenarioEntryRow | null; error: QueryError }> {
+  const client = asQueryClient(supabase);
+  // Entries and sets reference each other twice, so the join names its key.
+  const { data, error } = (await client
+    .from("scenario_entries")
+    .select(
+      "id, scenario_set_id, label, entry_type, status, assumptions_json, scenario_set:scenario_sets!scenario_entries_scenario_set_id_fkey(workspace_id)"
+    )
+    .eq("id", scenarioEntryId)
+    .maybeSingle()) as Awaited<{
+    data: (ScenarioEntryRow & { scenario_set: { workspace_id: string } | null }) | null;
+    error: QueryError;
+  }>;
+
+  if (error || data?.scenario_set?.workspace_id !== workspaceId) {
+    return { entry: null, error };
+  }
+  return { entry: data, error: null };
 }

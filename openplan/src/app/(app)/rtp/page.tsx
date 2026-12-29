@@ -12,6 +12,7 @@ import {
   getRtpPacketPresetAlignment,
 } from "@/lib/reports/catalog";
 import { buildProjectGrantModelingEvidenceByProjectId } from "@/lib/grants/modeling-evidence";
+import { loadNewestReportArtifacts } from "@/lib/reports/newest-artifact";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
@@ -85,12 +86,6 @@ type ProjectReportRow = {
   updated_at: string;
   generated_at: string | null;
   latest_artifact_kind: string | null;
-};
-
-type ProjectReportArtifactRow = {
-  report_id: string;
-  generated_at: string;
-  metadata_json: Record<string, unknown> | null;
 };
 
 type ModelingClaimDecisionDefaultRow = {
@@ -257,17 +252,9 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   classifyRead(reads, "reports for the linked projects", linkedProjectReportsResult);
 
   const linkedProjectReports = linkedProjectReportsResult.data ?? [];
-  const linkedProjectReportArtifactsResult = await readEveryPageByIds<ProjectReportArtifactRow>(
-    linkedProjectReports.map((report) => report.id),
-    (ids, from, to) =>
-      supabase
-        .from("report_artifacts")
-        .select("report_id, generated_at, metadata_json")
-        .in("report_id", ids)
-        .order("generated_at", { ascending: false })
-        .order("id", { ascending: true })
-        .range(from, to),
-    "the linked projects' reports have more files than could be read"
+  const linkedProjectReportArtifactsResult = await loadNewestReportArtifacts(
+    supabase,
+    linkedProjectReports.map((report) => report.id)
   );
   classifyRead(reads, "the generated report artifacts", linkedProjectReportArtifactsResult);
   const projectGrantModelingEvidenceByProjectId = buildProjectGrantModelingEvidenceByProjectId(
@@ -380,6 +367,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           fundingInvoicesByProjectId.get(link.project_id) ?? []
         )
       );
+      const gapCountAtMost = cycleFundingSummaries.some((summary) => summary.gapAtMost);
       const grantsFollowThrough = resolveRtpFundingFollowThrough({
         unfundedAfterLikelyAmount: cycleFundingSummaries.reduce(
           (sum, summary) => sum + summary.unfundedAfterLikelyAmount,
@@ -396,6 +384,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         likelyCoveredProjectCount: cycleFundingSummaries.filter(
           (summary) => summary.status !== "funded" && summary.pipelineStatus === "likely_covered"
         ).length,
+        gapAtMost: gapCountAtMost,
       });
 
       return {
@@ -411,6 +400,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         unfundedProjectCount: cycleFundingSummaries.filter(
           (summary) => summary.pipelineStatus === "unfunded" || summary.pipelineStatus === "partially_covered"
         ).length,
+        gapCountAtMost,
         paidReimbursementAmount: cycleFundingSummaries.reduce(
           (sum, summary) => sum + summary.paidReimbursementAmount,
           0
@@ -540,6 +530,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         fundedProjectCount={fundedProjectCount}
         likelyCoveredProjectCount={likelyCoveredProjectCount}
         unfundedProjectCount={unfundedProjectCount}
+        gapCountAtMost={typedCycles.some((cycle) => cycle.gapCountAtMost)}
         paidReimbursementTotal={paidReimbursementTotal}
         outstandingReimbursementTotal={outstandingReimbursementTotal}
         uninvoicedAwardTotal={uninvoicedAwardTotal}

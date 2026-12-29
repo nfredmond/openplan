@@ -118,6 +118,7 @@ import {
   isDeadlinePast,
   SETTLED_INVOICE_STATUSES,
   SUBMITTAL_STATUSES_NOT_OURS,
+  submittalDeadline,
 } from "@/lib/work/deadlines";
 import {
   isOnRoster,
@@ -593,16 +594,20 @@ const milestonesSource: SweepSource = {
 const submittalsSource: SweepSource = {
   kind: "submittal_due",
   table: "active_project_submittals",
-  select: "id, project_id, title, due_date, status, agency_label, assignee_user_id, projects!inner(id, name, workspace_id)",
+  select: "id, project_id, title, due_date, status, submitted_at, agency_label, assignee_user_id, projects!inner(id, name, workspace_id)",
   dateColumn: "due_date",
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
   // A sent packet is with its reviewer: no first reminder and no overdue one.
   staticFilters: [{ kind: "notIn", column: "status", values: SUBMITTAL_STATUSES_NOT_OURS }],
-  toCandidates: (rows, now) =>
+  toCandidates: (rows, now, _context, _todayFor, timeZoneFor = () => "UTC") =>
     rows.flatMap((row) => {
       const { workspaceId, projectName } = projectContext(row);
-      const dueOn = workDeadlineDueOn(asString(row.due_date));
+      // A returned packet is reminded only of a date to resubmit by.
+      const dueOn = workDeadlineDueOn(submittalDeadline(
+        { status: asString(row.status), due_date: asString(row.due_date), submitted_at: asString(row.submitted_at) },
+        timeZoneFor(workspaceId ?? "")
+      ));
       const recipient = asString(row.assignee_user_id);
       if (!workspaceId || !dueOn || !recipient) return [];
       const isOverdue = isDeadlinePast(asString(row.due_date), now);
@@ -1426,7 +1431,9 @@ async function readSource(
  *
  * Candidates are tried in order until the helper accepts one. A refusal
  * (`caller_not_member`) is not a failure — it is the answer that this candidate
- * has left — so the next candidate is tried. A genuine read failure stops the
+ * has left — so the next candidate is tried. When every candidate has left, the
+ * answer is an empty roster: nobody here is reminded, and each counts as a
+ * departed recipient. A genuine read failure returns null and stops the
  * workspace, because continuing would mean guessing at membership.
  */
 async function rosterForWorkspace(
@@ -1440,7 +1447,7 @@ async function rosterForWorkspace(
     if (result.ok) return result.members;
     if (result.reason !== "caller_not_member") return null;
   }
-  return null;
+  return [];
 }
 
 /**

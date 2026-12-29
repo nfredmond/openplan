@@ -22,6 +22,9 @@ import type { ResolvedRtpPriorityCriterion } from "@/lib/rtp/priority-frameworks
 import {
   describeRtpFiscalConstraint,
   rtpFiscalVerdictLabel,
+  RTP_PERIOD_COLUMNS,
+  rtpPeriodCells,
+  type RtpFinancialLineInput,
   type RtpFiscalConstraintSummary,
 } from "@/lib/rtp/fiscal-constraint";
 import {
@@ -44,7 +47,7 @@ import {
   type PortfolioFundingSnapshot,
   type ProjectFundingProfileScan,
 } from "@/lib/projects/funding";
-import { formatMoney, ROUNDED_MONEY_NOTE, type MoneyPrecision } from "@/lib/money/format";
+import { formatMoney } from "@/lib/money/format";
 import {
   formatWorkspaceRecordTime,
   type WorkspaceCalendar,
@@ -223,14 +226,9 @@ function formatRtpExportMoment(value: string | null | undefined, calendar: RtpEx
   return value ? formatWorkspaceRecordTime(value, calendar) : "Not set";
 }
 
-/**
- * Recorded amounts print as they were entered: "$1,840,000", and cents only
- * when the amount has some. The financial element's figures are calculated, so
- * that table rounds to whole dollars and says so under it.
- */
-function formatRtpExportCurrency(value: number | null | undefined, precision: MoneyPrecision = "auto"): string {
+function formatRtpExportCurrency(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "Unassessed";
-  return formatMoney(value, { precision });
+  return formatMoney(value, { precision: "auto" });
 }
 
 function resolveEnabledSectionKeys(sectionKeys?: string[]): RtpExportSectionKey[] {
@@ -446,7 +444,7 @@ function projectFundingMarkup(fundingSnapshot: PortfolioFundingSnapshot | null):
           ? `<div class="grid">
               <div class="card"><strong>${esc(fundingSnapshot.comparableFunding ? `Recorded match: ${comparableFundingText(fundingSnapshot.comparableFunding, "match")}. Coverage and spending authority are unassessed.` : fundingSnapshot.label)}</strong><br/><span class="muted">${esc(fundingSnapshot.comparableFunding ? COMPARISON_BASIS_NOT_ESTABLISHED : fundingSnapshot.reason)}</span></div>
               <div class="card"><strong>${esc(fundingSnapshot.comparableFunding ? comparableFundingText(fundingSnapshot.comparableFunding) : formatRtpExportCurrency(fundingSnapshot.committedFundingAmount))}</strong><br/><span class="muted">recorded award ceilings captured</span></div>
-              <div class="card"><strong>${esc(formatRtpExportCurrency(fundingSnapshot.unfundedAfterLikelyAmount))}</strong><br/><span class="muted">uncovered after likely dollars${
+              <div class="card"><strong>${fundingSnapshot.gapAtMost ? "At most " : ""}${esc(formatRtpExportCurrency(fundingSnapshot.unfundedAfterLikelyAmount))}</strong><br/><span class="muted">uncovered after likely dollars${
                 needNotSetCount > 0
                   ? `, not counting ${needNotSetCount} project${needNotSetCount === 1 ? "" : "s"} with no funding need set`
                   : ""
@@ -491,12 +489,13 @@ export type RtpExportOptions = {
   modelingEvidence: RtpExportModelingEvidence[];
   fundingSnapshot: PortfolioFundingSnapshot | null;
   /**
-   * The fiscal-constraint finding. Its ABSENCE is rendered rather than skipped:
-   * a document with the financial element switched on and no finding must say
-   * the finding was not supplied, or a reader takes the silence for "nothing to
+   * The comparison of recorded costs and revenue. Its ABSENCE is rendered rather than skipped:
+   * a document with the financial element switched on and no comparison must say
+   * it was not supplied, or a reader takes the silence for "nothing to
    * report".
    */
   fiscalConstraint: RtpFiscalConstraintSummary | null;
+  financialLines: readonly RtpFinancialLineInput[];
   /** Periods, for grouping the project lists. */
   horizonBands: ReadonlyArray<{ id: string; label: string; startYear: number; endYear: number }> | null;
   /** What the public said and what the agency answered. */
@@ -630,7 +629,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
     <h2 class="section-title">${esc(rtpSectionTitle("financial_element"))}</h2>
     ${
       fiscal
-        ? `<p><strong>${esc(rtpFiscalVerdictLabel(fiscal.verdict))}</strong> · ${esc(
+        ? `<p><strong>${esc(rtpFiscalVerdictLabel(fiscal))}</strong> · ${esc(
             fiscal.dollarBasis === "year_of_expenditure"
               ? "Year-of-expenditure dollars"
               : "Constant dollars: no inflation rate recorded"
@@ -638,23 +637,30 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
     <p>${esc(describeRtpFiscalConstraint(fiscal, { audience: "public" }))}</p>
     ${
       fiscal.bands.length > 0
-        ? `<div class="financial-table-wrap" role="region" aria-label="Revenue and costs by period" tabindex="0"><table class="financial-table"><thead><tr><th>Period</th><th>Revenue</th><th>Projects</th><th>O&amp;M</th><th>Balance</th></tr></thead><tbody>${fiscal.bands
-            .map(
-              (band) => `<tr><td>${esc(band.label)} <span class="period-years">(${band.startYear}–${band.endYear})</span></td><td>${esc(
-                formatRtpExportCurrency(band.revenue, "whole")
-              )}</td><td>${esc(formatRtpExportCurrency(band.capitalCost, "whole"))}</td><td>${esc(
-                formatRtpExportCurrency(band.operationsMaintenanceCost, "whole")
-              )}</td><td>${esc(
-                band.verdict === "not_determined" ? "—" : formatRtpExportCurrency(band.balance, "whole")
-              )}</td></tr>`
-            )
+        ? `<div class="financial-table-wrap" role="region" aria-label="Revenue and costs by period" tabindex="0"><table class="financial-table"><thead><tr><th>Period</th>${RTP_PERIOD_COLUMNS.map((label) => `<th>${esc(label)}</th>`).join("")}</tr></thead><tbody>${fiscal.bands
+            .map((band) => `<tr><td>${esc(band.label)} <span class="period-years">(${band.startYear}–${band.endYear})</span></td>${rtpPeriodCells(band)
+              .map((cell) => `<td>${esc(cell)}</td>`).join("")}</tr>`)
             .join("")}</tbody></table></div>
-    <p class="muted">${esc(ROUNDED_MONEY_NOTE)}</p>`
+    ${fiscal.bands.map((band) => {
+      const lines = options?.financialLines?.filter((line) => line.horizonBandId === band.bandId);
+      if (!lines?.length) return "";
+      const entries = lines.map((line) => {
+        const kind = line.entryKind === "revenue" ? "Revenue" : line.entryKind === "other_cost" ? "Other costs" : "O&M";
+        const year = line.amountBasisYear ?? fiscal.basisYear;
+        const source = options?.transcriptions?.[line.id];
+        return `<li>${esc(kind)}: ${esc(line.sourceName)}, ${esc(formatRtpExportCurrency(parseOptionalAmount(line.amount)))} (${year ? `${year} dollars` : "base year unknown"})${source ? ` · ${esc(exportProvenanceLine(source))}` : ""}</li>`;
+      });
+      const escalation =
+        fiscal.dollarBasis === "year_of_expenditure"
+          ? `<p>Recorded amounts before escalation. Expenditure year ${band.expenditureYear}${band.expenditureYearAssumed ? " (midpoint assumed)" : ""}.</p>`
+          : "";
+      return `<h3>${esc(band.label)} (${band.startYear}–${band.endYear})</h3>${escalation}<ul>${entries.join("")}</ul>`;
+    }).join("")}`
         : '<p class="muted">No periods are set for this plan, so revenue and costs are not split by period.</p>'
     }`
         : // Enabled but not supplied. Stated, never silent — a blank financial
           // element in an adopted packet reads as "nothing to report".
-          '<p class="muted">The fiscal-constraint finding was not included when this document was made, so it says nothing about whether the plan can be paid for.</p>'
+          '<p class="muted">The comparison of recorded costs and revenue was not included when this document was made.</p>'
     }
   </section>`);
   }
@@ -927,7 +933,13 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
     @media print {
       .grid .card { break-inside: avoid; }
       .financial-table-wrap { overflow: visible; }
-      .financial-table { font-size: 12px; }
+      .financial-table, .financial-table tbody { display: block; font-size: 12px; }
+      .financial-table thead { display: none; }
+      .financial-table tr { display: grid; grid-template-columns: 1fr 1fr; break-inside: avoid; }
+      .financial-table td { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+      .financial-table td:first-child { grid-column: 1 / -1; font-weight: bold; }
+      ${RTP_PERIOD_COLUMNS.map((label, i) => `.financial-table td:nth-child(${i + 2})::before { content: "${label}: "; }`).join("\n")}
+
     }
   </style>
 </head>

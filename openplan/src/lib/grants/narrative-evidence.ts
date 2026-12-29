@@ -68,6 +68,8 @@ import {
 } from "@/lib/engagement/crash-corroboration";
 import {
   buildProjectFundingStackSummary,
+  fundingGapText,
+  likelyFundingText,
   type FundingAwardLike,
   type FundingInvoiceLike,
   type FundingOpportunityLike,
@@ -268,9 +270,9 @@ function fundingSummaryClaims(
       ? `${projectLabel} local match need: ${formatAmount(summary.localMatchNeedAmount)}`
       : null,
     `${projectLabel} committed award dollars: ${formatAmount(summary.committedFundingAmount)} across ${counted(summary.awardCount, "award")}`,
-    `${projectLabel} pursued (likely) opportunity dollars: ${formatAmount(summary.likelyFundingAmount)} across ${counted(summary.pursuedOpportunityCount, "pursued opportunity", "pursued opportunities")}`,
+    `${projectLabel} pursued (likely) opportunity dollars: ${likelyFundingText(formatAmount(summary.likelyFundingAmount), summary)} across ${counted(summary.pursuedOpportunityCount, "pursued opportunity", "pursued opportunities")}`,
     summary.hasTargetNeed
-      ? `${projectLabel} remaining gap after committed + pursued dollars: ${formatAmount(summary.unfundedAfterLikelyAmount)}`
+      ? `${projectLabel} remaining gap after committed + pursued dollars: ${fundingGapText(formatAmount(summary.unfundedAfterLikelyAmount), summary)}`
       : `${projectLabel} has no funding need set, so its remaining gap is not known`,
     `${projectLabel} reimbursement posture: ${summary.reimbursementLabel}. ${summary.reimbursementReason}`,
   ].filter((claim): claim is string => claim !== null);

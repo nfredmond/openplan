@@ -9,7 +9,7 @@ import {
   getReportPacketWorkStatus,
   type ReportStatusTone,
 } from "@/lib/reports/packet-labels";
-import { type ProjectFundingSnapshot } from "@/lib/projects/funding";
+import { amountsLeftOut, fundingGapText, type ProjectFundingSnapshot } from "@/lib/projects/funding";
 import {
   PROJECT_GEOGRAPHY_SECTION_KEY,
   PROJECT_GEOGRAPHY_SECTION_TITLE,
@@ -117,7 +117,10 @@ export type ReportFundingSnapshot = Omit<ProjectFundingSnapshot, ReportFundingAm
 export function isCompleteFundingSnapshot(
   snapshot: ReportFundingSnapshot
 ): snapshot is ProjectFundingSnapshot {
-  return REPORT_FUNDING_AMOUNT_KEYS.every((key) => snapshot[key] !== null);
+  // A likely total with no amount behind it is counted in the snapshot, so it is not missing from it.
+  const countedApart: readonly ReportFundingAmountKey[] =
+    snapshot.pursuedWithoutAmountCount ? ["likelyFundingAmount", "totalPotentialFundingAmount"] : [];
+  return REPORT_FUNDING_AMOUNT_KEYS.every((key) => snapshot[key] !== null || countedApart.includes(key));
 }
 
 function isPositiveAmount(value: number | null): value is number {
@@ -752,7 +755,7 @@ export function describeReportSectionKey(sectionKey: string | null | undefined):
     case "chapter_digest":
       return "Each chapter's status, summary and text.";
     case "financial_element":
-      return "Revenue, operations and maintenance, and whether the constrained program can be paid for.";
+      return "Recorded revenue and costs in each period, and how they compare.";
     case "project_lists":
       return "What the plan commits to in each period, with each project's programmed cost.";
     case "portfolio_posture":
@@ -1078,6 +1081,10 @@ export function parseStoredFundingSnapshot(
     remainingFundingGap: asNullableNumber(summary.remainingFundingGap),
     remainingMatchGap: asNullableNumber(summary.remainingMatchGap),
     unfundedAfterLikelyAmount: asNullableNumber(summary.unfundedAfterLikelyAmount),
+    ...amountsLeftOut({
+      pursuedWithoutAmountCount: asNullableNumber(summary.pursuedWithoutAmountCount) ?? 0,
+      gapAtMost: summary.gapAtMost === true,
+    }),
     requestedReimbursementAmount: asNullableNumber(summary.requestedReimbursementAmount),
     paidReimbursementAmount: asNullableNumber(summary.paidReimbursementAmount),
     outstandingReimbursementAmount: asNullableNumber(summary.outstandingReimbursementAmount),
@@ -1238,7 +1245,7 @@ export function describeFundingSnapshot(
       ? `${formatCurrency(summary.committedFundingAmount)} committed`
       : null,
     isPositiveAmount(summary.unfundedAfterLikelyAmount)
-      ? `${formatCurrency(summary.unfundedAfterLikelyAmount)} uncovered`
+      ? `${fundingGapText(formatCurrency(summary.unfundedAfterLikelyAmount), summary)} uncovered`
       : isPositiveAmount(summary.remainingFundingGap)
         ? `${formatCurrency(summary.remainingFundingGap)} current gap`
         : !summary.hasTargetNeed

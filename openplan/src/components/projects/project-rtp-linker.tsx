@@ -21,6 +21,7 @@ import type { RtpPriorityScores } from "@/lib/rtp/priority-scoring";
 import type { RtpEvidenceRunDisclosure, RtpModelingEvidence } from "@/lib/rtp/modeling-evidence";
 import type { RtpSafetyEvidence } from "@/lib/rtp/safety-evidence";
 import type { ModelingClaimStatus } from "@/lib/models/evidence-backbone";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 type AvailableCycle = {
   id: string;
@@ -131,7 +132,7 @@ export function ProjectRtpLinker({
       setPriorityRationale("");
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to link RTP cycle");
+      setError(describeRequestFailure(submitError, "link the plan"));
     } finally {
       setIsSubmitting(false);
     }
@@ -156,7 +157,7 @@ export function ProjectRtpLinker({
 
       router.refresh();
     } catch (removeError) {
-      setError(removeError instanceof Error ? removeError.message : "Failed to remove RTP link");
+      setError(describeRequestFailure(removeError, "remove the plan link"));
     } finally {
       setRemovingId(null);
     }

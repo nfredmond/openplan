@@ -24,7 +24,7 @@ import {
   rtpFiscalVerdictTone,
   type RtpFiscalConstraintInput,
 } from "@/lib/rtp/fiscal-constraint";
-import { formatMoney } from "@/lib/money/format";
+import { RtpFinancialTable } from "@/components/rtp/rtp-financial-table";
 
 type BandProp = React.ComponentProps<typeof RtpHorizonBandEditor>["bands"];
 type LineProp = React.ComponentProps<typeof RtpFinancialLedgerEditor>["lines"];
@@ -35,12 +35,6 @@ type MeasureProp = React.ComponentProps<typeof RtpPerformanceMeasureEditor>["mea
  * (Q2 — provenance everywhere, including in-app).
  */
 type TranscriptionProp = React.ComponentProps<typeof RtpFinancialLedgerEditor>["transcriptions"];
-
-/** Whole dollars: a financial element is read in millions, and cents are noise. */
-
-function formatPlanMoney(value: number): string {
-  return formatMoney(value, { precision: "whole" });
-}
 
 export function RtpFinancialElementSection({
   rtpCycleId,
@@ -128,14 +122,14 @@ export function RtpFinancialElementSection({
       <StateBlock
         tone="danger"
         title="Financial element unavailable"
-        description="Part of this plan's finances could not be loaded, so no fiscal-constraint finding is shown. This is not a finding that the plan has no revenue or no costs. Do not re-enter figures on the strength of this page."
+        description="Part of this plan's finances could not be loaded, so no comparison of costs and revenue is shown. This is not a finding that the plan has no revenue or no costs. Do not re-enter figures on the strength of this page."
       />
     ) : (
       <div className="space-y-4">
         <div className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge tone={rtpFiscalVerdictTone(constraint.verdict)}>
-              {rtpFiscalVerdictLabel(constraint.verdict)}
+            <StatusBadge tone={rtpFiscalVerdictTone(constraint)}>
+              {rtpFiscalVerdictLabel(constraint)}
             </StatusBadge>
             <span className="text-xs text-muted-foreground">
               {constraint.dollarBasis === "year_of_expenditure"
@@ -158,42 +152,7 @@ export function RtpFinancialElementSection({
           ) : null}
         </div>
 
-        {constraint.bands.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[34rem] text-sm">
-              <thead>
-                <tr className="border-b border-border/60 text-left text-xs text-muted-foreground">
-                  <th scope="col" className="py-2 pr-3 font-medium">Period</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Revenue</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Projects</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">O&amp;M</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">Balance</th>
-                </tr>
-              </thead>
-              <tbody>
-                {constraint.bands.map((band) => (
-                  <tr key={band.bandId} className="border-b border-border/40">
-                    <th scope="row" className="py-2 pr-3 text-left font-normal">
-                      <span className="text-foreground">{band.label}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {band.startYear}–{band.endYear}
-                        {band.expenditureYearAssumed ? " · midpoint assumed for escalation" : null}
-                      </span>
-                    </th>
-                    <td className="py-2 pr-3 text-right tabular-nums">{formatPlanMoney(band.revenue)}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{formatPlanMoney(band.capitalCost)}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
-                      {formatPlanMoney(band.operationsMaintenanceCost)}
-                    </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
-                      {band.verdict === "not_determined" ? "—" : formatPlanMoney(band.balance)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
+        <RtpFinancialTable bands={constraint.bands} audience="staff" />
 
         <RtpHorizonBandEditor
           rtpCycleId={rtpCycleId}

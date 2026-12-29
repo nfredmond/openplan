@@ -440,6 +440,23 @@ describe("ProjectsPage", () => {
     expect(projectsEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
   });
 
+  it.each([true, false])("keeps project setup out of a viewer’s list (empty: %s)", async (empty) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    if (empty) projectsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+    await renderPage();
+    expect(screen.queryByTestId("project-workspace-creator")).toBeNull();
+    expect(screen.queryByText("Create a project")).toBeNull();
+    expect(screen.queryByText("Import project list")).toBeNull();
+    expect(screen.queryByText("Work plan templates")).toBeNull();
+    expect(screen.queryByText("Store source and inspect worksheets")).toBeNull();
+    expect(screen.getByText("Recent imports")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download all projects as a workbook" })).toBeInTheDocument();
+    if (empty) expect(screen.getByText("No projects yet.")).toBeInTheDocument();
+  });
+
   it("renders the real reviewed-import entry point, limits, geography warning, and durable summary", async () => {
     await renderPage();
 
@@ -513,17 +530,26 @@ describe("ProjectsPage", () => {
     expect(screen.getByTestId("workspace-membership-required")).toBeInTheDocument();
     expect(projectsEqMock).not.toHaveBeenCalled();
   });
+  it("counts the same projects as the queue even when current reports need sign-off or comparison review", async () => {
+    packets.allCurrent = true;
+    await renderPage();
+    expect(screen.getByText("Projects with reports to review").closest(".figure-row-item")).toHaveTextContent("2");
+    expect(screen.getByText("Projects to review").parentElement).toHaveTextContent("Projects to review2");
+    expect(within(projectRow("Downtown Mobility Plan")).getByRole("link", { name: "Check sign-off for Downtown Safety Packet" }))
+      .toHaveAttribute("href", expect.stringContaining("/reports/report-1"));
+  });
+
   it("surfaces report packet health on project rows", async () => {
     await renderPage();
 
     const reportAttention = screen
-      .getAllByText("Report attention")
+      .getAllByText("Projects with reports to review")
       .find((node) => node.className.includes("figure-row-label"))
       ?.closest(".figure-row-item") as HTMLElement;
     expect(reportAttention).toBeTruthy();
     // One report changed and the second lacks a comparable jurisdiction baseline.
     expect(within(reportAttention).getByText("2")).toBeInTheDocument();
-    expect(within(reportAttention).getByText("1 report on hold")).toBeInTheDocument();
+    expect(screen.getByText("Projects to review").parentElement).toHaveTextContent("Projects to review2");
 
     expect(screen.queryByText(/Next action|First action/)).toBeNull();
     expect(screen.getAllByText(/Downtown Safety Packet/i).length).toBeGreaterThan(0);
@@ -535,7 +561,7 @@ describe("ProjectsPage", () => {
       "href",
       expect.stringContaining("/reports/report-1")
     );
-    expect(within(downtown).getByText("On hold").parentElement).toHaveTextContent("On hold1");
+    expect(within(downtown).getByText("Awaiting sign-off").parentElement).toHaveTextContent("Awaiting sign-off1");
     expect(within(downtown).queryByText(/Next action: open this report and regenerate the packet\./i)).toBeNull();
     expect(within(downtown).queryByText(/Blocked gate: G02/i)).toBeNull();
     expect(within(downtown).queryByText(/Grant release review/i)).toBeNull();
@@ -557,15 +583,15 @@ describe("ProjectsPage", () => {
     await renderPage();
 
     const figure = screen
-      .getAllByText("Report attention")
+      .getAllByText("Projects with reports to review")
       .find((node) => node.className.includes("figure-row-label"))
       ?.closest(".figure-row-item") as HTMLElement;
-    expect(within(figure).getByText("1")).toBeInTheDocument();
-    expect(within(figure).getByText("1 report on hold")).toBeInTheDocument();
+    expect(within(figure).getByText("2")).toBeInTheDocument();
 
     const downtown = projectRow("Downtown Mobility Plan");
-    expect(within(downtown).getByText("Need attention").parentElement).toHaveTextContent("Need attention1");
-    expect(within(downtown).getByRole("link", { name: "Review the hold on Downtown Safety Packet" })).toHaveAttribute(
+    expect(within(downtown).getByText("To update or check").parentElement).toHaveTextContent("To update or check1");
+    expect(within(downtown).getByText("Awaiting sign-off").parentElement).toHaveTextContent("Awaiting sign-off1");
+    expect(within(downtown).getByRole("link", { name: "Check sign-off for Downtown Safety Packet" })).toHaveAttribute(
       "href",
       expect.stringContaining("/reports/report-1")
     );
@@ -579,9 +605,9 @@ describe("ProjectsPage", () => {
       error: null,
     });
     await renderPage();
-    const badge = within(projectRow("Downtown Mobility Plan")).queryByText("Evidence-backed");
+    const badge = within(projectRow("Downtown Mobility Plan")).queryByText("With evidence");
     if (supported) {
-      expect(badge?.parentElement).toHaveTextContent("Evidence-backed2");
+      expect(badge?.parentElement).toHaveTextContent("With evidence2");
     } else {
       expect(badge).toBeNull();
     }
@@ -709,7 +735,8 @@ describe("ProjectsPage", () => {
 
       await renderPage();
 
-      for (const label of ["Report attention"]) {
+      expect(screen.getByText("Projects to review").parentElement).toHaveTextContent("—");
+      for (const label of ["Projects with reports to review"]) {
         const chip = recordChip(label);
         expect(within(chip).getByText("—")).toBeInTheDocument();
         expect(within(chip).queryByText("0")).toBeNull();
@@ -732,8 +759,8 @@ describe("ProjectsPage", () => {
         screen.getByText(/could not read report packets\./i)
       ).toBeInTheDocument();
       expect(screen.getAllByText(/The retained packet and its sources could not be checked/i).length).toBeGreaterThan(0);
-      expect(screen.getByText(/Reports on hold are unknown/i)).toBeInTheDocument();
-      expect(screen.queryByText("0 reports on hold")).toBeNull();
+      expect(screen.getByText(/Some report sources could not be checked/i)).toBeInTheDocument();
+      expect(screen.queryByText(/\b0\b[^.]*(?:on hold|sign-off)/i)).toBeNull();
     });
   });
 });

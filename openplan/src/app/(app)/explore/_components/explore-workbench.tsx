@@ -43,6 +43,8 @@ import { ExploreLayerVisibilityControls } from "./explore-layer-visibility-contr
 import { ExploreWorkspaceLayersPanel } from "./explore-workspace-layers-panel";
 import { exploreWorkspaceGisAnchorLayerId } from "./explore-workspace-gis-anchor";
 import { useExploreWorkspaceGisHover } from "./explore-workspace-gis-hover";
+import { MapViewFiles } from "@/components/cartographic/map-view-files";
+import { mapViewCamera } from "@/lib/cartographic/map-view";
 import { useWorkspaceGisMapBinding } from "@/components/cartographic/use-workspace-gis-map-binding";
 import { useAerialOrthoMapBinding } from "@/components/cartographic/use-aerial-ortho-map-binding";
 import { ExploreResultsBoard } from "./explore-results-board";
@@ -1062,6 +1064,9 @@ export function ExploreWorkbench({
               that one set is OpenPlan's records and the other is their own
               uploads is an implementation detail of where the rows live.
             */}
+            {mapReady && workspaceId && (
+              <MapViewFiles key={workspaceId} workspaceId={workspaceId} module="explore" camera={mapViewCamera(mapRef)} />
+            )}
             <ExploreWorkspaceLayersPanel onEmphasize={setEmphasisLayerId} />
 
             <ExploreHoverInspector

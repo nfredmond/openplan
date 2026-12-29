@@ -88,20 +88,6 @@ export const CENSUS_SENSITIVE_METRIC_KEYS = new Set([
   "overallScore",
 ]);
 
-/** The metrics that cannot be subtracted when one run estimated its crashes and the other counted them. */
-const CRASH_SENSITIVE_METRIC_KEYS = new Set(["totalFatalCrashes", "safetyScore", "overallScore"]);
-
-/** Why two runs' crash figures cannot be subtracted. Null when they can. */
-function crashEvidenceRefusal(currentMetrics: MetricsRecord, baselineMetrics: MetricsRecord): string | null {
-  const current = crashEvidenceState(currentMetrics);
-  const baseline = crashEvidenceState(baselineMetrics);
-  if (current === baseline || (current !== "estimated" && baseline !== "estimated")) return null;
-  return (
-    `Different crash evidence: ${current === "estimated" ? "this run" : "the baseline"} estimated its crash figures ` +
-    `from area and the other run does not say it did, so no delta is shown.`
-  );
-}
-
 const CENSUS_AREA_PHRASES: Record<string, string> = {
   clipped: "tracts centered inside the corridor",
   touching_tracts: "every tract the corridor touches",
@@ -159,6 +145,60 @@ function asNumber(value: unknown): number | null {
 
 type MetricsRecord = Record<string, unknown>;
 
+const CRASH_METRICS = new Set(["totalFatalCrashes", "safetyScore", "overallScore"]);
+
+function crashCoverage(metrics: MetricsRecord) {
+  const snapshot = (metrics.sourceSnapshots as MetricsRecord | undefined)?.crashes as MetricsRecord | undefined;
+  const quality = metrics.dataQuality as MetricsRecord | undefined;
+  const source = typeof snapshot?.source === "string" ? snapshot.source.trim() : "";
+  const severity = snapshot?.severityCompleteness;
+  const scope = severity === "kabco_full" ? "all severities" : severity === "fatal_injury_only"
+    ? "fatal and injury" : severity === "fatal_only" ? "fatal only" : null;
+  const list = snapshot?.yearsQueried;
+  const years = Array.isArray(list) && list.every(y => Number.isInteger(y) && y >= 1900 && y <= 9999)
+    ? [...list].sort((a, b) => a - b) : [];
+  const through = snapshot?.publishedThrough;
+  const lastYear = years.at(-1);
+  // A completed extract says what was read, never that every crash was reported.
+  const estimated = crashEvidenceState(metrics) === "estimated";
+  const incomplete = snapshot?.truncated === true || quality?.crashDataAvailable === false ||
+    quality?.crashDataComplete === false || Number(snapshot?.unclassifiedCrashes) > 0 ||
+    years.some((y, i) => i > 0 && y !== years[i - 1] + 1) ||
+    (typeof through === "string" && lastYear && through < lastYear + "-12-31");
+  const known = source && !["unknown", "source-unavailable", "out-of-coverage"].includes(source) &&
+    scope && years.length && snapshot?.truncated === false;
+  const status = estimated ? "estimated from area" : incomplete ? "incomplete" : known ? "complete read" : "coverage unknown";
+  const label = typeof snapshot?.label === "string" && snapshot.label.trim() ? snapshot.label : source;
+  return {
+    source, severity, years: years.join(", "), status, estimated,
+    description: [label || "Source unknown", years.join(", ") || "years unknown", scope, status].filter(Boolean).join(" · "),
+  };
+}
+
+export function compareCrashCoverage(currentMetrics: MetricsRecord, baselineMetrics: MetricsRecord) {
+  const current = crashCoverage(currentMetrics);
+  const baseline = crashCoverage(baselineMetrics);
+  const reason = current.estimated || baseline.estimated
+    ? "Crash figures not compared: " + (current.estimated && baseline.estimated ? "both runs estimated them from area."
+      : (current.estimated ? "this run" : "the baseline") + " estimated its crash figures from area and the other run does not say it did.")
+    : current.status !== "complete read" || baseline.status !== "complete read"
+    ? "Crash coverage is incomplete or unknown."
+    : current.source !== baseline.source ? "The runs use different crash sources."
+    : current.years !== baseline.years ? "The runs cover different crash years."
+    : current.severity !== baseline.severity ? "The crash sources cover different severities." : null;
+  return { current: current.description, baseline: baseline.description, reason };
+}
+
+export type CrashCoverageComparison = ReturnType<typeof compareCrashCoverage>;
+
+/** A value and how it reads. A crash count of 0 with no crash record beside it was never shown to be a count. */
+function readMetric(metrics: MetricsRecord, key: string): { value: number | null; label: string } {
+  const value = asNumber(metrics[key]);
+  const snapshots = metrics.sourceSnapshots as MetricsRecord | null | undefined;
+  if (key === "totalFatalCrashes" && value === 0 && !snapshots?.crashes) return { value: null, label: "Not recorded" };
+  return { value, label: value === null ? absentFigureLabel(metrics, key) : `${value}` };
+}
+
 export function buildMetricDeltas(
   currentStored: MetricsRecord,
   baselineStored: MetricsRecord
@@ -172,19 +212,17 @@ export function buildMetricDeltas(
     resolveTransitMethod(baselineMetrics)
   );
   const censusRefusal = censusAreaRefusal(currentMetrics, baselineMetrics);
-  const crashRefusal = crashEvidenceRefusal(currentMetrics, baselineMetrics);
+  const crash = compareCrashCoverage(currentMetrics, baselineMetrics);
 
   return COMPARISON_METRICS.map(({ key, label }) => {
-    const current = asNumber(currentMetrics[key]);
-    const baseline = asNumber(baselineMetrics[key]);
-    const currentLabel = current === null ? absentFigureLabel(currentMetrics, key) : `${current}`;
-    const baselineLabel = baseline === null ? absentFigureLabel(baselineMetrics, key) : `${baseline}`;
+    const { value: current, label: currentLabel } = readMetric(currentMetrics, key);
+    const { value: baseline, label: baselineLabel } = readMetric(baselineMetrics, key);
     // A score that carries both kinds of figure can be refused for both reasons,
     // and the reader is owed each one.
     const reasons = [
       transitRefusal !== null && TRANSIT_SENSITIVE_METRIC_KEYS.has(key) ? transitRefusal : null,
       censusRefusal !== null && CENSUS_SENSITIVE_METRIC_KEYS.has(key) ? censusRefusal : null,
-      crashRefusal !== null && CRASH_SENSITIVE_METRIC_KEYS.has(key) ? crashRefusal : null,
+      CRASH_METRICS.has(key) && [currentMetrics[key], baselineMetrics[key]].some(value => asNumber(value) !== null) ? crash.reason : null,
     ].filter((reason): reason is string => reason !== null);
     const incomparableReason = reasons.length > 0 ? reasons.join(" ") : null;
 

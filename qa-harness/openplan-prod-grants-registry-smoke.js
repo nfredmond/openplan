@@ -455,9 +455,9 @@ async function main() {
       page.waitForURL(new RegExp(`/grants\?.*focusProjectId=${ids.projectId}`, 'i'), { timeout: 30000 }),
       startReimbursementLink.click(),
     ]);
-    const focusedComposerNotice = page.getByText(/Selected workspace priority/i).first();
-    await focusedComposerNotice.waitFor({ timeout: 30000 });
-    notes.push('The grants workspace command queue now retargets the inline reimbursement composer to the exact project it flagged for packet start.');
+    // The awards list marks the project the queue pointed at; the request box above it has no notice of its own.
+    await page.locator(`#award-stack-${ids.projectId}`).getByText('Selected', { exact: true }).waitFor({ timeout: 30000 });
+    notes.push('The grants workspace command queue marks the exact project it flagged as selected in the awards list and points the reimbursement request box at it.');
 
     const reimbursementComposer = page.locator('#grants-reimbursement-composer').first();
     await reimbursementComposer.waitFor({ timeout: 30000 });
@@ -491,7 +491,7 @@ async function main() {
     await page.goto(`${productionBaseUrl}/grants`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: /^grants$/i }).waitFor({ timeout: 30000 });
     const refreshedAwardStackAfterQueueSection = page.locator('article').filter({ has: page.getByRole('heading', { name: /Workspace award stack and reimbursement posture/i }) }).first();
-    const awardStackTriageLink = refreshedAwardStackAfterQueueSection.getByRole('link', { name: /Review in-flight reimbursement in billing triage/i }).first();
+    const awardStackTriageLink = refreshedAwardStackAfterQueueSection.getByRole('link', { name: /Check the pending request in Invoicing/i }).first();
     await awardStackTriageLink.waitFor({ timeout: 30000 });
     await Promise.all([
       page.waitForURL(/\/invoicing\?.*focusInvoiceId=/i, { timeout: 30000 }),

@@ -42,10 +42,10 @@ function firstAction(report: QueueReport): string {
     return `First action: generate ${report.title}`;
   }
   if (report.evidenceChainDigest?.blockedGateDetail) {
-    return `First action: review governance hold in ${report.title}`;
+    return `First action: check sign-off for ${report.title}`;
   }
   if (report.comparisonDigest) {
-    return `First action: review comparison-backed packet ${report.title}`;
+    return `First action: review the comparison in ${report.title}`;
   }
   return `First action: review ${report.title}`;
 }
@@ -59,10 +59,10 @@ export function buildProjectReportQueueItems(
       badges.push({ label: report.packetFreshness.label });
     }
     if (report.comparisonDigest) {
-      badges.push({ label: "Comparison-backed" });
+      badges.push({ label: "With comparisons" });
     }
     if (report.evidenceChainDigest?.blockedGateDetail) {
-      badges.push({ label: "Governance hold" });
+      badges.push({ label: "Awaiting sign-off" });
     }
 
     return {

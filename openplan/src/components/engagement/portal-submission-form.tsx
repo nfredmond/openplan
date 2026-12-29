@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PublicSubscribeForm } from "./public-subscribe-form";
 import { cn } from "@/lib/utils";
 import { parseEngagementGeometry } from "@/lib/engagement/geometry";
-import { ENGAGEMENT_PHOTO_MAX_BYTES } from "@/lib/engagement/photo";
+import { PORTAL_PHOTO_BYTES } from "@/lib/engagement/portal-photo";
 import {
   AGE_BANDS,
   HOUSEHOLD_TENURE,
@@ -322,7 +322,7 @@ export function PortalSubmissionForm({
     } catch { setDraftWarning("recovery.storageUnavailable"); }
   }, [draftReady, previewMode, draftKey, configurationVersionId, requestId, body, whereWords, categoryId, title, submittedBy, place, inlineGeometry, photoFile, receipt, ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure, priorReceipt]);
 
-  const photoLimit = formatPortalMegabytes(ENGAGEMENT_PHOTO_MAX_BYTES, bcp47);
+  const photoLimit = formatPortalMegabytes(PORTAL_PHOTO_BYTES, bcp47);
   const optionalHint = t("survey.optional");
 
   /*
@@ -423,11 +423,6 @@ export function PortalSubmissionForm({
     if (!PHOTO_CONTENT_TYPES.includes(file.type)) {
       clearPhoto();
       setPhotoError(portalMessageView(translator, "portal.photoWrongType"));
-      return;
-    }
-    if (file.size > ENGAGEMENT_PHOTO_MAX_BYTES) {
-      clearPhoto();
-      setPhotoError(portalMessageView(translator, "portal.photoTooLarge", { limit: photoLimit }));
       return;
     }
     forgetUploadedPhoto();
@@ -567,7 +562,9 @@ export function PortalSubmissionForm({
       disclosure this surface already uses for the missing map key.
     */
     setError(
-      portalMessageView(translator, result.stage === "photo" ? "portal.photoFailed" : "portal.submitFailed")
+      result.photoError === "tooLarge" ? portalMessageView(translator, "portal.photoTooLarge", { limit: photoLimit })
+        : result.photoError === "unreadable" ? portalMessageView(translator, "portal.photoUnreadable")
+        : portalMessageView(translator, result.stage === "photo" ? "portal.photoFailed" : "portal.submitFailed")
     );
     if (result.previousReceipt) setPriorReceipt(result.previousReceipt);
     setOperatorErrorDetail(result.serverMessage);

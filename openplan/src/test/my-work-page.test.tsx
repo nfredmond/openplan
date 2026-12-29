@@ -73,7 +73,10 @@ vi.mock("@/lib/projects/assignee-roster", () => ({
   loadProjectAssigneeRoster: (...args: unknown[]) => loadRosterMock(...args),
 }));
 
-vi.mock("@/lib/my-work/query", () => ({
+// My Work reads report-packet freshness through a server-only module.
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/my-work/query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/my-work/query")>()),
   loadMyWork: (...args: unknown[]) => loadMyWorkMock(...args),
   loadOtherWorkspaceDecisionPackageWork: (...args: unknown[]) =>
     loadOtherWorkspaceDecisionPackageWorkMock(...args),
@@ -95,6 +98,7 @@ function emptyResult(overrides: Record<string, unknown> = {}) {
     items: [],
     reads: new ReadFailureLog(),
     perSource: {},
+    rowsRead: {},
     limitPerSource: 20,
     departedIncludedInUnassigned: true,
     ...overrides,
@@ -192,6 +196,8 @@ describe("/my-work page wiring", () => {
     expect(pacific.props.calendarNotice).toBeNull();
     workspaceRow = { time_zone: null, home_country_code: "US" };
     expect((await renderPage()).props.calendarNotice).toContain("no workspace time zone is set");
+    // The printed sheet says its days may not be the workspace's.
+    expect((unread.props.weekAhead as { today: string }).today).toContain("(UTC, workspace calendar unavailable)");
   });
 
   it("hands the board the roster it read, and the caller's role", async () => {
@@ -212,6 +218,28 @@ describe("/my-work page wiring", () => {
     const viewerElement = await renderPage();
     expect(viewerElement.props.isViewer).toBe(true);
     expect(loadMyWorkMock.mock.calls.at(-1)?.[1]).toMatchObject({ readOnly: true });
+  });
+
+  it("hands the board a week-ahead sheet built from the same queue, and the workspace's name", async () => {
+    loadWorkspaceContextMock.mockResolvedValue({
+      membership: { workspace_id: WORKSPACE_ID, role: "member" },
+      workspace: { id: WORKSPACE_ID, name: " Current workspace " },
+      options: [{ id: WORKSPACE_ID, name: "Current workspace" }],
+    });
+    const hold = {
+      sourceId: "stage_gate_holds", block: "blocked_projects", id: "g1", title: "Environmental review on hold",
+      projectId: null, projectName: "Main Street", dueOn: null, isOverdue: false, ownerLabel: null,
+      badge: { label: "Hold", tone: "warning" }, detail: null, href: "/projects/p1", dedupKey: null,
+    };
+    loadMyWorkMock.mockResolvedValue(emptyResult({ items: [hold] }));
+    const element = await renderPage();
+    const sheet = element.props.weekAhead as { blocked: Array<{ title: string; project: string }>; overdue: unknown[] };
+
+    expect(sheet.blocked).toEqual([expect.objectContaining({ title: "Environmental review on hold", project: "Main Street" })]);
+    expect(sheet.overdue).toEqual([]);
+    expect(element.props.workspaceName).toBe("Current workspace");
+    // Printing reads nothing more: the queue was read once.
+    expect(loadMyWorkMock).toHaveBeenCalledTimes(1);
   });
 
   it("hands cross-workspace decision-package obligations to the visible board", async () => {

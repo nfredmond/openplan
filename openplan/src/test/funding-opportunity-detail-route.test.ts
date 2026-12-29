@@ -212,7 +212,7 @@ describe("/api/funding-opportunities/[opportunityId]", () => {
     expect(response.status).toBe(500);
     const payload = await response.json();
     expect(payload.error).toBe("The funding opportunity was not saved");
-    expect(payload.details).toContain("row-level security");
+    expect(payload.details).toContain("not be allowed to make this change");
     expect(mockAudit.error).toHaveBeenCalledWith(
       "funding_opportunity_update_matched_no_rows",
       expect.objectContaining({ opportunityId: OPPORTUNITY_ID, workspaceId: WORKSPACE_ID })

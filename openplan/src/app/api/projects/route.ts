@@ -18,6 +18,7 @@ import {
   projectStatusSchema,
   projectSummarySchema,
 } from "@/lib/projects/project-record-schemas";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 const createProjectSchema = z.object({
   projectName: projectNameSchema,
@@ -200,13 +201,7 @@ export async function POST(request: NextRequest) {
         message: projectRecordError?.message ?? "unknown",
         code: projectRecordError?.code ?? null,
       });
-      return NextResponse.json(
-        {
-          error: "Failed to create project",
-          details: projectRecordError?.message ?? "Unknown project insert failure",
-        },
-        { status: 500 }
-      );
+      return saveFailedResponse(projectRecordError, "Failed to create project");
     }
 
     const record = projectRecord as InsertProjectRecordResult;

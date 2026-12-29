@@ -415,7 +415,7 @@ describe("PublicEngagementPortal", () => {
     // constant the server enforces, not written into a sentence.
     writeComment("The crossing at Main and First is too short.");
     openStep("extras");
-    expect(screen.getByLabelText(/Attach one JPEG, PNG, or WebP photo up to 5 MB\./)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Attach one JPEG, PNG, or WebP photo. Your browser will resize it to fit 3.5 MB\./)).toBeInTheDocument();
   });
 
   it("shows support controls with counts, location labels, and attached photos on the feedback list", () => {

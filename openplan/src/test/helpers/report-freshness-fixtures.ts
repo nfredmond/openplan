@@ -30,6 +30,7 @@ type Row = Record<string, unknown>;
 export function freshnessProject(id: string, workspaceId: string, name: string): Row {
   return {
     id, workspace_id: workspaceId, name, updated_at: EARLIER,
+    status: "active", plan_type: "corridor_plan", delivery_phase: "scoping",
     jurisdiction_context: null, place_label: null, place_country_code: null, place_subdivision_code: null,
   };
 }

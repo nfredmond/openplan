@@ -7,6 +7,7 @@ import { Loader2, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { fixedAwardLinkMessage, invoiceAwardLinkIsFixed } from "@/lib/invoicing/invoice-records";
+import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 import { InvoiceAwardTermsReview, readInvoiceAwardTerms, type InvoiceAwardTerms } from "./invoice-award-terms";
 
 type FundingAwardOption = {
@@ -174,7 +175,7 @@ function InvoiceFundingAwardLinkerSession({
           }
         })
         .catch((loadError) => {
-          if (!cancelled) setError(loadError instanceof Error ? loadError.message : "Award conditions could not be loaded.");
+          if (!cancelled) setError(describeReadFailure(loadError, "load the award conditions"));
         });
     }
     return () => { cancelled = true; };
@@ -260,7 +261,7 @@ function InvoiceFundingAwardLinkerSession({
       }
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to update invoice funding award link");
+      setError(describeRequestFailure(submitError, "update the award link"));
     } finally {
       setIsSaving(false);
     }

@@ -226,7 +226,7 @@ export const PACKET_FRESHNESS_SAFETY_SELECT = "id, project_id, created_at, evide
 const REPORT_PAGE_SIZE = 100;
 
 type ReadError = { message: string; code?: string | null };
-type PageResult = { data: unknown[] | null; error: ReadError | null };
+type PageResult = { data: unknown[] | null; error: ReadError | null; count?: number | null };
 type FreshnessQuery = PromiseLike<PageResult> & {
   eq(column: string, value: string): FreshnessQuery;
   in(column: string, values: readonly string[]): FreshnessQuery;
@@ -236,7 +236,9 @@ type FreshnessQuery = PromiseLike<PageResult> & {
   limit(count: number, options?: { referencedTable?: string }): FreshnessQuery;
   range(from: number, toInclusive: number): FreshnessQuery;
 };
-type PacketFreshnessClient = { from(table: string): { select(columns: string): FreshnessQuery } };
+type PacketFreshnessClient = { from(table: string): { select(columns: string, options?: { count: "exact" }): FreshnessQuery } };
+/** Each paged read asks for its exact total, so it ends without a further empty page. */
+const COUNTED = { count: "exact" } as const;
 
 export type ReportPacketFreshnessEntry = {
   reportId: string;
@@ -289,7 +291,7 @@ async function readPaged(
   pageSize?: number,
 ): Promise<{ rows: Array<Record<string, unknown>>; failure: PacketFreshnessReadFailure | null }> {
   try {
-    const result = await readEveryPageAsResult<unknown, ReadError>(build, `The ${label} read stopped before its last page.`, { pageSize });
+    const result = await readEveryPageAsResult<unknown, ReadError>(build, `The ${label} read stopped before its last page.`, { pageSize, exactCount: true });
     if (result.error) return { rows: [], failure: failure(label, result.error) };
     return { rows: (result.data ?? []) as Array<Record<string, unknown>>, failure: null };
   } catch (error) {
@@ -334,7 +336,7 @@ async function readReportPacketFreshness(
   let reportFailure: PacketFreshnessReadFailure | null = null;
   for (const ids of idBatches) {
     const read = await readPaged("report packets", (from, to) => {
-      let query = client.from("reports").select(PACKET_FRESHNESS_REPORT_SELECT).eq("workspace_id", options.workspaceId);
+      let query = client.from("reports").select(PACKET_FRESHNESS_REPORT_SELECT, COUNTED).eq("workspace_id", options.workspaceId);
       if (projectId) query = query.eq("project_id", projectId);
       if (ids) query = query.in("id", ids);
       return query.order("generated_at", { ascending: false, referencedTable: "report_artifacts" })
@@ -356,7 +358,7 @@ async function readReportPacketFreshness(
   let metadataFailure: PacketFreshnessReadFailure | null = null;
   for (let offset = 0; offset < keylessArtifactIds.length && !metadataFailure; offset += REPORT_PAGE_SIZE) {
     const ids = keylessArtifactIds.slice(offset, offset + REPORT_PAGE_SIZE);
-    const read = await readPaged("report packets", (from, to) => client.from("report_artifacts").select("id")
+    const read = await readPaged("report packets", (from, to) => client.from("report_artifacts").select("id", COUNTED)
       .in("id", ids).contains("metadata_json", {}).order("id", { ascending: true }).range(from, to));
     metadataFailure = read.failure;
     for (const row of read.rows) emptyObjectArtifactIds.add(row.id);
@@ -367,7 +369,7 @@ async function readReportPacketFreshness(
   for (let offset = 0; offset < relevantProjectIds.length; offset += REPORT_PAGE_SIZE) {
     const ids = relevantProjectIds.slice(offset, offset + REPORT_PAGE_SIZE);
     const read = await readPaged("project crash evidence used for packet freshness", (from, to) => {
-      let query = client.from("safety_crash_ingests").select(PACKET_FRESHNESS_SAFETY_SELECT).eq("workspace_id", options.workspaceId);
+      let query = client.from("safety_crash_ingests").select(PACKET_FRESHNESS_SAFETY_SELECT, COUNTED).eq("workspace_id", options.workspaceId);
       query = projectId ? query.eq("project_id", projectId) : query.in("project_id", ids);
       return query.order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, to);
     });

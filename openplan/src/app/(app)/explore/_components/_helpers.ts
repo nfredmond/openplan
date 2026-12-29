@@ -11,6 +11,7 @@ export { titleize };
 import type { StatusTone } from "@/lib/ui/status";
 import type { AnalysisContextResponse, CorridorGeometry, Position } from "./_types";
 import { formatMoney } from "@/lib/money/format";
+import { shortRunTitle } from "@/lib/whole-words";
 
 export function collectPositions(geometry: CorridorGeometry): Position[] {
   if (geometry.type === "Polygon") {
@@ -70,13 +71,7 @@ const MAP_CONTEXT_PRIORITY = [
 ] as const;
 
 export function buildRunTitle(value: string): string {
-  const trimmed = value.trim();
-
-  if (!trimmed) {
-    return "Untitled corridor analysis";
-  }
-
-  return trimmed.length > 60 ? `${trimmed.slice(0, 57)}...` : trimmed;
+  return shortRunTitle(value) || "Untitled corridor analysis";
 }
 
 export function prioritizeMapComparisonRows(

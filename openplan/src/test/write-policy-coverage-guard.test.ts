@@ -485,9 +485,14 @@ describe("write policy coverage", () => {
     expect(new Set(writeSites.map((site) => site.command))).toEqual(new Set(["INSERT", "UPDATE", "DELETE"]));
 
     // Dynamic table names, where the projection/policy question cannot be
-    // answered statically. Two helpers, both replace-a-link-set idioms.
+    // answered statically. Two helpers that write sets of links, and the one that
+    // replaces a public link, whose `table` is typed as rtp_cycles or
+    // measure_funds. Both tables take the same update, by literal name, from the
+    // public-share route beside each share-token route, so their policies are
+    // checked there.
     expect([...new Set(writeSites.filter((site) => site.table === null).map((site) => site.file))].sort()).toEqual([
       "src/lib/api/link-changes.ts",
+      "src/lib/api/public-share-token.ts",
       "src/lib/models/evidence-backbone.ts",
     ]);
 

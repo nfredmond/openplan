@@ -28,6 +28,10 @@ describe("buildRtpExportHtml", () => {
     expect(html).toContain('<strong>Unassessed</strong><br/><span class="muted">uncovered after likely dollars</span>');
     const unset=buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[]},{profile:null,awards:[]}]});
     expect(render(unset)).toContain('uncovered after likely dollars, not counting 1 project with no funding need set</span>');
+    const call=(amount:number|null)=>render(buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[],opportunities:[{decision_state:'pursue',expected_award_amount:amount}]}]}));
+    expect(call(40)).toContain('<strong>$60</strong><br/><span class="muted">uncovered');
+    expect(call(null)).toContain('<strong>At most $100</strong><br/><span class="muted">uncovered');
+    expect(call(null)).toContain('No amount on 1 pursued call, so gaps could be fewer or smaller.');
     const zero=buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[{...award,awarded_amount:'0.00'}]}]});
     expect(render(zero)).toContain('<strong>0 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
   });
@@ -603,30 +607,51 @@ describe("the document a board reads", () => {
     ]);
   });
 
+  it("reconciles every cost to the cent and lists each ledger source in its period", () => {
+    const financialLines = [
+      { id: "r", entryKind: "revenue" as const, sourceName: "Sales tax", amount: 100 },
+      { id: "m", entryKind: "operations_maintenance" as const, sourceName: "Operations", amount: 10.25 },
+      { id: "d", entryKind: "other_cost" as const, sourceName: "Debt & reserves", amount: "5.55" },
+    ].map((line) => ({ ...line, horizonBandId: "near", amountBasisYear: 2026 }));
+    const fiscalConstraint = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026, annualInflationRate: null,
+      bands: [{ ...bands[0], escalationTargetYear: null, costEstimateBasis: "itemized", sortOrder: 0 }],
+      lines: financialLines, projects: [{ linkId: "a", projectId: "a", projectName: "Trail",
+        portfolioRole: "constrained", horizonBandId: "near", estimatedCost: 30, costBasisYear: 2026 }],
+    });
+    const html = render({ fiscalConstraint, financialLines });
+    expect(html).toContain("<th>Other costs</th><th>Total cost</th>");
+    expect(html).toContain("<td>$100</td><td>$30</td><td>$10.25</td><td>$5.55</td><td>$45.80</td><td>$54.20</td>");
+    expect(html).toContain("Other costs: Debt &amp; reserves, $5.55 (2026 dollars)");
+    expect(html).toContain("Revenue: Sales tax, $100 (2026 dollars)");
+    expect(html).not.toMatch(/before escalation|Expenditure year/);
+    const inflated = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026, annualInflationRate: 0.03,
+      bands: [{ ...bands[0], escalationTargetYear: 2029, costEstimateBasis: "itemized", sortOrder: 0 }],
+      lines: financialLines, projects: [],
+    });
+    expect(render({ fiscalConstraint: inflated, financialLines })).toContain("Recorded amounts before escalation. Expenditure year 2029.");
+  });
+
   it("keeps the period column readable and scrolls the money table inside its own box", () => {
     const fiscalConstraint = buildRtpFiscalConstraint({
       cycleHorizonStartYear: 2027, cycleHorizonEndYear: 2050, cycleFinancialBasisYear: 2026, annualInflationRate: 0.03,
       bands: bands.map((band, index) => ({
         ...band, escalationTargetYear: null, costEstimateBasis: "itemized" as const, sortOrder: index,
       })),
-      lines: [], projects: [],
+      lines: [{ id: "r", entryKind: "revenue", sourceName: "Tax", amount: 130477318.38,
+        amountBasisYear: 2028, horizonBandId: "near" }], projects: [],
     });
-    // A calculated figure with cents, as the escalated totals have.
-    const html = render({
-      fiscalConstraint: {
-        ...fiscalConstraint,
-        bands: fiscalConstraint.bands.map((band, index) => (index === 0 ? { ...band, revenue: 130477318.38 } : band)),
-      },
-    });
-    expect(html).toContain("<td>$130,477,318</td>");
-    expect(html).not.toContain("318.38");
+    const html = render({ fiscalConstraint });
+    expect(html).toContain("<td>Not determined</td>");
+    expect(html).toContain("<td>$130,477,318.38</td>");
     expect(html).toMatch(/<div class="financial-table-wrap" role="region" aria-label="[^"]+" tabindex="0"><table class="financial-table">/);
     expect(html).toContain('Near term <span class="period-years">(2027–2030)</span>');
     expect(html).toMatch(/\.financial-table-wrap \{ overflow-x: auto/);
     // Without a floor the money columns take the width and the labels break
     // one or two letters to a line.
     expect(html).toMatch(/td:first-child \{ min-width: 8\.5em/);
-    expect(html).toContain("Dollar figures here are rounded to the nearest dollar.");
+    expect(html).not.toContain("Dollar figures here are rounded to the nearest dollar.");
     expect(html).toContain('<meta name="viewport" content="width=device-width, initial-scale=1" />');
   });
 });

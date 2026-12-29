@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { buildGrantsFundingNeedSavedHref } from "@/lib/operations/grants-links";
 import { readTypedAmount } from "@/lib/money/typed-amount";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 export function ProjectFundingProfileEditor({
   projectId,
@@ -86,7 +87,7 @@ export function ProjectFundingProfileEditor({
       if (confirmInGrants) router.replace(buildGrantsFundingNeedSavedHref(projectId));
       else router.refresh();
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Failed to save funding profile");
+      setError(describeRequestFailure(saveError, "save the funding profile"));
     } finally {
       setIsSaving(false);
     }

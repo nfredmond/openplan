@@ -1,3 +1,4 @@
+import { crashes } from "./fixtures/complete-crash-snapshot";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -80,7 +81,7 @@ function buildAnalysisResult(overrides: Partial<AnalysisResult> = {}): AnalysisR
           fetchedAt: "2026-04-20T08:00:00.000Z",
         },
         transit: { source: "osm-overpass", note: "OpenStreetMap stop proxy." },
-        crashes: { source: "ccrs-ca", label: "CCRS (California)", note: "Observed CCRS crash records." },
+        crashes: { ...crashes, source: "ccrs-ca", label: "CCRS (California)", note: "Observed CCRS crash records." },
         lodes: { source: "lodes-api", note: "LODES API extract." },
         equity: { source: "cejst-proxy-census", note: "Proxy equity screen." },
       },
@@ -112,6 +113,7 @@ function buildComparisonRun(overrides: Partial<Run> = {}): Run {
       // headline delta below would be null — which is the correct behaviour and
       // is asserted on its own further down, not accidentally here.
       sourceSnapshots: {
+        crashes: { ...crashes, source: "ccrs-ca" },
         transit: { source: "osm-overpass", observed: true, note: "OpenStreetMap stop proxy." },
       },
       mapViewState: {
@@ -293,6 +295,27 @@ describe("ExploreResultsBoard", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Clear baseline" })[0]);
     expect(onClearComparison).toHaveBeenCalledTimes(1);
   });
+
+  it.each([undefined, { ...crashes, source: "ccrs-ca", yearsQueried: [2021] }])(
+    "keeps the crash refusal in both exports and leaves the other measures on the card", snapshot => {
+      const baseline = buildComparisonRun();
+      baseline.metrics = { ...baseline.metrics, sourceSnapshots: { transit: { source: "osm-overpass", observed: true }, crashes: snapshot } };
+      render(<ExploreResultsBoard analysisResult={buildAnalysisResult()} comparisonRun={baseline}
+        queryText="Check the corridor" currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+      expect(screen.getAllByText(/Crash coverage is incomplete|different crash years/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/2021, 2022 · all severities · complete read/).length).toBeGreaterThan(0);
+      fireEvent.click(screen.getByRole("button", { name: "Export Comparison CSV" }));
+      fireEvent.click(screen.getByRole("button", { name: "Export Comparison JSON" }));
+      const payload = JSON.parse(downloadMocks.downloadText.mock.calls[0][0]);
+      for (const rows of [downloadMocks.downloadRecordsCsv.mock.calls[0][0], payload.metricDeltas]) {
+        for (const key of ["totalFatalCrashes", "safetyScore", "overallScore"]) {
+          expect(rows).toContainEqual(expect.objectContaining({ key, delta: null, deltaPct: null, incomparableReason: expect.stringMatching(/crash/i) }));
+        }
+        expect(rows).toContainEqual(expect.objectContaining({ key: "equityScore", delta: 4 }));
+        expect(rows).toContainEqual(expect.objectContaining({ key: "totalTransitStops", delta: 6 }));
+      }
+    }
+  );
 
   it("exports comparison artifacts with metric deltas and map-context rows", () => {
     render(

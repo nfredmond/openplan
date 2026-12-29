@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/money/format";
 import { compareMoney, moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 function budgetText(amount: ExactMoneyAmount | null): string {
   return amount === null ? "" : String(moneyFromCents(moneyCents(amount)));
@@ -22,11 +23,13 @@ function budgetText(amount: ExactMoneyAmount | null): string {
 export function ProjectBudgetEditor({
   projectId,
   currentBudget,
+  previouslyCleared = false,
   canWrite,
 }: {
   projectId: string;
   currentBudget: ExactMoneyAmount | null;
   canWrite: boolean;
+  previouslyCleared?: boolean;
 }) {
   const router = useRouter();
   const fieldId = useId();
@@ -40,6 +43,7 @@ export function ProjectBudgetEditor({
   if (!canWrite) return null;
 
   const hasBudget = currentBudget !== null;
+  const needsDecision = hasBudget || previouslyCleared;
 
   async function save(budgetAmount: number | null) {
     setError(null);
@@ -48,7 +52,7 @@ export function ProjectBudgetEditor({
       setError("That is already the project budget.");
       return;
     }
-    if (hasBudget && (!reason.trim() || !approvedOn)) {
+    if (needsDecision && (!reason.trim() || !approvedOn)) {
       setError("Enter the reason for the change and the date it was approved.");
       return;
     }
@@ -61,7 +65,7 @@ export function ProjectBudgetEditor({
         body: JSON.stringify({
           budgetAmount,
           budgetReplaces: hasBudget ? budgetText(currentBudget) : null,
-          ...(hasBudget ? { budgetChangeReason: reason.trim(), budgetApprovedOn: approvedOn } : {}),
+          ...(needsDecision ? { budgetChangeReason: reason.trim(), budgetApprovedOn: approvedOn } : {}),
         }),
       }).catch(() => {
         throw new Error("The save could not be confirmed. Check your connection and try again.");
@@ -74,14 +78,14 @@ export function ProjectBudgetEditor({
       setReason("");
       setApprovedOn("");
       setMessage(
-        !hasBudget
+        !needsDecision
           ? "Project budget saved."
           : budgetAmount === null
             ? "Project budget cleared and recorded in project decisions."
             : "Project budget changed and recorded in project decisions."
       );
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "The project budget was not saved. Try again.");
+      setError(describeRequestFailure(saveError, "save the budget"));
     } finally {
       setSaving(null);
     }
@@ -90,9 +94,9 @@ export function ProjectBudgetEditor({
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsed = readTypedAmount(amount, "budget");
-    if (!parsed.ok || parsed.value === null || parsed.value >= 1e12) {
+    if (!parsed.ok || parsed.value === null || parsed.value <= 0 || parsed.value >= 1e12) {
       setMessage(null);
-      setError("Enter the budget as dollars and whole cents, such as 560,000.00.");
+      setError("Enter a positive budget in dollars and whole cents, such as 560,000.00.");
       return;
     }
     void save(parsed.value);
@@ -119,14 +123,14 @@ export function ProjectBudgetEditor({
             <label htmlFor={`${fieldId}-amount`} className={labelClass}>Budget amount</label>
             <Input id={`${fieldId}-amount`} value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" autoComplete="off" />
           </div>
-          {hasBudget ? (
+          {needsDecision ? (
             <div className="space-y-1.5">
               <label htmlFor={`${fieldId}-approved-on`} className={labelClass}>Date approved</label>
               <Input id={`${fieldId}-approved-on`} type="date" min="1800-01-01" value={approvedOn} onChange={(event) => setApprovedOn(event.target.value)} />
             </div>
           ) : null}
         </div>
-        {hasBudget ? (
+        {needsDecision ? (
           <div className="space-y-1.5">
             <label htmlFor={`${fieldId}-reason`} className={labelClass}>Reason for the change</label>
             <Textarea id={`${fieldId}-reason`} rows={2} maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} />

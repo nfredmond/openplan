@@ -1,11 +1,12 @@
 import type { CrashSeverity } from "./sources/types";
-import { isCrashSeverity } from "./vocabulary";
+import { SEGMENT_PATTERN_COLUMNS, isCrashSeverity } from "./vocabulary";
 import {
   computeHighInjuryNetwork,
   highInjuryNetworkBasis,
   highInjuryNetworkSeverities,
   type HighInjuryNetwork,
   type HighInjuryNetworkCrash,
+  type SegmentCrashPattern,
 } from "./high-injury-network";
 import type { RoadView } from "./road-cells";
 import type { SafetyRoadContextFeature } from "./road-context";
@@ -40,6 +41,7 @@ export type HighInjuryNetworkScope = {
   ingestId: string;
   bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number };
   severities: readonly CrashSeverity[];
+  includePatterns?: boolean;
   /** Exact requested-year membership, when supplied; not observation coverage. */
   years?: readonly number[];
   yearFrom?: number;
@@ -51,14 +53,21 @@ export type HighInjuryNetworkCrashRead =
   | { status: "failed" }
   | { status: "too_many"; count: number };
 
-function readRow(row: unknown): HighInjuryNetworkCrash | null {
+function readRow(row: unknown, includePatterns = false): HighInjuryNetworkCrash | null {
   if (!row || typeof row !== "object" || Array.isArray(row)) return null;
   const record = row as Record<string, unknown>;
   const longitude = Number(record.longitude);
   const latitude = Number(record.latitude);
   if (typeof record.id !== "string" || !isCrashSeverity(record.severity)) return null;
   if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
-  return { id: record.id, longitude, latitude, severity: record.severity };
+  const patterns: SegmentCrashPattern[] = [];
+  if (includePatterns) {
+    const collision = record.collision_type;
+    if (collision === "rear_end" || collision === "hit_object" || collision === "overturn") patterns.push(collision);
+    if (record.pedestrian_involved === true || collision === "vehicle_pedestrian") patterns.push("pedestrian");
+    if (record.bicyclist_involved === true) patterns.push("bicyclist");
+  }
+  return { id: record.id, longitude, latitude, severity: record.severity, ...(patterns.length ? { patterns } : {}) };
 }
 
 /** Validate the requested set and intersect it with optional map bounds. */
@@ -88,9 +97,10 @@ export async function loadHighInjuryNetworkCrashes(
   const years = scope.years === undefined ? undefined : selectedYears(scope.years, scope.yearFrom, scope.yearTo);
   if (years === null) return { status: "failed" };
   const page = (from: number) => {
-    let query = supabase
-      .from("safety_crashes")
-      .select(HIGH_INJURY_NETWORK_CRASH_PROJECTION, { count: "exact" })
+    const rows = scope.includePatterns
+      ? supabase.from("safety_crashes").select(SEGMENT_PATTERN_COLUMNS, { count: "exact" })
+      : supabase.from("safety_crashes").select(HIGH_INJURY_NETWORK_CRASH_PROJECTION, { count: "exact" });
+    let query = rows
       .eq("workspace_id", scope.workspaceId)
       .eq("ingest_id", scope.ingestId)
       .gte("longitude", scope.bbox.minLon)
@@ -129,9 +139,10 @@ export async function loadHighInjuryNetworkCrashes(
     if (rows.length !== total) return { status: "failed" };
 
     const crashes = rows.flatMap((row) => {
-      const crash = readRow(row);
+      const crash = readRow(row, scope.includePatterns);
       return crash ? [crash] : [];
     });
+    if (crashes.length !== total || new Set(crashes.map(crash => crash.id)).size !== total) return { status: "failed" };
     return { status: "read", crashes, count: total };
   } catch {
     return { status: "failed" };
@@ -151,6 +162,7 @@ export async function buildHighInjuryNetworkForIngest(
   input: {
     workspaceId: string;
     ingestId: string;
+    includePatterns?: boolean;
     severityCompleteness: string | null | undefined;
     bbox: HighInjuryNetworkScope["bbox"];
     /** Requested years to filter exactly, not complete observation duration. */
@@ -173,6 +185,7 @@ export async function buildHighInjuryNetworkForIngest(
     ingestId: input.ingestId,
     bbox: input.bbox,
     severities: highInjuryNetworkSeverities(basis),
+    includePatterns: input.includePatterns,
     years,
     yearFrom: input.yearFrom,
     yearTo: input.yearTo,

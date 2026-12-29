@@ -23,6 +23,7 @@ import {
 } from "@/lib/cartographic/project-corridor-record";
 import { ProjectShapeFileInput } from "@/components/projects/project-shape-file-input";
 import { AerialOrthoLayersPanel } from "@/components/cartographic/aerial-ortho-layers-panel";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
  * Putting a project on the map.
@@ -184,7 +185,7 @@ export function ProjectMapPresence({
       setLocationFileNotes([]);
       router.refresh();
     } catch (error) {
-      setLocationError(error instanceof Error ? error.message : "Failed to save project location");
+      setLocationError(describeRequestFailure(error, "save the location"));
     } finally {
       setIsSavingLocation(false);
     }
@@ -263,7 +264,7 @@ export function ProjectMapPresence({
       setIsDrawing(false);
       router.refresh();
     } catch (error) {
-      setCorridorError(error instanceof Error ? error.message : "Failed to create corridor");
+      setCorridorError(describeRequestFailure(error, "save the corridor"));
     } finally {
       setIsSavingCorridor(false);
     }
@@ -284,7 +285,7 @@ export function ProjectMapPresence({
       setCorridors((previous) => previous.filter((corridor) => corridor.id !== corridorId));
       router.refresh();
     } catch (error) {
-      setCorridorError(error instanceof Error ? error.message : "Failed to delete corridor");
+      setCorridorError(describeRequestFailure(error, "delete the corridor"));
     } finally {
       setDeletingId(null);
     }

@@ -143,6 +143,50 @@ const FUNDING_AWARD_SELECT = FUNDING_AWARD_SELECT_LEGACY.replace(
   "spending_status, obligated_on, closure_basis, closed_at, closure_note, closure_released_amount, reopened_at,"
 );
 
+/**
+ * Crash-evidence prefill for the BCA screen: the latest READY project-linked
+ * crash acquisition per project, plus the observed severity mix of its stored
+ * (geocoded) crash points. Any read failure — including a pending safety
+ * schema — simply offers no suggestion; nothing here invents a count.
+ *
+ * THIS USED TO BE AN N+1. Four `count(*)` HEAD requests PER PROJECT, so a
+ * twenty-project workspace opened this page with eighty round-trips whose only
+ * product was eighty integers, and it got worse exactly as a workspace got
+ * more useful. `safety_crash_evidence_counts` (20260812000003) groups all of
+ * them into one call. It is SECURITY INVOKER, so this reader's own RLS still
+ * scopes every counted row.
+ *
+ * It also used to count only four bands, which silently dropped the `unknown`
+ * band the same release introduced — the collisions a source reported no
+ * casualty count for. Those are now counted and disclosed by the shared
+ * evidence shape rather than vanishing between the total and its parts.
+ */
+async function loadProjectCrashEvidence(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  workspaceId: string
+) {
+  const projectCrashIngestResult = await supabase
+    .from("safety_crash_ingests")
+    .select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION)
+    .eq("workspace_id", workspaceId)
+    .eq("status", "ready")
+    .not("project_id", "is", null)
+    .order("created_at", { ascending: false });
+  const projectCrashIngests = projectCrashIngestResult.error
+    ? []
+    : ((projectCrashIngestResult.data ?? []) as unknown as Array<Record<string, unknown>>).flatMap((row) => {
+        const ingest = readSafetyCrashEvidenceIngest(row);
+        return ingest ? [ingest] : [];
+      });
+  const latestCrashIngestByProjectId = latestReadyIngestByProject(projectCrashIngests);
+  const crashEvidenceByIngestId = await loadSafetyCrashEvidence(
+    supabase as unknown as SafetyCrashEvidenceSupabaseLike,
+    workspaceId,
+    Array.from(latestCrashIngestByProjectId.values())
+  );
+  return { latestCrashIngestByProjectId, crashEvidenceByIngestId };
+}
+
 export default async function GrantsPage({
   searchParams,
 }: {
@@ -192,6 +236,8 @@ export default async function GrantsPage({
     workspaceGeographyRead,
     operationsSummary,
     calendar,
+    packetLoad,
+    { latestCrashIngestByProjectId, crashEvidenceByIngestId },
   ] = await Promise.all([
     supabase
       .from("funding_opportunities")
@@ -255,6 +301,9 @@ export default async function GrantsPage({
       membership.workspace_id
     ),
     loadWorkspaceCalendar(supabase, membership.workspace_id),
+    // Neither needs anything read above, so neither waits for it.
+    loadReportPacketFreshness(supabase, { workspaceId: membership.workspace_id }),
+    loadProjectCrashEvidence(supabase, membership.workspace_id),
   ]);
 
   const workspaceCalendar = verifiedCalendar(calendar);
@@ -357,7 +406,6 @@ export default async function GrantsPage({
         .filter((value): value is string => Boolean(value))
     )
   );
-  const packetLoad = await loadReportPacketFreshness(supabase, { workspaceId: membership.workspace_id });
   for (const failure of packetLoad.failures) reads.check(failure.label, { error: failure });
   const fundingProjectIds = new Set(projectIdsWithVisibleFundingOpportunities);
   const fundingPackets = packetLoad.entries.filter((entry) => entry.projectId && fundingProjectIds.has(entry.projectId));
@@ -413,41 +461,6 @@ export default async function GrantsPage({
   >;
   const latestBcaScreeningByProjectId = buildLatestBcaScreeningByProjectId(projectBcaScreeningRows);
 
-  // Crash-evidence prefill for the BCA screen: the latest READY project-linked
-  // crash acquisition per project, plus the observed severity mix of its stored
-  // (geocoded) crash points. Any read failure — including a pending safety
-  // schema — simply offers no suggestion; nothing here invents a count.
-  //
-  // THIS USED TO BE AN N+1. Four `count(*)` HEAD requests PER PROJECT, so a
-  // twenty-project workspace opened this page with eighty round-trips whose only
-  // product was eighty integers, and it got worse exactly as a workspace got
-  // more useful. `safety_crash_evidence_counts` (20260812000003) groups all of
-  // them into one call. It is SECURITY INVOKER, so this reader's own RLS still
-  // scopes every counted row.
-  //
-  // It also used to count only four bands, which silently dropped the `unknown`
-  // band the same release introduced — the collisions a source reported no
-  // casualty count for. Those are now counted and disclosed by the shared
-  // evidence shape rather than vanishing between the total and its parts.
-  const projectCrashIngestResult = await supabase
-    .from("safety_crash_ingests")
-    .select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION)
-    .eq("workspace_id", membership.workspace_id)
-    .eq("status", "ready")
-    .not("project_id", "is", null)
-    .order("created_at", { ascending: false });
-  const projectCrashIngests = projectCrashIngestResult.error
-    ? []
-    : ((projectCrashIngestResult.data ?? []) as unknown as Array<Record<string, unknown>>).flatMap((row) => {
-        const ingest = readSafetyCrashEvidenceIngest(row);
-        return ingest ? [ingest] : [];
-      });
-  const latestCrashIngestByProjectId = latestReadyIngestByProject(projectCrashIngests);
-  const crashEvidenceByIngestId = await loadSafetyCrashEvidence(
-    supabase as unknown as SafetyCrashEvidenceSupabaseLike,
-    membership.workspace_id,
-    Array.from(latestCrashIngestByProjectId.values())
-  );
   const crashEvidenceByProjectId = new Map<
     string,
     { ingestId: string; suggestion: NonNullable<ReturnType<typeof buildBcaCrashInputSuggestion>> }

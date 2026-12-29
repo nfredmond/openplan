@@ -8,6 +8,7 @@ import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ProjectRecordComposer } from "@/components/projects/project-record-composer";
+import { isBudgetClear, readBudgetClear } from "@/lib/projects/budget-history";
 import { ProjectBudgetEditor } from "@/components/projects/project-budget-editor";
 import { ProjectEstimatedCostEditor } from "@/components/projects/project-estimated-cost-editor";
 import { buildStageGateRunOptions, type StageGateEvidenceRunRow } from "./_components/_helpers";
@@ -18,7 +19,7 @@ import { loadAerialMissionsAndPackagesForProject, loadAerialProjectPosture } fro
 import { buildProjectBudgetSnapshot, type DeliverableBudgetSummary } from "@/lib/projects/budget";
 import { loadProjectBudgetInputs, projectDeliverableReadState, type ProjectBudgetQuerySupabaseLike } from "@/lib/projects/budget-queries";
 import { buildProjectControlsSummary } from "@/lib/projects/controls";
-import { awardForNextObligation, buildProjectFundingStackSummary, sumLikelyFunding } from "@/lib/projects/funding";
+import { amountsLeftOut, awardForNextObligation, buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildProjectSpineCrosslinkSummary, geographyLaneInput } from "@/lib/projects/project-spine-crosslinks";
 import { buildProjectSpineReadinessRollup } from "@/lib/projects/spine-readiness";
 import {
@@ -41,11 +42,12 @@ import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { PAGE_TAB_QUERY_KEY, resolvePageTab } from "@/lib/ui/page-tabs";
 import { buildProjectTabs } from "./_components/_tabs";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
+import { readTogether, replayReadFailures, withOwnReadLog } from "./_components/_page-reads";
 import { collectUnlessPending, laneOutcome, laneRows, looksLikePendingSchema } from "./_components/_read-lanes";
 import { countedReadWithheldReason, loadObligationCompletedOnByAwardId } from "./_components/_funding-reads";
 import { loadEngagementCampaignsCoveringProject } from "@/lib/engagement/campaign-projects";
 import { compareDateValues, invoicePriority, latestKnownDate, milestonePriority, submittalPriority } from "./_components/_ordering";
-import { isDeadlinePast, submittalHolder } from "@/lib/work/deadlines";
+import { isDeadlinePast, submittalDeadline } from "@/lib/work/deadlines";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { resolveRtpPriorityFrameworkForWorkspace } from "@/lib/rtp/priority-framework-binding";
@@ -73,7 +75,6 @@ import { ProjectOverviewTab, ProjectContracts } from "./_components/project-over
 import { ProjectInvoiceRegister } from "./_components/project-invoice-register";
 import { ProjectActivityTimeline } from "./_components/project-activity-timeline";
 import { ProjectMapPresencePanel } from "./_components/project-map-presence-panel";
-import { ProjectJurisdictionReadiness } from "./_components/project-jurisdiction-readiness";
 import { placeIdentityOnly } from "@/lib/geographies/place-of-record";
 import { placeOfRecordFromProject } from "@/lib/projects/project-place";
 import {
@@ -179,16 +180,6 @@ export default async function ProjectDetailPage({
 
   const project = projectData as ProjectRow;
 
-  // Project controls follow the workspace that owns the RLS-readable project.
-  // The active workspace remains the navigation context, not write authority.
-  const projectMembershipResult = await supabase.from("workspace_members").select("role").eq("workspace_id", project.workspace_id).eq("user_id", user.id).maybeSingle();
-  const projectRole = projectMembershipResult.error ? null : projectMembershipResult.data?.role;
-
-  // Every optional read on this page registers here so an empty panel can be
-  // told apart from a panel whose query failed. See src/lib/ui/read-failures.ts.
-  const reads = new ReadFailureLog();
-  reads.check("your role in this project's workspace", projectMembershipResult);
-
   // Older installations can still identify their template without the home
   // geography columns. Never infer one from an unreadable or unrelated row.
   const workspaceCoreColumns = "id, name, slug, stage_gate_template_id, stage_gate_template_version, created_at";
@@ -199,8 +190,152 @@ export default async function ProjectDetailPage({
       return { data: null, error: { message: "Workspace details unavailable" } };
     }
   };
-  const extended = await readWorkspace(`${workspaceCoreColumns}, stage_gate_template_selection, ${HOME_GEOGRAPHY_VIEW_COLUMNS}`);
-  const workspaceRead = extended.error ? await readWorkspace(workspaceCoreColumns) : extended;
+
+  // caltrans_posture stays selected as the legacy read fallback for rows that
+  // predate the reimbursement-profile backfill (20260727000009).
+  const projectInvoiceSelectLegacy =
+    "id, funding_award_id, invoice_number, consultant_name, billing_basis, status, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, funding_awards(id, title)";
+  const projectInvoiceSelect = projectInvoiceSelectLegacy.replace(
+    "caltrans_posture,",
+    "caltrans_posture, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection,"
+  );
+
+  // Cast to one loose shape: the two select strings would otherwise infer
+  // different structural types (Supabase clients are untyped by convention).
+  // One complete, count-checked read (KI-2026-11-16-132). Every row is listed
+  // and every total, overdue count and deadline covers the whole set. A set
+  // whose length differs from its exact count is withheld, never summed.
+  // 1,000 is the PostgREST row cap: a longer history fails the count check.
+  const selectProjectInvoices = async (columns: string) =>
+    (await supabase
+      .from("billing_invoice_records")
+      .select(columns, { count: "exact" })
+      .eq("project_id", project.id)
+      .order("created_at", { ascending: false })
+      .limit(1000)) as { count: number | null; data: unknown[] | null; error: { message?: string } | null };
+
+  // EVERY READ THAT NEEDS ONLY THE PROJECT ROW STARTS HERE, TOGETHER. They used
+  // to wait in line, one database trip after another. Nothing is classified in
+  // this block: each result is checked further down, at the place it used to be
+  // awaited, so failures are still listed in the same order. A read that needs
+  // another read's rows stays below, after the rows it needs. A loader that
+  // reports its own failures gets its own log (see _page-reads.ts).
+  const {
+    projectMembershipResult, workspaceRead, calendarRead, projectCorridorResult, projectRtpLinkResult, availableRunsResult,
+    documentsLane, projectRunsResult, projectModelRunsResult, projectReportResult, scenarioSetsResult, scheduleLaneRead, budgetInputs,
+    assigneeRosterRead, recordLaneRead, engagementCampaignRead, invoiceResult, projectFundingProfileResult, fundingAwardsResult,
+    fundingOpportunitiesResult, datasetLinksResult, crashRead, aerialEvidence, aerialCached, contractSection,
+  } = await readTogether({
+    // Project controls follow the workspace that owns the RLS-readable project.
+    // The active workspace remains the navigation context, not write authority.
+    projectMembershipResult: () => supabase.from("workspace_members").select("role").eq("workspace_id", project.workspace_id).eq("user_id", user.id).maybeSingle(),
+    workspaceRead: async () => {
+      const extended = await readWorkspace(`${workspaceCoreColumns}, stage_gate_template_selection, ${HOME_GEOGRAPHY_VIEW_COLUMNS}`);
+      return extended.error ? readWorkspace(workspaceCoreColumns) : extended;
+    },
+    calendarRead: () => loadWorkspaceCalendar(supabase, project.workspace_id),
+    // The project's own corridors, for the backdrop-presence panel. Read through
+    // the pending-schema fallback like every other optional table on this page, so
+    // a deployment that has not applied the corridor migration renders a stated
+    // limitation rather than an error.
+    projectCorridorResult: () => supabase
+      .from("project_corridors")
+      .select(CORRIDOR_COLUMNS)
+      .eq("project_id", project.id)
+      .order("created_at", { ascending: true }),
+    projectRtpLinkResult: () => readProjectRtpCycles(supabase, project),
+    // The workspace's succeeded runs, for the evidence-run picker.
+    availableRunsResult: () => supabase
+      .from("model_runs")
+      .select("id, run_title, engine_key, status, created_at")
+      .eq("workspace_id", project.workspace_id)
+      .eq("status", "succeeded").order("created_at", { ascending: false }).limit(50),
+    // The documents lane: the posture header's exact KB head-count (null on any
+    // failed read, never zero) plus the project's slice of the Document Library,
+    // with per-source read outcomes, and the estimate's exact linked source.
+    documentsLane: () => loadProjectDocumentsLane(supabase, project.id, project.workspace_id, project.estimated_cost_source_document_id),
+    projectRunsResult: () => supabase
+      .from("runs")
+      .select("id, title, created_at, summary_text, metrics")
+      .eq("project_id", project.id)
+      .order("created_at", { ascending: false })
+      .limit(5),
+    projectModelRunsResult: () => supabase.from("model_runs").select("id").eq("project_id", project.id).limit(50),
+    projectReportResult: () => recentProjectReports(supabase, project),
+    scenarioSetsResult: () => supabase
+      .from("scenario_sets")
+      .select("id, title, status, planning_question, updated_at")
+      .eq("project_id", project.id)
+      .order("updated_at", { ascending: false })
+      .limit(8),
+    scheduleLaneRead: () => withOwnReadLog((own) => loadProjectScheduleLanes(supabase as unknown as ProjectRecordLaneSupabaseLike, project.id, own)),
+    // Read every budget source from one caller-scoped snapshot. The server
+    // retains the deliverable schema fallbacks and classifies each source error.
+    budgetInputs: () => loadProjectBudgetInputs(supabase as unknown as ProjectBudgetQuerySupabaseLike, project.id),
+    // WHO IS ON THIS TEAM, so an assignee id on a deliverable, milestone,
+    // submittal or issue becomes a person. Service role behind the loader's own
+    // caller-membership check, and a failed read comes back as an explicit
+    // failure rather than an empty team — see src/lib/projects/assignee-roster.ts
+    // for why those two must not be conflated.
+    assigneeRosterRead: () => withOwnReadLog((own) => loadProjectAssigneeRoster(createServiceRoleClient(), user.id, project.workspace_id, own)),
+    recordLaneRead: () => withOwnReadLog((own) => loadProjectRecordLanes(supabase as unknown as ProjectRecordLaneSupabaseLike, project.id, own)),
+    // A campaign covers this project either as its LEAD (`project_id`) or as a
+    // member of its coverage set (engagement_campaign_projects, 20260810000003).
+    // The loader owns the coverage read, its deploy-window tolerance, and the
+    // disclosure of a real coverage failure — see campaign-projects.ts.
+    engagementCampaignRead: () => withOwnReadLog((own) => loadEngagementCampaignsCoveringProject(supabase, project.id, own)),
+    invoiceResult: async () => {
+      const current = await selectProjectInvoices(projectInvoiceSelect);
+      // A database that has the register but not the profile columns yet still
+      // gets its invoices; rows from this path simply carry no profile fields.
+      return current.error && looksLikePendingSchema(current.error.message) ? selectProjectInvoices(projectInvoiceSelectLegacy) : current;
+    },
+    projectFundingProfileResult: () => supabase
+      .from("project_funding_profiles")
+      .select("id, project_id, funding_need_amount, local_match_need_amount, notes, updated_at")
+      .eq("project_id", project.id)
+      .maybeSingle(),
+    // The closure-provenance columns (20260729000001) are selected here because
+    // the funding panel cannot tell an earned close-out from one asserted on
+    // import without them — and a `.select()` string is not schema-checked, so a
+    // column left out arrives as `undefined` with no error anywhere. The panel
+    // renders that absence as "closure basis not loaded"; it is the pages that
+    // decide whether a planner ever sees the real answer. On a deployment behind
+    // this migration the read fails the pending-schema test below, which is the
+    // page's existing disclosed degrade rather than a silent empty list.
+    fundingAwardsResult: () => supabase
+      .from("funding_awards")
+      .select(
+        "id, project_id, program_id, funding_opportunity_id, title, awarded_amount, match_amount, match_posture, obligation_due_at, expenditure_deadline_at, obligated_on, spending_status, closure_basis, closed_at, closure_note, closure_released_amount, reopened_at, risk_flag, notes, updated_at, created_at, funding_opportunities(id, title), programs(id, title), latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance", {count:"exact"}
+      )
+      .eq("project_id", project.id)
+      .order("updated_at", { ascending: false }),
+    fundingOpportunitiesResult: () => supabase
+      .from("funding_opportunities")
+      .select(
+        "id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, fit_notes, readiness_notes, decision_rationale, decided_at, summary, updated_at, created_at, programs(id, title), has_source_backed_issuance", {count:"exact"}
+      )
+      .eq("project_id", project.id)
+      .order("updated_at", { ascending: false }),
+    datasetLinksResult: () => supabase
+      .from("data_dataset_project_links")
+      .select("dataset_id, relationship_type, linked_at")
+      .eq("project_id", project.id)
+      .order("linked_at", { ascending: false }),
+    crashRead: () => readProjectSafety(supabase, project),
+    aerialEvidence: () => loadAerialMissionsAndPackagesForProject(supabase, project.id),
+    // Cached posture now lives in the aerial-owned aerial_project_posture table
+    // (no longer a column on projects).
+    aerialCached: () => loadAerialProjectPosture(supabase, project.id),
+    contractSection: () => ProjectContracts({ projectId: project.id, workspaceId: project.workspace_id }),
+  });
+  const projectRole = projectMembershipResult.error ? null : projectMembershipResult.data?.role;
+
+  // Every optional read on this page registers here so an empty panel can be
+  // told apart from a panel whose query failed. See src/lib/ui/read-failures.ts.
+  const reads = new ReadFailureLog();
+  reads.check("your role in this project's workspace", projectMembershipResult);
+
   const row = workspaceRead.data as WorkspaceRow | null;
   const workspaceData = !workspaceRead.error && row?.id === project.workspace_id ? row : null;
   const { binding: stageGateBinding, unavailableReason: reviewUnavailableReason } =
@@ -208,18 +343,8 @@ export default async function ProjectDetailPage({
 
   // The one clock every recorded time on this page is printed and typed on. The
   // calendar is null when it cannot be verified, and the page then runs on UTC.
-  const workspaceCalendar = verifiedCalendar(await loadWorkspaceCalendar(supabase, project.workspace_id));
+  const workspaceCalendar = verifiedCalendar(calendarRead);
   const timeZone = workspaceCalendar?.timeZone ?? UTC_TIME_ZONE;
-
-  // The project's own corridors, for the backdrop-presence panel. Read through
-  // the pending-schema fallback like every other optional table on this page, so
-  // a deployment that has not applied the corridor migration renders a stated
-  // limitation rather than an error.
-  const projectCorridorResult = await supabase
-    .from("project_corridors")
-    .select(CORRIDOR_COLUMNS)
-    .eq("project_id", project.id)
-    .order("created_at", { ascending: true });
 
   const corridorLane = laneOutcome(reads, "corridors drawn on this project", projectCorridorResult);
   const projectCorridorsPending = corridorLane.pending;
@@ -233,40 +358,130 @@ export default async function ProjectDetailPage({
   // Named so an unset project can state the REAL fallback instead of inventing one.
   const workspaceHomeGeographyLabel = homeGeographyLabel(workspaceHomeGeography);
 
-  const projectRtpLinkResult = await readProjectRtpCycles(supabase, project);
   const rtpLinkLane = laneOutcome(reads, "regional plan cycles and this project’s links", projectRtpLinkResult);
   const projectRtpLinkRows = rtpLinkLane.rows as ProjectRtpLinkRow[];
   const linkedRtpCycleIds = projectRtpLinkRows.map((item) => item.rtp_cycle_id);
   const workspaceRtpCycles = projectRtpLinkResult.cycles;
 
-  // RTP "why" engine: attributed modeling evidence. Load the workspace's succeeded
-  // runs for the evidence-run picker, plus the VMT/GHG KPIs of any run already
-  // attached to an RTP entry (the run is always named alongside its numbers).
+  // RTP "why" engine: attributed modeling evidence. The VMT/GHG KPIs of any run
+  // already attached to an RTP entry (the run is always named alongside its numbers).
   const evidenceRunIds = Array.from(
     new Set(projectRtpLinkRows.map((link) => link.evidence_model_run_id).filter((id): id is string => Boolean(id)))
   );
-  const [availableRunsResult, evidenceKpisResult] = await Promise.all([
-    supabase
-      .from("model_runs")
-      .select("id, run_title, engine_key, status, created_at")
-      .eq("workspace_id", project.workspace_id)
-      .eq("status", "succeeded").order("created_at", { ascending: false }).limit(50),
-    evidenceRunIds.length
-      ? supabase
-          .from("model_run_kpis")
-          .select("id, run_id, attempt_id, kpi_name, value, geometry_ref")
-          .in("run_id", evidenceRunIds)
-          .in("kpi_name", [...RTP_EVIDENCE_KPI_NAMES])
-      : Promise.resolve({ data: [], error: null }),
-  ]);
   const availableRunRows = laneRows(reads, "model runs available as evidence", availableRunsResult) as StageGateEvidenceRunRow[];
-  // Engine + status + claim tier for every offered and cited run — even one outside
-  // the 50-succeeded-run picker window. Disclosure only; nothing here writes a tier.
-  const evidenceDisclosures = await loadRtpEvidenceRunDisclosures(supabase as unknown as RtpEvidenceSupabaseLike, evidenceRunIds, { knownRuns: availableRunRows });
+
+  // THE READS THAT NEED ROWS FROM THE ONES ABOVE, TOGETHER AS WELL. Same rule:
+  // raw results here, each checked below in the page's own order.
+  const idsOf = (result: { data: unknown; error: unknown }, key: string) =>
+    result.error ? [] : ((result.data ?? []) as Array<Record<string, string | null>>).map((row) => row[key]).filter((id): id is string => Boolean(id));
+  const projectReportIds = idsOf(projectReportResult, "id");
+  const fundingAwardIds = idsOf(fundingAwardsResult, "id");
+  // Claim-progress math reads by award, not by project: an award billed from
+  // more than one project would otherwise show an understated
+  // claimed-to-date as if it were fact. Award-scoped, effectively uncapped.
+  const selectAwardInvoices = async (columns: string, awardIds: string[]) =>
+    (await supabase
+      .from("billing_invoice_records")
+      .select(columns,{count:"exact"})
+      .in("funding_award_id", awardIds)
+      .order("created_at", { ascending: false })) as { count:number|null; data: unknown[] | null; error: { message?: string } | null };
+  const {
+    evidenceReads: { evidenceKpisResult, currentKpis }, evidenceDisclosures, rtpHorizonBands, scenarioEntriesResult, stageGateBoard,
+    engagementItemsResult, datasetReads: { datasetsResult, connectorsResult }, awardInvoicesResult, obligationRead, packetLoad,
+    citationReads: { linkedReportRuns, linkedReportRunIds, citedModelRuns, citedCountyRuns, linkedRunsResult },
+  } = await readTogether({
+    evidenceReads: async () => {
+      const evidenceKpisResult = evidenceRunIds.length
+        ? await supabase
+            .from("model_run_kpis")
+            .select("id, run_id, attempt_id, kpi_name, value, geometry_ref")
+            .in("run_id", evidenceRunIds)
+            .in("kpi_name", [...RTP_EVIDENCE_KPI_NAMES])
+        : { data: [], error: null };
+      const currentKpis = evidenceKpisResult.error ? { data: [], error: evidenceKpisResult.error }
+        : await currentModelResultRows(supabase, project.workspace_id, evidenceRunIds, "kpi", evidenceKpisResult.data ?? [], false, RTP_EVIDENCE_KPI_NAMES);
+      return { evidenceKpisResult, currentKpis };
+    },
+    // Engine + status + claim tier for every offered and cited run — even one outside
+    // the 50-succeeded-run picker window. Disclosure only; nothing here writes a tier.
+    evidenceDisclosures: () => loadRtpEvidenceRunDisclosures(supabase as unknown as RtpEvidenceSupabaseLike, evidenceRunIds, { knownRuns: availableRunRows }),
+    // The periods each linked plan declares, so a programmed cost can be assigned
+    // to one. Loaded through the shared helper because the options offered
+    // against a link must come from THAT link's own cycle.
+    rtpHorizonBands: () => loadRtpHorizonBandsByCycle(
+      supabase as unknown as Parameters<typeof loadRtpHorizonBandsByCycle>[0],
+      linkedRtpCycleIds
+    ),
+    scenarioEntriesResult: () => {
+      const scenarioSetIds = idsOf(scenarioSetsResult, "id");
+      return scenarioSetIds.length
+        ? supabase
+            .from("scenario_entries")
+            .select("id, scenario_set_id, entry_type, status, attached_run_id")
+            .in("scenario_set_id", scenarioSetIds)
+        : { data: [], error: null };
+    },
+    stageGateBoard: () => stageGateBinding
+      ? loadProjectStageGateBoard(supabase as unknown as StageGateDecisionQuerySupabaseLike, {
+          workspaceId: project.workspace_id,
+          projectId: project.id,
+          templateId: stageGateBinding.templateId,
+        })
+      : null,
+    engagementItemsResult: () => {
+      const engagementCampaignIds = idsOf(engagementCampaignRead.result, "id");
+      return engagementCampaignIds.length
+        ? supabase
+            .from("engagement_items")
+            .select("campaign_id, updated_at, created_at")
+            .in("campaign_id", engagementCampaignIds)
+            .order("updated_at", { ascending: false })
+            .limit(20)
+        : { data: [], error: null };
+    },
+    datasetReads: async () => {
+      const linkedDatasetIds = idsOf(datasetLinksResult, "dataset_id");
+      const datasetsResult = linkedDatasetIds.length
+        ? await supabase
+            .from("data_datasets")
+            .select("id, connector_id, name, status, vintage_label, last_refreshed_at")
+            .in("id", linkedDatasetIds)
+        : { data: [], error: null };
+      const linkedConnectorIds = idsOf(datasetsResult, "connector_id");
+      const connectorsResult = linkedConnectorIds.length
+        ? await supabase.from("data_connectors").select("id, display_name").in("id", linkedConnectorIds)
+        : { data: [], error: null };
+      return { datasetsResult, connectorsResult };
+    },
+    awardInvoicesResult: async () => {
+      if (!fundingAwardIds.length) return { data: [], error: null, count: 0 };
+      const current = await selectAwardInvoices(projectInvoiceSelect, fundingAwardIds);
+      return current.error && looksLikePendingSchema(current.error.message) ? selectAwardInvoices(projectInvoiceSelectLegacy, fundingAwardIds) : current;
+    },
+    obligationRead: () => withOwnReadLog((own) => loadObligationCompletedOnByAwardId(supabase, project.id, fundingAwardIds.length > 0, own)),
+    packetLoad: () => loadReportPacketFreshness(supabase, {
+      workspaceId: project.workspace_id, projectId: project.id, reportIds: projectReportIds,
+    }),
+    // Widened for typed evidence citations (legacy fallback inside); typed
+    // citations resolve so they render alongside legacy linked-run evidence with
+    // a kind label and an honest status.
+    citationReads: async () => {
+      const { links: linkedReportRuns } = await loadReportRunCitationLinksForReports(supabase, projectReportIds);
+      const linkedReportRunIds = Array.from(
+        new Set(linkedReportRuns.map((item) => item.run_id).filter((value): value is string => Boolean(value)))
+      );
+      const [{ citedModelRuns, citedCountyRuns }, linkedRunsResult] = await Promise.all([
+        resolveCitedRuns(supabase, linkedReportRuns),
+        linkedReportRunIds.length
+          ? supabase.from("runs").select("id, created_at").in("id", linkedReportRunIds)
+          : { data: [], error: null },
+      ]);
+      return { linkedReportRuns, linkedReportRunIds, citedModelRuns, citedCountyRuns, linkedRunsResult };
+    },
+  });
+
   const availableModelRuns = evidenceDisclosures.pickerRuns;
   const runTitleById = evidenceDisclosures.titleByRunId;
-  const currentKpis = evidenceKpisResult.error ? { data: [], error: evidenceKpisResult.error }
-    : await currentModelResultRows(supabase, project.workspace_id, evidenceRunIds, "kpi", evidenceKpisResult.data ?? [], false, RTP_EVIDENCE_KPI_NAMES);
   const evidenceKpiRows = currentKpis.data as RtpModelingEvidenceKpiRow[];
   // A failed read renders as "could not be read", never "No VMT/GHG KPIs".
   const evidenceKpiOptions = { kpiReadFailed: Boolean(evidenceKpisResult.error || currentKpis.error) };
@@ -274,13 +489,6 @@ export default async function ProjectDetailPage({
     evidenceRunIds.map((runId) => [runId, summarizeRtpModelingEvidence(runId, runTitleById.get(runId) ?? null, evidenceKpiRows, evidenceKpiOptions)])
   );
 
-  // The periods each linked plan declares, so a programmed cost can be assigned
-  // to one. Loaded through the shared helper because the options offered
-  // against a link must come from THAT link's own cycle.
-  const rtpHorizonBands = await loadRtpHorizonBandsByCycle(
-    supabase as unknown as Parameters<typeof loadRtpHorizonBandsByCycle>[0],
-    linkedRtpCycleIds
-  );
   laneOutcome(reads, "the horizon periods of the linked plans", rtpHorizonBands.result);
 
   const rtpCycleById = new Map(workspaceRtpCycles.map((cycle) => [cycle.id, cycle]));
@@ -312,23 +520,9 @@ export default async function ProjectDetailPage({
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
-  // The documents lane: the posture header's exact KB head-count (null on any
-  // failed read, never zero) plus the project's slice of the Document Library,
-  // with per-source read outcomes, and the estimate's exact linked source.
-  const documentsLane = await loadProjectDocumentsLane(supabase, project.id, project.workspace_id, project.estimated_cost_source_document_id);
-
   // Only runs attributed to THIS project. With none, the page shows none:
   // another project's runs are not this one's activity or evidence.
-  const projectRunLane = laneOutcome(
-    reads,
-    "analysis runs attributed to this project",
-    await supabase
-      .from("runs")
-      .select("id, title, created_at, summary_text, metrics")
-      .eq("project_id", project.id)
-      .order("created_at", { ascending: false })
-      .limit(5)
-  );
+  const projectRunLane = laneOutcome(reads, "analysis runs attributed to this project", projectRunsResult);
   const recentRuns = (projectRunLane.rows as Array<RecentRun & { metrics?: unknown }>).map(({ metrics, ...run }) => ({
     ...run,
     summary_text: presentedSummaryText({ summary_text: run.summary_text, metrics }),
@@ -340,29 +534,17 @@ export default async function ProjectDetailPage({
   // input distinguishing "no worker run is bound to this project" from "the
   // model_runs read failed". A zero here, with no attributed analysis runs
   // either, makes the analysis lane say "No analysis link · Add a model run".
-  const projectModelRunsResult = await supabase
-    .from("model_runs")
-    .select("id")
-    .eq("project_id", project.id)
-    .limit(50);
   const projectModelRunsPending = looksLikePendingSchema(projectModelRunsResult.error?.message);
   const projectModelRunsReadFailed = collectUnlessPending(reads, "model runs attributed to this project", projectModelRunsResult);
   const projectModelRunCount = projectModelRunsResult.error
     ? 0
     : (projectModelRunsResult.data ?? []).length;
 
-  const projectReportResult = await recentProjectReports(supabase, project);
   const projectReportLane = laneOutcome(reads, "report packets linked to this project", projectReportResult);
   const projectReportsPending = projectReportLane.pending;
   const projectReportData = projectReportsPending || projectReportLane.failed ? [] : projectReportLane.rows;
   const projectReportCount = projectReportsPending ? 0 : projectReportResult.count;
 
-  const scenarioSetsResult = await supabase
-    .from("scenario_sets")
-    .select("id, title, status, planning_question, updated_at")
-    .eq("project_id", project.id)
-    .order("updated_at", { ascending: false })
-    .limit(8);
   const scenarioSetLane = laneOutcome(reads, "this project's scenario sets", scenarioSetsResult);
   const scenarioSets = scenarioSetLane.rows as Array<{
         id: string;
@@ -372,13 +554,6 @@ export default async function ProjectDetailPage({
         updated_at: string;
       }>;
   const scenarioSetsPending = scenarioSetLane.pending;
-  const scenarioSetIds = scenarioSets.map((set) => set.id);
-  const scenarioEntriesResult = scenarioSetIds.length
-    ? await supabase
-        .from("scenario_entries")
-        .select("id, scenario_set_id, entry_type, status, attached_run_id")
-        .in("scenario_set_id", scenarioSetIds)
-    : { data: [], error: null };
   const scenarioEntryLane = laneOutcome(reads, "this project's scenario entries", scenarioEntriesResult);
   const scenarioEntries = scenarioEntryLane.rows as Array<{
         id: string;
@@ -389,13 +564,6 @@ export default async function ProjectDetailPage({
       }>;
   const scenarioEntriesPending = scenarioEntryLane.pending;
 
-  const stageGateBoard = stageGateBinding
-    ? await loadProjectStageGateBoard(supabase as unknown as StageGateDecisionQuerySupabaseLike, {
-        workspaceId: project.workspace_id,
-        projectId: project.id,
-        templateId: stageGateBinding.templateId,
-      })
-    : null;
   const recentGateDecisions = stageGateBoard?.decisions ?? [];
   const stageGateSummary = stageGateBoard?.summary ?? null;
 
@@ -409,18 +577,9 @@ export default async function ProjectDetailPage({
     submittalsPending: projectSubmittalsPending,
     submittalsReadFailed: projectSubmittalsReadFailed,
     truncated: scheduleTruncated,
-  } = await loadProjectScheduleLanes(
-    supabase as unknown as ProjectRecordLaneSupabaseLike,
-    project.id,
-    reads
-  );
+  } = scheduleLaneRead.result;
+  replayReadFailures(reads, scheduleLaneRead.failures);
 
-  // Read every budget source from one caller-scoped snapshot. The server
-  // retains the deliverable schema fallbacks and classifies each source error.
-  const budgetInputs = await loadProjectBudgetInputs(
-    supabase as unknown as ProjectBudgetQuerySupabaseLike,
-    project.id
-  );
   // Disclose failed sources and withhold financial totals and pace until the
   // full financial input is readable. Missing assignee alone is not a money gap.
   budgetInputs.readFailures.forEach((failure) => reads.check(failure.label, { error: failure }));
@@ -441,17 +600,8 @@ export default async function ProjectDetailPage({
   const deliverables = budgetInputs.deliverables;
   const deliverableReadState = projectDeliverableReadState(budgetInputs);
 
-  // WHO IS ON THIS TEAM, so an assignee id on a deliverable, milestone,
-  // submittal or issue becomes a person. Service role behind the loader's own
-  // caller-membership check, and a failed read comes back as an explicit
-  // failure rather than an empty team — see src/lib/projects/assignee-roster.ts
-  // for why those two must not be conflated.
-  const assigneeRoster = await loadProjectAssigneeRoster(
-    createServiceRoleClient(),
-    user.id,
-    project.workspace_id,
-    reads
-  );
+  const assigneeRoster = assigneeRosterRead.result;
+  replayReadFailures(reads, assigneeRosterRead.failures);
 
   // The four narrative record lanes, each of which renders its own
   // "No X recorded yet." and feeds a header count. See _record-lanes.ts for why
@@ -466,17 +616,11 @@ export default async function ProjectDetailPage({
     decisionsReadFailed,
     meetingsReadFailed,
     truncated: recordTruncated,
-  } = await loadProjectRecordLanes(
-    supabase as unknown as ProjectRecordLaneSupabaseLike,
-    project.id,
-    reads
-  );
+  } = recordLaneRead.result;
+  replayReadFailures(reads, recordLaneRead.failures);
 
-  // A campaign covers this project either as its LEAD (`project_id`) or as a
-  // member of its coverage set (engagement_campaign_projects, 20260810000003).
-  // The loader owns the coverage read, its deploy-window tolerance, and the
-  // disclosure of a real coverage failure — see campaign-projects.ts.
-  const engagementCampaignsResult = await loadEngagementCampaignsCoveringProject(supabase, project.id, reads);
+  const engagementCampaignsResult = engagementCampaignRead.result;
+  replayReadFailures(reads, engagementCampaignRead.failures);
   const engagementCoverageReadFailed = reads.all.some(failure => failure.label === "campaigns covering this project");
   const engagementCampaignLane = laneOutcome(reads, "engagement campaigns for this project", engagementCampaignsResult);
   const engagementCampaigns = engagementCampaignLane.rows as Array<{
@@ -486,50 +630,11 @@ export default async function ProjectDetailPage({
         updated_at: string;
         created_at: string;
       }>;
-  const engagementCampaignIds = engagementCampaigns.map((campaign) => campaign.id);
-  const engagementItemsResult = engagementCampaignIds.length
-    ? await supabase
-        .from("engagement_items")
-        .select("campaign_id, updated_at, created_at")
-        .in("campaign_id", engagementCampaignIds)
-        .order("updated_at", { ascending: false })
-        .limit(20)
-    : { data: [], error: null };
   const engagementItems = laneRows(reads, "public comments on this project", engagementItemsResult) as Array<{
         campaign_id: string;
         updated_at: string;
         created_at: string;
       }>;
-
-  // caltrans_posture stays selected as the legacy read fallback for rows that
-  // predate the reimbursement-profile backfill (20260727000009).
-  const projectInvoiceSelectLegacy =
-    "id, funding_award_id, invoice_number, consultant_name, billing_basis, status, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, funding_awards(id, title)";
-  const projectInvoiceSelect = projectInvoiceSelectLegacy.replace(
-    "caltrans_posture,",
-    "caltrans_posture, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection,"
-  );
-
-  // Cast to one loose shape: the two select strings would otherwise infer
-  // different structural types (Supabase clients are untyped by convention).
-  // One complete, count-checked read (KI-2026-11-16-132). Every row is listed
-  // and every total, overdue count and deadline covers the whole set. A set
-  // whose length differs from its exact count is withheld, never summed.
-  // 1,000 is the PostgREST row cap: a longer history fails the count check.
-  const selectProjectInvoices = async (columns: string) =>
-    (await supabase
-      .from("billing_invoice_records")
-      .select(columns, { count: "exact" })
-      .eq("project_id", project.id)
-      .order("created_at", { ascending: false })
-      .limit(1000)) as { count: number | null; data: unknown[] | null; error: { message?: string } | null };
-
-  let invoiceResult = await selectProjectInvoices(projectInvoiceSelect);
-  if (invoiceResult.error && looksLikePendingSchema(invoiceResult.error.message)) {
-    // A database that has the register but not the profile columns yet still
-    // gets its invoices; rows from this path simply carry no profile fields.
-    invoiceResult = await selectProjectInvoices(projectInvoiceSelectLegacy);
-  }
 
   const projectInvoicesPending = looksLikePendingSchema(invoiceResult.error?.message);
   const invoiceLabel = "reimbursement invoices for this project";
@@ -542,21 +647,6 @@ export default async function ProjectDetailPage({
       }));
   const projectInvoiceTotalsWithheldReason = projectInvoicesPending ? null : countedReadWithheldReason(invoiceResult, projectInvoices.length, { failed: "Invoice records could not be read, so no invoice totals are shown.", withheld: "Invoice totals withheld", records: "invoice records" });
 
-  // Claim-progress math reads by award, not by project: an award billed from
-  // more than one project would otherwise show an understated
-  // claimed-to-date as if it were fact. Award-scoped, effectively uncapped.
-  const selectAwardInvoices = async (columns: string, awardIds: string[]) =>
-    (await supabase
-      .from("billing_invoice_records")
-      .select(columns,{count:"exact"})
-      .in("funding_award_id", awardIds)
-      .order("created_at", { ascending: false })) as { count:number|null; data: unknown[] | null; error: { message?: string } | null };
-
-  const projectFundingProfileResult = await supabase
-    .from("project_funding_profiles")
-    .select("id, project_id, funding_need_amount, local_match_need_amount, notes, updated_at")
-    .eq("project_id", project.id)
-    .maybeSingle();
   const projectFundingProfilePending = looksLikePendingSchema(projectFundingProfileResult.error?.message);
   // No panel asserts "no funding profile", but the crosslink board's funding
   // lane does — so the flag this used to throw away is what stops that lane
@@ -566,21 +656,6 @@ export default async function ProjectDetailPage({
     ? null
     : ((projectFundingProfileResult.data ?? null) as ProjectFundingProfileRow | null);
 
-  // The closure-provenance columns (20260729000001) are selected here because
-  // the funding panel cannot tell an earned close-out from one asserted on
-  // import without them — and a `.select()` string is not schema-checked, so a
-  // column left out arrives as `undefined` with no error anywhere. The panel
-  // renders that absence as "closure basis not loaded"; it is the pages that
-  // decide whether a planner ever sees the real answer. On a deployment behind
-  // this migration the read fails the pending-schema test below, which is the
-  // page's existing disclosed degrade rather than a silent empty list.
-  const fundingAwardsResult = await supabase
-    .from("funding_awards")
-    .select(
-      "id, project_id, program_id, funding_opportunity_id, title, awarded_amount, match_amount, match_posture, obligation_due_at, expenditure_deadline_at, obligated_on, spending_status, closure_basis, closed_at, closure_note, closure_released_amount, reopened_at, risk_flag, notes, updated_at, created_at, funding_opportunities(id, title), programs(id, title), latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance", {count:"exact"}
-    )
-    .eq("project_id", project.id)
-    .order("updated_at", { ascending: false });
   if(!fundingAwardsResult.error && fundingAwardsResult.count!==fundingAwardsResult.data?.length)return <p>Complete project funding details are unavailable. Totals remain unassessed.</p>;
   const fundingAwards = looksLikePendingSchema(fundingAwardsResult.error?.message)
     ? []
@@ -602,13 +677,6 @@ export default async function ProjectDetailPage({
     ? false
     : reads.check("project funding awards", fundingAwardsResult);
 
-  const fundingOpportunitiesResult = await supabase
-    .from("funding_opportunities")
-    .select(
-      "id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, fit_notes, readiness_notes, decision_rationale, decided_at, summary, updated_at, created_at, programs(id, title), has_source_backed_issuance", {count:"exact"}
-    )
-    .eq("project_id", project.id)
-    .order("updated_at", { ascending: false });
   if(!fundingOpportunitiesResult.error && fundingOpportunitiesResult.count!==fundingOpportunitiesResult.data?.length)return <p>Complete project funding details are unavailable. Totals remain unassessed.</p>;
   const awardedIds = new Set(fundingAwards.map((award) => award.funding_opportunity_id));
   const fundingOpportunities = looksLikePendingSchema(fundingOpportunitiesResult.error?.message)
@@ -621,27 +689,12 @@ export default async function ProjectDetailPage({
   const fundingOpportunitiesPending = looksLikePendingSchema(fundingOpportunitiesResult.error?.message);
   const fundingOpportunitiesReadFailed = fundingOpportunitiesPending ? false : reads.check("funding opportunities linked to this project", fundingOpportunitiesResult);
 
-  const datasetLinksResult = await supabase
-    .from("data_dataset_project_links")
-    .select("dataset_id, relationship_type, linked_at")
-    .eq("project_id", project.id)
-    .order("linked_at", { ascending: false });
-
   const datasetLinkLane = laneOutcome(reads, "datasets linked to this project", datasetLinksResult);
   const datasetLinkRows = datasetLinkLane.rows as Array<{
         dataset_id: string;
         relationship_type: string;
         linked_at: string;
       }>;
-
-  const linkedDatasetIds = datasetLinkRows.map((item) => item.dataset_id);
-
-  const datasetsResult = linkedDatasetIds.length
-    ? await supabase
-        .from("data_datasets")
-        .select("id, connector_id, name, status, vintage_label, last_refreshed_at")
-        .in("id", linkedDatasetIds)
-    : { data: [], error: null };
 
   const linkedDatasetRows = laneRows(reads, "the linked datasets themselves", datasetsResult) as Array<{
         id: string;
@@ -651,14 +704,6 @@ export default async function ProjectDetailPage({
         vintage_label: string | null;
         last_refreshed_at: string | null;
       }>;
-
-  const linkedConnectorIds = linkedDatasetRows
-    .map((item) => item.connector_id)
-    .filter((value): value is string => Boolean(value));
-
-  const connectorsResult = linkedConnectorIds.length
-    ? await supabase.from("data_connectors").select("id, display_name").in("id", linkedConnectorIds)
-    : { data: [], error: null };
 
   collectUnlessPending(reads, "this workspace's data connectors", connectorsResult);
   const connectorMap = new Map(
@@ -697,7 +742,7 @@ export default async function ProjectDetailPage({
     return compareDateValues(left.target_date, right.target_date);
   });
   const prioritizedSubmittals = [...submittals].sort((left, right) => {
-    const priorityDiff = submittalPriority(left, now) - submittalPriority(right, now);
+    const priorityDiff = submittalPriority(left, now, timeZone) - submittalPriority(right, now, timeZone);
     if (priorityDiff !== 0) return priorityDiff;
     return compareDateValues(left.due_date, right.due_date);
   });
@@ -713,19 +758,13 @@ export default async function ProjectDetailPage({
     ) ?? null;
   const firstOverdueSubmittal =
     prioritizedSubmittals.find(
-      (submittal) => submittalHolder(submittal.status) === "ours" && isDeadlinePast(submittal.due_date, now)
+      (submittal) => isDeadlinePast(submittalDeadline(submittal, timeZone), now)
     ) ?? null;
   const firstOverdueInvoice =
     prioritizedProjectInvoices.find(
       (invoice) => !["paid", "rejected"].includes(invoice.status) && isDeadlinePast(invoice.due_date, now)
     ) ?? null;
-  const fundingAwardIds = fundingAwards.map((award) => award.id);
-  let awardInvoicesResult = fundingAwardIds.length
-    ? await selectAwardInvoices(projectInvoiceSelect, fundingAwardIds)
-    : { data: [], error: null, count:0 };
-  if (awardInvoicesResult.error && looksLikePendingSchema(awardInvoicesResult.error.message)) {
-    awardInvoicesResult = await selectAwardInvoices(projectInvoiceSelectLegacy, fundingAwardIds);
-  }
+  const submittalAwards = fundingAwards.map(({ id, title }) => ({ id, title }));
   if(fundingAwards.some((a)=>a.latest_handoff_revision_id) && (awardInvoicesResult.error || awardInvoicesResult.count!==awardInvoicesResult.data?.length))return <p>Complete managed award invoice history is unavailable. Claim coverage remains unassessed.</p>;
   // Every award total on the Funding tab sums this read, never the six-row
   // display list (KI-2026-11-16-132). A failed read or a length that differs
@@ -740,7 +779,8 @@ export default async function ProjectDetailPage({
           : invoice.funding_awards ?? null,
       }));
   const awardInvoiceTotalsWithheldReason = countedReadWithheldReason(awardInvoicesResult, awardInvoiceRows.length, { failed: "Award invoice records could not be read, so no reimbursement totals are shown.", withheld: "Reimbursement totals withheld", records: "award invoice records" });
-  const obligationCompletedOnByAwardId = await loadObligationCompletedOnByAwardId(supabase, project.id, fundingAwardIds.length > 0, reads);
+  const obligationCompletedOnByAwardId = obligationRead.result;
+  replayReadFailures(reads, obligationRead.failures);
   const obligationToday = todayIn(timeZone);
   const awardsWithObligations = fundingAwards.map((award) => ({
     ...award,
@@ -752,7 +792,10 @@ export default async function ProjectDetailPage({
     awardsWithObligations,
     fundingOpportunities,
     awardInvoiceRows,
-    { reimbursementWithheldReason: awardInvoiceTotalsWithheldReason }
+    {
+      reimbursementWithheldReason: awardInvoiceTotalsWithheldReason,
+      opportunitiesUnread: fundingOpportunitiesPending || fundingOpportunitiesReadFailed,
+    }
   );
   // One destructure of one object, rather than six aliasing assignments. Two of
   // them rename (`unfundedAfterLikelyAmount` is the gap the panel calls
@@ -764,7 +807,6 @@ export default async function ProjectDetailPage({
   const monitorFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "monitor").length;
   const skipFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "skip").length;
   const openFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.opportunity_status === "open").length;
-  const pursuedFundingAmount = sumLikelyFunding(fundingOpportunities, fundingAwards);
   const linkedRtpCycleCount = existingRtpLinks.length;
   const constrainedRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "constrained").length;
   const illustrativeRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "illustrative").length;
@@ -781,31 +823,11 @@ export default async function ProjectDetailPage({
   );
   const unlinkedProjectInvoices = projectInvoices.filter((invoice) => !invoice.funding_award_id);
   const unlinkedProjectInvoiceSummary = summarizeBillingInvoiceRecords(unlinkedProjectInvoices);
-  const projectReportIds = ((projectReportData ?? []) as ProjectReportRow[]).map(
-    (report) => report.id
-  );
-  const packetLoad = await loadReportPacketFreshness(supabase, {
-    workspaceId: project.workspace_id, projectId: project.id, reportIds: projectReportIds,
-  });
   for (const failure of packetLoad.failures) reads.check(failure.label, { error: failure });
   const reportArtifactsPending = packetLoad.failures.some((failure) => failure.pending);
   const reportPacketsReadFailed = packetLoad.failures.length > 0;
   const packetsById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry]));
-  // Widened for typed evidence citations (legacy fallback inside); typed
-  // citations resolve so they render alongside legacy linked-run evidence with
-  // a kind label and an honest status.
-  const { links: linkedReportRuns } = await loadReportRunCitationLinksForReports(supabase, projectReportIds);
-  const linkedReportRunIds = Array.from(
-    new Set(linkedReportRuns.map((item) => item.run_id).filter((value): value is string => Boolean(value)))
-  );
-  const { citedModelRuns, citedCountyRuns } = await resolveCitedRuns(supabase, linkedReportRuns);
   const typedCitationCount = citedModelRuns.length + citedCountyRuns.length;
-  const linkedRunsResult = linkedReportRunIds.length
-    ? await supabase
-        .from("runs")
-        .select("id, created_at")
-        .in("id", linkedReportRunIds)
-    : { data: [], error: null };
   const linkedRuns = laneRows(reads, "model runs linked to this project", linkedRunsResult) as Array<{ id: string; created_at: string }>;
 
   const projectReports = ((projectReportData ?? []) as ProjectReportRow[])
@@ -923,10 +945,10 @@ export default async function ProjectDetailPage({
       recommendedReportId: recommendedReport?.id ?? null,
       recommendedReportTitle: recommendedReport?.title ?? null,
     },
-    now
+    now,
+    timeZone
   );
 
-  const crashRead = await readProjectSafety(supabase, project);
   if (crashRead.state === "unavailable") {
     reads.check("crash records linked to this project", { error: { message: crashRead.notice } });
   }
@@ -937,16 +959,13 @@ export default async function ProjectDetailPage({
     packages: aerialPackages,
     pending: aerialEvidencePending,
     unreadableReason: aerialUnreadableReason,
-  } = await loadAerialMissionsAndPackagesForProject(supabase, project.id);
+  } = aerialEvidence;
   // The loader has already classified the pending-migration case, so anything
   // it hands back here is the half the banner owes the reader by name.
   if (aerialUnreadableReason) reads.check("aerial missions and evidence packages", { error: { message: aerialUnreadableReason } });
   const aerialProjectPosture = buildAerialProjectPosture(aerialMissions, aerialPackages);
   const aerialProjectPostureDetail = describeAerialProjectPosture(aerialProjectPosture);
-  // Cached posture now lives in the aerial-owned aerial_project_posture table
-  // (no longer a column on projects).
-  const { posture: aerialCachedPosture, updatedAt: aerialCachedPostureUpdatedAt } =
-    await loadAerialProjectPosture(supabase, project.id);
+  const { posture: aerialCachedPosture, updatedAt: aerialCachedPostureUpdatedAt } = aerialCached;
   const projectPlaceOfRecord = placeOfRecordFromProject(project);
   // ONE ANSWER PER LANE, SHARED BY BOTH BOARDS ON THIS SCREEN. The crosslink
   // board and the readiness rollup are built from the same reads and render
@@ -1002,6 +1021,7 @@ export default async function ProjectDetailPage({
       opportunityCount: fundingStackSummary.opportunityCount,
       reimbursementPacketCount: fundingStackSummary.reimbursementPacketCount,
       unfundedAfterLikelyAmount: fundingStackSummary.unfundedAfterLikelyAmount,
+      ...amountsLeftOut(fundingStackSummary),
       awardRiskCount: fundingStackSummary.awardRiskCount,
     },
     engagement: {
@@ -1157,6 +1177,12 @@ export default async function ProjectDetailPage({
   });
 
   const activeTab = resolvePageTab(projectTabs, requestedTab, "overview");
+  const canWriteBudget = !budgetInputsUnavailable && canAccessWorkspaceAction("programs.write", projectRole);
+  const previouslyCleared = activeTab === "funding" && canWriteBudget && projectBudgetSnapshot.statedBudget === null
+    ? recordTruncated.decisions || decisionsReadFailed
+      ? await readBudgetClear(supabase, project.id)
+      : decisions.some(isBudgetClear)
+    : false;
 
   // TWO THINGS IN THE JSX BELOW THAT LOOK ARBITRARY AND ARE NOT.
   //
@@ -1195,12 +1221,10 @@ export default async function ProjectDetailPage({
         />
       ) : null}
 
-      <ProjectJurisdictionReadiness project={project} />
-
       <PageTabNav tabs={projectTabs} activeKey={activeTab} basePath={`/projects/${project.id}`} searchParams={resolvedSearchParams} ariaLabel="Project sections" />
 
       <PageTabPanel tabKey="overview" active={activeTab === "overview"}>
-        <ProjectOverviewTab contractSection={await ProjectContracts({projectId:project.id,workspaceId:project.workspace_id})}
+        <ProjectOverviewTab contractSection={contractSection}
           postureHeader={{
             project,
             workspaceName: workspaceData?.name ?? null,
@@ -1264,7 +1288,7 @@ export default async function ProjectDetailPage({
       </PageTabPanel>
 
       <PageTabPanel tabKey="delivery" active={activeTab === "delivery"}>
-          {canAccessWorkspaceAction("plans.write", projectRole) ? <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={deliverableReadState === "readable" ? ["milestone", "submittal", "deliverable"] : ["milestone", "submittal"]} /> : null}
+          {canAccessWorkspaceAction("plans.write", projectRole) ? <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={deliverableReadState === "readable" ? ["milestone", "submittal", "deliverable"] : ["milestone", "submittal"]} awards={submittalAwards} /> : null}
 
           <ProjectDeliveryBoard
             project={project}
@@ -1290,6 +1314,7 @@ export default async function ProjectDetailPage({
             deliverables={deliverables}
             deliverableReadState={deliverableReadState}
             budgetSummaryByDeliverableId={budgetSummaryByDeliverableId}
+            awards={submittalAwards}
             assigneeRoster={assigneeRoster}
             deliverableAssigneeColumnPending={budgetInputs.pending.deliverableAssigneeColumn}
             canWrite={canAccessWorkspaceAction("plans.write", projectRole)}
@@ -1297,6 +1322,24 @@ export default async function ProjectDetailPage({
       </PageTabPanel>
 
       <PageTabPanel tabKey="funding" active={activeTab === "funding"}>
+          {previouslyCleared === null ? (
+            <p className="module-alert text-sm" role="status">Budget history could not be read. Reload before entering a budget.</p>
+          ) : (
+            <ProjectBudgetEditor projectId={project.id} currentBudget={projectBudgetSnapshot.statedBudget} canWrite={canWriteBudget} previouslyCleared={previouslyCleared} />
+          )}
+          <ProjectBudgetPanel
+            projectId={project.id}
+            snapshot={projectBudgetSnapshot}
+            inputsUnavailable={budgetInputsUnavailable}
+            pendingSchema={budgetInputs.pending}
+            spendEntries={budgetInputs.spendEntries}
+            canWriteBudget={canWriteBudget && previouslyCleared !== null}
+            canWriteSpend={canAccessWorkspaceAction("invoices.write", projectRole)}
+            deliverableOptions={budgetInputs.deliverables.map((deliverable) => ({
+              id: deliverable.id,
+              title: deliverable.title,
+            }))}
+          />
           <ProjectEstimatedCostEditor project={project} canWrite={canAccessWorkspaceAction("plans.write", projectRole)} documents={documentsLane.library.entries} estimateSource={documentsLane.estimateSource} />
           <ProjectFundingPanel timeZone={timeZone} calendar={workspaceCalendar}
             projectId={project.id}
@@ -1304,6 +1347,7 @@ export default async function ProjectDetailPage({
             canWriteAwards={canAccessWorkspaceAction("programs.write", projectRole)}
             canCloseAwards={canAccessWorkspaceAction("awards.close", projectRole)}
             projectFundingProfile={projectFundingProfile}
+            projectFundingProfileReadFailed={projectFundingProfileReadFailed}
             projectFundingProfilePending={projectFundingProfilePending}
             fundingAwardsPending={fundingAwardsPending}
             fundingAwardsReadFailed={fundingAwardsReadFailed}
@@ -1324,7 +1368,6 @@ export default async function ProjectDetailPage({
             pursueFundingCount={pursueFundingCount}
             monitorFundingCount={monitorFundingCount}
             skipFundingCount={skipFundingCount}
-            pursuedFundingAmount={pursuedFundingAmount}
             openFundingCount={openFundingCount}
             invoiceSummaryByFundingAwardId={invoiceSummaryByFundingAwardId}
             invoiceRecordsByFundingAwardId={invoiceRecordsByFundingAwardId}
@@ -1344,30 +1387,9 @@ export default async function ProjectDetailPage({
             totalsWithheldReason={projectInvoiceTotalsWithheldReason}
           />
 
-          <ProjectBudgetEditor projectId={project.id} currentBudget={projectBudgetSnapshot.statedBudget} canWrite={!budgetInputsUnavailable && canAccessWorkspaceAction("plans.write", projectRole)} />
-          <ProjectBudgetPanel
-            projectId={project.id}
-            snapshot={projectBudgetSnapshot}
-            inputsUnavailable={budgetInputsUnavailable}
-            pendingSchema={budgetInputs.pending}
-            spendEntries={budgetInputs.spendEntries}
-            canWriteSpend={canAccessWorkspaceAction("invoices.write", projectRole)}
-            deliverableOptions={budgetInputs.deliverables.map((deliverable) => ({
-              id: deliverable.id,
-              title: deliverable.title,
-            }))}
-          />
       </PageTabPanel>
       <PageTabPanel tabKey="evidence" active={activeTab === "evidence"}>
-          <ProjectMapPresencePanel
-            projectId={project.id} projectAreaGeometry={project.place_geometry_geojson}
-            latitude={project.latitude}
-            longitude={project.longitude}
-            corridors={projectCorridors}
-            corridorsPending={projectCorridorsPending}
-            {...(projectMapHomeView ? { homeCenter: projectMapHomeView.center, homeZoom: projectMapHomeView.zoom } : {})}
-            canWrite={canAccessWorkspaceAction("plans.write", projectRole)}
-          />
+          <ProjectDocumentsPanel timeZone={timeZone} library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />
 
           <ProjectEvidenceAndActivity timeZone={timeZone}
             dataHubMigrationPending={dataHubMigrationPending}
@@ -1386,7 +1408,15 @@ export default async function ProjectDetailPage({
             canWrite={canAccessWorkspaceAction("programs.write", projectRole)}
           />
 
-          <ProjectDocumentsPanel timeZone={timeZone} library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />
+          <ProjectMapPresencePanel
+            projectId={project.id} projectAreaGeometry={project.place_geometry_geojson}
+            latitude={project.latitude}
+            longitude={project.longitude}
+            corridors={projectCorridors}
+            corridorsPending={projectCorridorsPending}
+            {...(projectMapHomeView ? { homeCenter: projectMapHomeView.center, homeZoom: projectMapHomeView.zoom } : {})}
+            canWrite={canAccessWorkspaceAction("plans.write", projectRole)}
+          />
       </PageTabPanel>
 
       <PageTabPanel tabKey="record" active={activeTab === "record"}>

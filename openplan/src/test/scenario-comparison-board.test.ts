@@ -1,3 +1,5 @@
+import { buildModelRunResultSummary } from "@/lib/models/run-launch";
+import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
 import { buildScenarioComparisonBoard, modelRunComparisonMetrics } from "@/lib/scenarios/comparison-board";
 import {
@@ -35,7 +37,7 @@ describe("buildScenarioComparisonBoard", () => {
             accessibilityScore: 45,
             safetyScore: 60,
             equityScore: 55,
-            sourceSnapshots: { transit: osmTransit() },
+            sourceSnapshots: { crashes, transit: osmTransit() },
           },
         },
       },
@@ -58,7 +60,7 @@ describe("buildScenarioComparisonBoard", () => {
               accessibilityScore: 58,
               safetyScore: 64,
               equityScore: 59,
-              sourceSnapshots: { transit: osmTransit() },
+              sourceSnapshots: { crashes, transit: osmTransit() },
             },
           },
         },
@@ -119,7 +121,7 @@ describe("buildScenarioComparisonBoard", () => {
             accessibilityScore: 45,
             safetyScore: 60,
             equityScore: 55,
-            sourceSnapshots: { transit: osmTransit() },
+            sourceSnapshots: { crashes, transit: osmTransit() },
           },
         },
       },
@@ -142,7 +144,7 @@ describe("buildScenarioComparisonBoard", () => {
               accessibilityScore: 58,
               safetyScore: 64,
               equityScore: 59,
-              sourceSnapshots: { transit: osmTransit() },
+              sourceSnapshots: { crashes, transit: osmTransit() },
             },
           },
         },
@@ -192,7 +194,7 @@ describe("buildScenarioComparisonBoard", () => {
         attachedRun: {
           id: "run-baseline",
           title: "Baseline run",
-          metrics: { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { transit: osmTransit() } },
+          metrics: { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { crashes, transit: osmTransit() } },
         },
       },
       alternativeEntries: [
@@ -217,7 +219,7 @@ describe("buildScenarioComparisonBoard", () => {
               overallScore: 63,
               accessibilityScore: 52,
               runId: "abc",
-              sourceSnapshots: { transit: osmTransit() },
+              sourceSnapshots: { crashes, transit: osmTransit() },
             },
           },
         },
@@ -368,6 +370,16 @@ describe("buildScenarioComparisonBoard", () => {
     return card!;
   }
 
+  it("keeps crash provenance through model summaries and refuses a legacy baseline", () => {
+    const metrics = { safetyScore: 57, sourceSnapshots: { crashes } };
+    const modelRunSummary = buildModelRunResultSummary({ runId: "candidate", metrics });
+    const same = boardFor(metrics, { modelRunSummary });
+    expect(same.headlineMetrics[2].delta).toBe(0);
+    const legacy = boardFor({ safetyScore: 53 }, { modelRunSummary });
+    expect(legacy.headlineMetrics[2].deltaLabel).toBe("Not comparable");
+    expect(legacy.sourceContext.caveatSummary).toMatch(/crash coverage/i);
+  });
+
   const accessibility = (card: { headlineMetrics: Array<{ key: string }> }) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (card.headlineMetrics as any[]).find((metric) => metric.key === "accessibilityScore");
@@ -377,12 +389,12 @@ describe("buildScenarioComparisonBoard", () => {
     // model run's summary carried no transit provenance at all and so resolved to
     // "not recorded" whatever the analysis run behind it had actually used.
     const card = boardFor(
-      { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { transit: gtfsTransit() } },
+      { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { crashes, transit: gtfsTransit() } },
       {
         modelRunSummary: {
           overallScore: 61,
           accessibilityScore: 58,
-          sourceSnapshots: { transit: gtfsTransit() },
+          sourceSnapshots: { crashes, transit: gtfsTransit() },
         },
       }
     );
@@ -399,12 +411,12 @@ describe("buildScenarioComparisonBoard", () => {
     // used to be equally silent, so their comparability keys matched and the
     // board printed a delta that describes the measurement.
     const card = boardFor(
-      { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { transit: osmTransit() } },
+      { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { crashes, transit: osmTransit() } },
       {
         modelRunSummary: {
           overallScore: 61,
           accessibilityScore: 58,
-          sourceSnapshots: { transit: gtfsTransit() },
+          sourceSnapshots: { crashes, transit: gtfsTransit() },
         },
       },
       { asModelRun: true }
@@ -442,12 +454,12 @@ describe("buildScenarioComparisonBoard", () => {
     // board dropped this field entirely: the delta builder produced the sentence
     // and no surface had anywhere to put it.
     const card = boardFor(
-      { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { transit: osmTransit() } },
+      { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { crashes, transit: osmTransit() } },
       {
         runMetrics: {
           overallScore: 61,
           accessibilityScore: 58,
-          sourceSnapshots: { transit: gtfsTransit() },
+          sourceSnapshots: { crashes, transit: gtfsTransit() },
         },
       }
     );

@@ -329,6 +329,52 @@ describe("GET the reimbursement worksheet", () => {
     expect(filters.billing_invoice_records).toContain(`eq:funding_award_id=${AWARD_ID}`);
   });
 
+  describe("requests that start before the award's obligated date", () => {
+    const early = /before the award was obligated on/;
+    const obligate = (on: string | null) => {
+      (tableResults.funding_awards.data as Record<string, unknown>).obligated_on = on;
+    };
+    const invoices = () => tableResults.billing_invoice_records.data as Record<string, unknown>[];
+
+    it.each([["an ordinary", false], ["a version-bound", true]])("names them with both dates on %s award's worksheet", async (_kind, managed) => {
+      obligate("2026-03-01");
+      Object.assign(invoices()[0], { period_start: "2026-01-01", period_end: "2026-01-31", invoice_date: "2026-04-05" });
+      invoices().push(
+        { ...invoices()[0], id: handoffId(601), invoice_number: "RB-2026-002", status: "submitted", period_start: null, invoice_date: "2026-02-10", paid_date: null },
+        { ...invoices()[0], id: handoffId(602), invoice_number: "RB-2026-003", status: "rejected", period_start: "2026-02-01" },
+        { ...invoices()[0], id: handoffId(603), invoice_number: "RB-2026-004", status: "draft", period_start: "2026-03-01", paid_date: null },
+      );
+      if (managed) setManagedTerms();
+      expect((await GET(request(), context())).status).toBe(200);
+      expect(selects.billing_invoice_records[0].split(", ")).toContain("period_start");
+      const html = renderedHtml();
+      expect(html).toContain(
+        "<li>2 requests start before the award was obligated on 2026-03-01: RB-2026-001 (period starts 2026-01-01); RB-2026-002 (dated 2026-02-10). The agreement decides whether their costs qualify.</li>"
+      );
+      expect(html).not.toMatch(/ineligible/i);
+    });
+
+    it("names a single request in the singular", async () => {
+      obligate("2026-03-01");
+      invoices()[0].period_start = "2026-02-28";
+      await GET(request(), context());
+      expect(renderedHtml()).toContain(
+        "1 request starts before the award was obligated on 2026-03-01: RB-2026-001 (period starts 2026-02-28). The agreement decides whether its costs qualify."
+      );
+    });
+
+    it.each([
+      ["starts on the obligated date", "2026-03-01", { period_start: "2026-03-01", invoice_date: "2026-01-15" }],
+      ["was rejected", "2026-03-01", { period_start: "2026-01-01", status: "rejected" }],
+      ["is on an award with no obligated date", null, { period_start: "2026-01-01" }],
+    ])("prints no line for a request that %s", async (_why, on, fields) => {
+      obligate(on);
+      Object.assign(invoices()[0], fields);
+      expect((await GET(request(), context())).status).toBe(200);
+      expect(renderedHtml()).not.toMatch(early);
+    });
+  });
+
   it("carries dedicated ceiling explanations from the database into the rendered packet", async () => {
     const invoice = (tableResults.billing_invoice_records.data as Record<string, unknown>[])[0];
     invoice.over_ceiling_note = "Dedicated <amendment> evidence";

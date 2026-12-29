@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { OBLIGATION_DATE_MESSAGE } from "@/lib/projects/award-obligation";
 import { todayIn } from "@/lib/time/workspace-calendar";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
  * The date an award was obligated, authorized or allocated
@@ -57,7 +58,7 @@ export function AwardObligatedOnControl({
       setState({ kind: "saved" });
       router.refresh();
     } catch (error) {
-      setState({ kind: "failed", message: error instanceof Error ? error.message : "The obligated date could not be sent." });
+      setState({ kind: "failed", message: describeRequestFailure(error, "save the obligated date") });
     }
   }
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
+import { readEveryPage } from "@/lib/supabase/paged-read";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadCampaignAccess } from "@/lib/engagement/api";
@@ -11,6 +12,8 @@ import { AiUsageLimitReachedError, reserveAiUsage } from "@/lib/runtime/ai-rate-
 const paramsSchema = z.object({ campaignId: z.string().uuid() });
 
 type RouteContext = { params: Promise<{ campaignId: string }> };
+
+type ReadError = { message: string; code: string };
 
 type ApprovedItemRow = {
   id: string;
@@ -46,23 +49,47 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
       const workspaceId = access.campaign.workspace_id;
 
-      const [{ data: itemsData }, { data: categoriesData }] = await Promise.all([
-        supabase
-          .from("engagement_items")
-          .select("id, body, title, category_id, latitude, longitude")
-          .eq("campaign_id", access.campaign.id)
-          .eq("status", "approved")
-          .order("created_at", { ascending: false })
-          .limit(SYNTHESIS_MAX_ITEMS),
-        supabase.from("engagement_categories").select("id, label").eq("campaign_id", access.campaign.id),
+      const campaignId = access.campaign.id;
+      let totalApproved: number | null = null;
+      const [comments, topics] = await Promise.all([
+        readEveryPage<ApprovedItemRow, ReadError>(async (from, to) => {
+          const page = await supabase
+            .from("engagement_items")
+            .select("id, body, title, category_id, latitude, longitude", from === 0 ? { count: "exact" } : {})
+            .eq("campaign_id", campaignId)
+            .eq("status", "approved")
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, to);
+          if (from === 0) totalApproved = page.count;
+          return page;
+        }),
+        readEveryPage<{ id: string; label: string }, ReadError>((from, to) =>
+          supabase
+            .from("engagement_categories")
+            .select("id, label")
+            .eq("campaign_id", campaignId)
+            .order("id")
+            .range(from, to)
+        ),
       ]);
 
+      // Moderation can move a row between requests. Refuse a shifted or incomplete list.
+      if (!comments.complete || !topics.complete || comments.rows.length !== totalApproved ||
+          new Set(comments.rows.map((row) => row.id)).size !== totalApproved) {
+        const readError = comments.error ?? topics.error;
+        audit.warn("closeloop_draft_read_failed", {
+          workspaceId, campaignId, message: readError?.message ?? "Incomplete or changing list", code: readError?.code ?? null,
+        });
+        return NextResponse.json({ error: "Could not load all approved comments and topics. Try again." }, { status: 503 });
+      }
+
       const categoryLabelById = new Map<string, string>();
-      for (const category of (categoriesData ?? []) as { id: string; label: string }[]) {
+      for (const category of topics.rows) {
         categoryLabelById.set(category.id, category.label);
       }
 
-      const items: SynthesisItem[] = ((itemsData ?? []) as ApprovedItemRow[]).map((item) => ({
+      const items: SynthesisItem[] = comments.rows.map((item) => ({
         id: item.id,
         body: item.body,
         title: item.title,
@@ -85,7 +112,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
               bucketKey: "engagement_synthesis",
               eventKey: "engagement_closeloop_draft",
               sourceRoute: "/api/engagement/campaigns/[campaignId]/closeloop/draft",
-              metadataJson: { model, analyzedItemCount: Math.min(items.length, SYNTHESIS_MAX_ITEMS) },
+              metadataJson: { model, totalApproved: items.length, analyzedItemCount: Math.min(items.length, SYNTHESIS_MAX_ITEMS) },
             });
             if (!rateLimit.allowed) throw new AiUsageLimitReachedError(rateLimit);
           },
@@ -106,6 +133,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         source: synthesis.source, // "ai" | "deterministic-fallback"
         model: synthesis.model,
         fallbackReason: synthesis.fallback_reason,
+        totalApproved: items.length,
         itemCount: synthesis.item_count,
         analyzedItemCount: synthesis.analyzed_item_count,
         caveat: synthesis.caveat,

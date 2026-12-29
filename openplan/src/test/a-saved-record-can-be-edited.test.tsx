@@ -343,7 +343,8 @@ describe("the edit control on the project page's five lists", () => {
     canWrite = true,
     submittals: SubmittalRow[] = [SUBMITTAL],
     timeZone?: string,
-    milestones: MilestoneRow[] = [MILESTONE, MANAGED_MILESTONE]
+    milestones: MilestoneRow[] = [MILESTONE, MANAGED_MILESTONE],
+    awards?: Array<{ id: string; title: string }>
   ) {
     // No zone here is a workspace that never saved one: the page hands the board UTC, marked as the fallback.
     const calendar: WorkspaceCalendar | undefined = timeZone ? { timeZone, source: "workspace_setting" } : undefined;
@@ -370,6 +371,7 @@ describe("the edit control on the project page's five lists", () => {
           budgetSummaryByDeliverableId={new Map()}
           assigneeRoster={{ ok: true, members: [] }}
           canWrite={canWrite}
+          awards={awards}
         />
         <ProjectRiskAndDecisionLog
           projectId={PROJECT_ID}
@@ -394,6 +396,52 @@ describe("the edit control on the project page's five lists", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull());
     return lastRequest();
   }
+
+  describe("the award a submittal went out under", () => {
+    const AWARDS = [{ id: "award-a", title: "Safety award" }, { id: "award-b", title: "Trail award" }];
+    const named: SubmittalRow = { ...SUBMITTAL, funding_award_id: "award-b", funding_awards: { title: "Trail award" } };
+    const openEdit = () => fireEvent.click(screen.getByRole("button", { name: "Edit Authorization packet" }));
+    const options = () => within(screen.getByLabelText("Award")).getAllByRole("option").map((option) => option.textContent);
+
+    it("shows the award on the row, and clears it as null", async () => {
+      renderPage(true, [named], undefined, [], AWARDS);
+      expect(within(document.getElementById("project-submittal-s-1") as HTMLElement).getByText("Award Trail award")).toBeInTheDocument();
+      openEdit();
+      expect(screen.getByLabelText("Award")).toHaveValue("award-b");
+      expect(options()).toEqual(["No award", "Safety award", "Trail award"]);
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect((await editAndSave("Edit Authorization packet", "Award", "")).body).toEqual({ recordType: "submittal", fundingAwardId: null });
+    });
+
+    it("opens a submittal that names none on No award, even with one award, and saves the choice", async () => {
+      renderPage(true, [SUBMITTAL], undefined, [], AWARDS.slice(0, 1));
+      expect(document.getElementById("project-submittal-s-1")).not.toHaveTextContent("Safety award");
+      openEdit();
+      expect(screen.getByLabelText("Award")).toHaveValue("");
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect((await editAndSave("Edit Authorization packet", "Award", "award-a")).body).toEqual({ recordType: "submittal", fundingAwardId: "award-a" });
+    });
+
+    it("shows no picker on a project with no awards", () => {
+      renderPage(true, [SUBMITTAL], undefined, [], []);
+      openEdit();
+      expect(screen.getByLabelText("Reference number")).toBeInTheDocument();
+      expect(screen.queryByLabelText("Award")).toBeNull();
+    });
+
+    it("keeps the saved award chosen when the list of awards did not load", () => {
+      renderPage(true, [named], undefined, [], []);
+      openEdit();
+      expect(screen.getByLabelText("Award")).toHaveValue("award-b");
+      expect(options()).toEqual(["No award", "Trail award"]);
+    });
+
+    it("offers no award change on a submittal the award terms made", () => {
+      renderPage(true, [{ ...named, handoff_origin_revision_id: "99999999-9999-4999-8999-999999999999" }], undefined, [], AWARDS);
+      expect(screen.getByText("Award Trail award")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Edit Authorization packet" })).toBeNull();
+    });
+  });
 
   it("saves a different field on each list, to that row and that record type", async () => {
     renderPage();
@@ -566,9 +614,20 @@ describe("the edit control on the project page's five lists", () => {
     expect(dateFields("project-submittal-s-1", "Date sent")).toHaveLength(0);
   });
 
+  it("calls a returned packet's date the original one when it was sent that day or later", () => {
+    renderPage(true, [{ ...SUBMITTAL, status: "revise_and_resubmit", submitted_at: "2026-12-01T20:00:00.000Z" }]);
+    expect(within(document.getElementById("project-submittal-s-1")!).getByText(/^Original due date Dec 1, 2026/)).toBeVisible();
+  });
+
   it("sends a returned packet back out on the row's own next cycle", async () => {
     const returned: SubmittalRow = { ...SUBMITTAL, status: "revise_and_resubmit", review_cycle: 3, submitted_at: "2026-11-01T20:00:00.000Z" };
     renderPage(true, [returned]);
+    const row = within(document.getElementById("project-submittal-s-1")!);
+    // The badge and the status picker give this status one name.
+    expect(row.getAllByText("Returned for revision")).toHaveLength(2);
+    expect(row.queryByText("Revise and resubmit")).toBeNull();
+    // Due a month after it was sent, so the date is still ahead of it.
+    expect(row.getByText(/^Resubmit by Dec 1, 2026/)).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Mark resubmitted" }));
     fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "2026-12-20" } });

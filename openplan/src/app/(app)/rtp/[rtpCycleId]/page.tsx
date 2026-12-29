@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { notFound, redirect } from "next/navigation";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { ArrowLeft, FileStack, FolderKanban, MessageSquare } from "lucide-react";
@@ -11,13 +12,12 @@ import { RtpProgrammeLists } from "./_components/rtp-programme-lists";
 import { RtpAddProjects } from "@/components/rtp/rtp-add-projects";
 import { loadRtpAddableProjects } from "@/lib/rtp/addable-projects";
 import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
-import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type {
   EngagementCampaignRow,
   EngagementItemSummaryRow,
   ModelingClaimDecisionDefaultRow,
   ProjectRtpLinkRow,
-  ReportArtifactRow,
   RtpCycleChapterRow,
   RtpCycleRow,
   RtpPacketReportRow,
@@ -34,7 +34,7 @@ import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-m
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
-import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { amountsLeftOut, buildProjectFundingStackSummary, noAmountNote } from "@/lib/projects/funding";
 import {
   buildRtpAdoptionRecordProofSummary,
   buildRtpCycleReadiness,
@@ -62,6 +62,7 @@ import {
   describeComparisonSnapshotAggregate,
   parseStoredComparisonSnapshotAggregate,
 } from "@/lib/reports/catalog";
+import { loadNewestReportArtifacts } from "@/lib/reports/newest-artifact";
 import {
   loadScenarioComparisonSummaryForProjects,
   totalReadySnapshotCount,
@@ -185,9 +186,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   }
 
   const cycle = cycleResult.data as RtpCycleRow | null;
-  if (!cycle) {
-    notFound();
-  }
+  if (!cycle) return offerRecordWorkspaceSwitch("rtp_cycles", rtpCycleId, user.id, membership.workspace_id);
 
   // Every read below is classified and, where it is a real failure, collected —
   // so the page can render what loaded and disclose the rest by name instead of
@@ -415,26 +414,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
   const packetReportsState = classifyRead(reads, "the board packet records for this cycle", packetReportsResult);
   const packetReports = packetReportsResult.data ?? [];
-  const packetReportIds = packetReports.map((report) => report.id);
-  const packetArtifactsResult = await readEveryPageByIds<ReportArtifactRow>(
-    packetReportIds,
-    (ids, from, to) =>
-      supabase
-        .from("report_artifacts")
-        .select("report_id, generated_at, metadata_json")
-        .in("report_id", ids)
-        .order("generated_at", { ascending: false })
-        .order("id", { ascending: true })
-        .range(from, to),
-    "these board packets have more files than could be read"
-  );
+  const packetArtifactsResult = await loadNewestReportArtifacts(supabase, packetReports.map((report) => report.id));
   const packetArtifactsState = classifyRead(reads, "the generated packet artifacts", packetArtifactsResult);
-  const latestArtifactByReportId = new Map<string, ReportArtifactRow>();
-  for (const artifact of packetArtifactsResult.data ?? []) {
-    if (!latestArtifactByReportId.has(artifact.report_id)) {
-      latestArtifactByReportId.set(artifact.report_id, artifact);
-    }
-  }
+  const latestArtifactByReportId = new Map(
+    (packetArtifactsResult.data ?? []).map((artifact) => [artifact.report_id, artifact])
+  );
   const packetReportsWithComparison = packetReports.map((report) => ({
     ...report,
     comparisonDigest: describeComparisonSnapshotAggregate(
@@ -563,6 +547,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   const unfundedProjectCount = projectLinksWithFunding.filter(
     (link) => link.fundingStack.pipelineStatus === "unfunded" || link.fundingStack.pipelineStatus === "partially_covered"
   ).length;
+  const missingAmountCount = projectLinksWithFunding.reduce(
+    (sum, link) => sum + link.fundingStack.pursuedWithoutAmountCount,
+    0
+  );
+  const gapCountAtMost = projectLinksWithFunding.some((link) => link.fundingStack.gapAtMost);
   const needNotSetProjectCount = projectLinksWithFunding.filter(
     (link) => !link.fundingStack.comparableFunding && !link.fundingStack.hasTargetNeed
   ).length;
@@ -700,6 +689,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           fundedProjectCount={fundedProjectCount}
           likelyCoveredProjectCount={likelyCoveredProjectCount}
           unfundedProjectCount={unfundedProjectCount}
+          gapCountAtMost={gapCountAtMost}
           needNotSetProjectCount={needNotSetProjectCount}
           scenarioComparisonState={scenarioComparisonState}
           scenarioComparisonIndicatorCount={scenarioComparisonIndicatorCount}
@@ -836,6 +826,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               hasTargetNeed: link.fundingStack.hasTargetNeed,
               committedFundingAmount: link.fundingStack.committedFundingAmount,
               unfundedAfterLikelyAmount: link.fundingStack.unfundedAfterLikelyAmount,
+              ...amountsLeftOut(link.fundingStack),
             },
           }))}
           bands={financialElement.bands}
@@ -910,8 +901,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                     </div>
                     <div className="module-metric-card">
                       <p className="module-metric-label">Still unfunded</p>
-                      <p className="module-metric-value text-sm">{unfundedProjectCount}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">A real gap remains even after committed and likely funding.</p>
+                      <p className="module-metric-value text-sm">{gapCountAtMost ? "At most " : ""}{unfundedProjectCount}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{gapCountAtMost ? `${noAmountNote(missingAmountCount)}.` : "A real gap remains even after committed and likely funding."}</p>
                     </div>
                     <div className="module-metric-card">
                       <p className="module-metric-label">Paid reimbursements</p>

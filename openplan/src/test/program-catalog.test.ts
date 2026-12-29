@@ -143,7 +143,7 @@ describe("likely dollars across pursued calls", () => {
       amount: 200000, note: "For pursued calls with no award yet.",
     });
     expect(summarizePursuedDollars(calls, [{ funding_opportunity_id: "another" }]).note).toBe(
-      "1 of 2 pursued calls with no award yet have an amount."
+      "No amount on 1 pursued call."
     );
   });
 

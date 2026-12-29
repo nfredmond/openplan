@@ -29,6 +29,18 @@ const alignClass = (align: DataTableColumn<unknown>["align"]) =>
 const densityClass = (density: DataTableProps<unknown>["density"]) =>
   density === "compact" ? "py-1.5 text-xs" : "py-2.5 text-sm";
 
+/**
+ * For a table that stacks on a narrow screen: under a `@container`, each row
+ * becomes a block and each cell a line of column name and value.
+ */
+export const STACKED_CELL =
+  "grid min-w-0 grid-cols-[6rem_minmax(0,1fr)] gap-x-3 text-left @4xl:table-cell @4xl:py-3 @4xl:pr-4";
+
+/** The column's name, repeated in the cell only where the header row is hidden. */
+export function StackedCellLabel({ children }: { children: string }) {
+  return <span className="text-label font-semibold leading-5 text-muted-foreground @4xl:hidden">{children}</span>;
+}
+
 export function DataTable<T>({
   columns,
   rows,

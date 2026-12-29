@@ -42,6 +42,7 @@ import type { WorkspaceCommandQueueItem, WorkspaceOperationsSummary } from "@/li
 import { getReportPacketFreshness } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { formatMoney } from "@/lib/money/format";
+import { fundingGapText, noAmountNote } from "@/lib/projects/funding";
 import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
 
 function asNumber(value: unknown): number | null {
@@ -508,7 +509,7 @@ function fundingLines(context: FundingRecordContext): string[] {
       : funding.gapAmount === null
         ? "The funding gap could not be worked out."
         : funding.gapAmount > 0
-          ? `Still uncovered after ${context.kind === "program" ? "this program's " : ""}awards and grants being pursued: ${formatCurrency(funding.gapAmount)}.`
+          ? `Still uncovered after ${context.kind === "program" ? "this program's " : ""}awards and grants being pursued: ${fundingGapText(formatCurrency(funding.gapAmount), funding)}.`
           : null,
   ].filter((line): line is string => Boolean(line));
 }
@@ -576,8 +577,10 @@ function fundingStep(context: FundingRecordContext): NextStep | null {
   }
   if (funding.gapAmount !== null && funding.gapAmount > 0) {
     return {
-      title: `Close the ${formatCurrency(funding.gapAmount)} funding gap`,
-      detail: "This is what is left after awards and grants being pursued.",
+      title: funding.gapAtMost
+        ? `Close a funding gap of at most ${formatCurrency(funding.gapAmount)}`
+        : `Close the ${formatCurrency(funding.gapAmount)} funding gap`,
+      detail: `This is what is left after awards and grants being pursued.${funding.pursuedWithoutAmountCount ? ` ${noAmountNote(funding.pursuedWithoutAmountCount)}.` : ""}`,
       href: opportunities,
     };
   }
@@ -882,16 +885,16 @@ function describeRtpFiscalPosture(context: RtpAssistantContext): string | null {
   const failure = readFailure(context, ...RTP_FISCAL_READ_SUBJECTS);
   if (failure || !fiscal.summary) {
     const lead = failure
-      ? unknownBecauseUnread(failure, "whether this plan is fiscally constrained")
-      : "Unknown: whether this plan is fiscally constrained. Its financial element could not be assembled.";
-    return `${lead} That is a read failure, not a finding that this plan is unconstrained.`;
+      ? unknownBecauseUnread(failure, "how this plan's recorded costs and revenue compare")
+      : "Unknown: how this plan's recorded costs and revenue compare. Its financial element could not be assembled.";
+    return `${lead} That is a read failure, not a finding about this plan.`;
   }
 
   if (fiscal.summary.verdict === "not_determined") {
     const blocker = fiscal.summary.blockers[0];
     return blocker
-      ? `Fiscal constraint: not determined. ${blocker.detail}`
-      : "Fiscal constraint: not determined.";
+      ? `Recorded costs and revenue could not be compared yet. ${blocker.detail}`
+      : "Recorded costs and revenue could not be compared yet.";
   }
 
   return describeRtpFiscalConstraint(fiscal.summary);
@@ -1120,9 +1123,11 @@ function scenarioState(context: ScenarioAssistantContext) {
       : comparisonSummary.totalAlternatives === 0
         ? "No alternatives yet."
         : `${comparisonSummary.readyAlternatives} of ${counted(comparisonSummary.totalAlternatives, "alternative")} ready to compare.`,
-    compareLines: comparisonBoard.map((entry) =>
-      `${entry.candidateLabel} against ${entry.baselineLabel}: ${entry.headlineMetrics.map((metric) => `${metric.label} ${metric.deltaLabel}`).join(", ")}.`
-    ),
+    compareLines: comparisonBoard.map((entry) => {
+      const reason = entry.headlineMetrics.find(metric => metric.incomparableReason)?.incomparableReason;
+      const scores = entry.headlineMetrics.map(metric => metric.label + " " + metric.deltaLabel);
+      return [entry.candidateLabel + " against " + entry.baselineLabel + ": " + scores.join(", ") + ".", reason].filter(Boolean).join(" ");
+    }),
     step: failure ? { title: `Open ${scenarioSet.title}`, detail: "", href: `/scenarios/${scenarioSet.id}` } : {
       title: card ? `See the comparison in ${scenarioSet.title}` : `Set up a comparison in ${scenarioSet.title}`,
       detail: card ? "" : "A comparison needs a baseline and an alternative, each with its own run.",
@@ -1525,7 +1530,7 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
       opportunitiesUnavailable
         ? fundingOpportunityFallback
         : (funding.opportunityCount ?? 0) > 0
-          ? `${counted(funding.opportunityCount ?? 0, "funding opportunity", "funding opportunities")} linked.${funding.gapAmount !== null && funding.gapAmount > 0 ? ` ${formatCurrency(funding.gapAmount)} is still uncovered.` : ""}`
+          ? `${counted(funding.opportunityCount ?? 0, "funding opportunity", "funding opportunities")} linked.${funding.gapAmount !== null && funding.gapAmount > 0 ? ` ${funding.gapAtMost ? "At most " : ""}${formatCurrency(funding.gapAmount)} is still uncovered.` : ""}`
           : "No funding opportunities are linked.",
       controlFailure
         ? unknownBecauseUnread(controlFailure, "the open risks and issues")
@@ -1934,7 +1939,7 @@ function buildRunResponse(context: RunAssistantContext, workflowId: string): Ass
 
   if (workflowId === "run-compare") {
     const deltas = baselineRun ? buildMetricDeltas(run.metrics, baselineRun.metrics) : [];
-    const headline = deltas.filter((delta) => ["overallScore", "accessibilityScore", "safetyScore", "equityScore"].includes(delta.key));
+    const headline = deltas.filter((delta) => ["overallScore", "accessibilityScore", "safetyScore", "equityScore", "totalFatalCrashes"].includes(delta.key));
     // "no change" IS A CLAIM, and it must not be made for a pair that cannot be
     // subtracted. A delta is null either because one run has no value or
     // because the two runs measured the same thing differently (a corridor
@@ -1950,15 +1955,10 @@ function buildRunResponse(context: RunAssistantContext, workflowId: string): Ass
         ? `Change from ${baselineRun.title}: ${headline.map((item) => `${item.label} ${change(item)}`).join(", ")}.`
         : runFacts(context).at(-1) ?? "No baseline is attached.",
       findings: [
-        ...headline.map((item) => `${item.label}: ${item.currentLabel} now, ${item.baselineLabel} in the baseline.`),
-        // The refusal is a property of the PAIR, so the first reason covers all
-        // of them. Spread rather than defaulted to "", because a caveat shown on
-        // every comparison is a caveat nobody reads, and an empty finding is a
-        // blank bullet.
-        ...(deltas
-          .map((delta) => delta.incomparableReason)
-          .filter((reason): reason is string => Boolean(reason))
-          .slice(0, 1)),
+        ...headline.filter(item => !item.incomparable).map(item =>
+          `${item.label}: ${item.currentLabel} now, ${item.baselineLabel} in the baseline.`),
+        ...Array.from(new Set(deltas.map(row => row.incomparableReason).filter((reason): reason is string => Boolean(reason))))
+          .filter((reason, _, reasons) => !reasons.some(other => other !== reason && other.includes(reason))),
         ...(asString(run.metrics.confidence) ? [`Confidence in this run: ${String(run.metrics.confidence)}.`] : []),
       ],
       nextSteps: [baselineRun ? openStep : `Pick a baseline in ${replyLink("Analysis Studio", buildAnalysisHref(run.id, null))}.`],

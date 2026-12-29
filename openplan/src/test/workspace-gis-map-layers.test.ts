@@ -138,6 +138,19 @@ function collection(layerId: string): WorkspaceGisFeatureCollection {
 }
 
 describe("the shared workspace-GIS painter", () => {
+  it("restacks an existing pair in saved order even without a subject anchor", () => {
+    const { map, moved } = makeMap([...workspaceGisDrawingLayerIds("a"), ...workspaceGisDrawingLayerIds("b")]);
+    paintWorkspaceGisLayers(map, {
+      layers: [listing({ id: "a", sortOrder: 1 }), listing({ id: "b", sortOrder: 0 })],
+      collections: { a: collection("a"), b: collection("b") },
+      anchorLayerId: undefined,
+      theme: "dark",
+    });
+    expect(moved.map(item => item.layer).filter(id => id.endsWith("-line"))).toEqual([
+      workspaceGisLineLayerId("b"), workspaceGisLineLayerId("a"),
+    ]);
+  });
+
   it("puts every drawing layer beneath the anchor it was given", () => {
     const { map, added } = makeMap(["tract-fill", "analysis-fill"]);
 

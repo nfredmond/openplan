@@ -214,6 +214,9 @@ export const CRASH_DIMENSION_COLUMNS = {
   person_injury: "person_injury",
 } as const satisfies Record<CrashDimension, string>;
 
+/** Fixed projection for the interactive picker, kept literal for schema checks. */
+export const SEGMENT_PATTERN_COLUMNS = "id, longitude, latitude, severity, collision_type, pedestrian_involved, bicyclist_involved";
+
 /** Columns on the crash row that denormalize party involvement for map queries. */
 export const CRASH_INVOLVEMENT_COLUMNS = {
   pedestrian: "pedestrian_involved",

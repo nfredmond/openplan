@@ -22,13 +22,13 @@ const state = vi.hoisted(() => ({
   sourceId: "ccrs-ca" as string | null,
   concentrations: [] as Record<string, unknown>[],
   queries: [] as Query[],
-  severeRows: [] as Array<{ id: string; longitude: number; latitude: number; severity: string }>,
+  severeRows: [] as Array<{ id: string; longitude: number; latitude: number; severity: string; collision_type?: string; pedestrian_involved?: boolean; bicyclist_involved?: boolean }>,
 }));
 
 const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
 const PROJECT_ID = "33333333-3333-4333-8333-333333333333";
 const INGEST_ID = "22222222-2222-4222-8222-222222222222";
-const NETWORK_PROJECTION = "id, longitude, latitude, severity";
+const NETWORK_PROJECTION = "id, longitude, latitude, severity, collision_type, pedestrian_involved, bicyclist_involved";
 
 vi.mock("@/lib/observability/audit", () => ({
   createApiAuditLogger: () => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }),
@@ -51,7 +51,7 @@ vi.mock("@/lib/supabase/server", () => ({
               data: [{
                 source_id: state.sourceId, min_lon: -121.2, min_lat: 39.1, max_lon: -120.8, max_lat: 39.5,
                 id: INGEST_ID, project_id: PROJECT_ID, status: "ready", source_label: "Statewide crash file",
-                severity_completeness: state.severityCompleteness, crash_count: 4, geocoded_count: 4,
+                dimension_coverage: { collision_type: { support: "supplied" } }, severity_completeness: state.severityCompleteness, crash_count: 4, geocoded_count: 4,
                 stored_count: 4, truncated: false, years_requested: [2022, 2023, 2024],
               }],
               error: null,
@@ -216,6 +216,16 @@ describe("the crash route's high-injury network", () => {
     });
     expect(networkQuery()?.filters).toContainEqual(["severity", ["fatal", "severe_injury"]]);
     expect(networkQuery()?.filters).toContainEqual(["ingest_id", INGEST_ID]);
+  });
+
+  it("counts only recorded types from all pages at the ranked location", async () => {
+    state.severeRows = Array.from({ length: 1001 }, (_, index) => ({
+      ...state.severeRows[0], id: String(index), collision_type: index === 0 ? "vehicle_pedestrian" : "angle",
+      pedestrian_involved: index === 0, bicyclist_involved: index === 1000,
+    }));
+    const body = await (await GET(request())).json();
+    expect(body.highInjuryNetwork.segments[0].patterns).toEqual({ pedestrian: 1, bicyclist: 1 });
+    expect(state.queries.filter(row => row.projection === NETWORK_PROJECTION)).toHaveLength(2);
   });
 
   it("ranks fatal crashes only, and says so, on a source that cannot separate serious injuries", async () => {
