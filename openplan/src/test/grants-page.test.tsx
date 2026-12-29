@@ -630,8 +630,8 @@ describe("GrantsPage", () => {
   });
 
   it.each([
-    // Status, notice on file, award records, distinct qualifying opportunities.
-    [0, 0, 1, 0], [1, 0, 0, 1], [1, 0, 1, 1], [0, 0, 0, 0],
+    // Status, notice on file, award records, cards that say "Awarded" or "Award linked".
+    [0, 0, 1, 1], [1, 0, 0, 1], [1, 0, 1, 1], [0, 0, 0, 0],
     [0, 1, 1, 1], [1, 1, 1, 1],
   ])("distinguishes award status %i and notice %i from %i recorded awards (%i opportunities)", async (markedAwarded, notice, recordedAwards, expected) => {
     const opportunities = await fundingOpportunitiesOrderMock();
@@ -650,7 +650,7 @@ describe("GrantsPage", () => {
     await renderPage({ tab: "awards" });
     const figures = document.querySelector<HTMLDListElement>('dl[aria-label="Grant figures"]')!;
     expect(figures).not.toBeNull();
-    const figure = within(figures).getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    const figure = within(figures).getByText("Awarded or award linked", { selector: "dt" }).parentElement!;
     expect(within(figure).getByText(String(expected), { selector: "dd[data-figure]" })).toBeInTheDocument();
     expect(within(figure).getByText(`${recordedAwards} recorded award${recordedAwards === 1 ? "" : "s"}`, { selector: "dd.figure-row-note" })).toBeInTheDocument();
     const missing = document.getElementById("grants-award-conversion-lane")!;
@@ -686,7 +686,7 @@ describe("GrantsPage", () => {
       ...summary.counts, projectFundingAwardRecordProjects: missingProjects,
     } });
     await renderPage();
-    const figure = screen.getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    const figure = screen.getByText("Awarded or award linked", { selector: "dt" }).parentElement!;
     expect(within(figure).getByText("0", { selector: "dd[data-figure]" })).toBeInTheDocument();
     expect(within(figure).getByText(`1 recorded award. ${missingProjects} project${missingProjects === 1 ? "" : "s"} missing an award record`)).toBeInTheDocument();
   });
@@ -723,7 +723,7 @@ describe("GrantsPage", () => {
     query.mockResolvedValue({ data: null, count: null, error: { message: "read denied" } });
     await renderPage({ tab: "awards" });
     expect(screen.getByRole("status")).toHaveTextContent("Complete grant funding details are unavailable. Totals remain unassessed.");
-    expect(screen.queryByText("Opportunities with award status or notice", { selector: "dt" })).toBeNull();
+    expect(screen.queryByText("Awarded or award linked", { selector: "dt" })).toBeNull();
     expect(document.getElementById("grants-awards-reimbursement")).toBeNull();
   });
 
@@ -751,7 +751,7 @@ describe("GrantsPage", () => {
     expect(within(register).getByText("Projects unavailable")).toBeInTheDocument();
     expect(within(register).getByText("Project award summaries unavailable")).toBeInTheDocument();
     expect(within(register).queryByText("No recorded awards yet")).toBeNull();
-    const figure = screen.getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    const figure = screen.getByText("Awarded or award linked", { selector: "dt" }).parentElement!;
     expect(within(figure).getByText("1 recorded award")).toBeInTheDocument();
   });
 
@@ -1302,7 +1302,7 @@ describe("GrantsPage", () => {
       expect(awardColumns, `the funding_awards select must name ${column}`).toContain(column);
     }
 
-    expect(screen.getByText("Recorded as closed on import")).toBeInTheDocument();
+    expect(screen.getByText("Recorded as already closed")).toBeInTheDocument();
     expect(screen.getByText(/No invoice coverage was checked/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Closed in the agency ledger years before this workspace existed\./i)

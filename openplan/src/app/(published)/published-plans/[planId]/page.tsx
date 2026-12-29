@@ -1,3 +1,4 @@
+import { formatRecordStamp, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { notFound } from "next/navigation";
 import { inWords } from "@/lib/text/words";
 
@@ -65,7 +66,7 @@ export default async function PublishedLandUsePlanPage({ params }: { params: Pro
 
       <section className="mt-8 rounded-lg border p-5">
         <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-2xl font-semibold">Adoption decision</h2>
-        <p className="mt-3 leading-relaxed">{packet.decision.decision_body} adopted this exact frozen version by {packet.decision.instrument_type} {packet.decision.instrument_identifier} on {packet.decision.decided_on}{packet.decision.effective_on ? `, effective ${packet.decision.effective_on}` : ""}.</p>
+        <p className="mt-3 leading-relaxed">{packet.decision.decision_body} adopted this exact frozen version by {packet.decision.instrument_type} {packet.decision.instrument_identifier} on {formatRecordStamp(packet.decision.decided_on, UTC_TIME_ZONE)}{packet.decision.effective_on ? `, effective ${formatRecordStamp(packet.decision.effective_on, UTC_TIME_ZONE)}` : ""}.</p>
         {packet.decision.vote ? <p className="mt-2">Vote: {packet.decision.vote}</p> : null}
       </section>
 
@@ -76,7 +77,7 @@ export default async function PublishedLandUsePlanPage({ params }: { params: Pro
 
       <section className="mt-10 border-t pt-8"><h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-3xl font-semibold">Mapped designations</h2>{designations.map((designation, index) => <div key={designation.id ?? index} className="mt-4 rounded-lg border p-4"><h3 className="min-w-0 break-words [overflow-wrap:anywhere] font-semibold">{designation.designation_set_label ?? "Designation layer"}</h3><p className="mt-1 break-all text-sm text-muted-foreground">Frozen GIS feature hash {designation.layer_version_evidence?.feature_hash ?? "unavailable"}</p>{designation.id ? <PublicDesignationMap endpoint={`/api/public/land-use-plans/${planId}/map/${designation.id}`} bbox={designation.layer_version_evidence?.bbox} label={designation.designation_set_label ?? "Mapped designations"}/> : null}{designation.map_note ? <p className="mt-2">{designation.map_note}</p> : null}</div>)}</section>
 
-      <section className="mt-10 border-t pt-8"><h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-3xl font-semibold">Implementation program</h2>{actions.map((action, index) => <article key={action.id ?? index} className="mt-5"><h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-xl font-semibold">{action.title ?? "Implementation action"}</h3><p className="mt-2 leading-relaxed">{action.description || "No description provided."}</p><p className="mt-2 text-sm text-muted-foreground">{action.responsible_party || "No responsible party"} · {action.due_on || "No due date"} · {inWords(action.status ?? "not_started")}</p></article>)}</section>
+      <section className="mt-10 border-t pt-8"><h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-3xl font-semibold">Implementation program</h2>{actions.map((action, index) => <article key={action.id ?? index} className="mt-5"><h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-xl font-semibold">{action.title ?? "Implementation action"}</h3><p className="mt-2 leading-relaxed">{action.description || "No description provided."}</p><p className="mt-2 text-sm text-muted-foreground">{action.responsible_party || "No responsible party"} · {action.due_on ? formatRecordStamp(action.due_on, UTC_TIME_ZONE) : "No due date"} · {inWords(action.status ?? "not_started")}</p></article>)}</section>
 
       <aside className="mt-10 rounded-lg border border-amber-300 bg-amber-50 p-5 text-amber-950 dark:border-amber-900 dark:bg-amber-950/20 dark:text-amber-100"><p className="mb-3 text-sm">{describeDescriptorCustody(packet.descriptorCustody)}</p><p>{packet.descriptor?.disclosure ?? "Local legal requirements were not configured for this plan."}</p><p className="mt-3 text-sm">{packet.privacy}</p>{packet.descriptor ? <p className="mt-3 text-sm">{describePlanSourceReview(packet.descriptor)}</p> : null}</aside>
     </main>

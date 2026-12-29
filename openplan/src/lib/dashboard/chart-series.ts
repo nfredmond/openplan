@@ -31,7 +31,7 @@ import {
   type InsightSeries,
 } from "@/lib/dashboard/insights";
 import { addDays } from "@/lib/dashboard/coming-up";
-import { invoiceUsesAwardTerms } from "@/lib/grants/award-handoff";
+import { awardIssuance, awardMoneyCurrency, invoiceUsesAwardTerms, isRescindedAward, type ComparableAward } from "@/lib/grants/award-handoff";
 import { currencyMix, groupByCurrency } from "@/lib/money/currency-mix";
 import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
 import { calendarDayOf, todayIn } from "@/lib/time/workspace-calendar";
@@ -56,6 +56,7 @@ export type FundingAwardRow = {
   current_handoff_revision_id?: string | null;
   latest_handoff_revision_id?: string | null;
   currency_code?: string | null;
+  current_terms?: ComparableAward["current_terms"];
 };
 
 export type AwardInvoiceRow = {
@@ -182,19 +183,13 @@ export function commentsReceivedOverTime(
   return series(points);
 }
 
-// Ordinary records predate award terms and use the register's dollar convention.
-// A saved notice that is not yet effective changes neither the amount nor the currency.
-// An award under current terms must have both a revision and its own currency.
-function awardCurrency(award: FundingAwardRow) {
-  return award.current_handoff_revision_id || award.currency_code
-    ? award.current_handoff_revision_id && award.currency_code
-    : "USD";
-}
-
 function drawdownInputs(awards: readonly FundingAwardRow[], invoices: readonly AwardInvoiceRow[], withUnlinked = false) {
-  const priced = awards.filter((award) => (toAmount(award.awarded_amount) ?? 0) > 0);
+  // A rescinded award keeps its amount on the record, but no money stands behind it.
+  const standing = awards.filter((award) => !isRescindedAward(award));
+  const rescindedCount = awards.length - standing.length;
+  const priced = standing.filter((award) => (toAmount(award.awarded_amount) ?? 0) > 0);
   const byId = new Map(priced.map((award) => [award.id, award]));
-  const codes = priced.map(awardCurrency);
+  const codes = priced.map((award) => (awardIssuance(award) === "unread" ? null : awardMoneyCurrency(award)));
   const missingTerms = codes.some((code) => !code);
   let unmatchedCount = 0;
   let unattributedCount = 0;
@@ -207,7 +202,7 @@ function drawdownInputs(awards: readonly FundingAwardRow[], invoices: readonly A
     } else if (!award) return false;
     const managed = row.award_handoff_revision_id || row.handoff_applicable_revision_id || row.currency_code;
     // An ordinary invoice is in dollars, unless its award says otherwise. Then its currency is unknown.
-    codes.push(managed ? row.currency_code : !award || awardCurrency(award) === "USD" ? "USD" : null);
+    codes.push(managed ? row.currency_code ?? null : !award || awardMoneyCurrency(award) === "USD" ? "USD" : null);
     if (award && (managed || award.current_handoff_revision_id) && !invoiceUsesAwardTerms(row, award)) unmatchedCount++;
     return true;
   });
@@ -219,7 +214,11 @@ function drawdownInputs(awards: readonly FundingAwardRow[], invoices: readonly A
       : codes.some((code) => !code)
         ? { kind: "terms", reason: "An invoice does not state the currency of its award" }
         : null;
-  return { priced, drawn, currencies, problem, missingTerms, unmatchedCount, unattributedCount };
+  return { standing, rescindedCount, priced, drawn, currencies, problem, missingTerms, unmatchedCount, unattributedCount };
+}
+
+function rescindedNote(count: number): string {
+  return `${count} award${count === 1 ? "" : "s"} rescinded by the funder left out`;
 }
 
 /** Money sent under an award's earlier terms is still drawn on it, so it counts, and the figure says so. */
@@ -275,7 +274,7 @@ export function awardDrawdown(
   }
 
   let unpricedAwards = 0;
-  const priced = awards.rows.flatMap((award): InsightPoint[] => {
+  const priced = inputs.standing.flatMap((award): InsightPoint[] => {
     const authorised = toAmount(award.awarded_amount);
     const id = typeof award.id === "string" ? award.id : "";
     if (authorised === null || authorised <= 0) {
@@ -301,8 +300,9 @@ export function awardDrawdown(
   });
 
   if (priced.length === 0) {
+    if (inputs.standing.length === 0) return blocked("The funder rescinded every award here, so there is no authorized money to draw against.", "empty");
     return blocked(
-      `None of the ${awards.rows.length} award${awards.rows.length === 1 ? "" : "s"} here records an amount, so there is no authorized figure to measure a draw against.`,
+      `None of the ${inputs.standing.length} award${inputs.standing.length === 1 ? "" : "s"} here records an amount, so there is no authorized figure to measure a draw against.`,
       "empty"
     );
   }
@@ -320,6 +320,7 @@ export function awardDrawdown(
       `${unpricedAwards} award${unpricedAwards === 1 ? " records no" : "s record no"} amount and ${unpricedAwards === 1 ? "is" : "are"} left out.`
     );
   }
+  if (inputs.rescindedCount > 0) caveats.push(`${rescindedNote(inputs.rescindedCount)}.`);
   if (unmatchedCount > 0) caveats.push(`${unmatchedNote(unmatchedCount)}.`);
   if (unattributedCount > 0) {
     caveats.push(
@@ -351,17 +352,18 @@ export function awardDrawdownTotals(
 
   const inputs = drawdownInputs(awards.rows, invoices.rows);
   if (!inputs.priced.length) return null;
-  const unpriced = awards.rows.length - inputs.priced.length;
+  const unpriced = inputs.standing.length - inputs.priced.length;
   const { unmatchedCount, unattributedCount, currencies, problem } = inputs;
   const notes: string[] = [];
   if (unpriced > 0) notes.push(`${unpriced} award${unpriced === 1 ? "" : "s"} with no amount left out`);
+  if (inputs.rescindedCount > 0) notes.push(rescindedNote(inputs.rescindedCount));
   if (unmatchedCount > 0) notes.push(unmatchedNote(unmatchedCount));
   if (unattributedCount > 0) notes.push(`${unattributedCount} invoice${unattributedCount === 1 ? "" : "s"} not linked to an award`);
   const disclosure = notes.length > 0 ? notes.join("; ") : null;
   const withheld = { authorised: null, drawn: null, percent: null, currency: null, disclosure };
   if (inputs.missingTerms) return { ...withheld, disclosure: problem!.reason };
 
-  const groups = groupByCurrency(inputs.priced, awardCurrency);
+  const groups = groupByCurrency(inputs.priced, awardMoneyCurrency);
   const byCurrency = groups.map(({ currency, rows }) => ({
     currency: currency!,
     authorised: rows.reduce((sum, award) => sum + toAmount(award.awarded_amount)!, 0),

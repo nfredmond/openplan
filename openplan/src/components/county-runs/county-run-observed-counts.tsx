@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -95,7 +96,7 @@ export function CountyRunObservedCounts({
     } catch (cause) {
       // A failed load is not "no counts to enter". Saying so would send an
       // operator to check a file that is present and readable.
-      setError(cause instanceof Error ? cause.message : "Could not open the counts for this run.");
+      setError(errorText(cause, "Could not open the counts for this run."));
       setTable(null);
     } finally {
       setLoading(false);
@@ -129,7 +130,7 @@ export function CountyRunObservedCounts({
       // from what this screen believes it wrote.
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save these counts.");
+      setError(errorText(cause, "Could not save these counts."));
     } finally {
       setSaving(false);
     }

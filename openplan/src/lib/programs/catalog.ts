@@ -83,7 +83,7 @@ export function fundingAwardMatchZeroOrBlankText(currency?: string | null): stri
  * forever.
  *
  * So the closed status is reached by an act, never by a value: either the
- * close-out route earns it, or an explicit "recorded as closed on import" intent
+ * close-out route earns it, or an explicit "recorded as already closed" intent
  * asserts it and says so on the record. Anything offering a status choice to a
  * user should offer THIS list.
  */
@@ -114,7 +114,7 @@ export const FUNDING_AWARD_SPENDING_STATUS_OPTIONS = [
  * was earned to the dollar against paid invoices and the other typed in by
  * whoever created the record. These three values are what tell them apart, and
  * the labels are written so that the difference survives being read quickly:
- * "Closed out on invoice coverage" is a finding, "Recorded as closed on import"
+ * "Closed out on invoice coverage" is a finding, "Recorded as already closed"
  * is an assertion, and "Closure basis not recorded" is an admission.
  *
  * `unrecorded_legacy` is written only by the migration's backfill, for awards
@@ -124,7 +124,7 @@ export const FUNDING_AWARD_SPENDING_STATUS_OPTIONS = [
 export const FUNDING_AWARD_CLOSURE_BASIS_OPTIONS = [
   { value: "earned_coverage", label: "Closed out on invoice coverage" },
   { value: "reconciled_with_balance", label: "Closed with balance released" },
-  { value: "recorded_on_import", label: "Recorded as closed on import" },
+  { value: "recorded_on_import", label: "Recorded as already closed" },
   { value: "unrecorded_legacy", label: "Closure basis not recorded" },
 ] as const;
 
@@ -368,8 +368,11 @@ export function fundingOpportunityBadges(opportunity: {
   opportunity_status: string | null | undefined;
   decision_state: string | null | undefined;
   awardRecorded?: boolean;
+  has_source_backed_issuance?: boolean;
 }) {
   if (opportunity.awardRecorded) return [{ label: "Award linked", tone: "success" as const }];
+  // The funder's notice is on file, whatever the call's own status still says.
+  if (opportunity.has_source_backed_issuance) return [{ label: "Awarded", tone: "success" as const }];
   const status = {
     label: formatFundingOpportunityStatusLabel(opportunity.opportunity_status),
     tone: fundingOpportunityStatusTone(opportunity.opportunity_status),

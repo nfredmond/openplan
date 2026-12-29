@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,7 +13,7 @@ import {
 type Receipt = Awaited<ReturnType<typeof sendPendingSynthesisGeneration>>;
 type Props = SynthesisGenerationClientScope & { requestId: string; intentText: string; actorId: string; cancelled: boolean;
   onAccessLost: () => void; onCancelled: (receipt: Receipt) => void };
-const message = (cause: unknown) => cause instanceof Error ? cause.message : "Cancellation is unconfirmed. Keep its original command and retry.";
+const message = (cause: unknown) => errorText(cause, "Cancellation is unconfirmed. Keep its original command and retry.");
 
 /** Cancellation can precede confirmation of creation. Its separate recovery slot
  * never discards the uncertain create command or removes retained results.

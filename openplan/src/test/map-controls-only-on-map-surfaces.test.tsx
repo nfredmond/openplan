@@ -34,6 +34,13 @@ import { stripSourceComments } from "./helpers/source-text";
  * the surface somebody IS working on.
  */
 describe("map controls appear only on map surfaces", () => {
+  it("stacks the zoom buttons under the legend in the one dock", () => {
+    const shell = stripSourceComments(readFileSync(path.join(process.cwd(), "src/components/cartographic/cartographic-shell.tsx"), "utf8"));
+    expect(shell).toMatch(/<CartographicMapLegend \/>[\s{}]*<CartographicZoomControls \/>\s*<\/div>/);
+    const css = stripSourceComments(readFileSync(path.join(process.cwd(), "src/app/cartographic.css"), "utf8"));
+    expect(css.match(/\.op-cart-zoom \{[^}]*\}/)?.[0]).not.toMatch(/position:/);
+  });
+
   it("renders nothing on a records page", () => {
     pathnameMock.mockReturnValue("/rtp");
 

@@ -82,8 +82,8 @@ function parseConfigJson(text: string): Record<string, unknown> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text || "{}");
-  } catch (error) {
-    throw new Error(error instanceof Error ? error.message : "Config JSON is invalid");
+  } catch {
+    throw new Error("Config JSON is not valid JSON. Check it, then save.");
   }
   if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") throw new Error("Config JSON must be an object");
   return parsed as Record<string, unknown>;

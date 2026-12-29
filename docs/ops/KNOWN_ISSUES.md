@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 72 open and 181 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 82 open and 181 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -46,6 +46,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-09-05-075 | Low | Accepted | Selecting all rows in a project workbook import leaves out rows with an unknown price year. Each can be selected by hand. | Stays by design: an unknown price year is a warning the planner confirms row by row. |
 | KI-2026-11-14-381 | Low | Accepted | A tribal area's readiness panel says "Not assessed here" for every job, with an honest reason. | Stays until a tribal-area row has assessed evidence behind it. |
 | KI-2026-11-16-140 | Low, was Medium | Accepted | Completing the obligation milestone needs a date and clears the Funding scan. The scan prints the date as YYYY-MM-DD. | Stays: low. Print the date in words when the scan is next touched. |
+| KI-2026-12-29-010 | Medium | Open | Forms that save a whole list can undo a colleague's change to that list: an aerial flight plan, a report's sections, a campaign's projects, the prices in a rate table and one survey question's settings. Two people changing the same single field are told about it, or the last save stands. | Save each item in a list on its own. |
 | KL-2026-09-04-027 | Limit | Accepted | Contract baselines and forecasts are built. No practicing project manager has been watched using them for a week. | Stays: an observation, not a code change. |
 | KL-2026-09-04-056 | Limit | Accepted | Milestone, submittal and invoice rows do not cover right-of-way, utilities, checked quantities, payroll or field evidence. | Stays: needs specialists and real packages (roadmap M10 and M14). |
 | KL-2026-09-09-002 | Limit | Accepted | Delivery forecasts are measured up to 200 tasks, 100 staff and 731 days. Unknown currency and overlapping holds are left unassessed, and reminder email is not set up. No project manager or finance reviewer has accepted the workflow. | Stays: acceptance and email transport are outside decisions. |
@@ -101,6 +102,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-09-07-001 | Limit | Accepted | Work program period reports are internal management reports. They do not establish fund eligibility or a funder's reimbursement forms. A CSV import needs record ids, not names, and unsaved form edits are not kept as drafts. | Stays: agency accounting and funder forms are outside decisions. |
 | KL-2026-09-09-001 | Limit | Accepted | Work program reimbursement packets are not checked against a funder's prescribed forms or real eligibility decisions. A source belongs to one packet, and moving a reservation, reopening an accepted packet and final close-out are not built. | Stays: forms and eligibility are agency decisions. The unbuilt parts wait on the roadmap. |
 | KI-2026-09-06-088 | Record | Accepted | Work program preparation passed its September exercise. A revision without a frozen source register keeps readable HTML only, and whole-cycle administration is not shown. | Stays as a recorded boundary, not a defect. |
+| KI-2026-12-29-014 | Low | Open | A sales tax measure period does not store which edition of the population, road mile or revenue figures it used. A figure that was removed later can be named wrongly. | Store the edition with the period. Needs a migration. |
 
 ## Grants
 
@@ -139,6 +141,9 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-16-081 | Low | Accepted | In an application PDF's text, tables read cell by cell, so a copied row can come out of order. | Stays: a stated limit of the layout. The lines a checker needs print whole. |
 | KI-2026-11-16-082 | Low | Accepted | An application PDF writes times two ways: workspace time on the cover and UTC in the appendices. | Stays until a rule says whose calendar appendix times follow. |
 | KI-2026-11-16-126 | Low | Accepted | In an application PDF a tall section starts on a new page, so a page can end with white space. Not printed on hosted since. | Stays: a stated limit of the layout. |
+| KI-2026-12-29-011 | Medium | Open | Once an award has recorded terms, its project's still unfunded, coverage, requested, paid and outstanding figures say they cannot be worked out, because the project's funding need does not record its currency or what it counts. | Record both on the funding need. |
+| KI-2026-12-29-012 | Low | Open | Editing an award's dates and its obligation milestone are two saves, and a claim added between the check and the save can leave an award below its claimed total. The screen says when only one saved. | Save them in one step. Needs a migration. |
+| KI-2026-12-29-013 | Low | Open | A submittal returned for revision has one date, so the resubmit day replaces the first due date. No reminder is sent for it. | Store the resubmit day. Needs a migration. |
 | KL-2026-09-04-037 | Limit | Accepted | OpenPlan helps a consultant prepare a proposal. It does not run an agency's procurement with sealed receipt, evaluation, protests and award. | Stays: needs outside legal authority (roadmap M14). |
 | KL-2026-09-04-055 | Limit | Accepted | Deadline templates do not establish which clock applies to a given phase, fund or project. | Stays: needs dated official sources and agency confirmation. |
 | KL-2026-11-01-001 | Limit | Accepted | The high-injury network map in an SS4A export is drawn only when a fresh ranking matches the saved one exactly. After the stored road lines change, the saved table prints alone with the reason. | Stays by design: the export never draws a map that disagrees with its table. |
@@ -199,6 +204,7 @@ Rows are grouped by the module a user meets them in.
 | --- | --- | --- | --- | --- |
 | KI-2026-11-16-122 | Low | Open | The tract hover note and some sentences describe the equity proxy in fixed words, not from its constants, and the benefit-cost memo prints "1 years". | Read the lines from the constants and fix the plural. |
 | KI-2026-11-16-037 | Medium | Accepted | Without a Census key a corridor run has no tract data and withholds its equity score. Without a Mapbox key or an open map style address, the Safety and Corridor maps do not draw. | Stays: working as designed. A bundled default style is a tile-source decision. |
+| KI-2026-12-29-015 | Low | Open | An older run that did not save which Census counts were withheld cannot tell a withheld count from a real 0 or 100 percent. | Run the analysis again to clear it. |
 | KL-2026-12-29-002 | Limit | Accepted | If one county's Census figures cannot be read, a corridor run shows no Census figures at all, even when that county touches only a corner of the area. | Stays: part of an area would read as the whole. Running again asks only for the county that failed. |
 
 ## Safety
@@ -243,6 +249,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-14-360 | Low | Accepted | The public response page gives no total of answered comments. A reader counts them under each response. | Stays: a total needs a new phrase in every portal language for little gain. |
 | KI-2026-11-15-012 | Low | Accepted | Nineteen refreshed portal sentences in other languages have not been read by a fluent reader. | Stays: needs fluent readers. |
 | KI-2026-11-15-040 | Low | Accepted | The test that sweeps review files for raw codes would miss a few shapes the export does not print today, such as an id without hyphens. | Stays: low value until an export prints such a shape. |
+| KI-2026-12-29-016 | Medium | Open | On a campaign page, the count of crashes near public comments fails in a workspace that holds a whole county's crashes, about 90,000 or more. The page says part of the data is unavailable. | Make the search faster in the database. Needs a migration. |
 | KL-2026-09-07-002 | Limit | Accepted | Engagement has not been evaluated with a screen reader, by touch, or by speakers of other languages. Dense report-map labels can overlap, and with browser storage switched off a draft comment or photo is not restored after a reload. | Stays: evaluation with people, not a code defect. |
 | KL-2026-09-13-001 | Limit | Accepted | A cached public translation made before September 13, 2026 cannot be shown to be complete. Translation quality and usefulness to agencies are not established. | Stays: old cache entries cannot be proved after the fact, and quality needs readers of each language. |
 | KL-2026-09-14-001 | Limit | Accepted | Location data is removed from resident photos, and staff have no switch to keep it. | Stays: a switch adds little. |
@@ -255,6 +262,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-004 | High | Open | The Title VI comparison tests both thresholds against how much worse a group's service is, as a percent of the rest of the service area's. The form named the wrong unit (percentage points) until December 29, 2026; it now names the right one. An agency whose adopted threshold is in percentage points still cannot record it, and a threshold recorded before that date may have been meant in points. | Let the adopted policy say which measure it uses, and ask an agency with an older record to confirm it. |
 | KI-2026-09-01-019 | Low | Open | Uploading a changed file under an existing layer's name cannot become a new version of that layer. | Offer "new version" when a layer name is reused. |
 | KI-2026-09-05-076 | Low | Open | The GIS layer list can show zero for a moment after an upload, until it refreshes. Not rechecked since September. | Refresh the list when the upload finishes. |
+| KI-2026-12-29-017 | Low | Open | A map layer added from GeoJSON or KML before December 29, 2026 lists no attributes. | Add the file again to list them. |
 | KL-2026-12-29-005 | Limit | Accepted | Loading a county's Census tracts stores nothing when the Census service leaves any tract out or stops part way. The planner has to load it again. | Stays: a county stored short would understate its population. |
 | KL-2026-12-29-006 | Limit | Accepted | A transit schedule comparison counts each schedule's busiest date for a day, which can be a holiday, and a change on any other date does not show. A comparison over 4 MB is not shown. | Stays: the page says so. Ruling out holidays needs the import to store them. |
 
@@ -292,6 +300,7 @@ Rows are grouped by the module a user meets them in.
 | --- | --- | --- | --- | --- |
 | KI-2026-09-05-037 | Low | Open | Reminder settings can look switched on while a notice says reminders are not running. | Make the settings say when delivery is off. |
 | KI-2026-10-12-016 | Medium | Accepted | Dates follow the workspace calendar. No reminder email has been seen to arrive from the hosted site. | Stays until a real reminder delivery is checked on hosted. |
+| KI-2026-12-29-018 | Low | Open | The daily reminder run stops at 100,000 due items of one kind across the installation and leaves out the oldest overdue ones. The server log says so. | Read them in parts. |
 | KL-2026-12-29-008 | Limit | Accepted | The My Work calendar file is a snapshot, so a date that moves needs a new download. No file is made when one kind of record has 100 or more dates in the next 12 months. | Stays: a live calendar needs a stored secret and a migration. |
 
 ## Workspace setup, accounts and sign-up
@@ -303,6 +312,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-007 | Low | Open | A person who joins by invitation also owns a second, empty workspace named "Personal workspace". | Do not create one for an invited person. Needs a migration. |
 | KL-2026-09-04-044 | Limit | Open | An agency cannot download all of its own records in one file to leave, move or answer a records request. | A workspace export job. Probably needs a migration. |
 | KI-2026-10-12-013 | High | Accepted | Sign-up has no bot check, so a flood of sign-ups could use up the hosted mail allowance. Update emails are capped. | Stays until the operator adds a CAPTCHA key and turns the hosted setting on. |
+| KI-2026-12-29-019 | Low | Open | Changing a member's role, and deleting a draft request, check the person's access just before the write, not in the same step. | Do both in one database command. Needs a migration. |
 
 ## Whole product
 

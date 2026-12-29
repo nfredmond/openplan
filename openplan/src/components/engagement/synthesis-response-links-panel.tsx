@@ -1,4 +1,5 @@
 "use client";
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ type Props = { scope: ResponseLinkClientScope; revision: { id: string; number: n
 const packet = z.object({ context: z.unknown() }).strict(), historyPacket = z.object({ history: z.unknown() }).strict(), indexPacket = z.object({ index: z.unknown() }).strict();
 const buttonClass = "h-auto min-h-10 max-w-full whitespace-normal";
 const sameAddress = (left: Address | null, right: Address | null) => Boolean(left && right && left.responseId === right.responseId && left.groupId === right.groupId);
-const message = (cause: unknown) => cause instanceof Error ? cause.message : "The response link is unconfirmed. Keep its exact request for retry.";
+const message = (cause: unknown) => errorText(cause, "The response link is unconfirmed. Keep its exact request for retry.");
 
 /** Scope changes clear private presentation; durable commands retain their original actor and evidence identities. */
 export function SynthesisResponseLinksPanel(props: Props) {

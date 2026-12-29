@@ -11,6 +11,8 @@ import {
 import { excerptPageLabel, type KnowledgeBaseExcerpt } from "@/lib/knowledge-base/retrieval";
 import { KB_OCR_PROVENANCE_NOTICE } from "@/lib/knowledge-base/ocr-availability";
 import { describeFundingDeadlines, fundingClosing } from "@/lib/operations/funding-decision-status";
+import { formatCurrencyTotals } from "@/lib/grants/award-currency";
+import { awardsLeftOutText } from "@/lib/grants/award-handoff";
 import { formatMoney } from "@/lib/money/format";
 import { GAP_LEAVES_OUT, fundingGapText } from "@/lib/projects/funding";
 import { validTimeZone } from "@/lib/work/deadlines";
@@ -177,9 +179,10 @@ function moduleLaneLines(context: WorkspaceAssistantContext, day: DayFormatter):
       if (lane.awards === null) {
         lines.push(laneUnreadableLine("Funding awards"));
       } else {
-        const awardTotal = fmtCurrency(lane.awards.awardedAmount);
+        const { awarded, leftOut } = lane.awards;
+        const money = [...(awarded.length ? [`${formatCurrencyTotals(awarded)} awarded`] : []), ...leftOut.map(awardsLeftOutText)];
         lines.push(
-          `Funding awards: ${lane.awards.total} recorded${awardTotal ? ` (${awardTotal} awarded)` : ""} · ${lane.awards.activeSpending} actively spending · ${lane.awards.riskFlagged} risk-flagged`
+          `Funding awards: ${lane.awards.total} recorded${money.length ? ` (${money.join("; ")})` : ""} · ${lane.awards.activeSpending} actively spending · ${lane.awards.riskFlagged} risk-flagged`
         );
       }
       break;

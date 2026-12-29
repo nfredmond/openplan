@@ -1,4 +1,5 @@
 import { awardTermsSchema, type AwardTerms } from "@/lib/grants/award-handoff";
+import { formatMoney } from "@/lib/money/format";
 
 export type InvoiceAwardTerms = {
   award: {
@@ -55,7 +56,7 @@ export function readInvoiceAwardTerms(value: unknown, workspaceId: string, selec
   return { award: award as InvoiceAwardTerms["award"], history, effectiveTerms };
 }
 
-const dispositionLabels = {
+export const dispositionLabels = {
   new: "Add a new requirement",
   carry: "Carry the prior requirement forward",
   reschedule: "Change the scheduled date",
@@ -65,12 +66,21 @@ const dispositionLabels = {
   adopt_legacy: "Bring an existing obligation into the award conditions",
 };
 
-/** Show the complete effective version without substituting eligibility or fulfillment. */
-export function InvoiceAwardTermsReview({ terms: t }: { terms: AwardTerms }) {
+/**
+ * One version of the terms as text. `names` gives a saved version, requirement,
+ * obligation or invoice its own name, where the page has it, in place of its id.
+ */
+export function InvoiceAwardTermsReview({ terms: t, names }: { terms: AwardTerms; names?: ReadonlyMap<string, string> }) {
+  const nameOf = (id: string) => names?.get(id) ?? id;
+  const documentOf = (id: string) => {
+    const source = t.sources.find((item) => item.id === id);
+    return source ? `${source.version}, ${source.citation}` : id;
+  };
+  const money = (amount: string | number, currency: string | null) => formatMoney(amount, { precision: "cents", currency });
   return (
     <div className="space-y-3 text-sm break-words [overflow-wrap:anywhere]">
-      <p>Recorded award ceiling: {String(t.ceiling)} {t.currency.code}. Required match: {String(t.match)} {t.currency.code}.</p>
-      <p>Currency basis: {t.currency.source}. Currency precision: two decimal places.</p>
+      <p>Recorded award ceiling: {money(t.ceiling, t.currency.code)}. Required match: {money(t.match, t.currency.code)}.</p>
+      <p>Currency: {t.currency.code}. Basis: {t.currency.source}</p>
       <p>Recipient: {t.recipient}. Funder: {t.funder}.</p>
       <p>Scope: {t.scope}</p>
       <p>Differences from the application: {t.differences}</p>
@@ -78,22 +88,22 @@ export function InvoiceAwardTermsReview({ terms: t }: { terms: AwardTerms }) {
       <p>Award applicability: {t.applicability}</p>
       <p>Submission and receipt evidence: {t.submissionReceipt}</p>
       <p>Issuance decision: {t.issuanceDisposition.state === "issued" ? "Award issued" : t.issuanceDisposition.state === "rescinded" ? "Award rescinded" : "Award corrected"}. {t.issuanceDisposition.evidence}</p>
-      {t.issuanceDisposition.priorRevisionId ? <p>Prior issuance version: {t.issuanceDisposition.priorRevisionId}.</p> : null}
+      {t.issuanceDisposition.priorRevisionId ? <p>Prior issuance version: {nameOf(t.issuanceDisposition.priorRevisionId)}.</p> : null}
       <p>Recipient acceptance: {t.acceptance === "not_recorded" ? "not recorded" : t.acceptance}. Evidence: {t.acceptanceEvidence}</p>
-      {t.acceptanceSourceId ? <p>Acceptance document reference: {t.acceptanceSourceId}.</p> : null}
+      {t.acceptanceSourceId ? <p>Acceptance document: {documentOf(t.acceptanceSourceId)}.</p> : null}
       <p>Spending authorization: {t.authorization.state === "not_recorded" ? "not recorded" : t.authorization.state === "not_authorized" ? "not authorized" : "authorized"}.</p>
-      <p>{t.authorization.amount === null ? "Authorization amount not recorded." : `Independently sourced authorization amount: ${t.authorization.amount} ${t.authorization.amountCurrencyCode}.`}</p>
+      <p>{t.authorization.amount === null ? "Authorization amount not recorded." : `Authorized amount: ${money(t.authorization.amount, t.authorization.amountCurrencyCode)}.`}</p>
       <p>Authorization amount basis and limits: {t.authorization.unknownReason}</p>
       <p>Authorizing body or official: {t.authorization.authority}. Authorized scope: {t.authorization.scope}. Authorization period: {t.authorization.period}.</p>
       <p>Authorization evidence: {t.authorization.evidence}</p>
-      {t.authorization.sourceId ? <p>Authorization document reference: {t.authorization.sourceId}.</p> : null}
-      <p>Effective current administrative terms. {t.effectiveEvidence}</p>
+      {t.authorization.sourceId ? <p>Authorization document: {documentOf(t.authorization.sourceId)}.</p> : null}
+      <p>{t.effective ? "In effect." : "Not in effect yet. A pending amendment."} {t.effectiveEvidence}</p>
       <p>Schedule coverage and limits: {t.scheduleCoverage}</p>
-      <p>Actual notice document reference: {t.noticeSourceId}.</p>
+      <p>Award notice: {documentOf(t.noticeSourceId)}.</p>
       <h4 className="font-semibold">Retained sources</h4>
       <ul className="list-disc space-y-2 pl-5">
         {t.sources.map((source) => <li key={`${source.family}/${source.id}`}>
-          {source.family === "kb_pdf" ? "Uploaded PDF" : "Application PDF"}. Version: {source.version}. Source date: {source.sourceDate}. Citation: {source.citation}. Document reference: {source.id}.
+          {source.family === "kb_pdf" ? "Uploaded PDF" : "Application PDF"}. Version: {source.version}. Source date: {source.sourceDate}. Citation: {source.citation}.
         </li>)}
       </ul>
       <h4 className="font-semibold">Scheduled requirements and recorded choices</h4>
@@ -105,14 +115,14 @@ export function InvoiceAwardTermsReview({ terms: t }: { terms: AwardTerms }) {
           <p>{o.clock.kind === "date_only" ? `Calendar date: ${o.clock.date}.` : o.clock.kind === "instant" ? `Scheduled time: ${o.clock.value}. Source time zone: ${o.clock.sourceZone}. Calendar date: ${o.clock.calendarDate}. Calendar date basis: ${o.clock.calendarDateBasis}.` : `Date awaits a trigger: ${o.clock.trigger}`}</p>
           <p>Recorded choice: {dispositionLabels[o.disposition]}. Reason: {o.reason}</p>
           <p>{o.fulfillmentStillApplies ? "Prior fulfillment still applies." : "Prior fulfillment does not carry forward."}</p>
-          <p>Condition reference: {o.conditionKey}. Scheduled occurrence reference: {o.occurrenceKey}. Distinct source identity: {o.distinctSourceIdentity}.</p>
-          {o.priorOccurrenceId ? <p>Prior occurrence reference: {o.priorOccurrenceId}.</p> : null}
-          {o.legacyObligationId ? <p>Existing obligation reference: {o.legacyObligationId}.</p> : null}
+          <p>Requirement code: {o.conditionKey}. Date code: {o.occurrenceKey}. Set apart in the notice by: {o.distinctSourceIdentity}.</p>
+          {o.priorOccurrenceId ? <p>Earlier requirement: {nameOf(o.priorOccurrenceId)}.</p> : null}
+          {o.legacyObligationId ? <p>Existing obligation: {nameOf(o.legacyObligationId)}.</p> : null}
         </li>)}
       </ul>}
       <h4 className="font-semibold">Application to existing invoices</h4>
       {t.invoiceApplicability.length === 0 ? <p>No existing invoices are named for this version.</p> : <ul className="list-disc space-y-2 pl-5">
-        {t.invoiceApplicability.map((invoice, index) => <li key={`${invoice.invoiceId}/${index}`}>Invoice reference: {invoice.invoiceId}. Reason: {invoice.reason}</li>)}
+        {t.invoiceApplicability.map((invoice, index) => <li key={`${invoice.invoiceId}/${index}`}>Invoice: {nameOf(invoice.invoiceId)}. Reason: {invoice.reason}</li>)}
       </ul>}
     </div>
   );

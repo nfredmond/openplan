@@ -554,7 +554,7 @@ describe("FundingAwardCloseoutPanel", () => {
         },
       ],
     });
-    expect(screen.getByText("Recorded as closed on import")).toBeTruthy();
+    expect(screen.getByText("Recorded as already closed")).toBeTruthy();
     expect(screen.getByText(/No invoice coverage was checked/)).toBeTruthy();
     expect(screen.getByText(/Closed by the county in FY22/)).toBeTruthy();
   });
@@ -565,7 +565,7 @@ describe("FundingAwardCloseoutPanel", () => {
     renderPanel({ awards: [{ ...OPEN_AWARD, spendingStatus: "fully_spent" }] });
 
     expect(screen.getByText("Closure basis not loaded")).toBeTruthy();
-    expect(screen.getByText(/cannot tell an earned close-out from one recorded on import/)).toBeTruthy();
+    expect(screen.getByText(/cannot tell an earned close-out from one recorded as already closed/)).toBeTruthy();
     expect(screen.queryByText(/Paid invoices covered the full awarded amount/)).toBeNull();
   });
 
@@ -620,7 +620,7 @@ describe("FundingAwardCloseoutPanel", () => {
 
     const outcome = normalizedTextOf(await screen.findByRole("status"));
     expect(outcome).toContain("Re-opened ATP Cycle 7 construction");
-    expect(outcome).toContain("recorded as closed on import");
+    expect(outcome).toContain("recorded as already closed");
     expect(refreshMock).toHaveBeenCalled();
   });
 

@@ -1,4 +1,5 @@
 "use client";
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { readSynthesisHistory } from "@/lib/engagement/synthesis-history-read";
@@ -13,7 +14,7 @@ type Props = { scope: ApprovalClientScope; revision: SynthesisApprovalContext; h
   memory: { current: ApprovalWorkingCopy | null }; onAccessLost: () => void };
 type Loaded = { current: SynthesisApprovalContext; history: VerifiedSynthesisApprovalHistory };
 const payloadSchema = z.object({ current: z.unknown(), history: z.unknown() }).strict();
-const message = (cause: unknown) => cause instanceof Error ? cause.message : "Approval is unconfirmed. Keep the exact request for retry.";
+const message = (cause: unknown) => errorText(cause, "Approval is unconfirmed. Keep the exact request for retry.");
 const buttonClass = "h-auto min-h-10 max-w-full whitespace-normal";
 
 /** Recovery belongs to the retained review; selecting another revision does not replace its pending command. */

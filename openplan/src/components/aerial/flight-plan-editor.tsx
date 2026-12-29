@@ -611,7 +611,7 @@ export function FlightPlanEditor({
       <StateBlock
         tone="info"
         title="Mission area required"
-        description="A flight plan is a grid that fills a boundary, and this mission does not have one yet. Draw the AOI (the Edit AOI button above), then come back here to plan the flight."
+        description="This mission has no area yet. Choose Draw area above, then come back to plan the flight."
       />
     );
   }

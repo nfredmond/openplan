@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -91,7 +91,7 @@ function database(): Db {
       awardRow("spend", { obligated_on: "2026-05-02", expenditure_deadline_at: at(60) }),
       awardRow("spent", { spending_status: "fully_spent", expenditure_deadline_at: at(60), closed_at: at(-90) }),
       awardRow("undated"),
-      awardRow("notice", { latest_handoff_revision_id: "r1", current_handoff_revision_id: "r1", obligation_due_at: at(-10) }),
+      awardRow("notice", { latest_handoff_revision_id: "r1", current_handoff_revision_id: "r1", current_terms: { state: "issued" }, currency_code: "USD", obligation_due_at: at(-10) }),
       awardRow("foreign", { workspace_id: OTHER_WS, project_id: "p2", obligation_due_at: at(-10) }),
     ],
     project_milestones: [],
@@ -139,7 +139,7 @@ describe("award deadline sheet page and file", () => {
     expect(rows[1]).toHaveTextContent("Overdue");
     expect(rows[1]).toHaveTextContent("Watch");
     expect(rows[2]).not.toHaveTextContent("Overdue");
-    expect(rows[3]).toHaveTextContent("Total$150,000$50,000");
+    expect(rows[3]).toHaveTextContent("Total (USD)$150,000$50,000");
     expect(screen.getByRole("link", { name: "Award notice" })).toHaveAttribute("href", "/grants/award-conditions?awardId=notice");
     // The shared print rules apply to a sheet directly inside the page.
     expect(document.querySelector(".module-page > .safety-print-sheet table")).not.toBeNull();
@@ -177,9 +177,35 @@ describe("award deadline sheet page and file", () => {
     expect(listed("Check award conditions")).toEqual(["Award notice"]);
     const row = screen.getByRole("link", { name: "Award pending" }).closest("tr");
     expect(row).toHaveTextContent("Overdue");
+    // The notice is not in effect, so the award is still in the register's dollars on the page and in the file.
+    expect(row).toHaveTextContent("$100,000");
     expect(screen.getByRole("link", { name: "Award pending" })).toHaveAttribute("href", "/grants/award-conditions?awardId=pending");
     const line = (await csv()).lines.find((text) => text.includes("Award pending"));
-    expect(line).toMatch(/^Must be obligated,Main Street,Award pending,100000,Not recorded,25000,\d{4}-\d{2}-\d{2},.*,Yes$/);
+    expect(line).toMatch(/^Must be obligated,Main Street,Award pending,100000,USD,25000,\d{4}-\d{2}-\d{2},.*,Yes$/);
+  });
+
+  it("states the same currency on the page and in the file", async () => {
+    use(database());
+    await renderPage();
+    expect(screen.getByRole("link", { name: "Award late" }).closest("tr")).toHaveTextContent("$100,000");
+    expect((await csv()).lines.find((line) => line.includes("Award late"))).toContain("Award late,100000,USD,25000,");
+  });
+
+  it("lists a rescinded award as rescinded, and makes no sheet when an award's terms cannot be read", async () => {
+    const db = database();
+    db.funding_awards.push(awardRow("gone", { latest_handoff_revision_id: "r3", current_handoff_revision_id: "r3", currency_code: "USD", current_terms: { state: "rescinded" } }));
+    use(db);
+    await renderPage();
+    expect(listed("Check award conditions")).toEqual(["Award notice"]);
+    expect(listed("Rescinded by the funder")).toEqual(["Award gone"]);
+    expect(within(screen.getByRole("table", { name: "Rescinded by the funder" })).queryByText(/Total/)).toBeNull();
+    expect((await csv()).lines.find((line) => line.includes("Award gone"))).toMatch(/^Rescinded by the funder,.*,Rescinded,/);
+
+    cleanup();
+    db.funding_awards.at(-1)!.current_terms = null;
+    await renderPage();
+    expect(screen.getByText("No deadline sheet")).toBeInTheDocument();
+    expect((await csv()).response.ok).toBe(false);
   });
 
   it("says a zero match may be a blank, except on current terms", async () => {
@@ -194,8 +220,8 @@ describe("award deadline sheet page and file", () => {
     expect(cells("Award zero")[2]).toHaveTextContent(/^\$0\.00 or not entered$/);
     expect(cells("Award notice")[2]).toHaveTextContent(/^\$0$/);
     const totals = (name: string) => within(screen.getByRole("table", { name })).getAllByRole("row").at(-1);
-    expect(totals("No open deadline recorded")).toHaveTextContent("Total$200,000$25,0001 at $0.00 or not entered");
-    expect(totals("Check award conditions")).toHaveTextContent(/^Total\$100,000\$0$/);
+    expect(totals("No open deadline recorded")).toHaveTextContent("Total (USD)$200,000$25,0001 at $0.00 or not entered");
+    expect(totals("Check award conditions")).toHaveTextContent(/^Total \(USD\)\$100,000\$0$/);
     expect((await csv()).lines.find((line) => line.includes("Award zero"))).toContain(",$0.00 or not entered,");
   });
 

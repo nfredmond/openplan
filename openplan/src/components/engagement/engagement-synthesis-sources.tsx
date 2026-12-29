@@ -2,6 +2,7 @@
 
 import { dateTimeInputOf, typedInstant } from "@/lib/time/workspace-calendar";
 import { useRecordStamp, useWorkspaceInputZone } from "@/components/workspaces/workspace-time-zone-context";
+import { errorText, schemaRefusals } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ const inspectionSchema = z.object({
 type Inspection = z.infer<typeof inspectionSchema>;
 const initialSelection: SynthesisSourceSelection = { statuses: ["approved"], includeItems: true, includeSurveys: true, categoryIds: [], from: null, to: null };
 const statuses = ["approved", "pending", "flagged", "rejected"] as const;
-const message = (error: unknown) => error instanceof Error ? error.message : "Saved sources are unavailable. Retry when campaign access is restored.";
+const message = (error: unknown) => errorText(error, "Saved sources are unavailable. Retry when campaign access is restored.");
 
 /** Mounted with a scope key so another account/campaign never inherits this private state. */
 export function EngagementSynthesisSources(props: SynthesisClientScope & { categories: Array<{ id: string; label: string }> }) {
@@ -143,13 +144,14 @@ function SourcePanel({ userId, workspaceId, campaignId, categories }: SynthesisC
     try {
       let request = pending;
       if (!request) {
-        const chosen = synthesisSourceSelectionSchema.parse({
+        const chosen = synthesisSourceSelectionSchema.safeParse({
           ...selection,
           from: typedInstant(from, zone, "the start of the selection"),
           to: typedInstant(to, zone, "the end of the selection"),
         });
+        if (!chosen.success) throw new Error(schemaRefusals(chosen.error.issues).join(" "));
         request = retainPendingSynthesisSource(localStorage, { version: 1, userId, workspaceId, campaignId,
-          intent: { requestId: crypto.randomUUID(), actorId: userId, workspaceId, selection: chosen } });
+          intent: { requestId: crypto.randomUUID(), actorId: userId, workspaceId, selection: chosen.data } });
         setPending(request);
       }
       const result = await sendPendingSynthesisSource(localStorage, request);
