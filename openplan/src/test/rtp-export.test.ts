@@ -1,6 +1,6 @@
 import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { describe, expect, it } from "vitest";
-import { buildRtpExportHtml, DEFAULT_RTP_EXPORT_SECTION_KEYS, normalizeRtpLinkedProjects } from "@/lib/rtp/export";
+import { buildRtpExportHtml, DEFAULT_RTP_EXPORT_SECTION_KEYS, normalizeRtpLinkedProjects, packetCountMarkup } from "@/lib/rtp/export";
 
 import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import { resolveRtpPriorityCriteria } from "@/lib/rtp/priority-frameworks";
@@ -618,7 +618,30 @@ describe("the document a board reads", () => {
     const html = render();
     expect(html).toContain(".card, li { break-inside: avoid; }");
     expect(html).toContain(".card.chapter { break-inside: auto; }");
-    expect(html).toContain(".section-title + p, .card > h3 + p { break-after: avoid; }");
+  });
+
+  it("keeps a heading and its introduction with the table or card after them", () => {
+    const fiscalConstraint = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026, annualInflationRate: null,
+      bands: [{ ...bands[0], escalationTargetYear: null, costEstimateBasis: "itemized", sortOrder: 0 }], lines: [], projects: [],
+    });
+    const doc = new DOMParser().parseFromString(render({ fiscalConstraint }), "text/html");
+    const rule = doc.querySelector("style")!.textContent!.match(/([^{}]+)\{ break-after: avoid; \}/)![1].trim();
+    const financial = [...doc.querySelectorAll("h2")].find((heading) => heading.textContent === "Financial element")!;
+    const verdict = financial.nextElementSibling!;
+    const explanation = verdict.nextElementSibling!;
+    expect(explanation.nextElementSibling!.className).toBe("financial-table-wrap");
+    for (const element of [financial, verdict, explanation]) expect(element.matches(rule), element.textContent!).toBe(true);
+    // The last line of a card must not tie the card to the next one.
+    const card = new DOMParser().parseFromString('<div class="card"><h3>Trail</h3><p>Cost</p></div>', "text/html");
+    expect(card.querySelector("h3")!.matches(rule)).toBe(true);
+    expect(card.querySelector("p")!.matches(rule)).toBe(false);
+  });
+
+  it("counts one project as one project", () => {
+    const summary = (html: string) => new DOMParser().parseFromString(html, "text/html").body.textContent;
+    expect(summary(packetCountMarkup({} as never, [], [{}] as never, [{}] as never))).toMatch(/1 project\s+1 engagement campaign\s/);
+    expect(summary(packetCountMarkup({} as never, [], [{}, {}] as never, []))).toMatch(/2 projects\s+0 engagement campaigns\s/);
   });
 
   it("lists periods in order, projects with no period last, and candidates after the plan's own lists", () => {

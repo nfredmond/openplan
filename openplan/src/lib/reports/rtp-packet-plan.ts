@@ -18,7 +18,7 @@ import type { RtpCommentResponseSummary } from "@/lib/rtp/comment-response";
  * words cannot be compared digest by digest: the words changed, not the plan.
  * `rtp-packet-words.test.ts` fails, and gives the new value, when a packet reads differently.
  */
-export const PACKET_WORDS = "7414dfa44a05bc4b16725864845b5960c1eca024d42c0ef12ccc22c48d884333";
+export const PACKET_WORDS = "b1b67ee9def74684b8db0ef1f9330586b81aa2f5d52656a494501545e4cd3c2f";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const fact = z.object({ label: z.string(), digest: hash });
@@ -235,8 +235,8 @@ export function compareRtpPacketWithPlan(input: {
       if (review?.status === "unchanged") items.push(review);
       count("Pending comments", "engagementPendingCommentCount", live.comments?.pending);
       count("Ready comments", "engagementReadyCommentCount", live.comments?.ready);
-      count("Cycle review targets", "cycleLevelCampaignCount", live.campaignCounts?.wholePlan);
-      count("Chapter review targets", "chapterLevelCampaignCount", live.campaignCounts?.oneChapter);
+      count("Planwide campaigns", "cycleLevelCampaignCount", live.campaignCounts?.wholePlan);
+      count("Chapter campaigns", "chapterLevelCampaignCount", live.campaignCounts?.oneChapter);
     }
     // The old approved count included private and staff items, so it cannot prove a public response changed.
     if (has("cycle_overview", "adoption_readiness")) {

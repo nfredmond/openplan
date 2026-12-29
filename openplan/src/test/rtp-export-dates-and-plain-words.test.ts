@@ -171,12 +171,11 @@ describe("the RTP document's words", () => {
         public_review_close_at: null,
       })
     );
-    expect(text).toContain("Region Not set");
-    expect(text).toContain("Plan years Not set");
-    expect(text).toContain("Adoption target: Not set No adoption target date is recorded.");
-    expect(text).toContain(
-      "Public review window: Not set The public review open and close dates are not both recorded."
-    );
+    expect(text).toMatch(/Not recorded: region, plan years, adoption target and public review dates\./);
+    expect(text.match(/Not recorded:/g)).toHaveLength(1);
+    expect(text).not.toContain("Not set");
+    // The adoption checklist still answers each of its own items.
+    expect(text).toContain("Adoption target: Not recorded Public review window: Not recorded Adoption and compliance chapter:");
     // The setup card and its steps are the app's advice to staff.
     for (const gone of [
       "Add a target board adoption date",
@@ -189,6 +188,16 @@ describe("the RTP document's words", () => {
     ]) {
       expect(text, gone).not.toContain(gone);
     }
+  });
+
+  it("names the one public review date that is blank", () => {
+    const text = readerText(render(PACIFIC, { public_review_close_at: null }));
+    expect(text).toContain("public review closing date.");
+    expect(text).toContain("Public review window: Only one date recorded");
+  });
+
+  it("prints no line about blanks when the plan has every fact", () => {
+    expect(readerText(render(PACIFIC))).not.toContain("Not recorded:");
   });
 
   it("states what the financial element is missing without telling staff what to do", () => {

@@ -2262,6 +2262,13 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
 }
 
 /**
+ * On paper a heading, and up to two lines that introduce it, stay with the
+ * first of what follows. A line that ends its box is left out: the rule would
+ * reach past the box and tie it to the next one.
+ */
+export const KEEP_HEADINGS_WITH_CONTENT = `h1, h2, h3, h4, .eyebrow, :is(h1, h2, h3, h4) + p:not(:last-child), :is(h1, h2, h3, h4) + p + p:not(:last-child) { break-after: avoid; }`;
+
+/**
  * The one report stylesheet, shared by the project and campaign builders so
  * both packet families stay visually coherent.
  *
@@ -2311,7 +2318,7 @@ ${PACKET_GEOGRAPHY_SVG_STYLES}
       .geo-figure figcaption p { margin: 6px 0 0; }
       .safety-network-map { margin: 14px 0; break-inside: avoid; }
       .safety-network-map figcaption { margin-top: 8px; font-size: 13px; line-height: 1.5; color: #3b4952; }
-      h1, h2, h3, h4, .eyebrow { break-after: avoid; }
+      ${KEEP_HEADINGS_WITH_CONTENT}
       tr, .countermeasure-note, figure, .facts div, .metrics-grid div, .transparency-item, .metric-card, .run-card, .warning-box, .record-list li, .timeline li { break-inside: avoid; }
       p, li { orphans: 3; widows: 3; }
       th, td { text-align: left; vertical-align: top; padding: 6px 8px; }
