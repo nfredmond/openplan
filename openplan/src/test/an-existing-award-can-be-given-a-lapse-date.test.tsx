@@ -162,6 +162,8 @@ describe("the lapse date is reachable from the project funding lane", () => {
     });
 
     await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());
+    // Save goes disabled once the saved date matches, so focus moves to the date.
+    expect(document.activeElement).toBe(screen.getByLabelText("Award lapse date"));
   });
 
   it("clears a lapse date with an explicit null, not by omitting the key", async () => {

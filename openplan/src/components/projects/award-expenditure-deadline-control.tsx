@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarClock, Loader2 } from "lucide-react";
 
@@ -68,6 +68,7 @@ export function AwardExpenditureDeadlineControl({
   const router = useRouter();
   const [draft, setDraft] = useState(() => isoInstantToLapseDate(expenditureDeadlineAt));
   const [state, setState] = useState<SaveState>({ kind: "idle" });
+  const dateRef = useRef<HTMLInputElement>(null);
 
   if (expenditureDeadlineAt === undefined) {
     return (
@@ -102,6 +103,8 @@ export function AwardExpenditureDeadlineControl({
       }
 
       setState({ kind: "saved" });
+      // Save is disabled again once the saved date matches, so focus cannot stay on it.
+      dateRef.current?.focus();
       router.refresh();
     } catch (error) {
       setState({
@@ -135,6 +138,7 @@ export function AwardExpenditureDeadlineControl({
           <label className="flex items-center gap-1.5 text-label text-muted-foreground">
             Lapse date
             <input
+              ref={dateRef}
               type="date"
               aria-label="Award lapse date"
               value={draft}
