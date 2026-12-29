@@ -5,6 +5,7 @@ import {
   roundCurrencyAmount,
 } from "@/lib/invoicing/invoice-records";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
+import { paymentHistories, retentionBalance, type PaymentHistory, type RetentionPayment } from "./retention";
 import type { StatusTone } from "@/lib/ui/status";
 import { isNarrativeRule, type MeasureAllocationRule } from "@/lib/measures/allocation";
 import type { MeasureFundPeriodRecord } from "@/lib/measures/fund";
@@ -523,6 +524,7 @@ export type MeasureClaimLine = {
   /** Before retention, from `amount`. */
   grossAmount: number;
   retentionWithheld: number;
+  payments: PaymentHistory | null;
   netAmount: number;
   isClaimed: boolean;
   isPaid: boolean;
@@ -587,7 +589,9 @@ export type MeasureClaimLedger = {
   /** Waiting on the agency rather than on the claimant. Drives the review queue. */
   awaitingDecisionCount: number;
 
-  retentionHeld: number;
+  retentionHeld: number | null;
+  retentionWithheld: number;
+  retentionPaid: number | null;
   retentionPendingOnUnpaid: number;
 
   /** Reported, folded into no total. */
@@ -676,7 +680,11 @@ export function buildMeasureClaimLedger({
   claimRead,
   allocations,
   periods,
+  payments = [],
+  paymentPeriods = periods ?? null,
 }: {
+  payments?: RetentionPayment[] | null;
+  paymentPeriods?: readonly MeasureFundPeriodRecord[] | null;
   claimRead: MeasureClaimRead;
   allocations?: readonly MeasureAllocationLike[] | null;
   periods?: readonly MeasureFundPeriodRecord[] | null;
@@ -685,6 +693,7 @@ export function buildMeasureClaimLedger({
     return { ok: false, pending: claimRead.pending, message: claimRead.message };
   }
 
+  const histories = payments && paymentHistories(payments, paymentPeriods);
   const fiscalYearByPeriodId = new Map<string, string>();
   for (const period of periods ?? []) {
     const id = textOrNull(period.id);
@@ -777,6 +786,8 @@ export function buildMeasureClaimLedger({
     outstandingCount: 0,
     awaitingDecisionCount: 0,
     retentionHeld: 0,
+    retentionWithheld: 0,
+    retentionPaid: 0,
     retentionPendingOnUnpaid: 0,
     draftNetTotal: 0,
     draftCount: 0,
@@ -826,6 +837,7 @@ export function buildMeasureClaimLedger({
       hasDenialReason: Boolean(textOrNull(claim.denial_reason)),
       grossAmount,
       retentionWithheld,
+      payments: histories ? histories.get(claim.id ?? "") ?? [] : null,
       netAmount,
       isClaimed,
       isPaid,
@@ -840,7 +852,7 @@ export function buildMeasureClaimLedger({
     if (isPaid) {
       ledger.paidCount += 1;
       ledger.paidNetTotal = roundCurrencyAmount(ledger.paidNetTotal + netAmount);
-      ledger.retentionHeld = roundCurrencyAmount(ledger.retentionHeld + retentionWithheld);
+      ledger.retentionWithheld = roundCurrencyAmount(ledger.retentionWithheld + retentionWithheld);
       if (!paidOn) {
         ledger.paidWithNoDateCount += 1;
       }
@@ -936,6 +948,10 @@ export function buildMeasureClaimLedger({
   );
   ledger.overClaimedBuckets = ledger.buckets.filter((bucket) => bucket.isOverClaimed);
 
+  const balance = retentionBalance(ledger.lines.filter(line => line.isPaid));
+  if (balance) ledger.retentionWithheld = balance.withheld;
+  ledger.retentionHeld = balance?.held ?? null;
+  ledger.retentionPaid = balance?.paid ?? null;
   return { ok: true, ledger };
 }
 

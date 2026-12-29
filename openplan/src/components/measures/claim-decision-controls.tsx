@@ -14,6 +14,7 @@ import {
   measureClaimStatusRequiresDecider,
   type MeasureClaimStatus,
 } from "@/lib/measures/claims";
+import { RetentionPayments, type RetentionRecord } from "./retention-payments";
 import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure-form-shell";
 import { useReimbursementCalendarDay } from "@/components/invoicing/use-reimbursement-calendar-day";
 import { formatMoney } from "@/lib/money/format";
@@ -86,6 +87,7 @@ function claimAction(status: MeasureClaimStatus) {
 type ClaimDecisionControlsProps = {
   measureId: string;
   claim: ClaimDecisionClaim;
+  retention?: RetentionRecord;
   currencyCode: string;
   /** True only for a role the money gate admits. Members see the record, not the buttons. */
   canDecide: boolean;
@@ -157,6 +159,9 @@ export function ClaimDecisionControls(props: ClaimDecisionControlsProps) {
     >
       <ClaimVersionControls key={JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])}
         {...props} beginTransition={beginTransition} clearReceipt={() => setReceipt(null)} />
+      {props.retention && <RetentionPayments key={JSON.stringify([props.retention.userId, claim.id, claim.updatedAt, props.retention.payments?.length, props.canDecide])}
+        record={props.retention} claim={claim} currency={props.currencyCode} calendar={props.workspaceCalendar}
+        measureId={props.measureId} canDecide={props.canDecide} />}
       <div id={feedbackId} className="mt-2">
         <MeasureSubmitFeedback state={{ busy: false, error: null, details: null,
           message: receiptMatches ? `Claim set to ${formatMeasureClaimStatusLabel(receipt.next)}.` : null }} />

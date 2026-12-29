@@ -77,7 +77,7 @@ function fakeQuery(tableName: string, record: RecordedRead) {
       Array.isArray(value) ? value.includes(row[column]) : row[column] === value
     );
     const project = (row: Record<string, unknown>) => Object.fromEntries(
-      record.columns.split(",").map((column) => column.trim()).map((column) => [column, row[column]])
+      record.columns.split(",").map((column) => column.trim()).map((column) => [column.replace("::text", ""), row[column.replace("::text", "")]])
     );
     if (!Array.isArray(seeded)) {
       return { data: seeded && matches(seeded as Record<string, unknown>)
@@ -510,6 +510,31 @@ describe("the public measure oversight page", () => {
     return within(section).getByText("City of Example Falls").closest("tr")!;
   }
 
+  it("publishes only the current day and amount, keeping private fields out of the read", async () => {
+    pageLimit = 1;
+    const original = { id: "one", claim_id: "c1", day: "2026-02-11", amount: "47.00", corrects: null, withdrawn: false,
+      note: "PRIVATE", reference: "PRIVATE", reason: "PRIVATE", recorded_by: "PRIVATE" };
+    tableData.measure_retention_payments = [original, { ...original, id: "two", corrects: "one", day: "2026-04-15", amount: "40.01" }];
+    await renderPage("FY 2026");
+    const paid = plain(paymentRow().textContent);
+    expect(paid).toContain("USD 40.01 paid since. USD 59,959.99 still held");
+    expect(paid).toContain("April 15, 2026 · Outside recorded periods · USD 40.01");
+    expect(paid).not.toMatch(/PRIVATE|47\.00|February 11|No later payment/);
+    const reads = readLog.filter(r => r.table === "measure_retention_payments");
+    expect(reads).toHaveLength(2);
+    for (const read of reads) {
+      expect(read.columns).toBe("id, claim_id, day, amount::text, corrects, withdrawn");
+      expect(read.filters).toEqual([{ column: "claim_id", value: ["c1"] }]);
+    }
+  });
+
+  it("keeps the paid amount but reports missing retention history", async () => {
+    tableErrors.measure_retention_payments = { message: "schema cache" };
+    await renderPage();
+    expect(plain(paymentRow().textContent)).toContain("Retention payments could not be loaded");
+    expect(plain(document.body.textContent)).not.toMatch(/No later payment recorded|still held according/);
+  });
+
   it("reconciles paid retention, approved unpaid and pending decisions across public years", async () => {
     tableData.measure_claims = retentionClaims();
     (tableData.measure_funds as Record<string, unknown>).currency_code = "EUR";
@@ -533,7 +558,7 @@ describe("the public measure oversight page", () => {
       money(waitingNotes[0].textContent) + money(waitingNotes[1].textContent) + money(waitingNotes[2].textContent);
     expect(Number(reconciled.toFixed(2))).toBe(money(cells[1].firstChild?.textContent));
     expect(screen.getByText(/EUR.11\.02 is recorded as held back on paid claims/)).toBeTruthy();
-    expect(plain(document.body.textContent)).toContain("do not establish whether those amounts have been released or when payment is due");
+    expect(plain(document.body.textContent)).toContain("Claim payments exclude later retention payments. The records do not establish when payment is due");
     expect(document.body.textContent).not.toMatch(/Nothing outstanding|PRIVATE-RETENTION|USD/);
     expect(elementKeys(ui).join(" ")).not.toContain("PRIVATE-RETENTION");
     const projections = readLog.filter((read) => read.table === "measure_claims");
@@ -845,7 +870,9 @@ describe("the public measure oversight page", () => {
       expect(read.count, read.table).toBe("exact");
       expect(read.range, read.table).toBeDefined();
       expect(read.orders.at(-1), read.table).toBe("id");
-      expect(read.filters, read.table).toContainEqual({ column: "measure_fund_id", value: FUND_ID });
+      expect(read.filters, read.table).toContainEqual(read.table === "measure_retention_payments"
+        ? { column: "claim_id", value: ["c0", "c1"] }
+        : { column: "measure_fund_id", value: FUND_ID });
     }
     expect(readLog.filter((read) => read.table === "measure_claims").map((read) => read.range?.[0]))
       .toEqual([0, 2, 4, 6]);
@@ -1095,7 +1122,7 @@ describe("the public measure oversight page", () => {
     // The claim records retention, but it cannot tell a resident whether the agency released it.
     expect(plain(paidBlock.textContent)).toContain(
       "USD 60,000.00 is recorded as held back on paid claims and is not part of this figure. " +
-        "These records do not establish whether it has been released."
+        "No later payment recorded. USD 60,000.00 still held according to these records."
     );
   });
 

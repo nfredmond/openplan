@@ -153,6 +153,21 @@ function bucket(recipientId: string, categoryId: string) {
 }
 
 describe("the measure claim ledger", () => {
+  it("applies only current retention payments without changing original net or allocations", () => {
+    const claim = { ...CLAIMS[0], amount: "1000", retention_amount: "100.00" };
+    const payment = { id: "a", day: "2026-07-01", amount: "55.00", claim_id: claim.id, corrects: null, withdrawn: false };
+    const result = buildMeasureClaimLedger({
+      claimRead: { ok: true, claims: [claim] }, periods: PERIODS, allocations: ALLOCATIONS,
+      payments: [
+        payment, { ...payment, id: "b", corrects: "a", amount: "39.99" },
+        { ...payment, id: "c", amount: "0.01" },
+        { ...payment, id: "d" }, { ...payment, id: "e", corrects: "d", withdrawn: true },
+      ],
+    });
+    expect(result).toMatchObject({ ok: true, ledger: { paidNetTotal: 900, claimedGrossTotal: 1000,
+      retentionWithheld: 100, retentionPaid: 40, retentionHeld: 60, allocatedTotal: buildFixtureLedger().allocatedTotal } });
+  });
+
   it("totals the claim side to the cent", () => {
     const ledger = buildFixtureLedger();
 

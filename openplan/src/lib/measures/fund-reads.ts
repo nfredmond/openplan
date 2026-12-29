@@ -1,3 +1,5 @@
+import type { MeasureClaimRecord } from "./claims";
+import type { RetentionPayment } from "./retention";
 import type { createClient } from "@/lib/supabase/server";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import {
@@ -87,13 +89,21 @@ export async function readMeasureBatches<Row>(
   return { data, error: null };
 }
 
+// Public and printed records need only the links that resolve corrections, the day and the amount.
+export function readRetentionPayments(client: MeasureClient, claims: MeasureClaimRecord[], access: "workspace" | "report") {
+  const fields = "id, claim_id, day, amount::text, corrects, withdrawn";
+  return readMeasureLinks<RetentionPayment>(client, "measure_retention_payments",
+    access === "workspace" ? fields + ", reference, note, reason, recorded_at" : fields,
+    claims.flatMap(c => c.id && c.status === "paid" ? [c.id] : []));
+}
+
 export function readMeasureLinks<Row>(
   client: MeasureClient,
-  table: "measure_claim_documents" | "measure_recipient_basis_values",
+  table: "measure_retention_payments" | "measure_claim_documents" | "measure_recipient_basis_values",
   columns: string,
   parentIds: string[]
 ) {
-  const column = table === "measure_claim_documents" ? "claim_id" : "recipient_id";
+  const column = table === "measure_recipient_basis_values" ? "recipient_id" : "claim_id";
   return readMeasureBatches<Row>(parentIds, (batch, from, to) =>
     client.from(table).select(columns, { count: "exact" }).in(column, batch).order("id").range(from, to)
   );

@@ -33,7 +33,7 @@ import {
   toMeasureOffTheTopTakeRead,
   toMeasureReserveRead,
 } from "@/lib/measures/receipts";
-import { readFundRecipients, readFundRules, readMeasureBatches, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
+import { readRetentionPayments, readFundRecipients, readFundRules, readMeasureBatches, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { statementPurposes } from "@/lib/measures/statement-purposes";
 import { undistributedMoney } from "@/lib/measures/undistributed";
 import { buildMeasureOversightModel, formatOversightSpan } from "@/lib/measures/oversight";
@@ -266,7 +266,20 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
     });
     const allocations = allocationsResult.data ?? [];
     const claims = claimsResult.data ?? [];
+    const payments = await readRetentionPayments(supabase, claims, "report");
+    const paymentFailure = classifyRouteReadFailure("retention payments", payments);
+    if (paymentFailure) return NextResponse.json(paymentFailure.body, { status: paymentFailure.status });
+    // A payment may fall outside the claim year. Only use these dates to label it.
+    const paymentPeriods = payments.data?.length
+      ? await readMeasureRows<MeasureFundPeriodRecord>((from, to) =>
+          supabase.from("measure_fund_periods").select("id, fiscal_year_label, period_start, period_end", { count: "exact" })
+            .eq("measure_fund_id", fund.id).order("id").range(from, to))
+      : periodsResult;
+    const calendarFailure = classifyRouteReadFailure("retention payment periods", paymentPeriods);
+    if (calendarFailure) return NextResponse.json(calendarFailure.body, { status: calendarFailure.status });
     const claimResult = buildMeasureClaimLedger({
+      payments: payments.data,
+      paymentPeriods: paymentPeriods.data,
       claimRead: { ok: true, claims },
       allocations,
       periods: periodRows,
