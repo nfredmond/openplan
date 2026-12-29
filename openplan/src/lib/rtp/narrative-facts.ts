@@ -14,7 +14,7 @@ import { counted } from "@/lib/text/words";
 
 import { ENGAGEMENT_NARRATIVE_CAVEAT } from "@/lib/grants/engagement-evidence";
 import { buildNarrativeFactList, type NarrativeFact } from "@/lib/grants/narrative-grounding";
-import { fundingGapText, likelyFundingText, portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { likelyFundingText, portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { type ReportModelingEvidence } from "@/lib/reports/modeling-evidence";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import {

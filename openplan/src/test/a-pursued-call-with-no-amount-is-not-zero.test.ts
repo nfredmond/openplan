@@ -59,7 +59,7 @@ describe("a pursued call with no amount is not $0", () => {
       buildProjectFundingProfileScan({ summary: summarize(amounts) }).lanes.find((item) => item.id === "funding_target");
     expect(lane([100_000, null])).toMatchObject({
       detail: "$200,000 committed and at least $100,000 likely against a $500,000 target.",
-      nextAction: "No amount on 1 pursued call. Enter it to confirm the gap.",
+      nextAction: "No amount on 1 pursued call. Add amounts to confirm the gap.",
       amountLabel: "still unfunded at most",
     });
     expect(lane([null])?.detail).toBe("$200,000 committed and no likely amount recorded against a $500,000 target.");

@@ -611,7 +611,7 @@ export function buildProjectFundingProfileScan(input: {
       statusLabel: summary.pipelineLabel,
       detail: `${formatScanCurrency(summary.committedFundingAmount)} committed and ${likely} against a ${formatScanCurrency(summary.fundingNeedAmount)} target.`,
       nextAction: summary.pursuedWithoutAmountCount
-        ? `${noAmountNote(summary.pursuedWithoutAmountCount)}. Enter it to confirm the gap.`
+        ? `${noAmountNote(summary.pursuedWithoutAmountCount)}. Add amounts to confirm the gap.`
         : summary.gapAtMost
           ? "Funding calls could not be read. Reload the page to confirm the gap."
           : `Resolve the remaining ${formatScanCurrency(summary.unfundedAfterLikelyAmount)} funding gap or keep it explicit in RTP/grant packet language.`,
