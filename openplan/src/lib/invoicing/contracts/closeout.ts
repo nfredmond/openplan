@@ -57,7 +57,7 @@ export function overpaymentFrom(state:ContractState,command:ContractCommand):{nu
  const find=(s:ContractState)=>settlementPosition(s).find(i=>i.id===invoiceId);
  try{
   const before=find(without),after=find(withIt);if(!before||!after||cents(after.open)>=cents(before.open))return null;
-  const {overpaid}=splitBalance(after);return overpaid&&{number:after.number,currency:after.currency,open:splitBalance(before).open,overpaid};
+  const {overpaid}=splitBalance(after);return overpaid?{number:after.number,currency:after.currency,open:splitBalance(before).open,overpaid}:null;
  }catch{return null;}// An amount or link the server refuses. It says why.
 }
 export function closeoutPosition(state:ContractState,command:CloseoutCommand):CloseoutPosition{
