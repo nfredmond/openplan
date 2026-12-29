@@ -170,11 +170,11 @@ function attachmentStatusLabel(attachment: Pick<ApplicationAttachmentRow, "requi
 
 const ORIGIN_LABELS: Record<GrantApplicationSectionOrigin, string> = {
   operator_authored: "Typed or pasted into OpenPlan",
-  ai_draft_unedited: "AI draft finalized unedited (passed the grounding gate)",
+  ai_draft_unedited: "AI draft, finalized unedited after its facts were checked",
   ai_draft_edited: "AI draft, changed before it was finalized",
   none: "No final text",
-  safety_seed_unedited: "Code-built Safety seed, finalized unedited",
-  safety_seed_operator_edited: "Code-built Safety seed, changed before it was finalized",
+  safety_seed_unedited: "Safety plan draft (no AI), finalized unedited",
+  safety_seed_operator_edited: "Safety plan draft (no AI), changed before it was finalized",
 };
 
 const UTC_CALENDAR: WorkspaceCalendar = { timeZone: UTC_TIME_ZONE, source: "utc_fallback" };
@@ -242,7 +242,7 @@ function formatAmount(value: number | string | null | undefined): string {
   if (value === null || value === undefined) return "Not set";
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return "Not set";
-  return formatMoney(numeric, { precision: "whole" });
+  return formatMoney(numeric, { precision: "auto" });
 }
 
 /**

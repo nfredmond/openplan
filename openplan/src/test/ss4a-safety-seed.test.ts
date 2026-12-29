@@ -104,7 +104,7 @@ describe("Safety snapshot and deterministic SS4A seed", () => {
     const section = parseApplicationSectionRow({ ...rows.sections[0], title: "Overview", status: "final", final_markdown: "Operator edits", sort_order: 0, ai_drafting_enabled: true })!;
     const attachment = parseApplicationAttachmentRow({ id: seedId(80), workspace_id: rows.project.workspace_id, opportunity_id: rows.opportunity.id, attachment_key: "action-plan", title: "Action plan", required: true, status: "missing" })!;
     const html = buildGrantApplicationHtml({ opportunity: { id: rows.opportunity.id, title: "SS4A", agency_name: null, summary: null, expected_award_amount: null, closes_at: null, opportunity_status: null, decision_state: null }, programTitle: null, sections: [{ section, provenance: { origin: "safety_seed_operator_edited", model: null, groundedSentenceCount: null, totalSentenceCount: null, finalizedBy: seedId(99), finalizedAt: null, safetySeed: provenance } }], attachments: [attachment], generatedAt: snapshot.generatedAt, safetySeedHistory: [provenance] });
-    expect(html).toContain("Code-built Safety seed, changed before it was finalized"); expect(html).toContain("1 required attachment(s) outstanding");
+    expect(html).toContain("Safety plan draft (no AI), changed before it was finalized"); expect(html).toContain("1 required attachment(s) outstanding");
     expect(html).toContain(provenance.snapshotHash); expect(html).toContain(provenance.acquisitionId);
     expect(html).toContain(SAFETY_SEED_CAVEAT); expect(html).toContain("a fatal-or-serious-injury crash count cannot be derived from it");
     expect(html.split("This source is a fatality census").length - 1).toBe(1);
