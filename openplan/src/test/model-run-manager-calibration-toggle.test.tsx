@@ -42,6 +42,16 @@ describe("ModelRunManager per-run calibration toggle", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shows the question and study area only for methods that use them", () => {
+    renderManager();
+    selectRunMode("ite_trip_generation");
+    expect(screen.queryByTestId("study-area-picker")).toBeNull();
+    expect(document.getElementById("managed-run-query")).toBeNull();
+    selectRunMode("aequilibrae");
+    expect(screen.getByTestId("study-area-picker")).toBeInTheDocument();
+    expect(document.getElementById("managed-run-query")).toHaveValue("Screening run");
+  });
+
   it("hides the calibration checkbox for engines that cannot calibrate", () => {
     renderManager();
     // Default engine is the deterministic corridor engine — no calibration.
