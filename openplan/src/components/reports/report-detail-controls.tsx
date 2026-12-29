@@ -264,17 +264,19 @@ export function ReportDetailControls({
       const safetySelectionChanged =
         draft.safetyIngestId !== savedDraft.safetyIngestId;
 
+      const textOf = (from: typeof savedDraft) => ({ title: from.title, summary: from.summary || null, status: from.status });
+      const edits = changedFields(textOf(savedDraft), textOf(draft));
+      const replaces = changedFields(textOf(draft), textOf(savedDraft));
+
       const response = await fetch(`/api/reports/${report.id}`, {
         method: "PATCH",
         headers: {
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          // So an older page does not undo a colleague's edit.
-          ...changedFields(
-            { title: savedDraft.title, summary: savedDraft.summary || null, status: savedDraft.status },
-            { title: draft.title, summary: draft.summary || null, status: draft.status }
-          ),
+          // Each edit goes with what it showed before, so an older page cannot undo a colleague's.
+          ...edits,
+          ...(Object.keys(edits).length ? { replaces } : {}),
           ...(resealGuided || draft.guidedSnapshotId !== savedDraft.guidedSnapshotId
             ? { guidedComparisonSelectionV1: draft.guidedSnapshotId ? { snapshotId: draft.guidedSnapshotId } : null } : {}),
           ...(modelRunSelectionChanged ? { modelRunIds: selectedModelRunIds } : {}),

@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { columnUpdates, type EditFields, replacesSchema, saveOverSeenValues } from "@/lib/api/replaced-fields";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { loadReportAccess as sharedLoadReportAccess } from "@/lib/reports/api";
 import { reportRequestProblem, REPORT_SUMMARY_MAX_LENGTH, REPORT_TITLE_MAX_LENGTH } from "@/lib/reports/text-limits";
@@ -97,10 +98,18 @@ const patchReportSchema = z
       )
       .max(30)
       .optional(),
+    /** What each changed detail showed before the edit. A detail that holds something else now refuses the save. */
+    replaces: replacesSchema,
   })
-  .refine((value) => Object.values(value).some((item) => item !== undefined), {
+  .refine(({ replaces: _replaces, ...fields }) => Object.values(fields).some((item) => item !== undefined), {
     message: "At least one field must be updated",
   });
+
+const REPORT_FIELDS = {
+  title: { column: "title", label: "title" },
+  summary: { column: "summary", label: "summary" },
+  status: { column: "status", label: "status" },
+} satisfies EditFields;
 
 type RouteContext = {
   params: Promise<{ reportId: string }>;
@@ -617,28 +626,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         }
       }
     }
-    const reportUpdate: Record<string, unknown> = {};
-    if (parsed.data.title !== undefined) {
-      reportUpdate.title = parsed.data.title;
+    if (parsed.data.status === "generated" && !access.report.latest_artifact_kind) {
+      return NextResponse.json({ error: "Generate an artifact before marking this report as generated" }, { status: 400 });
     }
-    if (parsed.data.summary !== undefined) {
-      reportUpdate.summary = parsed.data.summary;
-    }
-    if (parsed.data.status !== undefined) {
-      if (
-        parsed.data.status === "generated" &&
-        !access.report.latest_artifact_kind
-      ) {
-        return NextResponse.json(
-          {
-            error:
-              "Generate an artifact before marking this report as generated",
-          },
-          { status: 400 }
-        );
-      }
-      reportUpdate.status = parsed.data.status;
-    }
+    const reportUpdate = columnUpdates(REPORT_FIELDS, parsed.data);
     let nextReportMetadata: unknown = access.report.metadata_json;
     if (guidedSelection !== undefined) nextReportMetadata = writeGuidedComparisonSelection(nextReportMetadata, guidedSelection);
     if (parsed.data.agreementCorridorSelections || parsed.data.modelRunIds) {
@@ -663,10 +654,27 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (writesMetadata && (typeof access.report.updated_at !== "string" || !access.report.updated_at)) {
         return NextResponse.json({ error: "The report revision is unavailable. Reopen the report before saving evidence." }, { status: 409 });
       }
-      const update = access.supabase.from("reports").update(reportUpdate).eq("id", access.report.id);
-      // The Reports trigger advances every revision, including metadata-only writes.
-      // Keep the database timestamp text: converting through Date loses microseconds.
-      const updateResult = await (writesMetadata ? update.eq("updated_at", access.report.updated_at) : update).select("id").maybeSingle();
+      const { report } = access;
+      const saved = await saveOverSeenValues({
+        fields: REPORT_FIELDS,
+        edit: parsed.data,
+        replaces: parsed.data.replaces,
+        stored: report,
+        write: (onlyAt) => {
+          const update = access.supabase.from("reports").update(reportUpdate).eq("id", report.id);
+          // The Reports trigger advances every revision, including metadata-only writes.
+          // Evidence was merged into the revision read above, so it saves over that one only.
+          // Keep the database timestamp text: converting through Date loses microseconds.
+          const revision = writesMetadata ? report.updated_at : onlyAt;
+          return (revision ? update.eq("updated_at", revision) : update).select("id").maybeSingle();
+        },
+        reread: async () => ({ data: writesMetadata ? null : (await loadReportAccess(report.id, user.id)).report }),
+      });
+      if (saved.refused !== null) {
+        audit.warn("report_update_conflict", { reportId: report.id, updatedFields: Object.keys(reportUpdate) });
+        return NextResponse.json({ error: saved.refused }, { status: 409 });
+      }
+      const updateResult = saved.result;
 
       if (isWriteFailure(updateResult.error)) {
         audit.error("report_update_failed", {
