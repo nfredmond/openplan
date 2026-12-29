@@ -919,16 +919,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               )}
 
               <p className="text-xs text-muted-foreground">
-                {/*
-                  The per-project cards that used to live here moved to the
-                  "Project lists" section in the wide column, where they are
-                  grouped by period and carry their programmed cost. Two lists
-                  of the same projects, one of them without costs, is how a
-                  planner ends up reading the wrong one.
-                */}
                 {projectLinksWithFunding.length} project{projectLinksWithFunding.length === 1 ? "" : "s"} in
-                this plan. The full lists, grouped by period with their costs, are in “What this plan
-                commits to, and when”.
+                this plan. See Projects by planning period for costs.
               </p>
             </div>
           )}

@@ -1406,6 +1406,7 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
 
     const { row, summary } = projectsFundingSurfaces();
     expect(within(row).getByText(badge)).toBeInTheDocument();
+    expect(summary).toHaveTextContent("See Projects by planning period for costs.");
     expect(row).toHaveTextContent(funding);
     for (const [index, label] of PROJECTS_FUNDING_METRICS.entries()) {
       const card = within(summary).getByText(label).parentElement;
