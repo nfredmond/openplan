@@ -1,3 +1,4 @@
+import type { SurveyComparisonVersion } from "@/lib/engagement/survey-comparison";
 import { historical } from "./fixtures/engagement/legacy-synthesis";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { todayIn } from "@/lib/time/workspace-calendar";
@@ -504,13 +505,15 @@ const aggregateCampaignSurveySpy = vi.hoisted(() => vi.fn());
 // Set by a test to stand in for the aggregation's answer. The service-role
 // double answers every read with an empty page, so a failed survey read is a
 // state only this can reach.
+const loadSurveyComparisonMock = vi.hoisted(() => vi.fn());
 const surveyResultsStandIn = vi.hoisted(() => ({
-  value: null as null | { approvedResponseCount: number; questions: never[]; error: { message: string } | null },
+  value: null as null | { approvedResponseCount: number; questions: never[]; comparable: SurveyComparisonVersion[]; error: { message: string } | null },
 }));
 vi.mock("@/lib/engagement/survey-responses", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/engagement/survey-responses")>();
   return {
     ...actual,
+    loadSurveyComparison: loadSurveyComparisonMock,
     aggregateCampaignSurvey: (...args: Parameters<typeof actual.aggregateCampaignSurvey>) => {
       aggregateCampaignSurveySpy(...args);
       return surveyResultsStandIn.value ? Promise.resolve(surveyResultsStandIn.value) : actual.aggregateCampaignSurvey(...args);
@@ -1000,6 +1003,52 @@ describe("EngagementCampaignDetailPage", () => {
     ]);
   });
 
+  describe("comparing two survey questions", () => {
+    const question = (id: string) => ({ id, question_type: "single_choice", prompt: `${id}?`, config_json: {}, options: [] });
+    const version = { id: "saved", created_at: "2026-02-03T17:00:00Z", questions: ["travel", "wait", "want"].map(question) } as unknown as SurveyComparisonVersion;
+    const address = { compareVersion: "saved", compareRow: "want", compareColumn: "travel" };
+    beforeEach(() => {
+      surveyResultsStandIn.value = { approvedResponseCount: 40, questions: [], comparable: [version], error: null };
+      surveyWaitingStandIn.value = { data: null, count: 3, error: null };
+      loadSurveyComparisonMock.mockResolvedValue({ error: null, comparison: {
+        state: "shown", responses: 40, hidden: true,
+        columns: [{ label: "Bus", total: 21 }], rows: [{ label: "Shelters", total: 20, cells: [15] }, { label: "Lanes", total: null, cells: [null] }],
+      } });
+    });
+
+    it("reads nothing until two questions are chosen, then opens the pair in the address for a viewer", async () => {
+      membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "50000000-0000-4000-8000-000000000002", role: "viewer" }, error: null });
+      await renderPage({ tab: "responses", crashRadius: "400" });
+      expect(loadSurveyComparisonMock).not.toHaveBeenCalled();
+      const form = screen.getByRole("button", { name: "Compare" }).closest("form") as HTMLFormElement;
+      expect(Object.fromEntries(new FormData(form))).toEqual({ tab: "responses", crashRadius: "400", compareVersion: "saved", compareRow: "travel", compareColumn: "wait" });
+      cleanup();
+
+      await renderPage({ tab: "responses", ...address });
+      expect(loadSurveyComparisonMock).toHaveBeenCalledWith(expect.anything(), "50000000-0000-4000-8000-000000000001",
+        expect.objectContaining({ version, row: version.questions[2], column: version.questions[0] }));
+      expect(screen.getByRole("cell", { name: "15 · 75%" })).toBeInTheDocument();
+      expect(screen.getByText(/3 responses waiting for review/)).toBeInTheDocument();
+    });
+
+    it("compares nothing for someone whose role could not be confirmed, or an address from another survey", async () => {
+      await renderPage({ tab: "responses", ...address, compareColumn: "elsewhere" });
+      expect(screen.getByRole("alert")).toHaveTextContent("Choose two different questions from the same survey version.");
+      cleanup();
+      membershipMaybeSingleMock.mockResolvedValue({ data: null, error: null });
+      await renderPage({ tab: "responses", ...address });
+      expect(document.getElementById("compare-answers")).toBeNull();
+      expect(loadSurveyComparisonMock).not.toHaveBeenCalled();
+    });
+
+    it("names a failed comparison read", async () => {
+      loadSurveyComparisonMock.mockResolvedValue({ comparison: null, error: { message: "timeout" } });
+      await renderPage({ tab: "responses", ...address });
+      expect(screen.getByText(/could not read the survey comparison/)).toBeInTheDocument();
+      expect(screen.getByText("The answers could not be read. Reload to try again.")).toBeInTheDocument();
+    });
+  });
+
   describe("survey responses waiting for review", () => {
     const waitingLink = (name: string) => screen.queryByRole("link", { name });
 
@@ -1092,7 +1141,7 @@ describe("EngagementCampaignDetailPage", () => {
 
     it("names failed reads in the same order as before", async () => {
       categoriesOrderCreatedMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
-      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: { message: "statement timeout" } };
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], comparable: [], error: { message: "statement timeout" } };
       reportSectionsInMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
 
       await renderPage({ tab: "responses" });
@@ -1707,7 +1756,7 @@ describe("EngagementCampaignDetailPage", () => {
     it("does not show a survey answer count that came back with a failed read", async () => {
       // Sessions read, answers or saved definitions not: the panel used to say
       // "3 approved responses" above "No active survey questions."
-      surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], error: { message: "statement timeout" } };
+      surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], comparable: [], error: { message: "statement timeout" } };
 
       await renderPage({ tab: "responses" });
 
@@ -1720,7 +1769,7 @@ describe("EngagementCampaignDetailPage", () => {
 
     it("says the survey results could not be read instead of dropping the panel", async () => {
       // The sessions read failed, so the count is 0 and the panel used to vanish.
-      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: { message: "permission denied" } };
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], comparable: [], error: { message: "permission denied" } };
 
       await renderPage({ tab: "responses" });
 
@@ -1728,13 +1777,13 @@ describe("EngagementCampaignDetailPage", () => {
     });
 
     it("still shows the count when the survey reads answered, and nothing when nobody has", async () => {
-      surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], error: null };
+      surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], comparable: [], error: null };
       await renderPage({ tab: "responses" });
       expect(screen.getByText(/3 approved responses/)).toBeInTheDocument();
       expect(screen.queryByText("Survey results unavailable")).not.toBeInTheDocument();
 
       await renderTabAfresh("responses", () => {
-        surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: null };
+        surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], comparable: [], error: null };
       });
       expect(screen.queryByText("Response summary")).not.toBeInTheDocument();
       expect(screen.queryByText(/Partial campaign data unavailable/i)).not.toBeInTheDocument();
@@ -1747,7 +1796,7 @@ describe("EngagementCampaignDetailPage", () => {
       responses from none.
     */
     it("says responses are waiting where the survey results would be", async () => {
-      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: null };
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], comparable: [], error: null };
       surveyWaitingStandIn.value = { data: null, count: 45, error: null };
 
       await renderPage({ tab: "responses" });
@@ -1758,13 +1807,13 @@ describe("EngagementCampaignDetailPage", () => {
     });
 
     it("says one response is waiting, and how many more wait beside approved results", async () => {
-      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: null };
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], comparable: [], error: null };
       surveyWaitingStandIn.value = { data: null, count: 1, error: null };
       await renderPage({ tab: "responses" });
       expect(screen.getByText("1 response is waiting for review")).toBeInTheDocument();
 
       await renderTabAfresh("responses", () => {
-        surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], error: null };
+        surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], comparable: [], error: null };
         surveyWaitingStandIn.value = { data: null, count: 2, error: null };
       });
       expect(screen.getByText(/3 approved responses\..* 2 more are waiting for review\./)).toBeInTheDocument();
@@ -1796,7 +1845,7 @@ describe("EngagementCampaignDetailPage", () => {
     });
 
     it("keeps the comment-only wording and shows no results note when no survey response waits", async () => {
-      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: null };
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], comparable: [], error: null };
 
       await renderPage({ tab: "responses" });
 

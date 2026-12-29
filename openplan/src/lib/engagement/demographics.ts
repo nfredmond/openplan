@@ -12,6 +12,9 @@
 
 import { TRANSLATION_LANGUAGE_LABELS } from "./translation-languages";
 
+/** A group smaller than this is never shown. Matches the cutoff in migration 20260719000094. */
+export const SMALL_GROUP_MINIMUM = 5;
+
 export const DEMOGRAPHICS_SCREENING_CAVEAT =
   "Self-reported by a self-selected subset of respondents and shown only in aggregate (small groups suppressed). Screening context to check who outreach reached, NOT a statistical sample, a representativeness finding, or a civil-rights determination.";
 
