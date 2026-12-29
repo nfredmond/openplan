@@ -243,7 +243,10 @@ function invoiceCandidate(row: Record<string, unknown>, projectId: string): Proj
     claimTier: null,
     custodyState: "rendered_on_freeze",
     uncertainty: [],
-    knownLimits: ["The PDF is frozen from the invoice record during bundle creation."],
+    knownLimits: [
+      "The PDF is frozen from the invoice record during bundle creation.",
+      "It leaves out payments and the amount due when the person who makes the bundle cannot see the contract's balances.",
+    ],
     defaultSelected: false,
     required: false,
     selectable: true,

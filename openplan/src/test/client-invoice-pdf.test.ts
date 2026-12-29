@@ -3,7 +3,12 @@ import { COUNTED_INVOICE_COLUMNS, countedInvoicesQuery, type CountedInvoiceFixtu
 import { NextRequest } from "next/server";
 import { currencyMix } from "@/lib/money/currency-mix";
 import { buildClientInvoiceHtml } from "@/lib/invoicing/invoice-pdf";
+import { paidButOpen, settlementPosition } from "@/lib/invoicing/contracts/closeout";
+import type { SettlementEvent } from "@/lib/invoicing/contracts/closeout-schema";
+import type { ContractState } from "@/lib/invoicing/contracts/schema";
 
+const {position,restricted} = vi.hoisted(()=>({position:vi.fn(),restricted:vi.fn()}));
+vi.mock("@/lib/invoicing/contracts/invoice-position-server",()=>({readAssignmentInvoicePosition:position,assignmentInvoicePositionRestricted:restricted}));
 const createClientMock = vi.fn();
 const createApiAuditLoggerMock = vi.fn();
 const authGetUserMock = vi.fn();
@@ -108,6 +113,15 @@ function summarySnapshot(ceiling: string | null = null, billed = "0", draft = "0
     data: [{ engagement_id: ENGAGEMENT, not_to_exceed_amount: ceiling, billed: { amount: billed, missing, invalid: "0" }, draft: { amount: draft, missing: "0", invalid: "0" } }] }, error: null };
 }
 
+type Kind=SettlementEvent["kind"];
+/** The position the register works out for a sent invoice with these entries recorded. */
+function issued(gross:string,retention:string,entries:Partial<Record<Kind,string>>={},schemaVersion=7){
+  const settlements=Object.entries(entries).map(([kind,amount],index)=>({id:String(index),version:1,source_receipt:{id:"",checksum:"",storageRef:"",bytes:null},created_at:"",
+    content:{eventId:String(index),sourceKey:"",direction:"outgoing",invoiceId:INVOICE,invoiceVersion:"v",date:"2026-08-01",kind,amount,currency:"USD",state:"recorded",documentId:"",sourceReference:"",correctionEvidence:"",legacyActualId:null}}));
+  return settlementPosition({schemaVersion,actuals:[],receivedInvoices:[],closeout:{settlements},
+    invoices:[{id:INVOICE,invoice_number:"INV",status:"sent",subtotal_amount:gross,retention_amount:retention,currency_code:"USD",invoice_date:"2026-07-15",sent_date:"2026-07-15",updated_at:"v"}]} as unknown as ContractState)[0];
+}
+
 const baseHtmlData = {
   workspace: { name: "Sierra Planning Collective" },
   client: {
@@ -174,6 +188,30 @@ describe("buildClientInvoiceHtml", () => {
     expect(withRetention).toContain("$4,500.00");
   });
 
+  // A $1,000 invoice with 10% held back, so the client was asked for $900.
+  it.each<[string,Partial<Record<Kind,string>>,[string,string][]]>([
+    ["nothing recorded",{},[]],
+    ["paid but for retention",{payment:"900.00"},[["Payments received","−$900.00"],["Amount due now","$0.00"],["Retention still held","$100.00"]]],
+    ["part paid",{payment:"500.00"},[["Payments received","−$500.00"],["Amount due now","$400.00"],["Retention still held","$100.00"]]],
+    ["a credit, a refund and adjustments",{adjustment_debit:"10.00",credit:"50.25",payment:"500.00",refund:"20.00"},[["Adjustments","$10.00"],["Credits","−$50.25"],["Payments received","−$500.00"],["Refunds paid","$20.00"],["Amount due now","$379.75"],["Retention still held","$100.00"]]],
+    ["part of the retention released",{retention_release:"40.00",payment:"900.00"},[["Retention released","$40.00"],["Payments received","−$900.00"],["Amount due now","$40.00"],["Retention still held","$60.00"]]],
+    ["all retention released and overpaid",{retention_release:"100.00",payment:"1000.01"},[["Retention released","$100.00"],["Payments received","−$1,000.01"],["Amount due now","$0.00"],["Overpaid","$0.01"]]],
+    ["a payment into retention, where the amount due is not known",{payment:"950.00"},[["Payments received","−$950.00"]]],
+  ])("prints figures that add up: %s",(_label,entries,expected)=>{
+    const html=buildClientInvoiceHtml({...baseHtmlData,position:issued("1000.00","100.00",entries),
+      invoice:{...baseHtmlData.invoice,subtotal_amount:1000,retention_percent:10,retention_amount:100,total_amount:900}});
+    const rows=[...html.matchAll(/<tr[^>]*><td>([^<]*)<\/td><td class="num">([^<]*)<\/td><\/tr>/g)].map(([,label,amount])=>[label,amount]);
+    expect(rows).toEqual([["Subtotal","$1,000.00"],["Retention withheld (10%)","−$100.00"],["Invoice total","$900.00"],...expected]);
+    // The rows between the total and the amount due sum to it, less what was overpaid.
+    const value=(label:string)=>Math.round(Number((rows.find(r=>r[0]===label)?.[1]??"0").replace("−","-").replace(/[$,]/g,""))*100);
+    const due=rows.findIndex(r=>r[0]==="Amount due now");
+    if(due>0)expect(rows.slice(2,due).reduce((sum,[label])=>sum+value(label),0)).toBe(value("Amount due now")-value("Overpaid"));
+  });
+  it("leaves out payments that are not the whole record",()=>{
+    const partial={...issued("1000.00","0.00",{payment:"10.00"}),warnings:["An earlier payment or credit has no amount."]};
+    expect(buildClientInvoiceHtml({...baseHtmlData,position:partial})).not.toMatch(/Payments received|Amount due now/);
+  });
+
   it("adds the engagement reference and not-to-exceed context when linked", () => {
     const html = buildClientInvoiceHtml({
       ...baseHtmlData,
@@ -223,7 +261,8 @@ describe("buildClientInvoiceHtml", () => {
       engagementBilled: { billedToDate: "90999999999999.09", draftedUnbilled: "91999999999999.08", notToExceed: "50000.01", remaining: "-90999999949999.08", isOverNte: true, source: { state: "complete" }, currencies: currencyMix([currencyCode]) },
     });
     const context = html.match(/<div class="engagement-context">([\s\S]*?)<\/div>/)![1];
-    expect(context).toContain(`<p>Billed to date ${billed} before retention. Contract limit ${limit}. Remaining ${remaining}.</p>`);
+    expect(context).toContain(`<p>Billed to date ${billed} before retention. Contract limit ${limit}.</p>`);
+    expect(context).not.toContain(remaining);
     expect(context).not.toMatch(/draft|91,999|no currency|compare the numbers/i);
     expect(html).toContain(invoiceTotal);
     expect(html).toContain(lineAmount);
@@ -274,6 +313,8 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     createApiAuditLoggerMock.mockReturnValue(mockAudit);
+    position.mockReset().mockResolvedValue([issued("5000.00","0.00")]);
+    restricted.mockReset().mockResolvedValue(false);
     summaryRpcMock.mockReset().mockResolvedValue(summarySnapshot());
     countedInvoices = [];
 
@@ -337,6 +378,37 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
   /** The contract's name and nothing else: no figure, no draft, no note meant for staff. */
   const onlyTheContract = (html: string, name: string) =>
     expect(html.match(/<div class="engagement-context">([\s\S]*?)<\/div>/)![1].replace(/<[^>]+>/g, "").trim()).toBe(`Contract: ${name}`);
+
+  it("reports payments and the documented balance, excluding staff cautions and other invoices",async()=>{
+    position.mockResolvedValueOnce([
+     {...issued("5000.00","0.00",{payment:"555.00"}),id:"other"},
+     {...issued("5000.00","0.00",{payment:"800.15"}),warnings:[paidButOpen]}
+    ]);
+    await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`),context);
+    expect(position).toHaveBeenCalledWith(ENGAGEMENT);
+    const html=renderReportPdfMock.mock.calls[0][0] as string;
+    expect(html).toContain("Payments received");
+    expect(html).toContain("$800.15");
+    expect(html).toContain("Amount due now");
+    expect(html).toContain("$4,199.85");
+    expect(html).not.toMatch(/marked paid|555.00/);
+  });
+
+  it.each([["failed",null],["left this invoice out",[]]])("prints no PDF when the payments read %s",async(_label,read)=>{
+    position.mockResolvedValueOnce(read);
+    const response=await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`),context);
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toBe("The payments on this invoice could not be read. Try again.");
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+  });
+
+  it("prints the invoice as issued for a reader who may not see balances",async()=>{
+    position.mockResolvedValueOnce(null);
+    restricted.mockResolvedValueOnce(true);
+    const response=await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`),context);
+    expect(response.status).toBe(200);
+    expect(renderReportPdfMock.mock.calls[0][0]).not.toMatch(/Payments received|Amount due now/);
+  });
 
   it("never prints an unsent draft on the client's copy", async () => {
     engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, title: "On-call modeling", reference_code: null, not_to_exceed_amount: "10000" }, error: null });
@@ -402,7 +474,8 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     const response = await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
     expect(response.status).toBe(200);
     const html = renderReportPdfMock.mock.calls[0][0] as string;
-    expect(html).toContain("Billed to date $44,999,999,999,999.55 before retention. Contract limit $999,999,999,999.99. Remaining -$43,999,999,999,999.56.");
+    expect(html).toContain("Billed to date $44,999,999,999,999.55 before retention. Contract limit $999,999,999,999.99.");
+    expect(html).not.toContain("Remaining -");
     expect(summaryRpcMock).toHaveBeenCalledWith("engagement_billed_summaries_v1", { p_workspace_id: WORKSPACE, p_engagement_id: ENGAGEMENT, p_exclude_invoice_id: null });
     expect(invoiceSelectMock).not.toHaveBeenCalledWith("id, status, engagement_id, subtotal_amount, retention_percent, retention_amount, total_amount");
     expect(engagementSelectMock).toHaveBeenCalledWith("id, title, reference_code, not_to_exceed_amount");

@@ -9,13 +9,11 @@ const labels:Record<string,string>={sourceKey:"ID in your own books",sourceRefer
 const inName=(key:string)=>labels[key]??inWords(key.replace(/Id$/,"").replace(/[A-Z]/g,c=>` ${c.toLowerCase()}`));
 /** Values picked from a list, kept as one word. */
 const picked=["category","status","valuationBasis","billingDirection","feeBasis","eligibility","kind","durationKind","reviewStatus","billingTreatment"];
-/** Figures the database writes with cents: "3" and "3.00" are the same. */
-const figures=["amount","hours","fee","cost","hoursPerDay"];
 type Change={label:string;saved:string;mine:string};
 /** Every box where `mine` differs from `saved`, by its label. Tasks and schedule items are matched by their own ID, in any order. */
 export function changes(saved:unknown,mine:unknown,names:ReadonlyMap<string,string>,label="",key=""):Change[]{
  const say=(v:unknown):string=>v==null||v===""?"empty":typeof v==="boolean"?v?"yes":"no":Array.isArray(v)?joinList(v.map(say))||"none":typeof v==="object"?String((v as {title?:string}).title||"filled in"):key==="weekdays"?["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][Number(v)]:key==="share"?String(Number(v)/100):picked.includes(key)?inWords(String(v)):names.get(String(v))??(isUuid(v)?"another record":String(v));
- if(sameContent(saved??"",mine??"")||(figures.includes(key)&&saved&&mine&&Number(saved)===Number(mine)))return [];
+ if(sameContent(saved??"",mine??"",key))return [];
  const items=(v:unknown)=>Array.isArray(v)&&v.some(i=>typeof i==="object")?v as {id?:string}[]:null,a=items(saved),b=items(mine);
  if(a||b){
   const before=a??[],after=b??[],place=(item:{id?:string},i:number)=>item.id??String(i),ids=[...new Set([...after.map(place),...before.map(place)])];
@@ -31,6 +29,9 @@ export function ChangedSince({draft,saved,mine,state,onDiscard}:{draft:{ahead?:b
  return <div className="space-y-3 rounded border p-3 text-sm">
   <p role="alert">{draft.ahead?"This page is older than what you typed. Reload it before you save.":"A newer version was saved after you started this. Your figures are still here. Check them, then save or discard them."}</p>
   {!draft.ahead&&<ul className="list-disc space-y-1 pl-5">{changes(saved,mine,names).map(c=><li key={c.label} className="[overflow-wrap:anywhere]"><span className="font-medium">{c.label}</span>: saved {c.saved}, yours {c.mine}</li>)}</ul>}
-  <Button type="button" variant="outline" onClick={onDiscard}>Discard mine</Button>
+  <Button type="button" variant="outline" onClick={event=>{
+   event.currentTarget.form?.querySelector<HTMLElement>("input:enabled, select:enabled, textarea:enabled")?.focus();
+   onDiscard();
+  }}>Discard mine</Button>
  </div>;
 }

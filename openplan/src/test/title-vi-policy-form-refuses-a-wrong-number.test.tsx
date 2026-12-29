@@ -62,6 +62,48 @@ describe("the Title VI policy form", () => {
     expect(posts[0].disparateImpactMeasure).toBe("relative_percent");
   });
 
+  it.each([
+    ["1000", "relative_percent", "The disparate-impact threshold must be a number from 0 to 999.99, with no more than two decimals."],
+    ["12.345", "relative_percent", "The disparate-impact threshold must be a number from 0 to 999.99, with no more than two decimals."],
+    ["120", "percentage_points", "The disparate-impact threshold must be a number from 0 to 100, with no more than two decimals."],
+  ])("says beside the box why %s in %s cannot be recorded", async (typed, measure, reason) => {
+    const posts = renderForm();
+    await openForm();
+    const box = screen.getByLabelText("Disparate-impact threshold");
+    fireEvent.change(box, { target: { value: typed } });
+    fireEvent.change(screen.getByLabelText("Disparate-impact measure"), { target: { value: measure } });
+    fireEvent.click(screen.getByRole("button", { name: "Record this adoption" }));
+
+    expect(box).toHaveAccessibleDescription(reason);
+    expect(box).toHaveFocus();
+    expect(box).toHaveValue(typed);
+    expect(posts).toEqual([]);
+  });
+
+  it("names the policy it would replace, and after a refusal shows the newer one with the draft kept", async () => {
+    const policies = [{ id: "seen", adoptedOn: "2025-01-15", adoptedBy: "Board" }, { id: "newer", adoptedOn: "2026-06-15", adoptedBy: "Council" }];
+    const posts: Array<Record<string, unknown>> = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        return new Response(JSON.stringify({ error: "The current policy changed." }), { status: 409 });
+      }
+      return url.startsWith("/api/title-vi/policy")
+        ? new Response(JSON.stringify({ policy: policies[Math.min(posts.length, 1)], gaps: [], canEdit: true }), { status: 200 })
+        : new Response(JSON.stringify({ error: "No feed" }), { status: 409 });
+    }));
+    render(<TitleViServiceEquityPanel workspaceId={WORKSPACE} today="2026-10-10" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Record a new adoption" }));
+    fireEvent.change(screen.getByLabelText("Adopted by"), { target: { value: "Board of Directors" } });
+    fireEvent.click(screen.getByRole("button", { name: "Record this adoption" }));
+
+    expect(await screen.findByText("The current policy changed.")).toHaveAttribute("role", "alert");
+    expect(screen.getByText(/Adopted 2026-06-15 by Council/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Adopted by")).toHaveValue("Board of Directors");
+    fireEvent.click(screen.getByRole("button", { name: "Record this adoption" }));
+    await waitFor(() => expect(posts.map((post) => post.replacesPolicyId)).toEqual(["seen", "newer"]));
+  });
+
   it("names the service standard box that is wrong", async () => {
     const posts = renderForm();
     await openForm();

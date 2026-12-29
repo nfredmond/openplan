@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 110 open and 186 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 111 open and 186 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -71,6 +71,8 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-14-015 | Low | Accepted | One em dash remains in fixed report text, and SS4A source lines print stored times as stored. | Stays: saved grant sections are checked against that exact text. |
 | KI-2026-11-14-114 | Low | Accepted | The report PDF still says "Legacy study-place context", and rank markers can overlap on the map. | Stays: the wording feeds a stored hash, and the overlap is cosmetic. |
 | KL-2026-12-29-015 | Limit | Accepted | A project report saved before December 29, 2026 can still ask for an obligation date when an award is already obligated or closed. | Stays: a saved report keeps what it held. Generate it again to update it. |
+| KI-2026-12-29-055 | Low | Open | Home and Projects count a report packet as current when its funding was not compared, so they can show more than the Reports list. | Use the Reports list's rule there. |
+| KI-2026-12-29-056 | Low | Open | Two people choosing a report's evidence, such as model runs or crash data, are not warned about each other. The later save replaces the earlier choice. | Compare the choices the planner started from before saving. |
 
 ## Regional plan (RTP)
 
@@ -185,7 +187,8 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-035 | Low | Open | Two tabs open on the same contract share one place for an unfinished entry, so only the entry typed in last is kept after a reload. | Keep one unfinished entry for each tab. |
 | KI-2026-12-29-036 | Medium | Open | A project's budget adds client invoices without checking their currency and shows the sum in dollars. Projects billed only in U.S. dollars are not affected. | Read each invoice's currency and leave out what cannot be added. |
 | KI-2026-12-29-046 | Low | Open | The drawdown worksheet notice prints dates as stored, such as 2026-12-01. | Use the shared date words. The worksheet's fixed example then needs new hashes. |
-| KI-2026-12-29-050 | Low | Open | After a lost contract settlement correction is saved by Retry, the form stays open and calls the planner's own entry a newer version. Figures typed into a returned consultant invoice are cleared when an earlier try is saved by Retry. | Close the form when the saved version matches it, and keep the newer figures. |
+| KI-2026-12-29-058 | Low | Open | A draft invoice billed from a contract with no due date cannot be given one later. It has to be voided and prepared again. The Billing tab now asks for the date first. | Let the database accept a first due date while the invoice is a draft. Needs a migration. |
+| KI-2026-12-29-059 | Low | Open | When a client invoice PDF is refused because its payments could not be read, the browser shows a failed download without the reason. | Ask for the file from the page, and show the reason beside the button. |
 
 ## Travel modeling, scenarios and model validation
 
@@ -259,7 +262,6 @@ Rows are grouped by the module a user meets them in.
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
 | KI-2026-10-12-029 | Medium | Open | A machine translation request names the language but not the script, so Chinese can come back Simplified and Punjabi in Gurmukhi. There is no Traditional Chinese or Shahmukhi catalog, and no fluent reader has checked any translation. | Name the script in the request. Catalogs and quality need fluent reviewers. |
-| KI-2026-12-29-003 | Medium | Open | Each public comment is stored with a code made from the sender's internet address. The screens do not show it, but a workspace member can read it through the Data API, and it could be traced back to the address. | Make the code with a secret key and keep it from members. Needs a migration. |
 | KI-2026-11-02-015 | Low | Open | On a translated public comment page the map label and the "Open for comments" chip stay in English. | Translate the map label. The chip waits for a fluent reader. |
 | KI-2026-11-02-016 | Low | Open | Engagement staff panels show raw times, response ids and account ids, and can show "group category-3". | Replace the ids with names and use the workspace calendar for times. |
 | KI-2026-11-14-400 | Low | Open | Comment history answers "Staff access unavailable" both when the account may not read it and when the access check itself failed. | Answer with an error when the access check fails. |
@@ -287,12 +289,12 @@ Rows are grouped by the module a user meets them in.
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
-| KI-2026-12-29-004 | High | Open | The Title VI comparison tests both thresholds against how much worse a group's service is, as a percent of the rest of the service area's. The form named the wrong unit (percentage points) until December 29, 2026; it now names the right one. An agency whose adopted threshold is in percentage points still cannot record it, and a threshold recorded before that date may have been meant in points. | Let the adopted policy say which measure it uses, and ask an agency with an older record to confirm it. |
 | KI-2026-09-01-019 | Low | Open | Uploading a changed file under an existing layer's name cannot become a new version of that layer. | Offer "new version" when a layer name is reused. |
 | KI-2026-09-05-076 | Low | Open | The GIS layer list can show zero for a moment after an upload, until it refreshes. Not rechecked since September. | Refresh the list when the upload finishes. |
 | KI-2026-12-29-017 | Low | Open | A map layer added from GeoJSON or KML before December 29, 2026 lists no attributes. | Add the file again to list them. |
 | KL-2026-12-29-005 | Limit | Accepted | Loading a county's Census tracts stores nothing when the Census service leaves any tract out or stops part way. The planner has to load it again. | Stays: a county stored short would understate its population. |
 | KL-2026-12-29-006 | Limit | Accepted | A transit schedule comparison counts each schedule's busiest date for a day, which can be a holiday, and a change on any other date does not show. A comparison over 4 MB is not shown. | Stays: the page says so. Ruling out holidays needs the import to store them. |
+| KI-2026-12-29-054 | Low | Open | Recording a Title VI adoption takes two saves. If the connection drops between them, the agency can be left with no current policy until it records one again. | Record both in one database function. Needs a migration. |
 
 ## Maps
 
@@ -310,6 +312,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-09-04-053 | Limit | Accepted | Ground control, measurement, spectral and change workflows are not established, and accuracy has not been compared with other tools. | Stays: unproved comparisons, not a defect. |
 | KL-2026-09-04-060 | Limit | Accepted | OpenPlan does not tell whether a drone or its software may be used on a federally funded project. | Stays: an outside legal question. |
 | KL-2026-12-29-007 | Limit | Accepted | A flight plan saved before OpenPlan recorded the settings behind its lines (December 2026) cannot be downloaded until staff generate its lines again, check them and save. A viewer has to ask staff. | Stays: older plans do not record which area, height and speed made their lines. |
+| KI-2026-12-29-057 | Low | Open | OpenPlan checks in the app that an aerial mission and its project belong to one workspace. The database does not check it. | Add the rule the other links have. Needs a migration. |
 
 ## Planner Agent
 
@@ -336,7 +339,6 @@ Rows are grouped by the module a user meets them in.
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
-| KI-2026-12-29-001 | Medium | Open | Any member of a workspace, viewers included, can read its invitations through the Data API, with the invited email addresses and roles. The screens show them only to owners and admins. | Limit reading to owners and admins. Needs a migration. |
 | KI-2026-08-31-011 | Low, was Medium | Open | On the server checks panel, the operator's settings can say nothing declares a modeling worker while the line below shows one reporting. What planners read there no longer disagrees. | Drop the operator's note while a worker is reporting. |
 | KI-2026-12-29-007 | Low | Open | A person who joins by invitation also owns a second, empty workspace named "Personal workspace". | Do not create one for an invited person. Needs a migration. |
 | KL-2026-09-04-044 | Limit | Open | An agency cannot download all of its own records in one file to leave, move or answer a records request. | A workspace export job. Probably needs a migration. |
@@ -350,7 +352,6 @@ Rows are grouped by the module a user meets them in.
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
-| KI-2026-12-29-002 | Medium | Open | OpenPlan checks that linked records belong to one workspace when they are saved in the app, but for many links the database does not. Someone who can edit two workspaces could join their records through the Data API. | Hold the rule in the database after checking existing rows. Needs a migration. |
 | KI-2026-11-17-070 | Low | Open | In dark mode a hover fill, such as the ghost button's, is nearly the same shade as the panel behind it. Loading shapes and bar tracks now show. | A dark hover surface one step lighter that still passes text contrast. |
 | KI-2026-09-05-058 | High | Accepted | One browser session crashed in September and later page loads failed for lack of browser resources. A fresh browser worked and the cause was never found. | Stays: cause unknown, nothing to fix from code. |
 | KI-2026-11-14-110 | High | Accepted | Text contrast passes on the screens of the proven jobs. Other screens, hover states and exported PDFs were not scanned. | Stays until more screens are scanned in a browser. |

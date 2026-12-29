@@ -23,8 +23,8 @@ export const dynamic = "force-dynamic";
  * otherwise by picking a "local" hour the deployment cannot know would be worse.
  *
  * RUNNING IT TWICE COSTS NOTHING. The sweep's insert is idempotent against the
- * unique index in 20260811000007 and the digest email is built only from rows
- * that were actually created — so a retried schedule, a manual curl, or a
+ * five-column unique index in 20261018000001, and the digest email is built only
+ * from rows that were actually created — so a retried schedule, a manual curl, or a
  * platform that fires the cron twice all produce zero extra mail. That property
  * is what makes it safe to expose this as a plain GET at all.
  *

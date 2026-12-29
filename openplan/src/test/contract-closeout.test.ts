@@ -46,6 +46,14 @@ describe("reopened continuing obligations",()=>{
 describe("a payment over the balance",()=>{
  const payment=(f:ReturnType<typeof fixture>,amount:string,content:Partial<SettlementEvent>={})=>({kind:"settlement" as const,requestId:randomUUID(),expectedVersion:0,content:{...f.add("payment",amount,content).content}});
  function command(f:ReturnType<typeof fixture>,amount:string){const c=payment(f,amount);f.state.closeout!.settlements.pop();return c;}
+ it("compares the resulting dispute, including corrections, to the open balance",()=>{
+  const f=fixture(),c=command(f,"$1,000.00");c.content.kind="dispute_open";
+  expect(overpaymentFrom(f.state,c)).toMatchObject({open:"100.01",disputed:"1000.00"});
+  c.content.amount="100.01";expect(overpaymentFrom(f.state,c)).toBeNull();
+  const first=f.add("dispute_open","80.00");
+  c.content.amount="90.00";expect(overpaymentFrom(f.state,c)).toMatchObject({disputed:"170.00"});
+  c.content.eventId=first.content.eventId;expect(overpaymentFrom(f.state,c)).toBeNull();
+ });
  it("names the balance and the excess to the cent, and passes a payment that fits",()=>{
   const f=fixture();expect(overpaymentFrom(f.state,command(f,"100.01"))).toBeNull();
   expect(overpaymentFrom(f.state,command(f,"100.02"))).toEqual({number:"SYNTH-01",currency:"USD",open:"100.01",overpaid:"0.01",creditBalance:null});
@@ -79,7 +87,7 @@ describe("a payment over the balance",()=>{
  });
  it("asks about an approved payment entry under Actuals too, and leaves a refused amount to the server",()=>{
   const f=fixture(),actual=(amount:string,status:string)=>({kind:"actual",requestId:randomUUID(),entryId:randomUUID(),expectedVersion:0,category:"payment",status,entryDate:"2026-09-08",invoiceId:f.invoice,amount}) as unknown as Parameters<typeof overpaymentFrom>[1];
-  expect(overpaymentFrom(f.state,actual("200.01","approved"))).toMatchObject({overpaid:"100.00"});expect(overpaymentFrom(f.state,actual("200.01","draft"))).toBeNull();expect(overpaymentFrom(f.state,actual("1,250","approved"))).toBeNull();
+  expect(overpaymentFrom(f.state,actual("200.01","approved"))).toMatchObject({overpaid:"100.00"});expect(overpaymentFrom(f.state,actual("200.01","draft"))).toBeNull();expect(overpaymentFrom(f.state,actual("1,250","approved"))).toMatchObject({overpaid:"1149.99"});expect(overpaymentFrom(f.state,actual("1,25","approved"))).toBeNull();
  });
  it("splits the balance on screen and keeps the stored figure and its notes",()=>{
   const f=fixture();f.state.schemaVersion=7;f.add("payment","150.00");const p=settlementPosition(f.state)[0];
@@ -101,3 +109,11 @@ describe("unassessed hold overlap",()=>{
 });
 
  it.each([null,"","usd"])("preserves an unknown invoice currency (%s) and refuses even zero-balance settlement",currency=>{const f=fixture();f.state.invoices[0].currency_code=currency;f.state.invoices[0].subtotal_amount="0.00";f.state.invoices[0].retention_amount="0.00";const p=settlementPosition(f.state)[0];expect(p.currency).toBe(currency??"unassessed");expect(p.open).toBe("0.00");expect(p.warnings.join(" ")).toContain("states no valid currency");expect(()=>closeoutPosition(f.state,{...f.command,financialSettled:true})).toThrow("Financial settlement");expect(f.state.invoices[0].currency_code).toBe(currency);});
+
+it("distinguishes an absent scope from unfinished deliverables",()=>{
+ const f=fixture(); f.state.baselines=[];
+ const result=closeoutPosition(f.state,f.command);
+ expect(result.warnings.join(" ")).toContain("This contract has no approved tasks.");
+ expect(result.underspend).toBeNull();
+ expect(()=>closeoutPosition(f.state,{...f.command,workAccepted:true})).toThrow("no approved tasks");
+});

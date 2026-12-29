@@ -65,7 +65,9 @@ beforeEach(() => {
 describe("invoices open on the current workspace", () => {
   it.each(["reimbursement", "receivables"])("explains review and editing access in plain language for %s", async (direction) => {
     render(await InvoicingPage({ searchParams: Promise.resolve({ direction }) }));
-    expect(screen.getByText(/All workspace members can review these records\. Only workspace owners and administrators can add or change them\./)).toBeInTheDocument();
+    expect(screen.getByText(/Only workspace owners and administrators can add or change these records/)).toBeInTheDocument();
+    expect(screen.queryByText(/All workspace members/)).toBeNull();
+    if(direction==="receivables")expect(screen.getByText(/Invoice balances depend on your contract access/)).toBeInTheDocument();
     expect(screen.queryByText(/Reads are workspace-wide|Nothing here bills you|OpenPlan is free and open source/)).toBeNull();
   });
 
