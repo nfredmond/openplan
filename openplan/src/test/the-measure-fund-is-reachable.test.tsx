@@ -442,7 +442,7 @@ describe("the fund panel refuses an allocation that would distribute nothing", (
   it("offers the button as soon as the edition in force is named", () => {
     const view = renderPanel(categoriesNeedingAVintage("return_to_source"));
 
-    fireEvent.change(screen.getByLabelText(/Apportionment vintage in force/i), {
+    fireEvent.change(screen.getByLabelText("Edition for FY26 Q1"), {
       target: { value: "2029 certified estimate" },
     });
 

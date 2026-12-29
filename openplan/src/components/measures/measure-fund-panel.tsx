@@ -203,6 +203,19 @@ export function MeasureFundPanel({
     setEditing((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current));
   const setEditActed = (acted: boolean) => setEditing((current) => (current ? { ...current, acted } : current));
 
+  // Said once above the table, not in every row: the categories a blank edition would leave empty.
+  const waitingOnEdition = canWrite
+    ? [
+        ...new Set(
+          periods.flatMap((period) =>
+            period.receivedAmount !== null && period.allocation.available && !vintages[period.id]?.trim()
+              ? period.allocation.vintageDependentCategoryLabels
+              : []
+          )
+        ),
+      ]
+    : [];
+
   const periodForecastInvalid = periodForecast.trim() !== "" && !isAmount(periodForecast);
 
   const canOpenPeriod =
@@ -302,7 +315,7 @@ export function MeasureFundPanel({
                   ? `; no receipt has been reported for ${ledger.coverage.missingPeriods.join(", ")}`
                   : "") +
                 (ledger.coverage.calendarGaps.length > 0
-                  ? `; ${ledger.coverage.calendarGaps.length} stretch(es) of calendar are covered by no period at all`
+                  ? `; ${ledger.coverage.calendarGaps.length === 1 ? "1 stretch of calendar is" : `${ledger.coverage.calendarGaps.length} stretches of calendar are`} covered by no period at all`
                   : "") +
                 ". An unreported amount is not zero."
               : `Every one of the ${ledger.coverage.openedPeriodCount} periods opened has a reported receipt.`}
@@ -481,6 +494,13 @@ export function MeasureFundPanel({
         </form>
       ) : null}
 
+      {waitingOnEdition.length > 0 ? (
+        <p id="measure-edition-note" role="status" className="mt-4 max-w-2xl text-sm text-foreground">
+          Enter the edition of the figures the ordinance names before applying it to a period. Without one,
+          recipients would be allocated nothing from {waitingOnEdition.join(", ")}.
+        </p>
+      ) : null}
+
       <div className="mt-4 overflow-x-auto" role="region" aria-labelledby="measure-receipts" tabIndex={0}>
         <table className="w-full min-w-[44rem] text-sm">
           <thead>
@@ -540,23 +560,22 @@ export function MeasureFundPanel({
                     ) : null}
                   </td>
                   <td className="py-3 pr-3">
-                    {period.allocationRowCount > 0 ? (
-                      <span className="text-xs text-muted-foreground">{period.allocationRowCount} line(s)</span>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">Not allocated</span>
-                    )}
+                    <span className="text-xs text-muted-foreground">
+                      {period.allocationRowCount === 0
+                        ? "Not allocated"
+                        : period.allocationRowCount === 1
+                          ? "1 allocation"
+                          : `${period.allocationRowCount} allocations`}
+                    </span>
                     {canWrite && period.receivedAmount !== null ? !period.allocation.available ? (
                       <p className="mt-1 text-xs text-muted-foreground">{period.allocation.reason}</p>
                     ) : (
                       <div className="mt-1 space-y-2">
                         {categories.length > 0 ? (
-                          <MeasureField
-                            label={`Apportionment vintage in force for ${period.periodLabel}`}
-                            htmlFor={`basis-vintage-${period.id}`}
-                            hint="Enter the edition of the figures named in the ordinance for this period."
-                          >
+                          <MeasureField label={`Edition for ${period.periodLabel}`} htmlFor={`basis-vintage-${period.id}`}>
                             <Input
                               id={`basis-vintage-${period.id}`}
+                              aria-describedby="measure-edition-note"
                               value={vintage}
                               onChange={(event) => {
                                 const value = event.target.value;
@@ -564,11 +583,6 @@ export function MeasureFundPanel({
                               }}
                             />
                           </MeasureField>
-                        ) : null}
-                        {vintageMissing ? (
-                          <p role="status" className="text-sm text-foreground">
-                            Name the edition for {categories.join(", ")}. Without it, recipients would be allocated nothing from these categories.
-                          </p>
                         ) : null}
                         <Button
                           type="button"

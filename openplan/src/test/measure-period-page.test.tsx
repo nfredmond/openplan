@@ -212,9 +212,9 @@ describe("filing and allocating under the same period rule", () => {
   it("reads through the last page and applies the amendment only from its effective date", async () => {
     await showFund();
     expect(quarter(1).getByRole("button", { name: "Apply the ordinance" })).toBeDisabled();
-    expect(quarter(1).getByRole("status")).toHaveTextContent("streets");
+    expect(screen.getByText(/edition of the figures/)).toHaveTextContent("streets");
     expect(quarter(2).getByRole("button", { name: "Apply the ordinance" })).toBeEnabled();
-    expect(quarter(2).queryByLabelText(/Apportionment vintage/)).toBeNull();
+    expect(quarter(2).queryByLabelText(/Edition for/)).toBeNull();
     const period = screen.getByLabelText("Period");
     const category = screen.getByLabelText("Category");
     for (const [id, eligible, excluded] of [["p0", "streets", "paths"], ["p1", "paths", "streets"]]) {
@@ -243,10 +243,10 @@ describe("filing and allocating under the same period rule", () => {
   it("keeps the edition named for one period out of another", async () => {
     records.measure_allocation_rules[0].rule = version("paths", true);
     await showFund();
-    fireEvent.change(screen.getByLabelText(/Apportionment vintage in force for Quarter 1/), { target: { value: "2025 estimate" } });
+    fireEvent.change(screen.getByLabelText("Edition for Quarter 1"), { target: { value: "2025 estimate" } });
     expect(quarter(1).getByRole("button", { name: "Apply the ordinance" })).toBeEnabled();
     expect(quarter(2).getByRole("button", { name: "Apply the ordinance" })).toBeDisabled();
-    expect(quarter(2).getByRole("status")).toHaveTextContent("paths");
+    expect(screen.getByText(/edition of the figures/)).toHaveTextContent("paths");
   });
 
   it("retains the claim but withholds a decision when backup links cannot be read", async () => {

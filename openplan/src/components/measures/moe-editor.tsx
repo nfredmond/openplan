@@ -107,7 +107,7 @@ export function MoeEditor({
         figures are recorded: {summary.comparableCount} of {summary.recordCount} records can be compared,
         {" "}{summary.notDeterminedCount} cannot.
         {summary.shortfallTotal !== null
-          ? ` ${summary.shortfallCount} recipient(s) reported less than required, totalling ${money(summary.shortfallTotal)}.`
+          ? ` ${summary.shortfallCount === 1 ? "1 recipient" : `${summary.shortfallCount} recipients`} reported less than required, totalling ${money(summary.shortfallTotal)}.`
           : summary.comparableCount > 0
             ? " No comparable record is short."
             : ""}
