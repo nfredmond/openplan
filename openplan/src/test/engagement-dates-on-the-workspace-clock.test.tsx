@@ -76,6 +76,17 @@ describe("participation dates on the workspace clock", () => {
     vi.unstubAllGlobals();
   });
 
+  it("explains an empty participation window beside the closing time", async () => {
+    const writes = stubCampaignFetch();
+    render(<EngagementCampaignControls campaign={campaign()} projects={[]} calendar={LA} />);
+    for (const input of [opens(), closes()]) fireEvent.change(input, { target: { value: "2027-03-11T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: /^save campaign$/i }));
+    expect(closes()).toHaveAccessibleDescription(/after it opens/);
+    expect(writes).toHaveLength(0);
+    fireEvent.change(closes(), { target: { value: "2027-03-11T09:01" } });
+    await saveCampaign(writes);
+  });
+
   it("shows a late-evening Pacific close as that evening and leaves the opening it did not change", async () => {
     const patchBodies = stubCampaignFetch();
     render(

@@ -35,7 +35,8 @@ const engagementInsertSelectMock = vi.fn(() => ({ single: engagementInsertSingle
 const engagementInsertMock = vi.fn(() => ({ select: engagementInsertSelectMock }));
 const engagementUpdateSingleMock = vi.fn();
 const engagementUpdateSelectMock = vi.fn(() => ({ single: engagementUpdateSingleMock }));
-const engagementUpdateEqMock = vi.fn(() => ({ select: engagementUpdateSelectMock }));
+const checkedDate = vi.fn();
+const engagementUpdateEqMock = vi.fn(() => ({ select: engagementUpdateSelectMock, eq: checkedDate, is: checkedDate }));
 const engagementUpdateMock = vi.fn(() => ({ eq: engagementUpdateEqMock }));
 
 // projects
@@ -511,6 +512,14 @@ describe("POST /api/invoicing/engagements", () => {
     expect(engagementInsertMock).not.toHaveBeenCalled();
   });
 
+  it("refuses a contract ending before it starts", async () => {
+    const response = await postEngagement(jsonRequest("http://localhost/api/invoicing/engagements", "POST", {
+      workspaceId: WORKSPACE, clientId: CLIENT, title: "Planning", startDate: "2027-04-02", endDate: "2027-04-01",
+    }));
+    expect(response.status).toBe(400);
+    expect(engagementInsertMock).not.toHaveBeenCalled();
+  });
+
   it("creates an engagement with a not-to-exceed ceiling", async () => {
     const response = await postEngagement(
       jsonRequest("http://localhost/api/invoicing/engagements", "POST", {
@@ -557,6 +566,20 @@ describe("PATCH /api/invoicing/engagements/[engagementId]", () => {
 
     expect(response.status).toBe(404);
     expect(engagementUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("checks a changed date against the other stored date and allows a one-day contract", async () => {
+    for (const endDate of ["2027-04-01", "2027-04-02"]) {
+      engagementSingleMock.mockResolvedValueOnce({
+        data: { id: ENGAGEMENT, workspace_id: WORKSPACE, client_id: CLIENT, start_date: "2027-04-02" }, error: null,
+      });
+      const response = await patchEngagement(jsonRequest(`http://localhost/api/invoicing/engagements/${ENGAGEMENT}`,
+        "PATCH", { workspaceId: WORKSPACE, endDate }), context);
+      expect(engagementSelectMock).toHaveBeenCalledWith(expect.stringContaining("start_date, end_date"));
+      expect(response.status).toBe(endDate === "2027-04-01" ? 400 : 200);
+    }
+    expect(checkedDate).toHaveBeenCalledWith("start_date", "2027-04-02");
+    expect(engagementUpdateMock).toHaveBeenCalledOnce();
   });
 
   it("updates engagement status and clears the ceiling", async () => {

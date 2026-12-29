@@ -12,6 +12,7 @@ import { ENGAGEMENT_CAMPAIGN_STATUSES, ENGAGEMENT_TYPES, titleizeEngagementValue
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { changedFields } from "@/lib/api/changed-fields";
+import { participationWindowProblem } from "@/lib/engagement/public-portal";
 import { campaignPlaceFromPicker } from "@/lib/engagement/campaign-place-request";
 import type { PlaceBoundaryResponse } from "@/lib/api/place-geographies";
 // Type-only: the resolver is server-side, and an `import type` is erased before
@@ -283,11 +284,17 @@ export function EngagementCampaignControls({
     await saveArea(place);
   }
 
+  const startsAt = participationStartsAt ? instantFromWallClock(participationStartsAt, timeZone) : null;
+  const endsAt = participationEndsAt ? instantFromWallClock(participationEndsAt, timeZone) : null;
+  const windowProblem = participationWindowProblem(startsAt, endsAt);
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    const startsAt = participationStartsAt ? instantFromWallClock(participationStartsAt, timeZone) : null;
-    const endsAt = participationEndsAt ? instantFromWallClock(participationEndsAt, timeZone) : null;
+    if (windowProblem) {
+      document.getElementById("campaign-control-participation-ends")?.focus();
+      return;
+    }
     if ((participationStartsAt && !startsAt) || (participationEndsAt && !endsAt)) {
       setError("Enter participation dates as a date and a time.");
       return;
@@ -586,7 +593,13 @@ export function EngagementCampaignControls({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm">Participation opens ({zoneLabel})<input className="block w-full rounded border p-2" type="datetime-local" value={participationStartsAt} onChange={(event) => setParticipationStartsAt(event.target.value)} /></label>
-          <label className="text-sm">Participation closes ({zoneLabel})<input id="campaign-control-participation-ends" className="block w-full rounded border p-2" type="datetime-local" value={participationEndsAt} onChange={(event) => setParticipationEndsAt(event.target.value)} /></label>
+          <div>
+            <label className="text-sm" htmlFor="campaign-control-participation-ends">Participation closes ({zoneLabel})</label>
+            <input id="campaign-control-participation-ends" className="block w-full rounded border p-2" type="datetime-local"
+              aria-invalid={Boolean(windowProblem)} aria-describedby={windowProblem ? "campaign-window-error" : undefined}
+              value={participationEndsAt} onChange={(event) => setParticipationEndsAt(event.target.value)} />
+            {windowProblem && <p id="campaign-window-error" role="alert" className="text-sm text-destructive">{windowProblem}</p>}
+          </div>
         </div>
         <p role="status" className="text-sm text-foreground empty:hidden">
           {message}

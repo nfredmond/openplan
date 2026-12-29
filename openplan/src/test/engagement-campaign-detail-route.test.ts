@@ -970,6 +970,13 @@ describe("/api/engagement/campaigns/[campaignId]", () => {
       });
     }
 
+    it("refuses an opening at the stored closing instant even in another zone", async () => {
+      campaignWithClosedAt(null, "2027-05-01T12:00:00Z");
+      const response = await patchBody({ participationStartsAt: "2027-05-01T05:00:00-07:00" });
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toMatch(/after it opens/);
+    });
+
     it("closes submissions at the server's time", async () => {
       campaignWithClosedAt(null);
       vi.setSystemTime(new Date("2026-04-02T09:30:00.000Z"));

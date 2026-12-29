@@ -18,7 +18,7 @@ import {
   projectPlaceFromPlaceBoundary,
 } from "@/lib/projects/project-place";
 import { loadPortalPlaceCandidates, resolvePortalMapFraming } from "@/lib/engagement/public-portal-data";
-import { participationDateClosure } from "@/lib/engagement/public-portal";
+import { participationDateClosure, participationWindowProblem } from "@/lib/engagement/public-portal";
 import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   geofenceUpdateRefusal,
@@ -572,6 +572,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
     }
 
+    const { participationStartsAt = access.campaign.participation_starts_at,
+      participationEndsAt = access.campaign.participation_ends_at } = parsed.data;
+    const windowProblem = participationWindowProblem(participationStartsAt, participationEndsAt);
+    if (windowProblem) return NextResponse.json({ error: windowProblem }, { status: 400 });
+
     let nextProjectId = access.campaign.project_id;
     if (parsed.data.projectId !== undefined) {
       if (parsed.data.projectId === null) {
@@ -741,10 +746,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       PATCH that also sets a later end date reopens.
     */
     if (parsed.data.submissionsClosed === false) {
-      const endsAt =
-        parsed.data.participationEndsAt !== undefined
-          ? parsed.data.participationEndsAt
-          : (access.campaign.participation_ends_at ?? null);
+      const endsAt = participationEndsAt ?? null;
       if (participationDateClosure({ participation_ends_at: endsAt })?.reason === "ended") {
         const { timeZone } = await loadWorkspaceCalendar(supabase, access.campaign.workspace_id);
         const sentence =

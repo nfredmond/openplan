@@ -1,3 +1,4 @@
+import { contractDateProblem } from "@/lib/invoicing/request-dates";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
@@ -20,8 +21,8 @@ const createEngagementSchema = z.object({
   // language across both invoicing directions.
   billingBasis: z.enum(["lump_sum", "time_and_materials", "cost_plus", "milestone", "progress_payment"]).optional(),
   notToExceedAmount: z.coerce.number().min(0).optional(),
-  startDate: z.string().trim().max(30).optional(),
-  endDate: z.string().trim().max(30).optional(),
+  startDate: z.string().trim().date().or(z.literal("")).optional(),
+  endDate: z.string().trim().date().or(z.literal("")).optional(),
   status: z.enum(["pending", "active", "closed"]).optional(),
   notes: z.string().trim().max(4000).optional(),
 });
@@ -39,6 +40,9 @@ export async function POST(request: NextRequest) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
       return NextResponse.json({ error: "Invalid contract details" }, { status: 400 });
     }
+
+    const dateProblem = contractDateProblem(parsed.data.startDate, parsed.data.endDate);
+    if (dateProblem) return NextResponse.json({ error: dateProblem }, { status: 400 });
 
     const supabase = await createClient();
     const {

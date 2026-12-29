@@ -296,6 +296,15 @@ describe("a save from an older page names only what was changed", () => {
     await waitFor(() => expect(canLeave()).toBe(true));
   });
 
+  it("explains a reversed contract beside the end date", () => {
+    render(contract);
+    press("Edit contract");
+    type("End date", "2025-12-30");
+    press("Save contract");
+    expect(screen.getByLabelText("End date")).toHaveAccessibleDescription(/before the start date/);
+    expect(writes).toHaveLength(0);
+  });
+
   it.each(sameValue)("does not send an unchanged value retyped on %s", async (_name, form, edit, save, sent) => {
     render(form);
     edit();

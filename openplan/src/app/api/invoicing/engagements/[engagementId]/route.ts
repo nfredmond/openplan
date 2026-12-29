@@ -1,3 +1,4 @@
+import { contractDateProblem } from "@/lib/invoicing/request-dates";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
@@ -27,8 +28,8 @@ const patchEngagementSchema = z
     // z.null() must be tried FIRST: z.coerce.number() would coerce null to 0,
     // silently turning "clear the ceiling" into "set a zero ceiling".
     notToExceedAmount: z.union([z.null(), z.coerce.number().min(0)]).optional(),
-    startDate: z.union([z.string().trim().max(30), z.null()]).optional(),
-    endDate: z.union([z.string().trim().max(30), z.null()]).optional(),
+    startDate: z.string().trim().date().or(z.literal("")).nullable().optional(),
+    endDate: z.string().trim().date().or(z.literal("")).nullable().optional(),
     status: z.enum(["pending", "active", "closed"]).optional(),
     notes: z.union([z.string().trim().max(4000), z.null()]).optional(),
   })
@@ -110,7 +111,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const { data: engagement, error: engagementError } = await supabase
       .from("invoicing_engagements")
-      .select("id, workspace_id, client_id")
+      .select("id, workspace_id, client_id, start_date, end_date")
       .eq("id", parsedParams.data.engagementId)
       .single();
 
@@ -122,6 +123,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       });
       return NextResponse.json({ error: "Contract is not available in the requested workspace" }, { status: 404 });
     }
+
+    const { startDate = engagement.start_date, endDate = engagement.end_date } = parsed.data;
+    const dateProblem = contractDateProblem(startDate, endDate);
+    if (dateProblem) return NextResponse.json({ error: dateProblem }, { status: 400 });
 
     if (parsed.data.clientId) {
       const { data: clientRow, error: clientError } = await supabase
@@ -201,12 +206,17 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.status !== undefined) update.status = parsed.data.status;
     if (parsed.data.notes !== undefined) update.notes = nullableText(parsed.data.notes);
 
-    const { data, error } = await supabase
-      .from("invoicing_engagements")
-      .update(update)
-      .eq("id", engagement.id)
-      .select(ENGAGEMENT_SELECT)
-      .single();
+    const write = supabase.from("invoicing_engagements").update(update).eq("id", engagement.id);
+    // A concurrent change to the other date must not invalidate the pair we checked.
+    if (parsed.data.startDate && parsed.data.endDate === undefined) {
+      if (endDate) write.eq("end_date", endDate);
+      else write.is("end_date", null);
+    }
+    if (parsed.data.endDate && parsed.data.startDate === undefined) {
+      if (startDate) write.eq("start_date", startDate);
+      else write.is("start_date", null);
+    }
+    const { data, error } = await write.select(ENGAGEMENT_SELECT).single();
 
     if (isWriteFailure(error)) {
       audit.error("invoicing_engagement_update_failed", {

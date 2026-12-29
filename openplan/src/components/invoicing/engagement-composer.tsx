@@ -1,5 +1,6 @@
 "use client";
 
+import { contractDateProblem } from "@/lib/invoicing/request-dates";
 import { changedFields } from "@/lib/api/changed-fields";
 import { typedAmountOrThrow } from "@/lib/money/typed-amount";
 import { useState } from "react";
@@ -118,6 +119,7 @@ export function EngagementComposer({
     return null;
   }
 
+  const dateProblem = contractDateProblem(startDate, endDate);
   const edit = (change: Partial<typeof details>) => setDetails((current) => ({ ...current, ...change }));
 
   function openForm() {
@@ -133,6 +135,10 @@ export function EngagementComposer({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    if (dateProblem) {
+      document.getElementById(`engagement-end-${idSuffix}`)?.focus();
+      return;
+    }
     setIsSaving(true);
 
     try {
@@ -307,7 +313,9 @@ export function EngagementComposer({
           <label htmlFor={`engagement-end-${idSuffix}`} className="text-sm font-medium">
             End date
           </label>
-          <Input id={`engagement-end-${idSuffix}`} type="date" value={endDate} onChange={(event) => edit({ endDate: event.target.value })} />
+          <Input id={`engagement-end-${idSuffix}`} type="date" value={endDate}
+            aria-invalid={Boolean(dateProblem)} aria-describedby={dateProblem ? `end-problem-${idSuffix}` : undefined} onChange={(event) => edit({ endDate: event.target.value })} />
+          {dateProblem && <p role="alert" id={`end-problem-${idSuffix}`} className="text-sm text-destructive">{dateProblem}</p>}
         </div>
       </div>
 
