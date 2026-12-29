@@ -22,6 +22,7 @@ import { engagementSummaryFor, loadEngagementBilledSummaries } from "@/lib/invoi
 import { readEveryRateTable } from "@/lib/invoicing/rate-table-read";
 import { summarizeUnbilledTime, type TimeEntryLike } from "@/lib/invoicing/time-billing";
 import { createClient } from "@/lib/supabase/server";
+import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
@@ -204,15 +205,28 @@ export async function ReceivablesLane({
   // Deliverables hang off projects, not the workspace; fetch them for the
   // pickers only when the workspace has projects at all.
   const projectIds = projects.map((project) => project.id);
-  const deliverablesRead =
+  // A draft billed from contract entries keeps the due date it was prepared with. When this read
+  // fails, Mark sent still asks for one, and the save says why it is refused.
+  const undatedDraftIds = canWriteInvoices
+    ? invoices.filter((invoice) => invoice.status === "draft" && !invoice.due_date).map((invoice) => invoice.id)
+    : [];
+  const [deliverablesRead, contractBilledRead] = await Promise.all([
     projectIds.length > 0
-      ? ((await supabase
+      ? (supabase
           .from("project_deliverables")
           .select("id, project_id, title")
           .in("project_id", projectIds)
           .order("updated_at", { ascending: false })
-          .limit(500)) as LaneQueryResult)
-      : ({ data: [], error: null } as LaneQueryResult);
+          .limit(500) as PromiseLike<LaneQueryResult>)
+      : ({ data: [], error: null } as LaneQueryResult),
+    readEveryPageByIds<{ invoice_id: string }>(
+      undatedDraftIds,
+      (batch, from, to) =>
+        supabase.from("contract_billing_sources").select("id, invoice_id").in("invoice_id", batch).order("id").range(from, to),
+      "Contract billing sources could not be read."
+    ),
+  ]);
+  const contractBilled = new Set((contractBilledRead.data ?? []).map((source) => source.invoice_id));
   const deliverables = deliverablesRead.error
     ? []
     : ((deliverablesRead.data ?? []) as Array<{ id: string; project_id: string; title: string }>);
@@ -463,6 +477,7 @@ export async function ReceivablesLane({
                               workspaceCalendar={statusCalendar}
                               invoiceDate={invoice.invoice_date}
                               dueDate={invoice.due_date}
+                              dueDateFixed={contractBilled.has(invoice.id)}
                               sentDate={invoice.sent_date}
                             />
                           </div>

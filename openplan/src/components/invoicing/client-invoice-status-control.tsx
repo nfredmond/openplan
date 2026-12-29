@@ -20,6 +20,8 @@ type ClientInvoiceStatusControlProps = {
   workspaceCalendar: WorkspaceCalendar | null;
   invoiceDate: string | null;
   dueDate: string | null;
+  /** Billed from contract entries, so the database keeps the due date it was prepared with. */
+  dueDateFixed?: boolean;
   sentDate: string | null;
 };
 
@@ -44,6 +46,7 @@ export function ClientInvoiceStatusControl({
   workspaceCalendar,
   invoiceDate,
   dueDate,
+  dueDateFixed = false,
   sentDate,
 }: ClientInvoiceStatusControlProps) {
   const router = useRouter();
@@ -55,7 +58,8 @@ export function ClientInvoiceStatusControl({
   // Null follows the workspace's current day until the planner picks one.
   const [enteredDay, setEnteredDay] = useState<string | null>(null);
   const [due,setDue]=useState("");
-  const [noDue,setNoDue]=useState(false);
+  const [noDueChosen,setNoDue]=useState(false);
+  const noDue=dueDateFixed||noDueChosen;
   const [enteredInvoiceDay, setEnteredInvoiceDay] = useState<string | null>(null);
   const { today, refreshToday } = useReimbursementCalendarDay(canWrite ? workspaceCalendar : null, dating !== null);
 
@@ -182,7 +186,7 @@ export function ClientInvoiceStatusControl({
               />
             </label>
           ) : null}
-          {dating==="sent" && !dueDate && <>
+          {dating==="sent" && !dueDate && (dueDateFixed ? <p className="w-full text-sm">No due date. To add one, void this draft and prepare it again under Billing.</p> : <>
             <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
               Due date
               <Input type="date" min={invoiceDay || undefined} required={!noDue} disabled={noDue} value={noDue ? "" : due} onChange={event=>setDue(event.target.value)}/>
@@ -190,7 +194,7 @@ export function ClientInvoiceStatusControl({
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={noDue} onChange={event=>setNoDue(event.target.checked)}/> No due date
             </label>
-          </>}
+          </>)}
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={dateInputId}>
             {dating === "sent" ? "Sent date" : "Paid date"}
             <Input

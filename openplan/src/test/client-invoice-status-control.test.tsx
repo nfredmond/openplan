@@ -103,6 +103,18 @@ describe("ClientInvoiceStatusControl", () => {
     expect(sentBody(request)).toMatchObject({status:"sent",dueDate});
   });
 
+  it("does not offer a due date a contract-billed draft cannot take", async () => {
+    const request = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal("fetch", request);
+    renderControl("draft", true, { dueDate: null, dueDateFixed: true });
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    expect(screen.queryByLabelText("Due date")).toBeNull();
+    expect(screen.getByText("No due date. To add one, void this draft and prepare it again under Billing.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    await waitFor(() => expect(request).toHaveBeenCalledOnce());
+    expect(sentBody(request)).toEqual({ workspaceId: WORKSPACE_ID, status: "sent", sentDate: "2026-12-24", dueDate: null });
+  });
+
   it("asks for the sent date before sending anything, starting on the workspace's day", async () => {
     const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
     vi.stubGlobal("fetch", fetchMock);

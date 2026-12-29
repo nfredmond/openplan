@@ -10,6 +10,7 @@ import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import { loadWorkspaceCalendar, todayIn, todayInWorkspace, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import {
+  custodyRefusal,
   isWriteFailure,
   noRowsMatchedBody,
   noRowsMatchedStatus,
@@ -27,6 +28,10 @@ const LINE_ITEM_SELECT =
 // what was sent.
 const IMMUTABLE_LINES_REFUSAL =
   "Line items are immutable once an invoice has been sent. Void it and reissue a corrected invoice";
+
+// The database keeps an invoice billed from contract entries as it was prepared, due date included.
+const CONTRACT_DUE_DATE_REFUSAL =
+  "This invoice was billed from contract entries, so its due date is fixed. Void it and prepare it again with a due date, or send it with none.";
 
 const paramsSchema = z.object({
   invoiceId: z.string().uuid(),
@@ -510,6 +515,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         message: updateError?.message ?? "client_invoice_update_returned_no_row",
         lineItemsReplaced: replacedLineRows !== null,
       });
+      const refused = custodyRefusal(updateError);
+      if (refused) {
+        return update.due_date
+          ? NextResponse.json({ error: CONTRACT_DUE_DATE_REFUSAL }, { status: 409 })
+          : refused;
+      }
       return NextResponse.json(
         {
           error: replacedLineRows
