@@ -98,6 +98,13 @@ describe("starting a period from the last one", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Choose an element for progress row 1.");
   });
 
+  it("claims no copied text when the last period had none", () => {
+    open({ periods: [{ ...q1, progress: q1.progress.map((row) => ({ ...row, outstanding: "", issues: "" })) }] });
+    click("Start from Q1");
+    expect(screen.getByLabelText("Progress element 4")).toHaveValue(ELEMENTS[3]);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("offers nothing to start from before the first period is saved", () => {
     open({ periods: [] });
     expect(screen.queryByRole("button", { name: /^Start from/ })).not.toBeInTheDocument();
