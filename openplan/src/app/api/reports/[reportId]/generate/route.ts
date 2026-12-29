@@ -2184,8 +2184,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     );
     const unlinkedFundingInvoices = ((billingInvoicesResult.data ?? []) as BillingInvoiceRecordLike[]).filter((invoice) => !invoice.funding_award_id);
     const hasComparisonEvidence = hasReadyScenarioComparisonEvidence(scenarioSetLinks);
+    const projectTimeZone = resolveWorkspaceTimeZone(workspaceResult.data as { time_zone?: unknown; home_country_code?: unknown } | null).timeZone;
     const projectFundingProfileScan = buildProjectFundingProfileScan({
-      timeZone: resolveWorkspaceTimeZone(workspaceResult.data).timeZone,
+      timeZone: projectTimeZone,
       summary: projectFundingStackSummary,
       hasComparisonEvidence,
       unlinkedInvoiceCount: unlinkedFundingInvoices.length,
@@ -2534,7 +2535,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       // interpolated from STAGE_GATE_BINDING_WORKSPACE_COLUMNS), which the
       // client's string-parser cannot type.
       workspace: workspaceResult.data as { id: string; name: string } | null,
-      timeZone: resolveWorkspaceTimeZone(workspaceResult.data as { time_zone?: unknown; home_country_code?: unknown } | null).timeZone,
+      timeZone: projectTimeZone,
       project: { ...projectRow, estimated_cost_source_title: estimatedCostSourceTitle },
       jurisdictionReadiness,
       runs: linkedRuns,
