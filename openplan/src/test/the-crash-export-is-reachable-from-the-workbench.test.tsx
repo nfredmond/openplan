@@ -201,6 +201,44 @@ describe("a planner can actually download the crashes they are looking at", () =
     expect(new URL(navigatedTo!, "http://localhost").searchParams.get("format")).toBe("geojson");
   });
 
+  it("lets a viewer compare saved records without losing dates after a failed read", async () => {
+    const fetchMock = vi.fn(async (url: string) => String(url).includes("/export")
+      ? ({ ok: false, json: async () => ({ error: "Read failed. Try again." }) } as Response) : crashResponse(1089));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SafetyWorkspace canWriteReports={false} workspaceId="ws-1" latestIngest={ingest()} studyArea={SAVED_AREA} />);
+    fireEvent.click(await screen.findByText("Before and after construction"));
+    for (const [label, day] of [["Before start", "2018-01-01"], ["Before end", "2019-12-31"],
+      ["After start", "2021-01-01"], ["After end", "2022-12-31"]]) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: day } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Compare crash records" }));
+    expect(await screen.findByText("Read failed. Try again.")).toBeInTheDocument();
+    expect(screen.getByLabelText("After end")).toHaveValue("2022-12-31");
+    const params = new URL(fetchMock.mock.calls.find(([url]) => url.includes("/export"))![0], "http://localhost").searchParams;
+    expect(params.get("format")).toBe("periods");
+    expect(params.get("ingestId")).toBe("ingest-1");
+    expect(params.get("severity")).toContain("fatal");
+    expect(params.has("yearFrom")).toBe(false);
+
+    const saved: Blob[] = [];
+    URL.createObjectURL = blob => { saved.push(blob as Blob); return "blob:periods"; };
+    URL.revokeObjectURL = () => undefined;
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+      csv: "Before,2\nAfter,1\n", before: 2, after: 1, beforeRate: null, afterRate: null,
+      beforeYears: "2018, 2019", afterYears: "2021, 2022", filters: ["Severity: Fatal"],
+      omitted: "2020-01-01 to 2020-12-31", difference: -1, annual: false, source: "Public file",
+      caution: "Counts alone cannot show whether the project caused a change.",
+    })));
+    fireEvent.click(screen.getByRole("button", { name: "Compare crash records" }));
+    expect(await screen.findByText(/After minus before/)).toHaveTextContent("-1");
+    expect(screen.getByText(/Construction dates omitted/)).toHaveTextContent("2020-01-01 to 2020-12-31");
+    fireEvent.click(screen.getByRole("button", { name: "Comparison table (CSV)" }));
+    expect(await saved[0].text()).toBe("Before,2\nAfter,1\n");
+    fireEvent.change(screen.getByLabelText("After end"), { target: { value: "2022-09-30" } });
+    expect(screen.queryByText(/After minus before/)).toBeNull();
+  });
+
   it("fetches the crash history table and shows a refusal without leaving the page", async () => {
     const reason = "24,000 crashes match and this table can count 20,000. Choose fewer years or a smaller area.";
     const fetchMock = vi.fn(async (url: string) =>

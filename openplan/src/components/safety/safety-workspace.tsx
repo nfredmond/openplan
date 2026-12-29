@@ -54,6 +54,7 @@ import { useWorkspaceGisMapBinding } from "@/components/cartographic/use-workspa
 import { useAerialOrthoMapBinding } from "@/components/cartographic/use-aerial-ortho-map-binding";
 import type { FitInstruction } from "@/lib/cartographic/geometry-bbox";
 import { useTheme } from "@/components/theme-provider";
+import { CrashPeriodReview } from "./crash-period-review";
 import { CrashExportButton } from "./crash-export-button";
 import { SeriousInjuryCaveat } from "./serious-injury-caveat";
 import {
@@ -2116,6 +2117,10 @@ export function SafetyWorkspace({
               </p>
             ) : null}
             </>}
+            {ingest.status === "ready" && !liveRead && bbox && response && !response.custodyWarning && (
+              <CrashPeriodReview key={ingest.id} workspaceId={workspaceId} projectId={projectId || null}
+                ingestId={ingest.id} bbox={bbox} filters={filters} />
+            )}
             {response ? (
               <HighInjuryNetworkPanel
                 canWriteReports={canWriteReports}
