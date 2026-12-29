@@ -479,7 +479,7 @@ export function RtpFinancialLedgerEditor({
       headline: "Funding source removal",
       prompt: `Remove “${line.sourceName}” (${formatAmount(line.amount)}) from this plan's financial element?`,
       consequence:
-        "This cannot be undone, and the fiscal-constraint check will be recomputed without it.",
+        "This cannot be undone, and the comparison of costs and revenue will be recomputed without it.",
       confirmLabel: "Remove this line",
     });
     if (!confirmed) return;
@@ -746,7 +746,7 @@ export function RtpFinancialLedgerEditor({
         <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">Revenues and costs</h3>
         <p className="text-xs text-muted-foreground">
           What this plan expects to receive, and what it expects to spend, in each period. Subtotals below are the
-          amounts as entered; the fiscal-constraint check restates them in year-of-expenditure dollars when this plan
+          amounts as entered; the comparison above restates them in year-of-expenditure dollars when this plan
           records an inflation rate.
         </p>
       </div>

@@ -577,6 +577,9 @@ export function describeRtpFiscalConstraint(
         ? `in constant ${summary.basisYear} dollars (no inflation rate recorded, so these are not year-of-expenditure figures)`
         : "in constant dollars of an unstated base year (no inflation rate recorded, so these are not year-of-expenditure figures)";
 
+  const money = (value: number) => formatMoney(value, { precision: "auto" });
+  const shortfall = (band: RtpFiscalBandResult) => `${band.label} falls short by ${money(-band.balance)}.`;
+
   if (summary.verdict === "not_determined") {
     if (audience === "public" && rtpFinancialElementIsUnpublished(summary)) {
       return RTP_FINANCIAL_ELEMENT_UNPUBLISHED;
@@ -584,14 +587,15 @@ export function describeRtpFiscalConstraint(
     const reasons = summary.blockers
       .map((blocker) => (audience === "public" ? blocker.publicDetail : blocker.detail))
       .join(" ");
-    return `Whether this plan is fiscally constrained has not been determined. ${reasons}`.trim();
+    // Amounts in different base years cannot be added, so no shortfall is known.
+    const mixedYears = summary.blockers.some((blocker) => blocker.code === "irreconcilable_base_years");
+    const short = mixedYears ? [] : summary.bands.filter((band) => band.verdict === "over_committed").map(shortfall);
+    const basis = short.length ? [`Amounts are ${basisPhrase}.`] : [];
+    return ["Recorded costs and revenue could not be compared yet.", reasons, ...short, ...basis].join(" ");
   }
 
-  const money = (value: number) => formatMoney(value, { precision: "auto" });
   const periods = summary.bands.flatMap((band) => {
-    if (band.verdict === "over_committed") {
-      return [`${band.label} falls short by ${money(-band.balance)}.`];
-    }
+    if (band.verdict === "over_committed") return [shortfall(band)];
     if (band.verdict === "not_determined") {
       return [`${band.label} has no recorded revenue and ${money(band.totalCost)} in costs. Its balance is undetermined.`];
     }
@@ -601,7 +605,7 @@ export function describeRtpFiscalConstraint(
     `The constrained program totals ${money(summary.totalCost)} against ${money(summary.revenue)} of recorded revenue ${basisPhrase}.`,
     summary.balance < 0 ? `The total shortfall is ${money(-summary.balance)}.` : `The overall balance is ${money(summary.balance)}.`,
     ...periods,
-    periods.length ? "The plan needs to explain how it covers gaps, including any transfers between periods." : "",
-    "The agency must assess funding availability and fiscal constraint.",
+    periods.length ? "The recorded amounts do not show how these gaps are covered." : "",
+    "This compares the amounts recorded in this plan. It is not the agency's fiscal constraint finding.",
   ].filter(Boolean).join(" ");
 }

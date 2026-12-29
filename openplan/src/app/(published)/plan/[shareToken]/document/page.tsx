@@ -812,7 +812,8 @@ export default async function PublicRtpDocumentPage({
       ? `${cycle.horizon_start_year}–${cycle.horizon_end_year}`
       : null;
 
-  const anyAssumedExpenditureYear = fiscal?.bands.some((band) => band.expenditureYearAssumed) ?? false;
+  const anyAssumedExpenditureYear =
+    fiscal?.dollarBasis === "year_of_expenditure" && fiscal.bands.some((band) => band.expenditureYearAssumed);
 
   return (
     <article className={PAGE_COLUMN}>
@@ -954,8 +955,8 @@ export default async function PublicRtpDocumentPage({
           <div className="mt-3">
             <Notice tone="warning" headingLevel={3} title="Financial summary unavailable">
               <p>
-                Part of the financial record could not be read, so no funding total and no fiscal
-                verdict is shown. A total calculated from a partial read could report this plan as
+                Part of the financial record could not be read, so no funding total or comparison of
+                costs and revenue is shown. A total calculated from a partial read could report this plan as
                 affordable when it is not, which is worse than showing nothing.
               </p>
               <p>This is not a finding that the plan has no revenue, no costs, or no funding periods.</p>
@@ -984,8 +985,8 @@ export default async function PublicRtpDocumentPage({
               </p>
               <p className={`mt-3 text-[0.95rem] leading-[1.6] text-muted-foreground`}>
                 {fiscal.constrainedProjectCount === 1
-                  ? "1 project is in the fiscally constrained program"
-                  : `${fiscal.constrainedProjectCount} projects are in the fiscally constrained program`}
+                  ? "1 project is in the constrained program"
+                  : `${fiscal.constrainedProjectCount} projects are in the constrained program`}
                 {fiscal.illustrativeProjectCount > 0
                   ? `, and ${fiscal.illustrativeProjectCount} ${
                       fiscal.illustrativeProjectCount === 1 ? "is" : "are"

@@ -122,7 +122,7 @@ export function RtpFinancialElementSection({
       <StateBlock
         tone="danger"
         title="Financial element unavailable"
-        description="Part of this plan's finances could not be loaded, so no fiscal-constraint finding is shown. This is not a finding that the plan has no revenue or no costs. Do not re-enter figures on the strength of this page."
+        description="Part of this plan's finances could not be loaded, so no comparison of costs and revenue is shown. This is not a finding that the plan has no revenue or no costs. Do not re-enter figures on the strength of this page."
       />
     ) : (
       <div className="space-y-4">

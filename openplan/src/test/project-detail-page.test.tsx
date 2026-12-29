@@ -2006,7 +2006,7 @@ describe("ProjectDetailPage", () => {
       const region = within(screen.getByRole("heading", { name: "Regional plan links" }).closest("article")!);
       expect(region.getByText("Each count covers regional transportation plan cycles for this project.")).toBeVisible();
       expect(region.queryByText(/Attach the project/)).toBeNull();
-      expect(region.getByText("Cycles that include this project in the fiscally constrained plan.")).toBeVisible();
+      expect(region.getByText("Cycles that include this project in the constrained program.")).toBeVisible();
       expect(region.getByText("Cycles that list this project for possible future funding.")).toBeVisible();
       expect(region.getByText("Cycles that list this project for consideration.")).toBeVisible();
     });

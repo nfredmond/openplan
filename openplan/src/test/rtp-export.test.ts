@@ -611,6 +611,13 @@ describe("the document a board reads", () => {
     expect(html).toContain("<td>$100</td><td>$30</td><td>$10.25</td><td>$5.55</td><td>$45.80</td><td>$54.20</td>");
     expect(html).toContain("Other costs: Debt &amp; reserves, $5.55 (2026 dollars)");
     expect(html).toContain("Revenue: Sales tax, $100 (2026 dollars)");
+    expect(html).not.toMatch(/before escalation|Expenditure year/);
+    const inflated = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026, annualInflationRate: 0.03,
+      bands: [{ ...bands[0], escalationTargetYear: 2029, costEstimateBasis: "itemized", sortOrder: 0 }],
+      lines: financialLines, projects: [],
+    });
+    expect(render({ fiscalConstraint: inflated, financialLines })).toContain("Recorded amounts before escalation. Expenditure year 2029.");
   });
 
   it("keeps the period column readable and scrolls the money table inside its own box", () => {

@@ -487,9 +487,9 @@ export type RtpExportOptions = {
   modelingEvidence: RtpExportModelingEvidence[];
   fundingSnapshot: PortfolioFundingSnapshot | null;
   /**
-   * The fiscal-constraint finding. Its ABSENCE is rendered rather than skipped:
-   * a document with the financial element switched on and no finding must say
-   * the finding was not supplied, or a reader takes the silence for "nothing to
+   * The comparison of recorded costs and revenue. Its ABSENCE is rendered rather than skipped:
+   * a document with the financial element switched on and no comparison must say
+   * it was not supplied, or a reader takes the silence for "nothing to
    * report".
    */
   fiscalConstraint: RtpFiscalConstraintSummary | null;
@@ -648,13 +648,17 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
         const source = options?.transcriptions?.[line.id];
         return `<li>${esc(kind)}: ${esc(line.sourceName)}, ${esc(formatRtpExportCurrency(parseOptionalAmount(line.amount)))} (${year ? `${year} dollars` : "base year unknown"})${source ? ` · ${esc(exportProvenanceLine(source))}` : ""}</li>`;
       });
-      return `<h3>${esc(band.label)} (${band.startYear}–${band.endYear})</h3><p>Recorded amounts before escalation. Expenditure year ${band.expenditureYear}${band.expenditureYearAssumed ? " (midpoint assumed)" : ""}.</p><ul>${entries.join("")}</ul>`;
+      const escalation =
+        fiscal.dollarBasis === "year_of_expenditure"
+          ? `<p>Recorded amounts before escalation. Expenditure year ${band.expenditureYear}${band.expenditureYearAssumed ? " (midpoint assumed)" : ""}.</p>`
+          : "";
+      return `<h3>${esc(band.label)} (${band.startYear}–${band.endYear})</h3>${escalation}<ul>${entries.join("")}</ul>`;
     }).join("")}`
         : '<p class="muted">No periods are set for this plan, so revenue and costs are not split by period.</p>'
     }`
         : // Enabled but not supplied. Stated, never silent — a blank financial
           // element in an adopted packet reads as "nothing to report".
-          '<p class="muted">The fiscal-constraint finding was not included when this document was made, so it says nothing about whether the plan can be paid for.</p>'
+          '<p class="muted">The comparison of recorded costs and revenue was not included when this document was made.</p>'
     }
   </section>`);
   }

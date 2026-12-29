@@ -334,7 +334,7 @@ export function ProjectPostureHeader({
           <div className="module-summary-card">
             <p className="module-summary-label">Constrained</p>
             <p className="module-summary-value">{rtpReadable ? constrainedRtpLinkCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Cycles that include this project in the fiscally constrained plan.</p>
+            <p className="module-summary-detail">Cycles that include this project in the constrained program.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Illustrative</p>

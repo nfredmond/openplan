@@ -518,7 +518,7 @@ describe("the RTP cycle copilot reads the financial element", () => {
     expect(context.fiscal?.summary?.constrainedProjectCount).toBe(1);
 
     const facts = buildAssistantPreview(context).facts.join("\n");
-    expect(facts).toContain("Fiscal constraint: not determined.");
+    expect(facts).toContain("Recorded costs and revenue could not be compared yet.");
     expect(facts).toContain("no cost recorded");
     // The three sentences an incomplete plan may never produce.
     expect(facts).not.toContain("reasonably available revenue");
@@ -526,7 +526,7 @@ describe("the RTP cycle copilot reads the financial element", () => {
     expect(facts).not.toContain("unprogrammed");
 
     const findings = buildAssistantResponse(context, "rtp-brief").findings.join("\n");
-    expect(findings).toContain("Fiscal constraint: not determined.");
+    expect(findings).toContain("Recorded costs and revenue could not be compared yet.");
     expect(findings).not.toContain("reasonably available revenue");
   });
 
@@ -598,9 +598,9 @@ describe("the RTP cycle copilot reads the financial element", () => {
     expect(context.unreadable?.map((failure) => failure.label)).toContain("the horizon periods of this plan");
 
     const facts = buildAssistantPreview(context).facts.join("\n");
-    expect(facts).toContain("Unknown: whether this plan is fiscally constrained.");
-    expect(facts).toContain("That is a read failure, not a finding that this plan is unconstrained.");
-    expect(facts).not.toContain("Fiscal constraint: not determined.");
+    expect(facts).toContain("Unknown: how this plan's recorded costs and revenue compare.");
+    expect(facts).toContain("That is a read failure, not a finding about this plan.");
+    expect(facts).not.toContain("Recorded costs and revenue could not be compared yet.");
   });
 
   it("refuses a verdict when the ledger could not be read", async () => {
@@ -618,7 +618,7 @@ describe("the RTP cycle copilot reads the financial element", () => {
       "the revenue and cost assumptions of this plan"
     );
     expect(buildAssistantPreview(context).facts.join("\n")).toContain(
-      "That is a read failure, not a finding that this plan is unconstrained."
+      "That is a read failure, not a finding about this plan."
     );
   });
 
@@ -634,7 +634,7 @@ describe("the RTP cycle copilot reads the financial element", () => {
 
     expect(context.fiscal?.summary).toBeNull();
     expect(buildAssistantPreview(context).facts.join("\n")).toContain(
-      "That is a read failure, not a finding that this plan is unconstrained."
+      "That is a read failure, not a finding about this plan."
     );
   });
 

@@ -141,7 +141,7 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
     expect(claims.join(" ")).not.toMatch(/fiscally constrained/i);
   });
 
-  it("does not attach the prohibition to a determined verdict", () => {
+  it("keeps the constraint finding with the agency when recorded revenue covers costs", () => {
     const determined = { ...EMPTY_PLAN_VERDICT, verdict: "constrained" as const };
 
     const fiscal = factsWith(determined).find((claim) =>
@@ -149,7 +149,9 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
     );
 
     expect(fiscal).toBeDefined();
-    expect(fiscal).not.toMatch(/Do not state or imply/);
+    expect(fiscal).toMatch(/Do not state or imply that this plan is fiscally constrained/);
+    expect(fiscal).toMatch(/That finding is the agency's/);
+    expect(fiscal).not.toMatch(/revenues cover programmed costs/);
   });
 
   /**

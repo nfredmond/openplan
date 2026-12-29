@@ -426,7 +426,9 @@ describe("per-period results", () => {
       expect(words).toContain("Later falls short by $11.50");
       expect(words).toContain("Final has no recorded revenue");
       expect(words).toContain("$9 in costs");
-      expect(words).toContain("between periods");
+      expect(words).toContain("do not show how these gaps are covered");
+      expect(words).toContain("It is not the agency's fiscal constraint finding.");
+      expect(words).not.toMatch(/must|needs to/);
       expect(words).not.toMatch(/reasonably available|unprogrammed/i);
     }
   });
@@ -477,10 +479,25 @@ describe("the sentence a board reads", () => {
     });
 
     const sentence = describeRtpFiscalConstraint(summary);
-    expect(sentence).toContain("has not been determined");
+    expect(sentence).toContain("could not be compared yet");
     expect(sentence).toContain("no cost recorded");
     // It must not quote a total it does not stand behind.
     expect(sentence).not.toContain("$");
+  });
+
+  it("still names a period known to run short, but not one that adds mixed base years", () => {
+    const short = {
+      ...BASE,
+      bands: [BAND, { ...BAND, id: "late", label: "Later", startYear: 2036, endYear: 2045 }],
+      lines: [revenue(100), revenue(1, { horizonBandId: "late" })],
+      projects: [project(null), project(12.5, { horizonBandId: "late" })],
+    };
+    for (const audience of ["public", "staff"] as const) {
+      const words = describeRtpFiscalConstraint(buildRtpFiscalConstraint(short), { audience });
+      expect(words).toContain("Later falls short by $11.50. Amounts are in constant 2026 dollars");
+      const mixed = { ...short, lines: [revenue(100), revenue(1, { horizonBandId: "late", amountBasisYear: 2020 })] };
+      expect(describeRtpFiscalConstraint(buildRtpFiscalConstraint(mixed), { audience })).not.toContain("falls short");
+    }
   });
 });
 

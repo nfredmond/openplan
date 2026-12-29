@@ -292,12 +292,11 @@ export function RtpChapterDraftAssist({
               className="rounded-xl border-l-2 border-[color:var(--copper)] bg-[color:var(--copper)]/8 px-4 py-3 text-sm"
             >
               <p className="font-semibold text-foreground">
-                Fiscal constraint undetermined
+                Costs and revenue not compared yet
               </p>
               <p className="mt-1.5 leading-6 text-foreground/85">
-                Nothing in this draft may state or imply that the plan is fiscally constrained, that
-                revenues cover programmed costs, or that a constraint demonstration exists. Say that
-                the finding is outstanding, and what is still needed.
+                Remove any sentence that says or implies the plan is fiscally constrained or that
+                revenues cover its costs. Say what is still needed.
               </p>
               {fiscalConstraint.blockers.length > 0 ? (
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-foreground/80">

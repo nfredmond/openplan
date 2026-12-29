@@ -121,7 +121,7 @@ export function RtpLinkCostEditor({
           ) : (
             // "Not priced" rather than "$0" — the distinction the whole fiscal
             // check turns on, stated where a planner will act on it.
-            "No cost recorded for this plan, so it is not counted in the plan's fiscal constraint."
+            "No cost recorded for this plan, so it is not counted in the plan's total costs."
           )}
         </span>
         {canWrite ? (

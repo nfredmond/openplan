@@ -1297,7 +1297,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
     expect(screen.getByText("The agency has not published costs and revenue for this plan yet.")).toBeTruthy();
     expect(screen.getByText("No projects have been published for this plan yet.")).toBeTruthy();
     const text = container.textContent ?? "";
-    expect(text).not.toMatch(/Add the periods|Zero revenue|horizon bands|has not been determined/);
+    expect(text).not.toMatch(/Add the periods|Zero revenue|horizon bands|could not be compared/);
     expect(screen.queryByText("Not determined")).toBeNull();
   });
 
@@ -1318,7 +1318,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
     expect(screen.getByText("Not determined")).toBeTruthy();
     expect(text).toContain("The agency has not published the periods this plan's money is planned across");
     expect(text).toContain("1 project in the constrained program is not assigned to a funding period, so its cost is not counted.");
-    expect(text).toContain("1 project is in the fiscally constrained program, and 1 is on the illustrative list");
+    expect(text).toContain("1 project is in the constrained program, and 1 is on the illustrative list");
     expect(text).not.toMatch(/Add the periods|Zero revenue|horizon bands/);
   });
 
@@ -1337,7 +1337,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
     const { container } = await renderPage();
 
     expect(container.textContent ?? "").not.toMatch(/programmes?\b|colour|recognis|neighbour/i);
-    expect(container.textContent ?? "").toContain("in the fiscally constrained program");
+    expect(container.textContent ?? "").toContain("in the constrained program");
   });
 
   it("shows an unpriced project as unpriced, never as $0", async () => {
