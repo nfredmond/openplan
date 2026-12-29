@@ -132,7 +132,7 @@ describe("award deadline sheet page and file", () => {
     expect(listed("Must be obligated")).toEqual(["Award late", "Award soon"]);
     expect(listed("Must be spent")).toEqual(["Award spend"]);
     expect(listed("Check award conditions")).toEqual(["Award notice"]);
-    expect(listed("No deadline recorded")).toEqual(["Award undated"]);
+    expect(listed("No open deadline recorded")).toEqual(["Award undated"]);
     expect(document.body.textContent).not.toMatch(/Foreign|Internal note|Award spent/);
 
     const rows = within(screen.getByRole("table", { name: "Must be obligated" })).getAllByRole("row");
@@ -194,9 +194,21 @@ describe("award deadline sheet page and file", () => {
     expect(cells("Award zero")[2]).toHaveTextContent(/^\$0\.00 or not entered$/);
     expect(cells("Award notice")[2]).toHaveTextContent(/^\$0$/);
     const totals = (name: string) => within(screen.getByRole("table", { name })).getAllByRole("row").at(-1);
-    expect(totals("No deadline recorded")).toHaveTextContent("Total$200,000$25,0001 at $0.00 or not entered");
+    expect(totals("No open deadline recorded")).toHaveTextContent("Total$200,000$25,0001 at $0.00 or not entered");
     expect(totals("Check award conditions")).toHaveTextContent(/^Total\$100,000\$0$/);
     expect((await csv()).lines.find((line) => line.includes("Award zero"))).toContain(",$0.00 or not entered,");
+  });
+
+  it("says in the file that its obligation days are UTC days when no time zone is set", async () => {
+    const db = database();
+    use(db);
+    expect((await csv()).lines[0]).toContain(",Obligation due,Obligated on,");
+
+    // No saved zone and no home country: the calendar falls back to UTC.
+    db.workspaces = [{ id: WS, time_zone: null, home_country_code: null }];
+    await renderPage();
+    expect(screen.getByText(/UTC, no workspace time zone set/)).toBeInTheDocument();
+    expect((await csv()).lines[0]).toContain(",Obligation due (UTC),Obligated on,");
   });
 
   it("counts a completed obligation milestone as obligated", async () => {

@@ -36,7 +36,7 @@ const build = (awards: DeadlineSheetAward[], months: 3 | 6 | 12 = 6, timeZone = 
   buildDeadlineSheet(awards, { now: NOW, timeZone, months });
 const ids = (section: DeadlineSheetSection) => section.rows.map((row) => row.award.id);
 const csvLines = (awards: DeadlineSheetAward[]) =>
-  deadlineSheetCsv(awards, { now: NOW, timeZone: PACIFIC }).trimEnd().split("\n");
+  deadlineSheetCsv(awards, { now: NOW, timeZone: PACIFIC, source: "workspace_setting" }).trimEnd().split("\n");
 
 describe("award deadline sheet", () => {
   it("puts each award in its list and leaves a finished one out", () => {
@@ -55,8 +55,8 @@ describe("award deadline sheet", () => {
     const pending = award("pending", { ...NOTICE, id: "pending", title: "Award pending", conditions: "pending" });
     const sheet = build([pending]);
     expect([ids(sheet.obligate), ids(sheet.spend), ids(sheet.conditions)]).toEqual([["pending"], ["pending"], []]);
-    expect(sheet.obligate.rows[0]).toMatchObject({ day: "2026-12-01", overdue: fundingAwardObligationStanding(pending, NOW).pastDue });
-    expect(sheet.obligate.rows[0].overdue).toBe(true);
+    expect(sheet.obligate.rows[0]).toMatchObject({ day: "2026-12-01", overdue: true });
+    expect(fundingAwardObligationStanding(pending, NOW)).toMatchObject({ pastDue: true });
     expect(csvLines([pending])[1]).toBe(
       "Must be obligated; Must be spent,Main Street,Award pending,100000,Not recorded,25000,2026-12-01,Not recorded,2027-01-31,Active,No active risk,Yes"
     );
@@ -72,6 +72,8 @@ describe("award deadline sheet", () => {
   it("does not drop an obligated award with no spend-by date", () => {
     const obligated = award("obligated", { obligationDueAt: "2026-06-30T20:00:00+00:00", obligatedOn: "2026-05-02" });
     expect(ids(build([obligated]).undated)).toEqual(["obligated"]);
+    // Its list's name stays true beside the obligation date it does have.
+    expect(csvLines([obligated])[1]).toMatch(/^No open deadline recorded,.*,2026-06-30,2026-05-02,Not recorded,/);
   });
 
   it("calls an obligation late exactly when My Work and the reminder do", () => {
@@ -128,7 +130,7 @@ describe("award deadline sheet", () => {
     ]);
     expect(build([blank]).undated.subtotals[0]).toMatchObject({ amount: null, match: null });
     expect(csvLines([blank])[1]).toBe(
-      "No deadline recorded,Main Street,Award blank,Not recorded,Not recorded,$0.00 or not entered,Not recorded,Not recorded,Not recorded,Active,No active risk,No"
+      "No open deadline recorded,Main Street,Award blank,Not recorded,Not recorded,$0.00 or not entered,Not recorded,Not recorded,Not recorded,Active,No active risk,No"
     );
   });
 

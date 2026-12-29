@@ -9,7 +9,7 @@ import {
   fundingAwardObligationStanding,
   isFundingAwardMatchZeroOrBlank,
 } from "@/lib/programs/catalog";
-import { calendarDayOf, todayIn, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, todayIn, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 /**
@@ -212,7 +212,7 @@ export const DEADLINE_SECTION_TITLES = {
   obligate: "Must be obligated",
   spend: "Must be spent",
   conditions: "Check award conditions",
-  undated: "No deadline recorded",
+  undated: "No open deadline recorded",
 } as const;
 
 const CSV_COLUMNS = [
@@ -254,13 +254,20 @@ function csvCells({ award, obligate, spend, list }: PlacedAward, timeZone: strin
   ];
 }
 
-/** Every open award, one line each, by project. The page's months ahead do not narrow it. */
+/**
+ * Every open award, one line each, by project. The page's months ahead do not
+ * narrow it. With no workspace time zone the obligation days are UTC days, and
+ * their heading says so, as the page does.
+ */
 export function deadlineSheetCsv(
   awards: readonly DeadlineSheetAward[],
-  { now, timeZone }: { now: Date; timeZone: string }
+  { now, timeZone, source }: { now: Date } & WorkspaceCalendar
 ): string {
+  const columns = CSV_COLUMNS.map((column) =>
+    column === "Obligation due" && source === "utc_fallback" ? `${column} (UTC)` : column
+  );
   const lines = placeAwards(awards, now, timeZone)
     .sort((left, right) => compareAwards(left.award, right.award))
     .map((item) => csvCells(item, timeZone).map(csvCellForValue).join(","));
-  return [CSV_COLUMNS.map(escapeCsvField).join(","), ...lines].join("\n") + "\n";
+  return [columns.map(escapeCsvField).join(","), ...lines].join("\n") + "\n";
 }
