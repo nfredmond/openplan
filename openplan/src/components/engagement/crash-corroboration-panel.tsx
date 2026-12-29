@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AlertTriangle, MapPinned } from "lucide-react";
 
+import { OperatorDetail, READ_FAILURE_PLANNER_ACTION } from "@/components/ui/read-failure-notice";
 import { StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -40,8 +41,8 @@ export type CrashRadiusChoice = {
 
 export type CrashCorroborationPanelProps = {
   summary: CampaignCrashCorroboration | null;
-  /** True when the spatial read itself failed — never rendered as "nothing found". */
-  unreadable: boolean;
+  /** The database's message when the read failed. Never rendered as "nothing found". */
+  failure: string | null;
   radiusChoices: readonly CrashRadiusChoice[];
   /** Mapped comments excluded because they are not approved yet, from the campaign's own counts. */
   unmoderatedMappedCount: number;
@@ -90,7 +91,7 @@ function CommentRow({ item }: { item: CommentCrashRecord }) {
 
 export function CrashCorroborationPanel({
   summary,
-  unreadable,
+  failure,
   radiusChoices,
   unmoderatedMappedCount,
   moderationHref,
@@ -120,12 +121,13 @@ export function CrashCorroborationPanel({
         </div>
       </div>
 
-      {unreadable ? (
+      {failure !== null ? (
         <div className="mt-5">
           <StateBlock
             tone="danger"
             title="Reported collision data unavailable"
-            description="OpenPlan could not retrieve the collision records. The number of collisions is unknown."
+            description={`OpenPlan could not retrieve the collision records. The number of collisions is unknown. ${READ_FAILURE_PLANNER_ACTION}`}
+            detail={<OperatorDetail>{failure}</OperatorDetail>}
             compact
           />
         </div>

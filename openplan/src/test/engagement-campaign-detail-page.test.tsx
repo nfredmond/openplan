@@ -2,8 +2,8 @@ import type { SurveyComparisonVersion } from "@/lib/engagement/survey-comparison
 import { historical } from "./fixtures/engagement/legacy-synthesis";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { todayIn } from "@/lib/time/workspace-calendar";
-import type { ComponentPropsWithoutRef } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Children, isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { pagingFake } from "./helpers/paging-fake";
 
 import { PORTAL_LOCALES } from "@/lib/engagement/portal-i18n/locales";
@@ -625,6 +625,7 @@ vi.mock("@/components/engagement/location-display-map", () => ({
 }));
 
 import EngagementCampaignDetailPage from "@/app/(app)/engagement/[campaignId]/page";
+import { CampaignCrashCorroboration } from "@/app/(app)/engagement/[campaignId]/_components/campaign-crash-corroboration";
 
 async function renderPage(searchParams?: Record<string, string>) {
   render(
@@ -1142,6 +1143,60 @@ describe("EngagementCampaignDetailPage", () => {
       expect(
         screen.getByText(/This page could not read how many survey responses wait for review\./)
       ).toBeInTheDocument();
+    });
+  });
+
+  describe("the nearby collisions", () => {
+    const crashReads = () =>
+      snapshotRpcMock.mock.calls.filter(([name]) => name === "engagement_items_with_nearby_crashes").length;
+
+    it("shows the Analysis tab while the collisions are still being read", async () => {
+      const answer = snapshotRpcMock.getMockImplementation()!;
+      onTestFinished(() => void snapshotRpcMock.mockImplementation(answer));
+      snapshotRpcMock.mockImplementation((name, args) =>
+        name === "engagement_items_with_nearby_crashes" ? new Promise(() => {}) : answer(name, args)
+      );
+      await renderPage({ tab: "analysis" });
+
+      expect(screen.getByText("Loading reported collisions…")).toBeInTheDocument();
+      expect(screen.getByText("Source and geography breakdown")).toBeInTheDocument();
+      expect(screen.queryByText(/Partial campaign data unavailable/i)).not.toBeInTheDocument();
+      expect(crashReads()).toBeGreaterThan(0);
+    });
+
+    it("does not ask for them on the other tabs", async () => {
+      // The server runs every element it is handed, also inside a closed tab, and this
+      // file renders only the open one. So look at what the page returns.
+      const holds = (node: ReactNode): boolean =>
+        Children.toArray(node).some(
+          (child) =>
+            isValidElement<{ children?: ReactNode }>(child) &&
+            (child.type === CampaignCrashCorroboration || holds(child.props.children))
+        );
+      const asks = async (tab: string) =>
+        holds(
+          await EngagementCampaignDetailPage({
+            params: Promise.resolve({ campaignId: "50000000-0000-4000-8000-000000000001" }),
+            searchParams: Promise.resolve({ tab }),
+          })
+        );
+      expect(await asks("analysis")).toBe(true);
+      for (const tab of ["setup", "responses", "record"]) expect(await asks(tab), tab).toBe(false);
+      expect(crashReads()).toBe(0);
+    });
+
+    it("says once that they could not be read", async () => {
+      const failed = { data: null, error: { message: "canceling statement due to statement timeout" } };
+      render(
+        await CampaignCrashCorroboration({
+          supabase: { rpc: () => pageableRpc(Promise.resolve(failed)) } as never,
+          campaign: { id: "campaign-1", workspace_id: "workspace-1" },
+          query: {},
+          items: [],
+        })
+      );
+      expect(screen.getAllByText("Reported collision data unavailable")).toHaveLength(1);
+      expect(screen.queryByText("No mapped approved comments")).not.toBeInTheDocument();
     });
   });
 

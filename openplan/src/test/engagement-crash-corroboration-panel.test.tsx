@@ -66,7 +66,7 @@ function renderPanel(
   render(
     <CrashCorroborationPanel
       summary={options.unreadable ? null : summarizeCampaignCorroboration(rows, radius)}
-      unreadable={options.unreadable ?? false}
+      failure={options.unreadable ? "canceling statement due to statement timeout" : null}
       radiusChoices={[50, 100, 250, 500].map((meters) => ({
         meters,
         href: `/engagement/campaign-1?crashRadius=${meters}`,
@@ -140,8 +140,10 @@ describe("engagement × safety panel — what a planner is allowed to conclude",
       screen.getByText("Reported collision data unavailable")
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/The number of collisions is unknown/)
+      screen.getByText(/The number of collisions is unknown\. Reload the page to try again/)
     ).toBeInTheDocument();
+    // The database's words are kept, folded away from the planner's sentence.
+    expect(screen.getByText(/statement timeout/).closest("details")).not.toHaveAttribute("open");
     // A failed read must not present as an absence of collisions.
     expect(screen.queryByTestId("crash-corroboration-list")).toBeNull();
   });
