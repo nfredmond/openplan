@@ -33,6 +33,7 @@ import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 import { buildEngagementFactClaims, type ProjectEngagementEvidence } from "@/lib/grants/engagement-evidence";
 import { buildStaffReviewFindingClaims, type StaffReviewRead } from "@/lib/engagement/staff-review-finding";
 import { getCrashSourceById } from "@/lib/safety/sources/registry";
+import { esc } from "@/lib/export/html-escape";
 
 export type EvidenceAppendixStatus = "included" | "missing" | "unreadable" | "omitted";
 
@@ -448,15 +449,6 @@ const STATUS_LABELS: Record<EvidenceAppendixStatus, string> = {
   unreadable: "Could not be read",
   omitted: "Not selected",
 };
-
-function esc(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 function dateText(value: string | null): string {
   return formatEvidenceTimestamp(value);

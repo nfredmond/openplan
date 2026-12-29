@@ -958,6 +958,10 @@ async function loadSuggestionFixture(kind: "project" | "program", fixture: Sugge
   expect(scopes.filter(([table]) => table === "funding_opportunities")).toEqual([
     ["funding_opportunities", kind === "project" ? "project_id" : "program_id", kind === "project" ? projectId : "program-1"],
   ]);
+  // A project's context holds its own analysis runs, never the workspace's newest.
+  if (kind === "project") {
+    expect(scopes.filter(([table]) => table === "runs")).toEqual([["runs", "workspace_id", "workspace-1"], ["runs", "project_id", projectId]]);
+  }
   return context;
 }
 
@@ -1358,10 +1362,12 @@ describe("assistant issuance guidance from complete scoped reads", () => {
         { ...pending, id: "decide", title: "Decide soon", closes_at: inDays(60), decision_due_at: inDays(5) },
         { ...pending, id: "close", title: "Closes soon", closes_at: inDays(3), decision_due_at: null },
         { ...pending, id: "later", title: "Decide later", closes_at: inDays(60), decision_due_at: inDays(30) },
+        // Closed to applicants, with the funder's answer due, as the Grants badge counts it.
+        { ...pending, id: "with-funder", title: "Under review", opportunity_status: "closed", decision_state: "under_review", closes_at: inDays(-20), decision_due_at: inDays(13) },
       ],
     });
-    expect(context.fundingSummary).toMatchObject({ closingSoonCount: 1, decisionSoonCount: 1, overdueDecisionCount: 0 });
-    expect(buildAssistantChatContextLines(context).join("\n")).toContain("1 closing soon · 1 decision due soon · 0 overdue decisions");
+    expect(context.fundingSummary).toMatchObject({ closingSoonCount: 1, decisionSoonCount: 2, overdueDecisionCount: 0 });
+    expect(buildAssistantChatContextLines(context).join("\n")).toContain("1 closing soon · 2 decisions due soon · 0 overdue decisions");
   });
 
   it.each(["project", "program"] as const)("preserves actual %s decisions and excludes issued rows from the lead and deadline queue", async (kind) => {

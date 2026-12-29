@@ -124,7 +124,8 @@ describe("ProjectRtpLinker plan editing access", () => {
   it.each([false, true])("shows an empty project without write controls for a reader with available cycles: %s", (hasCycles) => {
     const { container } = render(<ProjectRtpLinker {...PROPS} availableCycles={hasCycles ? [CYCLE] : []} existingLinks={[]} />);
     expect(screen.getByText("No RTP cycles linked yet.")).toBeInTheDocument();
-    expect(screen.getByText(/Changing them requires plan editing access/)).toBeInTheDocument();
+    // The project page says once that access is read-only.
+    expect(screen.queryByText(/editing access/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "RTP cycles" })).toHaveAttribute("href", "/rtp");
     expect(screen.queryByText(/already linked to this project/)).not.toBeInTheDocument();
     if (!hasCycles) expect(screen.getByText(/This workspace has no RTP cycles yet/)).toBeInTheDocument();
@@ -300,6 +301,12 @@ describe("ProjectRtpLinker plan editing access", () => {
     fireEvent.click(screen.getByRole("button", { name: /Priority scoring/ }));
     expectNoWriteControls(container);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("puts the plan's cost control at the address the plan page links to", () => {
+    const { container } = render(<ProjectRtpLinker {...PROPS} canWrite />);
+    const target = container.querySelector<HTMLElement>("#project-rtp-cost-link-1")!;
+    expect(within(target).getByRole("button", { name: "Edit cost" })).toBeInTheDocument();
   });
 
   it("restores writer controls when a reader receives plan editing access", () => {

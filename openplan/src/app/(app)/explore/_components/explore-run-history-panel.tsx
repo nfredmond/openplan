@@ -7,6 +7,7 @@ import { buildRunTitle } from "./_helpers";
 
 type ExploreRunHistoryPanelProps = {
   workspaceId: string;
+  canDelete: boolean;
   analysisResult: AnalysisResult | null;
   comparisonRun: Run | null;
   queryText: string;
@@ -17,6 +18,7 @@ type ExploreRunHistoryPanelProps = {
 
 export function ExploreRunHistoryPanel({
   workspaceId,
+  canDelete,
   analysisResult,
   comparisonRun,
   queryText,
@@ -27,6 +29,7 @@ export function ExploreRunHistoryPanel({
   return (
     <RunHistory
       workspaceId={workspaceId}
+      canDelete={canDelete}
       onLoadRun={onLoadRun}
       onCompareRun={onCompareRun}
       onClearComparison={onClearComparison}

@@ -29,6 +29,7 @@ import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zone-note";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
@@ -637,9 +638,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         }
         description={
           cycle.summary?.trim() ||
-          "No cycle summary yet. Add the planning scope, board posture, and intended public-facing narrative for this update."
+          "No cycle summary yet."
         }
       />
+
+      {canWritePlans ? null : <ReadOnlyAccessNote />}
 
       {/*
         Disclosed, not logged. This is an internal page, so the database's own
@@ -662,10 +665,6 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           description="Part of the linked-project funding record is pending a database update. Funding posture is unavailable. Empty lists and zero totals below are not findings about this cycle."
         />
       ) : null}
-
-      {canWritePlans ? null : (
-        <p className="text-sm text-muted-foreground">You can view this plan but not change it.</p>
-      )}
 
       <WorkspaceTimeZoneNote
         calendar={calendar}

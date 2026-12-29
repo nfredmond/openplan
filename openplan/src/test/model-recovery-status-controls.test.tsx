@@ -17,10 +17,10 @@ const stage = "30000000-0000-4000-8000-000000000001";
 const user = "40000000-0000-4000-8000-000000000001";
 const workspace = "50000000-0000-4000-8000-000000000001";
 const artifact = "60000000-0000-4000-8000-000000000001";
-type Options = { permission?: "allowed" | "denied" | "unavailable"; artifacts?: Array<{ id: string; artifact_type: string; file_url: string; file_size_bytes: number | null }> };
+type Options = { canWrite?: boolean; permission?: "allowed" | "denied" | "unavailable"; artifacts?: Array<{ id: string; artifact_type: string; file_url: string; file_size_bytes: number | null }> };
 
 function show(status: string, recovery: ModelRecoveryStatus, engine = "aequilibrae", options?: Options) {
-  return render(<ModelRunManager
+  return render(<ModelRunManager canWrite={options?.canWrite ?? true}
     {...(options ? { recoveryUserId: user, workspaceId: workspace, recoveryPermission: options.permission ?? "allowed" } : {})}
     modelId={model} modelTitle="Recovery test"
     defaultQueryText="Synthetic test" defaultCorridorText="" scenarioEntries={[]} schemaPending={false}
@@ -58,6 +58,18 @@ describe("model recovery controls", () => {
   it.each(["aequilibrae", "behavioral_demand"])("offers the queue control for a new %s run", (engine) => {
     show("queued", { ...historical, state: "new_run", relaunchCustody: "unstarted" }, engine);
     expect(screen.getByRole("button", { name: "Reset queue" })).toBeInTheDocument();
+  });
+  it("shows a read-only member the saved run and nothing that starts one", () => {
+    show("queued", { ...historical, state: "new_run", relaunchCustody: "unstarted" });
+    expect(screen.getByRole("button", { name: "Reset queue" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Run mode")).toBeInTheDocument();
+    cleanup();
+
+    show("queued", { ...historical, state: "new_run", relaunchCustody: "unstarted" }, "aequilibrae", { canWrite: false, permission: "denied" });
+    expect(screen.getAllByText("Saved model run").length).toBeGreaterThan(0);
+    expect(screen.getByText("Evidence becomes available after the run completes successfully.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Reset queue|Launch/ })).toBeNull();
+    expect(screen.queryByLabelText("Run mode")).toBeNull();
   });
   it.each(["retained", "unassessed", "unavailable", undefined] as const)("withholds relaunch for %s custody without rewriting provenance", (relaunchCustody) => {
     show("cancelled", { ...historical, state: "new_run", relaunchCustody });

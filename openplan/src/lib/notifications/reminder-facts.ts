@@ -77,19 +77,23 @@ export function wasPastWhenEntered(deadline: string | null, enteredAt: string | 
 
 const GRANT_DATE_KINDS = ["grant_deadline_changed", "grant_application_due", "grant_decision_due"];
 
-/** Omit completed work and dates already past on entry. Keep notices of changed dates. */
-export async function loadObsoleteGrantReminderIds(
+/**
+ * The grants behind stored reminders as they stand now, and the reminders to
+ * leave out: completed work, a decision date since moved or cleared, and dates
+ * already past on entry. Notices of changed dates stay.
+ */
+export async function loadGrantReminderFacts(
   client: unknown,
   rows: readonly Row[],
   timeZoneFor: (workspaceId: string) => string
-): Promise<ReadonlySet<string>> {
+): Promise<{ byId: ReadonlyMap<string, Row>; obsoleteIds: ReadonlySet<string> }> {
   const ids = subjectIds(rows, GRANT_DATE_KINDS, "funding_opportunities");
-  if (ids.length === 0) return new Set();
+  if (ids.length === 0) return { byId: new Map(), obsoleteIds: new Set() };
   const grants = await readRows(() =>
-    (client as FactClient).from("funding_opportunities").select("id, created_at, opportunity_status, decision_state, has_source_backed_issuance, funding_awards(id)").in("id", ids)
+    (client as FactClient).from("funding_opportunities").select("id, created_at, agency_name, closes_at, decision_due_at, opportunity_status, decision_state, has_source_backed_issuance, funding_awards(id)").in("id", ids)
   );
   const byId = new Map(grants.map((grant) => [String(grant.id), grant]));
-  return new Set(
+  const obsoleteIds = new Set(
     rows
       .filter((row) => {
         if (row.subject_table !== "funding_opportunities" || !GRANT_DATE_KINDS.includes(String(row.kind))) return false;
@@ -98,6 +102,8 @@ export async function loadObsoleteGrantReminderIds(
         const facts = fundingDeadlineFacts(grant);
         if (row.kind !== "grant_deadline_changed" && fundingAwardEndsWork(facts)) return true;
         if (row.kind === "grant_decision_due" && facts.opportunityStatus && facts.decisionState && !isFundingDecisionOutstanding(facts)) return true;
+        // A decision reminder is stored under the UTC day of the date it was about.
+        if (row.kind === "grant_decision_due" && grant.decision_due_at !== undefined && calendarDayOf(facts.decisionDueAt, "UTC") !== row.due_on) return true;
         const entered = grant.created_at;
         if (typeof entered !== "string") return false;
         if (row.kind === "grant_deadline_changed") {
@@ -105,9 +111,12 @@ export async function loadObsoleteGrantReminderIds(
           // A date that replaced or cleared another one is still news.
           return Boolean(change && !change.previousAt && wasPastWhenEntered(change.nextAt, entered));
         }
-        const enteredOn = calendarDayOf(entered, timeZoneFor(String(row.workspace_id)));
-        return typeof row.due_on === "string" && enteredOn !== null && row.due_on < enteredOn;
+        const timeZone = timeZoneFor(String(row.workspace_id));
+        const enteredOn = calendarDayOf(entered, timeZone);
+        const dueOn = (row.kind === "grant_decision_due" && calendarDayOf(facts.decisionDueAt, timeZone)) || row.due_on;
+        return typeof dueOn === "string" && enteredOn !== null && dueOn < enteredOn;
       })
       .map((row) => String(row.id))
   );
+  return { byId, obsoleteIds };
 }

@@ -25,6 +25,7 @@
  * point is; they do not propose a fix.
  */
 import { CHART_PALETTE, type ChartMode } from "./palette";
+import { escapeXml } from "@/lib/export/html-escape";
 
 export type AccuracyPoint = {
   stationId: string;
@@ -56,12 +57,6 @@ function niceLogTicks(min: number, max: number): number[] {
 function formatTick(value: number): string {
   if (value >= 1000) return `${value / 1000}k`;
   return String(value);
-}
-
-function escapeXml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char] ?? char
-  );
 }
 
 /**

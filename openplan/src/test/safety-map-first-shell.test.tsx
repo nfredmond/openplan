@@ -129,7 +129,7 @@ function ingest(over: Partial<SafetyIngestSummary> = {}): SafetyIngestSummary {
 
 function renderWorkspace(props: Partial<Parameters<typeof SafetyWorkspace>[0]> = {}) {
   return render(
-    <SafetyWorkspace
+    <SafetyWorkspace canWriteReports
       workspaceId="workspace-1"
       latestIngest={null}
       basemapChoices={BASEMAPS.choices}

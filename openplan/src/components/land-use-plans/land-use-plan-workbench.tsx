@@ -19,7 +19,7 @@ import { describePlanSourceReview } from "@/lib/land-use-plans/source-review";
 import { describeDescriptorCustody } from "@/lib/land-use-plans/descriptor-snapshot";
 import type { FrozenPlanIdentity } from "@/lib/land-use-plans/frozen-identity";
 import type { SavedPlanContext } from "@/lib/land-use-plans/plan-context";
-import { calendarDayOf, formatShortMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, formatRecordStamp, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 
 type WorkbenchData = {
   actorId: string; descriptorHash: string;
@@ -76,7 +76,7 @@ function ImplementationReportPicker({ reports, versions, timeZone }: { reports: 
     <label>{label}
       <select className="module-select mt-1 w-full" value={row.report_id} onChange={event => choose(event.target.value)}>{options}</select>
     </label>
-    <p className="mt-1 text-muted-foreground">Issued {formatShortMoment(row.generated_at, timeZone) ?? "date not recorded"} · {version(row)}</p>
+    <p className="mt-1 text-muted-foreground">Issued {row.generated_at ? formatRecordStamp(row.generated_at, timeZone) : "date not recorded"} · {version(row)}</p>
   </div>;
   return <fieldset className="mt-5 min-w-0 space-y-3 border-t pt-3 text-sm">
     <legend className="pr-2 font-semibold">Implementation changes</legend>

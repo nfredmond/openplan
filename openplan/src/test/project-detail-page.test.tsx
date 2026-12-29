@@ -5,6 +5,8 @@ import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdicti
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { pagingFake } from "./helpers/paging-fake";
 import { projectBudgetSnapshotFixture, type BudgetAnswer } from "./helpers/project-budget-snapshot";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -725,6 +727,24 @@ import { ProjectMapPresencePanel } from "@/app/(app)/projects/[projectId]/_compo
 import { ProjectDocumentsPanel } from "@/app/(app)/projects/[projectId]/_components/project-documents-panel";
 import { ProjectRiskAndDecisionLog } from "@/app/(app)/projects/[projectId]/_components/project-risk-decision-log";
 import { StateBlock } from "@/components/ui/state-block";
+import { ProjectEvidenceAndActivity } from "@/app/(app)/projects/[projectId]/_components/project-evidence-activity";
+import { ProjectRecordComposer } from "@/components/projects/project-record-composer";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
+
+/** How many of a component the server page composed, including inactive tabs. */
+function pageCountOf(node: ReactNode, component: unknown): number {
+  let count = 0;
+  function visit(child: ReactNode) {
+    if (Array.isArray(child)) {
+      child.forEach(visit);
+    } else if (isValidElement<{ children?: ReactNode }>(child)) {
+      if (child.type === component) count += 1;
+      visit(child.props.children);
+    }
+  }
+  visit(node);
+  return count;
+}
 
 /** Inspect the actual server page's composed props, including inactive tabs. */
 function pagePropsFor(node: ReactNode, component: unknown): Record<string, unknown> {
@@ -1278,9 +1298,17 @@ describe("ProjectDetailPage", () => {
         map: pagePropsFor(page, ProjectMapPresencePanel).canWrite,
         documents: pagePropsFor(page, ProjectDocumentsPanel).canGenerateEvidenceBundle,
         record: pagePropsFor(page, ProjectRiskAndDecisionLog).canWrite,
+        evidence: pagePropsFor(page, ProjectEvidenceAndActivity).canWrite,
+        composers: pageCountOf(page, ProjectRecordComposer),
+        readOnlyNote: pageCountOf(page, ReadOnlyAccessNote),
       }, "project workspace permission props").toEqual({
         posture: writable, stageGate: writable, identity: writable, delivery: writable,
         cost: writable, budget: writable, funding: writable, map: writable, documents: writable, record: writable,
+        evidence: writable,
+        // Milestones in Delivery, risks in Record: both composers or neither.
+        composers: writable ? 2 : 0,
+        // Said only of a known viewer, never of a role that could not be read.
+        readOnlyNote: projectRole === "viewer" && !readError ? 1 : 0,
       });
       expect(projectMembershipSelectMock, "membership role projection").toHaveBeenCalledExactlyOnceWith("role");
       expect(projectMembershipWorkspaceEqMock, "project workspace filter").toHaveBeenCalledExactlyOnceWith("workspace_id", "workspace-1");
@@ -1532,6 +1560,23 @@ describe("ProjectDetailPage", () => {
     expect(
       screen.getByText(/template registered for this workspace's own jurisdiction/)
     ).toBeInTheDocument();
+  });
+
+  it("prints its times on the workspace clock", async () => {
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+    await renderPage();
+    // Saved at 21:10 UTC.
+    expect(document.body).toHaveTextContent("Updated Mar 28, 2026, 2:10 PM PDT");
+  });
+
+  it("hands the workspace zone to every section that prints a time", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/app/(app)/projects/[projectId]/page.tsx"), "utf8");
+    for (const section of ["ProjectFundingPanel", "ProjectEvidenceAndActivity", "ProjectDocumentsPanel", "ProjectActivityTimeline"]) {
+      expect(source, section).toMatch(new RegExp(`<${section}\\s+timeZone=\\{timeZone\\}`));
+    }
+    // The record log reads and types its days on the whole calendar.
+    const recordLog = source.slice(source.indexOf("<ProjectRiskAndDecisionLog"));
+    expect(recordLog.slice(0, recordLog.indexOf("/>"))).toContain("calendar={workspaceCalendar}");
   });
 
   it("names the workspace's home geography when the project has no study area", async () => {
@@ -2135,7 +2180,7 @@ describe("ProjectDetailPage", () => {
     expect(screen.getAllByText(/Refresh recommended/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Suggested Monitor/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/operators should refresh the supporting packet before leaning on it for final pursue language/i)
+      screen.getByText(/staff should refresh the supporting packet before leaning on it for final pursue language/i)
     ).toBeInTheDocument();
     expect(
       screen.getAllByText(/not proof of award likelihood/i).length
@@ -3325,6 +3370,15 @@ describe("ProjectDetailPage", () => {
       expect(screen.queryByText(/days? overdue/)).toBeNull();
     });
 
+    it("shows an obligation deadline on the workspace's clock and offers the award's editor to its owner", async () => {
+      seedOverdueAward();
+      await renderPage("funding");
+      expect(screen.getAllByText(/Obligation deadline Mar 31, 2026, 5:00\sPM UTC/)).toHaveLength(1);
+      expect(screen.getByText(/^Obligation due Mar 31, 2026, 5:00\sPM UTC/)).toBeInTheDocument();
+      fireEvent.click(screen.getByText("Edit award"));
+      expect(screen.getByLabelText("Award amount")).toHaveValue("200000");
+    });
+
     it("reads the award's obligated-on date on the card, the scan and the award row when the two dates differ (review 95)", async () => {
       seedOverdueAward();
       const [awardFixture] = (await fundingAwardsLimitMock()).data as Array<Record<string, unknown>>;
@@ -3555,6 +3609,25 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/No datasets linked yet\./i)).toBeInTheDocument();
     expect(screen.getByText(/No runs yet\./i)).toBeInTheDocument();
     expect(screen.queryByText(/could not be read, so this panel is unavailable/i)).toBeNull();
+  });
+
+  it("lists only this project's analysis runs, never the workspace's", async () => {
+    // A project with no runs once listed the workspace's five newest as its own.
+    const workspaceRun = { id: "run-other", title: "Another project's corridor", created_at: "2026-03-01T00:00:00Z", summary_text: null };
+    const answerByColumn = ((column: string) => ({
+      order: () => ({ limit: () => Promise.resolve({ data: column === "project_id" ? [] : [workspaceRun], error: null }) }),
+    })) as unknown as () => { order: typeof runsOrderMock };
+    runsEqMock.mockImplementation(answerByColumn);
+    try {
+      await renderPage("evidence");
+      expect(screen.getByText(/No runs yet\./i)).toBeInTheDocument();
+      expect(screen.queryByText(workspaceRun.title)).toBeNull();
+      await rerenderOnTab("record");
+      expect(screen.queryByText(workspaceRun.title)).toBeNull();
+      expect(new Set(runsEqMock.mock.calls.map((call: unknown[]) => call[0]))).toEqual(new Set(["project_id"]));
+    } finally {
+      runsEqMock.mockImplementation(() => ({ order: runsOrderMock }));
+    }
   });
 
   it("says linked datasets could not be read rather than that none are linked", async () => {

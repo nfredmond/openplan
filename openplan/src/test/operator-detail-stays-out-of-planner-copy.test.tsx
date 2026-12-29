@@ -616,7 +616,11 @@ describe("the ortho preview loader", () => {
         select: () => ({
           eq: () => ({
             eq: () => ({
-              order: async () => ({ data: null, error: { message: "permission denied for table aerial_artifact_custody" } }),
+              order: () => ({
+                order: () => ({
+                  range: async () => ({ data: null, error: { message: "permission denied for table aerial_artifact_custody" } }),
+                }),
+              }),
             }),
           }),
         }),

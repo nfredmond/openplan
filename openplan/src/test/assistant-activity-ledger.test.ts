@@ -8,26 +8,6 @@ import {
   type AssistantActionExecutionRow,
 } from "@/lib/assistant/activity-summary";
 
-/**
- * THE ASSISTANT ACTIVITY LEDGER'S READ, TESTED WHERE IT NOW LIVES.
- *
- * These assertions came from `assistant-activity-route.test.ts`, which covered
- * a GET endpoint nothing called: the page imported the same two functions
- * directly and ran its own query, so the route was a second answer that could
- * drift from the first. The route is gone (2026-08-21, the last entry on
- * `KNOWN_UNWIRED`) and the module moved to `src/lib/assistant/` — but the
- * DECISIONS it protected outlive the implementation, which is why they were
- * moved here rather than deleted with it.
- *
- * WHAT DID NOT COME ACROSS, and why that is not a loss: the route's zod cap on
- * `?limit=`. It existed because the route took a limit from the query string.
- * The page passes a fixed constant, so no user input reaches `.limit()` any
- * more and there is nothing left to cap. Its 401/400 branches went the same
- * way — there is no request to reject.
- *
- * MUTATION-VERIFIED — see the tail of this file.
- */
-
 const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_WORKSPACE = "22222222-2222-4222-8222-222222222222";
 
@@ -47,9 +27,10 @@ function chainCapturing(result: { data: unknown; error: unknown }) {
       calls.push([`order:${column}`, options]);
       return chain;
     },
-    limit: (count: number) => {
+    range: (from: number, to: number) => {
+      const count = to - from + 1;
       calls.push(["limit", count]);
-      return Promise.resolve(result);
+      return Promise.resolve({ count: 0, ...result });
     },
   };
   return { client: { from: vi.fn(() => chain) }, calls, selects };
@@ -64,7 +45,8 @@ describe("the assistant activity read is workspace-scoped", () => {
     await loadAssistantActivityRows(client as never, { workspaceId: WORKSPACE_ID, limit: 50 });
 
     expect(calls).toContainEqual(["workspace_id", WORKSPACE_ID]);
-    expect(calls).toContainEqual(["order:completed_at", { ascending: false }]);
+    expect(calls).toContainEqual(["order:started_at", { ascending: false }]);
+    expect(calls).toContainEqual(["order:id", { ascending: false }]);
     expect(calls).toContainEqual(["limit", 50]);
     expect(calls).not.toContainEqual(["workspace_id", OTHER_WORKSPACE]);
   });
@@ -77,7 +59,8 @@ describe("the assistant activity read is workspace-scoped", () => {
     await loadAssistantActivityRows(client as never, { workspaceId: WORKSPACE_ID, limit: 50 });
 
     expect(selects[0]).toBe(ASSISTANT_ACTIVITY_SELECT);
-    for (const column of ["action_kind", "outcome", "input_hash", "error_message"]) {
+    expect(selects[0]).not.toMatch(/input_|error_message|approval_id|chat|key/i);
+    for (const column of ["action_kind", "outcome", "started_at", "completed_at"]) {
       expect(ASSISTANT_ACTIVITY_SELECT_CORE).toContain(column);
     }
   });
@@ -95,11 +78,11 @@ describe("the assistant activity read is workspace-scoped", () => {
       },
       eq: () => chain,
       order: () => chain,
-      limit: () =>
+      range: () =>
         Promise.resolve(
           calls.length === 1
-            ? { data: null, error: { message: "column assistant_action_executions.acted_by does not exist" } }
-            : { data: [], error: null }
+            ? { data: null, error: { message: "column assistant_action_executions.actor_kind does not exist" } }
+            : { data: [], error: null, count: 0 }
         ),
     };
 
@@ -115,16 +98,15 @@ describe("the assistant activity read is workspace-scoped", () => {
   });
 
   it("reports a genuine failure rather than an empty ledger", async () => {
-    // Both reads failing is a real failure. An empty ledger here would say the
-    // agent has done nothing, which is the single most misleading thing this
-    // page could state.
-    const { client } = chainCapturing({ data: null, error: { message: "permission denied", code: "42501" } });
+    // A permission error is never grounds for a weaker second query.
+    const { client, selects } = chainCapturing({ data: null, error: { message: "permission denied", code: "42501" } });
 
     const result = await loadAssistantActivityRows(client as never, {
       workspaceId: WORKSPACE_ID,
       limit: 50,
     });
 
+    expect(selects).toHaveLength(1);
     expect(result.data).toBeNull();
     expect(result.error).toMatchObject({ message: "permission denied" });
     expect(result.authorshipAvailable).toBe(false);
@@ -135,14 +117,16 @@ describe("the activity summary counts what the ledger shows", () => {
   const rows = [
     { id: "a", action_kind: "generate_report_artifact", outcome: "succeeded", approval: "auto" },
     { id: "b", action_kind: "create_funding_opportunity", outcome: "failed", approval: "approval_required" },
-    { id: "c", action_kind: "generate_report_artifact", outcome: "succeeded", approval: "approval_required" },
+    { id: "c", action_kind: "generate_report_artifact", outcome: "succeeded", approval: "approval_required", actor_kind: "planner_agent" },
+    // A member's own save of a kind the agent needs approval for. It needed none.
+    { id: "d", action_kind: "create_project_record", outcome: "succeeded", approval: "approval_required", actor_kind: "user", execution_source: "manual" },
   ] as unknown as AssistantActionExecutionRow[];
 
   it("totals by outcome, by action, and by whether approval gated it", () => {
     const summary = buildAssistantActivitySummary(rows);
 
-    expect(summary.total).toBe(3);
-    expect(summary.byOutcome).toMatchObject({ succeeded: 2, failed: 1 });
+    expect(summary.total).toBe(4);
+    expect(summary.byOutcome).toMatchObject({ succeeded: 3, failed: 1 });
     expect(summary.byActionKind).toMatchObject({
       generate_report_artifact: 2,
       create_funding_opportunity: 1,

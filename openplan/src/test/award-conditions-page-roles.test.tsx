@@ -22,7 +22,9 @@ vi.mock("@/lib/supabase/server", () => ({
     },
   }),
 }));
-vi.mock("@/components/grants/award-condition-handoff", () => ({ AwardConditionHandoff: () => null }));
+vi.mock("@/components/grants/award-condition-handoff", () => ({
+  AwardConditionHandoff: ({ title, canWrite }: { title: string; canWrite: boolean }) => <div data-testid="conditions">{title}: {canWrite ? "form" : "read only"}</div>,
+}));
 vi.mock("@/components/projects/project-funding-award-creator", () => ({
   ProjectFundingAwardCreator: () => <div data-testid="award-form" />,
 }));
@@ -51,7 +53,7 @@ describe("the award conditions page offers the award form only to roles that can
   it("shows a member the form and where to add the missing award", async () => {
     await renderFor({ data: { role: "member" }, error: null });
     expect(screen.getByTestId("award-form")).toBeInTheDocument();
-    expect(screen.getByText("No matching award exists yet. Add it below, then select the returned award here.")).toBeInTheDocument();
+    expect(screen.getByText("No award is recorded for this grant yet. Record it below.")).toBeInTheDocument();
   });
 
   it.each([
@@ -61,9 +63,24 @@ describe("the award conditions page offers the award form only to roles that can
   ])("shows %s neither the form nor the hint to add one", async (_who, member) => {
     await renderFor(member);
     expect(screen.queryByTestId("award-form")).toBeNull();
-    expect(screen.getByText("No matching award exists yet.")).toBeInTheDocument();
-    expect(screen.queryByText(/Add it below/)).toBeNull();
+    expect(screen.getByText("No award is recorded for this grant yet.")).toBeInTheDocument();
+    expect(screen.queryByText(/Record it below/)).toBeNull();
     // The page itself still reads.
     expect(screen.getByText("Safe Routes 2027")).toBeInTheDocument();
+  });
+
+  // Walk defect 239: the conditions form was shown to every role.
+  it.each([
+    ["owner", "form"], ["admin", "form"], ["member", "form"], ["viewer", "read only"], ["auditor", "read only"],
+  ])("gives a %s the saved award's conditions as %s", async (role, mode) => {
+    tables.funding_awards = { data: [{ id: "award-1", title: "Crossing award", funding_opportunity_id: opportunity.id }], count: 1, error: null };
+    await renderFor({ data: { role }, error: null });
+    expect(screen.getByTestId("conditions")).toHaveTextContent(`Crossing award: ${mode}`);
+  });
+
+  it("gives a role that could not be read the conditions read only", async () => {
+    tables.funding_awards = { data: [{ id: "award-1", title: "Crossing award", funding_opportunity_id: opportunity.id }], count: 1, error: null };
+    await renderFor({ data: null, error: { message: "permission denied for table workspace_members" } });
+    expect(screen.getByTestId("conditions")).toHaveTextContent("Crossing award: read only");
   });
 });

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ContractState, ReceivedInvoice } from "@/lib/invoicing/contracts/schema";
 import { currentActuals } from "@/lib/invoicing/contracts/reconciliation";
-import { Field, inputClass, type CommandSender } from "./fields";
+import { Field, RecordedAt, inputClass, type CommandSender } from "./fields";
 const value=(d:FormData,key:string)=>String(d.get(key)??"");
 
 export function ContractAccessPanel({state,send,busy}:{state:ContractState;send:CommandSender;busy:boolean}) {
@@ -14,7 +14,7 @@ export function ContractAccessPanel({state,send,busy}:{state:ContractState;send:
  {grants.map(g=><p key={g.id}>{g.email}: {g.role}, version {g.version}, {g.active?"active":"revoked"}. {g.evidence}</p>)}<p className="text-sm">Share the address of this contract with the designated participant through your established communication process. This form does not send an invitation.</p></section>;
 }
 
-export function ReceivedInvoicePanel({state,send,busy}:{state:ContractState;send:CommandSender;busy:boolean}) {
+export function ReceivedInvoicePanel({state,send,busy,timeZone}:{state:ContractState;send:CommandSender;busy:boolean;timeZone?:string}) {
  const [selectedCorrection,setCorrecting]=useState<ReceivedInvoice>(),[error,setError]=useState("");
  const open=state.openForWork===true;
  const versions=state.receivedInvoices??[],latest=versions.filter(i=>!versions.some(n=>n.invoice_id===i.invoice_id&&n.version>i.version));
@@ -38,6 +38,6 @@ export function ReceivedInvoicePanel({state,send,busy}:{state:ContractState;send
  {latest.map(i=><article key={i.id} className="space-y-3 rounded border p-4"><h3 className="font-semibold [overflow-wrap:anywhere]">{i.content.number}: {inWords(i.state)}, version {i.version}</h3><p>{i.content.total} {i.content.currency} · {i.content.date}</p><p>{i.review_note}</p><a className="underline" href={`/api/invoicing/engagements/${state.engagement.id}/management/received-file?fileId=${i.content.fileId}`}>Download retained original</a>
  {open&&i.state==="returned"&&<Button variant="outline" disabled={busy} onClick={()=>setCorrecting(i)}>Correct returned invoice</Button>}
  {open&&manager&&["submitted","reviewed"].includes(i.state)&&<form className="space-y-3" onSubmit={async e=>{e.preventDefault();const d=new FormData(e.currentTarget);await send({kind:"received_review",requestId:crypto.randomUUID(),invoiceId:i.invoice_id,expectedVersion:i.version,state:value(d,"state") as "returned"|"reviewed"|"approved",note:value(d,"note"),matches:sources.filter(s=>value(d,s.id)!=="").map(s=>({entryId:s.entry_id,versionId:s.id,amount:value(d,s.id)}))});}}><Field label={`Review decision for ${i.content.number}`}><select name="state" className={inputClass}><option value="reviewed">PM reviewed</option><option value="returned">Return for correction</option>{finance&&i.state==="reviewed"&&<option value="approved">Finance approved</option>}</select></Field><Field label={`Review evidence for ${i.content.number}`}><textarea name="note" className={inputClass} required/></Field>{finance&&i.state==="reviewed"&&<fieldset><legend>Finance source matching, required for approval</legend>{sources.map(s=><Field key={s.id} label={`${s.command.sourceKey}: ${s.command.category}, ${s.amount} available before prior matches`}><input name={s.id} className={inputClass} placeholder="Amount matched to this invoice"/></Field>)}</fieldset>}<Button disabled={busy}>Retain exact-version review</Button></form>}
- <details><summary>Invoice history</summary>{versions.filter(v=>v.invoice_id===i.invoice_id).map(v=><p key={v.id}>Version {v.version}: {inWords(v.state)}, {v.content.total} {v.content.currency}, {v.created_at}. {v.review_note}</p>)}</details></article>)}
+ <details><summary>Invoice history</summary>{versions.filter(v=>v.invoice_id===i.invoice_id).map(v=><p key={v.id}>Version {v.version}: {inWords(v.state)}, {v.content.total} {v.content.currency}, <RecordedAt value={v.created_at} timeZone={timeZone}/>. {v.review_note}</p>)}</details></article>)}
  </section>;
 }

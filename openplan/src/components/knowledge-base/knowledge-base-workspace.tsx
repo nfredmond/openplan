@@ -18,6 +18,7 @@ import { navLabel } from "@/components/nav/nav-registry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -241,6 +242,11 @@ type KnowledgeBaseWorkspaceProps = {
    * reads on the same calendar. Absent means UTC.
    */
   timeZone?: string;
+  /**
+   * False for a read-only member, as the upload, paste, OCR and delete routes
+   * refuse one. Search, the project filter and downloads stay.
+   */
+  canWrite: boolean;
 };
 
 export function KnowledgeBaseWorkspace({
@@ -253,6 +259,7 @@ export function KnowledgeBaseWorkspace({
   library = null,
   ocrConfigured = false,
   timeZone = UTC_TIME_ZONE,
+  canWrite,
 }: KnowledgeBaseWorkspaceProps) {
   const [documents, setDocuments] = useState<KbDocumentRow[]>(initialDocuments);
   const [documentList, setDocumentList] = useState<KbDocumentListState>(() =>
@@ -652,6 +659,40 @@ export function KnowledgeBaseWorkspace({
     });
   }
 
+  // One selector, shown to everyone: it attaches uploads and filters the list.
+  const projectSelector = projects.length > 0 ? (
+      <label className="grid gap-1 text-sm sm:col-span-2">
+        <span className="text-foreground/70">
+          {canWrite ? "Project (optional, attaches new documents and filters the list below)" : "Project (filters the list below)"}
+        </span>
+        <select
+          className="module-select"
+          value={projectId}
+          onChange={(event) => void changeProject(event.target.value)}
+          disabled={busy || listLoading}
+          aria-label="Project for Knowledge Base documents"
+        >
+          <option value="">{canWrite ? "All documents · no project attachment" : "All documents"}</option>
+          {projects.map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : readFailures.projects ? (
+      // Disclose, never restrict. When the project read fails the selector
+      // cannot be built — but silently dropping it would leave a planner
+      // believing this workspace has no projects, and would let a search
+      // they meant to scope run workspace-wide without saying so.
+      <p className="module-note sm:col-span-2">
+        Your project list could not be read, so the project selector is not shown. This does
+        not mean the workspace has no projects. Uploads will not be attached to a project,
+        and the search below covers every document in the workspace rather than a project
+        you choose.
+      </p>
+    ) : null;
+
   return (
     <section className="module-page">
       <PageHeader title={navLabel("/knowledge-base")} description="Upload, search and download workspace documents.">
@@ -664,6 +705,7 @@ export function KnowledgeBaseWorkspace({
         </p>
       </PageHeader>
 
+      {canWrite ? (
       <div className="module-section-surface">
         <h2 className="module-section-title mb-4">Document upload and text entry</h2>
         <Tabs value={mode} onValueChange={(value) => setMode(value as "upload" | "paste")}>
@@ -704,38 +746,7 @@ export function KnowledgeBaseWorkspace({
                 disabled={busy}
               />
             </label>
-            {projects.length > 0 ? (
-              <label className="grid gap-1 text-sm sm:col-span-2">
-                <span className="text-foreground/70">
-                  Project (optional, attaches new documents and filters the list below)
-                </span>
-                <select
-                  className="module-select"
-                  value={projectId}
-                  onChange={(event) => void changeProject(event.target.value)}
-                  disabled={busy || listLoading}
-                  aria-label="Project for Knowledge Base documents"
-                >
-                  <option value="">All documents · no project attachment</option>
-                  {projects.map((project) => (
-                    <option key={project.id} value={project.id}>
-                      {project.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : readFailures.projects ? (
-              // Disclose, never restrict. When the project read fails the selector
-              // cannot be built — but silently dropping it would leave a planner
-              // believing this workspace has no projects, and would let a search
-              // they meant to scope run workspace-wide without saying so.
-              <p className="module-note sm:col-span-2">
-                Your project list could not be read, so the project selector is not shown. This does
-                not mean the workspace has no projects. Uploads will not be attached to a project,
-                and the search below covers every document in the workspace rather than a project
-                you choose.
-              </p>
-            ) : null}
+            {projectSelector}
           </div>
 
           <TabsContent value="upload" className="mt-3">
@@ -783,6 +794,12 @@ export function KnowledgeBaseWorkspace({
           {notice ? <p className="module-note">{notice}</p> : null}
         </div>
       </div>
+      ) : (
+        <div className="module-section-surface grid gap-3">
+          <ReadOnlyAccessNote />
+          {projectSelector}
+        </div>
+      )}
 
       <div className="module-section-surface">
         <div className="module-section-header">
@@ -1045,8 +1062,12 @@ export function KnowledgeBaseWorkspace({
                   // a planner to re-upload a plan the workspace already holds.
                   "No documents match these filters. Clearing them will show what is there. This is not a statement that the workspace has none."
                 : projectId
-                  ? "No documents are attached to this project yet. Pick it in the selector above and upload, or switch back to all documents. Other workspace documents may still exist."
-                  : "No documents yet. Upload a plan or paste text above to start building this workspace's library."}
+                  ? canWrite
+                    ? "No documents are attached to this project yet. Pick it in the selector above and upload, or switch back to all documents. Other workspace documents may still exist."
+                    : "No documents are attached to this project yet. Other workspace documents may still exist."
+                  : canWrite
+                    ? "No documents yet. Upload a plan or paste text above to start building this workspace's library."
+                    : "No documents yet."}
           </div>
         ) : (
           <ul className="module-record-list">
@@ -1120,7 +1141,7 @@ export function KnowledgeBaseWorkspace({
                   service: a button that answers 501 would be worse than no
                   button, and the sentence above already says why it is absent.
                 */}
-                {ocrConfigured && documentCanBeOcred(doc) ? (
+                {canWrite && ocrConfigured && documentCanBeOcred(doc) ? (
                   <Button
                     type="button"
                     variant="outline"
@@ -1137,15 +1158,17 @@ export function KnowledgeBaseWorkspace({
                     Read with OCR
                   </Button>
                 ) : null}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void deleteDocument(doc.id, doc.title)}
-                  aria-label={`Delete ${doc.title}`}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
+                {canWrite ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void deleteDocument(doc.id, doc.title)}
+                    aria-label={`Delete ${doc.title}`}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                ) : null}
               </li>
             ))}
           </ul>

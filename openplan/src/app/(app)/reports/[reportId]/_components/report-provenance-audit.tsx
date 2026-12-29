@@ -98,7 +98,8 @@ export function ReportProvenanceAudit({
   );
 
   return (
-    <article className="module-section-surface">
+    // "Refresh this report" links name the change list. With no list to show, they land here.
+    <article id={driftItems.length > 0 ? undefined : "drift-since-generation"} className="module-section-surface">
       <div className="flex items-center gap-3">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[0.5rem] bg-amber-500/10 text-amber-700 dark:text-amber-300">
           <ShieldCheck className="h-5 w-5" />

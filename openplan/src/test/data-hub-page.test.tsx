@@ -128,10 +128,6 @@ vi.mock("@/components/data-hub/data-hub-record-composer", () => ({
   },
 }));
 
-vi.mock("@/components/operations/workspace-runtime-cue", () => ({
-  WorkspaceRuntimeCue: () => <div data-testid="workspace-runtime-cue" />,
-}));
-
 /**
  * THE PANEL IS DOUBLED, AND WHAT IT IS DOUBLED FOR IS ITS PROPS.
  *

@@ -1,14 +1,26 @@
-import { UTC_TIME_ZONE, dateTimeInputOf, formatRecordedMoment, instantFromWallClock } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, calendarDayOf, dateTimeInputOf, formatRecordedMoment, instantFromWallClock } from "@/lib/time/workspace-calendar";
 import { validTimeZone } from "@/lib/work/deadlines";
 
-export type RecordedGrantDeadlines = { closesAt: string | null; decisionDueAt: string | null };
-export type GrantDeadlineDraft = { closesAt: string; decisionDueAt: string };
+export type RecordedGrantDeadlines = { opensAt: string | null; closesAt: string | null; decisionDueAt: string | null };
+export type GrantDeadlineDraft = { opensAt: string; closesAt: string; decisionDueAt: string };
 export type GrantDeadlinePatch = Partial<RecordedGrantDeadlines>;
 
 export const GRANT_DEADLINE_FIELDS = [
+  { name: "opensAt", label: "Application opening date" },
   { name: "closesAt", label: "Application closing deadline" },
   { name: "decisionDueAt", label: "Grant decision deadline" },
 ] as const;
+
+/**
+ * The day a grants.gov date-only marker stands for (00:00:00Z opens, 23:59:59Z
+ * closes), or null for a time somebody entered. Read on any other clock, the
+ * marker can fall on the day before or after the published one.
+ */
+function dateOnlyDayOf(value: string, kind: "opens" | "closes"): string | null {
+  const parsed = new Date(value);
+  const time = [parsed.getUTCHours(), parsed.getUTCMinutes(), parsed.getUTCSeconds()].join(":");
+  return time === (kind === "opens" ? "0:0:0" : "23:59:59") ? calendarDayOf(value, UTC_TIME_ZONE) : null;
+}
 
 /**
  * An opportunity date with its time. Records created from grants.gov
@@ -36,13 +48,7 @@ export function formatDeadline(
   if (!value) return "Not set";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
-  const isSentinel =
-    kind === "decision"
-      ? false
-      : kind === "opens"
-        ? parsed.getUTCHours() === 0 && parsed.getUTCMinutes() === 0 && parsed.getUTCSeconds() === 0
-        : parsed.getUTCHours() === 23 && parsed.getUTCMinutes() === 59 && parsed.getUTCSeconds() === 59;
-  if (!isSentinel) return formatRecordedMoment(value, validTimeZone(timeZone) ?? UTC_TIME_ZONE) ?? value;
+  if (kind === "decision" || !dateOnlyDayOf(value, kind)) return formatRecordedMoment(value, validTimeZone(timeZone) ?? UTC_TIME_ZONE) ?? value;
   const dateOnly = parsed.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -52,13 +58,22 @@ export function formatDeadline(
   return kind === "closes" ? `${dateOnly} (deadline time per NOFO)` : dateOnly;
 }
 
+/** A saved date as its field shows it: minutes on the workspace's clock, or the whole published day of a date-only marker. */
+function deadlineInputOf(name: keyof RecordedGrantDeadlines, value: string | null | undefined, timeZone: string): string {
+  const input = dateTimeInputOf(value, timeZone);
+  if (!value || !input || name === "decisionDueAt") return input;
+  const day = dateOnlyDayOf(value, name === "opensAt" ? "opens" : "closes");
+  if (!day) return input;
+  return `${day}T${name === "opensAt" ? "00:00" : "23:59"}`;
+}
+
 /** Display minutes on the workspace's clock without replacing the original timestamp strings. */
 export function grantDeadlineDraft(recorded: RecordedGrantDeadlines, timeZone: string): GrantDeadlineDraft {
   if (!validTimeZone(timeZone)) throw new Error("The workspace time zone could not be read. Reload before editing dates.");
-  const draft: GrantDeadlineDraft = { closesAt: "", decisionDueAt: "" };
+  const draft: GrantDeadlineDraft = { opensAt: "", closesAt: "", decisionDueAt: "" };
   for (const { name, label } of GRANT_DEADLINE_FIELDS) {
     const value = recorded[name];
-    draft[name] = dateTimeInputOf(value, timeZone);
+    draft[name] = deadlineInputOf(name, value, timeZone);
     if (value !== null && !draft[name]) throw new Error(`${label} could not be read. Reload before editing dates.`);
   }
   return draft;
@@ -88,7 +103,33 @@ export function grantDeadlinePatch(
     }
     patch[name] = instant;
   }
+  if (closingChangeBreaksOrder(recorded, patch, timeZone)) throw new Error(CLOSES_BEFORE_OPENS_MESSAGE);
   return patch;
+}
+
+export const CLOSES_BEFORE_OPENS_MESSAGE = "Applications close before they open. Check both dates.";
+
+/** Both values must be written the same way, two instants or two local entries. */
+export function closesBeforeOpens(dates: { opensAt?: string | null; closesAt?: string | null }): boolean {
+  if (!dates.opensAt || !dates.closesAt) return false;
+  return new Date(dates.closesAt).getTime() < new Date(dates.opensAt).getTime();
+}
+
+/**
+ * Whether an edit to either date leaves the closing before the opening. An edit
+ * to anything else passes, so a record saved in that order can still be worked on.
+ * A saved date-only marker counts as its published day on the workspace's clock.
+ */
+export function closingChangeBreaksOrder(
+  recorded: { opensAt?: string | null; closesAt?: string | null },
+  patch: { opensAt?: string | null; closesAt?: string | null },
+  timeZone: string
+): boolean {
+  if (patch.opensAt === undefined && patch.closesAt === undefined) return false;
+  return closesBeforeOpens({
+    opensAt: patch.opensAt === undefined ? deadlineInputOf("opensAt", recorded.opensAt, timeZone) : dateTimeInputOf(patch.opensAt, timeZone),
+    closesAt: patch.closesAt === undefined ? deadlineInputOf("closesAt", recorded.closesAt, timeZone) : dateTimeInputOf(patch.closesAt, timeZone),
+  });
 }
 
 /** Said in the form and again with the save, so the order is not missed. */

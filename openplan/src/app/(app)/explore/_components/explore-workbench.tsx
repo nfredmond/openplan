@@ -48,6 +48,9 @@ import { useWorkspaceGisMapBinding } from "@/components/cartographic/use-workspa
 import { useAerialOrthoMapBinding } from "@/components/cartographic/use-aerial-ortho-map-binding";
 import { ExploreResultsBoard } from "./explore-results-board";
 import { describeRequestFailure } from "@/lib/http/request-failure";
+import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
+import { ErrorState } from "@/components/ui/state-block";
 import { ExploreRunHistoryPanel } from "./explore-run-history-panel";
 import {
   buildCurrentMapViewState,
@@ -617,6 +620,9 @@ export function ExploreWorkbench({
     ]
   );
 
+  // The routes refuse this role a run, a report and a delete. Reading is open.
+  const readOnly = isReadOnlyWorkspaceRole(workspaceRole);
+
   const workspaceHelperText = useMemo(
     () => resolveWorkspaceHelperText({ workspaceLoadState, workspaceName, workspaceRole }),
     [workspaceLoadState, workspaceName, workspaceRole]
@@ -654,7 +660,7 @@ export function ExploreWorkbench({
   }, [analysisResult?.runId, currentMapViewState]);
 
   useEffect(() => {
-    if (!analysisResult?.runId) {
+    if (!analysisResult?.runId || readOnly) {
       return;
     }
 
@@ -674,7 +680,7 @@ export function ExploreWorkbench({
     }, 700);
 
     return () => window.clearTimeout(timeoutId);
-  }, [analysisResult?.runId, currentMapViewState]);
+  }, [analysisResult?.runId, currentMapViewState, readOnly]);
 
   useEffect(() => {
     if (!activeDatasetOverlayId) {
@@ -1077,27 +1083,34 @@ export function ExploreWorkbench({
               crashUserFilter={crashUserFilter}
             />
 
-            <ExploreStudyBriefControls
-              projects={workspaceProjects}
-              selectedProjectId={selectedProjectId}
-              onSelectedProjectIdChange={setSelectedProjectId}
-              queryText={queryText}
-              isQueryTooLong={isQueryTooLong}
-              reportTemplate={reportTemplate}
-              canSubmit={canSubmit}
-              blockReason={runBlockReason}
-              evaluateRunBlock={evaluateRunBlock}
-              isSubmitting={isSubmitting}
-              analysisRunId={analysisResult?.runId ?? null}
-              isGeneratingReport={isGeneratingReport}
-              isDownloadingPdf={isDownloadingPdf}
-              error={error}
-              onQueryTextChange={setQueryText}
-              onReportTemplateChange={setReportTemplate}
-              onRunAnalysis={runAnalysis}
-              onGenerateReport={generateReport}
-              onDownloadPdfReport={downloadPdfReport}
-            />
+            {!readOnly ? (
+              <ExploreStudyBriefControls
+                projects={workspaceProjects}
+                selectedProjectId={selectedProjectId}
+                onSelectedProjectIdChange={setSelectedProjectId}
+                queryText={queryText}
+                isQueryTooLong={isQueryTooLong}
+                reportTemplate={reportTemplate}
+                canSubmit={canSubmit}
+                blockReason={runBlockReason}
+                evaluateRunBlock={evaluateRunBlock}
+                isSubmitting={isSubmitting}
+                analysisRunId={analysisResult?.runId ?? null}
+                isGeneratingReport={isGeneratingReport}
+                isDownloadingPdf={isDownloadingPdf}
+                error={error}
+                onQueryTextChange={setQueryText}
+                onReportTemplateChange={setReportTemplate}
+                onRunAnalysis={runAnalysis}
+                onGenerateReport={generateReport}
+                onDownloadPdfReport={downloadPdfReport}
+              />
+            ) : (
+              <>
+                <ReadOnlyAccessNote />
+                {error ? <ErrorState compact title="Input review required" description={error} /> : null}
+              </>
+            )}
           </div>
         </div>
 
@@ -1112,6 +1125,7 @@ export function ExploreWorkbench({
         />
 
         <ExploreRunHistoryPanel
+          canDelete={!readOnly}
           workspaceId={workspaceId}
           analysisResult={analysisResult}
           comparisonRun={comparisonRun}

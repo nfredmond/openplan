@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ProjectRecordComposer } from "@/components/projects/project-record-composer";
 import { ProjectBudgetEditor } from "@/components/projects/project-budget-editor";
@@ -16,7 +17,7 @@ import { loadAerialMissionsAndPackagesForProject, loadAerialProjectPosture } fro
 import { buildProjectBudgetSnapshot, type DeliverableBudgetSummary } from "@/lib/projects/budget";
 import { loadProjectBudgetInputs, projectDeliverableReadState, type ProjectBudgetQuerySupabaseLike } from "@/lib/projects/budget-queries";
 import { buildProjectControlsSummary } from "@/lib/projects/controls";
-import { awardForNextObligation, buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { awardForNextObligation, buildProjectFundingStackSummary, sumLikelyFunding } from "@/lib/projects/funding";
 import { buildProjectSpineCrosslinkSummary, geographyLaneInput } from "@/lib/projects/project-spine-crosslinks";
 import { buildProjectSpineReadinessRollup } from "@/lib/projects/spine-readiness";
 import {
@@ -80,7 +81,7 @@ import {
   type ProjectCorridorRow,
 } from "@/lib/cartographic/project-corridor-record";
 import { deriveHomeMapView, HOME_GEOGRAPHY_VIEW_COLUMNS, homeGeographyLabel, parseWorkspaceHomeGeography } from "@/lib/workspaces/home-geography";
-import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import type {
   BillingInvoiceRow,
   FundingAwardRow,
@@ -315,37 +316,19 @@ export default async function ProjectDetailPage({
   // with per-source read outcomes, and the estimate's exact linked source.
   const documentsLane = await loadProjectDocumentsLane(supabase, project.id, project.workspace_id, project.estimated_cost_source_document_id);
 
-  // Prefer runs attributed to THIS project (run-provenance migration). A
-  // deployment without the project_id column falls back to the workspace-wide
-  // recency view this page always had — attribution is additive, not required.
-  const projectRunsResult = await supabase
-    .from("runs")
-    .select("id, title, created_at, summary_text")
-    .eq("project_id", project.id)
-    .order("created_at", { ascending: false })
-    .limit(5);
-  // Falling back is fine; falling back SILENTLY is not. When the attributed read
-  // fails for anything but a pending column, this page stops knowing how much
-  // analysis belongs to THIS project — the workspace-recency list that replaces
-  // it answers a different question — so the failure is disclosed and the
-  // analysis lane refuses rather than counting the substitute as project work.
-  const projectRunsPending = looksLikePendingSchema(projectRunsResult.error?.message);
-  const projectRunsReadFailed = collectUnlessPending(reads, "analysis runs attributed to this project", projectRunsResult);
-  const projectRunsAvailable = !projectRunsResult.error;
-  const attributedRuns = projectRunsAvailable ? (projectRunsResult.data ?? []) : [];
-
-  const recentRunsResult =
-    attributedRuns.length > 0
-      ? projectRunsResult
-      : await supabase
-          .from("runs")
-          .select("id, title, created_at, summary_text")
-          .eq("workspace_id", project.workspace_id)
-          .order("created_at", { ascending: false })
-          .limit(5);
-  const recentRunLane = laneOutcome(reads, "recent analysis runs for this project", recentRunsResult);
-  const recentRunsPending = recentRunLane.pending;
-  const recentRuns = recentRunLane.rows as RecentRun[];
+  // Only runs attributed to THIS project. With none, the page shows none:
+  // another project's runs are not this one's activity or evidence.
+  const projectRunLane = laneOutcome(
+    reads,
+    "analysis runs attributed to this project",
+    await supabase
+      .from("runs")
+      .select("id, title, created_at, summary_text")
+      .eq("project_id", project.id)
+      .order("created_at", { ascending: false })
+      .limit(5)
+  );
+  const recentRuns = projectRunLane.rows as RecentRun[];
 
   // Worker model runs attributed to this project — counted for the spine
   // crosslink board. THE ZERO WAS THE DEFECT: `error ? 0 : rows.length` is the
@@ -779,12 +762,7 @@ export default async function ProjectDetailPage({
   const monitorFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "monitor").length;
   const skipFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "skip").length;
   const openFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.opportunity_status === "open").length;
-  const pursuedFundingAmount = fundingOpportunities.reduce((sum, item) => {
-    if (item.awardRecorded || item.has_source_backed_issuance || item.decision_state !== "pursue" || item.opportunity_status === "awarded" || item.opportunity_status === "archived") {
-      return sum;
-    }
-    return sum + Number(item.expected_award_amount ?? 0);
-  }, 0);
+  const pursuedFundingAmount = sumLikelyFunding(fundingOpportunities, fundingAwards);
   const linkedRtpCycleCount = existingRtpLinks.length;
   const constrainedRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "constrained").length;
   const illustrativeRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "illustrative").length;
@@ -979,7 +957,7 @@ export default async function ProjectDetailPage({
     reports: projectReportsPending || reportArtifactsPending,
     grants: projectFundingProfilePending || fundingAwardsPending || fundingOpportunitiesPending || projectInvoicesPending,
     engagement: engagementCampaignLane.pending,
-    analysis: recentRunsPending || projectRunsPending || projectModelRunsPending,
+    analysis: projectRunLane.pending || projectModelRunsPending,
     aerial: aerialEvidencePending,
   };
   const laneUnreadable = {
@@ -988,7 +966,7 @@ export default async function ProjectDetailPage({
     grants:
       projectFundingProfileReadFailed || fundingAwardsReadFailed || fundingOpportunitiesReadFailed || projectInvoicesReadFailed,
     engagement: engagementCampaignLane.failed,
-    analysis: recentRunLane.failed || projectRunsReadFailed || projectModelRunsReadFailed || projectReportLane.failed,
+    analysis: projectRunLane.failed || projectModelRunsReadFailed || projectReportLane.failed,
     aerial: Boolean(aerialUnreadableReason),
   };
 
@@ -1031,12 +1009,8 @@ export default async function ProjectDetailPage({
       handoffReadyCount: strongestEngagementEvidence?.engagementReadyForHandoffCount ?? 0,
     },
     analysis: {
-      // Project-attributed runs (analysis + worker) when provenance is
-      // available; the workspace-recency fallback otherwise.
-      recentRunCount:
-        attributedRuns.length > 0 || projectModelRunCount > 0
-          ? attributedRuns.length + projectModelRunCount
-          : (recentRuns?.length ?? 0),
+      // This project's own analysis and worker runs.
+      recentRunCount: recentRuns.length + projectModelRunCount,
       comparisonBackedReportCount,
     },
     safety: {
@@ -1176,7 +1150,7 @@ export default async function ProjectDetailPage({
     overview: { reports: projectReportLane.failed, stageGates: !stageGateSummary?.decisionsRead.readable },
     delivery: { milestones: projectMilestonesReadFailed, submittals: projectSubmittalsReadFailed },
     funding: { profile: projectFundingProfileReadFailed, awards: fundingAwardsReadFailed, opportunities: fundingOpportunitiesReadFailed, invoices: projectInvoicesReadFailed },
-    evidence: { datasets: datasetLinkLane.failed, runs: recentRunLane.failed, aerial: Boolean(aerialUnreadableReason) },
+    evidence: { datasets: datasetLinkLane.failed, runs: projectRunLane.failed, aerial: Boolean(aerialUnreadableReason) },
     record: { risks: risksReadFailed, issues: issuesReadFailed, decisions: decisionsReadFailed, meetings: meetingsReadFailed },
   });
 
@@ -1209,6 +1183,7 @@ export default async function ProjectDetailPage({
       </nav>
 
       <h1 className="module-intro-title">{project.name}</h1>
+      {isReadOnlyWorkspaceRole(projectRole) ? <ReadOnlyAccessNote /> : null}
 
       {reads.any ? (
         <StateBlock
@@ -1287,7 +1262,7 @@ export default async function ProjectDetailPage({
       </PageTabPanel>
 
       <PageTabPanel tabKey="delivery" active={activeTab === "delivery"}>
-          <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={deliverableReadState === "readable" ? ["milestone", "submittal", "deliverable"] : ["milestone", "submittal"]} />
+          {canAccessWorkspaceAction("plans.write", projectRole) ? <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={deliverableReadState === "readable" ? ["milestone", "submittal", "deliverable"] : ["milestone", "submittal"]} /> : null}
 
           <ProjectDeliveryBoard
             project={project}
@@ -1397,7 +1372,7 @@ export default async function ProjectDetailPage({
             linkedDatasets={linkedDatasets}
             linkedDatasetsReadFailed={datasetLinkLane.failed}
             recentRuns={recentRuns}
-            recentRunsReadFailed={recentRunLane.failed}
+            recentRunsReadFailed={projectRunLane.failed}
             aerialProjectPosture={aerialProjectPosture}
             aerialProjectPostureDetail={aerialProjectPostureDetail}
             aerialMissions={aerialMissions}
@@ -1406,13 +1381,14 @@ export default async function ProjectDetailPage({
             aerialSchemaPending={aerialEvidencePending}
             projectId={project.id}
             projectPlaceLabel={project.place_label ?? null}
+            canWrite={canAccessWorkspaceAction("programs.write", projectRole)}
           />
 
           <ProjectDocumentsPanel timeZone={timeZone} library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />
       </PageTabPanel>
 
       <PageTabPanel tabKey="record" active={activeTab === "record"}>
-          <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={["risk", "issue", "decision", "meeting"]} />
+          {canAccessWorkspaceAction("plans.write", projectRole) ? <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={["risk", "issue", "decision", "meeting"]} /> : null}
 
           <ProjectRiskAndDecisionLog
             projectId={project.id}

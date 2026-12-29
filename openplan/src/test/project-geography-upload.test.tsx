@@ -36,7 +36,10 @@ vi.mock("next/navigation", () => ({
 // The picker owns a Mapbox surface and has its own tests. Here it only has to
 // exist; nothing in this file draws anything.
 vi.mock("@/components/engagement/geometry-picker-map", () => ({
-  GeometryPickerMap: () => <div data-testid="geometry-picker" />,
+  EN_GEOMETRY_PICKER_WORDS: { mapUnavailable: "You can still tell us what you think." },
+  GeometryPickerMap: ({ words }: { words?: { mapUnavailable: string } }) => (
+    <div data-testid="geometry-picker">{words?.mapUnavailable}</div>
+  ),
 }));
 
 const PROJECT_ID = "44444444-4444-4444-8444-444444444444";
@@ -86,6 +89,16 @@ function bodyOf(call: unknown[] | undefined): Record<string, unknown> {
 function callsTo(fetchMock: ReturnType<typeof vi.fn>, path: string) {
   return fetchMock.mock.calls.filter(([url]) => String(url).endsWith(path));
 }
+
+describe("project maps that cannot be drawn", () => {
+  it("tell staff what to use instead, not what a survey tells the public", async () => {
+    render(panel());
+    expect(await screen.findByText("This map is unavailable. Use a map file, or type the latitude and longitude.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /corridor/i }));
+    expect(await screen.findByText("This map is unavailable. Use a map file instead.")).toBeInTheDocument();
+  });
+});
 
 describe("project geography, from a file", () => {
   let fetchMock: ReturnType<typeof vi.fn>;

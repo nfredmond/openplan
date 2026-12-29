@@ -117,6 +117,7 @@ export class GtfsClientController {
  async review(feedId: string, versionId: string) {
   feedId = z.string().uuid().parse(feedId); versionId = z.string().uuid().parse(versionId);
   const reply = await this.json(`/api/gtfs/versions/${versionId}/review?workspaceId=${this.options.scope.workspaceId}`);
+  if (reply.status === 409) throw new Error("The version in use changed. Read the version again.");
   if (!reply.ok) throw new Error(`Completed transit review is unavailable (${reply.status}).`);
   return readGtfsClientReview(reply.body, { feedId, versionId });
  }

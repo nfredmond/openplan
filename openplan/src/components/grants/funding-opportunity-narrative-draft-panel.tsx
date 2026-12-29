@@ -7,6 +7,7 @@ import { loadOnUse } from "@/components/ui/load-on-use";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { NarrativeGroundingSummaryLine } from "@/components/grants/narrative-grounding-line";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const NarrativeDraftText = loadOnUse<{ markdown: string }>("The draft", () =>
   import("@/components/grants/narrative-draft-text").then((module) => module.NarrativeDraftText)
@@ -23,24 +24,18 @@ export type FundingOpportunityNarrativeDraftRow = {
   total_sentence_count?: number | null;
 };
 
-function formatCreatedAt(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 export function FundingOpportunityNarrativeDraftPanel({
   opportunityId,
   initialDraft,
+  canGenerate,
+  calendar,
 }: {
   opportunityId: string;
   initialDraft: FundingOpportunityNarrativeDraftRow | null;
+  /** May write grants (programs.write). A read-only member sees the saved draft only. */
+  canGenerate: boolean;
+  /** The workspace's calendar. The draft's time is shown on its clock with the zone named. */
+  calendar: WorkspaceCalendar | null;
 }) {
   const [draft, setDraft] = useState<FundingOpportunityNarrativeDraftRow | null>(initialDraft);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -102,31 +97,34 @@ export function FundingOpportunityNarrativeDraftPanel({
     }
   }
 
+  if (!canGenerate && !draft) return null;
+
   return (
     <div className="module-note mt-4 text-sm" data-testid="narrative-draft-panel">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h4 className="font-semibold text-foreground">Grant narrative draft</h4>
           <p className="mt-1 text-muted-foreground">
-            Drafts a 3-5 paragraph need/readiness narrative grounded in this opportunity, its linked
-            project funding summary, and stored modeling evidence. Always operator-reviewed before it
-            leaves OpenPlan.
+            Drafts three to five paragraphs on need and readiness from this opportunity, the
+            funding of its project and saved modeling evidence. Review it before you use it.
           </p>
         </div>
         <StatusBadge tone="warning">AI draft: review before use</StatusBadge>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={isGenerating} onClick={handleGenerate}>
-          {isGenerating ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : draft ? (
-            <RefreshCw className="h-4 w-4" />
-          ) : (
-            <PenLine className="h-4 w-4" />
-          )}
-          {draft ? "Regenerate draft" : "Draft narrative"}
-        </Button>
+        {canGenerate ? (
+          <Button type="button" variant="outline" size="sm" disabled={isGenerating} onClick={handleGenerate}>
+            {isGenerating ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : draft ? (
+              <RefreshCw className="h-4 w-4" />
+            ) : (
+              <PenLine className="h-4 w-4" />
+            )}
+            {draft ? "Regenerate draft" : "Draft narrative"}
+          </Button>
+        ) : null}
         {draft ? (
           <Button type="button" variant="outline" size="sm" onClick={handleCopy}>
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -151,7 +149,7 @@ export function FundingOpportunityNarrativeDraftPanel({
         <div className="mt-3 space-y-2">
           <p className="text-label font-semibold text-foreground/70">
             {draft.source === "ai" ? "AI draft" : "Draft"}
-            {draft.model ? ` · ${draft.model}` : ""} · {formatCreatedAt(draft.created_at)}
+            {draft.model ? ` · ${draft.model}` : ""} · {formatWorkspaceRecordTime(draft.created_at, calendar)}
           </p>
           <NarrativeGroundingSummaryLine
             groundingJson={draft.grounding_json}

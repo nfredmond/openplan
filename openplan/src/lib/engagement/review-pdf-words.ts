@@ -11,8 +11,9 @@
  */
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 import { SURVEY_QUESTION_TYPES, type SurveyQuestionType } from "./survey";
+import { escOr } from "@/lib/export/html-escape";
 
-const escapeHtml = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const escapeHtml = (value: unknown) => escOr(value, "");
 
 /**
  * Printed on the cover and above the identifiers. A public copy holds fewer

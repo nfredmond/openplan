@@ -2236,6 +2236,9 @@ async function loadModuleLaneContext(
   };
 }
 
+/** How many of a project's newest runs are read. A full read is not a total. */
+export const PROJECT_RECENT_RUN_LIMIT = 5;
+
 async function loadProjectContext(
   supabase: SupabaseLike,
   userId: string,
@@ -2346,12 +2349,14 @@ async function loadProjectContext(
           templateId: boundStageGateTemplateId,
         })
       : Promise.resolve(null),
+    // This project's own runs. The workspace's newest are not its evidence.
     supabase
       .from("runs")
       .select("id, title, created_at, summary_text")
       .eq("workspace_id", project.workspace_id)
+      .eq("project_id", project.id)
       .order("created_at", { ascending: false })
-      .limit(5),
+      .limit(PROJECT_RECENT_RUN_LIMIT),
     supabase
       .from("data_dataset_project_links")
       .select("dataset_id, relationship_type, linked_at")
@@ -2650,7 +2655,7 @@ async function loadProjectContext(
       opportunitiesUnavailable: !opportunitiesAvailable,
       openCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => ["open", "upcoming"].includes(opportunity.opportunity_status ?? "")).length : null,
       closingSoonCount: opportunitiesAvailable ? closingSoonFundingOpportunities.length : null,
-      decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(actionableFundingOpportunities, nowForDecisions) : null,
+      decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(fundingOpportunities, nowForDecisions) : null,
       overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,
       activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === "pursue").length : null,
       pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === "pursue").length : null,
@@ -3617,7 +3622,7 @@ async function loadProgramContext(
       opportunitiesUnavailable: !opportunitiesAvailable,
       openCount: opportunitiesAvailable ? fundingOpenCount : null,
       closingSoonCount: opportunitiesAvailable ? fundingClosingSoonCount : null,
-      decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(actionableFundingOpportunities, nowForDecisions) : null,
+      decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(fundingOpportunities, nowForDecisions) : null,
       overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,
       activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === "pursue").length : null,
       pursueCount: opportunitiesAvailable ? fundingPursueCount : null,

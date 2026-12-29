@@ -66,7 +66,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
 describe("decision link editor", () => {
   it("opens from the actual response builder and retains a reviewed link before sending", async () => {
     const backend = server();
-    render(<EngagementCloseLoopBuilder workspaceId={props.workspaceId} userId={props.actorId} campaignId={props.campaignId} categories={[]} initialEntries={props.responses} />);
+    render(<EngagementCloseLoopBuilder canWrite workspaceId={props.workspaceId} userId={props.actorId} campaignId={props.campaignId} categories={[]} initialEntries={props.responses} />);
     expect(backend.fetcher).not.toHaveBeenCalled();
     await open(); await review();
     fireEvent.change(screen.getByLabelText("Reason for this link or change"), { target: { value: "SYNTHETIC crossing decision follows this response" } });

@@ -19,9 +19,11 @@ function buildSupabase({
   missions,
   packages,
   updateError,
+  failPage,
 }: {
   missions: Array<{ id: string; status: string }>;
   packages: Array<{ status: string; verification_readiness: string }>;
+  failPage?: number;
   updateError?: { message: string; code?: string } | null;
 }) {
   const capturedUpsert: { values?: AerialPostureUpsertValues; options?: { onConflict?: string } } = {
@@ -30,36 +32,25 @@ function buildSupabase({
   };
 
   const from = vi.fn((table: string) => {
-    if (table === "aerial_missions") {
-      return {
-        select: vi.fn(() => ({
-          eq: vi.fn((col1: string, val1: string) => ({
-            eq: vi.fn(async (col2: string, val2: string) => {
-              void col1;
-              void val1;
-              void col2;
-              void val2;
-              return { data: missions, error: null };
-            }),
-          })),
-        })),
+    if (table === "aerial_missions" || table === "aerial_evidence_packages") {
+      let rows: unknown[] = table === "aerial_missions" ? missions : packages;
+      const query = {
+        select: () => query,
+        eq: () => query,
+        in: (_column: string, ids: string[]) => {
+          expect(ids.length).toBeLessThanOrEqual(100);
+          rows = packages.filter((_, index) => ids.includes(missions[index % missions.length]?.id));
+          return query;
+        },
+        order: (field: string) => {
+          expect(field).toBe("id");
+          return query;
+        },
+        range: async (from: number, to: number) => from === failPage
+          ? { data: null, error: { message: "page unavailable" } }
+          : { data: rows.slice(from, Math.min(to + 1, from + 50)), error: null },
       };
-    }
-
-    if (table === "aerial_evidence_packages") {
-      return {
-        select: vi.fn(() => ({
-          eq: vi.fn((col: string, val: string) => ({
-            in: vi.fn(async (col2: string, ids: string[]) => {
-              void col;
-              void val;
-              void col2;
-              void ids;
-              return { data: packages, error: null };
-            }),
-          })),
-        })),
-      };
+      return query;
     }
 
     // Posture is written to the aerial-owned table via upsert (keyed on project_id),
@@ -127,6 +118,26 @@ describe("rebuildAerialProjectPosture", () => {
       updated_at: "2026-04-16T14:30:00.000Z",
     });
     expect(capturedUpsert.options).toEqual({ onConflict: "project_id" });
+  });
+
+  it("counts all visits and packages across capped pages and id batches", async () => {
+    const { supabase } = buildSupabase({
+      missions: Array.from({ length: 1001 }, (_, i) => ({ id: String(i), status: "planned" })),
+      packages: Array.from({ length: 1002 }, () => ({ status: "ready", verification_readiness: "ready" })),
+    });
+    const result = await rebuildAerialProjectPosture({ supabase, projectId: "project", workspaceId: "workspace" });
+    expect(result.posture).toMatchObject({ missionCount: 1001, readyPackageCount: 1002 });
+  });
+
+  it("does not replace the project count with part of the package list", async () => {
+    const { supabase, capturedUpsert } = buildSupabase({
+      missions: [{ id: "one", status: "planned" }],
+      packages: Array.from({ length: 51 }, () => ({ status: "ready", verification_readiness: "ready" })),
+      failPage: 50,
+    });
+    const result = await rebuildAerialProjectPosture({ supabase, projectId: "project", workspaceId: "workspace" });
+    expect(result.error?.message).toBe("page unavailable");
+    expect(capturedUpsert.values).toBeUndefined();
   });
 
   it("writes a zero posture when the project has no missions", async () => {

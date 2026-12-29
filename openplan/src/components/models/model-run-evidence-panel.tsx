@@ -433,6 +433,8 @@ function formatServiceFound(provenance: TransitFeedProvenance): string | null {
 }
 
 type ModelRunEvidencePanelProps = {
+  /** models.write, as the relaunch route checks. */
+  canWrite: boolean;
   modelId: string;
   modelRunId: string;
   runTitle: string;
@@ -459,6 +461,7 @@ type ModelRunEvidencePanelProps = {
 };
 
 export function ModelRunEvidencePanel({
+  canWrite,
   modelId,
   modelRunId,
   runTitle,
@@ -530,7 +533,7 @@ export function ModelRunEvidencePanel({
    */
   const relaunchNotice = modelRelaunchNotice(recovery);
   const canRelaunch =
-    relaunchNotice === null && isWorkerExecutedRunMode(engineKey) && routeAcceptsRelaunchOfStatus(runStatus);
+    canWrite && relaunchNotice === null && isWorkerExecutedRunMode(engineKey) && routeAcceptsRelaunchOfStatus(runStatus);
   const packetHref = `/api/models/${modelId}/runs/${modelRunId}/evidence-packet`;
   const runMode = useMemo(() => getManagedRunModeDefinition(engineKey), [engineKey]);
 
@@ -757,7 +760,7 @@ export function ModelRunEvidencePanel({
               ? "What went into this run and what came out: inputs, sources, results, and caveats. Refresh it after the worker runs again."
               : canRelaunch
                 ? "This worker run can be reset and queued again without leaving the model page."
-                : isWorkerExecutedRunMode(engineKey) && routeAcceptsRelaunchOfStatus(runStatus)
+                : relaunchNotice !== null && isWorkerExecutedRunMode(engineKey) && routeAcceptsRelaunchOfStatus(runStatus)
                   ? relaunchNotice
                   : "Evidence becomes available after the run completes successfully."}
           </p>

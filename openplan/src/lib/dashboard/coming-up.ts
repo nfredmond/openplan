@@ -36,6 +36,8 @@ export type ComingUpItem = {
   title: string;
   /** Calendar date, `YYYY-MM-DD`. */
   dueOn: string;
+  /** The record's other date in words, as My Work says it ("Call closes Jan 5, 2027"). */
+  otherDate?: string | null;
   href: string;
   projectName: string | null;
   /** The source's deadline status. The rail groups items by the workspace day. */
@@ -122,6 +124,7 @@ export function comingUpFromMyWork(items: readonly MyWorkItem[], timeZone: strin
         kind,
         title: item.title,
         dueOn,
+        otherDate: item.otherDate ?? null,
         href: item.href,
         projectName: item.projectName,
         overdue: item.isOverdue,

@@ -71,6 +71,7 @@ const postureMaybeSingleMock = vi.fn();
 /** Captures what the jobs loader actually projected. */
 const jobsSelectSpy = vi.fn();
 const jobsLimitMock = vi.fn();
+const workspaceCalendarMock = vi.fn();
 const jobsEqSpy = vi.fn();
 
 function missionChain(): Record<string, unknown> {
@@ -79,7 +80,15 @@ function missionChain(): Record<string, unknown> {
 }
 
 function packagesChain(): Record<string, unknown> {
-  const chain = { select: () => chain, eq: () => chain, order: packagesOrderMock };
+  const chain = {
+    select: () => chain,
+    eq: () => chain,
+    order: () => chain,
+    range: async (from: number, to: number) => {
+      const result = await packagesOrderMock();
+      return { ...result, data: result.data?.slice(from, to + 1) ?? null };
+    },
+  };
   return chain;
 }
 
@@ -99,7 +108,11 @@ function custodyChain(): Record<string, unknown> {
       return chain;
     },
     eq: () => chain,
-    order: custodyOrderMock,
+    order: (field: string) => field === "kind" ? custodyOrderMock() : chain,
+    range: async (from: number, to: number) => {
+      const result = await custodyOrderMock();
+      return { ...result, data: result.data?.slice(from, to + 1) ?? null };
+    },
   };
   return chain;
 }
@@ -126,6 +139,7 @@ const fromMock = vi.fn((table: string) => {
   if (table === "aerial_project_posture") return postureChain();
   if (table === "aerial_processing_jobs") return jobsChain();
   if (table === "aerial_artifact_custody") return custodyChain();
+  if (table === "workspaces") return { select: () => ({ eq: () => ({ maybeSingle: workspaceCalendarMock }) }) };
   throw new Error(`Unexpected table: ${table}`);
 });
 
@@ -148,6 +162,7 @@ vi.mock("next/link", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: (...args: unknown[]) => createClientMock(...args),
+  createServiceRoleClient: () => ({}),
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
@@ -239,6 +254,7 @@ function installMissionPageMocks() {
     packagesOrderMock.mockResolvedValue({ data: [], error: null });
     postureMaybeSingleMock.mockResolvedValue({ data: null, error: null });
   jobsLimitMock.mockResolvedValue({ data: [jobRow()], error: null });
+  workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Denver", home_country_code: null }, error: null });
 }
 
 /** The env this file rewrites, captured once so every describe can restore it. */
@@ -258,6 +274,51 @@ function restoreEnv() {
 describe("aerial mission processing jobs are visible", () => {
   beforeEach(installMissionPageMocks);
   afterEach(restoreEnv);
+
+  it("shows a planned mission without a processing failure and dates the project summary on its clock", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Denver", home_country_code: "US" }, error: null });
+    const projectId = "44444444-4444-4444-8444-444444444444";
+    missionMaybeSingleMock.mockResolvedValue({
+      data: { id: MISSION_ID, workspace_id: WORKSPACE_ID, status: "planned", title: "New visit",
+        mission_type: "general", project_id: projectId, projects: { id: projectId, name: "Park" },
+        created_at: "2026-12-29T01:18:00Z", updated_at: "2026-12-29T01:18:00Z" },
+      error: null,
+    });
+    postureMaybeSingleMock.mockResolvedValue({
+      data: { posture: { missionCount: 1, readyPackageCount: 0, verificationReadiness: "none",
+        activeMissionCount: 0, completeMissionCount: 0 }, updated_at: "2026-12-29T01:18:00Z" },
+      error: null,
+    });
+    jobsLimitMock.mockResolvedValue({ data: [], error: null });
+    const text = (await renderMissionPage("map")).textContent;
+    expect(text).toContain("No imagery processed yet.");
+    // Photos may already be uploaded, and a viewer cannot add any.
+    expect(text).not.toContain("Add photos");
+    expect(text).toContain("No packages yet");
+    expect(text).not.toContain("ortho_preview");
+    expect(text).toContain("0 ready · 1 mission");
+    expect(text).not.toContain("No missions yet");
+    expect(text).toContain("December 28, 2026 at 18:18 (America/Denver)");
+  });
+
+  it("counts every package even when a mission has more than 1,000", async () => {
+    packagesOrderMock.mockResolvedValue({
+      data: Array.from({ length: 1001 }, (_, i) => ({
+        id: String(i), status: "ready", title: "Output", verification_readiness: "ready",
+        package_type: "orthomosaic", updated_at: "2026-08-11T09:00:00Z",
+      })),
+      error: null,
+    });
+    const text = (await renderMissionPage("map")).textContent;
+    expect(text).toContain("1001 ready · 1001 total");
+  });
+
+  it("does not claim no imagery was processed if the job history is unreadable", async () => {
+    jobsLimitMock.mockResolvedValue({ data: null, error: { message: "offline" } });
+    const text = (await renderMissionPage("map")).textContent;
+    expect(text).not.toContain("No imagery processed yet");
+    expect(text).toContain("No map preview is available");
+  });
 
   it("asks the database for the columns it renders", async () => {
     await renderMissionPage();
@@ -295,6 +356,21 @@ describe("aerial mission processing jobs are visible", () => {
 
     expect(jobsEqSpy).toHaveBeenCalledWith("workspace_id", WORKSPACE_ID);
     expect(jobsEqSpy).toHaveBeenCalledWith("mission_id", MISSION_ID);
+  });
+
+  // Noon UTC on the 24th is already the 25th in Kiritimati and nowhere west of it.
+  it("prints the mission's days on the workspace calendar, not the server's", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "Pacific/Kiritimati", home_country_code: "KI" }, error: null });
+    const mission = (await missionMaybeSingleMock()).data;
+    missionMaybeSingleMock.mockResolvedValue({
+      data: { ...mission, collected_at: "2026-12-20", created_at: "2026-12-24T12:00:00Z", updated_at: "2026-12-24T12:00:00Z" },
+      error: null,
+    });
+    const text = (await renderMissionPage("map")).textContent ?? "";
+
+    expect(text).toContain("CollectedDec 20, 2026");
+    expect(text).toContain("CreatedDec 25, 2026");
+    expect(text).toContain("UpdatedDec 25, 2026");
   });
 
   it("shows a live job's status and its reported progress", async () => {
@@ -805,7 +881,7 @@ describe("the processing request control's refusals", () => {
           JSON.stringify({
             workerConfigured: true,
             workerContract: "v1.1",
-            storedImagery: { status: "counted", count: 2 },
+            storedImagery: { status: "counted", count: 2, total: 2 },
           }),
           { status: 200, headers: { "content-type": "application/json" } }
         );
@@ -843,6 +919,38 @@ describe("the processing request control's refusals", () => {
     const posted = JSON.parse(String((postCalls[0][1] as RequestInit).body));
     expect(posted).not.toHaveProperty("imageryZipUrl");
     expect(posted.presetId).toBe("balanced");
+  });
+
+  it("names photos processing cannot use and leaves them out only when the planner says so", async () => {
+    const json = (body: unknown, status = 200) => Response.json(body, { status });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json({ workerConfigured: true, workerContract: "v1.1", storedImagery: { status: "counted", count: 480, total: 960 } }))
+      .mockResolvedValueOnce(json({ error: "stored_imagery_unsupported", detail: "Nothing was sent. It cannot use b.dng.", canLeaveOut: true }, 422))
+      .mockResolvedValueOnce(json({ requestId: "r-1", status: "accepted", imageryType: "photo_manifest", photosSent: 480, photosLeftOut: 480 }, 202));
+    vi.stubGlobal("fetch", fetchMock);
+    const form = renderForm();
+    expect(await screen.findByTestId("aerial-stored-photos-source")).toHaveTextContent(
+      "480 of 960 stored photos on this mission can be processed."
+    );
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.submit(form);
+    expect(await screen.findByRole("alert")).toHaveTextContent("b.dng");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Leave out photos that cannot be processed" }));
+    fireEvent.submit(form);
+    expect(await screen.findByRole("status")).toHaveTextContent("The worker accepted 480 of 960 stored photos.");
+    const sent = fetchMock.mock.calls.slice(1).map((call) => JSON.parse(String(call[1].body)));
+    expect(sent[0]).not.toHaveProperty("leaveOutUnreadable");
+    expect(sent[1].leaveOutUnreadable).toBe(true);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("does not call a mission empty when none of its stored photos can be processed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      Response.json({ workerConfigured: true, workerContract: "v1.1", storedImagery: { status: "counted", count: 0, total: 3 } })));
+    renderForm();
+    expect(await screen.findByTestId("aerial-stored-photos-source")).toHaveTextContent(
+      "0 of 3 stored photos on this mission can be processed. Upload JPEG or TIFF copies first."
+    );
   });
 });
 

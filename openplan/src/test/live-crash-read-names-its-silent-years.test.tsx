@@ -201,7 +201,7 @@ describe("the live-read banner and the years it asked for", () => {
     const response = await partialYearResponse(answered, requested);
     vi.stubGlobal("fetch", routedFetch(response) as unknown as typeof fetch);
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     fireEvent.click(screen.getByText("pick-area"));
     await waitFor(() => expect(screen.getByText(/Retrieve crash data/i)).toBeInTheDocument());
     fireEvent.click(screen.getByText(/Retrieve crash data/i));
@@ -229,7 +229,7 @@ describe("the live-read banner and the years it asked for", () => {
     const response = await partialYearResponse(requested, requested);
     vi.stubGlobal("fetch", routedFetch(response) as unknown as typeof fetch);
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     fireEvent.click(screen.getByText("pick-area"));
     await waitFor(() => expect(screen.getByText(/Retrieve crash data/i)).toBeInTheDocument());
     fireEvent.click(screen.getByText(/Retrieve crash data/i));
@@ -248,7 +248,7 @@ describe("the live-read banner and the years it asked for", () => {
     const response = await partialYearResponse([], requested);
     vi.stubGlobal("fetch", routedFetch(response) as unknown as typeof fetch);
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     fireEvent.click(screen.getByText("pick-area"));
     await waitFor(() => expect(screen.getByText(/Retrieve crash data/i)).toBeInTheDocument());
     fireEvent.click(screen.getByText(/Retrieve crash data/i));

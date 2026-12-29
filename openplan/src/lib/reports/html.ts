@@ -112,6 +112,7 @@ import type { FrozenReportAerialOrthoSnapshotV1 } from "@/lib/reports/aerial-ort
 import { buildEvidenceDescriptor, type EvidenceDescriptorV1 } from "@/lib/evidence/evidence-descriptor";
 import type { JurisdictionReadinessPayload, ProjectJurisdictionReadinessPayload, ProjectJurisdictionReadinessExportPayload, LegacyProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import type { ReportProjectJurisdictionSchemaPendingPayload } from "./project-jurisdiction";
+import { esc } from "@/lib/export/html-escape";
 
 /**
  * The disclosure label rendered over every included AI narrative block.
@@ -406,15 +407,6 @@ export type CampaignReportGenerationData = {
   citedModelRuns?: ReportCitedModelRun[];
   citedCountyRuns?: ReportCitedCountyRun[];
 };
-
-function esc(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 /**
  * A link into OpenPlan that still works in a downloaded file or a PDF. Without

@@ -26,6 +26,7 @@ import type { Browser, PaperFormat } from "puppeteer-core";
 import { existsSync } from "node:fs";
 import { htmlToPdfBlocks } from "./pdf-text";
 import { writeTextPdf } from "./pdf-writer";
+import { esc } from "@/lib/export/html-escape";
 
 export type PdfFormat = "Letter" | "A4";
 
@@ -92,7 +93,7 @@ export async function renderHtmlToPdf(
       ...(options.footerLabel ? {
         displayHeaderFooter: true,
         headerTemplate: "<span></span>",
-        footerTemplate: `<div style="font-family:Arial;font-size:8px;width:100%;padding:0 48px;text-align:right">${options.footerLabel.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!)} · Page <span class="pageNumber"></span> of <span class="totalPages"></span></div>`,
+        footerTemplate: `<div style="font-family:Arial;font-size:8px;width:100%;padding:0 48px;text-align:right">${esc(options.footerLabel)} · Page <span class="pageNumber"></span> of <span class="totalPages"></span></div>`,
       } : {}),
       margin: { top: marginPx, right: marginPx, bottom: marginPx, left: marginPx },
     });

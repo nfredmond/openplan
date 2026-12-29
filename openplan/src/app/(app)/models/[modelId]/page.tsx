@@ -8,6 +8,7 @@ import { notFound, redirect } from "next/navigation";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { FileStack, ShieldCheck } from "lucide-react";
 import { ModelDetailControls } from "@/components/models/model-detail-controls";
+import { ModelSavedDetails } from "@/components/models/model-saved-details";
 import { ModelLinkedRecordsBoard } from "@/components/models/model-linked-records";
 import {
   ModelRunManager,
@@ -18,6 +19,8 @@ import {
 import { MetaItem, MetaList } from "@/components/ui/meta-item";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -397,6 +400,10 @@ export default async function ModelDetailPage({
   const scenarioEntriesUnreadable = reads.check("scenario entries", scenarioEntriesResult);
   const recoveryMembershipUnreadable = reads.check("model recovery permissions", recoveryMembershipResult);
   const recoveryPermission = recoveryMembershipUnreadable ? "unavailable" : recoveryMembershipResult.data?.workspace_id === model.workspace_id && recoveryMembershipResult.data?.user_id === user.id && ["owner", "admin"].includes(recoveryMembershipResult.data?.role ?? "") ? "allowed" : "denied";
+  // models.write, as the model update and run launch routes check. A failed
+  // read gives no role, and is named at the top of the page.
+  const workspaceRole = recoveryMembershipUnreadable ? null : recoveryMembershipResult.data?.role;
+  const canWrite = canAccessWorkspaceAction("models.write", workspaceRole);
   const homeGeographyUnreadable = reads.check("this workspace's home geography", workspaceResult);
 
   // The link set itself. Everything downstream of it — the six linked-record
@@ -848,7 +855,7 @@ export default async function ModelDetailPage({
         ["the network basis", networkBasisUnreadable],
       ]),
     },
-    { key: "edit", label: "Edit model", unreadable: editOptionsUnreadable },
+    ...(canWrite ? [{ key: "edit" as const, label: "Edit model", unreadable: editOptionsUnreadable }] : []),
   ];
   const activeTab = resolvePageTab(modelTabs, query.tab, "runs");
 
@@ -875,6 +882,8 @@ export default async function ModelDetailPage({
             "No summary yet. Use this record to document the model setup, linked inputs, and downstream outputs."
           }
         />
+
+        {isReadOnlyWorkspaceRole(workspaceRole) ? <ReadOnlyAccessNote /> : null}
 
         <ReadFailureNotice reads={reads} />
 
@@ -926,6 +935,7 @@ export default async function ModelDetailPage({
           <div className="space-y-6">
             <div id="run-model">
             <ModelRunManager
+              canWrite={canWrite}
               recoveryUserId={user.id}
               recoveryPermission={recoveryPermission}
               modelId={model.id}
@@ -1042,6 +1052,8 @@ export default async function ModelDetailPage({
                 </div>
               </article>
             </div>
+
+            {canWrite ? null : <ModelSavedDetails model={model} />}
 
             <article className="module-section-surface">
               <div className="module-section-header">
@@ -1194,37 +1206,39 @@ export default async function ModelDetailPage({
           </div>
         </PageTabPanel>
 
-        <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
-          <ModelDetailControls
-            model={model}
-            projects={(projectsResult.data ?? []) as Array<{ id: string; name: string }>}
-            scenarioSets={(scenarioOptionsResult.data ?? []) as Array<{ id: string; title: string }>}
-            plans={((plansResult.data ?? []) as Array<{ id: string; title: string | null }>).map((plan) => ({
-              id: plan.id,
-              title: plan.title ?? "Untitled plan",
-            }))}
-            reports={((reportsResult.data ?? []) as Array<{ id: string; title: string | null }>).map((report) => ({
-              id: report.id,
-              title: report.title ?? "Untitled report",
-            }))}
-            datasets={((datasetsResult.data ?? []) as Array<{ id: string; name: string | null }>).map((dataset) => ({
-              id: dataset.id,
-              title: dataset.name ?? "Untitled dataset",
-            }))}
-            runs={((runsResult.data ?? []) as Array<{ id: string; title: string | null }>).map((run) => ({
-              id: run.id,
-              title: run.title ?? "Untitled run",
-            }))}
-            selectedLinks={{
-              scenarios: scenarioLinkIds,
-              plans: planLinkIds,
-              reports: reportLinkIds,
-              datasets: datasetLinkIds,
-              runs: runLinkIds,
-              relatedProjects: projectLinkIds,
-            }}
-          />
-        </PageTabPanel>
+        {canWrite ? (
+          <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
+            <ModelDetailControls
+              model={model}
+              projects={(projectsResult.data ?? []) as Array<{ id: string; name: string }>}
+              scenarioSets={(scenarioOptionsResult.data ?? []) as Array<{ id: string; title: string }>}
+              plans={((plansResult.data ?? []) as Array<{ id: string; title: string | null }>).map((plan) => ({
+                id: plan.id,
+                title: plan.title ?? "Untitled plan",
+              }))}
+              reports={((reportsResult.data ?? []) as Array<{ id: string; title: string | null }>).map((report) => ({
+                id: report.id,
+                title: report.title ?? "Untitled report",
+              }))}
+              datasets={((datasetsResult.data ?? []) as Array<{ id: string; name: string | null }>).map((dataset) => ({
+                id: dataset.id,
+                title: dataset.name ?? "Untitled dataset",
+              }))}
+              runs={((runsResult.data ?? []) as Array<{ id: string; title: string | null }>).map((run) => ({
+                id: run.id,
+                title: run.title ?? "Untitled run",
+              }))}
+              selectedLinks={{
+                scenarios: scenarioLinkIds,
+                plans: planLinkIds,
+                reports: reportLinkIds,
+                datasets: datasetLinkIds,
+                runs: runLinkIds,
+                relatedProjects: projectLinkIds,
+              }}
+            />
+          </PageTabPanel>
+        ) : null}
       </div>
     </section>
   );

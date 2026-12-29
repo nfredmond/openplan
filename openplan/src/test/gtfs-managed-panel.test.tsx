@@ -15,7 +15,7 @@ const polygon = JSON.stringify({ type: "Polygon", coordinates: [[[-122, 37], [-1
 vi.mock("@/components/models/study-area-picker", () => ({ StudyAreaPicker: ({ onCorridorChange }: { onCorridorChange: (text: string) => void }) => <button onClick={() => onCorridorChange(polygon)}>Use fixture study area</button> }));
 let failureCode: string | null, failureDetail: string | null;
 let state: "queued" | "ready" | "failed", current: boolean, material: boolean, unknown: boolean, cancelReceipt: unknown, decisionUnavailable: boolean;
-let compare: boolean;
+let compare: boolean | "too_large";
 let posts: { path: string; init: RequestInit }[];
 let countMode: "normal" | "missing" | "zero";
 const feed = { id: id(5), workspace_id: id(2), agency_name: "Fixture transit", source_kind: "url", feed_url: "https://example.org/feed.zip", status: "loaded", current_version_id: null };
@@ -48,14 +48,15 @@ beforeEach(() => {
   if (url.includes("/submissions/")) return json(status(url.split("/").at(-1)!.split("?")[0]));
   if (url.includes("/versions/") && url.includes("/status?")) return json(status(id(4)));
   if (compare && url.includes("/review?")) {
-   const schedule = { start: "2026-12-01", end: "2026-12-31", dates: "Monday 2026-12-07", limited: false };
-   const before = { trips: 10, peak: 10, minimum: false, span: 12, method: "scheduled", mode: 3 };
-   const line = { routeId: "A", name: "Airport", direction: 0, day: "Weekday", before, after: { ...before, trips: 6 }, issue: null };
-   return json({ managed: true, review: { basis: { ...basis, previousVersionId: id(9), previousRouteCount: 14, previousStopCount: 287 },
-    materialShrinkage: false, isCurrent: false, changes: {
-     previous: { ...schedule, versionId: id(9) }, proposed: { ...schedule, versionId: id(6) },
-     lines: [line, ...Array.from({ length: 260 }, (_, i) => ({ ...line, routeId: String(i), after: before })),
-      { ...line, routeId: "S", direction: 1, day: "Sunday", after: { ...before, trips: 0, span: null, peak: null } },
+   const review = { basis: { ...basis, previousVersionId: id(9), previousRouteCount: 14, previousStopCount: 287 }, materialShrinkage: false, isCurrent: false };
+   if (compare === "too_large") return json({ managed: true, review: { ...review, changes: compare } });
+   const schedule = { start: "2026-12-01", end: "2026-12-31", dates: "Monday 2026-12-07", limited: false, warned: false };
+   const before = { trips: 10, frequency: 0, stops: 12, peak: 10, minimum: false, span: 12, method: "scheduled", mode: 3 };
+   const line = { routeId: "A", name: "Airport", nameInUse: null, direction: 0, day: "Weekday", before, after: { ...before, trips: 6, stops: 14 }, issue: null };
+   return json({ managed: true, review: { ...review, changes: {
+     previous: { ...schedule, versionId: id(9) }, proposed: { ...schedule, versionId: id(6), warned: true }, sameDates: "Monday",
+     lines: [{ ...line, routeId: "S", direction: 1, day: "Sunday", after: { ...before, trips: 0, span: null, peak: null } }, line,
+      ...Array.from({ length: 260 }, (_, i) => ({ ...line, routeId: String(i), after: before })),
       { ...line, routeId: "X", issue: "unpaired", after: null }],
     } } });
   }
@@ -112,11 +113,37 @@ describe("planner managed transit panel", () => {
   expect(screen.getByText("No trips counted")).toBeInTheDocument();
   expect(screen.getByText("Direction 1")).toBeInTheDocument();
   // Equal counts on one date each are not proof that nothing changes.
+  expect(screen.getAllByText("Same on the dates counted")).toHaveLength(98);
+  fireEvent.click(screen.getByRole("button", { name: "Show more rows" })); fireEvent.click(screen.getByRole("button", { name: "Show more rows" }));
   expect(screen.getAllByText("Same on the dates counted")).toHaveLength(260);
-  expect(screen.getByText(/busiest date for the day\. A change on any other date does not show here\./)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Show more rows" })).toBeNull();
+  expect(screen.getByText(/busiest date for the day\. That date can be a holiday or special event\. A change on any other date does not show here\./)).toBeVisible();
+  expect(screen.getByText("Counted on the same date in both schedules: Monday.")).toBeVisible();
+  expect(screen.getAllByText(/Import warnings may affect these counts/)).toHaveLength(1);
+  expect(screen.getByText("Stops served: 12 to 14")).toBeVisible();
   expect(screen.queryByText("No change")).toBeNull();
   expect(screen.getByRole("button", { name: "Use this reviewed version" })).toBeDisabled();
   expect(posts).toHaveLength(0);
+ });
+ it("finds a route and keeps only the ones losing trips", async () => {
+  state = "ready"; compare = true; await panel();
+  fireEvent.change(screen.getByRole("combobox", { name: "Open a recent version" }), { target: { value: id(6) } });
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Fewer trips only" }));
+  expect(screen.getByText("4 fewer")).toBeVisible(); expect(screen.getByText("10 fewer")).toBeVisible();
+  expect(screen.queryByText("Same on the dates counted")).toBeNull();
+  // A route in one schedule may be a cut too, so the filter leaves it on screen.
+  expect(screen.getByText("In only one schedule")).toBeVisible();
+  const search = screen.getByRole("searchbox", { name: "Route name or ID" });
+  fireEvent.change(search, { target: { value: "none such" } });
+  expect(screen.getByText("No matching routes. Try another name or ID.")).toBeVisible();
+  fireEvent.change(search, { target: { value: "airport" } });
+  expect(screen.getByText("4 fewer")).toBeVisible();
+ });
+ it("says a comparison is too large without asking for another try", async () => {
+  state = "ready"; compare = "too_large"; await panel();
+  fireEvent.change(screen.getByRole("combobox", { name: "Open a recent version" }), { target: { value: id(6) } });
+  expect(await screen.findByText("These schedules are too large to compare here. Check the source schedules before deciding.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Use this reviewed version" })).toBeEnabled();
  });
  it("requires explicit acceptance of material shrinkage", async () => {
   state = "ready"; material = true; await panel(); fireEvent.change(screen.getByRole("combobox", { name: "Open a recent version" }), { target: { value: id(6) } }); const accept = await screen.findByRole("checkbox", { name: /I accept the reduction/ }); const use = screen.getByRole("button", { name: "Use this reviewed version" }); expect(use).toBeDisabled(); fireEvent.click(accept); expect(use).toBeEnabled(); fireEvent.click(use); await waitFor(() => expect(posts).toHaveLength(1)); expect(JSON.parse(String(posts[0].init.body)).command).toMatchObject({ acceptMaterialShrinkage: true, basis: { previousRouteCount: 20, previousStopCount: 500 } });

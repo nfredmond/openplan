@@ -54,7 +54,7 @@ export function buildProjectTabs(flags: ProjectTabReadFlags): PageTabDefinition<
         "project-spine-crosslinks",
         "project-spine-readiness",
       ],
-      anchorPrefixes: ["project-report-"],
+      anchorPrefixes: ["project-report-", "project-rtp-cost-"],
       unreadable: unreadableLanes([
         ["linked report packets", flags.overview.reports],
         ["stage-gate decisions", flags.overview.stageGates],

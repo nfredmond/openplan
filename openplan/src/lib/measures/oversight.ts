@@ -346,6 +346,13 @@ export function receiptCoverageSentence(ledger: MeasureReceiptLedger): string {
   return parts.join(" ");
 }
 
+/** A year with no claims may not deny the claims filed in other years. */
+export function noClaimsSentence(fiscalYearLabel?: string | null): string {
+  return fiscalYearLabel
+    ? `No claims are recorded for ${fiscalYearLabel}.`
+    : "No city, district or other body has filed a claim against this measure yet.";
+}
+
 /**
  * What the "asked for" and "paid out" totals counted.
  *
@@ -661,6 +668,8 @@ export function buildMeasureDivisionSummary(input: {
   setAsideShownTotal: number | null;
   /** Σ every recorded allocation the claim ledger could place, whatever heading it names. */
   allocatedTotal: number | null;
+  /** The one year the reads were scoped to. An empty year may not speak for the measure. */
+  fiscalYearLabel?: string | null;
 }): OversightSection<OversightDivision> {
   const { currencyCode } = input;
 
@@ -703,10 +712,12 @@ export function buildMeasureDivisionSummary(input: {
       ok: true,
       value: {
         kind: "none",
-        sentence:
-          "No reporting period has been divided up under the ordinance yet, so nothing has been taken out " +
-          "of this measure, nothing has been kept back in reserve, and nothing has been set aside for the " +
-          "purposes below.",
+        sentence: input.fiscalYearLabel
+          ? `No reporting period in ${input.fiscalYearLabel} has been divided up under the ordinance, so no ` +
+            "deductions, reserves or amounts set aside are recorded for that year."
+          : "No reporting period has been divided up under the ordinance yet, so nothing has been taken out " +
+            "of this measure, nothing has been kept back in reserve, and nothing has been set aside for the " +
+            "purposes below.",
       },
     };
   }
@@ -1025,6 +1036,11 @@ export function buildMeasureDivisionSummary(input: {
     ].join(" "),
     isFloor: dividedWithNoTake.length > 0 || unreadableTakeCount > 0,
   });
+  // No deduction row at all is an absent record, not a deduction of zero. Said
+  // here so the public page and the annual statement give the same answer.
+  const takenOutShown: OversightFigure = periodsWithATake.size === 0 && unreadableTakeCount === 0
+    ? { ...takenOutFigure, amountText: "Not recorded", isFloor: false }
+    : takenOutFigure;
 
   /*
    * WHY THIS FIGURE IS NOT A FLOOR WHENEVER A PERIOD HAS NO RESERVE ROW.
@@ -1175,7 +1191,7 @@ export function buildMeasureDivisionSummary(input: {
     value: {
       kind: "divided",
       received: receivedFigure,
-      takenOut: takenOutFigure,
+      takenOut: takenOutShown,
       heldBack: heldBackFigure,
       leftToDivide: leftToDivideFigure,
       clauses,
@@ -1648,6 +1664,7 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
         reserveRead: input.reserveRead,
         setAsideShownTotal: ordinance.kind === "categories" ? setAsideShownTotal : null,
         allocatedTotal: input.claimResult.ok ? input.claimResult.ledger.allocatedTotal : null,
+        fiscalYearLabel: input.fiscalYearLabel,
       });
     }
   }
@@ -1676,7 +1693,9 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
     input.moeUnavailableSentence
       ? input.moeUnavailableSentence
       : input.moeSummary.recordCount === 0
-      ? "No local-spending commitments have been recorded for this measure."
+      ? input.fiscalYearLabel
+        ? `No local-spending commitments are recorded for ${input.fiscalYearLabel}.`
+        : "No local-spending commitments have been recorded for this measure."
       : `${input.moeSummary.comparableCount} of ${input.moeSummary.recordCount} ` +
         `${plural(input.moeSummary.recordCount, "record has", "records have")} both figures recorded and can be ` +
         `compared. ${input.moeSummary.notDeterminedCount} ${plural(

@@ -9,7 +9,8 @@ const user = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const key = `openplan:bca:${user}:${project}`;
 const props = {projectId:project,projectName:"Synthetic project",userId:user,canSave:true,models:[],modelReadFailed:false,
-  projectPlace: { status: "available" as const, snapshot: bcaProjectPlace() }, latestSaved: { status: "none" as const }};
+  projectPlace: { status: "available" as const, snapshot: bcaProjectPlace() }, latestSaved: { status: "none" as const },
+  calendar: { timeZone: "America/Denver", source: "workspace_setting" as const }};
 beforeEach(() => sessionStorage.clear());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it("keeps unfinished edits and all evidence through unmount and reload", async () => {
@@ -77,6 +78,8 @@ it("restores an exported retained request and retries its original identity and 
   fireEvent.click(screen.getByRole("button", {name:"Retry retained save"}));
   await waitFor(()=>expect(fetcher).toHaveBeenCalledOnce());
   expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual(request);
+  // Midnight UTC on October 6 is the evening of the 5th on the workspace's clock, whatever the reader's.
+  expect(await screen.findByText("Saved an immutable version, October 5, 2026 at 18:00 (America/Denver). Further edits create a new version.")).toBeVisible();
   await waitFor(()=>expect(screen.getByRole("button", {name:"Review this place for a new version"})).toBeEnabled());
   expect(screen.getByRole("button", {name:"Save a version"})).toBeDisabled();
 });
@@ -89,6 +92,7 @@ it("loads legacy history without binding it and requires explicit review for a s
   render(<BcaWorkbench {...props}/>);
   fireEvent.click(screen.getByRole("button", { name: "Saved versions" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Load this version" })).toBeEnabled());
+  expect(screen.getByText("October 18, 2026 at 18:00 (America/Denver)")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Load this version" }));
   expect(screen.getByLabelText("Affected area and users (analyst narrative)")).toHaveValue(legacy.geography);
   expect(screen.getByRole("button", { name: "Save a version" })).toBeDisabled();

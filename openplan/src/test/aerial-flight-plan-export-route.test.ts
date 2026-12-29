@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import JSZip from "jszip";
-import { hashFlightPlanParams } from "@/lib/aerial/camera-registry";
+import { altitudeAglForGsdCmPerPx, getCamera, hashFlightPlanParams } from "@/lib/aerial/camera-registry";
 import { FLIGHT_SNAPSHOT_SCHEMA_VERSION } from "@/lib/aerial/flight-exports";
 
 /**
@@ -20,6 +20,8 @@ const planMaybeSingleMock = vi.fn();
 
 const mockAudit = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
+const capturedPlanSelects: string[] = [];
+
 const fromMock = vi.fn((table: string) => {
   if (table === "aerial_missions") {
     return { select: () => ({ eq: () => ({ maybeSingle: missionMaybeSingleMock }) }) };
@@ -30,7 +32,12 @@ const fromMock = vi.fn((table: string) => {
     };
   }
   if (table === "aerial_flight_plans") {
-    return { select: () => ({ eq: () => ({ maybeSingle: planMaybeSingleMock }) }) };
+    return {
+      select: (columns: string) => {
+        capturedPlanSelects.push(columns);
+        return { eq: () => ({ maybeSingle: planMaybeSingleMock }) };
+      },
+    };
   }
   throw new Error(`Unexpected table: ${table}`);
 });
@@ -65,7 +72,8 @@ function request(format: string | null) {
 function snapshotJson() {
   return {
     schemaVersion: FLIGHT_SNAPSHOT_SCHEMA_VERSION,
-    altitudeM: 100,
+    paramsHash: currentFingerprint() as string | undefined,
+    altitudeM: altitudeAglForGsdCmPerPx(getCamera("generic-1-inch-20mp")!, 2.74),
     gsdCm: 2.74,
     footprintWidthM: 149.9,
     footprintHeightM: 99.9,
@@ -141,6 +149,7 @@ function freshPlanRow(overrides: Record<string, unknown> = {}) {
     cross_grid: false,
     boundary_margin_m: "10",
     corridor_width_m: null,
+    rth_altitude_m: null,
     generated_plan: snapshotJson(),
     generated_with: currentFingerprint(),
     ...overrides,
@@ -238,6 +247,35 @@ describe("GET /api/aerial/missions/[missionId]/flight-plan/export", () => {
     );
   });
 
+  // Before plans named their settings, a save stamped whatever lines it was
+  // sent as current, so an old area or height could be sitting under a match.
+  it.each([
+    ["do not name the area they came from", { paramsHash: undefined }],
+    ["name another area", { paramsHash: "old area" }],
+    ["carry another height", { altitudeM: 120 }],
+    ["carry another speed", { input: { speedMps: 12, flightMinutesPerBattery: 20, turnAllowanceSeconds: 8 } }],
+  ])("refuses saved lines that %s, in every format", async (_name, change) => {
+    planMaybeSingleMock.mockResolvedValue({
+      data: freshPlanRow({ generated_plan: { ...snapshotJson(), ...change } }),
+      error: null,
+    });
+    for (const format of ["wpml", "litchi", "kml"]) {
+      const response = await exportFlightPlan(request(format), context());
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toContain("generate the lines again");
+    }
+  });
+
+  it("does not say the area or settings changed for lines saved before they were recorded", async () => {
+    planMaybeSingleMock.mockResolvedValue({
+      data: freshPlanRow({ generated_plan: { ...snapshotJson(), paramsHash: undefined } }),
+      error: null,
+    });
+    const { error } = await (await exportFlightPlan(request("kml"), context())).json();
+    expect(error).toContain("made before OpenPlan recorded their area and settings");
+    expect(error).not.toContain("do not match");
+  });
+
   it("serves the WPML kmz with the right content type, filename, and contents", async () => {
     const response = await exportFlightPlan(request("wpml"), context());
     expect(response.status).toBe(200);
@@ -271,6 +309,14 @@ describe("GET /api/aerial/missions/[missionId]/flight-plan/export", () => {
     expect(response.headers.get("Content-Type")).toContain("kml+xml");
     const kml = await response.text();
     expect(kml.split("<Placemark>").length - 1).toBe(2 + 5);
+    expect(kml).toContain("No return-to-home altitude is recorded. Set one on the controller. It is not in this file.");
+  });
+
+  it("tells the pilot in the KML to set the recorded return-to-home altitude", async () => {
+    planMaybeSingleMock.mockResolvedValue({ data: freshPlanRow({ rth_altitude_m: "60.0" }), error: null });
+    const kml = await (await exportFlightPlan(request("kml"), context())).text();
+    expect(kml).toContain("Set the return-to-home altitude to 60 m on the controller. It is not in this file.");
+    expect(capturedPlanSelects.at(-1)).toContain("rth_altitude_m");
   });
 
   it("does not present a failed plan read as an absent plan", async () => {

@@ -163,6 +163,12 @@ export type MyWorkItem = {
   ownerLabel: string | null;
   badge: MyWorkBadge;
   detail: string | null;
+  /**
+   * The record's other date, in words, when `dueOn` is only one of two that
+   * matter: a grant decision whose call closes on another day. A list that
+   * shows no `detail` shows this.
+   */
+  otherDate?: string | null;
   /** Where the planner goes to act on it — always an in-app route, deep-linked to the record where one exists. */
   href: string;
   /**

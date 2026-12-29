@@ -28,6 +28,7 @@ import {
   describeRtpCommentResponse,
   type RtpCommentResponseSummary,
 } from "@/lib/rtp/comment-response";
+import { esc } from "@/lib/export/html-escape";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
 import {
   exportProvenanceLine,
@@ -209,15 +210,6 @@ export function normalizeRtpLinkedProjects(
     ...link,
     project: Array.isArray(link.projects) ? (link.projects[0] ?? null) : link.projects,
   }));
-}
-
-function esc(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 /**

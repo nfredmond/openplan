@@ -1,6 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
+import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { CountyRunDetailClient } from "@/components/county-runs/county-run-detail-client";
 import { CountyRunCeqaVmtScreen } from "@/components/county-runs/county-run-ceqa-vmt-screen";
@@ -67,6 +69,10 @@ export default async function CountyRunDetailPage({ params, searchParams }: Coun
     | ({ id: string; workspace_id: string; run_name: string | null } & CountyRunGeography)
     | null;
 
+  // As requireWorkspaceWriteAccess decides in the county run routes. An unread
+  // run or role offers no controls.
+  const role = countyRun ? await readRecordWorkspaceRole(supabase, user.id, countyRun.workspace_id, reads) : null;
+
   // The indicators come from the run's own workspace. When the row could not
   // be read, the current workspace is the only one known.
   const kpiResult = await loadBehavioralOnrampKpisForWorkspace({
@@ -87,6 +93,8 @@ export default async function CountyRunDetailPage({ params, searchParams }: Coun
     <>
       <CountyRunDetailClient
         countyRunId={countyRunId}
+        canWrite={role !== null && !isReadOnlyWorkspaceRole(role)}
+        readOnly={isReadOnlyWorkspaceRole(role)}
         countyOnrampWorkerConfigured={isCountyOnrampWorkerConfigured()}
       />
       {reads.any ? (

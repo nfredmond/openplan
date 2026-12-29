@@ -12,6 +12,7 @@ import { decisionSynthesisReport, decisionSynthesisExportRows, decisionSynthesis
 import { REVIEW_NUMBERS_NOTE, fieldWord, localeWord, numberedList, optionsWords, questionTypeWord, recordIdentifiers, reviewTime, reviewWord, staffMemberNumbers } from "./review-pdf-words";
 import { SURVEY_QUESTION_TYPES, type SurveyQuestionType } from "./survey";
 import { flattenSurveyAnswerForExport } from "./survey-responses";
+import { escOr } from "@/lib/export/html-escape";
 
 type RecordData = Record<string, unknown>;
 export type EngagementReviewSnapshot = {
@@ -24,7 +25,7 @@ export type EngagementReviewSnapshot = {
   decisionLinkCount: number; decisionLinks: VerifiedDecisionLink[];
 });
 export type EngagementReviewFile = { format: "pdf" | "xlsx" | "zip"; contentType: string; bytes: Buffer; checksum: string };
-const escape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const escape = (value: unknown) => escOr(value, "");
 const text = (value: unknown) => value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
 
 /** Intake method identifies the retained record; approval does not turn staff notes into resident input. */

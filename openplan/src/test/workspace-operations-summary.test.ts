@@ -288,6 +288,51 @@ describe("workspace operations summary", () => {
     expect(summary.nextCommand?.targetProjectId).toBe("project-gap");
   });
 
+  it("does not say nothing is marked pursue when the pursued call already has a recorded award", () => {
+    const call = (id: string, decisionState: string) => ({
+      id,
+      title: id,
+      opportunity_status: "open",
+      has_source_backed_issuance: false,
+      decision_state: decisionState,
+      expected_award_amount: 500000,
+      closes_at: "2026-05-12T00:00:00.000Z",
+      decision_due_at: null,
+      program_id: null,
+      project_id: "project-gap",
+      updated_at: "2026-04-11T17:00:00.000Z",
+    });
+    const build = (pursuedDecision: string) =>
+      buildWorkspaceOperationsSummaryFromSourceRows({
+        projects: [{ id: "project-gap", name: "Gap Project", status: "active", delivery_phase: "delivery", updated_at: "2026-04-11T17:00:00.000Z" }],
+        plans: [],
+        programs: [],
+        reports: [],
+        fundingOpportunities: [call("call-a", pursuedDecision), call("call-b", "monitor")],
+        fundingAwards: [
+          {
+            id: "award-a",
+            project_id: "project-gap",
+            funding_opportunity_id: "call-a",
+            title: "Award for call A",
+            awarded_amount: 500000,
+            updated_at: "2026-04-11T17:10:00.000Z",
+          },
+        ],
+        projectFundingProfiles: [{ project_id: "project-gap", funding_need_amount: 2000000, local_match_need_amount: 0 }],
+        now: new Date("2026-04-11T12:00:00.000Z"),
+      });
+
+    const pursued = build("pursue");
+    expect(pursued.counts.projectFundingDecisionProjects).toBe(0);
+    expect(pursued.fullCommandQueue.map((item) => item.key)).not.toContain("advance-project-funding-decisions");
+
+    // The same project with both calls still monitored does need a decision.
+    const undecided = build("monitor");
+    expect(undecided.counts.projectFundingDecisionProjects).toBe(1);
+    expect(undecided.fullCommandQueue.map((item) => item.key)).toContain("advance-project-funding-decisions");
+  });
+
   it("prefers decision-ready modeling support when funding decisions share the same timing posture", () => {
     const summary = buildWorkspaceOperationsSummaryFromSourceRows({
       projects: [
@@ -385,7 +430,7 @@ describe("workspace operations summary", () => {
     expect(decisionCommand?.targetProjectId).toBe("project-modeled");
     expect(decisionCommand?.targetOpportunityId).toBe("opp-modeled-1");
     expect(decisionCommand?.targetOpportunityTitle).toBe("ATP Cycle 8");
-    expect(decisionCommand?.detail).toContain("Modeling posture for Modeled Project: Appears decision-ready.");
+    expect(decisionCommand?.detail).toContain("Modeling support for Modeled Project: Appears decision-ready.");
     expect(decisionCommand?.detail).toContain("Recommended next move: Advance to pursue now.");
     expect(decisionCommand?.detail).toContain(
       "Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review."
@@ -724,7 +769,7 @@ describe("workspace operations summary", () => {
       now: new Date("2026-04-16T12:00:00Z"),
     });
     expect(summary.fullCommandQueue.find((item) => item.key === "resolve-overdue-funding-decisions")?.detail)
-      .toBe("1 decision is overdue. Decide whether to pursue or skip Safe streets first.");
+      .toBe("1 decision is overdue. Start with Safe streets: decide whether to pursue or skip it.");
   });
 
   it("surfaces overdue monitored funding decisions as a focused grants queue command", () => {
@@ -784,7 +829,8 @@ describe("workspace operations summary", () => {
     expect(overdueCommand?.href).toBe(
       "/grants?focusOpportunityId=opp-overdue-older#funding-opportunity-opp-overdue-older"
     );
-    expect(overdueCommand?.detail).toContain("2 decisions are overdue. Decide whether to pursue or skip ATP Cycle 8 first.");
+    // One plain sentence and the grant to open. It read "is past their" for one, and "Reopen" a project that was never closed.
+    expect(overdueCommand?.detail).toBe("2 decisions are overdue. Start with ATP Cycle 8: decide whether to pursue or skip it.");
   });
 
   it("carries the lead closing opportunity title on the funding-windows-closing queue item", () => {
@@ -836,6 +882,8 @@ describe("workspace operations summary", () => {
     expect(closingCommand).toBeDefined();
     expect(closingCommand?.targetOpportunityId).toBe("opp-closing-first");
     expect(closingCommand?.targetOpportunityTitle).toBe("ATP Cycle 8");
+    // One place to start, and nothing to "reopen": these were never closed.
+    expect(closingCommand?.detail).toBe("2 windows close within 14 days. Start with ATP Cycle 8.");
   });
 
   it("surfaces measurable funding gaps after sourcing exists", () => {
