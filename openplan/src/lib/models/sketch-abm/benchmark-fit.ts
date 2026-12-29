@@ -82,13 +82,11 @@ export const DEFAULT_SKETCH_REFERENCE_BENCHMARKS: SketchReferenceBenchmarks = {
   ],
 };
 
-/** The study area's own ACS commute shares, in percent of ALL commuters, all from the same tracts. */
-export type CensusCommuteShares = {
-  pctTransit: number;
-  pctWalk: number;
-  pctBike: number;
-  pctWfh: number;
-};
+/** The ACS commuter counts one tract reports. */
+type TractCommuteCounts = Pick<
+  CensusTractData,
+  "totalCommuters" | "transitCommuters" | "walkCommuters" | "bikeCommuters" | "wfhCommuters"
+>;
 
 /**
  * Build a screening reference from the study area's OWN ACS commute mode shares
@@ -110,19 +108,16 @@ export type CensusCommuteShares = {
  * never a local measurement.
  */
 export function deriveReferenceBenchmarksFromCensus(
-  census: CensusCommuteShares | CensusTractData[],
+  tracts: readonly TractCommuteCounts[],
   vmtPerCapitaReference: number,
   options: { acsYearLabel?: string; leftOutNote?: string } = {}
 ): SketchReferenceBenchmarks | null {
-  // New runs have counts. Keep the share-only input for callers with an existing summary.
-  const [nonWfh, transit, walk, bike] = Array.isArray(census)
-    ? census.reduce(([base, t, w, b], tract) => [
-        base + tract.totalCommuters - tract.wfhCommuters,
-        t + tract.transitCommuters,
-        w + tract.walkCommuters,
-        b + tract.bikeCommuters,
-      ], [0, 0, 0, 0])
-    : [100 - census.pctWfh, census.pctTransit, census.pctWalk, census.pctBike];
+  const [nonWfh, transit, walk, bike] = tracts.reduce(([base, t, w, b], tract) => [
+    base + tract.totalCommuters - tract.wfhCommuters,
+    t + tract.transitCommuters,
+    w + tract.walkCommuters,
+    b + tract.bikeCommuters,
+  ], [0, 0, 0, 0]);
   const auto = nonWfh - (transit + walk + bike);
   if (nonWfh <= 0 || [auto, transit, walk, bike].some(value => !Number.isFinite(value) || value < 0)) return null;
   const percent = (value: number) => Math.round(value * 1000 / nonWfh) / 10;
