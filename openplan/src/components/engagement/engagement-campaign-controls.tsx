@@ -594,8 +594,8 @@ export function EngagementCampaignControls({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm">Participation opens ({zoneLabel})<input className="block w-full rounded border p-2" type="datetime-local" value={participationStartsAt} onChange={(event) => setParticipationStartsAt(event.target.value)} /></label>
-          <div>
-            <label className="text-sm" htmlFor="campaign-control-participation-ends">Participation closes ({zoneLabel})</label>
+          <div className="text-sm">
+            <label className="block" htmlFor="campaign-control-participation-ends">Participation closes ({zoneLabel})</label>
             <input id="campaign-control-participation-ends" className="block w-full rounded border p-2" type="datetime-local"
               aria-invalid={Boolean(windowProblem)} aria-describedby={windowProblem ? "campaign-window-error" : undefined}
               value={participationEndsAt} onChange={(event) => setParticipationEndsAt(event.target.value)} />

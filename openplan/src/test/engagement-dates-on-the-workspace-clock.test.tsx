@@ -79,6 +79,8 @@ describe("participation dates on the workspace clock", () => {
   it("explains an empty participation window beside the closing time", async () => {
     const writes = stubCampaignFetch();
     render(<EngagementCampaignControls campaign={campaign()} projects={[]} calendar={LA} />);
+    expect(opens().parentElement?.className).toBe(closes().parentElement?.className);
+    expect(opens().className).toBe(closes().className);
     for (const input of [opens(), closes()]) fireEvent.change(input, { target: { value: "2027-03-11T09:00" } });
     fireEvent.click(screen.getByRole("button", { name: /^save campaign$/i }));
     expect(closes()).toHaveAccessibleDescription(/after it opens/);
