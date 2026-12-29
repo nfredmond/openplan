@@ -137,6 +137,23 @@ describe("/api/assistant", () => {
     expect((await suggested.json()).response).not.toHaveProperty("note");
   });
 
+  it.each([
+    ["grants", "Which grant deadline is next?", "grants-decision-queue", true],
+    ["grants", "Which grant deadline is next in June?", "grants-decision-queue", false],
+    ["report", "What is this report based on?", "report-audit", true],
+    ["report", "Is this report ready to share?", "report-release", true],
+    ["report", "Who should I share this report with?", "report-release", false],
+    ["run", "What does this run show?", "run-brief", true],
+  ] as const)("distinguishes a built-in answer from a nearby summary for %s: %s", async (kind, question, id, answered) => {
+    resolveAssistantWorkflowIdMock.mockReturnValue(id);
+    loadAssistantContextMock.mockResolvedValueOnce({ kind, workspace: { id: WORKSPACE_ID } });
+    const result = await postAssistant(jsonRequest({ kind, question }));
+    expect(buildAssistantResponseMock).toHaveBeenCalledWith(expect.anything(), id, null);
+    const { response } = await result.json();
+    if (answered) expect(response.note).toBeUndefined();
+    else expect(response.note).toContain("AI key");
+  });
+
   it("rejects oversized assistant requests before auth lookup", async () => {
     const response = await postAssistant(
       jsonRequest({
@@ -235,6 +252,8 @@ describe("/api/assistant", () => {
 
   it.each([
     ["How many projects does this workspace have?", { projects: 13752 }, ["projects"], "Projects", "This workspace has 13,752 projects."],
+    ["How many grants?", { funding_opportunities: 4, funding_awards: 1 }, ["funding_opportunities", "funding_awards"], "Grants",
+      "This workspace has 4 funding opportunities and 1 funding award."],
     ["How many reports do we have?", { reports: 1 }, ["reports"], "Reports", "This workspace has 1 report."],
     ["How many programs are there?", { programs: 2 }, ["programs"], "Programming cycles", "This workspace has 2 programming cycles."],
     ["How many campaigns?", {}, ["engagement_campaigns"], "Engagement campaigns",

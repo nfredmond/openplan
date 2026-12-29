@@ -397,7 +397,7 @@ export type AssistantResponse = {
   workflowId: string;
   label: string;
   title: string;
-  /** Set when a typed question got a standard summary, because no AI read it. */
+  /** Set when the built-in summary is only a fallback for a typed question. */
   note?: string;
   summary: string;
   findings: string[];
@@ -1020,6 +1020,22 @@ const FUNDING_TERMS = [
   "(local|cash|in-kind|non-federal|required) match", "match (requirement|amount|rate|share)", "matching (fund|share|requirement)",
   "award", "reimburs", "invoic",
 ];
+
+// A keyword is enough to suggest a summary, but not to claim it answered
+// the question. Match whole questions so dates and other qualifiers survive.
+const builtInQuestions: Record<string, RegExp> = {
+  "grants-decision-queue": /^(?:(?:which|what) (?:grant )?deadline is next|(?:what|when) is (?:the |our )?next (?:grant )?deadline|what grant deadlines are coming up)$/,
+  "report-audit": /^(?:what is (?:this|the) report based on|what (?:runs|sources) (?:does this report use|are in this report))$/,
+  "report-release": /^is (?:this|the) report ready(?: to (?:share|release)| for (?:release|review|release review))?$/,
+};
+
+export function builtInAnswer(kind: AssistantTargetKind, question: string) {
+  const normalize = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.!]$/, "");
+  const text = normalize(question);
+  return getAssistantActions(kind).find(({ id, prompt }) =>
+    normalize(prompt) === text || builtInQuestions[id]?.test(text)
+  )?.id;
+}
 
 export function resolveAssistantWorkflowId(
   kind: AssistantTargetKind,
