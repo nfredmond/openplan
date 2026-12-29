@@ -58,6 +58,7 @@ vi.mock("@/lib/observability/audit", () => ({
 }));
 
 import { GET } from "@/app/api/title-vi/service-equity/route";
+import { DEFAULT_PAGED_READ_MAX_PAGES, ID_FILTER_BATCH_SIZE } from "@/lib/supabase/paged-read";
 
 /** A tract that is 30% minority on its own universe and 20% below poverty on its. */
 function tractServiceRow(geoid: string, over: Record<string, unknown> = {}) {
@@ -377,6 +378,106 @@ describe("a failed read is never answered as a finding", () => {
 
     expect(status).toBe(503);
     expect(String(body.error)).toBe("Could not read census tract demographics");
+  });
+});
+
+describe("a short read is never answered as a whole one", () => {
+  const tractCount = (body: Record<string, unknown>) => {
+    const comparison = (body.result as { comparison: Record<string, { tracts: number }> }).comparison;
+    return comparison.minorityFocus.tracts + comparison.minorityComparison.tracts;
+  };
+  /** The first page answers; any later one is a failed request. */
+  const failAfterFirstPage = (query: RecordedQuery) =>
+    Number(query.ops.find((op) => op.verb === "range")?.args[0]) > 0
+      ? { data: null, error: { message: "connection reset" } }
+      : null;
+
+  it("compares every tract when the server returns fewer rows than a page asks for", async () => {
+    // Four tracts and a server that hands back three at a time. Stopping at the
+    // first short page would compare three tracts and call it the service area.
+    install(defaultTables(), {}, 3);
+
+    const { status, body } = await get();
+
+    expect(status).toBe(200);
+    expect(tractCount(body)).toBe(4);
+    expect(serviceRecorder.queriesFor("gtfs_tract_service").length).toBeGreaterThan(1);
+  });
+
+  it("reads every tract's demographics under the same small cap", async () => {
+    install(defaultTables(), {}, 1);
+
+    const { status, body } = await get();
+
+    expect(status).toBe(200);
+    expect(tractCount(body)).toBe(4);
+    const comparison = (body.result as { comparison: Record<string, unknown> }).comparison;
+    expect(comparison.minorityFocus).toMatchObject({ tracts: 2 });
+  });
+
+  it("refuses when a later page of tract service fails", async () => {
+    install(defaultTables(), { gtfs_tract_service: failAfterFirstPage }, 3);
+
+    const { status, body } = await get();
+
+    expect(status).toBe(503);
+    expect(body.error).toBe("Could not read tract-level service for this feed");
+    expect(body.result).toBeUndefined();
+    // Nothing is compared, so the demographics are never asked for.
+    expect(serviceRecorder.queriesFor("census_tracts")).toHaveLength(0);
+  });
+
+  it("refuses when a later page of demographics fails", async () => {
+    install(defaultTables(), { census_tracts: failAfterFirstPage }, 3);
+
+    const { status, body } = await get();
+
+    expect(status).toBe(503);
+    expect(body.error).toBe("Could not read census tract demographics");
+    expect(body.result).toBeUndefined();
+  });
+
+  it("refuses when tract service is still coming at the page ceiling", async () => {
+    // One row a page: the ceiling is reached with rows still to read.
+    const many = Array.from({ length: DEFAULT_PAGED_READ_MAX_PAGES + 1 }, (_, index) =>
+      tractServiceRow(`tract-${String(index).padStart(4, "0")}`)
+    );
+    install({ ...defaultTables(), gtfs_tract_service: many }, {}, 1);
+
+    const { status, body } = await get();
+
+    expect(status).toBe(503);
+    expect(body.error).toBe("Could not read tract-level service for this feed");
+  });
+
+  it("orders each read on its unique key before it ranges", async () => {
+    await get();
+
+    for (const [table, key] of [
+      ["gtfs_tract_service", "tract_geoid"],
+      ["census_tracts", "geoid"],
+    ]) {
+      const verbs = serviceRecorder.queriesFor(table)[0].ops.map((op) => op.verb);
+      const order = serviceRecorder.queriesFor(table)[0].ops.find((op) => op.verb === "order");
+      expect(order?.args[0], table).toBe(key);
+      expect(verbs.indexOf("order"), table).toBeLessThan(verbs.indexOf("range"));
+      expect(verbs.indexOf("order"), table).toBeGreaterThan(-1);
+    }
+  });
+
+  it("asks for demographics a short list of tracts at a time", async () => {
+    const many = Array.from({ length: ID_FILTER_BATCH_SIZE + 1 }, (_, index) =>
+      tractServiceRow(`tract-${String(index).padStart(4, "0")}`)
+    );
+    install({ ...defaultTables(), gtfs_tract_service: many });
+
+    await get();
+
+    const lists = serviceRecorder
+      .queriesFor("census_tracts")
+      .map((query) => query.ops.find((op) => op.verb === "in")?.args[1] as string[]);
+    expect(Math.max(...lists.map((list) => list.length))).toBe(ID_FILTER_BATCH_SIZE);
+    expect(new Set(lists.flat()).size).toBe(ID_FILTER_BATCH_SIZE + 1);
   });
 });
 

@@ -2194,7 +2194,8 @@ function buildGrantsLaneOperations(context: WorkspaceAssistantContext): Assistan
   const lane = context.moduleLane?.module === "grants" ? context.moduleLane : null;
   const opportunities = lane?.opportunities ?? null;
   const workspaceId = context.workspace.id;
-  const deadlineCount = opportunities ? opportunities.closingSoon + opportunities.overdueDecision : 0;
+  const dueSoonCount = opportunities ? opportunities.closingSoon + (opportunities.decisionSoon ?? 0) : 0;
+  const deadlineCount = dueSoonCount + (opportunities?.overdueDecision ?? 0);
   /**
    * "Awards missing invoices" is the WORKSPACE summary's observation, not this
    * lane's: the grants lane counts awards but never reads the invoice register,
@@ -2232,7 +2233,7 @@ function buildGrantsLaneOperations(context: WorkspaceAssistantContext): Assistan
           targetKind: "grants",
           actionClass: "review_controls",
           priority: "primary",
-          statusLabel: `${opportunities.closingSoon} due soon · ${opportunities.overdueDecision} overdue`,
+          statusLabel: `${dueSoonCount} due soon · ${opportunities.overdueDecision} overdue`,
           reason: `${describeFundingDeadlines(opportunities)}${opportunities.lead ? ` Review ${opportunities.lead.title} first.` : ""}`,
           approval: "review",
           auditEvent: "assistant.operation.grants.deadlines",

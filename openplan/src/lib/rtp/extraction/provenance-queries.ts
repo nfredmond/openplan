@@ -29,24 +29,14 @@
  * caller says the citations could not be loaded.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { transcriptionDivergence, type RtpCycleRecordedState } from "./reconcile";
 import type { TranscriptionRecord } from "./display";
 
 type QueryResult = { data: unknown; error: { message?: string | null } | null };
 
-export interface RtpTranscriptionSupabaseLike {
-  from(table: string): {
-    select(columns: string): {
-      eq(
-        column: string,
-        value: string
-      ): {
-        eq(column: string, value: string): PromiseLike<QueryResult>;
-      };
-      in(column: string, values: readonly string[]): PromiseLike<QueryResult>;
-    };
-  };
-}
+export type RtpTranscriptionSupabaseLike = Pick<SupabaseClient, "from">;
 
 /**
  * The projection, named so a test can assert on the string itself. A mocked
@@ -110,18 +100,24 @@ export async function loadRtpTranscriptionProvenance(
   supabase: RtpTranscriptionSupabaseLike,
   rtpCycleId: string
 ): Promise<RtpTranscriptionProvenance> {
-  const candidatesResult = await supabase
-    .from("rtp_extraction_candidates")
-    .select(TRANSCRIPTION_CANDIDATE_COLUMNS)
-    .eq("rtp_cycle_id", rtpCycleId)
-    .eq("status", "accepted");
+  const candidatesResult = await readEveryPageAsResult<CandidateRow>(
+    (from, to) =>
+      supabase
+        .from("rtp_extraction_candidates")
+        .select(TRANSCRIPTION_CANDIDATE_COLUMNS)
+        .eq("rtp_cycle_id", rtpCycleId)
+        .eq("status", "accepted")
+        .order("id", { ascending: true })
+        .range(from, to),
+    "this plan has more copied figures than could be read"
+  );
 
   const emptyRuns: QueryResult = { data: [], error: null };
   if (candidatesResult.error) {
     return { transcriptions: [], results: { candidates: candidatesResult, runs: emptyRuns } };
   }
 
-  const candidates = ((candidatesResult.data ?? []) as CandidateRow[]).filter(
+  const candidates = (candidatesResult.data ?? []).filter(
     (candidate) =>
       typeof candidate.accepted_row_id === "string" &&
       typeof candidate.source_page === "number" &&
@@ -137,17 +133,24 @@ export async function loadRtpTranscriptionProvenance(
     return { transcriptions: [], results: { candidates: candidatesResult, runs: emptyRuns } };
   }
 
-  const runsResult = await supabase
-    .from("rtp_extraction_runs")
-    .select(TRANSCRIPTION_RUN_COLUMNS)
-    .in("id", runIds);
+  const runsResult = await readEveryPageByIds<RunRow>(
+    runIds,
+    (ids, from, to) =>
+      supabase
+        .from("rtp_extraction_runs")
+        .select(TRANSCRIPTION_RUN_COLUMNS)
+        .in("id", ids)
+        .order("id", { ascending: true })
+        .range(from, to),
+    "the document readings behind this plan's figures have more rows than could be read"
+  );
 
   if (runsResult.error) {
     return { transcriptions: [], results: { candidates: candidatesResult, runs: runsResult } };
   }
 
   const documentByRunId = new Map<string, { id: string | null; title: string | null }>();
-  for (const run of (runsResult.data ?? []) as unknown as RunRow[]) {
+  for (const run of runsResult.data ?? []) {
     const document = normalizeDocument(run.kb_documents);
     documentByRunId.set(run.id, {
       id: document?.id ?? run.kb_document_id ?? null,

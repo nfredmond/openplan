@@ -50,6 +50,7 @@ import type {
   FundingOpportunity,
   ProjectFundingProfileRow,
 } from "./_types";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type FundingStackSummary = ReturnType<typeof buildProjectFundingStackSummary>;
 
@@ -119,6 +120,8 @@ type ProjectFundingPanelProps = {
   projectId: string;
   /** The workspace's time zone. Every time here is printed on its clock. */
   timeZone: string;
+  /** The same calendar, for the new award form to enter its time on and name. */
+  calendar?: WorkspaceCalendar | null;
   /**
    * The workspace this project belongs to, needed by the per-award reimbursement
    * worksheet download (the route answers 404 on a workspace mismatch rather
@@ -198,6 +201,7 @@ function awardMatchText(amount: number | string | null | undefined, posture: str
 export function ProjectFundingPanel({
   projectId,
   timeZone,
+  calendar,
   workspaceId,
   canWriteAwards,
   projectFundingProfile,
@@ -469,6 +473,7 @@ export function ProjectFundingPanel({
               projectId={projectId}
               opportunityOptions={fundingOpportunities.map((opportunity) => ({ id: opportunity.id, title: opportunity.title }))}
               canRecordClosure={canCloseAwards}
+              calendar={calendar}
             />
           </div>
 

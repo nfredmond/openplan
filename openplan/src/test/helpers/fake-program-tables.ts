@@ -13,6 +13,7 @@ const LINK_KEY = ["program_id", "link_type", "linked_id"];
 
 export function fakeProgramTables(tables: Record<string, Row[]>, userId: string) {
   const failures = new Map<string, Failure>();
+  const hooks = new Map<string, () => void>();
   let nextId = 1;
 
   function from(table: string) {
@@ -35,6 +36,9 @@ export function fakeProgramTables(tables: Record<string, Row[]>, userId: string)
       return { data: stored, error: null };
     };
     const run = () => {
+      const hook = hooks.get(`${table}:${kind}`);
+      hooks.delete(`${table}:${kind}`);
+      hook?.();
       const failure = failures.get(`${table}:${kind}`);
       if (failure) return { data: null, error: failure };
       if (write) return write();
@@ -106,6 +110,10 @@ export function fakeProgramTables(tables: Record<string, Row[]>, userId: string)
     /** Make every later read or write of one kind on a table fail. */
     fail: (table: string, kind: "select" | "insert" | "update" | "delete", failure: Failure = { message: "statement timeout" }) => {
       failures.set(`${table}:${kind}`, failure);
+    },
+    /** Run something just before the next read or write of one kind on a table, as another person's request would. */
+    before: (table: string, kind: "select" | "insert" | "update" | "delete", hook: () => void) => {
+      hooks.set(`${table}:${kind}`, hook);
     },
     client: { from, auth: { getUser: async () => ({ data: { user: { id: userId } } }) } },
   };

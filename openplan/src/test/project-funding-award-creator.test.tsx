@@ -41,6 +41,7 @@ function renderCreator(canRecordClosure = true) {
       projectId="44444444-4444-4444-8444-444444444444"
       opportunityOptions={[]}
       canRecordClosure={canRecordClosure}
+      calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }}
     />
   );
 }
@@ -169,7 +170,7 @@ describe("ProjectFundingAwardCreator", () => {
     renderCreator();
     openToSpending();
     advanceToEnd(false);
-    fireEvent.change(screen.getByLabelText("Obligation due"), {
+    fireEvent.change(screen.getByLabelText("Obligation due (America/Chicago)"), {
       target: { value: "2026-09-30T00:00" },
     });
     const lapseDate = screen.getByLabelText(/Expenditure deadline/) as HTMLInputElement;
@@ -190,9 +191,8 @@ describe("ProjectFundingAwardCreator", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
 
-    expect(new Date(String(body.obligationDueAt)).toISOString()).toBe(
-      new Date("2026-09-30T00:00").toISOString()
-    );
+    // Midnight on the workspace's clock, whatever zone the browser is in.
+    expect(body.obligationDueAt).toBe("2026-09-30T05:00:00.000Z");
     expect(body.expenditureDeadlineAt).toBe("2028-06-30T00:00:00.000Z");
   });
 

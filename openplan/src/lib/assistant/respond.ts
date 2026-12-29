@@ -2690,7 +2690,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
       label,
       title: "Grant decisions due",
       summary: opportunities
-        ? opportunities.closingSoon > 0 || opportunities.overdueDecision > 0
+        ? opportunities.closingSoon > 0 || (opportunities.decisionSoon ?? 0) > 0 || opportunities.overdueDecision > 0
           ? describeFundingDeadlines(opportunities)
           : "No opportunity is currently under deadline pressure, so decision work can follow the ordinary queue."
         : "Whether any grant decision is due is unknown. The opportunity read failed, and an empty queue over a failed read is not a clear queue.",
@@ -2703,8 +2703,8 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
       ],
       evidence: [
         opportunities ? `Opportunities: ${opportunities.total}` : "Opportunities: unknown (read failed)",
-        opportunities ? `Closing within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days: ${opportunities.closingSoon - (opportunities.decisionOnlySoon ?? 0)}` : "Closing soon: unknown (read failed)",
-        ...(opportunities?.decisionOnlySoon ? [`Internal decisions due within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days: ${opportunities.decisionOnlySoon}`] : []),
+        opportunities ? `Closing within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days: ${opportunities.closingSoon}` : "Closing soon: unknown (read failed)",
+        ...(opportunities?.decisionSoon ? [`Internal decisions due within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days: ${opportunities.decisionSoon}`] : []),
         opportunities ? `Overdue decisions: ${opportunities.overdueDecision}` : "Overdue decisions: unknown (read failed)",
         awards ? `Awards recorded: ${awards.total}` : "Awards: unknown (read failed)",
       ],

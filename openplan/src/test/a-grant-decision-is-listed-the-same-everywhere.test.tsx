@@ -43,7 +43,7 @@ async function surfaces(row: ReturnType<typeof grant>) {
       opportunity={{ ...row, program: null, project: null } as never}
       activeFocusedOpportunityId={null}
       projectGrantModelingEvidence={null}
-      timeZone={ZONE}
+      calendar={{ timeZone: ZONE, source: "workspace_setting" }}
     />
   );
   const grants = container.textContent ?? "";
