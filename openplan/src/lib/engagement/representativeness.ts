@@ -201,13 +201,16 @@ export function buildRepresentativeness(
   const respondentWeight = (tract: CensusTractData) => respondentCountByGeoid.get(tract.geoid) ?? 0;
   const respondentTotal = tracts.reduce((sum, tract) => sum + respondentWeight(tract), 0);
 
-  const rawMetrics: RepresentativenessMetric[] = METRICS.map((metric) => {
+  const metrics: RepresentativenessMetric[] = METRICS.map((metric) => {
+    const usable = tracts.filter((tract) => metric.value(tract) !== null && metric.weight(tract) > 0);
     const baselinePct = weightedMean(tracts, metric.value, metric.weight);
     const respondentPct = respondentTotal > 0 ? weightedMean(tracts, metric.value, respondentWeight) : null;
 
     let representationRatio: number | null = null;
     let status: RepresentativenessMetric["status"] = "insufficient";
-    if (baselinePct !== null && respondentPct !== null && baselinePct > 0) {
+    // One tract is compared with itself, so its ratio is 1.00 whatever the
+    // comments say. A tract whose count was withheld does not make two.
+    if (usable.length >= 2 && baselinePct !== null && respondentPct !== null && baselinePct > 0) {
       representationRatio = respondentPct / baselinePct;
       status =
         representationRatio < 1 - band ? "under" : representationRatio > 1 + band ? "over" : "balanced";
@@ -222,12 +225,6 @@ export function buildRepresentativeness(
       status,
     };
   });
-
-  // A single study tract is a self-comparison — baseline == respondent by
-  // construction, so every ratio is 1.00. That is not "balanced", it is
-  // insufficient spatial resolution; force it so nothing reads as reassuring.
-  const metrics =
-    tracts.length < 2 ? rawMetrics.map((metric) => ({ ...metric, status: "insufficient" as const })) : rawMetrics;
 
   return {
     metrics,

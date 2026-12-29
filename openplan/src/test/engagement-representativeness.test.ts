@@ -84,8 +84,25 @@ describe("buildRepresentativeness", () => {
     expect(result.tractCount).toBe(1);
     for (const metric of result.metrics) {
       expect(metric.status).toBe("insufficient");
+      expect(metric.representationRatio).toBeNull();
     }
     expect(result.underRepresented).toEqual([]);
+  });
+
+  it("gives no ratio for a measure only one tract reported, and keeps the others", () => {
+    const result = buildRepresentativeness(
+      [
+        tract("A", { pctBelowPoverty: 100, pctMinority: 20 }),
+        tract("B", {
+          pctMinority: 60,
+          overlayAvailability: { pctMinority: true, pctBelowPoverty: false, zeroVehiclePct: true, transitCommutePct: true },
+        }),
+      ],
+      new Map([["A", 1], ["B", 9]])
+    );
+    const metric = (key: string) => result.metrics.find((m) => m.key === key);
+    expect(metric("belowPoverty")).toMatchObject({ baselinePct: 100, respondentPct: 100, representationRatio: null, status: "insufficient" });
+    expect(metric("minority")).toMatchObject({ baselinePct: 40, respondentPct: 56, representationRatio: 1.4, status: "over" });
   });
 
   it("marks metrics insufficient when no respondents fall in a tract", () => {
