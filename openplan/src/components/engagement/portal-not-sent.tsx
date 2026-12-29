@@ -137,6 +137,18 @@ function subscribe(changed: () => void) {
   return () => window.removeEventListener("storage", changed);
 }
 
+/** Offer the survey tab without reading any answers until the resident opens it. */
+export function useHasSurveyDraftToken(shareToken: string | null) {
+  return useSyncExternalStore(subscribe, () => {
+    if (!shareToken) return false;
+    try {
+      return Boolean(window.localStorage.getItem(surveyDraftTokenKey(shareToken)));
+    } catch {
+      return false;
+    }
+  }, () => false);
+}
+
 /**
  * What this browser kept and never sent, on a page that no longer has the form
  * it was typed in. It only reads: nothing here sends anything, and only the

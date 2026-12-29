@@ -1626,6 +1626,7 @@ export function PublicSurveyForm({
   questions,
   messages,
   onSendingChange,
+  onMemoryDraftChange,
   pageHasLanguageNotice = false,
   previewMode = false,
 }: {
@@ -1641,6 +1642,8 @@ export function PublicSurveyForm({
   questions: PortalSurveyQuestion[];
   /** True while a response is on its way. The page around the form holds still with it. */
   onSendingChange?: (sending: boolean) => void;
+  /** Keep this campaign's form mounted when it holds the only copy. */
+  onMemoryDraftChange?: (campaign: string | null) => void;
   pageHasLanguageNotice?: boolean;
   /**
    * Operator preview: render the survey exactly as a resident gets it, and send
@@ -1731,6 +1734,7 @@ export function PublicSurveyForm({
   const [refreshing, startRefresh] = useTransition();
   // The survey closed while it was being answered, as a refusal said.
   const [closed, setClosed] = useState(false);
+  const readOnly = !acceptingSubmissions || closed || unavailable;
   const [rejectedQuestions, setRejectedQuestions] = useState<PortalSurveyQuestion[] | null>(null);
   const held = isSubmitting || isSavingDraft || openingCleared || refreshing;
   useEffect(() => {
@@ -1774,6 +1778,10 @@ export function PublicSurveyForm({
   const [localReady, setLocalReady] = useState(false);
   const [localProblem, setLocalProblem] = useState<string | null>(null);
   const [storageUnavailable, setStorageUnavailable] = useState(false);
+  const memoryDraft = storageUnavailable && Boolean(Object.keys(answers).length || aside.length || submittedBy || resumeToken || receiptId);
+  useEffect(() => {
+    onMemoryDraftChange?.(memoryDraft ? shareToken : null);
+  }, [memoryDraft, onMemoryDraftChange, shareToken]);
   useEffect(() => {
     if (!localReady || previewMode || localProblem) return;
     const kept = replaceHeld(localCopy.current, JSON.stringify({ version: 1, configurationVersionId, answers, askedAs, submittedBy, receiptId, receiptWords, priorReceipt, aside,
@@ -1940,6 +1948,7 @@ export function PublicSurveyForm({
     queueMicrotask(() => {
       if (stopped()) return;
       let unread = token !== null;
+      let keepSeparate = false;
       if (raw) {
         try {
           const saved = JSON.parse(raw);
@@ -1950,6 +1959,8 @@ export function PublicSurveyForm({
           const holdsSomething = ids.length > 0 || asideHere.length > 0 || Boolean(saved.submittedBy) || priorReceipt !== null;
           // A copy from before 2026-12-29 does not name a site draft. A blank one may only mean that draft could not be opened.
           if (token) unread = saved.siteDraft === undefined ? !holdsSomething : saved.siteDraft !== portalSourceFingerprint(token);
+          // Opening a different draft under a read-only copy can hide its answers behind the same question.
+          keepSeparate = readOnly && holdsSomething;
           requestId.current = saved.requestId || null;
           setSubmittedBy(saved.submittedBy);
           if (saved.receiptId) {
@@ -1986,7 +1997,7 @@ export function PublicSurveyForm({
       setResumeToken(token);
       setSiteDraftUnread(unread);
       setLocalReady(true);
-      if (unread) void openSiteDraft(token!);
+      if (unread && !keepSeparate) void openSiteDraft(token!);
     });
   }
 
@@ -2165,16 +2176,18 @@ export function PublicSurveyForm({
 
   /**
    * Start again with an empty form, here and in this browser. What another tab
-   * wrote since is not cleared but opened, and so is a site draft nobody has read.
+   * wrote since is opened. Keep an unread site draft separate on the read-only page.
    */
-  function clearForm(keepSiteDraft = false) {
+  function clearForm(site: "clear" | "reopen" | "keep" = "clear") {
     opening.current += 1;
     typedHere.current = false;
     const copy = replaceHeld(localCopy.current, null);
-    const siteKey = keepSiteDraft ? "newer" : replaceHeld({ key: draftStorageKey, text: resumeToken }, null);
-    const more = copy === "newer" || siteKey === "newer";
-    setResumeToken(null);
-    setSiteDraftUnread(false);
+    const newerToken = site === "clear" && replaceHeld({ key: draftStorageKey, text: resumeToken }, null) === "newer";
+    const more = copy === "newer" || newerToken || site === "reopen";
+    if (site !== "keep") {
+      setResumeToken(null);
+      setSiteDraftUnread(false);
+    }
     setLocalProblem(null);
     setLocalReady(!more);
     replaceHeld({ key: requestKey, text: requestId.current ?? readKey(requestKey) }, null);
@@ -2222,15 +2235,17 @@ export function PublicSurveyForm({
      * ordinary response to `fetch`. On any failure the answers and the token
      * stay, because the token is the only thing that can delete the draft.
      */
-    const siteDraftGone = !resumeToken || await deleteSiteDraft(shareToken, resumeToken);
+    // Clear on a read-only list covers only what the resident can see.
+    const keepUnread = siteDraftUnread && readOnly;
+    const siteDraftGone = keepUnread || !resumeToken || await deleteSiteDraft(shareToken, resumeToken);
     setIsSavingDraft(false);
     // A browser that refused to keep the answers holds none.
     if (!siteDraftGone || (replaceHeld(localCopy.current, null) === "blocked" && !storageUnavailable)) {
       setDraftNotice({ kind: "discardFailed", above });
       return;
     }
-    clearForm();
-    setDraftNotice({ kind: "discarded" });
+    clearForm(keepUnread ? "keep" : "clear");
+    if (!keepUnread) setDraftNotice({ kind: "discarded" });
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -2505,7 +2520,7 @@ export function PublicSurveyForm({
           variant="outline"
           className="mt-3 h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
           onClick={() => {
-            clearForm(siteDraftUnread);
+            clearForm(siteDraftUnread ? "reopen" : "clear");
           }}
         >
           <span>
@@ -2521,7 +2536,7 @@ export function PublicSurveyForm({
 
   const unreadableCopy = localProblem ? <div role="alert"><p><PortalRecoveryCopy translator={translator} message="recovery.unreadable"/></p><Button type="button" onClick={() => { const raw=localStorage.getItem(localAnswerKey); if(!raw)return; const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})); const link=document.createElement('a');link.href=url;link.download='unreadable-survey-draft.json';link.click();URL.revokeObjectURL(url); }}><PortalRecoveryCopy translator={translator} message="recovery.download"/></Button><Button type="button" onClick={() => { clearForm(); }}><PortalRecoveryCopy translator={translator} message="recovery.new"/></Button></div> : null;
 
-  if (!acceptingSubmissions || closed || unavailable) {
+  if (readOnly) {
     // The answers still in the form, in the survey's order, then those it had already set aside.
     const unsent = answersNotSent(
       [
@@ -2540,6 +2555,11 @@ export function PublicSurveyForm({
         ) : null}
         {unsent.length > 0 ? (
           <WordsNotSent heading="survey.notSent" entries={unsent} translator={translator} clearing={isSavingDraft} onClear={() => void discardDraft(true)} />
+        ) : null}
+        {resumeToken && siteDraftUnread && !unsent.length ? (
+          <Button type="button" variant="outline" disabled={draftBusy} aria-busy={openingCleared} onClick={() => void openCleared(resumeToken)}>
+            <Copy of={portalMessageView(translator, "survey.draftOpen")} />
+          </Button>
         ) : null}
         {previewMode ? null : <UnsentInBrowser shareToken={shareToken} translator={translator} except={localAnswerKey} />}
       </div>

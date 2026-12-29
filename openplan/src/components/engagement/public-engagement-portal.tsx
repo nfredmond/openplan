@@ -46,7 +46,7 @@ import { PublicCloseLoop, type PublicCloseLoopEntry } from "./public-close-loop"
 import { countEngagementReview } from "@/lib/engagement/review-counts";
 import { PublicSubscribeForm } from "./public-subscribe-form";
 import { PortalSubmissionForm } from "./portal-submission-form";
-import { UnsentInBrowser } from "./portal-not-sent";
+import { UnsentInBrowser, useHasSurveyDraftToken } from "./portal-not-sent";
 import { PortalPendingCopyNotice } from "./portal-pending-copy-notice";
 import { PORTAL_SECTIONS_ANCHOR, type PortalContextView } from "@/lib/engagement/portal-search-params";
 
@@ -438,6 +438,10 @@ export function PublicEngagementPortal({
     other means we could not tell. Hiding the tab on a failure asserts the first.
   */
   const hasSurvey = surveyQuestions.length > 0 || Boolean(readFailures.survey);
+  const hasDraftToken = useHasSurveyDraftToken(previewMode || hasSurvey ? null : shareToken);
+  const [memoryDraft, setMemoryDraft] = useState<string | null>(null);
+  const keepSurvey = !previewMode && memoryDraft === shareToken;
+  const offerRecovery = keepSurvey || hasDraftToken;
   const hasCloseLoop = closeLoopEntries.length > 0 || readFailures.closeLoop;
   const [activeTab, setActiveTab] = useState<"submit" | "feedback" | "survey" | "closeloop">(
     initialView === "survey" && hasSurvey
@@ -825,12 +829,12 @@ export function PublicEngagementPortal({
                 onClick={() => setActiveTab("submit")}
               />
             ) : null}
-            {hasSurvey || activeTab === "survey" ? (
+            {hasSurvey || offerRecovery || activeTab === "survey" ? (
               <PortalTabButton
                 active={activeTab === "survey"}
                 icon={<ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />}
                 label={t("portal.tab.survey")}
-                count={readFailures.survey ? undefined : surveyQuestions.length}
+                count={readFailures.survey || !surveyQuestions.length ? undefined : surveyQuestions.length}
                 bcp47={bcp47}
                 disabled={sending}
                 onClick={() => setActiveTab("survey")}
@@ -863,7 +867,7 @@ export function PublicEngagementPortal({
 
           <div className="mt-5 space-y-5">
             {/* A closed form shows this itself. */}
-            {!previewMode && activeTab !== "survey" && (acceptingSubmissions ? !hasSurvey : activeTab !== "submit") ? (
+            {!previewMode && activeTab !== "survey" && (acceptingSubmissions ? !hasSurvey && !offerRecovery : activeTab !== "submit") ? (
               <UnsentInBrowser shareToken={shareToken} translator={translator} surveyOnly={acceptingSubmissions} />
             ) : null}
 
@@ -903,20 +907,24 @@ export function PublicEngagementPortal({
               </>
             ) : null}
 
-            {activeTab === "survey" ? (
-              <PublicSurveyForm
-                acceptingSubmissions={acceptingSubmissions && surveyQuestions.length > 0}
-                unavailable={acceptingSubmissions && Boolean(readFailures.survey)}
-                pageHasLanguageNotice
-                campaignTitle={campaignTitle.text}
-                timeZone={timeZone}
-                configurationVersionId={configurationVersionId}
-                shareToken={shareToken}
-                questions={surveyQuestions}
-                messages={messages}
-                onSendingChange={setSending}
-                previewMode={previewMode}
-              />
+            {activeTab === "survey" || keepSurvey ? (
+              <div hidden={activeTab !== "survey"}>
+                <PublicSurveyForm
+                  key={shareToken}
+                  acceptingSubmissions={acceptingSubmissions && surveyQuestions.length > 0}
+                  unavailable={acceptingSubmissions && Boolean(readFailures.survey)}
+                  pageHasLanguageNotice
+                  campaignTitle={campaignTitle.text}
+                  timeZone={timeZone}
+                  configurationVersionId={configurationVersionId}
+                  shareToken={shareToken}
+                  questions={surveyQuestions}
+                  messages={messages}
+                  onSendingChange={setSending}
+                  onMemoryDraftChange={setMemoryDraft}
+                  previewMode={previewMode}
+                />
+              </div>
             ) : null}
 
             {activeTab === "closeloop" && hasCloseLoop ? (
