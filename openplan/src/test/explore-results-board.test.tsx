@@ -287,6 +287,14 @@ describe("ExploreResultsBoard", () => {
     }
   );
 
+  it.each([true, false])("shows a Census fetch time only when the read succeeded (%s)", censusAvailable => {
+    const result = buildAnalysisResult();
+    result.metrics.dataQuality!.censusAvailable = censusAvailable;
+    render(<ExploreResultsBoard analysisResult={result} comparisonRun={null} queryText="Access"
+      currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+    expect(Boolean(screen.queryByText(/^Fetched:/))).toBe(censusAvailable);
+  });
+
   it("renders comparison context and clears the pinned baseline", () => {
     const onClearComparison = vi.fn();
 

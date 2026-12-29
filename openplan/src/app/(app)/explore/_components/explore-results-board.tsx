@@ -705,6 +705,7 @@ export function ExploreResultsBoard({
       <ExploreGeospatialBriefing
         planningSignals={planningSignals}
         geospatialSourceCards={geospatialSourceCards}
+        censusAvailable={analysisResult.metrics.dataQuality?.censusAvailable}
         sourceSnapshots={sourceSnapshots}
       />
 
