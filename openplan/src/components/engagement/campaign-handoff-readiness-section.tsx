@@ -10,7 +10,8 @@ import type {
   getEngagementPublicReviewCopyGuard,
 } from "@/lib/engagement/readiness";
 import type { summarizeEngagementItems } from "@/lib/engagement/summary";
-import { formatDateTime, getReportPacketActionLabel } from "@/lib/reports/catalog";
+import { getReportPacketActionLabel } from "@/lib/reports/catalog";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * "Is this campaign ready to hand to planning" — the readiness verdict, the
@@ -54,7 +55,9 @@ export function CampaignHandoffReadinessSection({
   packetAttentionCount,
   recommendedReport,
   canCreateReport,
+  calendar,
 }: {
+  calendar: WorkspaceCalendar | null;
   /** reports.write, as the report create route checks. */
   canCreateReport: boolean;
   handoffReadiness: ReturnType<typeof getEngagementHandoffReadiness>;
@@ -227,6 +230,7 @@ export function CampaignHandoffReadinessSection({
             <EngagementAppendixReadinessNote
               appendixReadiness={appendixReadiness}
               commentMatrixPreview={commentMatrixPreview}
+              calendar={calendar}
             />
           </>
         )}
@@ -314,7 +318,7 @@ export function CampaignHandoffReadinessSection({
               <MetaList>
                 <MetaItem>{counts.recentActivity.byStatus.pending} pending in window</MetaItem>
                 <MetaItem>{counts.recentActivity.byStatus.flagged} flagged in window</MetaItem>
-                <MetaItem>Last activity {formatDateTime(counts.lastActivityAt)}</MetaItem>
+                <MetaItem>Last activity {formatWorkspaceRecordTime(counts.lastActivityAt, calendar)}</MetaItem>
               </MetaList>
             )}
           </article>

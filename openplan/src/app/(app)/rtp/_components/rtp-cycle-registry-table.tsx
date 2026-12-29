@@ -85,7 +85,8 @@ function boardPacketFact(cycle: RtpRegistryCycle, calendar: WorkspaceCalendar | 
   const state = boardPacketState(cycle.packetAttention);
   if (state === "none") return "Not made yet";
   const made = `Made ${formatWorkspaceTime(cycle.packetReport?.generated_at, calendar)}`;
-  return state === "outdated" ? `Out of date. ${made}` : made;
+  if (state === "outdated") return `Out of date. ${made}`;
+  return cycle.packetCompared ? made : `${made}. Could not be compared with the plan.`;
 }
 
 export function RtpCycleRegistryTable({

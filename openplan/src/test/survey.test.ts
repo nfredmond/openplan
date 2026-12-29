@@ -193,6 +193,27 @@ describe("validateSurveyConfig", () => {
   it("rejects unknown config keys (strict)", () => {
     expect(validateSurveyConfig("free_text", { bogus: true }).ok).toBe(false);
   });
+  it("refuses in words a planner can act on, never the schema's own", () => {
+    const said = (type: SurveyQuestionType, config: unknown) => {
+      const result = validateSurveyConfig(type, config);
+      return result.ok ? null : result.message;
+    };
+    expect(said("budget_allocation", {})).toBe("Enter a total budget above zero.");
+    expect(said("budget_allocation", { total: 0 })).toBe("Enter a total budget above zero.");
+    expect(said("rating", { max: 40 })).toBe("Enter a top rating from 2 to 10.");
+    expect(said("multiple_choice", { min_select: 3, max_select: 1 })).toBe("The fewest selections cannot be more than the most.");
+    expect(said("likert", { scale: 5, labels: ["a", "b"] })).toBe("Give one label for each point on the scale, or none.");
+    expect(said("free_text", { bogus: true })).toBe("Check this question's settings, then save again.");
+
+    const wrong = { total: "x", max: "x", scale: 9, max_select: -1, min_select: 1.5, max_ranked: 0, max_length: 0, min_length: -1, max_files: 99, geometry_types: [], visible_when: { question_id: "x" } };
+    for (const type of SURVEY_QUESTION_TYPES_LIST) {
+      for (const [key, value] of Object.entries(wrong)) {
+        const message = said(type, { [key]: value });
+        expect(message, `${type} ${key}`).toMatch(/^[A-Z][^_]*\.$/);
+        expect(message, `${type} ${key}`).not.toMatch(/expected|received|invalid|unrecognized|too (big|small)/i);
+      }
+    }
+  });
 });
 
 describe("aggregation helpers — n = answered count, lowN label", () => {

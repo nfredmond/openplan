@@ -17,7 +17,7 @@ function record() { return { ok: true as const, campaignId, total: 1009,
 async function route() { return GET(new NextRequest(`http://localhost/api/engagement/campaigns/${campaignId}/notifications`), { params: Promise.resolve({ campaignId }) }); }
 function show(body: unknown) {
   vi.spyOn(global, "fetch").mockResolvedValue({ ok: true, json: async () => body } as Response);
-  render(<EngagementNotificationsInbox canWrite campaignId={campaignId} initialNotifications={[]} />);
+  render(<EngagementNotificationsInbox calendar={null} canWrite campaignId={campaignId} initialNotifications={[]} />);
 }
 beforeEach(() => {
   vi.clearAllMocks(); m.rpc.mockResolvedValue({ data: record(), error: null });
@@ -87,10 +87,10 @@ describe("complete delivery record in Activity", () => {
   });
   it("hides the old campaign record during navigation", async () => {
     vi.spyOn(global, "fetch").mockResolvedValueOnce({ ok: true, json: async () => ({ emailDelivery: record() }) } as Response);
-    const view = render(<EngagementNotificationsInbox canWrite campaignId={campaignId} initialNotifications={[]} />);
+    const view = render(<EngagementNotificationsInbox calendar={null} canWrite campaignId={campaignId} initialNotifications={[]} />);
     await screen.findByText("1 Outcome uncertain");
     vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>(() => {}));
-    view.rerender(<EngagementNotificationsInbox canWrite campaignId="22222222-2222-4222-8222-222222222222" initialNotifications={[]} />);
+    view.rerender(<EngagementNotificationsInbox calendar={null} canWrite campaignId="22222222-2222-4222-8222-222222222222" initialNotifications={[]} />);
     expect(screen.queryByText("1 Outcome uncertain")).toBeNull();
   });
   it("refuses raw provider text in failure details", () => {

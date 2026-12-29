@@ -19,6 +19,7 @@ import {
 } from "./geometry";
 import {
   SURVEY_QUESTION_TYPES,
+  surveyQuestionLacksOptions,
   tallyChoice,
   summarizeLikert,
   summarizeRating,
@@ -250,8 +251,8 @@ export function looksLikePendingSurveyStatusColumn(message: string | null | unde
   );
 }
 
-/** Active, PUBLISHED question definitions + options for a campaign (definition
- * tables). `error` is the first read that failed: a survey with no questions and
+/** Active, PUBLISHED, answerable question definitions + options for a campaign
+ * (definition tables). `error` is the first read that failed: a survey with no questions and
  * a survey nobody could read look identical in the two collections. */
 export async function loadSurveyDefinition(
   supabase: QueryClient,
@@ -262,7 +263,6 @@ export async function loadSurveyDefinition(
   error: { message: string } | null;
 }> {
   const questionsResult = await readPublishedQuestions(supabase, campaignId);
-  const questions = (questionsResult.data ?? []) as SurveyQuestionRow[];
 
   const optionsResult = await supabase
     .from("engagement_survey_question_options")
@@ -282,7 +282,12 @@ export async function loadSurveyDefinition(
     optionsByQuestion.set(option.question_id, arr);
   }
   return {
-    questions,
+    // Published or not, a choice question with nothing to choose is not asked.
+    // Only options that were read can show that: a failed read drops nothing.
+    questions: ((questionsResult.data ?? []) as SurveyQuestionRow[]).filter(
+      (question) =>
+        optionsResult.error || !surveyQuestionLacksOptions(question.question_type, optionsByQuestion.get(question.id)?.length ?? 0)
+    ),
     optionsByQuestion,
     error: questionsResult.error ?? optionsResult.error ?? null,
   };

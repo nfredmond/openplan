@@ -169,3 +169,60 @@ describe.each(ROUTES)("saving link changes on a $kind", ({ kind, patch }) => {
     expect((await refused.json()).error).toContain("This one has 1201.");
   });
 });
+
+describe("saving plan details over what the person was looking at", () => {
+  let db: ReturnType<typeof fakeLinkTables>;
+  const stored = () => db.tables.plans[0];
+  const save = async (body: unknown) => {
+    const response = await ROUTES[0].patch(
+      new NextRequest(`http://localhost/api/plans/${RECORD}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      })
+    );
+    return { status: response.status, error: ((await response.json()) as { error?: string }).error };
+  };
+
+  beforeEach(() => {
+    db = fakeLinkTables(
+      {
+        plans: [{ id: RECORD, workspace_id: WORKSPACE, title: "Before", status: "draft", summary: null, updated_at: "2027-01-01T00:00:00Z" }],
+        workspace_members: [{ workspace_id: WORKSPACE, user_id: USER, role: "member" }],
+        plan_links: [],
+      },
+      USER
+    );
+    createClientMock.mockResolvedValue(db.client);
+  });
+
+  /** A colleague's save that lands between this request's check and its write. */
+  const colleagueSaves = (values: Record<string, unknown>) =>
+    db.before("plans", "update", () => {
+      db.tables.plans[0] = { ...stored(), ...values, updated_at: "2027-01-01T00:05:00Z" };
+    });
+
+  it("refuses the same field saved by someone else a moment earlier", async () => {
+    colleagueSaves({ title: "Theirs" });
+    const response = await save({ title: "Mine", status: "active", replaces: { title: "Before", status: "draft" } });
+    expect(response.status).toBe(409);
+    expect(response.error).toMatch(/^The title was changed after you opened this form\. Nothing was saved/);
+    expect(stored()).toMatchObject({ title: "Theirs", status: "draft" });
+  });
+
+  it("still saves when the colleague changed something else", async () => {
+    colleagueSaves({ status: "active" });
+    expect((await save({ title: "Mine", replaces: { title: "Before" } })).status).toBe(200);
+    expect(stored()).toMatchObject({ title: "Mine", status: "active" });
+  });
+
+  it("accepts the same save sent twice", async () => {
+    const body = { title: "Mine", summary: "Text", replaces: { title: "Before", summary: "" } };
+    expect((await save(body)).status).toBe(200);
+    expect((await save(body)).status).toBe(200);
+  });
+
+  it("needs a field to change, not only what it replaces", async () => {
+    expect((await save({ replaces: { title: "Before" } })).status).toBe(400);
+  });
+});

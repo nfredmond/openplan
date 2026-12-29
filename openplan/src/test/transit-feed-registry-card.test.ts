@@ -80,7 +80,7 @@ describe("describeTransitFeedRegistry", () => {
     const card = describe_({ feeds: [] });
 
     expect(card.state).toBe("no-feed");
-    expect(card.detail).toContain("No transit feed has been ingested for this workspace");
+    expect(card.detail).toContain("No transit feed has been added to this workspace");
 
     // The exact claim that was on the page, and the family it belongs to. A
     // planner acted on this by going to look for an upload control.
@@ -111,7 +111,7 @@ describe("describeTransitFeedRegistry", () => {
     expect(card.tone).toBe("warning");
     // A failed question is not an answer of none — the collapse `data ?? []`
     // makes, which would have reported this workspace as having no feed.
-    expect(card.detail).not.toContain("No transit feed has been ingested");
+    expect(card.detail).not.toContain("No transit feed has been added");
     expect(card.detail).toMatch(/could not be read/i);
     // And it must not describe the rows it was handed, either.
     expect(card.detail).not.toContain("Mountain Transit");
@@ -220,7 +220,7 @@ describe("describeTransitFeedRegistry", () => {
     });
 
     expect(card.detail).not.toContain("2025-04-05");
-    expect(card.detail).toMatch(/No ingest of this feed has been adopted yet/i);
+    expect(card.detail).toMatch(/No version of this feed is in use yet/);
   });
 
   /**
@@ -229,7 +229,7 @@ describe("describeTransitFeedRegistry", () => {
    * The page threaded `readFailed` from the `gtfs_feeds` read only and
    * collapsed the version rows with `data ?? []`, so a failed
    * `gtfs_feed_versions` read arrived here as an empty array and was reported
-   * as "No ingest of this feed has been adopted yet" — a claim about this
+   * as "No version of this feed is in use yet" — a claim about this
    * feed's ingests, made from a question the database never answered — beside a
    * green "loaded" badge, with the expired-schedule warning silently gone.
    * Three things must hold: not the adopted-nothing sentence, not a service
@@ -246,11 +246,11 @@ describe("describeTransitFeedRegistry", () => {
 
     expect(card.state).toBe("feed-present");
     expect(card.detail).toContain("Mountain Transit");
-    expect(card.detail).toMatch(/adopted version of this feed could not be read/i);
-    expect(card.detail).toMatch(/nothing here says whether this schedule is still in effect/i);
+    expect(card.detail).toMatch(/version in use could not be read/);
+    expect(card.detail).toMatch(/its schedule may have ended/);
 
     // The sentence it must never be mistaken for.
-    expect(card.detail).not.toMatch(/No ingest of this feed has been adopted yet/i);
+    expect(card.detail).not.toMatch(/No version of this feed is in use yet/);
     // And it may not manufacture a window out of the rows it does not have.
     expect(card.detail).not.toMatch(/Service window/i);
     expect(card.detail).not.toMatch(/in effect today/i);
@@ -265,14 +265,14 @@ describe("describeTransitFeedRegistry", () => {
     // adopted, or the new branch would swallow the honest answer too.
     const card = describe_({ feeds: [feed()], versionReadFailed: false, currentVersions: [], today: "2026-08-05" });
 
-    expect(card.detail).toMatch(/No ingest of this feed has been adopted yet/i);
+    expect(card.detail).toMatch(/No version of this feed is in use yet/);
     expect(card.detail).not.toMatch(/could not be read/i);
   });
 
   it("says nothing about a window when no version has been adopted", () => {
     const card = describe_({ feeds: [feed()], currentVersions: [], today: "2026-08-05" });
 
-    expect(card.detail).toMatch(/No ingest of this feed has been adopted yet/i);
+    expect(card.detail).toMatch(/No version of this feed is in use yet/);
     expect(card.detail).not.toMatch(/Service window/i);
   });
 });

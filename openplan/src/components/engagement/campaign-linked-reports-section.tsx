@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { ArrowRight, FileStack } from "lucide-react";
 
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { MetaItem, MetaList } from "@/components/ui/meta-item";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import {
-  formatDateTime,
   formatReportStatusLabel,
   formatReportTypeLabel,
   getReportPacketActionLabel,
@@ -48,6 +48,7 @@ export function CampaignLinkedReportsSection({
   packetAttentionCount,
   recommendedReport,
   latestArtifactGeneratedAtByReportId,
+  calendar,
 }: {
   projectUnreadable: boolean;
   reportsUnreadable: boolean;
@@ -59,6 +60,7 @@ export function CampaignLinkedReportsSection({
   packetAttentionCount: number;
   recommendedReport: CampaignLinkedReport | null;
   latestArtifactGeneratedAtByReportId: Map<string, string | null>;
+  calendar: WorkspaceCalendar | null;
 }) {
   return (
     <article className="module-section-surface">
@@ -173,8 +175,8 @@ export function CampaignLinkedReportsSection({
                     <p className="module-record-summary">{report.packetFreshness.detail}</p>
                     <p className="module-record-summary">{getReportPacketActionLabel(report.packetFreshness.label)}</p>
                     <p className="module-record-summary">
-                      Updated {formatDateTime(report.updated_at)}
-                      {generatedAt ? ` • Generated ${formatDateTime(generatedAt)}` : " • Draft report"}
+                      Updated {formatWorkspaceRecordTime(report.updated_at, calendar)}
+                      {generatedAt ? ` • Generated ${formatWorkspaceRecordTime(generatedAt, calendar)}` : " • Draft report"}
                     </p>
                   </div>
                   <ArrowRight className="mt-0.5 h-4.5 w-4.5 text-muted-foreground transition group-hover:text-primary" />

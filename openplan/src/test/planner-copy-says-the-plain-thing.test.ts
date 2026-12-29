@@ -209,16 +209,16 @@ const BASELINE: Readonly<Record<string, number>> = {
   basis: 20,
   bootstrap: 0,
   cadence: 0,
-  campaign: 47,
+  campaign: 46,
   "claim tier": 1,
   compose: 1,
   deterministic: 0,
   downstream: 3,
   durable: 0,
   entity: 0,
-  geometry: 9,
+  geometry: 7,
   "governance hold": 0,
-  ingest: 5,
+  ingest: 2,
   // “Changed inputs” and “Saved run inputs” refer to model inputs, not public comments.
   input: 25,
   intake: 1,
@@ -226,14 +226,14 @@ const BASELINE: Readonly<Record<string, number>> = {
   legible: 0,
   migration: 0,
   mode: 9,
-  "moderation queue": 1,
+  "moderation queue": 0,
   // 15 on 2026-12-28: the application screen says a Safety seed "requires staff review".
   operator: 14,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 47,
+  packet: 46,
   payload: 2,
   populate: 0,
-  posture: 7,
+  posture: 6,
   preset: 5,
   provenance: 4,
   readiness: 21,
@@ -249,13 +249,13 @@ const BASELINE: Readonly<Record<string, number>> = {
   signal: 2,
   spine: 2,
   "study area": 18,
-  submission: 3,
+  submission: 2,
   surface: 3,
   trace: 0,
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three
   // times: where work waits, what is active, and what the caller can switch.
-  workspace: 93,
+  workspace: 91,
 };
 
 describe("planner copy says the plain thing", () => {

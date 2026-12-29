@@ -135,15 +135,21 @@ export function pageTabHref(
  * failure is not on screen at all, so an unopened tab and a broken one look
  * identical. Naming the tab and the lane from OUTSIDE the tab strip is the only
  * placement a reader of any tab is guaranteed to see.
+ *
+ * `statedAbove` is what the page's own notice, above the strip, already names.
+ * Those reads are left out here, so one failure is not told twice.
  */
 export function describeUnreadableTabs<Key extends string>(
   tabs: readonly PageTabDefinition<Key>[],
+  statedAbove: readonly string[] = [],
 ): string | null {
-  const failing = tabs.filter((tab) => (tab.unreadable?.length ?? 0) > 0);
+  const failing = tabs
+    .map((tab) => ({ label: tab.label, labels: (tab.unreadable ?? []).filter((read) => !statedAbove.includes(read)) }))
+    .filter((tab) => tab.labels.length > 0);
   if (failing.length === 0) return null;
 
   const clauses = failing.map((tab) => {
-    const labels = tab.unreadable as readonly string[];
+    const { labels } = tab;
     const listed =
       labels.length === 1
         ? labels[0]

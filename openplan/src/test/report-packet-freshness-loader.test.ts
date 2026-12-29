@@ -387,7 +387,7 @@ describe("loadReportPacketFreshness", () => {
     db.rtp_cycles[0].updated_at = LATER;
     const result = await load(db);
     expect(result.byId.get("r-current")?.standing.state).toBe("stale");
-    expect(result.byId.get("r-current")?.evaluation.sourceReviewDriftSummary.labels).toContain("RTP cycle");
+    expect(result.byId.get("r-current")?.evaluation.sourceReviewDriftSummary.labels).toEqual(["Plan details"]);
     expect(result.byId.get(FRESH_CRASH_REPORT)?.freshness.detail).toContain("Selected crash records");
     db.rtp_cycles = [];
     expect((await load(db)).byId.get("r-current")?.standing.state).toBe("unassessed");

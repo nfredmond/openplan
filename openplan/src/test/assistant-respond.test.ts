@@ -1,3 +1,4 @@
+import { buildJurisdictionReadinessPayload } from "@/lib/jurisdiction-readiness/payload";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
@@ -357,6 +358,27 @@ describe("assistant response builders", () => {
     expect(response.findings.join(" ")).toContain("CEQA memo");
   });
 
+  it.each([
+    "Risk: Drainage. Owner unknown. Risk: Bridge. Owner unknown.",
+    "Safety: 4. No data. Access: 2. No data.",
+    "J. J. Smith Bridge: decision was due March 3. W. W. Clyde Rd. repair costs $2.75.",
+  ])("keeps every sentence a planner wrote: %s", (text) => {
+    const context = buildProjectContextWithOverdue(0);
+    context.project.summary = text;
+    expect(buildAssistantResponse(context, "project-brief").findings[0]).toBe(text);
+  });
+
+  it("states each readiness result once, keeping every job and the run title's question mark", () => {
+    const context = buildProjectContextWithOverdue(0);
+    context.jurisdictionReadiness = buildJurisdictionReadinessPayload({ countryCode: null, subdivisionCode: null }, "a".repeat(64));
+    const facts = buildAssistantPreview(context).facts.join(" ");
+    expect(facts.match(/not assessed here/gi)).toHaveLength(1);
+    for (const report of context.jurisdictionReadiness.reports) expect(facts).toContain(report.job.label);
+    context.recentRuns = [{ id: "run", title: "Who can reach transit?", createdAt: "2026-03-20T12:00:00Z", summaryText: null }];
+    const reply = buildAssistantResponse(context, "project-data");
+    expect(reply.findings).toContain("Latest analysis for this project: Who can reach transit?");
+  });
+
   it("answers about this project's own analysis runs, not the workspace's", () => {
     const context = buildProjectContextWithOverdue(0);
     const none = buildAssistantResponse({ ...context, recentRuns: [] }, "project-data");
@@ -427,6 +449,23 @@ describe("assistant response builders", () => {
     expect(chat).not.toContain("safetyScore");
     expect(chat).toContain("equityScore");
     expect(response.findings).toContain("Confidence in this run: medium.");
+  });
+
+  it("keeps the saved corridor lines and limits separate in the opening and the brief", () => {
+    const context: RunAssistantContext = {
+      kind: "run", workspace: { id: "ws", name: "Test workspace", role: "member" }, baselineRun: null,
+      run: {
+        id: "run", title: "Main Street", createdAt: "2026-08-24T20:00:00Z", queryText: null, metrics: {},
+        summary: "Length: 1.25 miles.\n\nAccessibility: unavailable., Safety: withheld..\nNo bands have been validated.",
+      },
+    };
+    for (const facts of [buildAssistantPreview(context).facts, buildAssistantResponse(context, "run-brief").findings]) {
+      expect(facts.slice(0, 3)).toEqual([
+        "Length: 1.25 miles.", "Accessibility: unavailable. Safety: withheld.", "No bands have been validated.",
+      ]);
+      expect(facts).toContain("No confidence level was recorded.");
+      expect(facts).toContain("No baseline is attached.");
+    }
   });
 
   it("does not expose a score the shared presentation decision withheld", () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildRtpPublicReviewSummary,
   buildRtpReleaseReviewSummary,
-  currentRtpPublicReviewLabel,
+  currentRtpSavedLabel,
   parseStoredRtpPublicReviewSummary,
 } from "@/lib/rtp/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
@@ -14,9 +14,9 @@ describe("labels saved in older packets", () => {
     });
     expect(stored?.label).toBe("Public review set up");
     expect(buildRtpReleaseReviewSummary({ packetFreshnessLabel: "Packet current", publicReviewSummary: stored }).state).toBe("comment-basis-forming");
-    expect(currentRtpPublicReviewLabel("Needs review foundation")).toBe("Public review not set up");
-    expect(currentRtpPublicReviewLabel("Public review active")).toBe("Public review active");
-    expect(currentRtpPublicReviewLabel(null)).toBeNull();
+    expect(currentRtpSavedLabel("Needs review foundation")).toBe("Public review not set up");
+    expect(currentRtpSavedLabel("Public review active")).toBe("Public review active");
+    expect(currentRtpSavedLabel(null)).toBeNull();
   });
 });
 

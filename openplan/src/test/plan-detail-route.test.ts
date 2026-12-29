@@ -14,7 +14,7 @@ const SCENARIO_EXPLICIT_ID = "66666666-6666-4666-8666-666666666666";
 const planMaybeSingleMock = vi.fn();
 const planEqMock = vi.fn(() => ({ maybeSingle: planMaybeSingleMock }));
 const planSelectMock = vi.fn(() => ({ eq: planEqMock }));
-const planUpdateEqMock = vi.fn().mockResolvedValue({ error: null });
+const planUpdateEqMock = vi.fn(() => ({ select: () => ({ maybeSingle: async () => ({ data: { id: PLAN_ID }, error: null }) }) }));
 const planUpdateMock = vi.fn(() => ({ eq: planUpdateEqMock }));
 
 const membershipMaybeSingleMock = vi.fn();
