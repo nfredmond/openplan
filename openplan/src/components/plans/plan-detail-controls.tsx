@@ -74,6 +74,28 @@ function readSelectedIds(event: React.ChangeEvent<HTMLSelectElement>) {
   return Array.from(event.target.selectedOptions).map((option) => option.value);
 }
 
+/** The details as the inputs hold them, keyed as the route names them. */
+function detailsOf(plan: PlanDetailControlsProps["plan"]) {
+  return {
+    title: plan.title,
+    summary: plan.summary ?? "",
+    status: plan.status,
+    planType: plan.plan_type,
+    projectId: plan.project_id ?? "",
+    geographyLabel: plan.geography_label ?? "",
+    horizonYear: plan.horizon_year ? String(plan.horizon_year) : "",
+  };
+}
+type Details = ReturnType<typeof detailsOf>;
+const DETAIL_FIELDS = ["title", "summary", "status", "planType", "projectId", "geographyLabel", "horizonYear"] as const;
+
+/** What the plan stores for one input. An empty input clears the field. */
+function storedValue(field: keyof Details, value: string): string | number | null {
+  const text = value.trim();
+  if (!text) return null;
+  return field === "horizonYear" ? Number(text) : text;
+}
+
 const LINK_TYPES = PLAN_LINK_TYPE_OPTIONS.map((option) => option.value as PlanLinkType);
 
 /** The most linked records one plan can hold, which the route enforces too. */
@@ -85,17 +107,18 @@ function linkFieldLabel(linkType: string): string {
 
 export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) {
   const router = useRouter();
-  const [title, setTitle] = useState(plan.title);
-  const [summary, setSummary] = useState(plan.summary ?? "");
-  const [status, setStatus] = useState(plan.status);
-  const [planType, setPlanType] = useState(plan.plan_type);
-  const [projectId, setProjectId] = useState(plan.project_id ?? "");
-  const [geographyLabel, setGeographyLabel] = useState(plan.geography_label ?? "");
-  const [horizonYear, setHorizonYear] = useState(plan.horizon_year ? String(plan.horizon_year) : "");
+  const [details, setDetails] = useState(() => detailsOf(plan));
+  const [savedDetails, setSavedDetails] = useState(details);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
   const [linkEditor, setLinkEditor] = useState<LinkEditorState>({ status: "loading" });
   const [selectedLinkIds, setSelectedLinkIds] = useState<Record<string, string[]>>({});
+
+  function setDetail(field: keyof Details, value: string) {
+    setMessage(null);
+    setDetails((current) => ({ ...current, [field]: value }));
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -169,6 +192,7 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setMessage(null);
     setIsSaving(true);
 
     try {
@@ -190,17 +214,21 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
         return;
       }
 
+      // Only the details changed here are sent, each with what it showed before,
+      // so an older window cannot put back what a colleague has since changed.
+      const changed = DETAIL_FIELDS.filter((field) => details[field] !== savedDetails[field]);
+      const valuesOf = (from: Details) => Object.fromEntries(changed.map((field) => [field, storedValue(field, from[field])]));
+      if (changed.length === 0 && Object.keys(linkChanges).length === 0) {
+        setMessage("No changes to save.");
+        return;
+      }
+
       const response = await fetch(`/api/plans/${plan.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          title,
-          summary: summary.trim() ? summary.trim() : null,
-          status,
-          planType,
-          projectId: projectId || null,
-          geographyLabel: geographyLabel.trim() ? geographyLabel.trim() : null,
-          horizonYear: horizonYear ? Number(horizonYear) : null,
+          ...valuesOf(details),
+          ...(changed.length ? { replaces: valuesOf(savedDetails) } : {}),
           ...linkChanges,
         }),
       });
@@ -211,6 +239,8 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
       }
 
       // What was just saved is the new starting point, so a second save sends only what changes next.
+      setSavedDetails(details);
+      setMessage("Saved.");
       setLinkEditor((current) =>
         current.status === "ready"
           ? {
@@ -251,7 +281,7 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
           <label htmlFor="plan-control-title" className="text-compact font-semibold">
             Title
           </label>
-          <Input id="plan-control-title" value={title} onChange={(event) => setTitle(event.target.value)} required />
+          <Input id="plan-control-title" value={details.title} onChange={(event) => setDetail("title", event.target.value)} required />
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
@@ -262,8 +292,8 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
             <select
               id="plan-control-status"
               className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
+              value={details.status}
+              onChange={(event) => setDetail("status", event.target.value)}
             >
               {PLAN_STATUS_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -280,8 +310,8 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
             <select
               id="plan-control-type"
               className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-              value={planType}
-              onChange={(event) => setPlanType(event.target.value)}
+              value={details.planType}
+              onChange={(event) => setDetail("planType", event.target.value)}
             >
               {PLAN_TYPE_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -299,8 +329,8 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
           <select
             id="plan-control-project"
             className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-            value={projectId}
-            onChange={(event) => setProjectId(event.target.value)}
+            value={details.projectId}
+            onChange={(event) => setDetail("projectId", event.target.value)}
           >
             <option value="">No linked project</option>
             {projects.map((project) => (
@@ -318,8 +348,8 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
             </label>
             <Input
               id="plan-control-geography"
-              value={geographyLabel}
-              onChange={(event) => setGeographyLabel(event.target.value)}
+              value={details.geographyLabel}
+              onChange={(event) => setDetail("geographyLabel", event.target.value)}
               placeholder="Downtown core / corridor segment"
             />
           </div>
@@ -333,8 +363,8 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
               type="number"
               min={1900}
               max={2200}
-              value={horizonYear}
-              onChange={(event) => setHorizonYear(event.target.value)}
+              value={details.horizonYear}
+              onChange={(event) => setDetail("horizonYear", event.target.value)}
               placeholder="2035"
             />
           </div>
@@ -347,8 +377,8 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
           <Textarea
             id="plan-control-summary"
             rows={4}
-            value={summary}
-            onChange={(event) => setSummary(event.target.value)}
+            value={details.summary}
+            onChange={(event) => setDetail("summary", event.target.value)}
             placeholder="Describe what planning record is being assembled and what decisions it should support."
           />
         </div>
@@ -402,9 +432,10 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
                         multiple
                         className={LINK_SELECT_CLASS}
                         value={selectedLinkIds[linkType] ?? []}
-                        onChange={(event) =>
-                          setSelectedLinkIds((current) => ({ ...current, [linkType]: readSelectedIds(event) }))
-                        }
+                        onChange={(event) => {
+                          setMessage(null);
+                          setSelectedLinkIds((current) => ({ ...current, [linkType]: readSelectedIds(event) }));
+                        }}
                       >
                         {optionSet.records.map((record) => (
                           <option key={record.id} value={record.id}>
@@ -450,6 +481,10 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
             {error}
           </p>
         ) : null}
+
+        <p role="status" className="text-sm text-foreground empty:hidden">
+          {message}
+        </p>
 
         <Button type="submit" disabled={isSaving}>
           {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
