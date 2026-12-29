@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 99 open and 181 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 100 open and 181 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -268,6 +268,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-09-13-001 | Limit | Accepted | A cached public translation made before September 13, 2026 cannot be shown to be complete. Translation quality and usefulness to agencies are not established. | Stays: old cache entries cannot be proved after the fact, and quality needs readers of each language. |
 | KL-2026-09-14-001 | Limit | Accepted | Location data is removed from resident photos, and staff have no switch to keep it. | Stays: a switch adds little. |
 | KL-2026-12-29-004 | Limit | Accepted | Editing a published survey question, even its order, starts a new version. A resident part way through is told the survey changed, keeps their answers and must review them. After an option is renamed, earlier answers are reported apart. | Stays: old answers are never counted under new wording. |
+| KI-2026-12-29-037 | Low | Open | The survey builder checks the size of each question's answer, not the whole survey. Several very long required questions, such as two required rankings of 300 options each, can together be too long to send. | Check the whole survey's size before it is published. |
 
 ## Data hub and Documents
 

@@ -321,6 +321,10 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Staff see the name a resident gave with a survey response.
 - Budget question messages show cents.
 - The engagement project list and filtered campaign counts include records beyond the first thousand.
+- Comment and survey forms hold still while they send, and the receipt shows exactly what was sent. Cancelling a reply moves its text to a new comment without leaving a second copy.
+- When a survey question changes after a resident answered it, the resident is asked to keep or change that answer before sending. If the option they chose was removed, they answer again or, when the question is optional, leave it blank.
+- The survey says a resident can come back only when their browser really kept a way back. Saved answers that could not be opened are tried again on the next visit, and discarded answers no longer come back.
+- The survey builder refuses to publish a question whose full required answer would be too long to send.
 
 **Team and sign-in**
 
