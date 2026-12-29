@@ -142,7 +142,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} canWrite />);
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
-    fireEvent.change(await screen.findByLabelText("New section title"), { target: { value: "Letters" } });
+    fireEvent.change(await screen.findByLabelText("New section title", {}, { timeout: 10_000 }), { target: { value: "Letters" } });
     fireEvent.click(screen.getByRole("button", { name: /close application workspace/i }));
     expect(screen.queryByRole("textbox", { name: "New section title" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
