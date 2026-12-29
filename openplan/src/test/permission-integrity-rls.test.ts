@@ -77,12 +77,12 @@ live("permission integrity (20261017000006)", () => {
  `));
 
   function workspace(body: string) {
-    const keys = ["owner", "member", "viewer", "outsider", "workspace", "other", "project", "sibling", "otherProject", "connection", "request", "upload", "ownOpportunity", "siblingOpportunity"];
+    const keys = ["owner", "admin", "member", "viewer", "outsider", "workspace", "other", "project", "sibling", "otherProject", "connection", "request", "upload", "ownOpportunity", "siblingOpportunity"];
     const ids = Object.fromEntries(keys.map(key => [key, randomUUID()]));
     const sql = `BEGIN;
-      INSERT INTO auth.users(id,email) VALUES('@owner','@owner@example.test'),('@member','@member@example.test'),('@viewer','@viewer@example.test'),('@outsider','@outsider@example.test');
+      INSERT INTO auth.users(id,email) VALUES('@owner','@owner@example.test'),('@admin','@admin@example.test'),('@member','@member@example.test'),('@viewer','@viewer@example.test'),('@outsider','@outsider@example.test');
       INSERT INTO public.workspaces(id,name,slug) VALUES('@workspace','Synthetic integrity workspace','@workspace'),('@other','Synthetic other workspace','@other');
-      INSERT INTO public.workspace_members(workspace_id,user_id,role) VALUES('@workspace','@owner','owner'),('@workspace','@member','member'),('@workspace','@viewer','viewer'),('@other','@outsider','owner');
+      INSERT INTO public.workspace_members(workspace_id,user_id,role) VALUES('@workspace','@owner','owner'),('@workspace','@admin','admin'),('@workspace','@member','member'),('@workspace','@viewer','viewer'),('@other','@outsider','owner');
       INSERT INTO public.projects(id,workspace_id,name) VALUES('@project','@workspace','Synthetic map project'),('@sibling','@workspace','Synthetic sibling project'),('@otherProject','@other','Synthetic other project');
       INSERT INTO public.funding_opportunities(id,workspace_id,project_id,title) VALUES('@ownOpportunity','@workspace','@project','Synthetic own application'),('@siblingOpportunity','@workspace','@sibling','Synthetic sibling application');
       SELECT public.create_assistant_provider_connection_v2('@connection','@member','@workspace','@project','Synthetic computer',repeat('a',64),'claude_subscription','claude');
@@ -104,7 +104,7 @@ live("permission integrity (20261017000006)", () => {
       $p$;
       ${body}
       SELECT 'PERMISSION_INTEGRITY_DONE'; ROLLBACK;`.replace(
-      /@(owner|member|viewer|outsider|workspace|otherProject|other|project|siblingOpportunity|sibling|connection|request|upload|ownOpportunity)/g,
+      /@(owner|admin|member|viewer|outsider|workspace|otherProject|other|project|siblingOpportunity|sibling|connection|request|upload|ownOpportunity)/g,
       (_, key: string) => ids[key],
     );
     expect(psql(container, sql)).toContain("PERMISSION_INTEGRITY_DONE");
@@ -155,4 +155,30 @@ live("permission integrity (20261017000006)", () => {
       BEGIN PERFORM public.reserve_census_tract_ingest('@member','@workspace',ARRAY['39049'],'/api/geographies/census-tracts/ingest'); RAISE EXCEPTION 'A signed-in client reserved directly'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
     END $$;
     RESET ROLE;`));
+
+  it("limits invitation history to managers and token reads to the service", () => workspace(`
+    SET LOCAL ROLE service_role;
+    INSERT INTO public.workspace_invitations(workspace_id,email,email_normalized,token_hash,token_prefix,expires_at)
+      VALUES('@workspace','sample@example.test','sample@example.test','@request','sample',now()+interval '1 day');
+    DO $$ DECLARE actor uuid; BEGIN
+      IF NOT EXISTS(SELECT FROM public.workspace_invitations WHERE token_hash='@request' AND token_prefix='sample') THEN
+        RAISE EXCEPTION 'Token lookup failed';
+      END IF;
+      SET LOCAL ROLE authenticated;
+      FOREACH actor IN ARRAY ARRAY['@owner','@admin','@member','@viewer','@outsider']::uuid[] LOOP
+        PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+        IF EXISTS(SELECT id,email,role,status,expires_at,created_at,accepted_at,declined_at,revoked_at
+          FROM public.workspace_invitations WHERE workspace_id='@workspace') <> (actor IN ('@owner','@admin'))
+        THEN RAISE EXCEPTION 'Incorrect invitation visibility'; END IF;
+        BEGIN PERFORM token_hash FROM public.workspace_invitations; RAISE EXCEPTION 'Hash readable';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN PERFORM token_prefix FROM public.workspace_invitations; RAISE EXCEPTION 'Prefix readable';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      END LOOP;
+      RESET ROLE;
+    END $$;
+    DELETE FROM public.workspaces WHERE id='@workspace';
+    DO $$ BEGIN IF EXISTS(SELECT FROM public.workspace_invitations WHERE workspace_id='@workspace')
+      THEN RAISE EXCEPTION 'Invitation survived workspace deletion'; END IF; END $$;
+  `));
 });

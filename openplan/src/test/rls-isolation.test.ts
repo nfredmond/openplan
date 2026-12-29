@@ -1187,7 +1187,7 @@ const WORKSPACE_RLS_PROBES: WorkspaceRlsProbe[] = [
   {
     table: "workspace_invitations",
     select: "id,workspace_id",
-    expectedMemberReadable: true,
+    expectedMemberReadable: false,
     build: ({ workspaceBId, suffix }) => ({
       id: randomUUID(),
       workspace_id: workspaceBId,
