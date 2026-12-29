@@ -62,7 +62,10 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
     projects: { fk: "project_id", parent: "projects" },
     funding_awards: { fk: "funding_award_id", parent: "funding_awards" },
   },
-  project_submittals: { projects: { fk: "project_id", parent: "projects" } },
+  project_submittals: {
+    projects: { fk: "project_id", parent: "projects" },
+    funding_awards: { fk: "funding_award_id", parent: "funding_awards" },
+  },
   project_issues: { projects: { fk: "project_id", parent: "projects" } },
   stage_gate_decisions: { projects: { fk: "project_id", parent: "projects" } },
   funding_opportunities: { projects: { fk: "project_id", parent: "projects" } },

@@ -104,6 +104,10 @@ describe("a saved record reads the way its menu did", () => {
         milestones: [], submittals: [submittal(value)], projectInvoices: [], deliverables: [], risks: [], issues: [], decisions: [], meetings: [], recentRuns: [], citedModelRuns: [], citedCountyRuns: [], recentGateDecisions: [],
       } as unknown as Parameters<typeof buildProjectTimelineItems>[0]);
       expect(timeline.description).toBe(label);
+      const [underAward] = buildProjectTimelineItems({
+        milestones: [], submittals: [{ ...submittal(value), funding_award_id: "a-1", funding_awards: { title: "Trail award" } }], projectInvoices: [], deliverables: [], risks: [], issues: [], decisions: [], meetings: [], recentRuns: [], citedModelRuns: [], citedCountyRuns: [], recentGateDecisions: [],
+      } as unknown as Parameters<typeof buildProjectTimelineItems>[0]);
+      expect(underAward.description).toBe(`${label} · Award Trail award`);
 
       const controls = buildProjectControlsSummary([], [submittal(value)], [], undefined, "2026-08-20T00:00:00.000Z");
       const db = buildDb();
