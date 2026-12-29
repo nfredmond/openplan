@@ -542,6 +542,11 @@ export const EN_PORTAL_MESSAGES = {
   "survey.reviewNotice": "The project team reviews each response. Your answers are not posted on this page.",
   "survey.draftSaved": "Saved. You can come back to this page on this device until {date}.",
   "survey.draftRestored": "We brought back the answers you saved on {date}.",
+  "survey.questionChanged": "This question may have changed since you answered it. Check it, then keep or change your answer.",
+  "survey.keepAnswer": "Keep this answer",
+  "survey.answerGone": "A choice you made here is no longer offered. Please answer this question again.",
+  "survey.leaveBlank": "Leave this blank",
+  "survey.draftNotKept": "This browser could not keep your answers. They will be lost if you leave this page.",
   "survey.draftGone": "The answers you saved earlier are no longer available, so this form is starting empty.",
   "survey.draftCheckFailed":
     "We could not check for saved answers just now. If you saved some, they have not been lost. Reload this page to try again.",
@@ -908,6 +913,11 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.reviewNotice": "El equipo del proyecto revisa cada respuesta. Sus respuestas no se publican en esta página.",
   "survey.draftSaved": "Guardado. Puede volver a esta página desde este dispositivo hasta el {date}.",
   "survey.draftRestored": "Hemos recuperado las respuestas que guardó el {date}.",
+  "survey.questionChanged": "Es posible que esta pregunta haya cambiado desde que la respondió. Revísela y luego conserve o cambie su respuesta.",
+  "survey.keepAnswer": "Conservar esta respuesta",
+  "survey.answerGone": "Una opción que eligió aquí ya no se ofrece. Vuelva a responder esta pregunta.",
+  "survey.leaveBlank": "Dejar en blanco",
+  "survey.draftNotKept": "Este navegador no pudo guardar sus respuestas. Se perderán si sale de esta página.",
   "survey.draftGone":
     "Las respuestas que guardó antes ya no están disponibles, así que este formulario empieza vacío.",
   "survey.draftCheckFailed":

@@ -196,17 +196,11 @@ export type BillingInvoiceRow = import("@/lib/grants/award-handoff").ManagedInvo
   over_ceiling_note?: string | null;
   notes: string | null;
   created_at: string;
-  funding_awards:
-    | {
-        id: string;
-        title: string;
-      }
-    | Array<{
-        id: string;
-        title: string;
-      }>
-    | null;
+  funding_awards: InvoiceAward | InvoiceAward[] | null;
 };
+
+/** The award a request is on, with the terms its currency depends on. */
+type InvoiceAward = { id: string; title: string; latest_handoff_revision_id?: string | null; current_handoff_revision_id?: string | null };
 
 export type FundingOpportunityRow = {
   has_source_backed_issuance: boolean;
@@ -307,7 +301,7 @@ export type FundingOpportunity = FundingOpportunityRow & {
 };
 
 export type BillingInvoice = BillingInvoiceRow & {
-  fundingAward: { id: string; title: string } | null;
+  fundingAward: InvoiceAward | null;
 };
 
 export type WorkspaceRow = {

@@ -304,6 +304,49 @@ describe("a comment kept in the browser of a shared phone", () => {
       expect(kept().hadPhoto).toBe(false);
       expect(JSON.parse(localStorage.getItem(REPLY_KEY)!).body).toBe("A reply");
     });
+
+    it("moves a cancelled reply to the standalone comment and leaves no copy behind", async () => {
+      await openReply();
+      next();
+      fireEvent.change(document.querySelector("#portal-body")!, { target: { value: "Private reply" } });
+      const { requestId } = JSON.parse(localStorage.getItem(REPLY_KEY)!);
+      cancelReply();
+      await settled("Private reply");
+      expect(kept().requestId).toBe(requestId);
+      await waitFor(() => expect(localStorage.getItem(REPLY_KEY)).toBeNull());
+      // Start over on the standalone form, then open Reply on the same comment.
+      cleanup();
+      render(rail(null, () => {}));
+      fireEvent.click(await screen.findByRole("button", { name: "Start a new draft" }));
+      await settled("");
+      cleanup();
+      await openReply();
+      next();
+      expect(document.querySelector("#portal-body")).toHaveValue("");
+      expect(JSON.stringify(localStorage)).not.toContain("Private reply");
+    });
+
+    it("holds still while a reply is sent, and gives the receipt to the reply", async () => {
+      const separate = { ...base, body: "Unsent main comment" };
+      localStorage.setItem(KEY, JSON.stringify(separate));
+      localStorage.setItem(REPLY_KEY, JSON.stringify({ ...base, requestId: "22222222-2222-4222-8222-222222222222", body: "Reply only" }));
+      let arrive!: (response: Response) => void;
+      const send = vi.fn((_url: string, _init: RequestInit) => new Promise<Response>((resolve) => { arrive = resolve; }));
+      vi.stubGlobal("fetch", send);
+      await openReply();
+      next(); next(); next(); next();
+      fireEvent.click(screen.getByRole("button", { name: "Send what I wrote" }));
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      for (const name of ["Cancel reply", "Start a new draft", "Back", /^2\./]) expect(screen.getByRole("button", { name })).toBeDisabled();
+      cancelReply();
+      fireEvent.click(screen.getByRole("button", { name: "Start a new draft" }));
+      arrive(new Response(JSON.stringify({ success: true, submissionId: "reply-id" }), { status: 201 }));
+      const save = await screen.findByRole("link", { name: "Save receipt" });
+      expect(JSON.parse(decodeURIComponent(save.getAttribute("href")!.split(",").slice(1).join(",")))).toMatchObject({ submissionId: "reply-id", body: "Reply only" });
+      await waitFor(() => expect(JSON.parse(localStorage.getItem(REPLY_KEY)!).receipt).toMatchObject({ submissionId: "reply-id", body: "Reply only" }));
+      // Nobody sent the standalone comment, so it has no receipt.
+      expect(kept()).toEqual(separate);
+    });
   });
 
   it("shows a place that came back when there is no map, and lets the resident clear it", async () => {

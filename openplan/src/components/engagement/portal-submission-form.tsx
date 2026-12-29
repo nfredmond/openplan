@@ -157,6 +157,7 @@ export function PortalSubmissionForm({
   parentItemId = null,
   replyingToLabel = null,
   onCancelReply,
+  onSendingChange,
   previewMode = false,
   className,
 }: {
@@ -184,6 +185,8 @@ export function PortalSubmissionForm({
   parentItemId?: string | null;
   replyingToLabel?: string | null;
   onCancelReply?: () => void;
+  /** True while a comment is on its way. The page around the form holds still with it. */
+  onSendingChange?: (sending: boolean) => void;
   /** Operator preview: render the real form, send nothing. */
   previewMode?: boolean;
   className?: string;
@@ -244,7 +247,8 @@ export function PortalSubmissionForm({
   const [householdTenure, setHouseholdTenure] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [requestId, setRequestId] = useState("");
-  const [receipt, setReceipt] = useState<{ submissionId: string; receivedAt: string | null } | null>(null);
+  // `body` and `title` are the words that were sent. Receipts kept before 2026-12-29 lack them.
+  const [receipt, setReceipt] = useState<{ submissionId: string; receivedAt: string | null; body?: string; title?: string } | null>(null);
   const [priorReceipt, setPriorReceipt] = useState<PriorReceipt | null>(null);
   const [draftWarning, setDraftWarning] = useState<RecoveryMessage | null>(null);
   const draftKey = `openplan-engagement-draft:${shareToken}:${parentItemId ?? "new"}`;
@@ -253,6 +257,8 @@ export function PortalSubmissionForm({
   // may be saved under the new one.
   const [restoredKey, setRestoredKey] = useState<string | null>(null);
   const draftReady = restoredKey === draftKey;
+  // The key a cancelled reply was moved from. It goes once the new key holds the text.
+  const movedFrom = useRef<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<PortalDisclosureView | null>(null);
   /*
@@ -293,6 +299,12 @@ export function PortalSubmissionForm({
   }, [submitted, focusReceipt]);
 
   useEffect(() => {
+    if (!isSubmitting) return;
+    onSendingChange?.(true);
+    return () => onSendingChange?.(false);
+  }, [isSubmitting, onSendingChange]);
+
+  useEffect(() => {
     if (previewMode || draftReady) return;
     // Browser storage is an external system. Restore once per campaign/thread,
     // before enabling writes, so an empty hydration state cannot erase a draft.
@@ -305,7 +317,7 @@ export function PortalSubmissionForm({
         if (saved && (saved.version !== 1 || typeof saved.body !== "string" || typeof saved.requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(saved.requestId) || [saved.whereWords,saved.categoryId,saved.title,saved.submittedBy,saved.ageBand,saved.zip5,saved.primaryLanguage,saved.householdTenure].some(value => value != null && typeof value !== "string") || (saved.raceEthnicity && (!Array.isArray(saved.raceEthnicity) || saved.raceEthnicity.some((value: unknown) => typeof value !== "string"))) || (saved.priorReceipt && typeof saved.priorReceipt.submissionId !== "string") || (saved.receipt && typeof saved.receipt.submissionId !== "string"))) throw new Error("Unrecognized draft");
         const unsent = saved && !saved.receipt && (saved.hadPhoto || saved.geometry || saved.raceEthnicity?.length || [saved.body, saved.whereWords, saved.categoryId, saved.title, saved.submittedBy, saved.ageBand, saved.zip5, saved.primaryLanguage, saved.householdTenure].some((value) => value?.trim()));
         // In a form already open, only another unsent comment replaces what is on screen.
-        if (restoredKey !== null && !unsent) saved = null;
+        if (restoredKey !== null && !unsent) { saved = null; movedFrom.current = restoredKey; }
         setRequestId((current) => saved?.requestId || current || crypto.randomUUID());
         if (saved) {
           // A photo chosen for the reply does not belong to this comment.
@@ -340,6 +352,7 @@ export function PortalSubmissionForm({
     try {
       localStorage.setItem(draftKey, JSON.stringify({ version: 1, configurationVersionId, requestId, body, whereWords, categoryId, title, submittedBy, ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure, priorReceipt,
         geometry: place.source === "stage" ? place.geometry ?? inlineGeometry : inlineGeometry, hadPhoto: photoName !== null, photoName: receipt ? undefined : photoName, receipt }));
+      if (movedFrom.current) { localStorage.removeItem(movedFrom.current); movedFrom.current = null; }
     } catch { setDraftWarning("recovery.storageUnavailable"); }
   }, [draftReady, previewMode, draftKey, configurationVersionId, requestId, body, whereWords, categoryId, title, submittedBy, place, inlineGeometry, photoName, receipt, ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure, priorReceipt]);
 
@@ -552,14 +565,14 @@ export function PortalSubmissionForm({
     setOperatorErrorDetail(null);
     setIsSubmitting(true);
 
+    const sent = { body: composeBody(), title: title.trim() };
     const result = await submitPortalInput({
       shareToken,
       configurationVersionId,
       requestId: requestId || undefined,
-      body: composeBody(),
+      ...sent,
       categoryId,
       parentItemId,
-      title,
       submittedBy,
       geometry,
       photoFile,
@@ -573,7 +586,7 @@ export function PortalSubmissionForm({
     setIsSubmitting(false);
 
     if (result.ok) {
-      setReceipt({ submissionId: result.submissionId, receivedAt: result.receivedAt });
+      setReceipt({ submissionId: result.submissionId, receivedAt: result.receivedAt, ...sent });
       setSubmitted(true);
       setFocusReceipt(true);
       return;
@@ -625,7 +638,7 @@ export function PortalSubmissionForm({
             </p>
             <a
               download={`engagement-receipt-${receipt.submissionId}.json`}
-              href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify({ ...receipt, body: composeBody(), title, campaign: shareToken }, null, 2))}`}
+              href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify({ body: composeBody(), title, ...receipt, campaign: shareToken }, null, 2))}`}
               className="font-medium text-foreground underline"
             >
               <PortalRecoveryCopy translator={translator} message="recovery.saveReceipt" />
@@ -878,8 +891,9 @@ export function PortalSubmissionForm({
           {draftWarning === "recovery.storageUnavailable" ? null : (
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={resetForm}
-              className="min-h-11 font-medium text-foreground underline underline-offset-2"
+              className="min-h-11 font-medium text-foreground underline underline-offset-2 disabled:opacity-60"
             >
               <PortalRecoveryCopy translator={translator} message="recovery.new" />
             </button>
@@ -905,8 +919,9 @@ export function PortalSubmissionForm({
           {onCancelReply ? (
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={onCancelReply}
-              className="min-h-11 shrink-0 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              className="min-h-11 shrink-0 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-60"
             >
               {t("portal.cancelReply")}
             </button>
@@ -927,6 +942,7 @@ export function PortalSubmissionForm({
             <li key={id} className="flex-1">
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={() => goToStep(id)}
                 aria-current={id === step ? "step" : undefined}
                 aria-label={`${formatPortalNumber(index + 1, bcp47)}. ${stepTitle[id]}`}
@@ -1314,7 +1330,7 @@ export function PortalSubmissionForm({
 
       <div className="flex flex-wrap items-center gap-2">
         {stepIndex > 0 ? (
-          <Button type="button" variant="outline" className="min-h-11" onClick={goBack}>
+          <Button type="button" variant="outline" className="min-h-11" disabled={isSubmitting} onClick={goBack}>
             {t("portal.back")}
           </Button>
         ) : null}

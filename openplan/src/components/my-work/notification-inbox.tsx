@@ -73,7 +73,7 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
     }
   }
 
-  async function markRead(payload: { notificationId: string } | { markAll: true }, key: string) {
+  async function markRead(payload: { notificationId: string } | { notificationIds: string[] }, key: string) {
     setBusy(key);
     setFailure(null);
     try {
@@ -191,9 +191,9 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
           variant="outline"
           size="sm"
           disabled={busy !== null}
-          onClick={() => markRead({ markAll: true }, "all")}
+          onClick={() => markRead({ notificationIds: inbox.rows.map(row => row.id) }, "all")}
         >
-          {busy === "all" ? "Marking…" : "Mark all read"}
+          {busy === "all" ? "Marking…" : "Mark shown read"}
         </Button>
       </div>
       {sweepFreshness !== "healthy" ? (

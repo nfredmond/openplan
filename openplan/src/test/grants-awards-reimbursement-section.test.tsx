@@ -58,7 +58,7 @@ function props(item = stack()): Props {
   return {
     fundingAwardsCount: item.awards.length, fundingProjectStacks: [item], committedAwardAmount: item.summary.committedFundingAmount,
     trackedMatchAmount: item.summary.committedMatchAmount, uninvoicedCommittedAmount: item.summary.uninvoicedAwardAmount,
-    matchLeftOut: matchLeftOutText(item.awards), awardWatchCount: 0, linkedInvoices: item.linkedInvoices,
+    matchLeftOut: matchLeftOutText(item.awards), awardWatchCount: 0, linkedInvoices: item.linkedInvoices, fundingAwards: item.awards,
     reimbursementComposerStack: null, reimbursementProfile: null, activeFocusedProjectId: null,
     workspaceCalendar: { timeZone: "UTC", source: "utc_fallback" },
     workspaceId: "workspace-1", canWriteInvoices: true, canCloseOutAwards: true,
@@ -502,9 +502,18 @@ describe("Grants award project counts", () => {
     expect(screen.getByText(`Paid ${figures.paid}`)).toBeInTheDocument();
     expect(screen.getByText(`Outstanding ${figures.outstanding}`)).toBeInTheDocument();
     for (const figure of ["requested", "paid", "outstanding"] as const) {
-      expect(registerFigures(linked, figure).join(" and ")).toBe(figures[figure]);
+      expect(registerFigures(linked, figure, item.awards).join(" and ")).toBe(figures[figure]);
     }
-    expect(registerFigureNotes(linked)).toContain("1 request left out: amount missing or not valid.");
+    expect(registerFigureNotes(linked, item.awards)).toContain("1 request left out: amount missing or not valid.");
+  });
+
+  it("leaves a request recorded before its award's terms out of the totals, and says so", () => {
+    const item = stack([award({ ...terms("source_confirmed", "CAD"), id: "with-terms" })], [invoice({ funding_award_id: "with-terms", status: "submitted", amount: "300.00", net_amount: "300.00" })]);
+    render(<GrantsAwardsReimbursementSection {...props(item)} />);
+    expect(card("Requested")).toHaveTextContent("1 request left out: no award terms or currency to add it under.");
+    expect(inline("Unassessed outstanding")).toBeInTheDocument();
+    expect(screen.getByText("Outstanding Unassessed")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("$300.00");
   });
 
   it("shows a rescinded award as rescinded and does not offer to close it out", () => {

@@ -54,6 +54,7 @@ export function PublicMapSidebar({
   drawMode,
   onDrawModeChange,
   mapAvailable,
+  onSendingChange,
   previewMode = false,
   className,
 }: {
@@ -74,6 +75,7 @@ export function PublicMapSidebar({
   onDrawModeChange: (mode: EngagementDrawMode) => void;
   /** Whether there is a map beside this rail at all. See `PortalFormPlace`. */
   mapAvailable: boolean;
+  onSendingChange?: (sending: boolean) => void;
   previewMode?: boolean;
   className?: string;
 }) {
@@ -95,6 +97,7 @@ export function PublicMapSidebar({
         onDrawModeChange,
         mapAvailable,
       }}
+      onSendingChange={onSendingChange}
       previewMode={previewMode}
       className={className}
     />

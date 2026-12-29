@@ -668,6 +668,28 @@ describe("/api/models/[modelId]/runs", () => {
     }));
   });
 
+  it.each([
+    { totalCommuters: 6, transitCommuters: 4, wfhCommuters: 0, bikeCommuters: 1,
+      split: { auto: 0, transit: 66.7, walk: 16.7, bike: 16.7, shared: 0 } },
+    { totalCommuters: 3000, transitCommuters: 0, wfhCommuters: 2998, bikeCommuters: 0,
+      split: { auto: 50, transit: 0, walk: 50, bike: 0, shared: 0 } },
+  ])("rounds only the final comparison for $totalCommuters workers", async ({ split, ...counts }) => {
+    const [tract, omitted] = SKETCH_CENSUS_FIXTURE.tracts;
+    fetchCensusForCorridorMock.mockResolvedValue({
+      ...SKETCH_CENSUS_FIXTURE,
+      tracts: [{ ...tract, ...counts, walkCommuters: 1 }, { ...omitted, overlayAvailability: { wfhCommutePct: false } }],
+    });
+    const response = await postModelRun(launchRequest({ engineKey: "sketch_abm" }), {
+      params: Promise.resolve({ modelId: MODEL_ID }),
+    });
+    expect(response.status).toBe(201);
+    expect(modelRunUpdateMock).toHaveBeenCalledWith(expect.objectContaining({
+      result_summary_json: expect.objectContaining({ benchmark_fit: expect.objectContaining({
+        grade: "sketch_screening", reference: expect.objectContaining({ mode_split_pct: split }),
+      }) }),
+    }));
+  });
+
   it("builds the mode-split reference from the tracts that reported every mode, and says how many did not", async () => {
     const [walkers, riders, complete] = SKETCH_CENSUS_FIXTURE.tracts;
     fetchCensusForCorridorMock.mockResolvedValue({

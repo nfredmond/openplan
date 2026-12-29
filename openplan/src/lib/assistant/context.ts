@@ -19,12 +19,15 @@ import {
   buildPlanWorkflowSummary,
 } from "@/lib/plans/catalog";
 import {
-  CURRENT_TERMS_SELECT, checkedFundingRead, comparableAwardFunding, comparableFundingTotals, isRescindedAward, sumAssessedFunding,
+  CURRENT_TERMS_SELECT, checkedFundingRead, comparableAwardFunding, comparableFundingTotals, isRescindedAward,
   type AwardsLeftOut, type ComparableAward,
 } from "@/lib/grants/award-handoff";
-import type { ExactMoneyAmount } from "@/lib/money/optional-amount";
+import type { RequestAward } from "@/lib/grants/award-currency";
+import { requestTotals } from "@/lib/grants/reimbursement-summary";
+import { groupByCurrency } from "@/lib/money/currency-mix";
+import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
+import { resolveExactBillingInvoiceAwardMatch, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { amountsLeftOut, buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
 import {
   buildProgramReadiness,
@@ -381,7 +384,8 @@ export type InvoicingAssistantLaneSummary = {
     approvedForPayment: number;
     paid: number;
     rejected: number;
-    outstandingNetAmount: number | null;
+    /** Submitted or approved for payment, one total for each currency, with the requests in none of them. */
+    outstandingNet: { totals: Array<{ amount: ExactMoneyAmount; currency: string }>; leftOut: AwardsLeftOut[] };
   } | null;
   /** Client receivables — a consultancy invoicing its own clients. */
   receivables: {
@@ -390,7 +394,8 @@ export type InvoicingAssistantLaneSummary = {
     sent: number;
     paid: number;
     voided: number;
-    outstandingAmount: number | null;
+    /** Sent and unpaid, one total for each currency stated. Null when an amount could not be read. */
+    outstanding: Array<{ amount: ExactMoneyAmount; currency: string | null }> | null;
   } | null;
 };
 
@@ -536,8 +541,8 @@ export const MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS =
 export const MODULE_LANE_FUNDING_AWARD_COLUMNS =
   `id, title, awarded_amount, match_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
 export const MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS =
-  "id, funding_award_id, status, amount, net_amount, due_date";
-export const MODULE_LANE_CLIENT_INVOICE_COLUMNS = "id, status, total_amount, due_date";
+  "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, due_date, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id)";
+export const MODULE_LANE_CLIENT_INVOICE_COLUMNS = "id, status, total_amount, currency_code, due_date";
 export const MODULE_LANE_ENGAGEMENT_CAMPAIGN_COLUMNS =
   "id, title, status, allow_public_submissions, submissions_closed_at, updated_at";
 export const MODULE_LANE_CRASH_INGEST_COLUMNS =
@@ -1726,6 +1731,17 @@ async function loadGrantsLaneSummary(
   };
 }
 
+/** Sent client invoices, added only within the currency each states. */
+function sentTotals(rows: Array<{ total_amount: ExactMoneyAmount | null; currency_code: string | null }>) {
+  try {
+    return groupByCurrency(rows, (row) => row.currency_code).map(({ currency, rows: group }) => ({
+      currency, amount: moneyFromCents(group.reduce((sum, row) => sum + moneyCents(row.total_amount), BigInt(0))),
+    }));
+  } catch {
+    return null;
+  }
+}
+
 async function loadInvoicingLaneSummary(
   supabase: SupabaseLike,
   reads: ReadFailureLog,
@@ -1757,26 +1773,20 @@ async function loadInvoicingLaneSummary(
   );
   const receivableFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.clientInvoices, receivableResult);
 
-  const reimbursementRows = (reimbursementResult?.data ?? []) as Array<{
-    id: string;
+  const reimbursementRows = (reimbursementResult?.data ?? []) as Array<BillingInvoiceRecordLike & {
     funding_award_id: string | null;
-    status: string | null;
-    amount: number | null;
-    net_amount: number | null;
+    funding_awards?: RequestAward | RequestAward[];
   }>;
   const receivableRows = (receivableResult?.data ?? []) as Array<{
     id: string;
     status: string | null;
-    total_amount: number | null;
+    total_amount: ExactMoneyAmount | null;
+    currency_code: string | null;
   }>;
 
   const countReimbursement = (status: string) => reimbursementRows.filter((row) => row.status === status).length;
-  const outstandingNet = reimbursementRows
-    .filter((row) => row.status === "submitted" || row.status === "approved_for_payment")
-    .map((row) => row.net_amount);
-  const outstandingReceivable = receivableRows
-    .filter((row) => row.status === "sent")
-    .map((row) => row.total_amount);
+  const waiting = reimbursementRows.filter((row) => row.status === "submitted" || row.status === "approved_for_payment");
+  const sent = receivableRows.filter((row) => row.status === "sent");
 
   return {
     module: "invoicing",
@@ -1794,7 +1804,7 @@ async function loadInvoicingLaneSummary(
           approvedForPayment: countReimbursement("approved_for_payment"),
           paid: countReimbursement("paid"),
           rejected: countReimbursement("rejected"),
-          outstandingNetAmount: outstandingNet.length ? sumAssessedFunding(outstandingNet) : null,
+          outstandingNet: requestTotals(waiting, "outstanding", waiting.flatMap((row) => row.funding_awards ?? [])),
         },
     receivables: receivableFailed
       ? null
@@ -1804,7 +1814,7 @@ async function loadInvoicingLaneSummary(
           sent: receivableRows.filter((row) => row.status === "sent").length,
           paid: receivableRows.filter((row) => row.status === "paid").length,
           voided: receivableRows.filter((row) => row.status === "void").length,
-          outstandingAmount: outstandingReceivable.length ? sumAssessedFunding(outstandingReceivable) : null,
+          outstanding: sentTotals(sent),
         },
   };
 }

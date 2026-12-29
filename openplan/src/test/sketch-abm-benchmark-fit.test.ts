@@ -145,12 +145,16 @@ describe("benchmarkFitRecommendation", () => {
 
 describe("deriveReferenceBenchmarksFromCensus", () => {
   const VMT_REF = DEFAULT_REFERENCE_VMT_PER_CAPITA;
+  /** One tract of 1,000 workers. */
+  const commuters = (transitCommuters: number, walkCommuters: number, bikeCommuters: number, wfhCommuters: number) => [
+    { totalCommuters: 1000, transitCommuters, walkCommuters, bikeCommuters, wfhCommuters },
+  ];
 
-  it("builds the reference from the study area's OWN ACS commute shares", () => {
+  it("builds the reference from the study area's OWN ACS commuter counts", () => {
     // A transit-heavy urban area must not be scored against rural-California
-    // numbers. transit 25 / walk 10 / bike 3 / wfh 12 of all commuters.
+    // numbers. transit 25% / walk 10% / bike 3% / wfh 12% of all commuters.
     const ref = deriveReferenceBenchmarksFromCensus(
-      { pctTransit: 25, pctWalk: 10, pctBike: 3, pctWfh: 12 },
+      commuters(250, 100, 30, 120),
       VMT_REF
     );
     expect(ref).not.toBeNull();
@@ -166,7 +170,7 @@ describe("deriveReferenceBenchmarksFromCensus", () => {
 
   it("produces an auto-dominant reference for a car-dependent area", () => {
     const ref = deriveReferenceBenchmarksFromCensus(
-      { pctTransit: 1, pctWalk: 2, pctBike: 0.5, pctWfh: 6 },
+      commuters(10, 20, 5, 60),
       VMT_REF
     );
     expect(ref!.mode_split_pct.auto).toBeGreaterThan(90);
@@ -175,20 +179,20 @@ describe("deriveReferenceBenchmarksFromCensus", () => {
   it("returns null when there is no usable commute base, so no fit is scored", () => {
     // Everyone works from home, or ACS returned nothing — a reference cannot be
     // built, and the caller must emit no score rather than substitute a place.
-    expect(deriveReferenceBenchmarksFromCensus({ pctTransit: 0, pctWalk: 0, pctBike: 0, pctWfh: 100 }, VMT_REF)).toBeNull();
-    expect(deriveReferenceBenchmarksFromCensus({ pctTransit: 0, pctWalk: 0, pctBike: 0, pctWfh: 120 }, VMT_REF)).toBeNull();
+    expect(deriveReferenceBenchmarksFromCensus(commuters(0, 0, 0, 1000), VMT_REF)).toBeNull();
+    expect(deriveReferenceBenchmarksFromCensus(commuters(0, 0, 0, 1200), VMT_REF)).toBeNull();
   });
 
-  it("refuses to fabricate a fit from inconsistent ACS shares", () => {
-    // Shares that exceed 100% of the non-WFH base are not trustworthy.
+  it("refuses to fabricate a fit from inconsistent ACS counts", () => {
+    // Counts that exceed the non-WFH base are not trustworthy.
     expect(
-      deriveReferenceBenchmarksFromCensus({ pctTransit: 60, pctWalk: 40, pctBike: 20, pctWfh: 5 }, VMT_REF)
+      deriveReferenceBenchmarksFromCensus(commuters(600, 400, 200, 50), VMT_REF)
     ).toBeNull();
   });
 
   it("labels the reference as study-area ACS and an operator VMT default, not a local VMT measurement", () => {
     const ref = deriveReferenceBenchmarksFromCensus(
-      { pctTransit: 5, pctWalk: 5, pctBike: 1, pctWfh: 10 },
+      commuters(50, 50, 10, 100),
       VMT_REF,
       { acsYearLabel: "ACS 5-year" }
     );

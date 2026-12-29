@@ -20,6 +20,7 @@
  * tiny RMSE and a near-perfect score — do not.
  */
 
+import type { CensusTractData } from "@/lib/data-sources/census";
 import { DEFAULT_REFERENCE_VMT_PER_CAPITA } from "@/lib/planner-pack/ceqa";
 
 /** Aggregate mode-split shares in percentage points (0–100). */
@@ -81,13 +82,11 @@ export const DEFAULT_SKETCH_REFERENCE_BENCHMARKS: SketchReferenceBenchmarks = {
   ],
 };
 
-/** The study area's own ACS commute shares, in percent of ALL commuters, all from the same tracts. */
-export type CensusCommuteShares = {
-  pctTransit: number;
-  pctWalk: number;
-  pctBike: number;
-  pctWfh: number;
-};
+/** The ACS commuter counts one tract reports. */
+type TractCommuteCounts = Pick<
+  CensusTractData,
+  "totalCommuters" | "transitCommuters" | "walkCommuters" | "bikeCommuters" | "wfhCommuters"
+>;
 
 /**
  * Build a screening reference from the study area's OWN ACS commute mode shares
@@ -109,29 +108,28 @@ export type CensusCommuteShares = {
  * never a local measurement.
  */
 export function deriveReferenceBenchmarksFromCensus(
-  shares: CensusCommuteShares,
+  tracts: readonly TractCommuteCounts[],
   vmtPerCapitaReference: number,
   options: { acsYearLabel?: string; leftOutNote?: string } = {}
 ): SketchReferenceBenchmarks | null {
-  const nonWfh = 100 - shares.pctWfh;
-  if (!(nonWfh > 0) || !Number.isFinite(nonWfh)) return null;
-
-  const clampShare = (value: number) => (Number.isFinite(value) && value > 0 ? value : 0);
-  const transit = (clampShare(shares.pctTransit) / nonWfh) * 100;
-  const walk = (clampShare(shares.pctWalk) / nonWfh) * 100;
-  const bike = (clampShare(shares.pctBike) / nonWfh) * 100;
-  const nonAuto = transit + walk + bike;
-  if (nonAuto > 100) return null; // ACS shares inconsistent; do not fabricate a fit.
-  const auto = 100 - nonAuto;
+  const [nonWfh, transit, walk, bike] = tracts.reduce(([base, t, w, b], tract) => [
+    base + tract.totalCommuters - tract.wfhCommuters,
+    t + tract.transitCommuters,
+    w + tract.walkCommuters,
+    b + tract.bikeCommuters,
+  ], [0, 0, 0, 0]);
+  const auto = nonWfh - (transit + walk + bike);
+  if (nonWfh <= 0 || [auto, transit, walk, bike].some(value => !Number.isFinite(value) || value < 0)) return null;
+  const percent = (value: number) => Math.round(value * 1000 / nonWfh) / 10;
 
   const yearLabel = options.acsYearLabel ? ` (${options.acsYearLabel})` : "";
   return {
     vmt_per_capita: vmtPerCapitaReference,
     mode_split_pct: {
-      auto: Math.round(auto * 10) / 10,
-      transit: Math.round(transit * 10) / 10,
-      walk: Math.round(walk * 10) / 10,
-      bike: Math.round(bike * 10) / 10,
+      auto: percent(auto),
+      transit: percent(transit),
+      walk: percent(walk),
+      bike: percent(bike),
       shared: 0,
     },
     sources: [
