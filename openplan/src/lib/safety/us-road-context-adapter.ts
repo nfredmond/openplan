@@ -15,7 +15,7 @@ const PASS_MILLISECONDS = 12_000;
 const READING_SHARE = 0.75;
 const MAX_REQUESTS = 40;
 const EDITION_MILLISECONDS = 5_000;
-/** The share of the time left that one group may use while others wait. */
+/** While others wait, one group may use at least this share of the time left. */
 const GROUP_SHARE = 2 / 3;
 /** The most cells in one group, and the most requests one group may use. */
 const GROUP_CELLS = 64;
@@ -130,8 +130,10 @@ function takeGroup(cells: number[], size: number): number[] {
  * Nothing is remembered about a cell that failed, so each pass is built to get
  * past it. There is one queue. It starts at another place in the list each
  * time, and a group that fails or holds too many roads is split and goes to the
- * back. A group is at most a quarter of what is wanted, and while others wait it
- * may not use all of the time that is left.
+ * back. A group is at most a quarter of what is wanted. While others wait, its
+ * share of the time left is drawn between two thirds and all of it: a small
+ * share gets past a group that never answers, a large one lets a slow service
+ * finish a group.
  */
 export async function lookUpUsRoadCells(
   missing: (vintage: string) => readonly number[],
@@ -233,7 +235,7 @@ export async function lookUpUsRoadCells(
       const stop = new AbortController();
       // The last group may use all the time that is left. A timer takes whole milliseconds only.
       const limits = queue.length === 0 ? []
-        : [AbortSignal.timeout(Math.ceil(Math.max(passMilliseconds / 12, (readUntil - Date.now()) * GROUP_SHARE)))];
+        : [AbortSignal.timeout(Math.ceil(Math.max(passMilliseconds / 12, (readUntil - Date.now()) * (GROUP_SHARE + (1 - GROUP_SHARE) * Math.random()))))];
       try {
         const { confirmedCount, pieces } = await readGroup(group, AbortSignal.any([reading, stop.signal, ...limits]));
         failures = 0;

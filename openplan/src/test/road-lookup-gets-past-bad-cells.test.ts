@@ -126,14 +126,15 @@ describe("a place the road service cannot answer for", () => {
   });
 
   // Every group that touches one of the first 128 cells is counted as too large, also a group of one.
+  // Chance alone holds about one run in 100 back for six views, and none of 400 for ten.
   it("does not spend every view on places that hold too many roads", async () => {
     const cells = cellsInARow(320);
     const crowded = new Set(cells.slice(0, 128));
     for (let seed = 1; seed <= 25; seed += 1) {
       const service = censusRoadService({ roads: [] });
       service.fail = (query) => { service.count = (real, layer) => (layer === 2 && holds(query, crowded) ? 4_001 : real); return false; };
-      const { after } = await visits(service, cells, 6, seed);
-      expect(after[5], `seed ${seed}: ${after.join(" ")}`).toBeGreaterThan(150);
+      const { after } = await visits(service, cells, 10, seed);
+      expect(after[9], `seed ${seed}: ${after.join(" ")}`).toBeGreaterThan(150);
     }
   });
 
@@ -174,6 +175,21 @@ describe("a place the road service cannot answer for", () => {
     service.before = (query, signal) => takes(query ? 3_500 : 0, signal);
     const lookup = await finished(lookUpUsRoadCells(() => cellsInARow(1), { fetcher: service.fetch }));
     expect([...lookup!.cells.values()].map(({ roads }) => roads.map((road) => road.name))).toEqual([["Main"]]);
+  });
+
+  // A count and a page take seven of the nine seconds, so a group needs more than two thirds of them.
+  it.each([2, 5, 20, 64, 320])("moves on within a few views of %i places when each request takes 3.5 seconds", async (count) => {
+    const cells = cellsInARow(count);
+    const roads = cells.map((_, index) => {
+      const [x, y] = [-120 + (index % 100) * 0.02, 39.5 + Math.floor(index / 100) * 0.02];
+      return { oid: index + 1, name: "Main", line: [[x - 0.001, y], [x + 0.001, y]] as [number, number][] };
+    });
+    for (let seed = 1; seed <= 10; seed += 1) {
+      const service = censusRoadService({ roads });
+      service.before = (query, signal) => takes(query ? 3_500 : 0, signal);
+      const { after } = await visits(service, cells, 6, seed);
+      expect(after[5], `seed ${seed}: ${after.join(" ")}`).toBeGreaterThan(0);
+    }
   });
 
   it("finishes some places in every few views when the service is too slow for a large group", async () => {

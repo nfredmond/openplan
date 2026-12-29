@@ -251,7 +251,8 @@ export async function loadRoadView(
   if (lookUp && needed.length > 0) {
     fresh = projectId
       ? await lookUpUsRoadCells((vintage) => needed.filter((cell) => !stored.get(vintage)?.has(cell)), { signal: lookUp.signal })
-      // Kept for everyone who asks for these places, so one caller's cancel does not stop it.
+      // Kept for everyone who asks for these places, so a cancel is not passed on. The host may
+      // still end the request when its caller leaves. The next view then asks again.
       : await lookUpNamesOnly(needed);
     if (fresh && projectId) {
       const { vintage, cells } = fresh;
