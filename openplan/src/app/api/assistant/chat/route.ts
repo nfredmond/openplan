@@ -1,3 +1,4 @@
+import { createPacketReader } from "@/lib/assistant/packet-reader";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { stepCountIs, streamText } from "ai";
@@ -89,7 +90,8 @@ export async function POST(request: NextRequest) {
       baselineRunId: parsed.data.baselineRunId ?? null,
     };
 
-    const context = await loadAssistantContext(supabase, user.id, target);
+    const readPackets = createPacketReader(supabase);
+    const context = await loadAssistantContext(supabase, user.id, target, readPackets);
 
     if (!context) {
       audit.warn("context_not_found", {
@@ -173,6 +175,7 @@ export async function POST(request: NextRequest) {
       // each step boundary below.
       const budget = createChatToolBudget();
       const tools = buildAssistantChatTools({
+        readPackets,
         supabase,
         context,
         userId: user.id,

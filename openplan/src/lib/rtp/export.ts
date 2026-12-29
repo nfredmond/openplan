@@ -70,6 +70,7 @@ export type RtpExportCycle = {
 };
 
 export type RtpExportChapter = {
+  updated_at?: string | null;
   id: string;
   title: string;
   section_type: string;
@@ -231,7 +232,7 @@ function formatRtpExportCurrency(value: number | null | undefined): string {
   return formatMoney(value, { precision: "auto" });
 }
 
-function resolveEnabledSectionKeys(sectionKeys?: string[]): RtpExportSectionKey[] {
+export function resolveEnabledSectionKeys(sectionKeys?: string[]): RtpExportSectionKey[] {
   const allowed = new Set<RtpExportSectionKey>(DEFAULT_RTP_EXPORT_SECTION_KEYS);
   const resolved = (sectionKeys ?? []).filter((key): key is RtpExportSectionKey => allowed.has(key as RtpExportSectionKey));
   return resolved.length > 0 ? resolved : DEFAULT_RTP_EXPORT_SECTION_KEYS;
@@ -246,7 +247,7 @@ type RtpPrintedSection = { key: RtpExportSectionKey | "traffic_modeling"; title:
  * Traffic modeling always prints, ahead of the appendix: a modeling section
  * that vanishes when there is no model looks the same as a plan that has one.
  */
-function resolvePrintedSections(enabledSectionKeys: RtpExportSectionKey[]): RtpPrintedSection[] {
+export function resolvePrintedSections(enabledSectionKeys: RtpExportSectionKey[]): RtpPrintedSection[] {
   const printed: RtpPrintedSection[] = enabledSectionKeys.map((key) => ({ key, title: rtpSectionTitle(key) }));
   const appendixAt = enabledSectionKeys.indexOf("appendix_references");
   printed.splice(appendixAt === -1 ? printed.length : appendixAt, 0, {
@@ -350,6 +351,17 @@ function describeRtpExportComposition(
   return `Not in this document: ${excluded.map((key) => rtpSectionTitle(key)).join(", ")}.`;
 }
 
+export function packetCountMarkup(
+  stats: ReturnType<typeof buildRtpExportStats>, chapters: RtpExportChapter[],
+  linkedProjects: RtpExportNormalizedLinkedProject[], campaigns: RtpExportCampaign[]
+) {
+  return `<div class="grid">
+      <div class="card"><strong>${esc(`${stats.chapterCompleteCount + stats.chapterReadyForReviewCount}/${chapters.length}`)}</strong> chapters complete or ready</div>
+      <div class="card"><strong>${linkedProjects.length}</strong> projects</div>
+      <div class="card"><strong>${campaigns.length}</strong> engagement campaigns</div>
+    </div>`;
+}
+
 function buildRtpPacketScanSummary(input: {
   printedSections: RtpPrintedSection[];
   enabledSectionKeys: RtpExportSectionKey[];
@@ -365,17 +377,13 @@ function buildRtpPacketScanSummary(input: {
   return `
   <section aria-label="At a glance">
     <p class="eyebrow">At a glance</p>
-    <div class="grid">
-      <div class="card"><strong>${esc(`${stats.chapterCompleteCount + stats.chapterReadyForReviewCount}/${chapters.length}`)}</strong> chapters complete or ready</div>
-      <div class="card"><strong>${linkedProjects.length}</strong> projects</div>
-      <div class="card"><strong>${campaigns.length}</strong> engagement campaigns</div>
-    </div>
+    ${packetCountMarkup(stats, chapters, linkedProjects, campaigns)}
     <p class="muted"><strong>Sections:</strong> ${esc(visibleSections)}</p>
     <p class="muted">${esc(describeRtpExportComposition(composition, enabledSectionKeys))}</p>
   </section>`;
 }
 
-function modelingEvidenceMarkup(modelingEvidence: RtpExportModelingEvidence[], calendar: RtpExportCalendar): string {
+export function modelingEvidenceMarkup(modelingEvidence: RtpExportModelingEvidence[], calendar: RtpExportCalendar): string {
   return `
     ${
       // Stated, never silent. This section used to return an empty string, so a
@@ -570,7 +578,15 @@ export type RtpExportDocumentInput = RtpExportSubject & { options: RtpExportOpti
  */
 export type RtpExportHtmlInput = RtpExportSubject & { options?: Partial<RtpExportOptions> };
 
-export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new Date().toISOString()): string {
+export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
+  chapterText: (chapter: RtpExportChapter, html: string) => string;
+  commentText: (html: string) => string;
+  row: (section: RtpExportSectionKey, label: string, html: string) => void;
+}) {
+  function printed(section: RtpExportSectionKey, label: string, html: string) {
+    capture?.row(section, label, html);
+    return html;
+  }
   const { cycle, chapters, linkedProjects, campaigns, priorityCriteria, options } = input;
   const campaignsByChapter = new Map<string, RtpExportCampaign[]>();
   for (const campaign of campaigns) {
@@ -618,17 +634,18 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
           // `guidance` is the instruction to whoever drafts the chapter. It is
           // never printed: it reads as plan text.
           const chapterCampaignCount = campaignsByChapter.get(chapter.id)?.length ?? 0;
-          return `<div class="card chapter">
-          <h3>${esc(chapter.title)}</h3>
-          <p class="muted">${esc(formatRtpChapterStatusLabel(chapter.status))}</p>
-          ${chapter.summary?.trim() ? `<p>${esc(chapter.summary.trim())}</p>` : ""}
+          const text = `${chapter.summary?.trim() ? `<p>${esc(chapter.summary.trim())}</p>` : ""}
           ${
             chapter.content_markdown?.trim()
               ? `<div class="chapter-markdown">${renderChapterMarkdownToHtml(chapter.content_markdown)}</div>`
               : '<p class="muted">This chapter has not been written yet.</p>'
-          }
+          }`;
+          return printed("chapter_digest", chapter.title, `<div class="card chapter">
+          <h3>${esc(chapter.title)}</h3>
+          <p class="muted">${esc(formatRtpChapterStatusLabel(chapter.status))}</p>
+          ${capture ? capture.chapterText(chapter, text) : text}
           ${chapterCampaignCount > 0 ? `<p class="muted">Engagement campaigns for this chapter: ${chapterCampaignCount}</p>` : ""}
-        </div>`;
+        </div>`);
         }
       )
       .join("")}`;
@@ -658,7 +675,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
         const kind = line.entryKind === "revenue" ? "Revenue" : line.entryKind === "other_cost" ? "Other costs" : "O&M";
         const year = line.amountBasisYear ?? fiscal.basisYear;
         const source = options?.transcriptions?.[line.id];
-        return `<li>${esc(kind)}: ${esc(line.sourceName)}, ${esc(formatRtpExportCurrency(parseOptionalAmount(line.amount)))} (${year ? `${year} dollars` : "base year unknown"})${source ? ` · ${esc(exportProvenanceLine(source))}` : ""}</li>`;
+        return printed("financial_element", line.sourceName, `<li>${esc(kind)}: ${esc(line.sourceName)}, ${esc(formatRtpExportCurrency(parseOptionalAmount(line.amount)))} (${year ? `${year} dollars` : "base year unknown"})${source ? ` · ${esc(exportProvenanceLine(source))}` : ""}</li>`);
       });
       const escalation =
         fiscal.dollarBasis === "year_of_expenditure"
@@ -742,9 +759,9 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
               const citation = transcription
                 ? `<span class="muted"> (${esc(exportProvenanceLine(transcription))})</span>`
                 : "";
-              return `<li>${esc(row.project?.name ?? "Linked project")}: ${esc(
+              return printed("project_lists", row.project?.name ?? "Linked project", `<li>${esc(row.project?.name ?? "Linked project")}: ${esc(
                 cost === null ? "no cost recorded" : formatRtpExportCurrency(cost)
-              )}${row.cost_basis_year && cost !== null ? esc(` (${row.cost_basis_year} dollars)`) : ""}${citation}</li>`;
+              )}${row.cost_basis_year && cost !== null ? esc(` (${row.cost_basis_year} dollars)`) : ""}${citation}</li>`);
             })
             .join("")}</ul>
         </div>`;
@@ -765,7 +782,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
         : `<ul>${record.entries
             .map(
               (entry) =>
-                `<li><p>${esc(entry.comment.body)}</p><p class="muted">${esc(
+                `<li><p>${capture ? capture.commentText(esc(entry.comment.body)) : esc(entry.comment.body)}</p><p class="muted">${esc(
                   entry.response
                     ? `Our response: ${entry.response.weDid || entry.response.youSaid}`
                     : "No published response yet."
@@ -805,14 +822,14 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
         const rationaleText = scored
           ? priority.narrative
           : link.priority_rationale?.trim() || link.project?.summary?.trim() || "No reason for this priority is recorded.";
-        return `<div class="card">
+        return printed("portfolio_posture", link.project?.name ?? "Linked project", `<div class="card">
           <h3>${esc(link.project?.name ?? "Linked project")}</h3>
           <p class="muted">${esc(formatRtpPortfolioRoleLabel(link.portfolio_role))} · ${esc(titleizeRtpValue(link.project?.status || "draft"))}${priorityMeta}</p>
           <p>${esc(rationaleText)}</p>
-        </div>`;
+        </div>`);
       })
       .join("")}
-    ${projectFundingMarkup(options?.fundingSnapshot ?? null)}`;
+    ${printed("portfolio_posture", "Project funding", projectFundingMarkup(options?.fundingSnapshot ?? null))}`;
   }
 
   if (enabledSectionKeys.includes("engagement_posture")) {
@@ -855,6 +872,27 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
     <p><strong>Plan last updated:</strong> ${esc(formatRtpExportMoment(cycle.updated_at, calendar))}</p>`;
   }
 
+  return { bodies, stats, printedSections, enabledSectionKeys, composition, documentTitle, calendar };
+}
+
+export function packetHeader(cycle: RtpExportCycle, documentTitle: string) {
+  return `  <header class="hero">
+    <span class="eyebrow">Regional transportation plan</span>
+    <h1>${esc(documentTitle)}</h1>
+    ${documentTitle === cycle.title ? "" : `<p>${esc(cycle.title)}</p>`}
+    <dl class="facts" style="margin: 18px 0 0;">
+      <div><dt>Status</dt><dd>${esc(formatRtpCycleStatusLabel(cycle.status))}</dd></div>
+      <div><dt>Region</dt><dd>${esc(cycle.geography_label?.trim() || "Not set")}</dd></div>
+      <div><dt>Plan years</dt><dd>${esc(
+        typeof cycle.horizon_start_year === "number" && typeof cycle.horizon_end_year === "number"
+          ? `${cycle.horizon_start_year}–${cycle.horizon_end_year}`
+          : "Not set"
+      )}</dd></div>`;
+}
+
+export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new Date().toISOString()): string {
+  const { cycle, chapters, linkedProjects, campaigns } = input;
+  const { bodies, stats, printedSections, enabledSectionKeys, composition, documentTitle, calendar } = buildRtpExportParts(input);
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -939,18 +977,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
 </head>
 <body>
   <main>
-  <header class="hero">
-    <span class="eyebrow">Regional transportation plan</span>
-    <h1>${esc(documentTitle)}</h1>
-    ${documentTitle === cycle.title ? "" : `<p>${esc(cycle.title)}</p>`}
-    <dl class="facts" style="margin: 18px 0 0;">
-      <div><dt>Status</dt><dd>${esc(formatRtpCycleStatusLabel(cycle.status))}</dd></div>
-      <div><dt>Region</dt><dd>${esc(cycle.geography_label?.trim() || "Not set")}</dd></div>
-      <div><dt>Plan years</dt><dd>${esc(
-        typeof cycle.horizon_start_year === "number" && typeof cycle.horizon_end_year === "number"
-          ? `${cycle.horizon_start_year}–${cycle.horizon_end_year}`
-          : "Not set"
-      )}</dd></div>
+${packetHeader(cycle, documentTitle)}
       <div><dt>Generated</dt><dd>${esc(formatRtpExportMoment(generatedAt, calendar))}</dd></div>
     </dl>
   </header>
