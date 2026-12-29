@@ -45,15 +45,15 @@ async function readRows(query: () => FactQuery): Promise<Row[]> {
   }
 }
 
-/** Only a complete view read can establish that an occurrence was retired. */
-async function activeRows(ids: string[], query: () => FactSelection) {
+/** Only a complete read can establish that a date or notice was retired. */
+async function completeRows(ids: string[], query: () => FactSelection, column = "id") {
   try {
     const { data, error } = await readEveryPageByIds<Row>(ids, async (batch, from, to) => {
-      const result = await query().in("id", batch).order("id", { ascending: true }).range(from, to);
-      if (!result.error && !Array.isArray(result.data)) throw new Error("Missing active dates");
+      const result = await query().in(column, batch).order("id", { ascending: true }).range(from, to);
+      if (!result.error && !Array.isArray(result.data)) throw new Error("Missing dates");
       return result;
     },
-      "The active dates could not all be read.", { exactCount: true });
+      "The dates could not all be read.", { exactCount: true });
     return error ? null : data;
   } catch {
     return null;
@@ -116,12 +116,12 @@ export async function loadRecordReminderFacts(
           db.from("funding_awards").select("id, obligated_on, obligation_due_at, expenditure_deadline_at, spending_status, closure_basis, closed_at, current_handoff_revision_id, project_milestones(milestone_type, status, actual_date)").in("id", awardIds)
         )
       : [],
-    activeRows(milestoneIds, () => db.from("active_project_milestones")
+    completeRows(milestoneIds, () => db.from("active_project_milestones")
       .select(`id, milestone_type, status, target_date, actual_date, ${MILESTONE_AWARD_SELECT}`, { count: "exact" })),
     deliverableIds.length
       ? readRows(() => db.from("project_deliverables").select("id, status, due_date").in("id", deliverableIds))
       : [],
-    activeRows(submittalIds, () => db.from("active_project_submittals")
+    completeRows(submittalIds, () => db.from("active_project_submittals")
       .select(`id, status, due_date, ${SUBMITTAL_AWARD_SELECT}`, { count: "exact" })),
     invoiceIds.length
       ? readRows(() => db.from("billing_invoice_records").select("id, status, due_date").in("id", invoiceIds))
@@ -200,13 +200,8 @@ export function isApplicationReminderFor(row: Row, closesAt: string, calendar: W
 // Comparing just the date would revive an old notice if a date changed back.
 async function latestGrantChanges(client: FactClient, ids: string[]) {
   const latest = new Map<string, Row>();
-  if (!ids.length) return latest;
-  const { data, error } = await readEveryPageByIds<Row>(ids, async (batch, from, to) =>
-    client.from("funding_opportunity_deadline_changes")
-      .select("id, opportunity_id, deadline_field, changed_at", { count: "exact" })
-      .in("opportunity_id", batch).order("id", { ascending: true }).range(from, to),
-    "The grant date changes could not all be read.", { exactCount: true });
-  if (error) return latest;
+  const data = await completeRows(ids, () => client.from("funding_opportunity_deadline_changes")
+    .select("id, opportunity_id, deadline_field, changed_at", { count: "exact" }), "opportunity_id");
   for (const change of data ?? []) {
     const key = `${change.opportunity_id}:${change.deadline_field}`;
     const previous = latest.get(key);

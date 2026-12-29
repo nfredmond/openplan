@@ -60,6 +60,12 @@ describe("a recorded grant deadline change", () => {
     }
   );
 
+  it("keeps the notice if the deadline journal cannot be reached", async () => {
+    const errors = { get funding_opportunity_deadline_changes(): never { throw new Error("connection reset"); } };
+    const edit = row("edit", notice("not recorded", "2027-01-05T20:00:00Z", "Actor unknown."));
+    expect((await inbox([edit], { errors })).titles).toEqual(["edit"]);
+  });
+
   it("matches the wording the database writes", () => {
     const sql = blankComments(readMigration("20261018000001_grant_deadline_changes.sql"));
     for (const part of ["' deadline recorded in OpenPlan. Previous: '", "'. New: '", "'not recorded'", "'not recorded (cleared)'", "'Recorded actor: '", "'. This records an OpenPlan edit;"]) {
