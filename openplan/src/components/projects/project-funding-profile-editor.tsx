@@ -14,6 +14,8 @@ import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /** Postgres can hand a numeric over as text. */
 const storedAmount = (value: number | string | null | undefined) => (value == null ? null : Number(value));
+/** A saved amount as it goes back in its box: 50000.5 reads 50000.50. */
+const boxAmount = (value: number | string | null | undefined) => (value == null ? "" : Number(value).toFixed(2).replace(/\.00$/, ""));
 
 export function ProjectFundingProfileEditor({
   projectId,
@@ -33,8 +35,8 @@ export function ProjectFundingProfileEditor({
   confirmInGrants?: boolean;
 }) {
   const router = useRouter();
-  const [fundingNeedAmount, setFundingNeedAmount] = useState(initialFundingNeedAmount?.toString() ?? "");
-  const [localMatchNeedAmount, setLocalMatchNeedAmount] = useState(initialLocalMatchNeedAmount?.toString() ?? "");
+  const [fundingNeedAmount, setFundingNeedAmount] = useState(boxAmount(initialFundingNeedAmount));
+  const [localMatchNeedAmount, setLocalMatchNeedAmount] = useState(boxAmount(initialLocalMatchNeedAmount));
   const [notes, setNotes] = useState(initialNotes ?? "");
   const onPage = {
     fundingNeedAmount: storedAmount(initialFundingNeedAmount),
@@ -59,10 +61,10 @@ export function ProjectFundingProfileEditor({
     setSeen(onPage);
     setSaved({ ...saved, ...arrived });
     if ("fundingNeedAmount" in arrived && need.ok && need.value === saved.fundingNeedAmount) {
-      setFundingNeedAmount(initialFundingNeedAmount?.toString() ?? "");
+      setFundingNeedAmount(boxAmount(initialFundingNeedAmount));
     }
     if ("localMatchNeedAmount" in arrived && match.ok && match.value === saved.localMatchNeedAmount) {
-      setLocalMatchNeedAmount(initialLocalMatchNeedAmount?.toString() ?? "");
+      setLocalMatchNeedAmount(boxAmount(initialLocalMatchNeedAmount));
     }
     if ("notes" in arrived && sameAnswer(notes, saved.notes)) setNotes(initialNotes ?? "");
   }

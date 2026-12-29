@@ -2689,7 +2689,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
     expect(sourceContext.projectFundingProfileScan).toMatchObject({
       status: "attention",
-      label: "Funding profile needs operator review",
+      label: "Funding needs a check",
       lanes: expect.arrayContaining([
         expect.objectContaining({ id: "funding_target", status: "attention", amount: 600_000 }),
         expect.objectContaining({ id: "local_match", status: "attention", amount: 250_000 }),

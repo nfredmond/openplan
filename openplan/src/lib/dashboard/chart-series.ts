@@ -33,7 +33,7 @@ import {
 import { addDays } from "@/lib/dashboard/coming-up";
 import { awardIssuance, awardMoneyCurrency, invoiceUsesAwardTerms, isRescindedAward, type ComparableAward } from "@/lib/grants/award-handoff";
 import { currencyMix, groupByCurrency } from "@/lib/money/currency-mix";
-import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
+import { formatMoney } from "@/lib/money/format";
 import { calendarDayOf, todayIn } from "@/lib/time/workspace-calendar";
 
 /**
@@ -262,7 +262,7 @@ export function awardDrawdown(
 
   const inputs = drawdownInputs(awards.rows, invoices.rows, true);
   if (inputs.problem) return blocked(`${inputs.problem.reason}. Open Grants for each award's own figures.`, inputs.problem.kind);
-  const money = (value: number) => formatMoney(value, { precision: "whole", currency: inputs.currencies.currency });
+  const money = (value: number) => formatMoney(value, { precision: "auto", currency: inputs.currencies.currency });
   const drawnByAward = new Map<string, number>();
   let unattributedDrawn = 0;
   const { unmatchedCount, unattributedCount } = inputs;
@@ -311,7 +311,7 @@ export function awardDrawdown(
   // list of eight awards buries the one that matters.
   const shown = [...priced].sort((a, b) => (b.reference ?? 0) - (a.reference ?? 0)).slice(0, limit);
 
-  const caveats: string[] = [ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER];
+  const caveats: string[] = [];
   if (shown.length < priced.length) {
     caveats.push(`Showing the ${shown.length} largest of ${priced.length} awards.`);
   }
@@ -380,7 +380,7 @@ export function awardDrawdownTotals(
 
 /** The Awarded figure's words. One currency reads as it always has. More than one gets a subtotal each and no total. */
 export function awardedFigure(totals: NonNullable<ReturnType<typeof awardDrawdownTotals>>): { value: string; qualifier: string } {
-  const money = (amount: number, currency: string | null) => formatMoney(amount, { precision: "whole", currency: currency ?? undefined });
+  const money = (amount: number, currency: string | null) => formatMoney(amount, { precision: "auto", currency: currency ?? undefined });
   if (totals.byCurrency) {
     const subtotals = totals.byCurrency.map((entry) => money(entry.authorised, entry.currency));
     return {

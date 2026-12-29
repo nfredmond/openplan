@@ -49,7 +49,7 @@ const ASSISTANT_CHAT_INSTRUCTIONS = [
 
 function fmtCurrency(value: number | null | undefined): string | null {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  return formatMoney(value, { precision: "whole" });
+  return formatMoney(value, { precision: "auto" });
 }
 
 /**

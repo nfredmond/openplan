@@ -45,6 +45,7 @@ import {
   projectFundingProfileScanTone,
   projectFundingReimbursementTone,
   projectFundingStackTone,
+  fundingWords,
 } from "@/lib/projects/funding";
 import {
   fmtCurrency,
@@ -384,7 +385,7 @@ export function ProjectFundingPanel({
             <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
               <h3 className="text-sm font-semibold text-foreground">Committed and likely funding</h3>
               <div className="mt-2">
-                <StatusBadge className={WRAPPING_BADGE} tone={projectFundingStackTone(fundingStackSummary.pipelineStatus)}>{fundingStackSummary.pipelineLabel}</StatusBadge>
+                <StatusBadge className={WRAPPING_BADGE} tone={projectFundingStackTone(fundingStackSummary.pipelineStatus)}>{fundingWords(fundingStackSummary.pipelineLabel)}</StatusBadge>
               </div>
               {comparableFunding && projectFundingProfile?.funding_need_amount != null ? null : <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
@@ -394,7 +395,7 @@ export function ProjectFundingPanel({
               <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
                   ? `${fmtCurrency(committedFundingAmount)} committed, ${likelyPhrase}, leaving ${gapAtMost ? "at most " : ""}${fmtCurrency(remainingFundingGap)} still unfunded, ${GAP_LEAVES_OUT}, against a ${fmtCurrency(fundingNeedAmount)} target need.`
-                  : fundingStackSummary.pipelineReason}
+                  : fundingWords(fundingStackSummary.pipelineReason)}
               </p>
               {comparisonBackedFundingReport?.comparisonDigest ? (
                 <div className="module-note mt-3 text-sm">
@@ -410,7 +411,7 @@ export function ProjectFundingPanel({
               <h3 className="text-sm font-semibold text-foreground">Reimbursement claims</h3>
               <div className="mt-2">
                 <StatusBadge className={WRAPPING_BADGE} tone={projectFundingReimbursementTone(fundingStackSummary.reimbursementStatus)}>
-                  {fundingStackSummary.reimbursementLabel}
+                  {fundingWords(fundingStackSummary.reimbursementLabel)}
                 </StatusBadge>
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
@@ -426,7 +427,7 @@ export function ProjectFundingPanel({
                   ? awardInvoiceTotalsWithheldReason
                   : fundingStackSummary.grossClaimedAmount !== null && committedFundingAmount > 0
                     ? `${fmtCurrency(fundingStackSummary.grossClaimedAmount)} claimed gross. ${fmtCurrency(fundingStackSummary.requestedReimbursementAmount)} requested net, ${fmtCurrency(fundingStackSummary.paidReimbursementAmount)} paid and ${fmtCurrency(fundingStackSummary.outstandingReimbursementAmount)} outstanding.`
-                    : fundingStackSummary.reimbursementReason}
+                    : fundingWords(fundingStackSummary.reimbursementReason)}
               </p>
               {fundingStackSummary.grossClaimedAmount !== null && committedFundingAmount > 0 ? (
                 <p className="mt-2 text-sm text-muted-foreground">
@@ -459,7 +460,7 @@ export function ProjectFundingPanel({
               <div>
                 <h3 className="mt-1 text-base font-semibold text-foreground">Grant and RTP funding review</h3>
                 <p className="mt-1 max-w-4xl text-sm text-muted-foreground">
-                  Check the funding target, match, obligations, reimbursements, closeout and supporting evidence. This review cannot establish legal compliance or predict an award.
+                  This check does not establish legal compliance or predict an award.
                 </p>
               </div>
               <div className="flex flex-col items-start gap-2 text-sm md:items-end">
@@ -472,7 +473,7 @@ export function ProjectFundingPanel({
                 <div key={lane.id} className="grid gap-3 px-5 py-4 md:grid-cols-[0.95fr_0.75fr_1.45fr_1.45fr] md:items-start">
                   <div>
                     <p className="text-sm font-semibold text-foreground">{lane.label}</p>
-                    <p className="mt-1 text-label text-muted-foreground">{lane.amount !== null ? [lane.amountLimit, fmtCurrency(lane.amount), lane.amountLabel].filter(Boolean).join(" ") : "No amount"}</p>
+                    {lane.amount !== null ? <p className="mt-1 text-label text-muted-foreground">{[lane.amountLimit, fmtCurrency(lane.amount), lane.amountLabel].filter(Boolean).join(" ")}</p> : null}
                   </div>
                   <div>
                     {/* A grid child may be narrower than its content (globals.css), and a badge alone does not wrap. */}

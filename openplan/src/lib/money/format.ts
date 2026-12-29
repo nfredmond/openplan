@@ -19,17 +19,12 @@ import { compareExactDecimals, decimalUnitsAtScale, parseExactDecimal, type Exac
  *
  * So the rules encoded here:
  *
- * 1. **`precision` is required.** There is no default. A ledger figure that
- *    silently lost its cents because a call site omitted an option is exactly
- *    the failure this module exists to prevent, so the type system asks every
- *    time. Ledger and worksheet surfaces (invoicing, measure claims,
- *    maintenance-of-effort, drawdown) pass `"cents"`; plan, program, report
- *    and RTP summary surfaces may pass `"whole"`.
- * 2. **A surface that rounds says so, once, near the figures.** Round with
- *    `"whole"` and put `ROUNDED_MONEY_NOTE` — or, where the rounded figures
- *    restate records the invoicing register also shows,
- *    `ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER` — beside them. Rounding is
- *    fine. Rounding invisibly is what produced two numbers for one fact.
+ * 1. **`precision` is required.** There is no default. Ledger and worksheet
+ *    surfaces pass `"cents"`.
+ * 2. **Recorded money is never rounded on screen.** Plan, program, grant and
+ *    summary surfaces pass `"auto"`, which shows the cents when there are any,
+ *    so one stored figure reads the same everywhere. `"whole"` is for modeled
+ *    amounts, which have no cents to lose.
  * 3. **Never the browser's locale.** Formatting is pinned to
  *    `MONEY_DISPLAY_LOCALE`; what varies is the amount's own currency, which
  *    the data carries (measures declare a currency per profile, invoices per
@@ -53,14 +48,14 @@ export const MONEY_DISPLAY_LOCALE = "en-US";
 export const DEFAULT_MONEY_CURRENCY = "USD";
 
 /**
- * - `whole` — nearest dollar. Summary surfaces only, and only with a note.
+ * - `whole` — nearest dollar. Modeled amounts only.
  * - `cents` — the currency's own minor unit, always shown. Ledgers,
  *   worksheets, anything a funder or a client reconciles against. For USD that
  *   is two decimal places; for a zero-decimal currency it is none, because
  *   there are no cents to show.
  * - `auto` — whole when the figure is a whole number of dollars, to the cent
- *   otherwise. For entered ledger lines in plan documents, where "$1,200,000"
- *   is the spelling a reader expects but "$0.30" must not be written "$0".
+ *   otherwise. "$1,200,000" is the spelling a reader expects, and "$0.30"
+ *   must not be written "$0".
  * - `hundredths` explicitly shows two decimal places for a record whose
  *   storage contract uses cents, independently of the currency's minor unit.
  */
@@ -202,18 +197,3 @@ export function isSupportedCurrency(code: string | null | undefined): boolean {
   if (!trimmed) return false;
   return formatter(trimmed, "exact", "symbol") !== null;
 }
-
-/**
- * The sentence a rounding surface puts beside its figures. One wording, so a
- * planner learns it once.
- */
-export const ROUNDED_MONEY_NOTE = "Dollar figures here are rounded to the nearest dollar.";
-
-/**
- * The stronger wording for a summary that restates records the invoicing
- * register also shows to the cent — the reconciliation case. It names where
- * the exact figure lives, because "these two screens disagree by 40 cents" is
- * a question a planner should never have to ask a funder.
- */
-export const ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER =
-  "Dollar figures here are rounded to the nearest dollar. The invoicing register shows the same invoice records to the cent.";

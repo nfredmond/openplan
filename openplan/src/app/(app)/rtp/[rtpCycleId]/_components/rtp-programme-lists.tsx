@@ -34,7 +34,7 @@ import {
 } from "@/lib/rtp/catalog";
 import { rtpProjectSubtotalText, type RtpFiscalPlan } from "@/lib/rtp/fiscal-constraint";
 import { priorityAssessmentLabel, priorityTierTone, type RtpPriorityTier } from "@/lib/rtp/priority-scoring";
-import { GAP_LEAVES_OUT, fundingGapText, projectFundingStackTone } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, fundingGapText, fundingWords, projectFundingStackTone } from "@/lib/projects/funding";
 import { formatMoney } from "@/lib/money/format";
 
 type FundingPipelineStatus = Parameters<typeof projectFundingStackTone>[0];
@@ -267,7 +267,7 @@ export function RtpProgrammeLists({
                           <>
                             <StatusBadge tone={projectFundingStackTone(entry.funding.pipelineStatus)}>
                               {entry.funding.comparableFunding || entry.funding.hasTargetNeed
-                                ? entry.funding.pipelineLabel
+                                ? fundingWords(entry.funding.pipelineLabel)
                                 : "Funding need not set"}
                             </StatusBadge>
                             {/*

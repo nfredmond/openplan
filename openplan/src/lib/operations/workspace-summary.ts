@@ -2204,7 +2204,7 @@ export function buildWorkspaceOperationsSummary({
           label: "Lead awarded",
           value: firstFundingAwardRecordProject
             ? formatMoney(firstFundingAwardRecordProject.awardedOpportunity.expectedAwardAmount, {
-                precision: "whole",
+                precision: "auto",
                 absent: "Not set",
               })
             : null,

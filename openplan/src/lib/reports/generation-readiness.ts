@@ -86,11 +86,11 @@ function fundingCheck(
   if (fundingSnapshotIncomplete) {
     return {
       id: "funding_profile",
-      label: "Funding profile scan",
+      label: "Project funding",
       status: "unknown",
       statusLabel: "Funding figures not recorded",
       detail:
-        "The saved funding snapshot is missing some dollar figures, so funding readiness is not assessed.",
+        "The saved report is missing some dollar figures, so funding was not checked.",
       nextAction: "Regenerate the packet to save the current funding figures.",
     };
   }
@@ -98,19 +98,19 @@ function fundingCheck(
   if (!fundingProfileScan) {
     return {
       id: "funding_profile",
-      label: "Funding profile scan",
+      label: "Project funding",
       status: "not_started",
       statusLabel: "No funding profile",
       detail:
-        "No project funding posture is visible yet, so packet language cannot cite funding need, match, award, or reimbursement readiness.",
+        "No funding need, match, award or reimbursement is recorded for this project.",
       nextAction:
-        "Record the project funding need or confirm that this packet does not need funding-backed language before generation.",
+        "Set the funding need, or leave funding out of this report.",
     };
   }
 
   return {
     id: "funding_profile",
-    label: "Funding profile scan",
+    label: "Project funding",
     status: fundingProfileScan.status,
     statusLabel: fundingProfileScan.label,
     detail: fundingProfileScan.lanes

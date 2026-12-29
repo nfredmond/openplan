@@ -65,7 +65,7 @@ function formatCurrency(value: number | null | undefined): string {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return "$0";
   }
-  return formatMoney(value, { precision: "whole" });
+  return formatMoney(value, { precision: "auto" });
 }
 
 type AssistantFunding = ProjectAssistantContext["fundingSummary"] | ProgramAssistantContext["fundingSummary"];

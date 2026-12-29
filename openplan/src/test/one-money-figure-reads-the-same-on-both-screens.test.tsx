@@ -172,7 +172,6 @@ describe("one invoice figure, two surfaces", () => {
     const { summarizeBillingInvoiceRecords } = await import("@/lib/invoicing/invoice-records");
     const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
     const { RtpRegistryOverview } = await import("@/app/(app)/rtp/_components/rtp-registry-overview");
-    const { ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } = await import("@/lib/money/format");
 
     // ONE derivation, feeding both screens — the same call the RTP cycle page
     // reaches through `summarizeProjectFundingStack`.
@@ -208,7 +207,7 @@ describe("one invoice figure, two surfaces", () => {
     expect(ledgerText).toContain("$12,345.67");
     expect(planText).toContain("$12,345.67");
     expect(planText).not.toContain("$12,346");
-    expect(planText).not.toContain(ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER);
+    expect(planText).not.toMatch(/rounded to the nearest dollar/i);
   });
 
   it("writes both figures in the pinned locale even though the browser's is de-DE", async () => {

@@ -33,6 +33,12 @@ afterEach(() => {
 });
 
 describe("a money box as typed", () => {
+  it("gives a saved amount back with its cents, and a whole amount without them", () => {
+    render(<ProjectFundingProfileEditor projectId="p1" initialFundingNeedAmount={2500000} initialLocalMatchNeedAmount={50000.5} />);
+    expect(screen.getByLabelText("Funding need")).toHaveValue("2500000");
+    expect(screen.getByLabelText("Local match need")).toHaveValue("50000.50");
+  });
+
   it("keeps an invalid proposal amount on screen and reports only complete edits", () => {
     const update = vi.fn();
     render(<MoneyField label="Prior balance" value={50} onChange={update} />);

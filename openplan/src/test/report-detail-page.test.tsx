@@ -2124,11 +2124,11 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(screen.getByText("Generation requirements")).toBeInTheDocument();
     expect(screen.getAllByText("Generation readiness blocked").length).toBeGreaterThan(0);
     expect(screen.getByText("Packet source context")).toBeInTheDocument();
-    expect(screen.getByText("Funding profile scan")).toBeInTheDocument();
+    expect(screen.getByText("Project funding")).toBeInTheDocument();
     expect(screen.getByText("Data lineage")).toBeInTheDocument();
     expect(screen.getByText(/1 output-ready/i)).toBeInTheDocument();
     expect(screen.getByText(/Data lineage scan: 1\/1 project-linked datasets output-ready · 4 dependent output checks passed\./i)).toBeInTheDocument();
-    expect(screen.getByText(/Funding profile has blockers/i)).toBeInTheDocument();
+    expect(screen.getByText(/Funding has problems to fix/i)).toBeInTheDocument();
     expect(screen.getByText(/Funding target: Likely covered\./i)).toBeInTheDocument();
     expect(screen.getAllByText(/still uninvoiced/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Review changed source areas and regenerate/i)).toBeInTheDocument();
