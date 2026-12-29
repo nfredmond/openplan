@@ -3,7 +3,12 @@ import { randomUUID } from "node:crypto";
 import { actualCommandSchema, cents, decimalText, summarizeReport, type ActualCommand, type ActualVersion, type ReportSnapshot } from "@/lib/programs/work-program/reporting";
 import { previewActualCsv } from "@/lib/programs/work-program/reporting-import";
 import { buildPeriodReportWorkbook, buildPeriodReportHtml } from "@/lib/programs/work-program/reporting-export";
-import { utils } from "xlsx";
+import { read, utils, write } from "xlsx";
+import { createElement } from "react";
+import { fireEvent, render } from "@testing-library/react";
+import { PeriodReporting } from "@/components/programs/work-program/period-reporting";
+import { compareCorrection, correctionSheet } from "@/lib/programs/work-program/report-correction";
+import { emptyStructuredPreparation } from "@/lib/programs/work-program/reconciliation";
 import JSZip from "jszip";
 import { writeWorkProgramWorkbook } from "@/lib/programs/work-program/export";
 function fixture() {
@@ -13,6 +18,61 @@ function fixture() {
  const snapshot: ReportSnapshot = { schemaVersion: 1, period: { id: randomUUID(), name: "Synthetic August", starts_on: "2026-08-01", ends_on: "2026-08-31", baseline_id: command.revisionId, source_cutoff: "2026-09-01T01:00:00Z", version: 1, state: "review", progress: [{ elementId: element, taskId: null, asOf: "2026-08-31", completed: "First draft", outstanding: "Review", issues: "None reported", remainingCost: "20.01", remainingHours: "2.00", estimateBasis: "Synthetic remaining work estimate" }], note: "Synthetic", review_snapshot: null }, baseline: { id: command.revisionId, revision: 1, content_sha256: "a".repeat(64), source_ids: [], content_json: { schemaVersion: 1, documentKind: "owp", agency: "Synthetic agency", responsibleAuthority: "Synthetic board", authorityBasis: "No agency authority", periodStart: "2026-07-01", periodEnd: "2027-06-30", introduction: "", staffing: "", financialNotes: "", currency: "USD", priorBalance: null, priorBalanceBasis: "", elements: [{ id: element, source: null, code: "100", title: "Synthetic work", disposition: "continuing", decisionNote: "Continue synthetic work", objective: "", discussion: "", responsible: "", schedule: "", personMonths: null, budgetTreatment: "included", budgetTreatmentNote: "", tasks: [{ id: task, description: "Draft", responsible: "", schedule: "" }], products: [], budget: [{ id: randomUUID(), kind: "cost", label: "Cost", amount: 100.01, fundingYear: "2026", basis: "proposed", note: "" }], projectId: null }] } }, actuals: [actual], valuationHistory: [actual], reviewNote: "Synthetic review" };
  return { command, actual, snapshot, element, task };
 }
+function issues() {
+ const { snapshot, actual } = fixture();
+ const tasks = snapshot.baseline.content_json.elements[0].tasks;
+ tasks.push({ ...tasks[0], id: randomUUID(), description: "Map review" });
+ actual.amount = actual.allocations[0].amount = "80.00";
+ actual.hours = actual.allocations[0].hours = "2.00";
+ actual.valuation_basis = "cost_rate";
+ actual.costRate = { id: randomUUID(), hourly_cost: "40.00", source_reference: "Private rate evidence", starts_on: "2026-01-01", ends_on: "2026-12-31" };
+ const original = { id: randomUUID(), period_id: snapshot.period.id, version: 1, snapshot, snapshot_hash: "a".repeat(64), issued_at: "2026-09-01T02:00:00Z", corrects_report_id: null };
+ const corrected = { ...structuredClone(original), id: randomUUID(), version: 3, corrects_report_id: original.id, issued_at: "2026-09-03T02:00:00Z" };
+ const next = corrected.snapshot.actuals[0];
+ next.id = randomUUID(); next.version++;
+ next.allocations[0].task_id = tasks[1].id;
+ corrected.snapshot.period.progress[0].completed = "Revised map";
+ corrected.snapshot.period.source_cutoff = "2026-09-02T01:00:00Z";
+ return { original, corrected };
+}
+
+it("shows an equal-total transfer and revised output on screen and in a separate sheet without changing either issue", async () => {
+ const { original, corrected } = issues();
+ const reports = [corrected, original];
+ const saved = JSON.stringify(reports);
+ const view = render(createElement(PeriodReporting, { programId: randomUUID(), data: { canManage: true, staff: [], revisions: [original.snapshot.baseline], events: [], periods: [], reports }, save: async () => false, disabled: false }));
+ fireEvent.click(view.getByRole("button", { name: "Compare correction" }));
+ const diff = compareCorrection(corrected, reports)!;
+ const book = read(write(await correctionSheet(diff), { type: "array", bookType: "xlsx" }));
+ const rows = utils.sheet_to_json<string[]>(book.Sheets.Correction, { header: 1 });
+ expect(rows.slice(1)).toEqual(diff.changes);
+ expect(rows.map(r => r[0])).toEqual(["Change", "Changed", "Removed", "Changed", "Added"]);
+ for (const output of [view.container.textContent!, JSON.stringify(rows)]) {
+  for (const item of [original.id, corrected.id, "Draft · labor", "Map review · labor", "First draft", "Revised map", "$80.00", "2.00 hours", corrected.snapshot.period.source_cutoff]) expect(output).toContain(item);
+  expect(output).not.toMatch(/40\.00|Private rate evidence|160\.00/);
+ }
+ fireEvent.click(view.getAllByRole("button", { name: "Inspect issued budget" })[1]);
+ expect(view.getByText("Budget position")).toBeTruthy();
+ expect(JSON.stringify(reports)).toBe(saved);
+ view.unmount();
+});
+
+it("refuses missing and unrelated predecessors and compares only documented baseline funds", () => {
+ const { original, corrected } = issues();
+ expect(compareCorrection(corrected, [])).toBeNull();
+ expect(compareCorrection(corrected, [{ ...original, id: randomUUID() }])).toBeNull();
+ expect(compareCorrection(corrected, [{ ...original, period_id: randomUUID() }])).toBeNull();
+ const fund = { id: randomUUID(), name: "Planning", vintage: "2026", amount: 400, kind: "proposed" as const, basis: "proposed" as const, periodStart: "2026-07-01", periodEnd: "2027-06-30", sourceRefs: [], note: "" };
+ original.snapshot.baseline.content_json.preparation = { ...emptyStructuredPreparation(), funds: [fund] };
+ corrected.snapshot.baseline.id = corrected.snapshot.period.baseline_id = randomUUID();
+ corrected.snapshot.baseline.revision++;
+ corrected.snapshot.baseline.content_json.preparation = { ...emptyStructuredPreparation(), funds: [{ ...fund, amount: 399.99 }, { ...fund, id: randomUUID(), name: "One-sided evidence" }] };
+ const text = JSON.stringify(compareCorrection(corrected, [original]));
+ expect(text).toContain("Adopted baseline");
+ expect(text).toContain("$399.99");
+ expect(text).not.toContain("One-sided evidence");
+});
+
 describe("OWP report source reconciliation", () => {
  it("separates incurred cost from billed amounts, payments, commitments and remaining work", () => {
   const { snapshot, actual } = fixture();
