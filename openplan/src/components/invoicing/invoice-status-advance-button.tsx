@@ -1,7 +1,7 @@
 "use client";
 
 import type { AwardCeilingReview } from "@/lib/invoicing/award-ceiling";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { describeRequestFailure } from "@/lib/http/request-failure";
+import { useRecordFocus } from "./use-record-focus";
 import { useReimbursementCalendarDay } from "./use-reimbursement-calendar-day";
 
 /**
@@ -97,16 +98,7 @@ export function InvoiceStatusAdvanceButton({
   const nextStatus = nextStatusForInvoice(currentStatus);
   const actionLabel = actionLabelForInvoice(currentStatus);
   const canReject = canMarkInvoiceRejected(currentStatus);
-  // A button is disabled while it saves and may be gone afterwards, which
-  // sends a keyboard user to the top of the page. Keep them on this request,
-  // unless they moved on to something else during a slow save.
-  const group = useRef<HTMLDivElement>(null);
-  const wasSaving = useRef(false);
-  useEffect(() => {
-    const active = document.activeElement;
-    if (wasSaving.current && !isSaving && (!active || active === document.body || group.current?.contains(active))) group.current?.focus();
-    wasSaving.current = isSaving;
-  }, [isSaving]);
+  const group = useRecordFocus(mode === "idle" ? null : mode, isSaving);
 
   async function send(body: Record<string, unknown>, done: string) {
     if (body.status === "paid" && !workspaceCalendar) {
