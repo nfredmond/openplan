@@ -3,6 +3,9 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CampaignAccessibilityEditor } from "@/components/engagement/campaign-accessibility-editor";
 import { EngagementCampaignControls } from "@/components/engagement/engagement-campaign-controls";
+import { EngagementSurveyBuilder } from "@/components/engagement/survey-builder";
+import { ClientComposer } from "@/components/invoicing/client-composer";
+import { EngagementComposer } from "@/components/invoicing/engagement-composer";
 import { StaffAndRatesPanel } from "@/components/invoicing/staff-and-rates-panel";
 import { TimeEntryRowControls } from "@/components/invoicing/time-entry-row-controls";
 import { PlanDetailControls } from "@/components/plans/plan-detail-controls";
@@ -12,6 +15,9 @@ import { ProjectIdentityEditor } from "@/components/projects/project-identity-ed
 import { RtpLinkCostEditor } from "@/components/projects/rtp-link-cost-editor";
 import { ReportDetailControls } from "@/components/reports/report-detail-controls";
 import { RtpCycleDetailsEditor } from "@/components/rtp/rtp-cycle-details-editor";
+import { RtpFinancialLedgerEditor } from "@/components/rtp/rtp-financial-ledger-editor";
+import { RtpHorizonBandEditor } from "@/components/rtp/rtp-horizon-band-editor";
+import { RtpPerformanceMeasureEditor } from "@/components/rtp/rtp-performance-measure-editor";
 import { ScenarioEntryRegistry } from "@/components/scenarios/scenario-entry-registry";
 import { ScenarioSetControls } from "@/components/scenarios/scenario-set-controls";
 import { resolvePortalMapFraming } from "@/lib/engagement/public-portal-data";
@@ -32,6 +38,11 @@ const CHAPTER = "33333333-3333-4333-8333-333333333333";
 const RUN = "44444444-4444-4444-8444-444444444444";
 const MODEL_RUN = "55555555-5555-4555-8555-555555555555";
 
+const QUESTION = {
+  id: "question", campaign_id: ID, category_id: null, question_type: "free_text" as const, prompt: "What matters most?", help_text: "Saved help",
+  required: false, is_active: true, sort_order: 0, config_json: { maxLength: 200 }, status: "published" as const,
+};
+
 const writes: Array<Record<string, unknown>> = [];
 beforeEach(() => {
   writes.length = 0;
@@ -40,7 +51,7 @@ beforeEach(() => {
     vi.fn(async (_url: string, init?: RequestInit) => {
       if (init?.method === "PATCH") {
         writes.push(JSON.parse(String(init.body)));
-        return new Response("{}", { status: 200 });
+        return new Response(JSON.stringify({ question: QUESTION }), { status: 200 });
       }
       return new Response(
         JSON.stringify({
@@ -152,6 +163,41 @@ const invoicing = (
   />
 );
 
+const CLIENT = {
+  id: "client", name: "City", clientKind: "public_agency", billingAddress: "1 Main St", contactName: "Ana", contactEmail: "ana@example.test", notes: "Saved notes",
+};
+const billingClient = <ClientComposer workspaceId={ID} canWrite client={CLIENT} />;
+const contract = (
+  <EngagementComposer
+    workspaceId={ID} canWrite clients={[{ id: "client", name: "City" }]} projects={[{ id: ID, name: "Main Street" }]}
+    engagement={{
+      id: "contract", clientId: "client", projectId: ID, title: "On-call", referenceCode: "TO-3", engagementKind: "on_call", billingBasis: "lump_sum",
+      notToExceedAmount: "250000.00", startDate: "2026-01-01", endDate: "2026-12-31", status: "active", notes: "Signed",
+    }}
+  />
+);
+const BANDS = [
+  { id: "near", label: "Near term", startYear: 2025, endYear: 2035, escalationTargetYear: 2030, costEstimateBasis: "itemized" as const, sortOrder: 0 },
+];
+const LINE = { id: "line", horizonBandId: "near", entryKind: "revenue" as const, sourceName: "Sales tax", amount: "5000000.00", amountBasisYear: 2025, notes: "Saved notes" };
+const period = <RtpHorizonBandEditor rtpCycleId={ID} bands={BANDS} canWrite />;
+const moneyLine = <RtpFinancialLedgerEditor rtpCycleId={ID} bands={BANDS} lines={[LINE]} canWrite />;
+// The same two after a colleague's change.
+const periodNow = <RtpHorizonBandEditor rtpCycleId={ID} bands={[{ ...BANDS[0], endYear: 2040 }]} canWrite />;
+const moneyLineNow = <RtpFinancialLedgerEditor rtpCycleId={ID} bands={BANDS} lines={[{ ...LINE, amount: 6000000 }]} canWrite />;
+const measure = (
+  <RtpPerformanceMeasureEditor
+    rtpCycleId={ID} canWrite
+    measures={[{
+      id: "measure", measureKey: "fatalities", label: "Traffic deaths", unit: "people", baselineValue: "0.0000", baselineYear: 2024,
+      targetValue: "0.0000", targetYear: 2050, dataSource: "State records", notes: null, sortOrder: 0,
+    }]}
+  />
+);
+const surveyQuestion = (
+  <EngagementSurveyBuilder campaignId={ID} categories={[]} canWrite initialQuestions={[QUESTION]} />
+);
+
 type Case = [name: string, form: ReactElement, edit: () => void, save: string | RegExp, sent: Record<string, unknown>];
 
 const oneField: Case[] = [
@@ -168,6 +214,13 @@ const oneField: Case[] = [
   ["a report", report, () => type("Title", "Safety report"), "Save metadata", { title: "Safety report" }],
   ["a time entry", timeEntry, () => { press("Correct"); type("Corrected hours", "3"); }, "Save correction", { workspaceId: ID, hours: 3 }],
   ["a staff record", invoicing, () => { press("Edit"); type("Title for Sam", "Lead"); }, "Save staff record", { workspaceId: ID, title: "Lead" }],
+  ["a billing client", billingClient, () => { press("Edit client"); type("Contact name", "Ben"); }, "Save client", { workspaceId: ID, contactName: "Ben" }],
+  ["a billing client's emptied notes", billingClient, () => { press("Edit client"); type("Notes", ""); }, "Save client", { workspaceId: ID, notes: null }],
+  ["a contract", contract, () => { press("Edit engagement"); type("Status", "closed"); }, "Save engagement", { workspaceId: ID, status: "closed" }],
+  ["a plan period", period, () => { press("Edit"); type("What this period is called", "First ten years"); }, "Save period", { bandId: "near", label: "First ten years" }],
+  ["a revenue line", moneyLine, () => { press("Edit Sales tax"); type(/^notes/i, "Checked"); }, "Save line", { assumptionId: "line", notes: "Checked" }],
+  ["a performance measure", measure, () => { press("Edit Traffic deaths"); type(/^Data source/, "2025 records"); }, "Save measure", { measureId: "measure", dataSource: "2025 records" }],
+  ["a survey question", surveyQuestion, () => { press(/What matters most/); type("Help text", "One line is fine"); }, "Save", { helpText: "One line is fine" }],
   ["a rate table's name", invoicing, () => { press("Reprice"); type("Name for 2026 rates", "Rates"); }, "Save rate table", { workspaceId: ID, name: "Rates" }],
 ];
 
@@ -211,6 +264,52 @@ describe("a save from an older page names only what was changed", () => {
     expect(await screen.findByText("No changes to save.")).toBeInTheDocument();
     expect(writes).toEqual([]);
   });
+
+  it.each([
+    ["a billing client", billingClient, "Edit client", "Save client"], ["a contract", contract, "Edit engagement", "Save engagement"],
+    ["a plan period", period, "Edit", "Save period"], ["a revenue line", moneyLine, "Edit Sales tax", "Save line"],
+    ["a performance measure", measure, "Edit Traffic deaths", "Save measure"],
+  ])("closes the form and sends nothing when nothing changed on %s", async (_name, form, open, save) => {
+    render(form);
+    press(open);
+    press(save);
+    await waitFor(() => expect(screen.queryByRole("button", { name: save })).toBeNull());
+    expect(writes).toEqual([]);
+  });
+
+  it("says so when nothing changed on a survey question", () => {
+    render(surveyQuestion);
+    press(/What matters most/);
+    press("Save");
+    expect(screen.getByText("No changes to save.")).toBeInTheDocument();
+    expect(writes).toEqual([]);
+  });
+
+  it("opens a billing client as the page now shows it", async () => {
+    const { rerender } = render(billingClient);
+    // A colleague renamed it, and the page has since reloaded.
+    rerender(<ClientComposer workspaceId={ID} canWrite client={{ ...CLIENT, name: "City of Fairview" }} />);
+    press("Edit client");
+    expect(screen.getByLabelText("Client name")).toHaveValue("City of Fairview");
+    type("Contact name", "Ben");
+    press("Save client");
+    await waitFor(() => expect(writes).toEqual([{ workspaceId: ID, contactName: "Ben" }]));
+  });
+
+  it.each([
+    ["a plan period", period, periodNow, "Edit", () => type("What this period is called", "First years"), "Save period", { bandId: "near", label: "First years" }],
+    ["a revenue line", moneyLine, moneyLineNow, "Edit Sales tax", () => type(/^notes/i, "Checked"), "Save line", { assumptionId: "line", notes: "Checked" }],
+  ] as Array<[string, ReactElement, ReactElement, string, () => void, string, Record<string, unknown>]>)(
+    "keeps a colleague's change to %s that arrived while its form was open",
+    async (_name, form, now, open, edit, save, sent) => {
+      const { rerender } = render(form);
+      press(open);
+      rerender(now);
+      edit();
+      press(save);
+      await waitFor(() => expect(writes).toEqual([sent]));
+    }
+  );
 
   it("sends a value typed back to what the page first showed, once another was saved", async () => {
     render(fundingNeed);

@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { changedFields } from "@/lib/api/changed-fields";
 import { inWords } from "@/lib/text/words";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -180,9 +181,12 @@ function OccurrenceEditor({ rows, change, legacy }: { legacy:History["legacyObli
 function OccurrenceOutcome({occurrence:o,projectId,onSaved,canWrite}:{occurrence:History['occurrences'][number];projectId:string;awardId:string;onSaved:()=>void;canWrite:boolean}) {
  const [status,setStatus]=useState(o.submittal_id?o.submittal_status??'draft':o.milestone_status??'not_started');
  const [date,setDate]=useState(o.submittal_id?o.submitted_at??'':o.actual_date??'');const [evidence,setEvidence]=useState(o.fulfillment_evidence??'');const [message,setMessage]=useState('');
+ const fields={status,note:evidence,...(o.submittal_id?{submittedAt:date||null}:{actualDate:date||null})};
+ // What this form opened with or last saved. A save names only what differs.
+ const [saved,setSaved]=useState<Record<string,unknown>>(fields);
  const target=o.submittal_id??o.milestone_id;if(!target)return null;
  if(!canWrite)return <p className="text-sm">{[`Actual work: ${o.requirement.requirement} (${inWords(status)})`,date,evidence].filter(Boolean).join(". ")}</p>;
- async function save(){try{const response=await fetch(`/api/projects/${projectId}/records/${target}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({recordType:o.submittal_id?'submittal':'milestone',status,note:evidence,...(o.submittal_id?{submittedAt:date||null}:{actualDate:date||null})})});const result=await response.json();if(!response.ok)throw new Error(result.error);setMessage('Actual outcome recorded. Review again before applying another revision.');onSaved();}catch(e){setMessage(String(e));}}
+ async function save(){const changes=changedFields(saved,fields);if(Object.keys(changes).length===0){setMessage('No changes to save.');return;}try{const response=await fetch(`/api/projects/${projectId}/records/${target}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({recordType:o.submittal_id?'submittal':'milestone',...('status' in changes?{status}:{}),...('note' in changes?{note:evidence}:{}),...('submittedAt' in changes?{submittedAt:date||null}:{}),...('actualDate' in changes?{actualDate:date||null}:{})})});const result=await response.json();if(!response.ok)throw new Error(result.error);setSaved(fields);setMessage('Actual outcome recorded. Review again before applying another revision.');onSaved();}catch(e){setMessage(String(e));}}
  return <details><summary>Actual work: {o.requirement.requirement} ({inWords(status)})</summary><div className="space-y-2"><p className="text-sm">This records actual work and evidence. A scheduled draft does not establish fulfillment.</p><label>Status<select className="module-select" value={status} onChange={(e)=>setStatus(e.target.value)}>{(o.submittal_id?['draft','internal_review','submitted','accepted','revise_and_resubmit']:['not_started','scheduled','in_progress','blocked','complete']).map((s)=><option key={s} value={s}>{inWords(s)}</option>)}</select></label><Field label={o.submittal_id?'Actual submitted timestamp with offset, blank means unknown':'Actual completion date, blank means unknown'} value={date} change={setDate}/><Field label="Actual fulfillment/receipt evidence" value={evidence} change={setEvidence} multiline/><Button onClick={()=>void save()}>Record actual outcome</Button><p role="status">{message}</p></div></details>;
 }
 

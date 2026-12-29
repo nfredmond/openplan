@@ -70,6 +70,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { changedFields } from "@/lib/api/changed-fields";
 import { ExtractionProvenanceChip } from "@/components/rtp/extraction-provenance-chip";
 import {
   transcriptionDocumentHref,
@@ -243,6 +244,18 @@ const EMPTY_DRAFT: LineDraft = {
   notes: "",
 };
 
+/** What a save says about a line: every field, as the ledger stores it. */
+function lineFields(draft: LineDraft, validated: Extract<DraftValidation, { ok: true }>) {
+  return {
+    horizonBandId: draft.horizonBandId,
+    entryKind: draft.entryKind,
+    sourceName: validated.sourceName,
+    amount: validated.amount,
+    amountBasisYear: validated.amountBasisYear,
+    notes: validated.notes,
+  };
+}
+
 function draftFromLine(line: RtpFinancialLedgerLine): LineDraft {
   return {
     horizonBandId: line.horizonBandId,
@@ -321,6 +334,8 @@ export function RtpFinancialLedgerEditor({
   const [addingBandId, setAddingBandId] = useState<string | null>(null);
   const [editingLineId, setEditingLineId] = useState<string | null>(null);
   const [draft, setDraft] = useState<LineDraft>(EMPTY_DRAFT);
+  // The line as its form opened on it. A save names only what differs.
+  const [openedDraft, setOpenedDraft] = useState<LineDraft>(EMPTY_DRAFT);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   // The error carries the key of the write it belongs to. A refusal reported at
   // the top of a section can sit above the fold while the planner is looking at
@@ -391,6 +406,7 @@ export function RtpFinancialLedgerEditor({
     setAddingBandId(null);
     setEditingLineId(line.id);
     setDraft(draftFromLine(line));
+    setOpenedDraft(draftFromLine(line));
   }
 
   async function submitLedgerWrite(
@@ -433,14 +449,12 @@ export function RtpFinancialLedgerEditor({
       return;
     }
 
-    const saved = await submitLedgerWrite(key, "POST", {
-      horizonBandId: bandId,
-      entryKind: draft.entryKind,
-      sourceName: validated.sourceName,
-      amount: validated.amount,
-      amountBasisYear: validated.amountBasisYear,
-      notes: validated.notes,
-    }, "Failed to add this ledger line");
+    const saved = await submitLedgerWrite(
+      key,
+      "POST",
+      lineFields({ ...draft, horizonBandId: bandId }, validated),
+      "Failed to add this ledger line"
+    );
 
     if (saved) resetForms();
   }
@@ -459,15 +473,20 @@ export function RtpFinancialLedgerEditor({
     // is this cycle's set — and the route re-reads it against the cycle anyway.
     const horizonBandId = bandIds.has(draft.horizonBandId) ? draft.horizonBandId : line.horizonBandId;
 
-    const saved = await submitLedgerWrite(key, "PATCH", {
-      assumptionId: line.id,
-      horizonBandId,
-      entryKind: draft.entryKind,
-      sourceName: validated.sourceName,
-      amount: validated.amount,
-      amountBasisYear: validated.amountBasisYear,
-      notes: validated.notes,
-    }, "Failed to update this ledger line");
+    const typed = lineFields({ ...draft, horizonBandId }, validated);
+    const opened = validateDraft(openedDraft);
+    const changes = opened.ok ? changedFields(lineFields(openedDraft, opened), typed) : typed;
+    if (Object.keys(changes).length === 0) {
+      resetForms();
+      return;
+    }
+
+    const saved = await submitLedgerWrite(
+      key,
+      "PATCH",
+      { assumptionId: line.id, ...changes },
+      "Failed to update this ledger line"
+    );
 
     if (saved) resetForms();
   }

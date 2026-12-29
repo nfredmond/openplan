@@ -32,6 +32,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Gauge, Loader2, PencilLine, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { changedFields } from "@/lib/api/changed-fields";
 import { ExtractionProvenanceChip } from "@/components/rtp/extraction-provenance-chip";
 import {
   transcriptionDocumentHref,
@@ -580,6 +581,8 @@ export function RtpPerformanceMeasureEditor({
   // `"create"` for the new-measure form, a measure id while editing that row, `null` when closed.
   const [openForm, setOpenForm] = useState<string | null>(null);
   const [draft, setDraft] = useState<MeasureDraft>(() => emptyDraft(0));
+  // The measure as its form opened on it. A save names only what differs.
+  const [openedDraft, setOpenedDraft] = useState(draft);
   const [isSaving, setIsSaving] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -607,6 +610,7 @@ export function RtpPerformanceMeasureEditor({
   function openEditForm(measure: RtpPerformanceMeasureRow) {
     setError(null);
     setDraft(draftFromMeasure(measure));
+    setOpenedDraft(draftFromMeasure(measure));
     setOpenForm(measure.id);
   }
 
@@ -626,13 +630,20 @@ export function RtpPerformanceMeasureEditor({
       return;
     }
 
+    const opened = editingId ? buildMeasurePayload(openedDraft, [], editingId) : null;
+    const fields = opened?.ok ? changedFields(opened.body, built.body) : built.body;
+    if (Object.keys(fields).length === 0) {
+      closeForm();
+      return;
+    }
+
     setIsSaving(true);
 
     try {
       const response = await fetch(`/api/rtp-cycles/${rtpCycleId}/performance-measures`, {
         method: editingId ? "PATCH" : "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(editingId ? { measureId: editingId, ...built.body } : built.body),
+        body: JSON.stringify(editingId ? { measureId: editingId, ...fields } : fields),
       });
 
       const payload = (await response.json()) as { error?: string };

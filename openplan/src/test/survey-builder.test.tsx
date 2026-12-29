@@ -524,6 +524,7 @@ describe("answer options can be fixed without losing their answers", () => {
     vi.stubGlobal("fetch", fetchMock);
     open([option("o1", "Bus", 0)]);
 
+    fireEvent.change(screen.getByLabelText("Help text"), { target: { value: "Pick one" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     fireEvent.change(screen.getByLabelText("New option label"), { target: { value: "Bike" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));

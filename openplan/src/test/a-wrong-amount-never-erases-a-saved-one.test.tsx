@@ -101,7 +101,7 @@ describe("a contract ceiling", () => {
     fireEvent.change(box, { target: { value: "" } });
     fireEvent.submit(box.form!);
     await waitFor(() => expect(transport).toHaveBeenCalledOnce());
-    expect(sent()).toMatchObject({ notToExceedAmount: null, projectId: "project-1", referenceCode: "TO-3", billingBasis: "lump_sum", startDate: "2026-01-01", endDate: "2026-12-31", notes: "Signed" });
+    expect(sent()).toEqual({ workspaceId: "ws-1", notToExceedAmount: null });
   });
 
   it("is left out of a new engagement when blank", async () => {
