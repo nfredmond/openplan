@@ -225,4 +225,8 @@ it("does not offer to import entries checked before the file's columns were chan
   await check(() => {});
   expect(screen.getByText(/Synthetic row/)).toBeInTheDocument();
   expect(screen.getByText("Import entries")).toBeEnabled();
+  fireEvent.click(screen.getByText("Import entries"));
+  await act(async () => answer(Response.json({ count: 1 })));
+  expect(screen.getByText(/1 draft entry saved/)).toHaveFocus();
+  expect(screen.getByText("Import entries")).toBeDisabled();
 });
