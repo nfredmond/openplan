@@ -533,6 +533,7 @@ export const EN_PORTAL_MESSAGES = {
   "survey.draftDeviceOnly":
     "Your answers stay in this browser on this device. “{save}” also keeps a draft on this site for {days} days.",
   "survey.answersRestored": "We brought back your saved answers.",
+  "survey.notYours": "If they are not yours, start a new draft.",
   "survey.sharedComputer":
     "Your answers are still saved in this browser. On a shared computer, use the button below to clear them.",
   "survey.nameHint": "Your name goes to the project team with your answers. You can leave it blank.",
@@ -548,6 +549,7 @@ export const EN_PORTAL_MESSAGES = {
     "Files you attached are not saved with your answers. You will need to attach them again.",
   "survey.draftDiscard": "Discard saved answers",
   "survey.draftDiscarded": "Your saved answers have been discarded.",
+  "survey.draftDiscardFailed": "Your saved answers could not be discarded. You can try again.",
 
   // ------------------------------------------------ survey: conditional logic
   "survey.conditionalNote": "Some questions appear only if they apply to your earlier answers.",
@@ -895,6 +897,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly":
     "Sus respuestas se quedan en este navegador y en este dispositivo. «{save}» también guarda un borrador en este sitio durante {days} días.",
   "survey.answersRestored": "Hemos recuperado sus respuestas guardadas.",
+  "survey.notYours": "Si no son suyas, empiece un nuevo borrador.",
   "survey.sharedComputer":
     "Sus respuestas siguen guardadas en este navegador. En una computadora compartida, use el botón de abajo para borrarlas.",
   "survey.nameHint": "Su nombre llega al equipo del proyecto junto con sus respuestas. Puede dejarlo en blanco.",
@@ -911,6 +914,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
     "Los archivos que adjuntó no se guardan con sus respuestas. Tendrá que adjuntarlos otra vez.",
   "survey.draftDiscard": "Descartar las respuestas guardadas",
   "survey.draftDiscarded": "Se han descartado sus respuestas guardadas.",
+  "survey.draftDiscardFailed": "No se pudieron descartar sus respuestas guardadas. Puede intentarlo de nuevo.",
 
   "survey.conditionalNote": "Algunas preguntas solo aparecen si corresponden a sus respuestas anteriores.",
 
