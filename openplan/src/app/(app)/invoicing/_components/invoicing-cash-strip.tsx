@@ -5,7 +5,7 @@ import {
 } from "@/lib/invoicing/invoice-records";
 import { ContractCashPosition } from "@/components/invoicing/contracts/cash-position";
 import { createClient } from "@/lib/supabase/server";
-import { insetClass, looksLikePendingSchema, netFigure } from "./invoicing-page-helpers";
+import { insetClass, looksLikePendingSchema, registerFigureNotes, registerFigures } from "./invoicing-page-helpers";
 
 /**
  * The cross-direction cash position, rendered above BOTH invoicing lanes:
@@ -23,7 +23,7 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
   const supabase = await createClient();
   const reimbursementRead = await supabase
     .from("billing_invoice_records")
-    .select("id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id", { count: "exact" })
+    .select("id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code", { count: "exact" })
     .eq("workspace_id", workspaceId);
 
   const reimbursementPending = Boolean(reimbursementRead.error) && looksLikePendingSchema(reimbursementRead.error?.message);
@@ -34,7 +34,7 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
     ? []
     : ((reimbursementRead.data ?? []) as BillingInvoiceRecordLike[]);
   const reimbursementSummary = summarizeBillingInvoiceRecords(reimbursementRecords);
-  const overdueSummary = summarizeBillingInvoiceRecords(filterBillingInvoiceRecordsByOverdueStatus(reimbursementRecords, "overdue"));
+  const overdueRecords = filterBillingInvoiceRecordsByOverdueStatus(reimbursementRecords, "overdue");
 
   return (
     <div className={`${insetClass()} grid gap-px bg-border/80 sm:grid-cols-2`}>
@@ -58,18 +58,18 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
           </p>
         ) : (
           <>
-            <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
-              {netFigure(reimbursementSummary, "outstanding")}
-            </p>
+            {registerFigures(reimbursementRecords, "outstanding").map((figure, index) => (
+              <p key={index} className="mt-2 text-2xl font-semibold tracking-tight text-foreground">{figure}</p>
+            ))}
             <p className="mt-1 text-sm text-muted-foreground">
               {reimbursementSummary.submittedCount} request{reimbursementSummary.submittedCount === 1 ? "" : "s"} in review, submitted or approved for payment
               {reimbursementSummary.overdueCount > 0
-                ? ` · ${reimbursementSummary.overdueCount} overdue totaling ${netFigure(overdueSummary, "unsettled")}`
+                ? ` · ${reimbursementSummary.overdueCount} overdue totaling ${registerFigures(overdueRecords, "unsettled").join(" and ")}`
                 : " · none overdue"}
               .
             </p>
-            {reimbursementSummary.managed?.reasons.map((reason) => (
-              <p key={reason} className="mt-1 text-sm text-muted-foreground">{reason}</p>
+            {registerFigureNotes(reimbursementRecords).map((note) => (
+              <p key={note} className="mt-1 text-sm text-muted-foreground">{note}</p>
             ))}
           </>
         )}

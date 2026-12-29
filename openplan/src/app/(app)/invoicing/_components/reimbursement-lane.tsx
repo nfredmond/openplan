@@ -47,7 +47,6 @@ import {
   insetClass,
   isInvoiceOverdue,
   looksLikePendingSchema,
-  netFigure,
   normalizeFocusedInvoiceId,
   normalizeInvoiceLinkageFilter,
   normalizeInvoiceOverdueFilter,
@@ -55,6 +54,8 @@ import {
   normalizeProjectFilterId,
   normalizeRelinkedInvoiceId,
   panelClass,
+  registerFigureNotes,
+  registerFigures,
   rejectedFigure,
   substantiationReadinessLabel,
   titleCase,
@@ -312,7 +313,6 @@ export async function ReimbursementLane({
   const linkageFilteredInvoiceRecords = filterBillingInvoiceRecordsByLinkage(registerScopedInvoiceRecords, linkageFilter);
   const filteredInvoiceRecords = filterBillingInvoiceRecordsByOverdueStatus(linkageFilteredInvoiceRecords, overdueFilter);
   const linkageScopedInvoiceSummary = summarizeBillingInvoiceRecords(linkageFilteredInvoiceRecords);
-  const linkedInvoiceSummary = summarizeBillingInvoiceRecords(filterBillingInvoiceRecordsByLinkage(invoiceRecords, "linked"));
   const invoicePriorityQueue = buildBillingInvoicePriorityQueue(registerScopedInvoiceRecords, {
     limit: 3,
     classifyRecord: (record, records, now) => classifyBillingInvoiceAwardSuggestion(record, records, workspaceFundingAwards, now),
@@ -393,7 +393,7 @@ export async function ReimbursementLane({
     label: string;
     count: number;
   }>;
-  const rejectedAmount = rejectedFigure(invoiceSummary);
+  const rejectedAmount = rejectedFigure(invoiceRecords);
 
   return (
     <section className="space-y-4">
@@ -439,26 +439,22 @@ export async function ReimbursementLane({
           <div className="grid gap-4 sm:grid-cols-3">
             {/* `claimedNetAmount`, never `totalNetAmount`: a draft has not been
                 requested of anyone, and a rejected request was refused. */}
-            <div>
-              <p className="text-xs font-semibold text-muted-foreground">Net requested</p>
-              <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{netFigure(invoiceSummary, "requested")}</p>
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-muted-foreground">Outstanding</p>
-              <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{netFigure(invoiceSummary, "outstanding")}</p>
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-muted-foreground">Paid</p>
-              <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{netFigure(invoiceSummary, "paid")}</p>
-            </div>
+            {([["Net requested", "requested"], ["Outstanding", "outstanding"], ["Paid", "paid"]] as const).map(([label, figure]) => (
+              <div key={figure}>
+                <p className="text-xs font-semibold text-muted-foreground">{label}</p>
+                {registerFigures(invoiceRecords, figure).map((amount, index) => (
+                  <p key={index} className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{amount}</p>
+                ))}
+              </div>
+            ))}
             {/* In the same block as the figures: the award journey reads all four from it. */}
             <p className="text-sm text-muted-foreground sm:col-span-3">
               {requestCount(invoiceSummary.totalCount)}. Not counted: {invoiceSummary.draftCount} draft and {invoiceSummary.rejectedCount} rejected
               {invoiceSummary.rejectedCount > 0 && rejectedAmount ? `, holding ${rejectedAmount} the funder refused` : ""}.
             </p>
           </div>
-          {invoiceSummary.managed?.reasons.map((reason) => (
-            <p key={reason} className="mt-2 text-sm text-muted-foreground">{reason}</p>
+          {registerFigureNotes(invoiceRecords).map((note) => (
+            <p key={note} className="mt-2 text-sm text-muted-foreground">{note}</p>
           ))}
           {invoiceLinkageSummary.unlinkedCount > 0 ? (
             <details className="mt-3 text-sm text-muted-foreground">
@@ -468,7 +464,7 @@ export async function ReimbursementLane({
               <dl className="mt-2 grid gap-2 sm:grid-cols-3">
                 <div>
                   <dt>Net requested against awards</dt>
-                  <dd className="font-semibold text-foreground">{netFigure(linkedInvoiceSummary, "requested")}</dd>
+                  <dd className="font-semibold text-foreground">{registerFigures(filterBillingInvoiceRecordsByLinkage(invoiceRecords, "linked"), "requested").join(" and ")}</dd>
                 </div>
                 <div>
                   <dt>Net requested without an award</dt>
@@ -524,7 +520,7 @@ export async function ReimbursementLane({
                       {invoice.project_id ? `Project ${projectNameById.get(invoice.project_id) ?? "name unavailable"}` : "Workspace-level record"}
                       {invoice.due_date ? ` · Due ${invoice.due_date}` : ""}
                     </span>
-                    <span className="font-semibold text-foreground">{netFigure(summarizeBillingInvoiceRecords([invoice]), "unsettled")}</span>
+                    <span className="font-semibold text-foreground">{registerFigures([invoice], "unsettled")}</span>
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">{entry.reason}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
@@ -633,11 +629,11 @@ export async function ReimbursementLane({
           </div>
         ) : null}
 
-        {!invoiceRegisterUnavailable && (activeProjectFilterId || linkageFilter !== "all" || overdueFilter !== "all") ? (
+        {!invoiceRegisterUnavailable && filteredInvoiceRecords.length > 0 && (activeProjectFilterId || linkageFilter !== "all" || overdueFilter !== "all") ? (
           <p className="mt-3 text-xs text-muted-foreground">
             {overdueFilter === "overdue"
-              ? `${netFigure(summarizeBillingInvoiceRecords(filteredInvoiceRecords), "unsettled")} net past due.`
-              : `${netFigure(linkageScopedInvoiceSummary, "requested")} net requested, ${netFigure(linkageScopedInvoiceSummary, "outstanding")} outstanding.`}
+              ? `${registerFigures(filteredInvoiceRecords, "unsettled").join(" and ")} net past due.`
+              : `${registerFigures(filteredInvoiceRecords, "requested").join(" and ")} net requested, ${registerFigures(filteredInvoiceRecords, "outstanding").join(" and ")} outstanding.`}
           </p>
         ) : null}
 

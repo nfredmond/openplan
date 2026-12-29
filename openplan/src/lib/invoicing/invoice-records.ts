@@ -1,4 +1,4 @@
-import { managedInvoiceTotals, type ManagedInvoice, type ManagedInvoiceTotals } from "@/lib/grants/award-handoff";
+import type { ManagedInvoice } from "@/lib/grants/award-handoff";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 export const BILLING_BASIS_OPTIONS = [
@@ -66,7 +66,6 @@ export type BillingInvoiceLinkageFilter = "all" | "linked" | "unlinked";
 export type BillingInvoiceOverdueFilter = "all" | "overdue";
 
 export type BillingInvoiceSummary = {
-  managed?: ManagedInvoiceTotals;
   totalCount: number;
   draftCount: number;
   submittedCount: number;
@@ -122,13 +121,10 @@ export type BillingInvoiceLinkageSummary = {
   unlinkedNetAmount: number;
   /**
    * Σ net over CLAIMED, per side of the linkage split. Any sentence that says
-   * "requested" or "claimed" must read these; `linkedNetAmount` above counts
+   * "requested" or "claimed" must read this; `unlinkedNetAmount` above counts
    * money the funder refused and is a census figure only.
    */
-  linkedClaimedNetAmount: number;
   unlinkedClaimedNetAmount: number;
-  linkedOutstandingNetAmount: number;
-  unlinkedOutstandingNetAmount: number;
   linkedPaidNetAmount: number;
   unlinkedPaidNetAmount: number;
   linkedOverdueCount: number;
@@ -415,7 +411,7 @@ export function summarizeBillingInvoiceRecords(
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
 
   if (records?.some((r) => r.award_handoff_revision_id)) {
-    return { managed:managedInvoiceTotals(records),totalCount:records.length,draftCount:records.filter((r) => r.status==='draft').length,submittedCount:records.filter((r) => isOutstandingStatus(r.status ?? '')).length,paidCount:records.filter((r) => r.status==='paid').length,overdueCount:records.filter((r) => isOverdue(r.status ?? '',r.due_date,now)).length,rejectedCount:records.filter((r) => r.status==='rejected').length,
+    return { totalCount:records.length,draftCount:records.filter((r) => r.status==='draft').length,submittedCount:records.filter((r) => isOutstandingStatus(r.status ?? '')).length,paidCount:records.filter((r) => r.status==='paid').length,overdueCount:records.filter((r) => isOverdue(r.status ?? '',r.due_date,now)).length,rejectedCount:records.filter((r) => r.status==='rejected').length,
       overdueNetAmount:Number.NaN,totalNetAmount:Number.NaN,claimedNetAmount:Number.NaN,claimedGrossAmount:Number.NaN,outstandingNetAmount:Number.NaN,paidNetAmount:Number.NaN,draftNetAmount:Number.NaN,rejectedNetAmount:Number.NaN };
   }
   return (records ?? []).reduce<BillingInvoiceSummary>(
@@ -567,10 +563,7 @@ export function summarizeBillingInvoiceLinkage(
     unlinkedCount: unlinkedSummary.totalCount,
     linkedNetAmount: linkedSummary.totalNetAmount,
     unlinkedNetAmount: unlinkedSummary.totalNetAmount,
-    linkedClaimedNetAmount: linkedSummary.claimedNetAmount,
     unlinkedClaimedNetAmount: unlinkedSummary.claimedNetAmount,
-    linkedOutstandingNetAmount: linkedSummary.outstandingNetAmount,
-    unlinkedOutstandingNetAmount: unlinkedSummary.outstandingNetAmount,
     linkedPaidNetAmount: linkedSummary.paidNetAmount,
     unlinkedPaidNetAmount: unlinkedSummary.paidNetAmount,
     linkedOverdueCount: linkedSummary.overdueCount,

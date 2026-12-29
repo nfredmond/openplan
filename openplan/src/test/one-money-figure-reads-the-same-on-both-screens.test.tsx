@@ -101,14 +101,14 @@ describe("one invoice figure, two surfaces", () => {
     ]);
     createClientMock.mockResolvedValue(db);
     const { container } = render(await InvoicingCashStrip({ workspaceId: "w1" }));
-    expect(db.select).toHaveBeenCalledWith("id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id", { count: "exact" });
+    expect(db.select).toHaveBeenCalledWith("id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code", { count: "exact" });
     expect(db.eq).toHaveBeenCalledWith("workspace_id", "w1");
     expect(container.textContent).toContain("Outstanding reimbursements");
     expect(container.textContent).toContain("$360.00");
     expect(container.textContent).not.toContain("Claimed from funders");
   });
 
-  it("shows award-bound requests in their own currency, and says why when they cannot be added", async () => {
+  it("shows award-bound requests in their own currency beside the ordinary dollars, and says why when they cannot be added", async () => {
     const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
     const bound = { status: "submitted", amount: "100.01", retention_percent: 0, retention_amount: "0.00", net_amount: "100.01", due_date: "2020-01-01", award_handoff_revision_id: "r1", currency_code: "EUR" };
     createClientMock.mockResolvedValue(supabaseReturning([bound]));
@@ -117,10 +117,15 @@ describe("one invoice figure, two surfaces", () => {
     expect(exact).toContain("1 overdue totaling EUR 100.01");
     expect(exact).not.toMatch(/\$|Not recorded/);
     createClientMock.mockResolvedValue(supabaseReturning([bound, INVOICE_RECORDS[0]]));
-    const mixed = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent;
-    expect(mixed).toContain("Unassessed");
-    expect(mixed).toContain("Unbound or unknown-currency invoice coverage remains unassessed");
-    expect(mixed).not.toContain("Not recorded");
+    const mixed = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent?.replace(/\u00a0/g, " ");
+    expect(mixed).toContain("$12,000.34EUR 100.01");
+    expect(mixed).toContain("1 overdue totaling EUR 100.01.");
+    expect(mixed).toContain("Requests under recorded award terms are totaled separately, by currency.");
+    expect(mixed).not.toMatch(/Not recorded|[Uu]nassessed/);
+    createClientMock.mockResolvedValue(supabaseReturning([{ ...bound, net_amount: "90.00" }, INVOICE_RECORDS[0]]));
+    const broken = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent;
+    expect(broken).toContain("$12,000.34Unassessed");
+    expect(broken).toContain("Some requests have an amount, currency or status that cannot be used, so their total is not shown.");
   });
 
   it.each([null, 4])("withholds a partial amount when the complete count is %s", async (count) => {

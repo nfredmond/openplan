@@ -42,7 +42,7 @@ describe("award substantiation presentation helpers", () => {
       describeAwardSubstantiation({
         obligationMilestoneStatus: null, milestoneCount: 0, submittalCount: 0, unlinkedSubmittalCount: 2, latestSubmittalAt: null, readiness: "none",
       })
-    ).toBe("No obligation deadline milestone recorded · 0 award milestones · 0 project submittals · 2 more on the project not linked to an award");
+    ).toBe("No obligation deadline milestone recorded · 0 award milestones · 0 project submittals · 2 more on the project, award not recorded");
   });
 });
 
