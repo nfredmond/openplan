@@ -7,6 +7,7 @@ import { contextCommandFromDraft, planContextDraft } from "@/lib/land-use-plans/
 import { serializePlanContextSave } from "@/lib/land-use-plans/plan-context-command";
 import { clearOwnedPlanContextDraft, makePlanContextDraft, readPlanContextRecovery, retainPlanContextCommand, retainPlanContextDraft,
   type PlanContextRead, type PendingPlanContext } from "@/lib/land-use-plans/plan-context-recovery";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 import type { SavedPlanContext } from "@/lib/land-use-plans/plan-context";
 vi.mock("@/components/models/study-area-picker", () => ({ StudyAreaPicker: () => <div>Study area picker</div> }));
 const id = (n: number) => `30000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
@@ -19,7 +20,7 @@ const draft = planContextDraft(context,{authority:"",geography:""});
 const command = contextCommandFromDraft(draft,{versionId:base.versionId,expectedContextHash:base.contextHash,descriptorId:base.descriptorId,planKindKey:base.planKindKey,commandId:id(6)});
 const pending: PendingPlanContext = {...scope,schemaVersion:1,kind:"pending",savedAt:context.savedAt,base,draft,commandText:` \n${serializePlanContextSave(command)}\n`,retainedPlace:context.place};
 const props = {...scope, activeVersionId:base.versionId,draftRevision:7,workingVersionId:base.versionId,descriptorId:base.descriptorId,planKindKey:base.planKindKey,working:true,canWrite:true,disabled:false,
-  authorityLabel:"Inherited display label",geographyLabel:"Inherited display area",onRefresh:vi.fn<()=>Promise<void>>(),onBlockChange:vi.fn<(scope:string,blocked:boolean)=>void>()};
+  authorityLabel:"Inherited display label",geographyLabel:"Inherited display area",timeZone:"America/Denver",onRefresh:vi.fn<()=>Promise<void>>(),onBlockChange:vi.fn<(scope:string,blocked:boolean)=>void>()};
 let current: PlanContextRead, transport: ReturnType<typeof vi.fn<typeof fetch>>, posts: string[];
 const saveButton = () => screen.getByRole("button",{name:"Save plan context"});
 const bodyField = () => screen.getByLabelText("Body name");
@@ -101,6 +102,7 @@ describe("plan context editor",()=>{
   it("keeps restored stale bases until staff review and preserves the old copy during rebase",async()=>{
     const old=makePlanContextDraft(scope,{...base,versionId:id(20),contextHash:"c".repeat(64)}, {...draft,authorities:[{...draft.authorities[0],label:"Older reviewed body"}]},id(10));
     retainPlanContextDraft(localStorage,old,null);render(<LandUsePlanContextEditor {...props}/>);await ready();
+    expect(screen.getByText(`Saved browser draft, ${formatRecordStamp(old.savedAt,"America/Denver")}`)).toBeVisible();
     fireEvent.click(screen.getByRole("button",{name:"Open draft copy"}));expect(bodyField()).toHaveValue("Older reviewed body");expect(saveButton()).toBeDisabled();
     const own=readPlanContextRecovery(localStorage,scope).find(r=>r.value?.kind==="draft"&&r.value.instanceId!==old.instanceId)!;
     expect(own.value?.base).toEqual(old.base);expect(posts).toEqual([]);

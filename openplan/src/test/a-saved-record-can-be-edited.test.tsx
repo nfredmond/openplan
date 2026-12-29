@@ -114,6 +114,8 @@ describe("RecordEditControl", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a title.");
+    expect(screen.getByLabelText("Title")).toHaveFocus();
+    expect(screen.getByLabelText("Title")).toHaveAccessibleDescription("Enter a title.");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -614,9 +616,28 @@ describe("the edit control on the project page's five lists", () => {
     expect(dateFields("project-submittal-s-1", "Date sent")).toHaveLength(0);
   });
 
-  it("calls a returned packet's date the original one when it was sent that day or later", () => {
-    renderPage(true, [{ ...SUBMITTAL, status: "revise_and_resubmit", submitted_at: "2026-12-01T20:00:00.000Z" }]);
-    expect(within(document.getElementById("project-submittal-s-1")!).getByText(/^Original due date Dec 1, 2026/)).toBeVisible();
+  it("asks a returned packet for the day to resubmit by, and says which date that replaces", async () => {
+    // Sent a month early, so its due date was met and is not a day to resubmit by.
+    renderPage(true, [{ ...SUBMITTAL, status: "revise_and_resubmit", submitted_at: "2026-11-01T20:00:00.000Z" }]);
+    const row = within(document.getElementById("project-submittal-s-1")!);
+    expect(row.getByText(/^Due date Dec 1, 2026/)).toBeVisible();
+    expect(row.queryByText(/overdue/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Authorization packet" }));
+    expect(row.queryByLabelText("Due date")).toBeNull();
+    expect(row.getByLabelText("Resubmit by")).toHaveValue("");
+    expect(row.getByLabelText("Resubmit by")).toHaveAccessibleDescription("Replaces the due date, Dec 1, 2026. No reminder is sent for this date.");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // The date is sent only when one is entered.
+    expect((await editAndSave("Edit Authorization packet", "Reference number", "A-7")).body).toEqual({ recordType: "submittal", referenceNumber: "A-7" });
+    expect((await editAndSave("Edit Authorization packet", "Resubmit by", "2027-01-05")).body).toEqual({ recordType: "submittal", dueDate: "2027-01-05" });
+  });
+
+  it("says a resubmit day gets no reminder when no due date came before it", () => {
+    renderPage(true, [{ ...SUBMITTAL, status: "revise_and_resubmit", due_date: null }]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Authorization packet" }));
+    expect(screen.getByLabelText("Resubmit by")).toHaveAccessibleDescription("No reminder is sent for this date.");
   });
 
   it("sends a returned packet back out on the row's own next cycle", async () => {
@@ -626,8 +647,6 @@ describe("the edit control on the project page's five lists", () => {
     // The badge and the status picker give this status one name.
     expect(row.getAllByText("Returned for revision")).toHaveLength(2);
     expect(row.queryByText("Revise and resubmit")).toBeNull();
-    // Due a month after it was sent, so the date is still ahead of it.
-    expect(row.getByText(/^Resubmit by Dec 1, 2026/)).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Mark resubmitted" }));
     fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "2026-12-20" } });

@@ -1,5 +1,7 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SynthesisContextOutputReader } from "./synthesis-context-output-reader";
@@ -17,7 +19,7 @@ type Preview = Awaited<ReturnType<typeof inspectSynthesisThematicChoicePreview>>
 type Entry = SynthesisRequestHistoryPage["entries"][number];
 type Props = ThematicInputScope & { userId: string; targetRecordId: string; label: string; thematicSha256: string;
   saved: Awaited<ReturnType<typeof inspectThematicContributionPage>>["choices"][number]; onAccessLost: () => void; onSaved: (receipt: Receipt) => void };
-const message = (cause: unknown) => cause instanceof Error ? cause.message : "The context choice could not be confirmed. Keep the original request and refresh access.";
+const message = (cause: unknown) => errorText(cause, "The context choice could not be confirmed. Keep the original request and refresh access.");
 
 export function SynthesisThematicContextChoice(props: Props) {
   return <Choice key={`${props.userId}:${props.workspaceId}:${props.campaignId}:${props.sourceId}:${props.sourceSha256}:${props.requestId}:${props.requestIntentSha256}:${props.actorId}:${props.targetRecordId}:${props.thematicSha256}`} {...props} />;
@@ -25,6 +27,7 @@ export function SynthesisThematicContextChoice(props: Props) {
 
 function Choice({ userId, workspaceId, campaignId, sourceId, sourceSha256, requestId, requestIntentSha256, actorId,
   targetRecordId, thematicSha256, label, saved, onAccessLost, onSaved }: Props) {
+  const stamp = useRecordStamp();
   const scope = useMemo(() => ({ workspaceId, campaignId, sourceId, sourceSha256, requestId, requestIntentSha256, actorId }),
     [workspaceId, campaignId, sourceId, sourceSha256, requestId, requestIntentSha256, actorId]);
   const recoveryScope = useMemo(() => ({ userId, workspaceId, campaignId, requestId, targetRecordId }), [userId, workspaceId, campaignId, requestId, targetRecordId]);
@@ -148,7 +151,7 @@ function Choice({ userId, workspaceId, campaignId, sourceId, sourceSha256, reque
       {entries?.length === 0 ? <p className="text-sm">No eligible context appears in the loaded history. Check older history if available, or combine this contribution from its parent results first.</p> : null}
       <ul className="space-y-2">{entries?.map(entry => <li key={entry.requestId}>
         <Button type="button" variant="outline" disabled={busy} className="text-left" onClick={() => void inspect(entry)}>
-          Inspect context {entry.requestId.slice(0, 8)} saved {new Date(entry.createdAt).toLocaleString("en-US")}
+          Inspect context {entry.requestId.slice(0, 8)} saved {stamp(entry.createdAt)}
         </Button>
         {entry.cancelled ? <p className="text-sm">This context request was cancelled. Earlier completed output may still be inspected.</p> : null}
       </li>)}</ul>

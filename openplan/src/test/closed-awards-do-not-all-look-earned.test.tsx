@@ -168,7 +168,7 @@ describe("a closed funding award on the project funding lane", () => {
     expect(screen.queryByText("Fully spent")).toBeNull();
     expect(spendingStatusBadgeClasses()).not.toContain(SUCCESS_TONE);
     expect(spendingStatusBadgeClasses()).toContain(INFO_TONE);
-    expect(screen.getByText("Recorded as closed on import")).toBeInTheDocument();
+    expect(screen.getByText("Recorded as already closed")).toBeInTheDocument();
     expect(screen.getByText(/No invoice coverage was checked/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Closed in the agency ledger years before this workspace existed\./i)

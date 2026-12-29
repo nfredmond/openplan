@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { planFreezeCommandSchema } from "@/lib/land-use-plans/freeze-command";
@@ -68,7 +69,7 @@ export function LandUsePlanFreezeControl(props: Props) {
       try { await props.onRefresh(); if (current === generation.current) setRefreshRequired(false); }
       catch { if (current === generation.current) setError("The freeze is confirmed, but the plan view could not refresh. Reload the plan before editing."); }
     } catch (caught) {
-      if (current === generation.current && !abort.signal.aborted) setError(caught instanceof Error ? caught.message : "The freeze is unconfirmed. Keep the saved request.");
+      if (current === generation.current && !abort.signal.aborted) setError(errorText(caught, "The freeze is unconfirmed. Keep the saved request."));
     } finally {
       if (current === generation.current) { active.current = false; setBusy(false); read(); }
     }
@@ -84,7 +85,7 @@ export function LandUsePlanFreezeControl(props: Props) {
       setRefreshRequired(true);
       await props.onRefresh();
       if (current === generation.current) setRefreshRequired(false);
-    } catch (caught) { if (current === generation.current) setError(caught instanceof Error ? caught.message : "The request copy or current plan could not be read. Reload before editing."); }
+    } catch (caught) { if (current === generation.current) setError(errorText(caught, "The request copy or current plan could not be read. Reload before editing.")); }
     finally { if (current === generation.current) { active.current = false; setBusy(false); } }
   }
   async function refreshCurrentPlan() {

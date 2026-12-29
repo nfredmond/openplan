@@ -1,7 +1,8 @@
+import { formatRecordStamp, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
-import { buildSourceTransparency } from "@/lib/analysis/source-transparency";
+import { buildSourceTransparency, runNarrativeSource } from "@/lib/analysis/source-transparency";
 import { resolveDecisionUseDisclosure } from "@/lib/analysis/decision-use";
 import { resolveTransitMethod, transitMethodLine } from "@/lib/data-sources/transit/method";
 import { resolveCensusScoreInputCoverage } from "@/lib/analysis/census-score-inputs";
@@ -211,6 +212,7 @@ function getTemplateMeta(template: "atp" | "ss4a") {
 function buildHtml(
   run: Record<string, unknown>,
   template: "atp" | "ss4a",
+  timeZone: string,
   mapViewState?: Record<string, unknown> | null
 ): string {
   const stored = (run.metrics ?? {}) as Record<string, unknown>;
@@ -227,15 +229,17 @@ function buildHtml(
   const crashCount = (key: string) => countOf(key, estimated.crashes);
   const templateMeta = getTemplateMeta(template);
   const createdAtValue = typeof run.created_at === "string" ? run.created_at : null;
-  const timestamp = createdAtValue ? new Date(createdAtValue).toLocaleString("en-US") : "Unknown";
-  const generatedAt = new Date().toLocaleString("en-US");
+  const timestamp = createdAtValue ? formatRecordStamp(createdAtValue, timeZone) : "Unknown";
+  const generatedAt = formatRecordStamp(new Date().toISOString(), timeZone);
   const title = typeof run.title === "string" ? run.title : "Corridor Analysis Report";
   const queryText = typeof run.query_text === "string" ? run.query_text : "";
   // Prose that states what this run did not measure is replaced by the reason,
   // as it is on the result page.
   const summaryText = presentRunSummary(typeof run.summary_text === "string" ? run.summary_text : null, stored).text;
+  const narrativeSource = runNarrativeSource(m, run.ai_interpretation);
+  // Without AI the saved text is the computed summary again, printed once above.
   const aiInterpretation =
-    typeof run.ai_interpretation === "string"
+    narrativeSource === "ai" && typeof run.ai_interpretation === "string"
       ? presentRunSummary(stripFactCitationTokens(run.ai_interpretation), stored).text
       : null;
   const mapViewSummary = summarizeMapViewState(normalizeMapViewState(mapViewState));
@@ -301,10 +305,7 @@ function buildHtml(
   const title6Flags = (m.title6Flags ?? []) as string[];
   // Real federal Justice40 determination for this run, or null for a legacy run.
   const federalJ40 = reconstructFederalJustice40(m);
-  const sourceTransparency = buildSourceTransparency(
-    m,
-    (m.aiInterpretationSource as string | undefined) ?? undefined
-  );
+  const sourceTransparency = buildSourceTransparency(m, narrativeSource);
   const aiNarrativeStatus = sourceTransparency.find((item) => item.key === "ai")?.status ?? "Unknown";
 
   return `<!doctype html>
@@ -382,8 +383,8 @@ ${scoreValueForPresentation(m, "overallScore") === null ? `<div class="flag"><st
 <div class="summary-box">${esc(summaryText)}</div>
 
 <!-- AI INTERPRETATION -->
-<h2>AI Interpretation (${esc(templateMeta.label)} Narrative)</h2>
-<div class="summary-box">${esc(aiInterpretation ?? summaryText)}</div>
+${aiInterpretation ? `<h2>AI Interpretation (${esc(templateMeta.label)} Narrative)</h2>
+<div class="summary-box">${esc(aiInterpretation)}</div>` : ""}
 
 <!-- DEMOGRAPHICS -->
 <h2>Demographics &amp; Commute Patterns</h2>
@@ -743,6 +744,8 @@ export async function POST(request: NextRequest) {
       reportGeneratedCount: nextReportCount,
     });
 
+    const { timeZone } = await loadWorkspaceCalendar(supabase, run.workspace_id);
+
     if (format === "pdf") {
       // The PDF is now the SAME document as the HTML export, rendered. The
       // replaced builder emitted a separate, thinner text document — ~9
@@ -750,7 +753,7 @@ export async function POST(request: NextRequest) {
       // lines on a single `/Count 1` page, so a corridor report left the
       // building clipped with nothing saying so.
       const rendered = await renderReportPdf(
-        buildHtml(run, template, resolvedMapViewState),
+        buildHtml(run, template, timeZone, resolvedMapViewState),
         {
           title: typeof run.title === "string" && run.title.trim() ? run.title.trim() : "Corridor Analysis Report",
           generatedAt: typeof run.created_at === "string" ? run.created_at : null,
@@ -779,7 +782,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    return new NextResponse(buildHtml(run, template, resolvedMapViewState), {
+    return new NextResponse(buildHtml(run, template, timeZone, resolvedMapViewState), {
       status: 200,
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });

@@ -1,3 +1,4 @@
+import type { ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { formatMoney } from "@/lib/money/format";
 
 /**
@@ -9,4 +10,9 @@ import { formatMoney } from "@/lib/money/format";
 export function formatCurrency(value: number | string | null | undefined) {
   if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value))) return "Unassessed";
   return formatMoney(value, { precision: "cents", absent: "Unassessed" });
+}
+
+/** One amount for each currency, never added together: "$3,497,000.00 and CA$500.00". */
+export function formatCurrencyTotals(totals: ReadonlyArray<{ amount: ExactMoneyAmount; currency: string }>): string {
+  return totals.map(({ amount, currency }) => formatMoney(amount, { precision: "cents", currency })).join(" and ") || "Unassessed";
 }

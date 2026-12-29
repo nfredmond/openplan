@@ -13,10 +13,10 @@ import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import {
   isAwardedFundingOpportunity,
   isFundingDecisionDueSoon,
-  isFundingDecisionOutstanding,
+  isOverdueFundingDecision,
   isFundingWindowClosingSoon,
 } from "@/lib/operations/funding-decision-status";
-import { isTimestampPast, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { titleize } from "@/lib/ui/value-label";
 
@@ -95,6 +95,9 @@ export type FundingOpportunityRow = {
 export type ProjectOption = {
   id: string;
   name: string;
+  estimated_cost_amount?: string | null;
+  estimated_cost_currency?: string | null;
+  estimated_cost_basis_year?: number | null;
 };
 
 export type ProgramOption = {
@@ -406,8 +409,7 @@ export function opportunityDecisionTiming(
     decisionDueAt: opportunity.decision_due_at,
   };
   const now = new Date();
-  if (!isFundingDecisionOutstanding(facts)) return null;
-  if (isTimestampPast(facts.decisionDueAt, now)) return "overdue";
+  if (isOverdueFundingDecision(facts, now)) return "overdue";
   return isFundingDecisionDueSoon(facts, now) ? "soon" : null;
 }
 

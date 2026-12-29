@@ -207,6 +207,12 @@ describe("BCA HTTP custody", () => {
     expect(q.eq).toHaveBeenCalledWith("project_id", project);
     expect(q.select).toHaveBeenCalledWith("id, project_id, created_by, created_at, document_json, engine_version");
   });
+  it("returns the current place when a document without one is refused", async () => {
+    mocks.from.mockReturnValue(query({ data: null, error: null }));
+    const response = await POST(request({ id, document: exampleBcaDocument(project) }), context);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ projectPlace: { status: "available" } });
+  });
   it("recovers exact legacy and stale saves before mutable place validation", async () => {
     for (const current of [{ id: project }, { ...bcaProjectRow(), updated_at: "2026-10-19T01:02:03.123457+00:00" }]) {
       mocks.access.mockResolvedValue({ supabase: { from: mocks.from }, user: { id: user }, project: current });

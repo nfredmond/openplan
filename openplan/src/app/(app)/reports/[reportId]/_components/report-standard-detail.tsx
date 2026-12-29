@@ -1,3 +1,4 @@
+import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
 import { inWords } from "@/lib/text/words";
@@ -245,7 +246,7 @@ export function ReportStandardDetail({
 
   return (
     <section className="module-page space-y-6">
-    {report.project_id && report.report_type === "project_status" ? <Link className="mb-4 inline-block underline" href={`/reports/${report.id}?safetyComparison=1`}>Open Safety evidence and applicability comparison</Link> : null}
+    {report.project_id && report.report_type === "project_status" ? <Link className="mb-4 inline-block underline print:hidden" href={`/reports/${report.id}?safetyComparison=1`}>Open Safety evidence and applicability comparison</Link> : null}
       {engagementCampaign ? <EngagementReviewFiles campaignId={engagementCampaign.id} reportId={report.id} readOnly={!canWrite} /> : null}
       <CartographicSurfaceWide />
       <RecordHubHeader
@@ -310,7 +311,7 @@ export function ReportStandardDetail({
             <h2 className="module-section-title">Report details</h2>
             <dl><dt>Title</dt><dd>{report.title}</dd><dt>Summary</dt><dd>{report.summary || "No summary recorded."}</dd><dt>Status</dt><dd>{formatReportStatusLabel(report.status)}</dd></dl>
           </article> : <ReportReadOnlyDetails report={report} permissionsUnavailable={permissionsUnavailable} />}
-          <ReportSavedEvidence
+          <ReportSavedEvidence calendar={calendar}
             modelRunOptions={citeableModelRuns} citedModelRunIds={citedModelRunIds}
             citedModelRunDetails={citedModelRunDetails} citationLinksUnreadable={citationLinksUnreadable}
             agreementEvidence={agreementEvidence} agreementCorridorSelections={agreementCorridorSelections}
@@ -373,7 +374,7 @@ export function ReportStandardDetail({
           <p className="module-summary-detail">
             {fundingSnapshot
               ? fundingSnapshot.comparableFunding ? comparableFundingDisclosure(fundingSnapshot.comparableFunding) : (fundingSnapshot.unfundedAfterLikelyAmount ?? 0) > 0
-                ? `${fundingSnapshot.gapAtMost ? "At most " : ""}${formatCurrency(fundingSnapshot.unfundedAfterLikelyAmount)} still uncovered after likely dollars.`
+                ? `${fundingSnapshot.gapAtMost ? "At most " : ""}${formatCurrency(fundingSnapshot.unfundedAfterLikelyAmount)} still uncovered after likely dollars, ${GAP_LEAVES_OUT}.`
                 : fundingSnapshot.hasTargetNeed && fundingSnapshot.unfundedAfterLikelyAmount === null
                   ? "Funding gap unknown."
                   : (fundingSnapshot.uninvoicedAwardAmount ?? 0) > 0

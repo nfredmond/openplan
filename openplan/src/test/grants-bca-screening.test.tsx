@@ -14,13 +14,13 @@ const PROJECTS = [
   {
     id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
     name: "SR-49 Corridor Safety",
-    // NUMERIC arrives from Supabase as a string.
-    fundingNeedAmount: "2500000",
+    estimatedCostAmount: "2500000",
+    estimatedCostYear: 2025,
   },
   {
     id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
     name: "Downtown Complete Streets",
-    fundingNeedAmount: null,
+    estimatedCostAmount: null,
   },
 ];
 
@@ -53,7 +53,7 @@ describe("BcaScreeningBody", () => {
     expect(screen.getByTestId("bca-caveat").textContent).toBe(BCA_SCREENING_CAVEAT);
   });
 
-  it("prefills the capital cost from the selected project's recorded funding need", () => {
+  it("starts the capital cost from the project's estimated cost and names its price year", () => {
     render(<BcaScreeningBody projects={PROJECTS} canSave />);
     fireEvent.change(screen.getByLabelText("Project for benefit-cost screening"), {
       target: { value: PROJECTS[0].id },
@@ -61,10 +61,10 @@ describe("BcaScreeningBody", () => {
 
     const capitalInput = screen.getByLabelText("Capital cost in dollars") as HTMLInputElement;
     expect(capitalInput.value).toBe("2500000");
-    expect(screen.getByText(/prefilled from the project/i)).toBeTruthy();
+    expect(screen.getByText("Capital cost starts from the project's estimated cost, in 2025 prices.")).toBeVisible();
   });
 
-  it("does not prefill when the project has no recorded funding need", () => {
+  it("asks for the full cost when the project has no estimate in dollars", () => {
     render(<BcaScreeningBody projects={PROJECTS} canSave />);
     fireEvent.change(screen.getByLabelText("Project for benefit-cost screening"), {
       target: { value: PROJECTS[1].id },
@@ -72,9 +72,10 @@ describe("BcaScreeningBody", () => {
 
     const capitalInput = screen.getByLabelText("Capital cost in dollars") as HTMLInputElement;
     expect(capitalInput.value).toBe("");
+    expect(screen.getByText("This project has no estimated cost in US dollars. Enter its full cost, including local match.")).toBeVisible();
   });
 
-  it("clears a stale prefill when switching to a project without a recorded need", () => {
+  it("clears a stale prefill when switching to a project without an estimate", () => {
     // Regression: the previous project's prefill used to survive the switch,
     // misattributing its cost to the newly selected project.
     render(<BcaScreeningBody projects={PROJECTS} canSave />);
@@ -203,7 +204,7 @@ describe("BcaScreeningBody persistence", () => {
   const SAVED_PROJECT = {
     id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
     name: "Saved Screening Project",
-    fundingNeedAmount: null,
+    estimatedCostAmount: null,
     latestScreening: {
       createdAt: "2026-07-17T20:00:00.000Z",
       netPresentValue: 137236,
@@ -310,7 +311,7 @@ describe("BcaScreeningBody persistence", () => {
     const exoticProject = {
       id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
       name: "Exotic Saved Project",
-      fundingNeedAmount: null,
+      estimatedCostAmount: null,
       latestScreening: {
         createdAt: "2026-07-17T20:00:00.000Z",
         netPresentValue: 100000,

@@ -33,6 +33,7 @@ const DATED_LISTS = [
 const UNDATED_LISTS = [
   { key: "conditions", dateHeading: null },
   { key: "undated", dateHeading: "Obligated on" },
+  { key: "rescinded", dateHeading: null },
 ] as const;
 
 export default async function AwardDeadlinesPage({

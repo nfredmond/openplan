@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 type Notice = { id: string; title: string; filename: string | null };
-type Props = { workspaceId: string; value: string; onChange: (id: string) => void; label?: string };
+type Props = { workspaceId: string; value: string; onChange: (id: string) => void; label?: string; refusal?: string };
 
 /** Selection is a convenience. Preview still verifies source scope and original bytes. */
-export function AwardNoticePicker({ workspaceId, value, onChange, label = "Actual notice PDF" }: Props) {
+export function AwardNoticePicker({ workspaceId, value, onChange, label = "Award notice PDF", refusal }: Props) {
+  const refusalId = useId();
   const [query, setQuery] = useState("");
   const [documents, setDocuments] = useState<Notice[]>([]);
   const [message, setMessage] = useState("");
@@ -35,7 +36,7 @@ export function AwardNoticePicker({ workspaceId, value, onChange, label = "Actua
       }
       setDocuments(notices);
       const limit = "limit" in data && typeof data.limit === "number" ? data.limit : null;
-      setMessage(notices.length ? `Found ${notices.length} uploaded PDF${notices.length === 1 ? "" : "s"}. Preview checks whether the selected original can be used.` : "No uploaded PDF matches this search. Upload the notice in Documents, then search again.");
+      setMessage(notices.length ? `Found ${notices.length} uploaded PDF${notices.length === 1 ? "" : "s"}. The review step checks that the file can be used.` : "No uploaded PDF matches this search. Upload the notice in Documents, then search again.");
       if (limit !== null && data.documents.length >= limit) setMessage((current) => `${current} The document list reached its ${limit}-file limit. Search by filename to find an older notice.`);
     } catch (error) {
       if (!controller.signal.aborted && request.current === controller) { setDocuments([]); setMessage(error instanceof Error ? error.message : "Notice list unavailable."); }
@@ -45,11 +46,12 @@ export function AwardNoticePicker({ workspaceId, value, onChange, label = "Actua
   return <div className="space-y-2">
     <label className="grid gap-1 text-sm">Find notice by title or filename<Input value={query} onChange={(event) => setQuery(event.target.value)} /></label>
     <Button type="button" variant="outline" disabled={busy || !workspaceId} onClick={() => void search()}>Find an uploaded notice</Button>
-    <label className="grid gap-1 text-sm">{label}<select className="module-select" value={value} onChange={(event) => onChange(event.target.value)}>
+    <label className="grid gap-1 text-sm">{label}<select className="module-select" aria-invalid={refusal ? true : undefined} aria-describedby={refusal ? refusalId : undefined} value={value} onChange={(event) => onChange(event.target.value)}>
       <option value="">Select an uploaded PDF</option>
       {value && !documents.some((document) => document.id === value) ? <option value={value}>Previously selected notice. Search to see its title.</option> : null}
       {documents.map((document) => <option key={document.id} value={document.id}>{document.title}{document.filename && document.filename !== document.title ? ` (${document.filename})` : ""}</option>)}
     </select></label>
+    {refusal ? <p id={refusalId} className="text-sm text-destructive">{refusal}</p> : null}
     <p role="status" className="text-sm">{message}</p>
   </div>;
 }

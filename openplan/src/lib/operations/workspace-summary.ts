@@ -1,4 +1,4 @@
-import { checkedFundingRead } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, checkedFundingRead } from "@/lib/grants/award-handoff";
 import { buildAerialProjectPosture, type AerialProjectPosture } from "@/lib/aerial/public";
 import { loadWorkspaceAerialPostureInputs } from "@/lib/aerial/queries";
 import { computeNetInvoiceAmount, resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
@@ -28,7 +28,7 @@ import {
   resolveRtpFundingFollowThrough,
 } from "@/lib/operations/grants-links";
 import { buildPlanReadiness, type PlanReadinessCheck } from "@/lib/plans/catalog";
-import { buildProjectFundingStackSummary, countPossibleGaps, fundingGapText, portfolioNeedNotSetCount } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, buildProjectFundingStackSummary, countPossibleGaps, fundingGapText, portfolioNeedNotSetCount } from "@/lib/projects/funding";
 import {
   buildRtpReleaseReviewSummary,
   parseStoredRtpPublicReviewSummary,
@@ -1082,7 +1082,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       .limit(WORKSPACE_MODULE_ROW_CAP),
     supabase
       .from("funding_awards")
-      .select("id, project_id, funding_opportunity_id, title, awarded_amount, match_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, updated_at, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
+      .select(`id, project_id, funding_opportunity_id, title, awarded_amount, match_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, updated_at, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
       .limit(WORKSPACE_MODULE_ROW_CAP),
@@ -2118,7 +2118,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Resolve overdue funding decisions",
-      detail: `${overdueCount} decision${overdueCount === 1 ? " is" : "s are"} overdue.${firstOverdueDecisionOpportunity?.title ? ` Start with ${firstOverdueDecisionOpportunity.title}: decide whether to pursue or skip it.` : ""}`,
+      detail: `${overdueCount} decision${overdueCount === 1 ? " is" : "s are"} overdue.${firstOverdueDecisionOpportunity?.title ? ` Start with ${firstOverdueDecisionOpportunity.title}: ${firstOverdueDecisionOpportunity.decisionState === "under_review" ? "record the funder's decision" : "decide whether to pursue or skip it"}.` : ""}`,
       href: firstOverdueDecisionOpportunity?.id
         ? `/grants?focusOpportunityId=${firstOverdueDecisionOpportunity.id}#funding-opportunity-${firstOverdueDecisionOpportunity.id}`
         : "/grants",
@@ -2306,7 +2306,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Close project funding gaps",
-      detail: `${possibleGapProjectCount > 0 ? "At most " : ""}${fundingGapProjects.length} project funding stack${fundingGapProjects.length === 1 ? " still shows" : "s still show"} an uncovered gap after current pursued dollars.${firstFundingGapProject ? ` ${firstFundingGapProject.project.name} still carries ${fundingGapText(formatCurrency(firstFundingGapProject.summary.unfundedAfterLikelyAmount), firstFundingGapProject.summary)} uncovered.` : ""}`,
+      detail: `${possibleGapProjectCount > 0 ? "At most " : ""}${fundingGapProjects.length} project funding stack${fundingGapProjects.length === 1 ? " still shows" : "s still show"} an uncovered gap after current pursued dollars.${firstFundingGapProject ? ` ${firstFundingGapProject.project.name} still carries ${fundingGapText(formatCurrency(firstFundingGapProject.summary.unfundedAfterLikelyAmount), firstFundingGapProject.summary)} uncovered, ${GAP_LEAVES_OUT}.` : ""}`,
       href: firstFundingGapProject ? `/projects/${firstFundingGapProject.project.id}#project-funding-opportunities` : "/projects",
       targetProjectId: firstFundingGapProject?.project.id ?? null,
       targetProjectName: firstFundingGapProject?.project.name ?? null,

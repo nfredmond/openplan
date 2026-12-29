@@ -15,9 +15,9 @@ const PACIFIC = "America/Los_Angeles";
 function award(id: string, overrides: Partial<DeadlineSheetAward> = {}): DeadlineSheetAward {
   return {
     id, projectId: `p-${id}`, projectName: "Main Street", title: `Award ${id}`,
-    awardedAmount: 100000, matchAmount: 25000, matchPosture: "secured", currencyCode: null,
+    awardedAmount: 100000, matchAmount: 25000, matchPosture: "secured", currencyCode: "USD",
     obligationDueAt: null, obligatedOn: null, expenditureDeadlineAt: null,
-    spendingStatus: "active", closureBasis: null, closedAt: null, riskFlag: "none", conditions: null,
+    spendingStatus: "active", closureBasis: null, closedAt: null, riskFlag: "none", conditions: null, rescinded: false,
     ...overrides,
   };
 }
@@ -47,13 +47,13 @@ describe("award deadline sheet", () => {
     expect(ids(sheet.undated)).toEqual(["undated"]);
     expect(ids(sheet.conditions)).toEqual(["notice"]);
     expect(sheet.obligate.subtotals).toEqual([
-      { currency: null, amount: 150000.3, amountMissing: 0, match: 50000, matchMissing: 0 },
+      { currency: "USD", amount: 150000.3, amountMissing: 0, match: 50000, matchMissing: 0 },
     ]);
   });
 
   it("keeps an award's own dates until its reviewed notice is current", () => {
     // My Work and the reminder email still chase these dates, so the sheet does too.
-    const pending = award("pending", { ...NOTICE, id: "pending", title: "Award pending", conditions: "pending" });
+    const pending = award("pending", { ...NOTICE, id: "pending", title: "Award pending", conditions: "pending", currencyCode: null });
     const sheet = build([pending]);
     expect([ids(sheet.obligate), ids(sheet.spend), ids(sheet.conditions)]).toEqual([["pending"], ["pending"], []]);
     expect(sheet.obligate.rows[0]).toMatchObject({ day: "2026-12-01", overdue: true });
@@ -127,11 +127,11 @@ describe("award deadline sheet", () => {
     const blank = award("blank", { awardedAmount: "0.00", matchAmount: 0 });
     const noMatch = award("no-match", { matchAmount: 0, matchPosture: "not_required" });
     expect(build([blank, noMatch]).undated.subtotals).toEqual([
-      { currency: null, amount: 100000, amountMissing: 1, match: 0, matchMissing: 1 },
+      { currency: "USD", amount: 100000, amountMissing: 1, match: 0, matchMissing: 1 },
     ]);
     expect(build([blank]).undated.subtotals[0]).toMatchObject({ amount: null, match: null });
     expect(csvLines([blank])[1]).toBe(
-      "No open deadline recorded,Main Street,Award blank,Not recorded,Not recorded,$0.00 or not entered,Not recorded,Not recorded,Not recorded,Active,No active risk,No"
+      "No open deadline recorded,Main Street,Award blank,Not recorded,USD,$0.00 or not entered,Not recorded,Not recorded,Not recorded,Active,No active risk,No"
     );
   });
 
@@ -140,12 +140,23 @@ describe("award deadline sheet", () => {
     const zero = { matchAmount: "0.00", matchPosture: "partial" };
     const typed = award("typed", { ...zero, conditions: "current" });
     const unknown = award("unknown", { ...zero, currencyCode: "EUR" });
-    const waiting = award("waiting", { ...zero, conditions: "pending" });
+    const waiting = award("waiting", { ...zero, conditions: "pending", currencyCode: null });
 
     expect(build([typed]).conditions.subtotals[0]).toMatchObject({ match: 0, matchMissing: 0 });
     expect(build([unknown, waiting]).undated.subtotals.map((total) => [total.match, total.matchMissing])).toEqual([[null, 1], [null, 1]]);
     const [, ...lines] = csvLines([typed, unknown, waiting]);
-    expect(lines.map((line) => line.split(",")[5])).toEqual(["0.00", "\u20ac0.00 or not entered", "$0.00 or not entered"]);
+    expect(lines.map((line) => line.split(",")[5])).toEqual(["0.00", "\u20ac0.00 or not entered", "0.00 or not entered"]);
+  });
+
+  it("says an award is rescinded, on its own list and in no total", () => {
+    const gone = award("gone", { conditions: "current", rescinded: true, obligationDueAt: "2026-12-01T20:00:00+00:00" });
+    const sheet = build([NOTICE, gone, award("gone-closed", { rescinded: true, spendingStatus: "fully_spent" })]);
+    expect([ids(sheet.conditions), ids(sheet.rescinded), ids(sheet.obligate)]).toEqual([["notice"], ["gone"], []]);
+    expect(sheet.rescinded.subtotals).toEqual([]);
+    expect(sheet.conditions.subtotals).toMatchObject([{ amount: 100000 }]);
+    expect(csvLines([gone])[1]).toBe(
+      "Rescinded by the funder,Main Street,Award gone,100000,USD,25000,See award conditions,Not recorded,See award conditions,Rescinded,No active risk,Yes"
+    );
   });
 
   it("writes one line for every open award, whatever months the page shows", () => {
@@ -155,9 +166,9 @@ describe("award deadline sheet", () => {
       "Section,Project,Award,Amount,Currency,Match,Obligation due,Obligated on,Spend by,Status,Risk flag,Check award conditions"
     );
     expect(lines).toHaveLength(7);
-    expect(lines).toContain("Must be spent,Main Street,'=1+1,100000,Not recorded,25000,Not recorded,Not recorded,2031-01-01,Active,No active risk,No");
-    expect(lines).toContain("Must be spent,Main Street,Award spend,100000,Not recorded,25000,2026-06-30,2026-05-02,2027-03-31,Active,No active risk,No");
-    expect(lines).toContain("Check award conditions,Main Street,Award notice,100000,Not recorded,25000,See award conditions,Not recorded,See award conditions,Active,No active risk,Yes");
+    expect(lines).toContain("Must be spent,Main Street,'=1+1,100000,USD,25000,Not recorded,Not recorded,2031-01-01,Active,No active risk,No");
+    expect(lines).toContain("Must be spent,Main Street,Award spend,100000,USD,25000,2026-06-30,2026-05-02,2027-03-31,Active,No active risk,No");
+    expect(lines).toContain("Check award conditions,Main Street,Award notice,100000,USD,25000,See award conditions,Not recorded,See award conditions,Active,No active risk,Yes");
     expect(lines.join("\n")).not.toContain("Award spent");
   });
 });

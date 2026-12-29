@@ -149,7 +149,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json(
         {
           error:
-            "The saved plan predates these settings: the flight-plan parameters (or the mission AOI) changed after the grid was generated. Regenerate and save the flight plan, then export.",
+            "The saved plan predates these settings: the flight-plan parameters (or the mission area) changed after the grid was generated. Regenerate and save the flight plan, then export.",
         },
         { status: 409 }
       );

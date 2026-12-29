@@ -1,3 +1,4 @@
+import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
 import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
 import { Compass, Plane } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -96,6 +97,7 @@ export function ProjectPostureUnified({
                   <span className={rtpWarm ? "text-amber-900 dark:text-amber-100" : undefined}>
                     {fmtCurrency(rtpPosture.remainingFundingGap)}
                   </span>
+                  {rtpWarm ? `, ${GAP_LEAVES_OUT}` : null}
                 </>
               ) : (
                 "funding need not set"

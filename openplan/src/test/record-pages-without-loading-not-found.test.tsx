@@ -112,7 +112,8 @@ vi.mock("@/lib/models/behavioral-onramp-kpis", () => ({
   },
 }));
 
-vi.mock("@/lib/time/workspace-calendar", () => ({ loadWorkspaceCalendar: async () => ({ timeZone: "UTC" }) }));
+vi.mock("@/lib/time/workspace-calendar", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/time/workspace-calendar")>()), loadWorkspaceCalendar: async () => ({ timeZone: "UTC" }) }));
 
 import CountyRunDetailPage from "@/app/(app)/county-runs/[countyRunId]/page";
 import LandUsePlanPage from "@/app/(app)/land-use-plans/[planId]/page";

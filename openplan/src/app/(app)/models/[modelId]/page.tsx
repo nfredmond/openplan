@@ -34,6 +34,7 @@ import {
   NETWORK_DIGEST_MEANING,
   shortDigest,
 } from "@/lib/models/digest-display";
+import { formatPlanTypeLabel } from "@/lib/plans/catalog";
 import { placeOfRecordFromProject } from "@/lib/projects/project-place";
 import { withPlanningContext } from "@/lib/projects/planning-context";
 import {
@@ -519,7 +520,7 @@ export default async function ModelDetailPage({
         href: `/plans/${record.id}`,
         statusLabel: record.status || "Plan record",
         timestampLabel: formatModelDateTime(record.updated_at),
-        meta: record.plan_type ? [record.plan_type] : [],
+        meta: record.plan_type ? [formatPlanTypeLabel(record.plan_type)] : [],
       })),
     },
     {

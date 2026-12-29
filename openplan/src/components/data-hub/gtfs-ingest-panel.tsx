@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
 import { summarizeCorridorText } from "@/lib/models/study-area";
@@ -554,7 +555,7 @@ export function GtfsIngestPanel({
       if (!managed.enabled || !("scope" in managed) || !managedRef.current) throw new Error("Managed transit import history is unavailable. Nothing was sent.");
       await managedRef.current.submit(intent, archive);
     } catch (error) {
-      setOutcome({ tone: "warn", headline: "Check retained import progress before retrying.", lines: [error instanceof Error ? error.message : "Transit acknowledgement is unavailable."] });
+      setOutcome({ tone: "warn", headline: "Check retained import progress before retrying.", lines: [errorText(error, "Transit acknowledgement is unavailable.")] });
     } finally { setBusy(null); }
   }
 

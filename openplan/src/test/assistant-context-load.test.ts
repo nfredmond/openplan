@@ -1170,7 +1170,7 @@ describe("program award coverage across projects", () => {
       fundingNeedAmount: 2500, gapAmount: 1000, awardsOnPrimaryProject: true, reimbursementPacketCount: 0, uninvoicedAwardAmount: 400,
     });
     const response = buildAssistantResponse(context, "program-funding");
-    expect(response.findings.join(" ")).toContain("Still uncovered after this program's awards and grants being pursued: $1,000.");
+    expect(response.findings.join(" ")).toContain("Still uncovered after this program's awards and grants being pursued, not counting local match: $1,000.");
     expect(buildAssistantChatContextLines(context).join(" ")).toContain("Check other project funding separately.");
     expect(response.evidence).toContain("Primary project reimbursement packets: 0");
     expect(response.quickLinks?.find((link) => link.id === "program-create-reimbursement-record")?.executeAction)
@@ -1244,7 +1244,7 @@ describe("program award coverage across projects", () => {
     expect(context.fundingSummary).toMatchObject({ requestedReimbursementAmount: null, uninvoicedAwardAmount: null });
     const response = buildAssistantResponse(context, `${kind}-funding`);
     expect(response.evidence).toContain("Uninvoiced awards: Unassessed");
-    expect(response.findings.join(" ")).toContain("Legacy project-wide totals cannot establish comparable award coverage");
+    expect(response.findings.join(" ")).toContain("reimbursement is tracked on each award");
     expect(response.quickLinks?.flatMap((link) => link.executeAction ? [link.executeAction.kind] : []))
       .toEqual(kind === "project" ? ["record_stage_gate_hold"] : []);
   });
@@ -1436,7 +1436,7 @@ describe("assistant issuance guidance from complete scoped reads", () => {
     const expired = await loadSuggestionFixture(kind, {
       awards: [], invoices: [], opportunities: [{ ...pending, closes_at: "2000-01-02", decision_due_at: "2000-01-01" }],
     });
-    expect(expired.fundingSummary).toMatchObject({ overdueDecisionCount: 0, leadOverdueOpportunity: null });
+    expect(expired.fundingSummary).toMatchObject({ overdueDecisionCount: 1, leadOverdueOpportunity: { id: "opportunity-issued" } });
     const upcoming = await loadSuggestionFixture(kind, { awards: [], invoices: [], opportunities: [{ ...pending, opportunity_status: "upcoming" }] });
     expect(upcoming.fundingSummary.leadOpportunity?.id).toBe("opportunity-issued");
   });

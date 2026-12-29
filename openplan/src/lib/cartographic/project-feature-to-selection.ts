@@ -1,4 +1,6 @@
 import type { CartographicInspectorSelection } from "@/components/cartographic/cartographic-inspector-dock";
+import { projectPlanTypeLabel } from "@/lib/projects/project-record-fields";
+import { projectPhaseText, projectStatusText } from "@/lib/projects/status-report";
 
 export type ProjectFeatureProperties = {
   kind: "project";
@@ -41,11 +43,11 @@ export function projectFeatureToSelection(
   const title = properties.name.trim().length > 0 ? properties.name : "Untitled project";
 
   const meta: CartographicInspectorSelection["meta"] = [
-    { label: "status", value: properties.status },
-    { label: "phase", value: properties.deliveryPhase },
+    { label: "status", value: projectStatusText(properties.status) },
+    { label: "phase", value: projectPhaseText(properties.deliveryPhase) },
   ];
   if (properties.planType) {
-    meta.push({ label: "type", value: properties.planType });
+    meta.push({ label: "type", value: projectPlanTypeLabel(properties.planType) });
   }
 
   const selection: CartographicInspectorSelection = {

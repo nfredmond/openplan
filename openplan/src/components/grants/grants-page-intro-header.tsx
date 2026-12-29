@@ -52,7 +52,7 @@ export function GrantsPageIntroHeader({
           { label: "Closing in 14 days", value: closingSoonCount },
           { label: "Pursuing", value: pursueCount, note: `${monitorCount} being watched` },
           {
-            label: "Opportunities with award status or notice",
+            label: "Awarded or award linked",
             value: awardedCount,
             note: `${fundingAwardsCount} recorded award${fundingAwardsCount === 1 ? "" : "s"}${
               missingAwardRecords > 0

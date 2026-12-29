@@ -188,6 +188,18 @@ describe("POST /api/report", () => {
     expect(html).toContain("It is built from three scores, and this run has no safety score to show.");
   });
 
+  it("prints an AI section only when AI wrote the run's text", async () => {
+    const { data } = await runsSingleMock();
+    const html = async (metrics: Record<string, unknown>) => {
+      runsSingleMock.mockResolvedValue({ data: { ...data, summary_text: "Computed summary.", ai_interpretation: "Computed summary.", metrics: { ...data.metrics, ...metrics } }, error: null });
+      return (await postReport(jsonRequest({ runId, format: "html" }))).text();
+    };
+    expect(await html({ aiInterpretationSource: "ai" })).toContain("AI Interpretation (");
+    const computed = await html({ aiInterpretationSource: "summary-fallback" });
+    expect(computed).not.toContain("AI Interpretation (");
+    expect(computed.match(/Computed summary\./g)).toHaveLength(1);
+  });
+
   it("returns 400 for invalid format", async () => {
     const response = await postReport(jsonRequest({ runId, format: "docx" }));
 

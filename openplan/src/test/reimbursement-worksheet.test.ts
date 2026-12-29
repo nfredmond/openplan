@@ -493,7 +493,7 @@ describe("the worksheet prints the ledger's figures and computes none of its own
     const closure = { basis: "recorded_on_import", closedOn: null, note: null, releasedAmount: null };
     const imported = renderFixture({ award: { closure } });
     expect(positionRow(imported, "Award ceiling minus gross claims")).toContain("Closed award. This difference is not available for new claims.");
-    expect(positionRow(imported, "Award close-out")).toContain("Recorded as closed on import");
+    expect(positionRow(imported, "Award close-out")).toContain("Recorded as already closed");
     expect(imported).not.toContain("Balance released at close-out");
     expect(imported).toContain("This closed award shows withheld retention. Check the payment records with the funder.");
     expect(imported).not.toContain("Keep the award open");

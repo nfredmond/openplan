@@ -1,5 +1,6 @@
 "use client";
 
+import { formatMilesFirst } from "@/lib/text/lengths";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import mapboxgl from "mapbox-gl";
 import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
@@ -90,10 +91,6 @@ function parseNonNegative(text: string): number | null {
   if (text.trim() === "") return null;
   const value = Number(text);
   return Number.isFinite(value) && value >= 0 ? value : null;
-}
-
-function formatKm(meters: number): string {
-  return (meters / 1000).toFixed(2);
 }
 
 function formatMinutes(seconds: number): string {
@@ -614,7 +611,7 @@ export function FlightPlanEditor({
       <StateBlock
         tone="info"
         title="Mission area required"
-        description="A flight plan is a grid that fills a boundary, and this mission does not have one yet. Draw the AOI (the Edit AOI button above), then come back here to plan the flight."
+        description="This mission has no area yet. Choose Draw area above, then come back to plan the flight."
       />
     );
   }
@@ -981,7 +978,7 @@ export function FlightPlanEditor({
             </div>
             <div className="flex justify-between gap-2">
               <dt>Flight distance</dt>
-              <dd>{formatKm(stats.distanceM)} km</dd>
+              <dd>{formatMilesFirst(stats.distanceM / 1000)}</dd>
             </div>
             <div className="flex justify-between gap-2">
               <dt>Estimated duration</dt>

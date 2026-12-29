@@ -82,6 +82,11 @@ export function isActiveFundingCall(call: {
   });
 }
 
+/** An open call on Grants, Programs, a project and its funding snapshot: marked open, with no award yet. */
+export function isOpenFundingCall(call: Parameters<typeof isActiveFundingCall>[0]): boolean {
+  return call.opportunity_status === "open" && isActiveFundingCall(call);
+}
+
 /** Keep the register intact. Only unissued calls still being monitored or pursued need deadline reminders. */
 export function isCurrentFundingCall(
   facts: FundingOpportunityDeadlineFacts,
@@ -172,12 +177,14 @@ export function fundingClosingText(
   return `Call ${isTimestampPast(closing, now) ? "closed" : "closes"} ${formatWorkDeadlineDate(closing, timeZone)}`;
 }
 
-/** A pending decision whose recorded decision_due_at has already passed. */
-export function isOverdueFundingDecision(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState" | "decisionDueAt">,
-  now: Date
-): boolean {
-  return isPendingFundingDecision(facts) && isTimestampPast(facts.decisionDueAt, now);
+/**
+ * A decision still to come whose date has passed: the one rule behind the
+ * "Decision overdue" badge, My Work and every count of overdue decisions. Ask
+ * it of every call. A call under review has usually closed, so counting only
+ * the calls still taking applications reported fewer than the cards show.
+ */
+export function isOverdueFundingDecision(facts: FundingOpportunityDeadlineFacts, now: Date): boolean {
+  return isFundingDecisionOutstanding(facts) && isTimestampPast(facts.decisionDueAt, now);
 }
 
 /**
@@ -218,7 +225,9 @@ export function isFundingDecisionDueSoon(
 }
 
 /** Grants and the Planner Agent start with the oldest overdue decision on a
- * live call. Keep the next future date for the separate upcoming queue too. */
+ * live call. Keep the next future date for the separate upcoming queue too.
+ * The count is every overdue decision, as the cards show it, so a call under
+ * review or past its closing is counted, and is named only after the live ones. */
 export function fundingDeadlineQueue<T extends { id: string }>(
   calls: readonly T[],
   factsOf: (call: T) => FundingOpportunityDeadlineFacts,
@@ -227,6 +236,7 @@ export function fundingDeadlineQueue<T extends { id: string }>(
   type Deadline = { call: T; kind: "close" | "decision"; at: number };
   let upcoming: Deadline | null = null;
   let overdue: Deadline | null = null;
+  let otherOverdue: Deadline | null = null;
   let overdueCount = 0;
   const earlier = (a: Deadline, b: Deadline | null) =>
     !b || a.at < b.at || (a.at === b.at && a.call.id < b.call.id) ? a : b;
@@ -240,13 +250,14 @@ export function fundingDeadlineQueue<T extends { id: string }>(
     }
     if (facts.decisionDueAt && isFundingDecisionOutstanding(facts)) {
       const decision = { call, kind: "decision" as const, at: Date.parse(facts.decisionDueAt) };
-      if (current && isOverdueFundingDecision(facts, now)) {
+      if (isOverdueFundingDecision(facts, now)) {
         overdueCount++;
-        overdue = earlier(decision, overdue);
+        if (current) overdue = earlier(decision, overdue);
+        else otherOverdue = earlier(decision, otherOverdue);
       } else if (decision.at >= now.getTime()) {
         upcoming = earlier(decision, upcoming);
       }
     }
   }
-  return { lead: overdue ?? upcoming, upcoming, overdue, overdueCount };
+  return { lead: overdue ?? upcoming ?? otherOverdue, upcoming, overdue: overdue ?? otherOverdue, overdueCount };
 }

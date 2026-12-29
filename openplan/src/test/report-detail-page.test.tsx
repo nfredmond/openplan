@@ -1913,6 +1913,25 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
   });
 
+  it("leaves the page's navigation and edit form off paper, and keeps the report on it", async () => {
+    selectNarrativeAccessFixture();
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "member" }, error: null });
+    render(await ReportDetailPage({
+      params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }),
+      searchParams: Promise.resolve({ projectId: "another-project" }),
+    }));
+    const onPaper = (element: HTMLElement) => element.closest(".print\\:hidden") === null;
+    for (const control of [
+      screen.getByRole("complementary", { name: "Project context unavailable" }),
+      screen.getByRole("link", { name: "Reports" }),
+      screen.getByRole("link", { name: "Open Safety evidence and applicability comparison" }),
+      screen.getByRole("navigation", { name: "Report sections" }),
+      screen.getByRole("button", { name: "Save metadata" }),
+    ]) expect(onPaper(control)).toBe(false);
+    expect(onPaper(screen.getByRole("heading", { level: 1 }))).toBe(true);
+    expect(onPaper(document.querySelector<HTMLElement>('[data-page-tab-panel="packet"]')!)).toBe(true);
+  });
+
   it("renders the packet page without emitting a NaN warning", async () => {
     const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
@@ -2720,7 +2739,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       Object.assign(artifact.metadata_json.sourceContext.projectFundingSnapshot, leftOut);
       artifactsOrderMock.mockResolvedValueOnce({ data: [artifact], error: null });
       render(await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) }));
-      expect(screen.getByText(`${amount} still uncovered after likely dollars.`)).toBeInTheDocument();
+      expect(screen.getByText(`${amount} still uncovered after likely dollars, not counting local match.`)).toBeInTheDocument();
     });
 
     it("withholds the funding-posture drift row when the live funding reads FAILED", async () => {

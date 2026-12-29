@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -45,6 +46,7 @@ export function CountyRunDetailClient({
    */
   countyOnrampWorkerConfigured?: boolean | null;
 }) {
+  const stamp = useRecordStamp();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   // We own the polling loop (the hook's built-in interval is disabled with 0):
@@ -292,7 +294,7 @@ export function CountyRunDetailClient({
               : enqueueStatus === "running"
                 ? "The modeling worker is running this attempt"
                 : "Waiting for the worker to confirm cancellation"}
-            {data.workerHeartbeatAt ? `; last heartbeat ${new Date(data.workerHeartbeatAt).toLocaleString("en-US")}` : ""}.
+            {data.workerHeartbeatAt ? `; last heartbeat ${stamp(data.workerHeartbeatAt)}` : ""}.
             Auto-refresh pauses while this tab is hidden.
           </p>
         ) : null}
