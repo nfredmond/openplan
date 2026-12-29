@@ -79,6 +79,27 @@ describe("a refused contract entry", () => {
     expect(alert).toHaveFocus();
   });
 
+  it("asks before a payment over the balance, and says a refusal by the save button and not by the question", async () => {
+    const state = contract();
+    server(state, () => Response.json(plainRefusal("Contract delivery authority required"), { status: 403 }));
+    render(<ContractManagement initial={state} />);
+    const form = settlement();
+    type(form, { amount: "9999.99" });
+    const button = form.querySelector<HTMLButtonElement>("button:not([type=button])")!;
+    const posts = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST").length;
+    fireEvent.click(button);
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("Invoice INV-7 has an open balance of $100.00.Saving this leaves it overpaid by $9,899.99.");
+    tab("Go back");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(posts()).toBe(0);
+    expect(box(form, "amount")).toHaveValue("9999.99");
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole("button", { name: "Save it" }));
+    const alert = await screen.findByText("Only a project manager, a finance reviewer or a workspace owner can do this.");
+    expect(button.nextElementSibling).toBe(alert);
+    expect(posts()).toBe(1);
+  });
+
   it("finds the invoice a payment is for", async () => {
     const state = contract();
     server(state, () => Response.json(plainRefusal("An approved received invoice or issued outgoing invoice is required"), { status: 400 }));

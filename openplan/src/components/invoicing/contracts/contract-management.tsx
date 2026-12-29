@@ -1,7 +1,8 @@
 "use client";
 import { counted,inWords } from "@/lib/text/words";
 import { contractMoney } from "@/lib/invoicing/contracts/money";
-import { settlementPosition } from "@/lib/invoicing/contracts/closeout";
+import { overpaymentFrom,settlementPosition,splitBalance } from "@/lib/invoicing/contracts/closeout";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cents, decimalText } from "@/lib/programs/work-program/reporting";
 import { useEffect,useState } from "react";
 import Link from "next/link";
@@ -29,7 +30,7 @@ const billingDirections:Record<string,string>={outgoing:"Billing: invoices sent 
 /** `timeZone` is the workspace calendar's zone: every date a form fills in is today on it. Absent means UTC. */
 export function ContractManagement({initial,timeZone}:{initial:ContractState;timeZone?:string}) {
  const [state,setState]=useState(initial),[requestedTab,setTab]=useState<typeof tabs[number]>("Position"),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[pending,setPending]=useState<ContractCommand|null>(null),[correcting,setCorrecting]=useState<ActualVersion|undefined>();
- const refusal=useEntryRefusal();
+ const refusal=useEntryRefusal(),{confirm,confirmDialog}=useConfirmDialog();
  const [downloads,setDownloads]=useState<Record<string,{id:string;status:string}>>({});
  const endpoint=`/api/invoicing/engagements/${state.engagement.id}/management`,key=`contract-pending:${state.engagement.id}`,admin=["owner","admin","pm","finance"].includes(state.role),finance=["owner","admin","finance"].includes(state.role),owner=["owner","admin"].includes(state.role);
  useEffect(()=>{const requested=new URLSearchParams(window.location.search).get("tab"),mapped:Record<string,typeof tabs[number]>={remaining:"Remaining work",settlement:"Settlement",baselines:"Baselines","master-terms":"Master terms",received:"Received invoices",accounting:"Accounting"};if(requested&&mapped[requested])setTab(mapped[requested]);try{const text=localStorage.getItem(key);if(text)setPending(JSON.parse(text));}catch{setMessage("A save kept in this browser could not be read. Check below whether it was saved before you enter it again.");}},[key]);
@@ -37,7 +38,10 @@ export function ContractManagement({initial,timeZone}:{initial:ContractState;tim
  const notice=useFocusNotice();
  function tellAtTop(text:string){setMessage(text);notice.focus();}
  async function send(command:ContractCommand,boxName=(field:string)=>field){
-  setBusy(true);setMessage("");refusal.clear();
+  setMessage("");refusal.clear();
+  const over=pending?null:overpaymentFrom(state,command);
+  if(over&&!await confirm({headline:"More than the open balance",prompt:`Invoice ${over.number} has an open balance of ${contractMoney(over.open,over.currency)}.`,consequence:`Saving this leaves it overpaid by ${contractMoney(over.overpaid,over.currency)}.`,confirmLabel:"Save it",cancelLabel:"Go back",tone:"caution"}))return false;
+  setBusy(true);
   try{
    const result=await sendRecoverableSave(endpoint,key,command,pending);
    if(result.outcome==="unknown"){setPending(command);notice.focus();return false;}
@@ -59,7 +63,7 @@ export function ContractManagement({initial,timeZone}:{initial:ContractState;tim
  let position:ReturnType<typeof reconcileContract>|undefined,error="";if(admin)try{position=reconcileContract(state);}catch(e){error=e instanceof Error?e.message:"Contract totals could not be reconciled";}
  let invoices:ReturnType<typeof settlementPosition>=[];if(admin)try{invoices=settlementPosition(state);}catch(e){error=e instanceof Error?e.message:"Invoice balances unavailable";}
  const agreementInvoices=invoices.filter(i=>i.direction===position?.billingDirection);
- const cash=(metric:"payments"|"credits"|"retention"|"open")=>position?.pendingReceived||!["received","outgoing"].includes(position?.billingDirection??"")||agreementInvoices.some(i=>i.currency!==(position?.currency??"unassessed"))?null:decimalText(agreementInvoices.reduce((sum,i)=>sum+cents(i[metric]),BigInt(0)));
+ const cash=(metric:"payments"|"credits"|"retention"|"open"|"overpaid")=>position?.pendingReceived||!["received","outgoing"].includes(position?.billingDirection??"")||agreementInvoices.some(i=>i.currency!==(position?.currency??"unassessed"))?null:decimalText(agreementInvoices.reduce((sum,i)=>sum+cents(metric==="open"||metric==="overpaid"?splitBalance(i)[metric]??"0":i[metric]),BigInt(0)));
  const billedUnknown=!position||position.pendingReceived?"":position.undatedInvoices.length?"An invoice was sent without an invoice date or a sent date, so the billed total is not known. Add the dates in Invoicing.":position.currencyMismatch?"Invoices state a different currency, or none, so the billed total is not known.":"";
  const latestForecast=state.delivery?.forecasts.at(-1),currentForecast=latestForecast?.input_hash===state.delivery?.inputHash?latestForecast?.content.result:undefined;
  const visibleTabs=tabs.filter(t=>t==="Remaining work"?state.role!=="consultant":t==="Access"?owner:t==="Received invoices"?state.role!=="member":t==="Snapshots"?admin:["Rates","Billing","Master terms","Accounting"].includes(t)?finance:admin||t==="Position"||(t==="Actuals"&&state.role==="member"));
@@ -68,6 +72,7 @@ export function ContractManagement({initial,timeZone}:{initial:ContractState;tim
  const currency=position?.currency,money=(amount:string|null|undefined,absent?:string)=>contractMoney(amount,currency,absent);
  function table(title:string,rows:Rollup[]){return <div><h3 className="mb-2 font-semibold [overflow-wrap:anywhere]">{title}</h3><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="p-2 text-left">Work</th>{visibleMetrics.map(k=><th className="p-2 text-right" key={k}>{metricNames[k]}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id} className="border-t"><th className="p-2 text-left font-normal">{r.label}</th>{visibleMetrics.map(k=><td className="p-2 text-right tabular-nums" key={k}>{k==="hours"?r.totals[k]:money(r.totals[k])}</td>)}</tr>)}</tbody></table></div></div>;}
  return <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8" {...refusal.pressed}>
+ {confirmDialog}
  <nav className="flex flex-wrap gap-4 text-sm">{state.role!=="consultant"&&<Link className="underline" href={`/projects/${state.engagement.project_id}`}>Project</Link>}{admin&&<Link className="underline" href={`/projects/${state.engagement.project_id}/management`}>Weekly management</Link>}{state.role!=="consultant"&&<Link className="underline" href={`/invoicing?direction=receivables&workspaceId=${state.engagement.workspace_id}`}>Invoicing register</Link>}<Link className="underline" href={`/my-work?workspaceId=${state.engagement.workspace_id}`}>My work</Link></nav>
  <header><p className="text-sm text-muted-foreground">{inWords(state.engagement.engagement_kind)}</p><h1 className="text-3xl font-semibold [overflow-wrap:anywhere]">{state.engagement.title}</h1><p className="mt-2 text-muted-foreground">Compare the approved agreement with the work, billing and what is left.</p></header>
  <div ref={notice.ref} tabIndex={-1} className="space-y-3">
@@ -86,7 +91,7 @@ export function ContractManagement({initial,timeZone}:{initial:ContractState;tim
  {position.pendingReceived&&<p role="alert">A received invoice still needs approval, so the billed and remaining fee are not known yet.</p>}
  {billedUnknown&&<p role="alert">{billedUnknown}</p>}
  {latestForecast&&!currentForecast&&<p role="alert">The saved forecast is out of date. Review the changes under Remaining work before you use its totals.</p>}
- <div className="grid gap-3 sm:grid-cols-3">{[["Internal cost to date",position.total.incurred],[position.billingLabel,position.grossBilled],["Retention",state.closeout?cash("retention"):position.retention],["Payments",state.closeout?cash("payments"):position.total.payments],["Open invoice balances",cash("open")],["Fee not billed yet",position.grossFeeRemaining],[latestForecast?"Cost to date plus reviewed forecast":"Cost to date plus earlier estimate",latestForecast?currentForecast?.actualPlusRemaining??null:position.actualPlusRemaining]].map(([label,value])=><div key={label} className="rounded border p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="text-xl tabular-nums">{money(value)}</p></div>)}</div>
+ <div className="grid gap-3 sm:grid-cols-3">{[["Internal cost to date",position.total.incurred],[position.billingLabel,position.grossBilled],["Retention",state.closeout?cash("retention"):position.retention],["Payments",state.closeout?cash("payments"):position.total.payments],["Open invoice balances",cash("open")],...(agreementInvoices.some(i=>splitBalance(i).overpaid)?[["Overpaid, to be returned",cash("overpaid")]]:[]),["Fee not billed yet",position.grossFeeRemaining],[latestForecast?"Cost to date plus reviewed forecast":"Cost to date plus earlier estimate",latestForecast?currentForecast?.actualPlusRemaining??null:position.actualPlusRemaining]].map(([label,value])=><div key={label} className="rounded border p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="text-xl tabular-nums">{money(value)}</p></div>)}</div>
  <p className="text-sm text-muted-foreground">Cost does not show progress or a finish date.</p>
  {position.staffBudgetRemainders.length>0&&<h3 className="font-semibold">Approved task and staff budgets</h3>}{position.staffBudgetRemainders.map(b=><div key={b.task.id} className="rounded border p-3"><p className="font-medium">{b.task.title}: fee {money(b.task.fee,"not set")}; internal cost {money(b.task.cost,"not set")}; hours {b.task.hours??"not set"}</p>{b.task.staff.map(s=><p key={s.staffId}>{state.staff.find(p=>p.id===s.staffId)?.name??"Someone no longer listed"}: cost {money(s.cost,"not set")}; hours {s.hours??"not set"}</p>)}<p>Not given to anyone: cost {money(b.cost,"not set")}; hours {b.hours??"not set"}.{b.unknownCost+b.unknownHours>0&&` Some staff have no cost or hours set.`}</p>{b.task.scope&&<p className="text-sm text-muted-foreground">{b.task.scope}</p>}</div>)}
  {position.byTask.length?<>{table("By task",position.byTask)}{table("By person",position.byStaff)}{table("By deliverable",position.byDeliverable)}</>:<p>No approved work or costs yet.</p>}

@@ -58,7 +58,8 @@ export function useEntryRefusal() {
     pressed: {
       onClickCapture(event: MouseEvent<HTMLElement>) {
         const button = (event.target as HTMLElement).closest("button");
-        if (button) last.current = { pressed: button, root: event.currentTarget };
+        // A question asked in a dialog is not the save itself. Its clicks reach here through React, not the page.
+        if (button && event.currentTarget.contains(button)) last.current = { pressed: button, root: event.currentTarget };
       },
       onSubmitCapture(event: FormEvent<HTMLElement>) {
         const { submitter } = event.nativeEvent as SubmitEvent;

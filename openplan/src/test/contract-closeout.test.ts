@@ -1,7 +1,7 @@
 import { describe,it,expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import { deliveryFixture } from "./fixtures/contract-delivery";
-import { settlementPosition,closeoutPosition } from "@/lib/invoicing/contracts/closeout";
+import { overpaymentFrom,settlementPosition,closeoutPosition,splitBalance } from "@/lib/invoicing/contracts/closeout";
 import { accountingHandoffCsv,accountingHandoffRows } from "@/lib/invoicing/contracts/closeout-export";
 import { contractCommandSchema,type ActualVersion } from "@/lib/invoicing/contracts/schema";
 import type { CloseoutCommand,SettlementEvent } from "@/lib/invoicing/contracts/closeout-schema";
@@ -29,6 +29,30 @@ describe("reopened continuing obligations",()=>{
   expect(closeoutPosition(f.state,{...f.command,obligations:[{...obligation,status:"satisfied",basis:"Synthetic retention period ended and archive receipt retained"}]}).openObligations).toBe(0);
   expect(contractCommandSchema.safeParse({...f.command,obligations:[obligation,obligation]}).success).toBe(false);
   expect(f.state.closeout!.versions[0].content.request.obligations).toEqual([obligation]);
+ });
+});
+describe("a payment over the balance",()=>{
+ const payment=(f:ReturnType<typeof fixture>,amount:string,content:Partial<SettlementEvent>={})=>({kind:"settlement" as const,requestId:randomUUID(),expectedVersion:0,content:{...f.add("payment",amount,content).content}});
+ function command(f:ReturnType<typeof fixture>,amount:string){const c=payment(f,amount);f.state.closeout!.settlements.pop();return c;}
+ it("names the balance and the excess to the cent, and passes a payment that fits",()=>{
+  const f=fixture();expect(overpaymentFrom(f.state,command(f,"100.01"))).toBeNull();
+  expect(overpaymentFrom(f.state,command(f,"100.02"))).toEqual({number:"SYNTH-01",currency:"USD",open:"100.01",overpaid:"0.01"});
+  f.add("payment","60.00");expect(overpaymentFrom(f.state,command(f,"100.01"))).toMatchObject({open:"40.01",overpaid:"60.00"});
+ });
+ it("compares a correction with the balance before the entry it replaces, and leaves refunds alone",()=>{
+  const f=fixture(),saved=f.add("payment","90.00"),corrected=(amount:string)=>({kind:"settlement" as const,requestId:randomUUID(),expectedVersion:1,content:{...saved.content,amount}});
+  expect(overpaymentFrom(f.state,corrected("100.01"))).toBeNull();expect(overpaymentFrom(f.state,corrected("110.01"))).toMatchObject({open:"100.01",overpaid:"10.00"});
+  f.add("payment","100.00");const refund=command(f,"5.00");refund.content.kind="refund";expect(overpaymentFrom(f.state,refund)).toBeNull();
+ });
+ it("asks about an approved payment entry under Actuals too, and leaves a refused amount to the server",()=>{
+  const f=fixture(),actual=(amount:string,status:string)=>({kind:"actual",requestId:randomUUID(),entryId:randomUUID(),expectedVersion:0,category:"payment",status,entryDate:"2026-09-08",invoiceId:f.invoice,amount}) as unknown as Parameters<typeof overpaymentFrom>[1];
+  expect(overpaymentFrom(f.state,actual("200.01","approved"))).toMatchObject({overpaid:"100.00"});expect(overpaymentFrom(f.state,actual("200.01","draft"))).toBeNull();expect(overpaymentFrom(f.state,actual("1,250","approved"))).toBeNull();
+ });
+ it("splits the balance on screen and keeps the stored figure and its notes",()=>{
+  const f=fixture();f.state.schemaVersion=7;f.add("payment","150.00");const p=settlementPosition(f.state)[0];
+  expect(p).toMatchObject({open:"-49.99",currentlyDue:null});expect(p.warnings).toHaveLength(1);
+  expect(splitBalance(p)).toEqual({open:"0.00",due:"0.00",overpaid:"49.99",warnings:[]});
+  expect(splitBalance({open:"49.99",currentlyDue:null,warnings:p.warnings})).toEqual({open:"49.99",due:null,overpaid:null,warnings:p.warnings});
  });
 });
 describe("unassessed hold overlap",()=>{
