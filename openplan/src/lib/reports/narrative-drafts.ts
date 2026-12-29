@@ -220,7 +220,7 @@ function legacyRunClaims(runs: ReportSectionFactsRun[]): string[] {
         : `${scoreValueForPresentation(metrics, "overallScore")}/100`;
     const confidence =
       typeof metrics.confidence === "string" ? titleize(metrics.confidence) : "not recorded";
-    const savedSummary = presentedSummaryText(run);
+    const savedSummary = presentedSummaryText(run, true); // Accepted narratives store a hash of this wording.
     const summary = savedSummary
       ? ` Saved run summary: ${savedSummary}`
       : " No run summary is saved.";
@@ -235,7 +235,9 @@ function citedModelRunClaims(citedModelRuns: ReportCitedModelRun[]): string[] {
     const runMode = getManagedRunModeDefinition(run.engine_key);
     const kpiLine = compactModelRunKpiLine(run.result_summary_json);
     const leftOut = accessibilityLeftOutNote(run.result_summary_json);
-    return `Worker model run "${run.run_title}" (${runMode.engineLabel}) has status "${titleize(run.status)}"${
+    // Accepted narratives store a hash of this claim, so it keeps the engine's first name.
+    const engine = runMode.key === "deterministic_corridor_v1" ? "Deterministic Corridor" : runMode.engineLabel;
+    return `Worker model run "${run.run_title}" (${engine}) has status "${titleize(run.status)}"${
       kpiLine ? ` with KPIs: ${kpiLine}` : " and no recorded KPI summary"
     }. ${leftOut ? `${leftOut} ` : ""}${runMode.caveatSummary}`;
   });
