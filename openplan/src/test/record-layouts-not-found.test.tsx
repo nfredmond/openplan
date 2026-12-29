@@ -8,7 +8,7 @@
  * reader belongs to come back, current or not): a visible record renders the
  * page, an absent record and a record in a workspace the reader does not
  * belong to take the same path to the same 404, a record in the reader's other
- * workspace gets the answer the page itself gave before this check existed, a
+ * workspace passes the layout for a record or workspace switch, a
  * malformed id is refused before any query, and a failed read renders the
  * page so it can say the record could not be read.
  *
@@ -17,10 +17,12 @@
  * after tables measure it on a running server) or the real row-security
  * policies (RLS Isolation in CI does).
  */
+import { fireEvent, render as mount, screen, waitFor } from "@testing-library/react";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const refresh = vi.fn();
 const NOT_FOUND = new Error("NEXT_HTTP_ERROR_FALLBACK;404");
 const notFoundMock = vi.fn(() => {
   throw NOT_FOUND;
@@ -29,6 +31,7 @@ const notFoundMock = vi.fn(() => {
 vi.mock("next/navigation", () => ({
   notFound: () => notFoundMock(),
   redirect: vi.fn(),
+  useRouter: () => ({ refresh }),
 }));
 
 /** The reader's current workspace. */
@@ -100,6 +103,9 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
+  loadWorkspaceContext: async () => ({
+    options: [{ id: SECOND_WORKSPACE, name: "Regional council" }],
+  }),
   loadCurrentWorkspaceMembership: async () => ({
     membership: { workspace_id: READER_WORKSPACE, role: "owner" },
     workspace: { id: READER_WORKSPACE },
@@ -117,15 +123,6 @@ const CHILD = <main data-testid="record-page">record</main>;
 
 type RecordLayout = (props: { children: React.ReactNode; params: Promise<Record<string, string>> }) => Promise<unknown>;
 
-/**
- * `secondWorkspace` is what the page answered on main, before these layouts
- * made a check, for a record in the reader's other workspace; the layout must
- * give the same answer. Plans, programs and projects read the row through row
- * security alone, so the page showed the record. Every RTP page read the cycle
- * with `.eq("workspace_id", membership.workspace_id)` and called `notFound()`
- * for no row, so it showed the not-found screen (under 200, behind
- * `loading.tsx`); the layout now gives that refusal its true 404.
- */
 const FAMILIES: Array<{
   name: string;
   table: string;
@@ -133,7 +130,6 @@ const FAMILIES: Array<{
   layout: RecordLayout;
   folder: string;
   children: string[];
-  secondWorkspace: "renders" | "not found";
 }> = [
   {
     name: "engagement campaigns",
@@ -142,7 +138,6 @@ const FAMILIES: Array<{
     layout: EngagementCampaignRecordLayout as RecordLayout,
     folder: "engagement/[campaignId]",
     children: ["preview", "preview/about"],
-    secondWorkspace: "renders",
   },
   {
     name: "plans",
@@ -151,7 +146,6 @@ const FAMILIES: Array<{
     layout: PlanRecordLayout as RecordLayout,
     folder: "plans/[planId]",
     children: [],
-    secondWorkspace: "renders",
   },
   {
     name: "programs",
@@ -160,7 +154,6 @@ const FAMILIES: Array<{
     layout: ProgramRecordLayout as RecordLayout,
     folder: "programs/[programId]",
     children: ["measure", "work-program"],
-    secondWorkspace: "renders",
   },
   {
     name: "projects",
@@ -169,7 +162,6 @@ const FAMILIES: Array<{
     layout: ProjectRecordLayout as RecordLayout,
     folder: "projects/[projectId]",
     children: ["management"],
-    secondWorkspace: "renders",
   },
   {
     name: "RTP cycles",
@@ -178,7 +170,6 @@ const FAMILIES: Array<{
     layout: RtpCycleRecordLayout as RecordLayout,
     folder: "rtp/[rtpCycleId]",
     children: ["document", "extraction", "extraction/chapters"],
-    secondWorkspace: "not found",
   },
 ];
 
@@ -191,7 +182,7 @@ beforeEach(() => {
   createClientMock.mockClear();
 });
 
-describe.each(FAMILIES)("the $name record layout", ({ table, param, layout, folder, children, secondWorkspace }) => {
+describe.each(FAMILIES)("the $name record layout", ({ table, param, layout, folder, children }) => {
   const render = (id: string) => layout({ children: CHILD, params: Promise.resolve({ [param]: id }) });
   const recordQueries = () => queries.filter((query) => query.table === table);
 
@@ -219,16 +210,14 @@ describe.each(FAMILIES)("the $name record layout", ({ table, param, layout, fold
     expect(notFoundMock).toHaveBeenCalledTimes(2);
   });
 
-  it(`answers a record in the reader's other, non-current workspace as the page did: ${secondWorkspace}`, async () => {
-    const workspaceFilters = () =>
-      recordQueries().flatMap((query) => query.filters.filter(([column]) => column === "workspace_id"));
-    if (secondWorkspace === "renders") {
-      await expect(render(IN_SECOND)).resolves.toBe(CHILD);
-      expect(notFoundMock).not.toHaveBeenCalled();
-      expect(workspaceFilters()).toEqual([]);
+  it("admits a visible record in a second workspace through the layout", async () => {
+    await expect(render(IN_SECOND)).resolves.toBe(CHILD);
+    expect(notFoundMock).not.toHaveBeenCalled();
+    if (table === "rtp_cycles") {
+      expect(recordQueries()[0].filters).toContainEqual(["workspace_id", READER_WORKSPACE]);
+      expect(recordQueries()[1]).toMatchObject({ columns: "id, workspace_id", filters: [["id", IN_SECOND]] });
     } else {
-      await expect(render(IN_SECOND)).rejects.toBe(NOT_FOUND);
-      expect(workspaceFilters()).toEqual([["workspace_id", READER_WORKSPACE]]);
+      expect(recordQueries().flatMap(query => query.filters.map(([column]) => column))).not.toContain("workspace_id");
     }
   });
 
@@ -251,6 +240,42 @@ describe.each(FAMILIES)("the $name record layout", ({ table, param, layout, fold
     // Next.js renders every page below a folder inside that folder's layout,
     // so the child gets the parent's 404 before its own code runs.
     expect(existsSync(path.join(recordDir, ...child.split("/"), "page.tsx"))).toBe(true);
+  });
+});
+
+import Cycle from "@/app/(app)/rtp/[rtpCycleId]/page";
+import Document from "@/app/(app)/rtp/[rtpCycleId]/document/page";
+import Extraction from "@/app/(app)/rtp/[rtpCycleId]/extraction/page";
+import Chapters from "@/app/(app)/rtp/[rtpCycleId]/extraction/chapters/page";
+import Measure from "@/app/(app)/programs/[programId]/measure/page";
+
+describe.each([
+  ["cycle", Cycle], ["document", Document], ["extraction", Extraction],
+  ["extraction chapters", Chapters], ["measure", Measure],
+] as const)("shared %s link", (_label, Page) => {
+  const open = (id: string) => Page({ params: Promise.resolve({ rtpCycleId: id, programId: id }) });
+  afterEach(() => { vi.unstubAllGlobals(); refresh.mockClear(); });
+
+  it("offers a switch and refreshes the original URL only on request", async () => {
+    const post = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", post);
+    mount(await open(IN_SECOND));
+    expect(queries).toHaveLength(2);
+    expect(queries[1]).toMatchObject({ columns: "id, workspace_id", filters: [["id", IN_SECOND]] });
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Open Regional council" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(post).toHaveBeenCalledWith("/api/workspaces/active", expect.objectContaining({
+      method: "POST", body: JSON.stringify({ workspaceId: SECOND_WORKSPACE }),
+    }));
+  });
+
+  it("refuses a hidden link exactly like a missing one", async () => {
+    await expect(open(OTHER)).rejects.toBe(NOT_FOUND);
+    const hidden = JSON.stringify(queries).replaceAll(OTHER, NO_SUCH);
+    queries = [];
+    await expect(open(NO_SUCH)).rejects.toBe(NOT_FOUND);
+    expect(JSON.stringify(queries)).toBe(hidden);
   });
 });
 

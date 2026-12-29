@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, BookOpenText } from "lucide-react";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
@@ -205,7 +206,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
   }
 
   const cycle = cycleResult.data as RtpCycleRow | null;
-  if (!cycle) notFound();
+  if (!cycle) return offerRecordWorkspaceSwitch("rtp_cycles", rtpCycleId, user.id, membership.workspace_id);
 
   // Collected rather than swallowed, so the assembled document can say which of
   // its sections failed to load instead of reading as a plan that has none.

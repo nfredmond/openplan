@@ -1,3 +1,4 @@
+import { linkedRecordWorkspace } from "@/components/workspaces/linked-record-workspace";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -10,8 +11,8 @@ import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
  * The page asks in this order: no user signs in, no workspace shows the
  * "needs a workspace" notice, and only then is the row read, scoped to the
  * current workspace. `cycleResult` is `null` until the first two pass, so the
- * layout leaves those cases to the page. A cycle in another workspace reads
- * exactly like one that does not exist.
+ * layout leaves those cases to the page. A scoped miss may still lead to a
+ * switch, but never supplies a different workspace's row to the page.
  */
 export const loadRtpCycleRecordForRequest = cache(async (rtpCycleId: string) => {
   const supabase = await createClient();
@@ -36,5 +37,8 @@ export const loadRtpCycleRecordForRequest = cache(async (rtpCycleId: string) => 
 
 /** The layout's view of the shared read: the row read, or `null` when the page decides first. */
 export async function readRtpCycleRowForRequest(rtpCycleId: string) {
-  return (await loadRtpCycleRecordForRequest(rtpCycleId)).cycleResult;
+  const { user, membership, cycleResult } = await loadRtpCycleRecordForRequest(rtpCycleId);
+  if (!user || !membership || !cycleResult || cycleResult.error || cycleResult.data) return cycleResult;
+  const target = await linkedRecordWorkspace("rtp_cycles", rtpCycleId, user.id, membership.workspace_id);
+  return { data: target, error: null };
 }
