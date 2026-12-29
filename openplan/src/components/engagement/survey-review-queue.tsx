@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -448,6 +448,21 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
     return grouped;
   }, [data]);
 
+  const resultRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (outcome && !loading) resultRef.current?.focus();
+  }, [outcome, loading]);
+  const result = outcome ? (
+        <div className="space-y-1 text-sm">
+          <p role="status" ref={resultRef} tabIndex={-1} className="scroll-mt-24">{outcome.message}</p>
+          {outcome.failures.length > 0 ? (
+            <ul aria-label="Responses not saved" className="space-y-1 text-destructive">
+              {outcome.failures.map((failure) => <li key={failure.id} className="break-words">{failure.text}</li>)}
+            </ul>
+          ) : null}
+        </div>
+      ) : null;
+
   return (
     <section id="survey-review" className="module-section-surface scroll-mt-24 space-y-4" aria-busy={loading}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -468,16 +483,7 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
         </div>
       ) : null}
 
-      {outcome ? (
-        <div className="space-y-1 text-sm">
-          <p role="status">{outcome.message}</p>
-          {outcome.failures.length > 0 ? (
-            <ul aria-label="Responses not saved" className="space-y-1 text-destructive">
-              {outcome.failures.map((failure) => <li key={failure.id} className="break-words">{failure.text}</li>)}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
+      {selectable.length === 0 && result}
 
       {!data ? (
         error ? null : <p className="text-sm text-muted-foreground">Loading survey responses…</p>
@@ -499,26 +505,28 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
             />
           ) : null}
           {data.sessions.map((session) => (
-            <ResponseCard
-              key={versionKey(session)}
-              session={session}
-              answers={answersBySession.get(session.id) ?? NO_ANSWERS}
-              campaignId={campaignId}
-              calendar={calendar}
-              selected={chosen.includes(session)}
-              reviewing={reviewing.has(session.id)}
-              locked={progress !== null}
-              onSelect={(selected) => setTicked((current) => withMember(current, versionKey(session), selected))}
-              onReviewing={(own) => {
-                setReviewing((current) => withMember(current, session.id, own));
-                setTicked((current) => withMember(current, versionKey(session), false));
-              }}
-              onReviewed={(decision) => {
-                setReviewing((current) => withMember(current, session.id, false));
-                setOutcome({ message: decision === "approved" ? "Response approved." : "Response withheld.", failures: [] });
-                reload();
-              }}
-            />
+            <Fragment key={versionKey(session)}>
+              {session === selectable[0] && result}
+              <ResponseCard
+                session={session}
+                answers={answersBySession.get(session.id) ?? NO_ANSWERS}
+                campaignId={campaignId}
+                calendar={calendar}
+                selected={chosen.includes(session)}
+                reviewing={reviewing.has(session.id)}
+                locked={progress !== null}
+                onSelect={(selected) => setTicked((current) => withMember(current, versionKey(session), selected))}
+                onReviewing={(own) => {
+                  setReviewing((current) => withMember(current, session.id, own));
+                  setTicked((current) => withMember(current, versionKey(session), false));
+                }}
+                onReviewed={(decision) => {
+                  setReviewing((current) => withMember(current, session.id, false));
+                  setOutcome({ message: decision === "approved" ? "Response approved." : "Response withheld.", failures: [] });
+                  reload();
+                }}
+              />
+            </Fragment>
           ))}
           {data.pageCount > 1 ? (
             <div className="flex flex-wrap items-center gap-3 text-sm">

@@ -119,6 +119,10 @@ describe("survey response review", () => {
     fireEvent.change(first.getByLabelText("Review reason"), { target: { value: "Read in full" } });
     fireEvent.click(first.getByRole("button", { name: "Approve" }));
     await screen.findByRole("heading", { name: /2 waiting/ });
+    const result = screen.getByText("Response approved.");
+    expect(result).toHaveFocus();
+    expect(result.parentElement?.nextElementSibling).toBe(cards()[0]);
+    expect(cards()[0].querySelector("input,button,summary")).toHaveAttribute("type", "checkbox");
     expect(patches).toEqual([{ sessionId: uuid(1), expectedUpdatedAt: "2026-10-11T21:00:00.123456+00:00", status: "approved", reason: "Read in full", redactions: { [uuid(501)]: "[Name removed]" } }]);
     expect(refresh).toHaveBeenCalledTimes(1);
   });

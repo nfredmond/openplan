@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState } from "react";
+import { useEffect, useRef, useDeferredValue, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { changedFields } from "@/lib/api/changed-fields";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
@@ -113,7 +113,9 @@ function ItemRow({
   categories,
   calendar,
   canWrite,
+  onSaved,
 }: {
+  onSaved: (status: string) => void;
   item: ItemRecord;
   categories: CategoryOption[];
   calendar: WorkspaceCalendar | null;
@@ -214,6 +216,7 @@ function ItemRow({
         throw new Error(payload.error || "Failed to update engagement item");
       }
 
+      onSaved(nextStatus ?? status);
       router.refresh();
       return true;
     } catch (submitError) {
@@ -237,7 +240,7 @@ function ItemRow({
   }
 
   return (
-    <div className="module-record-row" id={`contribution-${item.id}`}>
+    <div className="module-record-row" tabIndex={-1} id={`contribution-${item.id}`}>
       {canWrite && storedGeometry ? <label className="flex gap-2 text-sm"><input type="checkbox" checked={removeGeometry} onChange={(event) => setRemoveGeometry(event.target.checked)} />Withhold the drawing and coordinates from the public copy</label> : null}
       {canWrite && item.photo_url ? <label className="flex gap-2 text-sm"><input type="checkbox" checked={removePhoto} onChange={(event) => setRemovePhoto(event.target.checked)} />Withhold photograph from the public copy</label> : null}
       <div className="module-record-head">
@@ -519,6 +522,14 @@ export function EngagementItemRegistry({
   const activePage = Math.min(page, pageCount - 1);
   const pageItems = useMemo(() => filteredItems.slice(activePage * 25, (activePage + 1) * 25), [filteredItems, activePage]);
   const mapItems = useMemo(() => pageItems.map(item => ({...item,latitude:item.latitude ?? null,longitude:item.longitude ?? null})), [pageItems]);
+  const [result, setResult] = useState<{ id: string; status: string } | null>(null);
+  const resultRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (result) resultRef.current?.focus();
+  }, [result]);
+  const nextWaiting = result && filteredItems.find((item) =>
+    item.id !== result.id && (item.status === "pending" || item.status === "flagged")
+  );
   const selected = pageItems.find((item) => item.id === selectedId) ?? pageItems[0];
 
   return (
@@ -652,13 +663,26 @@ export function EngagementItemRegistry({
         </div>
         <p className="text-sm text-muted-foreground">Select a list entry or an available map marker to {canWrite ? "review" : "read"} a contribution.</p>
         <LocationDisplayMap items={mapItems} onSelectItem={setSelectedId}/>
+        {result && (
+          <div className="space-y-2">
+            <p role="status" ref={resultRef} tabIndex={-1} className="scroll-mt-24 text-sm">
+              {result.status === "approved" ? "Comment approved." : "Comment saved."}
+            </p>
+            {nextWaiting && <Button type="button" variant="outline" onClick={() => {
+              setPage(Math.floor(filteredItems.indexOf(nextWaiting) / 25));
+              setSelectedId(nextWaiting.id);
+              setResult(null);
+              requestAnimationFrame(() => document.getElementById(`contribution-${nextWaiting.id}`)?.focus());
+            }}>Review next waiting comment</Button>}
+          </div>
+        )}
         <div className="grid gap-4 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,3fr)]">
           <nav aria-label="Contributions on this page" className="space-y-2">{pageItems.map((item) => <button type="button" key={item.id} onClick={() => setSelectedId(item.id)} aria-current={selected?.id === item.id ? "true" : undefined} className={`block w-full rounded border p-3 text-left text-sm ${selected?.id === item.id ? "border-primary bg-secondary" : ""}`}>
             <span className="block font-medium">{item.title || item.body.slice(0,90)}</span><span>{titleizeEngagementValue(item.status)} · {item.parent_item_id ? "Reply" : "Contribution"}</span>
           </button>)}</nav>
           {selected ? <div className="min-w-0 space-y-3">
             {!hasEngagementLocation(selected) ? <p>This contribution describes its location in words or has no mapped location.</p> : null}
-            <ItemRow key={`${selected.id}:${selected.updated_at}`} item={selected} categories={categories} calendar={calendar} canWrite={canWrite} />
+            <ItemRow onSaved={(status) => setResult({ id: selected.id, status })} key={`${selected.id}:${selected.updated_at}`} item={selected} categories={categories} calendar={calendar} canWrite={canWrite} />
             <Button type="button" variant="outline" disabled={filteredItems.indexOf(selected) === filteredItems.length - 1} onClick={() => {
               const next = filteredItems.indexOf(selected) + 1; setPage(Math.floor(next / 25)); setSelectedId(filteredItems[next]?.id ?? null);
             }}>{canWrite ? "Review next contribution" : "Next contribution"}</Button>

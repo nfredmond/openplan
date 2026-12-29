@@ -171,10 +171,16 @@ describe("record details", () => {
 
 describe("single contribution review reason", () => {
   it("approves one comment when the planner fills the field the refusal names", async () => {
-    render(<EngagementItemRegistry items={[item]} categories={[]} counts={counts} />);
+    render(<EngagementItemRegistry items={[item, { ...item, id: "next", title: "Next crossing" }]} categories={[]} counts={counts} />);
     fireEvent.change(screen.getByLabelText("Review reason"), { target: { value: "Checked against the crossing site visit." } });
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(updateCalls).toHaveLength(1));
+    const result = await screen.findByText("Comment approved.");
+    expect(result).toHaveFocus();
+    const next = screen.getByRole("button", { name: "Review next waiting comment" });
+    expect(result.nextElementSibling).toBe(next);
+    fireEvent.click(next);
+    await waitFor(() => expect(document.activeElement?.id).toBe("contribution-next"));
     expect(updateCalls[0]).toMatchObject({ status: "approved", review_reason: "Checked against the crossing site visit.", moderation_notes: "Checked against the crossing site visit." });
     expect(screen.queryByRole("alert")).toBeNull();
   });
