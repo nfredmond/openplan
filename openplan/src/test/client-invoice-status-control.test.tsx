@@ -115,6 +115,13 @@ describe("ClientInvoiceStatusControl", () => {
     expect(sentBody(request)).toEqual({ workspaceId: WORKSPACE_ID, status: "sent", sentDate: "2026-12-24", dueDate: null });
   });
 
+  it("says when it could not check for contract billing, and still asks for a due date", () => {
+    renderControl("draft", true, { dueDate: null, dueDateFixed: "unreadable" });
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    expect(screen.getByLabelText("Due date")).toBeRequired();
+    expect(screen.getByText("Could not check whether this invoice was billed from a contract. If it was, choose No due date.")).toBeInTheDocument();
+  });
+
   it("asks for the sent date before sending anything, starting on the workspace's day", async () => {
     const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
     vi.stubGlobal("fetch", fetchMock);

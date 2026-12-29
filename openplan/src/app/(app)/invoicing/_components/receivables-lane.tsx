@@ -206,7 +206,7 @@ export async function ReceivablesLane({
   // pickers only when the workspace has projects at all.
   const projectIds = projects.map((project) => project.id);
   // A draft billed from contract entries keeps the due date it was prepared with. When this read
-  // fails, Mark sent still asks for one, and the save says why it is refused.
+  // fails, Mark sent says so beside the due date.
   const undatedDraftIds = canWriteInvoices
     ? invoices.filter((invoice) => invoice.status === "draft" && !invoice.due_date).map((invoice) => invoice.id)
     : [];
@@ -226,7 +226,7 @@ export async function ReceivablesLane({
       "Contract billing sources could not be read."
     ),
   ]);
-  const contractBilled = new Set((contractBilledRead.data ?? []).map((source) => source.invoice_id));
+  const contractBilled = contractBilledRead.error ? "unreadable" : new Set(contractBilledRead.data?.map((source) => source.invoice_id));
   const deliverables = deliverablesRead.error
     ? []
     : ((deliverablesRead.data ?? []) as Array<{ id: string; project_id: string; title: string }>);
@@ -477,7 +477,7 @@ export async function ReceivablesLane({
                               workspaceCalendar={statusCalendar}
                               invoiceDate={invoice.invoice_date}
                               dueDate={invoice.due_date}
-                              dueDateFixed={contractBilled.has(invoice.id)}
+                              dueDateFixed={contractBilled === "unreadable" ? contractBilled : contractBilled.has(invoice.id)}
                               sentDate={invoice.sent_date}
                             />
                           </div>

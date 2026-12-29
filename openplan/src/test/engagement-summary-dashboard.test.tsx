@@ -153,6 +153,8 @@ describe("ESComplete dashboard caller", () => {
     const lane = async (canWriteInvoices: boolean) => fixed(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices, canOpenContracts: true }));
     expect(await lane(true)).toEqual([["billed", true], ["typed", false], ["dated", false], ["sent", false]]);
     expect(calls).toContainEqual({ table: "contract_billing_sources", method: "in", args: ["invoice_id", ["billed", "typed"]] });
+    results.set("contract_billing_sources", { data: null, error: { message: "timed out" } });
+    expect((await lane(true)).every(([, fixedState]) => fixedState === "unreadable")).toBe(true);
     calls.length = 0;
     await lane(false);
     expect(calls.some((call) => call.table === "contract_billing_sources")).toBe(false);
