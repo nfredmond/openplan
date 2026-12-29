@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineFormError } from "@/components/ui/form";
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -140,16 +141,6 @@ type ScenarioEntryRegistryProps = {
   /** scenarios.write, as the entry, run launch and report routes check. False shows the entries only. */
   canWrite: boolean;
 };
-
-function FormError({ error }: { error: string | null }) {
-  if (!error) return null;
-
-  return (
-    <p role="alert" className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-      {error}
-    </p>
-  );
-}
 
 function ScenarioReportCreateButton({
   projectId,
@@ -754,7 +745,7 @@ function ScenarioEntryCard({
             onChange={setAssumptions}
           />
 
-          <FormError error={error} />
+          <InlineFormError role="alert" error={error} />
 
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" size="lg" disabled={isSaving}>
