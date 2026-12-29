@@ -13,6 +13,7 @@ import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure
 import { useReimbursementCalendarDay } from "@/components/invoicing/use-reimbursement-calendar-day";
 import type { MeasureReceiptLedger } from "@/lib/measures/receipts";
 import type { UndistributedMoney } from "@/lib/measures/undistributed";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { formatMoney } from "@/lib/money/format";
 import { timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
@@ -546,7 +547,7 @@ export function MeasureFundPanel({
                   <th role="rowheader" scope="row" className="block text-left font-normal @4xl:table-cell @4xl:py-3 @4xl:pr-4">
                     <div className="font-medium">{period.periodLabel}</div>
                     <div className="text-xs text-muted-foreground">
-                      {period.periodStart} – {period.periodEnd}
+                      <span className="whitespace-nowrap">{formatWorkDeadlineDate(period.periodStart) ?? "Not recorded"}</span> to <span className="whitespace-nowrap">{formatWorkDeadlineDate(period.periodEnd) ?? "Not recorded"}</span>
                     </div>
                   </th>
                   <td role="cell" className={STACKED_CELL}>
@@ -575,7 +576,7 @@ export function MeasureFundPanel({
                         formatLedgerMoney(period.receivedAmount, currencyCode)
                       )}
                       {period.receivedOn ? (
-                        <div className="text-xs text-muted-foreground">Received {period.receivedOn}</div>
+                        <div className="text-xs text-muted-foreground">Received <span className="whitespace-nowrap">{formatWorkDeadlineDate(period.receivedOn)}</span></div>
                       ) : null}
                       {period.receiptSourceNote ? (
                         <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{period.receiptSourceNote}</div>
