@@ -1,4 +1,4 @@
-import { STUDY_AREA_BBOX_TOLERANCE } from "@/lib/models/study-area";
+import { matchRecordedStudyArea } from "@/lib/models/study-area";
 import { readCrashStudyAreaCoverage } from "@/lib/safety/crash-study-area";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -219,14 +219,7 @@ export async function GET(request: NextRequest) {
     // Search the selected area before taking the newest row, as on page load.
     // Other map consumers can still request a viewport within a larger import.
     if (!query.ingestId && query.matchArea) {
-      ingestLookup = ingestLookup.eq("status", "ready");
-      for (const [column, bound] of [
-        ["min_lon", query.minLon], ["min_lat", query.minLat],
-        ["max_lon", query.maxLon], ["max_lat", query.maxLat],
-      ] as const) {
-        ingestLookup = ingestLookup.gte(column, bound - STUDY_AREA_BBOX_TOLERANCE)
-          .lte(column, bound + STUDY_AREA_BBOX_TOLERANCE);
-      }
+      ingestLookup = matchRecordedStudyArea(ingestLookup.eq("status", "ready"), query);
     }
     if (query.projectId) {
       ingestLookup = ingestLookup.eq("project_id", query.projectId);
