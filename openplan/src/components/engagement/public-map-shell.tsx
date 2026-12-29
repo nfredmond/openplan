@@ -383,7 +383,7 @@ export function PublicMapShell({
     Comments are on the map now, so the door names what is only behind it: the
     survey first, then the team's published response, then everything else.
   */
-  const detailsView: PortalContextView | null = detailsContents.survey
+  const detailsView: PortalContextView | null = acceptingSubmissions && detailsContents.survey
     ? "survey"
     : detailsContents.closeLoop
       ? "closeloop"
@@ -479,7 +479,7 @@ export function PublicMapShell({
             testId="engagement-map-unavailable"
             className="mx-5 mt-4"
             title={t("portal.mapMissingTitle")}
-            residentMessage={t("portal.mapMissingBody")}
+            residentMessage={acceptingSubmissions ? t("portal.mapMissingBody") : ""}
           />
         ) : null}
 
