@@ -2261,22 +2261,14 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
   }
 }
 
-/*
-  The one route that still reads the shared map (the Aerial index) keeps its
-  map dock under the header on a phone, so its page starts below the dock. This
-  goes away when Aerial becomes a map-first page with its own sidebar.
-*/
-@media (max-width: 720px) {
-  body .op-cart-shell.op-cart-shell:has(.op-cart-mapdock) .op-cart-surface {
-    top: 244px;
-  }
-  /* Below the 56px header and the full width, so the button and the coverage
-     notes both fit above the page. The button's note is read out, and shown
-     once the page is hidden. */
+/* The page starts at 244px. Reserve the space below the 80px tablet
+   or 64px phone inset for the return control and scrollable coverage notes. */
+@media (max-width: 1023px) {
   .op-cart-mapdock {
-    top: 64px;
-    left: 16px;
-    width: auto;
+    max-height: 164px;
+  }
+  body[data-map-reading="true"] .op-cart-mapdock {
+    max-height: none;
   }
   .op-cart-mapread__btn[aria-pressed="false"] + .op-cart-mapread__state {
     position: absolute;
@@ -2284,6 +2276,14 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+
+@media (max-width: 720px) {
+  .op-cart-mapdock {
+    top: 64px;
+    left: 16px;
+    width: auto;
   }
 }
 
@@ -2565,14 +2565,9 @@ body[data-page-flush="true"] .op-cart-shell .op-cart-surface__body > .analysis-e
   }
 }
 
-/* Aerial on a phone: the page starts below the map's control band. The
-   older rule keys on `:has(.op-cart-mapdock)`, which did not re-apply after
-   a client-side navigation into Aerial (seen at 390px arriving from the More
-   sheet: the page began under the controls). The cause was specificity: after
-   a tap in the bar, focus stays in the rail, and the phone rule
-   `.op-cart-rail:focus-within ~ .op-cart-surface` outranks a plain surface
-   rule. These match each of its forms. */
-@media (max-width: 720px) {
+/* Keep the page below the map strip even while the rail still has focus
+   after navigation. Match each rail rule's specificity. */
+@media (max-width: 1023px) {
   body[data-surface-beside-map="true"] .op-cart-shell.op-cart-shell .op-cart-surface,
   body[data-surface-beside-map="true"] .op-cart-shell.op-cart-shell .op-cart-rail ~ .op-cart-surface,
   body[data-surface-beside-map="true"] .op-cart-shell.op-cart-shell .op-cart-rail:is(:hover, :focus-within) ~ .op-cart-surface {

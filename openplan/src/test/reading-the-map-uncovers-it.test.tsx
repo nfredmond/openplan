@@ -723,6 +723,14 @@ describe("the map-reading rules in the shell stylesheet", () => {
     expect(css).toMatch(/\.op-cart-legend\s*\{[^}]*flex-shrink: 1;/);
   });
 
+  it("bounds scrolling notes to the strip above the page until it moves away", () => {
+    const strip = css.match(/@media \(max-width: 1023px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(strip).toMatch(/\.op-cart-mapdock\s*\{[^}]*max-height: 164px/);
+    expect(strip).toMatch(/body\[data-map-reading="true"\] \.op-cart-mapdock\s*\{[^}]*max-height: none/);
+    expect(css).toMatch(/@media \(max-width: 1023px\)\s*\{[^{}]*data-surface-beside-map[^{}]*\.op-cart-surface\s*\{\s*top: 244px/);
+    expect(css).toMatch(/\.op-cart-layers\s*\{[^}]*overflow-y: auto/);
+  });
+
   /** Every rule whose selector mentions the mode, as [selector, body] pairs. */
   const modeRules = [...css.matchAll(/([^{}]*data-map-reading[^{}]*)\{([^}]*)\}/g)].map(
     (match) => [match[1].trim(), match[2]] as const
