@@ -2373,14 +2373,13 @@ export function SafetyWorkspace({
               liveFeatures={liveRead ? visibleFeatures : null}
               liveRead={liveRead}
               // No study area is the button's own message. No response is not
-              // a count of zero. A null acquisition is the route's answer that
-              // nothing is stored for this area. Any other zero with no
-              // retrieval on screen may describe another retrieval, so the
-              // note then names the next step and claims nothing about storage.
+              // a count of zero. The route looks only for a finished retrieval
+              // of exactly this area, so with none on screen a larger or
+              // unfinished one may still hold crashes here. The note then names
+              // the next step and claims nothing about storage.
               disabledReason={
                 liveRead || !bbox ? null :
                 !response ? "Nothing to export until crashes load." :
-                response.acquisition === null ? "No crashes are stored for this area, so there is nothing to export." :
                 !ingest && response.matchedCount === 0 ? "Retrieve crashes for this area first." :
                 ingest?.status === "no_coverage" ? "No source covers this area, so there is nothing to export." :
                 response.custodyWarning ? response.custodyWarning :

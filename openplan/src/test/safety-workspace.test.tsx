@@ -258,7 +258,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText(/Showing 0 of 0|No crash acquisition/)).toBeNull();
     expect(screen.getByLabelText("Crash filters")).toHaveTextContent(/nothing to filter/i);
-    expect(screen.getByText("No crashes are stored for this area, so there is nothing to export.")).toBeInTheDocument();
+    expect(screen.getByText("Retrieve crashes for this area first.")).toBeInTheDocument();
     // An import that exists but is incomplete still raises its warning.
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ...nothingStored, acquisition: undefined, custodyWarning: "Missing records are not zero." }) } as Response);
     selectStudyArea("tx-county");
