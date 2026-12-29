@@ -1,0 +1,408 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { executeSql, queryCatalog, resolveLocalDbContainer } from "./helpers/live-catalog";
+import { getLocalSupabaseEnv, LIVE_RLS, liveClient } from "./local-supabase-env";
+
+/**
+ * Migrations 20261229000100 to 20261229000300 through the real Data API.
+ *
+ * One person can edit in two workspaces, so row access alone lets them pair one
+ * workspace's record with the other's. Each link is tried four ways: to the
+ * other workspace, to nothing, to the same workspace, and by changing a stored
+ * row. The first two must get the same answer. The schema before these migrations accepts
+ * them, except where the migration says otherwise.
+ */
+const live = LIVE_RLS ? describe : describe.skip;
+
+type Row = Record<string, unknown>;
+type Records = Record<string, string>;
+
+const REFUSED = { code: "23503", message: "Linked record not found in this workspace" };
+const REFUSED_MOVE = { code: "23514", message: "A record with linked records cannot move to another workspace" };
+
+/** Row access answers these before the link check: a grant's opportunity, and a data set's project that does not exist. */
+const DENIED = { code: "42501" };
+const PERSON_CROSSED: Record<string, object> = { "funding_opportunity_attachments.opportunity_id": DENIED };
+const PERSON_MISSING: Record<string, object> = { ...PERSON_CROSSED, "data_dataset_project_links.project_id": DENIED };
+
+/** table, the rest of a valid row, the linking column, and the record it names. */
+const LINKS: Array<[table: string, row: (own: Records) => Row, column: string, target: string]> = [
+  ["model_runs", (own) => ({ workspace_id: own.workspace, run_title: "Synthetic" }), "model_id", "model"],
+  ...(
+    [
+      ["scenario_set_id", "scenarioSet"],
+      ["scenario_entry_id", "scenarioEntry"],
+      ["source_analysis_run_id", "run"],
+    ] as const
+  ).map(([column, target]): (typeof LINKS)[number] => [
+    "model_runs",
+    (own) => ({ workspace_id: own.workspace, model_id: own.model, run_title: "Synthetic" }),
+    column,
+    target,
+  ]),
+  ["scenario_entries", entryRow, "attached_run_id", "run"],
+  ["scenario_entries", entryRow, "attached_model_run_id", "modelRun"],
+  ["network_connectors", (own) => ({ package_version_id: own.packageVersion }), "zone_id", "zone"],
+  ["models", (own) => ({ workspace_id: own.workspace, title: "Synthetic", model_family: "other" }), "project_id", "project"],
+  ["models", (own) => ({ workspace_id: own.workspace, title: "Synthetic", model_family: "other" }), "scenario_set_id", "scenarioSet"],
+  ["scenario_sets", (own) => ({ workspace_id: own.workspace, title: "Synthetic" }), "project_id", "project"],
+  ["plans", (own) => ({ workspace_id: own.workspace, title: "Synthetic", plan_type: "other" }), "project_id", "project"],
+  ["programs", programRow, "project_id", "project"],
+  ["workspace_gis_layers", (own) => ({ workspace_id: own.workspace, name: randomUUID(), created_by: own.person }), "project_id", "project"],
+  ["reports", reportRow, "project_id", "project"],
+  ["reports", reportRow, "rtp_cycle_id", "rtpCycle"],
+  ["reports", reportRow, "engagement_campaign_id", "campaign"],
+  ["reports", reportRow, "land_use_plan_id", "landUsePlan"],
+  ["report_runs", (own) => ({ report_id: own.report }), "run_id", "run"],
+  ["report_runs", (own) => ({ report_id: own.report }), "model_run_id", "modelRun"],
+  ["report_runs", (own) => ({ report_id: own.report }), "county_run_id", "countyRun"],
+  ["engagement_campaigns", (own) => ({ workspace_id: own.workspace, title: "Synthetic" }), "project_id", "project"],
+  ["engagement_campaigns", (own) => ({ workspace_id: own.workspace, title: "Synthetic" }), "rtp_cycle_id", "rtpCycle"],
+  [
+    "engagement_campaigns",
+    (own) => ({ workspace_id: own.workspace, title: "Synthetic", rtp_cycle_id: own.rtpCycle }),
+    "rtp_cycle_chapter_id",
+    "rtpChapter",
+  ],
+  ["funding_opportunities", (own) => ({ workspace_id: own.workspace, title: "Synthetic" }), "project_id", "project"],
+  ["funding_opportunities", (own) => ({ workspace_id: own.workspace, title: "Synthetic" }), "program_id", "program"],
+  ["funding_awards", (own) => ({ workspace_id: own.workspace, title: "Synthetic" }), "project_id", "project"],
+  ["funding_awards", awardRow, "program_id", "program"],
+  ["funding_awards", awardRow, "funding_opportunity_id", "opportunity"],
+  ["funding_opportunity_attachments", attachmentRow, "opportunity_id", "opportunity"],
+  ["funding_opportunity_attachments", (own) => ({ ...attachmentRow(own), opportunity_id: own.opportunity }), "kb_document_id", "document"],
+  ["funding_opportunity_attachments", (own) => ({ ...attachmentRow(own), opportunity_id: own.opportunity }), "report_artifact_id", "reportArtifact"],
+  ["data_datasets", (own) => ({ workspace_id: own.workspace, name: "Synthetic" }), "connector_id", "connector"],
+  ["data_dataset_project_links", (own) => ({ dataset_id: own.dataset }), "project_id", "project"],
+  ...(["scenario_set", "report", "data_dataset", "plan", "project_record", "run"] as const).map(
+    (kind): (typeof LINKS)[number] => ["model_links", (own) => ({ model_id: own.model, link_type: kind }), "linked_id", LINK_TARGET(kind)]
+  ),
+  ...(["scenario_set", "engagement_campaign", "report", "project_record"] as const).map(
+    (kind): (typeof LINKS)[number] => ["plan_links", (own) => ({ plan_id: own.plan, link_type: kind }), "linked_id", LINK_TARGET(kind)]
+  ),
+  ...(["plan", "report", "engagement_campaign", "project_record"] as const).map(
+    (kind): (typeof LINKS)[number] => ["program_links", (own) => ({ program_id: own.program, link_type: kind }), "linked_id", LINK_TARGET(kind)]
+  ),
+  ["land_use_plan_content_nodes", (own) => ({ ...landUseRow(own), node_kind: "section", title: "Synthetic" }), "evidence_document_id", "document"],
+  [
+    "land_use_plan_process_records",
+    (own) => ({ ...landUseRow(own), plan_id: own.landUsePlan, descriptor_id: "synthetic", process_key: randomUUID() }),
+    "evidence_document_id",
+    "document",
+  ],
+  [
+    "land_use_plan_consultation_records",
+    (own) => ({ ...landUseRow(own), plan_id: own.landUsePlan, status: "initiated" }),
+    "evidence_document_id",
+    "document",
+  ],
+  ["land_use_plan_implementation_actions", (own) => ({ ...landUseRow(own), title: "Synthetic" }), "evidence_document_id", "document"],
+  ["land_use_plan_implementation_actions", (own) => ({ ...landUseRow(own), title: "Synthetic" }), "project_id", "project"],
+  ["land_use_plan_implementation_actions", (own) => ({ ...landUseRow(own), title: "Synthetic" }), "program_id", "program"],
+  ["land_use_plan_review_events", (own) => ({ ...landUseRow(own), event_kind: "hearing" }), "evidence_document_id", "document"],
+  ["land_use_plan_review_events", (own) => ({ ...landUseRow(own), event_kind: "hearing" }), "engagement_campaign_id", "campaign"],
+];
+
+function LINK_TARGET(kind: string): string {
+  return (
+    { scenario_set: "scenarioSet", data_dataset: "dataset", project_record: "project", engagement_campaign: "campaign" }[kind] ?? kind
+  );
+}
+function entryRow(own: Records): Row {
+  return { scenario_set_id: own.scenarioSet, entry_type: "alternative", label: "Synthetic", slug: randomUUID() };
+}
+function programRow(own: Records): Row {
+  return { workspace_id: own.workspace, title: "Synthetic", program_type: "other", cycle_name: "Synthetic" };
+}
+function reportRow(own: Records): Row {
+  return { workspace_id: own.workspace, title: "Synthetic", report_type: "project_status" };
+}
+function awardRow(own: Records): Row {
+  return { workspace_id: own.workspace, project_id: own.project, title: "Synthetic" };
+}
+function attachmentRow(own: Records): Row {
+  return { workspace_id: own.workspace, attachment_key: randomUUID(), title: "Synthetic" };
+}
+function landUseRow(own: Records): Row {
+  return { workspace_id: own.workspace, version_id: own.landUseVersion };
+}
+
+live("links between records stay inside one workspace", () => {
+  let service: SupabaseClient;
+  let person: SupabaseClient;
+  let personId: string;
+  let container: string;
+  let a: Records;
+  let b: Records;
+  const workspaces: string[] = [];
+
+  async function add(client: SupabaseClient, table: string, row: Row): Promise<string> {
+    const { data, error } = await client.from(table).insert(row).select().single();
+    if (error) throw new Error(`${table}: ${error.code} ${error.message}`);
+    return data.id;
+  }
+
+  /** One of everything a link can name. */
+  async function seed({ retained = true } = {}): Promise<Records> {
+    const workspace = await add(service, "workspaces", { name: "Synthetic links", slug: `synthetic-links-${randomUUID()}` });
+    workspaces.push(workspace);
+    const member = await service.from("workspace_members").insert({ workspace_id: workspace, user_id: personId, role: "member" });
+    if (member.error) throw member.error;
+    const own: Records = { workspace, person: personId };
+    const make = async (name: string, table: string, row: Row) => {
+      own[name] = await add(service, table, row);
+    };
+    await make("project", "projects", { workspace_id: workspace, name: "Synthetic" });
+    await make("run", "runs", { workspace_id: workspace, query_text: "Synthetic" });
+    await make("countyRun", "county_runs", { workspace_id: workspace, geography_id: "00000", run_name: "Synthetic" });
+    await make("model", "models", { workspace_id: workspace, title: "Synthetic", model_family: "other" });
+    if (retained) await make("modelRun", "model_runs", { workspace_id: workspace, model_id: own.model, run_title: "Synthetic" });
+    await make("scenarioSet", "scenario_sets", { workspace_id: workspace, project_id: own.project, title: "Synthetic" });
+    await make("scenarioEntry", "scenario_entries", entryRow(own));
+    await make("networkPackage", "network_packages", { workspace_id: workspace, name: "Synthetic" });
+    await make("packageVersion", "network_package_versions", { package_id: own.networkPackage, version_name: "1" });
+    await make("zone", "network_zones", { package_version_id: own.packageVersion });
+    await make("plan", "plans", { workspace_id: workspace, title: "Synthetic", plan_type: "other" });
+    await make("program", "programs", programRow(own));
+    await make("report", "reports", { ...reportRow(own), project_id: own.project });
+    await make("reportArtifact", "report_artifacts", { report_id: own.report, artifact_kind: "html" });
+    if (retained) await make("campaign", "engagement_campaigns", { workspace_id: workspace, title: "Synthetic" });
+    await make("rtpCycle", "rtp_cycles", { workspace_id: workspace, title: "Synthetic" });
+    await make("rtpChapter", "rtp_cycle_chapters", {
+      workspace_id: workspace, rtp_cycle_id: own.rtpCycle, chapter_key: "synthetic", title: "Synthetic",
+    });
+    await make("opportunity", "funding_opportunities", { workspace_id: workspace, title: "Synthetic" });
+    await make("document", "kb_documents", { workspace_id: workspace, title: "Synthetic", source_kind: "pasted_text" });
+    await make("connector", "data_connectors", { workspace_id: workspace, key: randomUUID(), display_name: "Synthetic" });
+    await make("dataset", "data_datasets", { workspace_id: workspace, name: "Synthetic" });
+    await make("landUsePlan", "land_use_plans", {
+      workspace_id: workspace, title: "Synthetic", descriptor_id: "synthetic", plan_kind_key: "synthetic",
+      authority_label: "Synthetic", geography_label: "Synthetic",
+    });
+    await make("landUseVersion", "land_use_plan_versions", {
+      workspace_id: workspace, plan_id: own.landUsePlan, version_number: 1, version_kind: "original",
+    });
+    return own;
+  }
+
+  /** Store a row an older schema would have taken, with the triggers off for this one statement. */
+  function storeOldRow(sql: string) {
+    executeSql(container, `SET session_replication_role = replica; ${sql}`);
+  }
+
+  /** An account owns the personal workspace made at sign-up, which must go first. */
+  async function removeAccount(id: string) {
+    const owned = await service.from("workspace_members").select("workspace_id").eq("user_id", id).eq("role", "owner");
+    for (const row of owned.data ?? []) await service.from("workspaces").delete().eq("id", row.workspace_id);
+    return service.auth.admin.deleteUser(id);
+  }
+
+  beforeAll(async () => {
+    const env = getLocalSupabaseEnv();
+    container = resolveLocalDbContainer();
+    service = liveClient(env.API_URL, env.SERVICE_ROLE_KEY, "links-service");
+    person = liveClient(env.API_URL, env.ANON_KEY, "links-person");
+    const email = `links-${randomUUID()}@example.test`;
+    const password = randomUUID();
+    const created = await service.auth.admin.createUser({ email, password, email_confirm: true });
+    if (created.error) throw created.error;
+    personId = created.data.user.id;
+    const signedIn = await person.auth.signInWithPassword({ email, password });
+    if (signedIn.error) throw signedIn.error;
+    a = await seed();
+    b = await seed();
+  }, 120_000);
+
+  afterAll(async () => {
+    if (!service) return;
+    // Workspaces holding a campaign or a model run are kept by design. The test database is thrown away.
+    for (const id of workspaces) await service.from("workspaces").delete().eq("id", id);
+    if (personId) await removeAccount(personId);
+  }, 60_000);
+
+  it.each(LINKS.map(([table, row, column, target]) => [`${table}.${column} names a ${target} in its own workspace only`, { table, row, column, target }] as const))(
+    "%s",
+    async (_title, { table, row, column, target }) => {
+      const crossed = await person.from(table).insert({ ...row(a), [column]: b[target] }).select();
+      const link = `${table}.${column}`;
+      expect(crossed.error, "another workspace's record").toMatchObject(PERSON_CROSSED[link] ?? REFUSED);
+      const missing = await person.from(table).insert({ ...row(a), [column]: randomUUID() }).select();
+      expect(missing.error, "a record that does not exist").toMatchObject(PERSON_MISSING[link] ?? { ...crossed.error });
+
+      const kept = await person.from(table).insert({ ...row(a), [column]: a[target] }).select().single();
+      expect(kept.error, "its own workspace's record").toBeNull();
+      const key = "id" in kept.data ? { id: kept.data.id } : { dataset_id: a.dataset, project_id: a.project };
+      const changed = await person.from(table).update({ [column]: b[target] }).match(key).select();
+      expect(changed.error, "a stored row changed to another workspace's record").toMatchObject(PERSON_CROSSED[link] ?? REFUSED);
+
+      const worker = await service.from(table).insert({ ...row(a), [column]: b[target] }).select();
+      expect(worker.error, "the service role").toMatchObject(REFUSED);
+    }
+  );
+
+  it("checks the two land-use records that only a frozen version can hold", () => {
+    // Their own checks need a frozen plan version. Those are off for this rolled-back transaction only.
+    const base = `'${a.workspace}', '${a.landUsePlan}', '${a.landUseVersion}', repeat('a', 64)`;
+    const attempt = (sql: string) =>
+      execFileSync("docker", ["exec", "-i", container, "psql", "-X", "-U", "postgres", "-d", "postgres", "-At"], {
+        encoding: "utf8",
+        stdio: ["pipe", "pipe", "pipe"],
+        input: `BEGIN;
+          ALTER TABLE public.land_use_plan_review_releases DISABLE TRIGGER land_use_plan_review_release_guard;
+          ALTER TABLE public.land_use_plan_decisions DISABLE TRIGGER land_use_plan_decisions_verify_hash;
+          DO $t$ BEGIN ${sql}; PERFORM set_config('t.result', 'accepted', true);
+          EXCEPTION WHEN foreign_key_violation THEN PERFORM set_config('t.result', SQLERRM, true); END $t$;
+          SELECT current_setting('t.result'); ROLLBACK;`,
+      });
+    const release = (column: string, method: string, id: string) =>
+      attempt(`INSERT INTO public.land_use_plan_review_releases
+        (workspace_id, plan_id, version_id, version_content_hash, round_number, review_method, review_open_on, review_close_on, ${column})
+        VALUES (${base}, 1, '${method}', '2026-01-01', '2026-02-01', '${id}')`);
+    const decision = (id: string) =>
+      attempt(`INSERT INTO public.land_use_plan_decisions
+        (workspace_id, plan_id, version_id, version_content_hash, decision_kind, decision_body, instrument_type, instrument_identifier, decided_on, supporting_document_id)
+        VALUES (${base}, 'adoption', 'Synthetic', 'Synthetic', 'Synthetic', '2026-01-01', '${id}')`);
+
+    expect(release("engagement_campaign_id", "engagement_campaign", b.campaign)).toContain(REFUSED.message);
+    expect(release("engagement_campaign_id", "engagement_campaign", a.campaign)).toContain("accepted");
+    expect(release("external_review_document_id", "external_process", b.document)).toContain(REFUSED.message);
+    expect(release("external_review_document_id", "external_process", a.document)).toContain("accepted");
+    expect(decision(b.document)).toContain(REFUSED.message);
+    expect(decision(a.document)).toContain("accepted");
+  });
+
+  it("tells a stranger nothing about what belongs to a workspace", async () => {
+    const row = { workspace_id: a.workspace, run_title: "Synthetic" };
+    const anonymous = liveClient(getLocalSupabaseEnv().API_URL, getLocalSupabaseEnv().ANON_KEY, "links-stranger");
+    const right = await anonymous.from("model_runs").insert({ ...row, model_id: a.model });
+    const wrong = await anonymous.from("model_runs").insert({ ...row, model_id: b.model });
+    expect(right.error).toMatchObject({ code: "42501" });
+    expect({ ...wrong.error }).toEqual({ ...right.error });
+  });
+
+  it("refuses to move a linked record, or a row away from what it links to", async () => {
+    const run = await add(person, "model_runs", { workspace_id: a.workspace, model_id: a.model, run_title: "Synthetic" });
+    const moved = await person.from("model_runs").update({ workspace_id: b.workspace }).eq("id", run).select();
+    expect(moved.error).toMatchObject(REFUSED);
+
+    const model = await person.from("models").update({ workspace_id: b.workspace }).eq("id", a.model).select();
+    expect(model.error).toMatchObject(REFUSED_MOVE);
+    const project = await person.from("projects").update({ workspace_id: b.workspace }).eq("id", a.project).select();
+    expect(project.error).toMatchObject(REFUSED_MOVE);
+
+    // An entry a run names cannot go to the other workspace's scenario set, and
+    // can go to another set in its own workspace.
+    const entry = await add(person, "scenario_entries", entryRow(a));
+    await add(person, "model_runs", { workspace_id: a.workspace, model_id: a.model, scenario_entry_id: entry, run_title: "Synthetic" });
+    const away = await person.from("scenario_entries").update({ scenario_set_id: b.scenarioSet }).eq("id", entry).select();
+    expect(away.error).toMatchObject(REFUSED_MOVE);
+    const sibling = await add(person, "scenario_sets", { workspace_id: a.workspace, project_id: a.project, title: "Synthetic" });
+    const within = await person.from("scenario_entries").update({ scenario_set_id: sibling }).eq("id", entry).select();
+    expect(within.error).toBeNull();
+    expect(within.data).toHaveLength(1);
+
+    // Nothing links to this one, so it can move.
+    const plan = await add(person, "plans", { workspace_id: a.workspace, title: "Synthetic", plan_type: "other" });
+    const free = await person.from("plans").update({ workspace_id: b.workspace }).eq("id", plan).select();
+    expect(free.error).toBeNull();
+    expect(free.data).toHaveLength(1);
+  });
+
+  it("leaves an old crossing row editable and lets its parents be deleted", async () => {
+    const otherSet = await add(service, "scenario_sets", { workspace_id: b.workspace, project_id: b.project, title: "Synthetic" });
+    const run = randomUUID();
+    storeOldRow(
+      `INSERT INTO public.model_runs (id, workspace_id, model_id, scenario_set_id, run_title)
+       VALUES ('${run}', '${a.workspace}', '${a.model}', '${otherSet}', 'Synthetic')`
+    );
+    const edited = await person
+      .from("model_runs")
+      .update({ run_title: "Renamed", workspace_id: a.workspace, scenario_set_id: otherSet })
+      .eq("id", run)
+      .select();
+    expect(edited.error).toBeNull();
+    expect(edited.data).toHaveLength(1);
+
+    const parent = await service.from("scenario_sets").delete().eq("id", otherSet).select();
+    expect(parent.error).toBeNull();
+    const left = await service.from("model_runs").select("scenario_set_id").eq("id", run).single();
+    expect(left.data).toEqual({ scenario_set_id: null });
+  });
+
+  it("deletes linked parents, a whole workspace and an account", async () => {
+    // Links to a model run and to what it names, cleared as each parent goes.
+    const extra = await seed();
+    const run = await add(service, "model_runs", {
+      workspace_id: extra.workspace, model_id: extra.model, scenario_set_id: extra.scenarioSet,
+      scenario_entry_id: extra.scenarioEntry, source_analysis_run_id: extra.run, run_title: "Synthetic",
+    });
+    for (const [table, id] of [["runs", extra.run], ["scenario_sets", extra.scenarioSet]]) {
+      const gone = await service.from(table).delete().eq("id", id).select("id");
+      expect(gone.error, table).toBeNull();
+      expect(gone.data, table).toHaveLength(1);
+    }
+    const cleared = await service
+      .from("model_runs").select("scenario_set_id, scenario_entry_id, source_analysis_run_id").eq("id", run).single();
+    expect(cleared.data).toEqual({ scenario_set_id: null, scenario_entry_id: null, source_analysis_run_id: null });
+
+    // A workspace that holds a campaign or a model run keeps it, and could not be deleted before these migrations either.
+    const own = await seed({ retained: false });
+    await add(service, "scenario_entries", { ...entryRow(own), attached_run_id: own.run });
+    await add(service, "report_runs", { report_id: own.report, run_id: own.run });
+    await add(service, "model_links", { model_id: own.model, link_type: "plan", linked_id: own.plan });
+    await add(service, "funding_awards", { ...awardRow(own), program_id: own.program, funding_opportunity_id: own.opportunity });
+    await add(service, "land_use_plan_content_nodes", {
+      ...landUseRow(own), node_kind: "section", title: "Synthetic", evidence_document_id: own.document,
+    });
+    for (const [table, id] of [
+      ["plans", own.plan], ["kb_documents", own.document], ["programs", own.program],
+    ]) {
+      const gone = await service.from(table).delete().eq("id", id).select("id");
+      expect(gone.error, table).toBeNull();
+      expect(gone.data, table).toHaveLength(1);
+    }
+    const workspace = await service.from("workspaces").delete().eq("id", own.workspace).select("id");
+    expect(workspace.error).toBeNull();
+    expect(workspace.data).toHaveLength(1);
+
+    const email = `links-${randomUUID()}@example.test`;
+    const leaver = await service.auth.admin.createUser({ email, password: randomUUID(), email_confirm: true });
+    if (leaver.error) throw leaver.error;
+    const plan = await add(service, "plans", {
+      workspace_id: a.workspace, project_id: a.project, title: "Synthetic", plan_type: "other", created_by: leaver.data.user.id,
+    });
+    const deleted = await removeAccount(leaver.data.user.id);
+    expect(deleted.error).toBeNull();
+    const kept = await service.from("plans").select("created_by, project_id").eq("id", plan).single();
+    expect(kept.data).toEqual({ created_by: null, project_id: a.project });
+  });
+
+  it("pairs every checked link with a move check and watches every column it names", () => {
+    // Read from the installed triggers, so a link added to one side alone fails here.
+    const rows = queryCatalog(
+      container,
+      `WITH t AS (
+         SELECT tgrelid::regclass::text AS tab, tgname, tgattr::int2[] AS attrs, tgrelid,
+                string_to_array(encode(tgargs, 'escape'), '\\000') AS args
+           FROM pg_trigger WHERE tgname IN ('A_same_workspace_links', 'linked_record_keeps_workspace')
+       ), links AS (
+         SELECT tab, split_part(a, '=', 1) AS col, split_part(a, '=', 2) AS target, attrs, tgrelid
+           FROM t, unnest(args[1:array_length(args, 1) - 1]) a WHERE tgname = 'A_same_workspace_links'
+       ), moves AS (
+         SELECT tab, a AS child FROM t, unnest(args[1:array_length(args, 1) - 1]) a
+          WHERE tgname = 'linked_record_keeps_workspace'
+       )
+       SELECT 'unwatched ' || tab || '.' || col FROM links l
+        WHERE NOT EXISTS (SELECT 1 FROM pg_attribute x WHERE x.attrelid = l.tgrelid AND x.attname = l.col AND x.attnum = ANY (l.attrs))
+       UNION ALL
+       SELECT 'no move check ' || target || ' for ' || tab || '.' || col FROM links
+        WHERE target <> '' AND target NOT LIKE '@%'
+          AND NOT EXISTS (SELECT 1 FROM moves m WHERE m.tab = target AND m.child = links.tab || '.' || links.col)
+       UNION ALL
+       SELECT 'links checked: ' || count(*) FROM links WHERE target <> ''`
+    );
+    expect(rows).toEqual([expect.stringMatching(/^links checked: [4-9]\d$/)]);
+  });
+});
