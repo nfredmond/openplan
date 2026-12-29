@@ -43,7 +43,7 @@ export function ActualEntry({ programId, data, save, disabled, timeZone }: { pro
    <fieldset disabled={disabled} className="space-y-4 min-w-0">
    <div className="grid gap-4 md:grid-cols-2">
     <SelectField label="Attribution revision" value={command.revisionId} onChange={v => patch({ revisionId: v, allocations: [] })}>{data.revisions.map(r => <option key={r.id} value={r.id}>Revision {r.revision}</option>)}</SelectField>
-    {data.canManage && <SelectField label="Entry kind" value={command.kind} onChange={v => patch({ kind: v as ActualCommand["kind"] })}>{["labor", "expense", "opening", "commitment", "billed", "payment"].map(k => <option key={k}>{k}</option>)}</SelectField>}
+    {data.canManage && <SelectField label="Entry kind" value={command.kind} onChange={v => patch({ kind: v as ActualCommand["kind"] })}>{["labor", "expense", "opening", "commitment", "billed", "payment"].map(k => <option key={k} value={k}>{workProgramWord(k)}</option>)}</SelectField>}
     <Field label="Entry date" type="date" value={command.entryDate} onChange={v => patch({ entryDate: v })}/>
     <Field label="Stable source key" value={command.sourceKey} onChange={v => patch({ sourceKey: v })}/>
     <Field label="Source reference" value={command.sourceReference} onChange={v => patch({ sourceReference: v })}/>

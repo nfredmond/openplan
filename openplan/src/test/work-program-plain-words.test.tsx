@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ActualEntry } from "@/components/programs/work-program/actual-entry";
 import { reimbursementEventWord, WorkProgramCalendar, workProgramWord } from "@/components/programs/work-program/display";
 import { WorkProgramExports } from "@/components/programs/work-program/exports";
 import { WorkProgramSources } from "@/components/programs/work-program/sources";
@@ -77,6 +78,13 @@ describe("the work program says stored values in plain words", () => {
     expect(screen.getByText(/Last year's program · Predecessor · 4 PDF pages/)).toBeInTheDocument();
     container.querySelectorAll("details").forEach(node => { if (!node.textContent?.startsWith("Technical details")) node.setAttribute("open", ""); });
     expect(visibleWords(container)).not.toContain(hash);
+  });
+
+  it("offers entry kinds in words and still saves the stored value", () => {
+    render(<ActualEntry programId="program" disabled={false} save={vi.fn()} data={{ canManage: true, staff: [], revisions: [] }} />);
+    const kinds = within(screen.getByLabelText("Entry kind")).getAllByRole("option") as HTMLOptionElement[];
+    expect(kinds.map(kind => kind.textContent)).toEqual(["Labor", "Expense", "Opening balance", "Commitment", "Billed", "Payment"]);
+    expect(kinds.map(kind => kind.value)).toEqual(["labor", "expense", "opening", "commitment", "billed", "payment"]);
   });
 
   it.each([["not_prepared", "Not made yet"], ["queued", "Waiting to start"], ["pending", "Waiting for review"], ["accepted", "Accepted"], [null, "Unknown"]])("words %s", (value, words) => {
