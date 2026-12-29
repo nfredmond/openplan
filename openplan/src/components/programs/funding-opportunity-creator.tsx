@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/guided-flow";
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { FUNDING_OPPORTUNITY_STATUS_OPTIONS } from "@/lib/programs/catalog";
-import { UTC_TIME_ZONE, instantFromWallClock, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type ProgramOption = {
   id: string;
@@ -304,9 +304,9 @@ export function FundingOpportunityCreator({
           ownerLabel: values.ownerLabel || undefined,
           cadenceLabel: values.cadenceLabel || undefined,
           expectedAwardAmount: expectedAward.value ?? undefined,
-          opensAt: instantFromWallClock(values.opensAt, timeZone) ?? undefined,
-          closesAt: instantFromWallClock(values.closesAt, timeZone) ?? undefined,
-          decisionDueAt: instantFromWallClock(values.decisionDueAt, timeZone) ?? undefined,
+          opensAt: typedInstant(values.opensAt, timeZone, "when it opens") ?? undefined,
+          closesAt: typedInstant(values.closesAt, timeZone, "when it closes") ?? undefined,
+          decisionDueAt: typedInstant(values.decisionDueAt, timeZone, "the expected decision") ?? undefined,
           summary: values.summary || undefined,
         }),
       });

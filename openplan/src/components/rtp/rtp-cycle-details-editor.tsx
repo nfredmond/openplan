@@ -20,7 +20,7 @@ import { Loader2, PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { UTC_TIME_ZONE, dateTimeInputOf, instantFromWallClock, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, dateTimeInputOf, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 export type RtpCycleDetailsEditorProps = {
   rtpCycleId: string;
@@ -127,8 +127,8 @@ export function RtpCycleDetailsEditor({
           horizonStartYear: startYear,
           horizonEndYear: endYear,
           adoptionTargetDate: adoptionTargetDate || null,
-          publicReviewOpenAt: instantFromWallClock(publicReviewOpenAt, timeZone),
-          publicReviewCloseAt: instantFromWallClock(publicReviewCloseAt, timeZone),
+          publicReviewOpenAt: typedInstant(publicReviewOpenAt, timeZone, "when public review opens"),
+          publicReviewCloseAt: typedInstant(publicReviewCloseAt, timeZone, "when public review closes"),
           summary: summary.trim() || null,
           anchorLatitude: hasLatitude ? Number(anchorLatitude) : null,
           anchorLongitude: hasLongitude ? Number(anchorLongitude) : null,

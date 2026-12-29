@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/guided-flow";
 import { RTP_CYCLE_STATUS_OPTIONS } from "@/lib/rtp/catalog";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
-import { UTC_TIME_ZONE, instantFromWallClock, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type CreateResponse = {
   rtpCycleId: string;
@@ -288,8 +288,8 @@ export function RtpCycleCreator({ calendar }: {
           horizonStartYear: values.horizonStartYear ? Number(values.horizonStartYear) : undefined,
           horizonEndYear: values.horizonEndYear ? Number(values.horizonEndYear) : undefined,
           adoptionTargetDate: values.adoptionTargetDate || undefined,
-          publicReviewOpenAt: instantFromWallClock(values.publicReviewOpenAt, timeZone) ?? undefined,
-          publicReviewCloseAt: instantFromWallClock(values.publicReviewCloseAt, timeZone) ?? undefined,
+          publicReviewOpenAt: typedInstant(values.publicReviewOpenAt, timeZone, "when public review opens") ?? undefined,
+          publicReviewCloseAt: typedInstant(values.publicReviewCloseAt, timeZone, "when public review closes") ?? undefined,
           summary: values.summary || undefined,
           anchorLatitude: values.anchorLatitude.trim() ? Number(values.anchorLatitude) : undefined,
           anchorLongitude: values.anchorLongitude.trim()

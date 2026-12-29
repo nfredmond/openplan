@@ -21,7 +21,7 @@ import {
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
 import { AssigneePicker } from "@/components/workspaces/assignee-picker";
-import { UTC_TIME_ZONE, instantFromWallClock, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * The record types this composer can create, in the order it presents them.
@@ -495,7 +495,7 @@ export function ProjectRecordComposer({
         assigneeUserId: values.submittalAssignee ?? undefined,
         referenceNumber: values.submittalReferenceNumber,
         dueDate: values.submittalDueDate,
-        submittedAt: instantFromWallClock(values.submittalSubmittedAt, timeZone) ?? undefined,
+        submittedAt: typedInstant(values.submittalSubmittedAt, timeZone, "the submittal") ?? undefined,
         reviewCycle: Number.parseInt(values.submittalReviewCycle, 10) || 1,
         notes: values.submittalNotes,
       }),
@@ -944,7 +944,7 @@ export function ProjectRecordComposer({
         rationale: values.decisionRationale,
         status: values.decisionStatus,
         impactSummary: values.decisionImpact,
-        decidedAt: instantFromWallClock(values.decisionAt, timeZone) ?? undefined,
+        decidedAt: typedInstant(values.decisionAt, timeZone, "the decision") ?? undefined,
       }),
   });
 
@@ -1017,7 +1017,7 @@ export function ProjectRecordComposer({
         recordType: "meeting",
         title: values.meetingTitle,
         notes: values.meetingNotes,
-        meetingAt: instantFromWallClock(values.meetingAt, timeZone) ?? undefined,
+        meetingAt: typedInstant(values.meetingAt, timeZone, "the meeting") ?? undefined,
         attendeesSummary: values.meetingAttendees,
       }),
   });

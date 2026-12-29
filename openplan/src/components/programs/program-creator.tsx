@@ -17,7 +17,7 @@ import {
   PROGRAM_STATUS_OPTIONS,
   PROGRAM_TYPE_OPTIONS,
 } from "@/lib/programs/catalog";
-import { UTC_TIME_ZONE, instantFromWallClock, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type ProjectOption = {
   id: string;
@@ -314,8 +314,8 @@ export function ProgramCreator({
           cadenceLabel: values.cadenceLabel || undefined,
           fiscalYearStart: values.fiscalYearStart ? Number(values.fiscalYearStart) : undefined,
           fiscalYearEnd: values.fiscalYearEnd ? Number(values.fiscalYearEnd) : undefined,
-          nominationDueAt: instantFromWallClock(values.nominationDueAt, timeZone) ?? undefined,
-          adoptionTargetAt: instantFromWallClock(values.adoptionTargetAt, timeZone) ?? undefined,
+          nominationDueAt: typedInstant(values.nominationDueAt, timeZone, "when nominations are due") ?? undefined,
+          adoptionTargetAt: typedInstant(values.adoptionTargetAt, timeZone, "the adoption target") ?? undefined,
           summary: values.summary || undefined,
         }),
       });

@@ -152,6 +152,28 @@ describe("ProjectRecordComposer — deliverable budget fields", () => {
     expect("assigneeUserId" in payload).toBe(false);
   });
 
+  // A browser accepts a five-digit year. The meeting was then saved with no time.
+  it("refuses a meeting time it cannot read and keeps what was typed", async () => {
+    render(
+      <ProjectRecordComposer
+        projectId={PROJECT_ID}
+        workspaceId={WORKSPACE_ID}
+        calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }}
+      />
+    );
+    fireEvent.click(screen.getByTestId("project-record-open-meeting"));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Design review" } });
+    fireEvent.change(screen.getByLabelText("Meeting date and time (America/Chicago)"), {
+      target: { value: "20277-12-10T08:00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add the meeting" }));
+
+    expect(await screen.findByText("Enter a date and time for the meeting.")).toBeInTheDocument();
+    expect(recordCalls(fetchMock)).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Add the meeting" })).toBeInTheDocument();
+  });
+
   // The times were read on the browser's clock, while the lists and the edit
   // form show the workspace's.
   it("reads a meeting time on the workspace's clock and names it beside the field", async () => {

@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const refreshMock = vi.fn();
@@ -153,6 +153,45 @@ describe("the plan cycle creator", () => {
       screen.getAllByText(/Give the plan a name before you create it/i).length
     ).toBeGreaterThanOrEqual(1);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  // A browser accepts a five-digit year. The creator dropped the date, and the
+  // edit form sent null, which means clear the saved one.
+  it("refuses a review time it cannot read, on the new plan form and the edit form", async () => {
+    openToArea();
+    next();
+    fireEvent.change(screen.getByLabelText("Public review closes (America/Chicago)"), {
+      target: { value: "20277-02-19T17:00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create the plan" }));
+    expect(await screen.findByText("Enter a date and time for when public review closes.")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    cleanup();
+
+    render(
+      <RtpCycleDetailsEditor
+        rtpCycleId="22222222-2222-4222-8222-222222222222"
+        initialTitle="2050 Regional Transportation Plan"
+        initialGeographyLabel={null}
+        initialHorizonStartYear={null}
+        initialHorizonEndYear={null}
+        initialAdoptionTargetDate={null}
+        initialPublicReviewOpenAt="2027-01-05T15:00:00.000Z"
+        initialPublicReviewCloseAt={null}
+        initialSummary={null}
+        initialAnchorLatitude={null}
+        initialAnchorLongitude={null}
+        calendar={CHICAGO}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit plan details" }));
+    fireEvent.change(screen.getByLabelText("Public review opens (America/Chicago)"), {
+      target: { value: "20277-01-05T09:00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(await screen.findByText("Enter a date and time for when public review opens.")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Public review opens (America/Chicago)")).toHaveValue("20277-01-05T09:00");
   });
 
   // The edit form showed and read the review window on the browser's clock, so

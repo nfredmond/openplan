@@ -18,7 +18,7 @@ import {
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
 import { lapseDateToIsoInstant } from "@/components/projects/award-expenditure-deadline-control";
-import { UTC_TIME_ZONE, instantFromWallClock, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * "Fully spent" is deliberately absent from the spending-status select here.
@@ -355,7 +355,7 @@ export function ProjectFundingAwardCreator({
           awardedAmount: values.awardedAmount ? Number(values.awardedAmount) : 0,
           matchAmount: values.matchAmount ? Number(values.matchAmount) : 0,
           matchPosture: values.matchPosture,
-          obligationDueAt: instantFromWallClock(values.obligationDueAt, timeZone) ?? undefined,
+          obligationDueAt: typedInstant(values.obligationDueAt, timeZone, "the obligation deadline") ?? undefined,
           obligatedOn: values.obligatedOn || undefined,
           // The day that was typed, stored as the lapse date field stores it.
           expenditureDeadlineAt: lapseDateToIsoInstant(values.expenditureDeadlineAt) ?? undefined,
