@@ -600,6 +600,20 @@ type Candidate = {
 /** One position in the file's units to longitude/latitude degrees. */
 type PositionTransform = (x: number, y: number) => [number, number];
 
+/** The columns of a format whose shapes carry their own attributes (GeoJSON, KML), in file order. */
+function fieldsOf(candidates: Candidate[]): SpatialFileAttributeField[] {
+  const types = new Map<string, SpatialFileAttributeField["type"] | null>();
+  for (const { properties } of candidates) {
+    for (const [name, value] of Object.entries(properties)) {
+      const type = value === null || value === undefined ? null
+        : typeof value === "number" ? "number" : typeof value === "boolean" ? "boolean" : "text";
+      const seen = types.get(name);
+      types.set(name, seen && type && seen !== type ? "text" : (seen ?? type));
+    }
+  }
+  return [...types].map(([name, type]) => ({ name, type: type ?? "text" }));
+}
+
 type ReaderResult =
   | {
       ok: true;
@@ -816,7 +830,7 @@ function normalize(
       number,
       number,
     ],
-    attributeFields: read.attributeFields ?? [],
+    attributeFields: read.attributeFields ?? fieldsOf(candidates),
     attributeEncoding: read.attributeEncoding ?? null,
     attributesUnavailableReason: read.attributesUnavailableReason ?? null,
   };
