@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Loader2, Pencil, Plus, Trash2, ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -226,7 +226,7 @@ function moved<T>(rows: T[], index: number, delta: -1 | 1): T[] | null {
  * other's row left the screen: saved, but looking lost, which a planner fixes
  * by adding it again.
  */
-function OptionManager({ campaignId, question, canWrite, onChange }: { campaignId: string; question: QuestionRow; canWrite: boolean; onChange: (update: (current: OptionRow[]) => OptionRow[]) => void }) {
+function OptionManager({ campaignId, question, canWrite, onChange, onUnsaved }: { campaignId: string; question: QuestionRow; canWrite: boolean; onChange: (update: (current: OptionRow[]) => OptionRow[]) => void; /** Told when an option is typed or on its way but not yet saved. */ onUnsaved: (unsaved: boolean) => void }) {
   const { confirm, confirmDialog } = useConfirmDialog();
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
@@ -245,6 +245,13 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
   const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   const options = question.options ?? [];
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}/options`;
+  const unsaved =
+    locked || label.trim() !== "" || (editing !== null && editing.label.trim() !== options.find((option) => option.id === editing.id)?.label);
+  useEffect(() => {
+    onUnsaved(unsaved);
+    // Closing the card drops what was typed here.
+    return () => onUnsaved(false);
+  }, [unsaved, onUnsaved]);
 
   /** Typing in a box, or leaving it, answers the refusal shown beside that box only. */
   const answerNameError = (at: string) => setNameError((current) => (current?.at === at ? null : current));
@@ -701,13 +708,47 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
   // What this card opened with or last saved. A save names only what differs.
   const [saved, setSaved] = useState(fields);
   const [nothingToSave, setNothingToSave] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // Which of the card's own writes is on its way. One at a time, and the settings are held still.
+  const [pending, setPending] = useState<"save" | "publish" | "archive" | "delete" | null>(null);
+  const busy = pending !== null;
+  const [optionUnsaved, setOptionUnsaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const settings = useRef<HTMLFieldSetElement>(null);
   const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   const def = SURVEY_QUESTION_TYPES[question.question_type];
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}`;
   const problem = questionProblem(question);
+  const published = !isDraft(question);
+  // Publishing puts the saved question in front of residents, and so does
+  // restoring a published one. What is on screen has to be that question.
+  const goesLive = !published ? "publishing" : !question.is_active ? "restoring" : null;
+  const changed = Object.keys(changedFields(saved, fields)).length > 0;
+  const notReady = !goesLive
+    ? null
+    : optionUnsaved
+      ? `Finish your option change before ${goesLive}.`
+      : changed
+        ? `Save your changes before ${goesLive}.`
+        : problem;
+  const notReadyId = `${question.id}-not-ready`;
+
+  /** Send one of the card's own writes, with the card held still until it answers. */
+  async function run(action: NonNullable<typeof pending>, failure: string, write: () => Promise<void>) {
+    setError(null);
+    setPending(action);
+    try {
+      await write();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : failure);
+    } finally {
+      setPending(null);
+      returnFocus(`${question.id}:${action}`, `${question.id}:save`);
+    }
+  }
+  async function patch(changes: Record<string, unknown>) {
+    const payload = await api(base, "PATCH", changes);
+    onUpdate((current) => ({ ...(payload.question as QuestionRow), options: current.options }));
+  }
 
   async function save() {
     // An unreadable total stays on screen with its reason, and nothing is sent.
@@ -716,26 +757,14 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
     const changes = changedFields(saved, fields);
     setNothingToSave(Object.keys(changes).length === 0);
     if (Object.keys(changes).length === 0) return;
-    setBusy(true);
-    try {
-      const payload = await api(base, "PATCH", changes);
+    await run("save", "Failed to save question", async () => {
+      await patch(changes);
       setSaved(fields);
-      onUpdate((current) => ({ ...(payload.question as QuestionRow), options: current.options }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save question");
-    } finally {
-      setBusy(false);
-      returnFocus(`${question.id}:save`);
-    }
+    });
   }
   async function toggleArchive() {
-    setError(null);
-    try {
-      const payload = await api(base, "PATCH", { isActive: !question.is_active });
-      onUpdate((current) => ({ ...(payload.question as QuestionRow), options: current.options }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update question");
-    }
+    if (goesLive === "restoring" && focusInvalidAmount(settings.current)) return;
+    await run("archive", "Failed to update question", () => patch({ isActive: !question.is_active }));
   }
   /**
    * The one control that puts a question in front of the public.
@@ -746,22 +775,15 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
    * Save would make it something that happens while doing something else.
    */
   async function togglePublished() {
-    setError(null);
-    try {
-      const payload = await api(base, "PATCH", { status: isDraft(question) ? "published" : "draft" });
-      onUpdate((current) => ({ ...(payload.question as QuestionRow), options: current.options }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update question");
-    }
+    // A total that cannot be read is on screen but not in the saved question.
+    if (goesLive === "publishing" && focusInvalidAmount(settings.current)) return;
+    await run("publish", "Failed to update question", () => patch({ status: published ? "draft" : "published" }));
   }
   async function del() {
-    setError(null);
-    try {
+    await run("delete", "Failed to delete question", async () => {
       await api(base, "DELETE");
       onRemove(question.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete question");
-    }
+    });
   }
 
   return (
@@ -819,33 +841,45 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
               question={question}
               canWrite={canWrite}
               onChange={(update) => onUpdate((current) => ({ ...current, options: update(current.options ?? []) }))}
+              onUnsaved={setOptionUnsaved}
             />
           ) : null}
           {error ? <p role="alert" className={ERROR_CLASS}>{error}</p> : null}
-          {nothingToSave && Object.keys(changedFields(saved, fields)).length === 0 ? (
+          {nothingToSave && !changed ? (
             <p role="status" className="text-sm text-foreground">No changes to save.</p>
           ) : null}
           {/* These wait for a move to finish: it is rewriting positions, and a question deleted or archived under it would come back or break the order check. */}
           {canWrite ? (
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" data-focus-key={`${question.id}:save`} onClick={() => void save()} disabled={busy || move.saving}>
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save
+                {pending === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save
               </Button>
               <Button
                 type="button"
-                variant={isDraft(question) ? "default" : "outline"}
+                variant={published ? "outline" : "default"}
                 size="sm"
-                disabled={move.saving}
+                data-focus-key={`${question.id}:publish`}
+                disabled={busy || move.saving || (goesLive === "publishing" && notReady !== null)}
+                aria-describedby={goesLive === "publishing" && notReady ? notReadyId : undefined}
                 onClick={() => void togglePublished()}
               >
-                {isDraft(question) ? "Publish to the public survey" : "Unpublish"}
+                {pending === "publish" ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {published ? "Unpublish" : "Publish to the public survey"}
               </Button>
-              <Button type="button" variant="outline" size="sm" disabled={move.saving} onClick={() => void toggleArchive()}>
-                {question.is_active ? "Archive" : "Restore"}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-focus-key={`${question.id}:archive`}
+                disabled={busy || move.saving || (goesLive === "restoring" && notReady !== null)}
+                aria-describedby={goesLive === "restoring" && notReady ? notReadyId : undefined}
+                onClick={() => void toggleArchive()}
+              >
+                {pending === "archive" ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {question.is_active ? "Archive" : "Restore"}
               </Button>
-              <Button type="button" variant="ghost" size="sm" disabled={move.saving} onClick={() => void del()}>
-                <Trash2 className="h-4 w-4" /> Delete
+              <Button type="button" variant="ghost" size="sm" data-focus-key={`${question.id}:delete`} disabled={busy || move.saving} onClick={() => void del()}>
+                {pending === "delete" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Delete
               </Button>
+              {notReady ? <p id={notReadyId} className="text-sm text-muted-foreground">{notReady}</p> : null}
             </div>
           ) : null}
         </fieldset>
