@@ -371,14 +371,8 @@ export function formatInvoiceQueueReason(reason: string) {
   return reason.replace(/^Exact award relink is ready now:\s*/i, "");
 }
 
-export function formatDateTime(value: string | null | undefined) {
-  if (!value) return "Not set";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
 /**
- * Deadline-aware variant of formatDateTime. Records created from grants.gov
+ * An opportunity date with its time. Records created from grants.gov
  * synopses carry synthetic sentinel times (00:00:00Z opens, 23:59:59Z closes)
  * because the API publishes dates only — rendering those as precise local
  * timestamps would fabricate a deadline time. Sentinels render date-only,

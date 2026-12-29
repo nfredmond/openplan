@@ -14,7 +14,7 @@ import {
 import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
 import { formatCurrency } from "@/lib/grants/award-currency";
 import { rebuildProjectRtpPosture } from "@/lib/projects/rtp-posture-writeback";
-import { loadWorkspaceCalendar, todayIn, todayInWorkspace, timeZoneInputLabel } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, todayIn, todayInWorkspace, timeZoneInputLabel, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { FUNDING_AWARD_CLOSED_SPENDING_STATUS } from "@/lib/programs/catalog";
 
 /**
@@ -299,7 +299,7 @@ async function loadFinancialCloseoutCalendar(
   instant: Date
 ): Promise<CloseoutCalendar | FundingAwardClosureRefusal> {
   const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
-  if (calendar.readError || (calendar.setting && calendar.source !== "workspace_setting")) {
+  if (!verifiedCalendar(calendar)) {
     return {
       outcome: "refused",
       status: 503,

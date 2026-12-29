@@ -15,7 +15,9 @@ import {
   type MeasureClaimStatus,
 } from "@/lib/measures/claims";
 import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure-form-shell";
+import { useReimbursementCalendarDay } from "@/components/invoicing/use-reimbursement-calendar-day";
 import { formatMoney } from "@/lib/money/format";
+import { timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * Deciding one claim records a decision about public money.
@@ -90,6 +92,8 @@ type ClaimDecisionControlsProps = {
   /** True for anyone who may change workspace content: attach backup, discard a draft. */
   canWrite: boolean;
   attachableDocuments: ClaimAttachableDocument[];
+  /** Absent when the workspace calendar could not be read. The server then decides whether a payment date is in the future. */
+  workspaceCalendar?: WorkspaceCalendar | null;
 };
 
 /** Keep the named claim and save feedback while a new version resets its controls. */
@@ -168,6 +172,7 @@ function ClaimVersionControls({
   canDecide,
   canWrite,
   attachableDocuments,
+  workspaceCalendar = null,
   beginTransition,
   clearReceipt,
 }: ClaimDecisionControlsProps & {
@@ -192,6 +197,9 @@ function ClaimVersionControls({
   const [denialReason, setDenialReason] = useState("");
   const [paidOn, setPaidOn] = useState("");
   const [paymentReference, setPaymentReference] = useState("");
+  // The workspace's day, followed only while a payment date is being entered.
+  const { today, refreshToday } = useReimbursementCalendarDay(canDecide ? workspaceCalendar : null, pending === "paid");
+  const paidInFuture = Boolean(today) && paidOn > today;
   const [attaching, setAttaching] = useState(false);
   const [kbDocumentId, setKbDocumentId] = useState("");
   const [documentRole, setDocumentRole] = useState("other");
@@ -240,7 +248,7 @@ function ClaimVersionControls({
     if (
       state.busy || transitionInFlight.current || pendingAction.current !== next ||
       !claim.updatedAt || !allowed.includes(next) ||
-      (next === "denied" && !denialReason.trim()) || (next === "paid" && !paidOn)
+      (next === "denied" && !denialReason.trim()) || (next === "paid" && (!paidOn || paidInFuture))
     ) return;
     // Lock before React renders the busy state, including two clicks in one turn.
     transitionInFlight.current = true;
@@ -516,14 +524,19 @@ function ClaimVersionControls({
               <MeasureField
                 label="Paid on"
                 htmlFor={`paid-on-${claim.id}`}
-                hint="Enter the payment date."
+                hint={workspaceCalendar ? `Today or earlier (${timeZoneInputLabel(workspaceCalendar)}).` : "Enter the payment date."}
               >
                 <Input
                   id={`paid-on-${claim.id}`}
                   type="date"
+                  max={today || undefined}
                   value={paidOn}
+                  onFocus={refreshToday}
                   onChange={(event) => setPaidOn(event.target.value)}
                 />
+                {paidInFuture ? (
+                  <p role="status" className="text-sm text-foreground">The payment date is in the future.</p>
+                ) : null}
               </MeasureField>
               <MeasureField label="Payment reference" htmlFor={`payment-ref-${claim.id}`}>
                 <Input
@@ -554,7 +567,7 @@ function ClaimVersionControls({
               disabled={
                 state.busy ||
                 (pending === "denied" && !denialReason.trim()) ||
-                (pending === "paid" && !paidOn)
+                (pending === "paid" && (!paidOn || paidInFuture))
               }
               onKeyDown={(event) => {
                 if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();

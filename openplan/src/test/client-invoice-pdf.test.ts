@@ -187,9 +187,9 @@ describe("buildClientInvoiceHtml", () => {
     });
 
     expect(html).toContain("Engagement: On-call modeling (Ref TO-7)");
-    expect(html).toContain("Recorded limit 50,000.00 (currency unknown).");
-    expect(html).toContain("billed to date 18,000.00 (currency unknown)");
-    expect(html).toContain("remaining 32,000.00 (currency unknown)");
+    expect(html).toContain("Not-to-exceed 50,000.00");
+    expect(html).toContain("billed to date 18,000.00");
+    expect(html).toContain("remaining 32,000.00");
   });
 
   it.each([
@@ -203,12 +203,14 @@ describe("buildClientInvoiceHtml", () => {
       engagementBilled: { billedToDate: "90999999999999.09", draftedUnbilled: "91999999999999.08", notToExceed: "50000.01", remaining: "-90999999949999.08", isOverNte: true },
     });
     const context = html.match(/<div class="engagement-context">([\s\S]*?)<\/div>/)![1];
-    expect(context).toContain("Recorded limit 50,000.01 (currency unknown).");
-    expect(context).toContain("billed to date 90,999,999,999,999.09 (currency unknown) gross before retention");
-    expect(context).toContain("remaining -90,999,999,949,999.08 (currency unknown)");
-    expect(context).toContain("gross draft 91,999,999,999,999.08 (currency unknown)");
-    expect(context).toContain("These contract figures have no recorded currency, and invoices may use different currencies.");
-    expect(context).toContain("Amounts are compared as numbers only. Check the approved terms in the contract.");
+    expect(context).toContain("Not-to-exceed 50,000.01");
+    expect(context).toContain("billed to date 90,999,999,999,999.09 gross before retention");
+    expect(context).toContain("remaining -90,999,999,949,999.08");
+    expect(context).toContain("gross draft 91,999,999,999,999.08");
+    expect(context).toContain("These figures state no currency, and invoices on the engagement may state different ones.");
+    expect(context.match(/no currency/g)).toHaveLength(1);
+    expect(context).not.toMatch(/unassessed|legacy ceiling/i);
+    expect(context).toContain("They compare the numbers only, not the terms of the agreement.");
     expect(context).not.toMatch(/[€¥$]/);
     expect(html).toContain(invoiceTotal);
     expect(html).toContain(lineAmount);
@@ -238,7 +240,7 @@ describe("buildClientInvoiceHtml", () => {
 
   it("does not invent dollars for a legacy invoice without a currency",()=>{
     const html=buildClientInvoiceHtml({...baseHtmlData,invoice:{...baseHtmlData.invoice,currency_code:null}});
-    expect(html).toContain("5,000.00 (currency unknown)");
+    expect(html).toContain("5,000.00 (no currency stated)");
     expect(html).not.toContain("$5,000.00");
   });
 
@@ -359,8 +361,8 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     const response = await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
     expect(response.status).toBe(200);
     const html = renderReportPdfMock.mock.calls[0][0] as string;
-    expect(html).toContain("billed to date 44,999,999,999,999.55 (currency unknown) gross before retention");
-    expect(html).toContain("remaining -43,999,999,999,999.56 (currency unknown)");
+    expect(html).toContain("billed to date 44,999,999,999,999.55 gross before retention");
+    expect(html).toContain("remaining -43,999,999,999,999.56");
     expect(summaryRpcMock).toHaveBeenCalledWith("engagement_billed_summaries_v1", { p_workspace_id: WORKSPACE, p_engagement_id: ENGAGEMENT, p_exclude_invoice_id: null });
     expect(invoiceSelectMock).not.toHaveBeenCalledWith("id, status, engagement_id, subtotal_amount, retention_percent, retention_amount, total_amount");
     expect(engagementSelectMock).toHaveBeenCalledWith("id, title, reference_code, not_to_exceed_amount");
@@ -373,8 +375,8 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     expect(response.status).toBe(200);
     const html = renderReportPdfMock.mock.calls[0][0] as string;
     expect(html).toContain("Gross billed calculation unavailable (missing amount)");
-    expect(html).toContain("Contract limit unavailable (invalid amount).");
-    expect(html).toContain("gross draft 2.00 (currency unknown)");
+    expect(html).toContain("The not-to-exceed on record is not a valid amount.");
+    expect(html).toContain("gross draft 2.00");
   });
 
   it.each(["pending", "unavailable"])("ESComplete discloses %s snapshot without suppressing the invoice PDF", async (state) => {

@@ -19,7 +19,8 @@ import {
   type TimeEntryLike,
 } from "@/lib/invoicing/time-billing";
 import { formatMoney } from "@/lib/money/format";
-import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatEngagementMoney, formatInvoiceMoney } from "@/lib/invoicing/invoice-currency";
+import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatInvoiceFigure, formatInvoiceMoney } from "@/lib/invoicing/invoice-currency";
+import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 
 export type InvoiceClientOption = { id: string; name: string };
 export type InvoiceEngagementOption = {
@@ -334,6 +335,11 @@ export function ClientInvoiceComposer({
       setError("Enter the invoice currency as a three-letter code from the agreement.");
       return;
     }
+    const dateOrderProblem = invoiceDateOrderProblem({ invoiceDate, dueDate, periodStart, periodEnd });
+    if (dateOrderProblem) {
+      setError(dateOrderProblem);
+      return;
+    }
     setIsSaving(true);
     try {
       const response = await fetch("/api/invoicing/client-invoices", {
@@ -379,7 +385,7 @@ export function ClientInvoiceComposer({
         setNteNotice(`Client invoice saved. Engagement invoice summary ${payload.ntePositionSource.state === "pending" ? "pending schema upgrade" : "source unavailable"}. Prior and projected gross billing are unknown; no ceiling comparison is available.`);
       } else if (payload.nteWarning) {
         setNteNotice(
-          `This invoice takes the engagement to ${formatEngagementMoney(payload.nteWarning.projectedBilledToDate)} projected gross billing against its ${formatEngagementMoney(payload.nteWarning.notToExceed)} recorded limit, ${formatEngagementMoney(payload.nteWarning.overBy)} over. ${ENGAGEMENT_CURRENCY_DISCLOSURE} Recorded as a warning; nothing was blocked.`
+          `This invoice takes the engagement to ${formatInvoiceFigure(payload.nteWarning.projectedBilledToDate)} projected gross billing against its ${formatInvoiceFigure(payload.nteWarning.notToExceed)} not-to-exceed, ${formatInvoiceFigure(payload.nteWarning.overBy)} over. ${ENGAGEMENT_CURRENCY_DISCLOSURE} Recorded as a warning; nothing was blocked.`
         );
       }
 
@@ -516,7 +522,7 @@ export function ClientInvoiceComposer({
                 <label htmlFor="client-invoice-due-date" className="text-sm font-medium">
                   Due date
                 </label>
-                <Input id="client-invoice-due-date" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+                <Input id="client-invoice-due-date" type="date" min={invoiceDate || undefined} value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
               </div>
             </div>
 
@@ -531,7 +537,7 @@ export function ClientInvoiceComposer({
                 <label htmlFor="client-invoice-period-end" className="text-sm font-medium">
                   Period end
                 </label>
-                <Input id="client-invoice-period-end" type="date" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} />
+                <Input id="client-invoice-period-end" type="date" min={periodStart || undefined} value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} />
               </div>
               <div className="space-y-2">
                 <label htmlFor="client-invoice-retention" className="text-sm font-medium">

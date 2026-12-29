@@ -403,6 +403,26 @@ export function isAfterToday(value: string, calendar: WorkspaceCalendar, now: Da
   return day !== null && day > todayIn(timeZone, now);
 }
 
+/** The calendar, or null when it cannot be verified: the read failed, or the saved zone is one `Intl` rejects. */
+export function verifiedCalendar(calendar: LoadedWorkspaceCalendar): WorkspaceCalendar | null {
+  if (calendar.readError !== null || (calendar.setting && calendar.source !== "workspace_setting")) return null;
+  return { timeZone: calendar.timeZone, source: calendar.source };
+}
+
+/**
+ * Today on the workspace calendar, or null when that calendar cannot be
+ * verified. A route refusing a future date asks this, so an unreadable calendar is never read
+ * as UTC and a planner ahead of UTC is not told today is the future.
+ */
+export async function verifiedTodayInWorkspace(
+  supabase: WorkspaceCalendarReader,
+  workspaceId: string,
+  now: Date = new Date()
+): Promise<string | null> {
+  const calendar = verifiedCalendar(await loadWorkspaceCalendar(supabase, workspaceId));
+  return calendar && todayIn(calendar.timeZone, now);
+}
+
 /** Today in the browser's own zone. For client code stamping a date the planner submits. */
 export function browserToday(now: Date = new Date()): string {
   const zone = validTimeZone(Intl.DateTimeFormat("en-US").resolvedOptions().timeZone) ?? UTC_TIME_ZONE;

@@ -120,6 +120,31 @@ describe("ClientInvoiceComposer", () => {
     expect(totals.getByText("$1,350.00")).toBeInTheDocument();
   });
 
+  it("will not send a due date before the invoice date, and keeps what was typed", async () => {
+    const fetchMock = stubFetch();
+    render(<ClientInvoiceComposer {...baseProps} />);
+    fillRequiredHeader();
+    fireEvent.change(screen.getByLabelText(/Description \(line 1\)/), { target: { value: "Planning services" } });
+    fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Unit rate"), { target: { value: "100" } });
+    fireEvent.change(screen.getByLabelText("Invoice date"), { target: { value: "2026-12-10" } });
+    fireEvent.change(screen.getByLabelText("Due date"), { target: { value: "2026-12-01" } });
+    expect(screen.getByLabelText("Due date")).toHaveAttribute("min", "2026-12-10");
+
+    const form = screen.getByRole("button", { name: "Save client invoice" }).closest("form")!;
+    fireEvent.submit(form);
+    expect(screen.getByRole("alert")).toHaveTextContent("The due date cannot be before the invoice date.");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Due date")).toHaveValue("2026-12-01");
+    expect(screen.getByLabelText("Invoice number")).toHaveValue("INV-2026-014");
+
+    fireEvent.change(screen.getByLabelText("Due date"), { target: { value: "2026-12-10" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, { body: string }];
+    expect(JSON.parse(init.body)).toMatchObject({ invoiceDate: "2026-12-10", dueDate: "2026-12-10" });
+  });
+
   it("keeps an unchosen currency unassessed and submits an explicitly chosen different currency",async()=>{
     const fetchMock=stubFetch();render(<ClientInvoiceComposer {...baseProps}/>);
     expect(screen.getByLabelText("Invoice currency code")).toHaveValue("");
@@ -127,7 +152,7 @@ describe("ClientInvoiceComposer", () => {
     fireEvent.change(screen.getByLabelText("Quantity"),{target:{value:"1"}});
     fireEvent.change(screen.getByLabelText("Unit rate"),{target:{value:"1000"}});
     const totals=within(screen.getByText("Invoice totals").closest("aside") as HTMLElement);
-    expect(totals.getAllByText("1,000.00 (currency unknown)")).toHaveLength(2);
+    expect(totals.getAllByText("1,000.00 (no currency stated)")).toHaveLength(2);
     fireEvent.submit(screen.getByRole("button",{name:"Save client invoice"}).closest("form")!);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("Enter the invoice currency");
@@ -243,15 +268,17 @@ describe("ClientInvoiceComposer", () => {
     fireEvent.change(screen.getByLabelText("Unit rate"), { target: { value: "1.01" } });
     const totals = within(screen.getByText("Invoice totals").closest("aside") as HTMLElement);
     expect(totals.getAllByText(invoiceAmount)).toHaveLength(2);
-    expect(screen.getByText(/carries a 50,000.00 \(currency unknown\) not-to-exceed/)).toBeInTheDocument();
+    expect(screen.getByText(/carries a 50,000.00 \(no currency stated\) not-to-exceed/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
     await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
     const notice = screen.getByText(/This invoice takes the engagement to/).textContent!;
-    expect(notice).toContain("90,999,999,999,999.09 (currency unknown) projected gross billing");
-    expect(notice).toContain("50,000.01 (currency unknown) recorded limit");
-    expect(notice).toContain("90,999,999,949,999.08 (currency unknown) over");
-    expect(notice).toContain("These contract figures have no recorded currency, and invoices may use different currencies.");
-    expect(notice).toContain("Amounts are compared as numbers only. Check the approved terms in the contract.");
+    expect(notice).toContain("90,999,999,999,999.09 projected gross billing");
+    expect(notice).toContain("50,000.01 not-to-exceed");
+    expect(notice).toContain("90,999,999,949,999.08 over");
+    expect(notice).toContain("These figures state no currency, and invoices on the engagement may state different ones.");
+    expect(notice.match(/no currency/g)).toHaveLength(1);
+    expect(notice).not.toMatch(/unassessed|legacy/i);
+    expect(notice).toContain("They compare the numbers only, not the terms of the agreement.");
     expect(notice).toContain("Recorded as a warning; nothing was blocked.");
     expect(notice).not.toContain("60000");
     expect(notice).not.toMatch(/[€¥$]/);

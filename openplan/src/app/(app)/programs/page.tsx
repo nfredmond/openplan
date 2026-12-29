@@ -14,7 +14,7 @@ import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-m
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
 import { formatDeadline } from "@/lib/grants/page-helpers";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import {
   formatFundingOpportunityDecisionLabel,
@@ -23,7 +23,6 @@ import {
   formatFundingOpportunityStatusLabel,
   formatFiscalWindow,
   formatProgramFundingClassificationLabel,
-  formatProgramDateTime,
   formatProgramStatusLabel,
   formatProgramTypeLabel,
   fundingOpportunityDecisionTone,
@@ -205,6 +204,8 @@ export default async function ProgramsPage({
     // An opportunity's dates are shown on the workspace's clock, as on Grants.
     loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
+
+  const workspaceCalendar = verifiedCalendar(calendar);
 
   const programsUnreadable = reads.check("the programming-cycle catalog", programsResult);
   reads.check("selectable projects", projectsResult);
@@ -850,7 +851,7 @@ export default async function ProgramsPage({
                         <h3 className="module-record-title text-[1.05rem] transition group-hover:text-primary">
                           {program.title}
                         </h3>
-                        <p className="module-record-stamp">Updated {formatProgramDateTime(program.updated_at)}</p>
+                        <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(program.updated_at, workspaceCalendar)}</p>
                       </div>
                       <p className="module-record-summary line-clamp-2">
                         {program.summary ||
@@ -1027,7 +1028,7 @@ export default async function ProgramsPage({
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <h3 className="module-record-title text-[1.05rem]">{opportunity.title}</h3>
-                          <p className="module-record-stamp">Updated {formatProgramDateTime(opportunity.updated_at)}</p>
+                          <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(opportunity.updated_at, workspaceCalendar)}</p>
                         </div>
                         <p className="module-record-summary line-clamp-2">
                           {opportunity.summary || "No summary on file yet for this funding opportunity."}

@@ -6,8 +6,10 @@ import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure-form-shell";
+import { useReimbursementCalendarDay } from "@/components/invoicing/use-reimbursement-calendar-day";
 import type { MeasureReceiptLedger } from "@/lib/measures/receipts";
 import { formatMoney } from "@/lib/money/format";
+import { timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * The fund's periods: what arrived, what did not, and applying the ordinance.
@@ -90,6 +92,8 @@ function sameAmount(typed: string, saved: number | null): boolean {
   return saved !== null && Number(trimmed) === saved;
 }
 
+const AMOUNT_PROBLEM = "Enter amounts of zero or more.";
+
 function isAmount(typed: string): boolean {
   const parsed = Number(typed.trim());
   return Number.isFinite(parsed) && parsed >= 0;
@@ -101,10 +105,15 @@ function isAmount(typed: string): boolean {
  * `receivedAmount` is set here from a non-blank box or not at all, so a blank
  * draft cannot reach the route as a cleared amount. An unchanged receipt is
  * left out too, which keeps its recorder when only the forecast is edited.
+ *
+ * `today` is the workspace's calendar day, or "" when it is not known. Only a
+ * date typed now is held to it: a later date saved earlier is left as it is,
+ * so the rest of that period can still be edited.
  */
 export function measurePeriodEdit(
   period: MeasurePanelPeriod,
-  draft: PeriodDraft
+  draft: PeriodDraft,
+  today = ""
 ): { changes: Record<string, string | null> | null; problem: string | null } {
   const amount = draft.amount.trim();
   const forecast = draft.forecast.trim();
@@ -119,7 +128,10 @@ export function measurePeriodEdit(
     return { changes: null, problem: "Enter the amount received." };
   }
   if ((amount !== "" && !isAmount(amount)) || (forecast !== "" && !isAmount(forecast))) {
-    return { changes: null, problem: "Enter amounts of zero or more." };
+    return { changes: null, problem: AMOUNT_PROBLEM };
+  }
+  if (today && draft.on > today && draft.on !== (period.receivedOn ?? "")) {
+    return { changes: null, problem: "The date received is in the future." };
   }
 
   const changes: Record<string, string | null> = {};
@@ -144,12 +156,15 @@ export function MeasureFundPanel({
   ledger,
   periods,
   canWrite,
+  workspaceCalendar = null,
 }: {
   measureId: string;
   currencyCode: string;
   ledger: MeasureReceiptLedger;
   periods: MeasurePanelPeriod[];
   canWrite: boolean;
+  /** Absent when the workspace calendar could not be read. The server then decides whether a date is in the future. */
+  workspaceCalendar?: WorkspaceCalendar | null;
 }) {
   const { state, submit } = useMeasureSubmit();
   const [openingPeriod, setOpeningPeriod] = useState(false);
@@ -173,7 +188,9 @@ export function MeasureFundPanel({
 
   const editingPeriod =
     editing && periods.some((period) => period.id === editing.period.id) ? editing.period : null;
-  const edit = editing && editingPeriod ? measurePeriodEdit(editingPeriod, editing.draft) : null;
+  // The workspace's day, followed only while the edit form is open.
+  const { today, refreshToday } = useReimbursementCalendarDay(canWrite ? workspaceCalendar : null, editing !== null);
+  const edit = editing && editingPeriod ? measurePeriodEdit(editingPeriod, editing.draft, today) : null;
   const outcomeInForm = Boolean(editing?.acted && editingPeriod && canWrite);
   const editingPeriodId = editingPeriod?.id ?? null;
 
@@ -188,7 +205,11 @@ export function MeasureFundPanel({
 
   const periodForecastInvalid = periodForecast.trim() !== "" && !isAmount(periodForecast);
 
+  const canOpenPeriod =
+    !state.busy && Boolean(periodLabel.trim() && fiscalYearLabel.trim() && periodStart && periodEnd) && !periodForecastInvalid;
+
   async function openPeriod() {
+    if (!canOpenPeriod) return;
     setWorking("open");
     const created = await submit({
       url: `/api/measures/${measureId}/periods`,
@@ -311,7 +332,14 @@ export function MeasureFundPanel({
       </div>
 
       {openingPeriod && canWrite ? (
-        <div className="mt-4 grid gap-3 rounded-[0.5rem] border border-border/70 p-4 md:grid-cols-4">
+        <form
+          aria-label="Open a period"
+          className="mt-4 grid gap-3 rounded-[0.5rem] border border-border/70 p-4 md:grid-cols-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void openPeriod();
+          }}
+        >
           <MeasureField label="Period name" htmlFor="period-label" hint="The agency's own name for it.">
             <Input id="period-label" value={periodLabel} onChange={(event) => setPeriodLabel(event.target.value)} />
           </MeasureField>
@@ -344,23 +372,17 @@ export function MeasureFundPanel({
               />
             </MeasureField>
           </div>
+          {periodForecastInvalid ? (
+            <p role="status" className="text-sm text-foreground md:col-span-4">
+              {AMOUNT_PROBLEM}
+            </p>
+          ) : null}
           <div className="md:col-span-4">
-            <Button
-              type="button"
-              onClick={openPeriod}
-              disabled={
-                state.busy ||
-                !periodLabel.trim() ||
-                !fiscalYearLabel.trim() ||
-                !periodStart ||
-                !periodEnd ||
-                periodForecastInvalid
-              }
-            >
+            <Button type="submit" disabled={!canOpenPeriod}>
               {state.busy && working === "open" ? "Opening…" : "Open the period"}
             </Button>
           </div>
-        </div>
+        </form>
       ) : null}
 
       {editing && editingPeriod && edit && canWrite ? (
@@ -384,11 +406,18 @@ export function MeasureFundPanel({
               onChange={(event) => setDraft({ amount: event.target.value })}
             />
           </MeasureField>
-          <MeasureField label="Date received" htmlFor="edit-received-on">
+          <MeasureField
+            label="Date received"
+            htmlFor="edit-received-on"
+            hint={workspaceCalendar ? `Today or earlier (${timeZoneInputLabel(workspaceCalendar)}).` : undefined}
+          >
             <Input
               id="edit-received-on"
               type="date"
+              // No limit beside a later date saved earlier, or the browser would hold back every other change.
+              max={today && (editingPeriod.receivedOn ?? "") <= today ? today : undefined}
               value={editing.draft.on}
+              onFocus={refreshToday}
               onChange={(event) => setDraft({ on: event.target.value })}
             />
           </MeasureField>

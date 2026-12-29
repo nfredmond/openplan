@@ -24,11 +24,11 @@ export function settlementPosition(state:ContractState,asOf="9999-12-31"):Invoic
   }
   if(retention<BigInt(0)||disputed<BigInt(0)||refunds>payments)warnings.push("A release or refund exceeds the documented amount held or paid.");
   const open=cents(invoice.gross)+adjustments-credits-payments+refunds;
-  if(!/^[A-Z]{3}$/.test(invoice.currency))warnings.push("Invoice currency is unassessed; reconcile the issued invoice before asserting financial settlement. No currency is inferred.");
+  if(!/^[A-Z]{3}$/.test(invoice.currency))warnings.push("The invoice states no valid currency. Correct the issued invoice before recording it as settled.");
   if(!invoice.datesKnown)warnings.push("Issued invoice dates are missing; confirm the documented obligation and period.");
   if(invoice.legacyStatus==="paid"&&open!==BigInt(0))warnings.push("Invoice is marked paid but documented financial events leave an open balance.");
   const unresolvedHolds=(state.schemaVersion??0)>=7&&((retention>BigInt(0)&&disputed>BigInt(0))||retention+disputed>(open>BigInt(0)?open:BigInt(0)));
-  if(unresolvedHolds)warnings.push("Currently due is unassessed: retention and dispute overlap or their application to the remaining balance requires reconciliation. Documented payments do not imply a release.");
+  if(unresolvedHolds)warnings.push("The amount due now is not known: retained and disputed amounts overlap or exceed the open balance. A payment does not release either one.");
   else if(retention+disputed>(open>BigInt(0)?open:BigInt(0)))warnings.push("Retention and disputed amounts exceed the remaining invoice balance; reconcile overlap or release.");
   return {...invoice,payments:decimalText(payments),credits:decimalText(credits),refunds:decimalText(refunds),adjustments:decimalText(adjustments),retention:decimalText(retention),disputed:decimalText(disputed),open:decimalText(open),currentlyDue:unresolvedHolds?null:decimalText(open-retention-disputed),warnings};
  });
