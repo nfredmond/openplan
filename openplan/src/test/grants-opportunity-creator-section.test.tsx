@@ -106,7 +106,7 @@ describe("GrantsOpportunityCreatorSection", () => {
         projectOptions={emptyOptions.projects}
       />
     );
-    expect(screen.getByText("Remaining gap at most $120,000 (no amount on 1 pursued call) · Pursued at least $80,000 · Need $200,000")).toBeInTheDocument();
+    expect(screen.getByText("Remaining gap at most $120,000.00 (no amount on 1 pursued call) · Pursued at least $80,000.00 · Need $200,000.00")).toBeInTheDocument();
   });
 
   it("does not show focused callout when creator project is not the active focused project", () => {
