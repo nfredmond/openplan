@@ -51,10 +51,13 @@ type SaveState =
 
 export function AwardExpenditureDeadlineControl({
   awardId,
+  updatedAt,
   expenditureDeadlineAt,
   canWrite,
 }: {
   awardId: string;
+  /** The award version on screen. The route refuses a save over a newer one. */
+  updatedAt: string;
   /**
    * `undefined` means the page did not select the column — a different fact
    * from `null` (no lapse date recorded), and it is disclosed rather than
@@ -85,7 +88,7 @@ export function AwardExpenditureDeadlineControl({
       const response = await fetch(`/api/funding-awards/${awardId}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ expenditureDeadlineAt: lapseDateToIsoInstant(draft) }),
+        body: JSON.stringify({ expenditureDeadlineAt: lapseDateToIsoInstant(draft), expectedUpdatedAt: updatedAt }),
       });
 
       const payload = (await response.json().catch(() => null)) as

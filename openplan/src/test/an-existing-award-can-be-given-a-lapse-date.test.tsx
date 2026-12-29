@@ -60,6 +60,7 @@ function awardRow(expenditureDeadlineAt: string | null | undefined) {
     match_posture: "secured",
     obligation_due_at: "2027-01-31T00:00:00.000Z",
     expenditure_deadline_at: expenditureDeadlineAt,
+    obligated_on: null,
     spending_status: "active",
     risk_flag: "none",
     notes: null,
@@ -158,6 +159,7 @@ describe("the lapse date is reachable from the project funding lane", () => {
     expect(init.method).toBe("PATCH");
     expect(JSON.parse(String(init.body))).toEqual({
       expenditureDeadlineAt: "2027-06-30T00:00:00.000Z",
+      expectedUpdatedAt: "2026-05-02T18:00:00.000Z",
     });
 
     await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());
@@ -176,7 +178,7 @@ describe("the lapse date is reachable from the project funding lane", () => {
     // Omitting the key means "leave it alone" to the route, so a cleared field
     // would silently save nothing and report success.
     const body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
-    expect(body).toEqual({ expenditureDeadlineAt: null });
+    expect(body).toEqual({ expenditureDeadlineAt: null, expectedUpdatedAt: "2026-05-02T18:00:00.000Z" });
     expect("expenditureDeadlineAt" in body).toBe(true);
   });
 
@@ -269,6 +271,26 @@ describe("the project page actually selects the lapse column", () => {
 
     expect(awardSelect, "the funding-award .select() line was not found").toBeTruthy();
     expect(awardSelect).toContain("expenditure_deadline_at");
+  });
+});
+
+describe("the obligated date from the funding panel", () => {
+  it("sends the award version on screen and shows what did not follow the date", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ warning: "The obligation milestone in the project schedule may show a different date." }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPanel({ expenditureDeadlineAt: null });
+    fireEvent.change(screen.getByLabelText("Date the award was obligated, authorized or allocated"), { target: { value: "2026-04-10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save obligated date" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("may show a different date");
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({
+      obligatedOn: "2026-04-10",
+      expectedUpdatedAt: "2026-05-02T18:00:00.000Z",
+    });
+    vi.unstubAllGlobals();
   });
 });
 

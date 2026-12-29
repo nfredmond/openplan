@@ -17,6 +17,23 @@ const ownerCountMock = vi.fn();
 const updateResultMock = vi.fn();
 const deleteResultMock = vi.fn();
 const getUserByIdMock = vi.fn();
+/** The target's role in the database at the moment of the write; null means unchanged since it was read. */
+let targetRoleAtWrite: string | null = null;
+
+/** A write that matches the role that was checked, and reports the rows it touched. */
+function roleMatchedWrite(result: () => { error: unknown }) {
+  return {
+    eq: () => ({ eq: () => ({ eq: (column: string, roleChecked: string) => ({
+      select: async () => {
+        expect(column).toBe("role");
+        const outcome = result();
+        if (outcome.error) return { data: null, error: outcome.error };
+        const matched = targetRoleAtWrite === null || targetRoleAtWrite === roleChecked;
+        return { data: matched ? [{ user_id: TARGET_ID }] : [], error: null };
+      },
+    }) }) }),
+  };
+}
 
 vi.mock("@/lib/observability/audit", () => ({
   createApiAuditLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
@@ -73,8 +90,8 @@ vi.mock("@/lib/supabase/server", () => ({
             }),
           };
         },
-        update: () => ({ eq: () => ({ eq: () => Promise.resolve(updateResultMock()) }) }),
-        delete: () => ({ eq: () => ({ eq: () => Promise.resolve(deleteResultMock()) }) }),
+        update: () => roleMatchedWrite(updateResultMock),
+        delete: () => roleMatchedWrite(deleteResultMock),
       };
     },
   }),
@@ -126,6 +143,7 @@ function setOwnerCount(count: number) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  targetRoleAtWrite = null;
   getUserMock.mockResolvedValue({ data: { user: { id: ACTOR_ID } } });
   setActorRole("owner");
   setTargetRole("member");
@@ -280,6 +298,29 @@ describe("PATCH /api/workspaces/members", () => {
     expect((await res.json()).error).toContain("last owner");
   });
 
+  it("matches the exact stored role, not a normalized role or the new one", async () => {
+    setTargetRole(" Member ");
+    targetRoleAtWrite = " Member ";
+    expect((await PATCH(patchRequest({ ...payload, role: "viewer" }))).status).toBe(200);
+  });
+
+  it("409s instead of demoting a member who became an owner after the check", async () => {
+    setActorRole("admin");
+    targetRoleAtWrite = "owner";
+    const res = await PATCH(patchRequest({ ...payload, role: "viewer" }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("Reload");
+  });
+
+  it("409s without writing when the actor lost the admin role after the check", async () => {
+    actorMembershipMock
+      .mockResolvedValueOnce({ data: { workspace_id: WORKSPACE_ID, role: "admin" }, error: null })
+      .mockResolvedValueOnce({ data: { workspace_id: WORKSPACE_ID, role: "member" }, error: null });
+    const res = await PATCH(patchRequest(payload));
+    expect(res.status).toBe(409);
+    expect(updateResultMock).not.toHaveBeenCalled();
+  });
+
   it("409s when the last owner tries to demote themselves", async () => {
     setTargetRole("owner");
     setOwnerCount(1);
@@ -347,6 +388,29 @@ describe("DELETE /api/workspaces/members", () => {
     const res = await DELETE(removeRequest(payload));
     expect(res.status).toBe(409);
     expect((await res.json()).error).toContain("last owner");
+  });
+
+  it("matches the exact stored role on removal", async () => {
+    setTargetRole(" Viewer ");
+    targetRoleAtWrite = " Viewer ";
+    expect((await DELETE(removeRequest(payload))).status).toBe(200);
+  });
+
+  it("409s instead of removing a member who became an owner after the check", async () => {
+    setActorRole("admin");
+    targetRoleAtWrite = "owner";
+    const res = await DELETE(removeRequest(payload));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("Reload");
+  });
+
+  it("409s without removing when the actor lost the admin role after the check", async () => {
+    actorMembershipMock
+      .mockResolvedValueOnce({ data: { workspace_id: WORKSPACE_ID, role: "admin" }, error: null })
+      .mockResolvedValueOnce({ data: { workspace_id: WORKSPACE_ID, role: "member" }, error: null });
+    const res = await DELETE(removeRequest(payload));
+    expect(res.status).toBe(409);
+    expect(deleteResultMock).not.toHaveBeenCalled();
   });
 
   it("409s when the last owner tries to leave", async () => {

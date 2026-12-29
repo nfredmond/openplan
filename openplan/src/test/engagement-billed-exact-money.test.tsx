@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { buildEngagementBilledSummary } from "@/lib/invoicing/receivables";
 import { EngagementNteBar } from "@/components/invoicing/engagement-nte-bar";
-import { formatInvoiceMoney, sharedInvoiceCurrency } from "@/lib/invoicing/invoice-currency";
+import { formatInvoiceMoney } from "@/lib/invoicing/invoice-currency";
+import { currencyMix, groupByCurrency } from "@/lib/money/currency-mix";
 
 const engagement = { id: "eng-1", not_to_exceed_amount: "999999999999.99" };
 // Independent literal-cent expectations. This does not call production parsing,
@@ -98,7 +99,7 @@ describe("engagement exact money", () => {
   });
   it("renders exact summary markup with stated or unassessed currency", () => {
     const summary = buildEngagementBilledSummary(engagement, [...rows(45), ...rows(45, true)]);
-    const html = renderToStaticMarkup(<EngagementNteBar summary={summary} currencyCode="EUR" />);
+    const html = renderToStaticMarkup(<EngagementNteBar summary={{ ...summary, currencies: currencyMix(["EUR"]) }} />);
     expect(html).toContain("€44,999,999,999,999.55 gross billed before retention");
     expect(html).toContain("€44,999,999,999,999.55 gross remains in draft");
     expect(html).toContain("Not-to-exceed 999,999,999,999.99 (no currency stated). Check it against the agreement in contract management.");
@@ -123,28 +124,32 @@ describe("engagement exact money", () => {
       { engagement_id: "eng-1", status: "void", currency_code: "EUR", subtotal_amount: "1.00" },
       { engagement_id: "eng-2", status: "sent", currency_code: "CAD", subtotal_amount: "7.00" },
     ];
-    const currency = sharedInvoiceCurrency(invoices, "eng-1", true);
-    expect(currency).toBe("USD");
+    const currencies = currencyMix(invoices.filter((invoice) => invoice.engagement_id === "eng-1" && invoice.status !== "void").map((invoice) => invoice.currency_code));
+    expect(currencies).toEqual({ addable: true, currency: "USD", stated: ["USD"] });
     const summary = buildEngagementBilledSummary({ id: "eng-1", not_to_exceed_amount: "60000" }, invoices);
-    const html = renderToStaticMarkup(<EngagementNteBar summary={summary} currencyCode={currency} />);
+    const html = renderToStaticMarkup(<EngagementNteBar summary={{ ...summary, currencies }} />);
     // The not-to-exceed is the engagement's own figure and states no currency, so it is given none.
     expect(html).toContain("$4,032.45 gross billed before retention. Not-to-exceed 60,000.00 (no currency stated). Check it against the agreement in contract management. $10.00 gross remains in draft.");
     expect(html).not.toMatch(/unassessed|legacy/i);
     // The bar and the invoice rows on the same page write a currency with no minor unit the same way.
     expect(formatInvoiceMoney("4032.45", "JPY")).toBe("¥4,032");
-    expect(renderToStaticMarkup(<EngagementNteBar summary={summary} currencyCode="JPY" />)).toContain("¥4,032 gross billed before retention.");
+    expect(renderToStaticMarkup(<EngagementNteBar summary={{ ...summary, currencies: currencyMix(["JPY"]) }} />)).toContain("¥4,032 gross billed before retention.");
   });
 
-  it("names no currency when the invoices differ, state none, or were not all read", () => {
-    const usd = { engagement_id: "eng-1", status: "sent", currency_code: "USD" };
-    expect(sharedInvoiceCurrency([usd, { ...usd, currency_code: "CAD" }], "eng-1", true)).toBeNull();
-    expect(sharedInvoiceCurrency([usd, { ...usd, status: "draft", currency_code: null }], "eng-1", true)).toBeNull();
-    expect(sharedInvoiceCurrency([usd, { ...usd, currency_code: "local-unit" }], "eng-1", true)).toBeNull();
-    expect(sharedInvoiceCurrency([usd], "eng-1", false)).toBeNull();
-    expect(sharedInvoiceCurrency([usd], "eng-2", true)).toBeNull();
-    expect(sharedInvoiceCurrency([], "eng-1", true)).toBeNull();
+  it("adds amounts only when the records that state a currency state the same one", () => {
+    expect(currencyMix(["USD", " usd "])).toEqual({ addable: true, currency: "USD", stated: ["USD"] });
+    // Two stated currencies never add, whatever else is beside them.
+    expect(currencyMix(["USD", "CAD"])).toEqual({ addable: false, currency: null, stated: ["CAD", "USD"] });
+    expect(currencyMix(["USD", null, "CAD"]).addable).toBe(false);
+    expect(currencyMix(["USD", "local-unit"]).addable).toBe(false);
+    // Older records state none. They still add, and the total then names no currency.
+    expect(currencyMix(["USD", null])).toEqual({ addable: true, currency: null, stated: ["USD"] });
+    expect(currencyMix([null, undefined, " "])).toEqual({ addable: true, currency: null, stated: [] });
+    expect(currencyMix([])).toEqual({ addable: true, currency: null, stated: [] });
+    expect(groupByCurrency([["a", "usd"], ["b", null], ["c", "CAD"], ["d", "USD"]], ([, code]) => code).map((group) => [group.currency, group.rows.map(([id]) => id)]))
+      .toEqual([["CAD", ["c"]], ["USD", ["a", "d"]], [null, ["b"]]]);
     const summary = buildEngagementBilledSummary({ id: "eng-1", not_to_exceed_amount: null }, []);
-    const html = renderToStaticMarkup(<EngagementNteBar summary={summary} currencyCode={null} />);
+    const html = renderToStaticMarkup(<EngagementNteBar summary={{ ...summary, currencies: currencyMix([]) }} />);
     expect(html).toContain("0.00 gross billed before retention. No not-to-exceed recorded. No currency stated.");
   });
 

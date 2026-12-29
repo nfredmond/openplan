@@ -1032,6 +1032,20 @@ describe("the compiled RTP document page separates a failed read from an absence
     ).toBeInTheDocument();
   });
 
+  it("heads the project list with words that fit every role, and says where the money is", async () => {
+    tableResults.project_rtp_cycle_links = {
+      data: [{ id: "link-1", portfolio_role: "illustrative", priority_rationale: null,
+        projects: { id: "project-1", name: "Trail", status: null, delivery_phase: null, summary: null } }],
+      error: null,
+    };
+    await renderDocument();
+
+    expect(screen.getByText("Illustrative")).toBeInTheDocument();
+    expect(screen.getByText("The projects linked to this plan, each with its role and the reason it is listed.")).toBeInTheDocument();
+    expect(screen.getByText(/The financial element is on the plan's working page/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/pays for/);
+  });
+
   it("(c) still shows the ordinary empty states when every read SUCCEEDS and there is nothing", async () => {
     await renderDocument();
 

@@ -697,7 +697,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
  * Remove a draft that will never be sent. The table has no delete policy, so
  * the service role deletes after the checks here, and the filters repeat them:
  * a request that left draft, or changed since the planner read it, stays. The
- * database also refuses while the award is closed (20261212022752).
+ * database also refuses while the award is closed (20261212022752). The service
+ * role skips the membership rules, and a role change does not touch the draft's
+ * timestamp, so the caller's role is read again immediately before the delete.
+ * Only a database command that locks that membership closes the instant between.
  */
 export async function DELETE(request: NextRequest, context: RouteContext) {
   const audit = createApiAuditLogger("billing.invoices.delete", request);
@@ -736,6 +739,9 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     if (invoice.status !== "draft") {
       return NextResponse.json({ error: "Only a draft can be deleted. This request has left draft." }, { status: 409 });
     }
+
+    const stillAllowed = await authorizeInvoiceWrite(supabase, audit, workspaceId);
+    if (stillAllowed.response) return stillAllowed.response;
 
     const { data: deleted, error } = await createServiceRoleClient()
       .from("billing_invoice_records")

@@ -145,14 +145,19 @@ describe("PATCH a project record's wording and dates", () => {
     expect(updates).toEqual([]);
   });
 
-  it("refuses an assistant request that names wording or dates", async () => {
-    const response = await patch(
-      { recordType: "deliverable", dueDate: "2027-03-01" },
-      { "x-openplan-assistant-execution-source": "planner_agent_quick_link" }
-    );
+  it.each([
+    { recordType: "deliverable", dueDate: "2027-03-01" },
+    { recordType: "submittal", status: "submitted", submittedAt: "2026-12-23T12:00:00Z" },
+    { recordType: "milestone", status: "complete", actualDate: "2026-04-10" },
+    { recordType: "submittal", status: "submitted", submittedOn: "2026-12-23" },
+    { recordType: "submittal", reviewCycle: 3 },
+    { recordType: "submittal", status: "internal_review" },
+    { recordType: "milestone", note: "Seen" },
+  ])("refuses %o from an assistant request", async (payload) => {
+    const response = await patch(payload, { "x-openplan-assistant-execution-source": "planner_agent_quick_link" });
 
     expect(response.status).toBe(403);
-    expect((await response.json()).error).toMatch(/requires manual entry/);
+    expect((await response.json()).error).toContain("is not a registered Planner Agent action");
     expect(updates).toEqual([]);
   });
 
@@ -289,25 +294,5 @@ describe("PATCH a project record's wording and dates", () => {
       expect(updates).toEqual([]);
     });
 
-    it("refuses the sent day and the review cycle from an assistant request", async () => {
-      for (const payload of [
-        { recordType: "submittal", status: "submitted", submittedOn: "2026-12-23" },
-        { recordType: "submittal", reviewCycle: 3 },
-      ]) {
-        const response = await patch(payload, { "x-openplan-assistant-execution-source": "planner_agent_quick_link" });
-        expect(response.status, JSON.stringify(payload)).toBe(403);
-      }
-      expect(updates).toEqual([]);
-    });
-
-    it("leaves an assistant's plain status move alone", async () => {
-      const response = await patch(
-        { recordType: "submittal", status: "internal_review" },
-        { "x-openplan-assistant-execution-source": "planner_agent_quick_link" }
-      );
-
-      expect(response.status).toBe(200);
-      expect(written()).toEqual([{ table: "project_submittals", values: { status: "internal_review" } }]);
-    });
   });
 });

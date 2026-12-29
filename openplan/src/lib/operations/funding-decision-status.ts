@@ -53,6 +53,21 @@ export function fundingAwardEndsWork(facts: FundingOpportunityDeadlineFacts): bo
   return facts.awardRecorded === true || isAwardedFundingOpportunity(facts);
 }
 
+/** A call that is still work in hand: neither won nor archived, whatever decision was saved on it. */
+export function isActiveFundingCall(call: {
+  awardRecorded?: boolean;
+  has_source_backed_issuance?: boolean;
+  opportunity_status?: string | null;
+  decision_state?: string | null;
+}): boolean {
+  return call.opportunity_status !== "archived" && !fundingAwardEndsWork({
+    awardRecorded: call.awardRecorded,
+    has_source_backed_issuance: call.has_source_backed_issuance,
+    opportunityStatus: call.opportunity_status,
+    decisionState: call.decision_state,
+  });
+}
+
 /** Keep the register intact. Only unissued calls still being monitored or pursued need deadline reminders. */
 export function isCurrentFundingCall(
   facts: FundingOpportunityDeadlineFacts,

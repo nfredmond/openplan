@@ -23,6 +23,7 @@
  */
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
 import { formatMoney } from "@/lib/money/format";
+import { joinList } from "@/lib/text/words";
 
 export type RtpFiscalEntryKind = "revenue" | "operations_maintenance" | "other_cost";
 
@@ -530,7 +531,17 @@ export function rtpFiscalVerdictLabel(result: RtpFiscalConstraintSummary | RtpFi
   if (result.verdict === "not_determined") return "Not determined";
   if (result.verdict === "over_committed") return "Costs exceed revenue";
   if (!("bands" in result)) return "Costs covered";
-  return needsPeriodReview(result) ? "Balances in total. Review periods" : "Recorded revenue covers total costs";
+  if (!needsPeriodReview(result)) return "Recorded revenue covers total costs";
+  // The total balances, so a period with no answer is one with no revenue recorded.
+  const labels = (verdict: RtpFiscalVerdict) =>
+    result.bands.filter((band) => band.verdict === verdict).map((band) => band.label);
+  const short = labels("over_committed");
+  const unknown = labels("not_determined");
+  const gaps = [
+    short.length ? `${joinList(short)} ${short.length === 1 ? "falls" : "fall"} short` : "",
+    unknown.length ? `${joinList(unknown)} ${unknown.length === 1 ? "has" : "have"} no recorded revenue` : "",
+  ].filter(Boolean);
+  return `Balances in total, but ${gaps.join(", and ")}`;
 }
 
 export function rtpFiscalVerdictTone(summary: RtpFiscalConstraintSummary): "success" | "warning" | "neutral" {
