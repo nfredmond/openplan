@@ -302,6 +302,7 @@ export const ZH_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftCheckFailed": "目前无法检查已保存的回答。如果您曾保存过，回答没有丢失，请重新加载此页面再试。",
   "survey.draftSaveFailed": "目前无法保存您的回答。您输入的内容没有丢失，您可以重试。",
   "survey.draftFilesNotSaved": "您附上的文件不会随回答一起保存。您需要重新附上。",
+  "survey.answerWithoutWords": "由于缺少原文，我们无法显示已保存的回答。",
   "survey.draftOpen": "打开已保存的回答",
   "survey.draftDiscard": "放弃已保存的回答",
   "survey.draftDiscarded": "您保存的回答已被放弃。",

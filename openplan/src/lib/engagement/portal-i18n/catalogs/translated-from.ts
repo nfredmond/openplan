@@ -389,6 +389,8 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "survey.answerGone": "6014c390",
   "survey.leaveBlank": "5f9b719a",
   "survey.draftNotKept": "35b89919",
+  // Unreviewed machine translations for a saved answer with no original wording.
+  "survey.answerWithoutWords": "4475037f",
   // 2026-12-29: the way back to a saved survey draft after its answers were cleared here; unreviewed machine translations
   "survey.draftOpen": "39fc0495",
   // 2026-12-29: a marked place outside the campaign's area; unreviewed machine translations

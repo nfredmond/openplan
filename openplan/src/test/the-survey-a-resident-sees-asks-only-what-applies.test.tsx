@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PublicEngagementPortal } from "@/components/engagement/public-engagement-portal";
 import { resolvePortalMapFraming } from "@/lib/engagement/public-portal-data";
+import { portalSourceFingerprint } from "@/lib/engagement/portal-i18n/catalog-sources";
 import { resolvePortalLocale, type PortalLocale } from "@/lib/engagement/portal-i18n/locales";
 import { buildPortalMessageBundle } from "@/lib/engagement/portal-i18n/messages";
 import {
@@ -552,7 +553,7 @@ describe("the copy this browser keeps without being asked", () => {
 
     it.each(["Discard saved answers", "Start a new draft"])("%s deletes the site draft and the copy in this browser", async (name) => {
       const send = answerDelete(200);
-      keepAnswers();
+      keepAnswers({ siteDraft: portalSourceFingerprint(token) });
       window.localStorage.setItem(TOKEN_KEY, token);
       await openSurveyTab();
       fireEvent.click(await screen.findByRole("button", { name }));
@@ -564,7 +565,7 @@ describe("the copy this browser keeps without being asked", () => {
 
     it.each(["Discard saved answers", "Start a new draft"])("%s keeps everything, and says so beside itself, when the site draft cannot be deleted", async (name) => {
       answerDelete(500);
-      keepAnswers();
+      keepAnswers({ siteDraft: portalSourceFingerprint(token) });
       window.localStorage.setItem(TOKEN_KEY, token);
       await openSurveyTab();
       const pressed = await screen.findByRole("button", { name });
@@ -580,7 +581,7 @@ describe("the copy this browser keeps without being asked", () => {
 
     it("does not say the answers are gone while this browser still holds them", async () => {
       answerDelete(200);
-      keepAnswers();
+      keepAnswers({ siteDraft: portalSourceFingerprint(token) });
       window.localStorage.setItem(TOKEN_KEY, token);
       await openSurveyTab();
       const discard = await screen.findByRole("button", { name: "Discard saved answers" });
