@@ -2912,6 +2912,40 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(metadata?.htmlContent).not.toContain("Oct 19, 2026, 12:30");
   });
 
+  it("counts every meeting and says the list is cut when the project has more than it lists", async () => {
+    // Nine dated meetings and one undated. The read returns the eight latest
+    // dated rows and the exact total, as the database does for a limited read.
+    meetingsLimitMock.mockResolvedValueOnce({
+      data: Array.from({ length: 8 }, (_unused, index) => ({
+        id: `meeting-${index}`, title: `Meeting ${9 - index}`, notes: null,
+        meeting_at: `2026-03-${String(20 - index).padStart(2, "0")}T17:00:00.000Z`, created_at: "2026-03-01T00:00:00.000Z",
+      })),
+      count: 10,
+      error: null,
+    });
+    sectionsOrderMock.mockResolvedValueOnce({
+      data: [{ id: "section-records", section_key: "decisions_meetings", title: "Decisions and meetings", enabled: true, sort_order: 0, config_json: {} }],
+      error: null,
+    });
+    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    expect(response.status).toBe(200);
+    expect(meetingsSelectMock).toHaveBeenCalledWith("id, title, notes, meeting_at, created_at", { count: "exact" });
+    expect(deliverablesSelectMock).toHaveBeenCalledWith(expect.any(String), { count: "exact" });
+    const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
+    expect(metadata).toMatchObject({ sourceContext: {
+      meetingCount: 10,
+      projectRecordsSnapshot: { meetings: { count: 10, latestTitle: "Meeting 9", latestAt: "2026-03-20T17:00:00.000Z" } },
+    } });
+    const doc = new DOMParser().parseFromString(metadata.htmlContent, "text/html");
+    const appendix = doc.querySelector("#records-appendix")?.textContent?.replace(/\s+/g, " ");
+    expect(appendix).toContain("Meetings: 10.");
+    expect(appendix).toContain("Project records: 10.");
+    expect(doc.body.textContent).toContain("Showing 8 of 10, latest meeting date first.");
+    expect(doc.body.textContent).not.toContain("Meetings: 8.");
+  });
+
   it("persists compact project-record provenance in artifact metadata and html", async () => {
     deliverablesLimitMock.mockResolvedValueOnce({
       data: [

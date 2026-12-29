@@ -446,12 +446,16 @@ function formatRecordDate(value: string | null | undefined): string {
   return day && onTheMinute && wallClockTimeOf(value, zone) === "00:00" ? formatDateTime(day) : formatDateTime(value);
 }
 
-function listMarkup(items: ProjectItem[], emptyMessage: string): string {
+/**
+ * `total` is the count on the project. The report carries only the first few
+ * rows of a long list, and says so above it.
+ */
+function listMarkup(items: ProjectItem[], emptyMessage: string, total = items.length, order = "most recently updated first"): string {
   if (items.length === 0) {
     return `<p class="empty">${esc(emptyMessage)}</p>`;
   }
 
-  return `<ul class="record-list">${items
+  return `${total > items.length ? `<p>Showing ${items.length} of ${total}, ${esc(order)}.</p>` : ""}<ul class="record-list">${items
     .map((item) => {
       const meta = [item.status ? titleize(item.status) : null, item.at ? formatRecordDate(item.at) : null]
         .filter(Boolean)
@@ -2022,18 +2026,18 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
 
 
   if (sectionKey === "deliverables") {
-    return listMarkup(data.deliverables, "No deliverables are attached yet.");
+    return listMarkup(data.deliverables, "No deliverables are attached yet.", data.projectRecordsSnapshot.deliverables.count);
   }
 
   if (sectionKey === "risks_issues") {
     return `<div class="two-col">
       <div>
         <h3>Risks</h3>
-        ${listMarkup(data.risks, "No project risks recorded.")}
+        ${listMarkup(data.risks, "No project risks recorded.", data.projectRecordsSnapshot.risks.count)}
       </div>
       <div>
         <h3>Issues</h3>
-        ${listMarkup(data.issues, "No project issues recorded.")}
+        ${listMarkup(data.issues, "No project issues recorded.", data.projectRecordsSnapshot.issues.count)}
       </div>
     </div>`;
   }
@@ -2042,11 +2046,11 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
     return `<div class="two-col">
       <div>
         <h3>Decisions</h3>
-        ${listMarkup(data.decisions, "No project decisions recorded.")}
+        ${listMarkup(data.decisions, "No project decisions recorded.", data.projectRecordsSnapshot.decisions.count)}
       </div>
       <div>
         <h3>Meetings</h3>
-        ${listMarkup(data.meetings, "No project meetings recorded.")}
+        ${listMarkup(data.meetings, "No project meetings recorded.", data.projectRecordsSnapshot.meetings.count, "latest meeting date first")}
       </div>
     </div>`;
   }

@@ -1312,14 +1312,18 @@ export function describeFundingSnapshot(
   };
 }
 
-/** Rows arrive newest first. An undated meeting counts but cannot be called the latest. */
+/**
+ * Rows arrive newest first. An undated meeting counts but cannot be called the
+ * latest. `total` is the exact count when the rows are only the first few.
+ */
 export function buildProjectRecordEntry<T extends { title: string | null }>(
   items: readonly T[],
-  getAt: (item: T) => string | null
+  getAt: (item: T) => string | null,
+  total?: number | null
 ) {
   const latest = items[0];
   const latestAt = latest ? getAt(latest) : null;
-  return { count: items.length, latestTitle: latestAt ? latest.title : null, latestAt };
+  return { count: total ?? items.length, latestTitle: latestAt ? latest.title : null, latestAt };
 }
 
 /** Report screens and generated documents share a clock. Stored fact hashes keep their original UTC text. */
