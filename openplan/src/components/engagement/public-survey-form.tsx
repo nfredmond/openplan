@@ -1818,9 +1818,13 @@ export function PublicSurveyForm({
       else if (question && asked === fingerprints.get(questionId)) {
         kept.words[questionId] = answerWords(questionId, answer, shownWording(question), translator);
       }
+      // Unversioned drafts can refill the controls, but do not prove the original wording.
+      const legacy = !configurationVersionId && asked == null;
+      if (legacy) kept.words[questionId] ??= answerWords(null, answer, undefined, translator);
       if (!question) continue;
       kept.answers[questionId] = answer;
-      kept.askedAs[questionId] = typeof asked === "string" && stillOffered(question, answer) ? asked : "";
+      const fingerprint = legacy ? fingerprints.get(questionId) : asked;
+      kept.askedAs[questionId] = typeof fingerprint === "string" && stillOffered(question, answer) ? fingerprint : "";
     }
     // A question can also stop applying because the one it depends on changed.
     kept.answers = resolveSurveyVisibility(visibilityQuestions, kept.answers).answers;
@@ -1907,10 +1911,7 @@ export function PublicSurveyForm({
         return { ...typed, token: null };
       }
       setResumeToken(token);
-      const site = keptAnswers(
-        // A draft from before questions were recorded with it says nothing about them.
-        (payload.answers ?? []).map((entry) => ({ asked: configurationVersionId ? "" : fingerprints.get(entry.questionId), ...entry }))
-      );
+      const site = keptAnswers(payload.answers ?? []);
       // A question answered here, or cleared here, stays as it is here.
       const untouched = Object.fromEntries(Object.entries(site.answers).filter(([id]) => !(id in typed.askedAs)));
       const alsoAside = site.aside.filter(({ questionId }) => !(questionId in typed.askedAs) && !typed.aside.some((entry) => entry.questionId === questionId));
@@ -1970,7 +1971,7 @@ export function PublicSurveyForm({
           const kept = keptAnswers([...asideHere, ...ids.map((id) => ({
             questionId: id,
             answer: saved.answers[id],
-            asked: saved.askedAs?.[id] ?? (changed ? "" : fingerprints.get(id)),
+            asked: saved.askedAs?.[id] ?? (changed ? "" : configurationVersionId ? fingerprints.get(id) : undefined),
             words: saved.words?.[id],
           }))]);
           // Questions the resident cleared stay cleared.

@@ -908,6 +908,18 @@ describe("a survey kept and sent as the resident gave it", () => {
         await waitFor(() => expect(screen.getByRole("list", { name: heading }).textContent).toBe("Trees"));
       });
 
+      it.each(["site", "browser"])("does not guess the prompt for an unversioned %s draft", async (source) => {
+        const answer = { text: "More buses" };
+        if (source === "site") {
+          window.localStorage.setItem(TOKEN_KEY, token);
+          vi.stubGlobal("fetch", vi.fn(async () => reply({ answers: [{ questionId: Q_BUS_WHY, answer }] })));
+        } else {
+          window.localStorage.setItem(LOCAL_KEY, JSON.stringify({ version: 1, submittedBy: "", answers: { [Q_BUS_WHY]: answer } }));
+        }
+        await open(CONDITIONAL_SURVEY);
+        await waitFor(() => expect(screen.getByRole("list", { name: heading }).textContent).toBe("More buses"));
+      });
+
       it("does not attach a changed prompt to an older site answer with no saved wording", async () => {
         window.localStorage.setItem(TOKEN_KEY, token);
         vi.stubGlobal("fetch", vi.fn(async () => reply({ answers: [{ questionId: Q_BUS_WHY, answer: { text: "More buses" }, asked: "00000000" }] })));
