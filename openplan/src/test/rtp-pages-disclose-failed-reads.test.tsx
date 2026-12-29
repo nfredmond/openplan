@@ -1201,3 +1201,49 @@ describe("a planner adds projects from the plan's own page", () => {
     expect([...period.options].map((option) => option.text)).toEqual(["Periods could not be loaded"]);
   });
 });
+
+describe("the public review window reads on the workspace clock", () => {
+  // Entered as "Public review closes (America/Los_Angeles)" at 5 p.m. on July 31.
+  // Each page printed the server's UTC day, 8/1/2027, with no zone named.
+  const reviewed = {
+    ...CYCLE_ROW,
+    public_review_open_at: "2027-07-01T16:00:00.000Z",
+    public_review_close_at: "2027-08-01T00:00:00.000Z",
+  };
+  const window = "July 1, 2027 at 09:00 to July 31, 2027 at 17:00 (America/Los_Angeles)";
+
+  beforeEach(() => {
+    tableResults.workspaces = { data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null };
+    tableResults.rtp_cycles = { data: reviewed, error: null };
+  });
+
+  it("on the plan registry", async () => {
+    tableResults.rtp_cycles = { data: [reviewed], error: null };
+    await renderRegistry();
+    expect(screen.getByText(window)).toBeInTheDocument();
+  });
+
+  it("on the plan overview, beside the adoption target it does not shift", async () => {
+    await renderDetail();
+    expect(screen.getByText(window)).toBeInTheDocument();
+    expect(screen.queryByText(/8\/1\/2027/)).not.toBeInTheDocument();
+  });
+
+  it("in the adoption record's review window check", async () => {
+    await renderDetail("comments");
+    expect(screen.getByText(`Review window recorded as ${window}.`)).toBeInTheDocument();
+  });
+
+  it("on the plan document page", async () => {
+    await renderDocument();
+    expect(screen.getByText(window)).toBeInTheDocument();
+  });
+
+  it("says UTC when the workspace calendar could not be read", async () => {
+    tableResults.workspaces = { data: null, error: { message: "permission denied for table workspaces" } };
+    await renderDocument();
+    expect(
+      screen.getByText("July 1, 2027 at 16:00 to August 1, 2027 at 00:00 (UTC, workspace calendar unavailable)")
+    ).toBeInTheDocument();
+  });
+});

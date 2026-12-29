@@ -7,6 +7,7 @@ import { defaultClaudeModelId, estimateClaudeListPriceUsd } from "@/lib/ai/model
 import { anthropicModel, hasAnthropicAccess } from "@/lib/integrations/anthropic-access";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
@@ -269,7 +270,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }
 
       // Deterministic cycle context — the same summaries the RTP packet renders.
-      const [cycleResult, linksResult, campaignsResult, countyRunsResult] = await Promise.all([
+      const [calendar, cycleResult, linksResult, campaignsResult, countyRunsResult] = await Promise.all([
+        loadWorkspaceCalendar(supabase, chapter.workspace_id),
         supabase
           .from("rtp_cycles")
           .select(
@@ -598,6 +600,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       const facts = buildRtpChapterFacts({
         chapter,
         cycle,
+        calendar: calendar.readError ? null : calendar,
         readiness,
         workflow,
         linkedProjects,

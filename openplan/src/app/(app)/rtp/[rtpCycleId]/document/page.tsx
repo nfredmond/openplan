@@ -15,6 +15,7 @@ import {
   formatRtpDate,
   formatRtpDateTime,
   formatRtpPortfolioRoleLabel,
+  formatRtpReviewWindow,
   rtpChapterStatusTone,
   rtpCycleStatusTone,
   rtpPortfolioRoleTone,
@@ -23,6 +24,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isUuid } from "@/lib/uuid";
 
 /**
@@ -207,7 +209,8 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
   // its sections failed to load instead of reading as a plan that has none.
   const reads = new ReadFailureLog();
 
-  const [chaptersResult, linksResult, campaignsResult] = await Promise.all([
+  const [calendar, chaptersResult, linksResult, campaignsResult] = await Promise.all([
+    loadWorkspaceCalendar(supabase, cycle.workspace_id),
     supabase
       .from("rtp_cycle_chapters")
       .select("id, chapter_key, title, section_type, status, summary, guidance, content_markdown, sort_order, required")
@@ -388,7 +391,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
                 <dt className="text-sm text-muted-foreground">Public review</dt>
                 <dd>
                   {cycle.public_review_open_at && cycle.public_review_close_at
-                    ? `${formatRtpDate(cycle.public_review_open_at)} → ${formatRtpDate(cycle.public_review_close_at)}`
+                    ? formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar.readError ? null : calendar)
                     : "Not set yet"}
                 </dd>
               </div>

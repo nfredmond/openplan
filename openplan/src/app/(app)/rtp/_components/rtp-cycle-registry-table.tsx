@@ -8,6 +8,7 @@ import { RtpRegistryPacketRowAction } from "@/components/rtp/rtp-registry-packet
 import {
   formatRtpCycleStatusLabel,
   formatRtpDate,
+  formatRtpReviewWindow,
   rtpCycleStatusTone,
 } from "@/lib/rtp/catalog";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -275,9 +276,7 @@ export function RtpCycleRegistryTable({
                 <div>
                   <dt>Public review</dt>
                   <dd>
-                    {cycle.public_review_open_at && cycle.public_review_close_at
-                      ? `${formatRtpDate(cycle.public_review_open_at)} to ${formatRtpDate(cycle.public_review_close_at)}`
-                      : "Not set"}
+                    {formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar)}
                   </dd>
                 </div>
                 <div>

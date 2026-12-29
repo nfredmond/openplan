@@ -628,6 +628,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     requiredChaptersCompleteCount: requiredChapterCompleteCount,
     packetRecordCount: packetReportsWithComparison.length,
     generatedPacketCount,
+    calendar: calendar.readError ? null : calendar,
   });
 
   const cycleTabs = buildRtpCycleTabs({
@@ -701,6 +702,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           scenarioComparisonReadyCount={scenarioComparisonReadyCount}
           workflow={workflow}
           cycle={cycle}
+          calendar={calendar.readError ? null : calendar}
         />
 
         <RtpCycleDetailsEditor
