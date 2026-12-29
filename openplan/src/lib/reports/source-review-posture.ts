@@ -124,7 +124,7 @@ export function describeReportSourceReviewPosture({
       label: "Missing evidence",
       headline: "No generated packet yet",
       detail:
-        "Generate the first packet before treating this report as release-review evidence. The generation step captures the compact source context that reviewers need.",
+        "Generate the first packet to save its sources for review.",
       changedSourceText,
     };
   }

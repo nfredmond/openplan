@@ -89,7 +89,7 @@ describe("report generation readiness", () => {
       expect(result.checks[0].statusLabel).toBe("Source evidence unassessed");
       expect(result.checks[0].nextAction).not.toMatch(/regenerate/i);
       expect(result.label).toBe("Generation readiness unassessed");
-      expect(result.detail).toContain("3/4 checks ready; 1 need operator attention");
+      expect(result.detail).toContain("3/4 checks ready. 1 needs review");
     }
   });
 
@@ -111,7 +111,7 @@ describe("report generation readiness", () => {
     expect(readiness.checks.filter((check) => check.id !== "source_context").every((check) => check.status === "ready")).toBe(true);
     expect(readiness.status).toBe("unknown");
     expect(readiness.label).toBe("Generation readiness unassessed");
-    expect(readiness.detail).toContain("3/4 checks ready; 1 need operator attention");
+    expect(readiness.detail).toContain("3/4 checks ready. 1 needs review");
     const changed = buildReportGenerationReadiness({ ...generatedInputs(), unassessedSourceCount: 1, driftedSourceCount: 1 });
     expect(changed.status).toBe("attention");
     expect(changed.checks.find((check) => check.id === "source_context")?.statusLabel).toBe("1 source change");
@@ -130,10 +130,10 @@ describe("report generation readiness", () => {
     expect(readiness.status).toBe("unknown");
     expect(reportGenerationReadinessTone(readiness.status)).toBe("neutral");
     expect(readiness.label).toBe("Generation readiness unassessed");
-    expect(readiness.detail).toBe("3/4 checks ready; 1 need operator attention before release use. Selected comparison live artifact bytes and custody remain unassessed.");
+    expect(readiness.detail).toBe("3/4 checks ready. 1 needs review before sharing. Selected comparison live artifact bytes and custody remain unassessed.");
     expect(readiness.nextAction).toContain("Save and generation verify the exact files and custody");
     expect(readiness.label).not.toBe("Generation readiness reviewed");
-    expect(readiness.detail).not.toContain("0 need operator attention");
+    expect(readiness.detail).not.toContain("0 need review");
   });
 
   it("renders the real packet aggregate as unassessed with neutral badges", () => {
@@ -153,9 +153,9 @@ describe("report generation readiness", () => {
     const badges = screen.getAllByText("Generation readiness unassessed").filter((node) => node.hasAttribute("data-tone"));
     expect(badges).toHaveLength(1);
     expect(badges[0]).toHaveAttribute("data-tone", "neutral");
-    expect(screen.getByText(/3\/4 checks ready; 1 need operator attention before release use/)).toBeInTheDocument();
+    expect(screen.getByText(/3\/4 checks ready. 1 needs review before sharing/)).toBeInTheDocument();
     expect(screen.queryByText("Generation readiness reviewed")).not.toBeInTheDocument();
-    expect(screen.queryByText(/0 need operator attention before release use/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/0 need review before release use/)).not.toBeInTheDocument();
   });
 
   it.each([false, true])("preserves an ordinary unselected report with optional unknown lineage %s", (unknownLineage) => {
@@ -165,7 +165,7 @@ describe("report generation readiness", () => {
     expect(readiness.status).toBe("ready");
     expect(reportGenerationReadinessTone(readiness.status)).toBe("success");
     expect(readiness.label).toBe("Generation readiness reviewed");
-    expect(readiness.detail).toBe(`${unknownLineage ? 3 : 4}/4 checks ready; 0 need operator attention before release use.`);
+    expect(readiness.detail).toBe(`${unknownLineage ? 3 : 4}/4 checks ready. 0 need review before sharing.`);
     expect(readiness.detail).not.toContain("unassessed");
   });
 
@@ -175,7 +175,7 @@ describe("report generation readiness", () => {
     expect(readiness.status).toBe("attention");
     expect(reportGenerationReadinessTone(readiness.status)).toBe("warning");
     expect(readiness.label).toBe("Generation readiness needs review");
-    expect(readiness.detail).toBe("2/4 checks ready; 2 need operator attention before release use. Selected comparison live artifact bytes and custody remain unassessed.");
+    expect(readiness.detail).toBe("2/4 checks ready. 2 need review before sharing. Selected comparison live artifact bytes and custody remain unassessed.");
     expect(readiness.nextAction).toContain("Review changed source areas");
     expect(readiness.checks.find((check) => check.id === "comparison_context")?.status).toBe("unknown");
   });
@@ -188,7 +188,7 @@ describe("report generation readiness", () => {
     expect(readiness.status).toBe("blocked");
     expect(reportGenerationReadinessTone(readiness.status)).toBe("danger");
     expect(readiness.label).toBe("Generation readiness blocked");
-    expect(readiness.detail).toBe("2/4 checks ready; 2 need operator attention before release use. Selected comparison live artifact bytes and custody remain unassessed.");
+    expect(readiness.detail).toBe("2/4 checks ready. 2 need review before sharing. Selected comparison live artifact bytes and custody remain unassessed.");
     expect(readiness.nextAction).toBe(readiness.checks.find((check) => check.id === "data_lineage")?.nextAction);
   });
 
@@ -201,7 +201,7 @@ describe("report generation readiness", () => {
     expect(readiness.status).toBe("blocked");
     expect(reportGenerationReadinessTone(readiness.status)).toBe("danger");
     expect(readiness.label).toBe("Generation readiness blocked");
-    expect(readiness.detail).toBe("3/4 checks ready; 1 need operator attention before release use.");
+    expect(readiness.detail).toBe("3/4 checks ready. 1 needs review before sharing.");
     expect(readiness.nextAction).toContain("Review and save the exact comparison again, or clear the selection");
   });
 
@@ -211,7 +211,7 @@ describe("report generation readiness", () => {
     expect(readiness.status).toBe("blocked");
     expect(reportGenerationReadinessTone(readiness.status)).toBe("danger");
     expect(readiness.label).toBe("Generation readiness blocked");
-    expect(readiness.detail).toBe("2/4 checks ready; 2 need operator attention before release use.");
+    expect(readiness.detail).toBe("2/4 checks ready. 2 need review before sharing.");
     expect(readiness.nextAction).toContain("Review and save the exact comparison again, or clear the selection");
     expect(readiness.detail).not.toContain("remain unassessed");
   });

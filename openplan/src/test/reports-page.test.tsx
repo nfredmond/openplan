@@ -995,7 +995,7 @@ describe("ReportsPage", () => {
     }));
     expect(screen.getAllByText(/Draft packet without artifact/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/No generated packet yet/i)).toBeInTheDocument();
-    expect(screen.getByText(/Generate the first packet before treating this report as release-review evidence/i)).toBeInTheDocument();
+    expect(screen.getByText(/Generate the first packet to save its sources for review/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Current evidence packet/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Current \/ ready/i)).toBeInTheDocument();
     expect(screen.getByText(/Evidence chain current/i)).toBeInTheDocument();

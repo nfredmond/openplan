@@ -94,6 +94,8 @@ export function ReportProvenanceAudit({
   const aerialEvidenceDisplayState = describeReportAerialEvidenceDisplayState(
     aerialEvidenceSourceContext
   );
+  const matchedComparison = driftItems.find((item) => item.key === "guided_comparison" && item.status === "unchanged");
+  const changes = driftItems.filter((item) => item.status !== "unchanged");
   const shouldShowAerialEvidenceState = Boolean(
     sourceContext || engagementCampaign || aerialEvidenceSourceContext
   );
@@ -421,11 +423,12 @@ export function ReportProvenanceAudit({
               Changes since generation
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Compact live-vs-snapshot checks for the latest artifact source context.
+              {driftItems.length - changes.length} unchanged
+              {matchedComparison ? `. ${matchedComparison.detail}` : null}
             </p>
           </div>
           <div className="grid gap-2">
-            {driftItems.map((item) => {
+            {changes.map((item) => {
               const driftAction = driftActionByKey[item.key] ?? null;
 
               return (

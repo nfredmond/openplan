@@ -389,6 +389,17 @@ vi.mock("@/components/reports/report-detail-controls", async (importOriginal) =>
   } };
 });
 
+// Matching rows are summarized on History. Verify the actual comparisons even
+// when a match no longer has its own card.
+const historyComparisons = vi.hoisted(() => vi.fn());
+vi.mock("@/app/(app)/reports/[reportId]/_components/report-provenance-audit", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/app/(app)/reports/[reportId]/_components/report-provenance-audit")>();
+  return { ...original, ReportProvenanceAudit: (props: Parameters<typeof original.ReportProvenanceAudit>[0]) => {
+    historyComparisons(props.driftItems.map((item) => item.detail));
+    return <original.ReportProvenanceAudit {...props} />;
+  }};
+});
+
 import ReportDetailPage from "@/app/(app)/reports/[reportId]/page";
 
 /**
@@ -1582,7 +1593,8 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       await renderReport("history");
       expect(scenarioComparisonSnapshotsSelectMock).toHaveBeenCalledWith("id, scenario_set_id, updated_at");
       expectNoGuidedWorkerReads();
-      const row = within(document.getElementById("drift-since-generation")!).getByText("Scenario basis").parentElement!.parentElement!;
+      const changes = document.getElementById("drift-since-generation")!;
+      const row = basis === "explicit unchanged" ? changes : within(changes).getByText("Scenario basis").parentElement!.parentElement!;
       if (basis === "legacy") {
         expect(row).toHaveTextContent("Unassessed");
         expect(row).toHaveTextContent("missing fields do not establish zero or a source change");
@@ -1594,7 +1606,8 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
           guidedComparison: expect.objectContaining({ liveEvidenceStatus: "unassessed", problem: null }),
         }));
       } else if (basis === "explicit unchanged") {
-        expect(row).toHaveTextContent("Unchanged");
+        expect(within(changes).queryByText("Scenario basis")).toBeNull();
+        expect(row).toHaveTextContent(/\d+ unchanged/);
         expect(row).not.toHaveTextContent("Unassessed");
         expect(screen.queryByText(/Changed sources:.*Scenario basis/)).not.toBeInTheDocument();
       } else {
@@ -1626,7 +1639,8 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expect(screen.queryByText(/Changed sources:/)).not.toBeInTheDocument();
       expect(screen.queryByText(/Review changed source areas and regenerate/)).not.toBeInTheDocument();
       if (tab === "history") {
-        const row = within(document.getElementById("drift-since-generation")!).getByText("Scenario basis").parentElement!.parentElement!;
+        const changes = document.getElementById("drift-since-generation")!;
+        const row = within(changes).getByText("Scenario basis").parentElement!.parentElement!;
         expect(row).toHaveTextContent("Unassessed");
         expect(row).not.toHaveTextContent(/updated|unchanged|snapshot changed/);
         expect(row).toHaveTextContent("Live shared-spine queries are pending");
@@ -1656,7 +1670,8 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         driftSummary: expect.objectContaining({ changedCount: 1, labels: ["Scenario basis"] }),
       }));
       if (tab === "history") {
-        const row = within(document.getElementById("drift-since-generation")!).getByText("Scenario basis").parentElement!.parentElement!;
+        const changes = document.getElementById("drift-since-generation")!;
+        const row = within(changes).getByText("Scenario basis").parentElement!.parentElement!;
         expect(row).toHaveTextContent("Updated");
         expect(row).toHaveTextContent("Live shared-spine queries are pending");
       } else {
@@ -1699,7 +1714,8 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         updated_at: "2026-03-28T17:42:00.000Z" }] : [])], error: null });
       await renderReport("history");
       expect(scenarioComparisonSnapshotsInMock).toHaveBeenLastCalledWith("scenario_set_id", ["scenario-set-1"]);
-      const row = within(document.getElementById("drift-since-generation")!).getByText("Scenario basis").parentElement!.parentElement!;
+      const changes = document.getElementById("drift-since-generation")!;
+      const row = within(changes).getByText("Scenario basis").parentElement!.parentElement!;
       expect(row).toHaveTextContent("Updated");
       expect(row).not.toHaveTextContent("Live shared-spine queries are pending");
       expect(guidedPageMocks.controls).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -1924,7 +1940,6 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     for (const control of [
       screen.getByRole("complementary", { name: "Project context unavailable" }),
       screen.getByRole("link", { name: "Reports" }),
-      screen.getByRole("link", { name: "Open Safety evidence and applicability comparison" }),
       screen.getByRole("navigation", { name: "Report sections" }),
       screen.getByRole("button", { name: "Save report details" }),
     ]) expect(onPaper(control)).toBe(false);
@@ -1932,12 +1947,22 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(onPaper(document.querySelector<HTMLElement>('[data-page-tab-panel="packet"]')!)).toBe(true);
   });
 
+  it("keeps the safety link below the title for a project with crash evidence", async () => {
+    safetyIngestOptionsLimitMock.mockResolvedValue({ data: [{ id: "crash", source_label: "Crash records", created_at: "2026-12-01T12:00:00Z", crash_count: 5, geocoded_count: 4 }], error: null });
+    await renderReport("packet");
+    const link = screen.getByRole("link", {name: /Open Safety evidence/});
+    expect(link).toHaveAttribute("href", "/reports/72000000-0000-4000-8000-000000000001?safetyComparison=1");
+    expect(link.closest(".print\\:hidden")).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("renders the packet page without emitting a NaN warning", async () => {
     const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
       render(await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) }));
-      expect(screen.getByRole("link", { name: "Open Safety evidence and applicability comparison" })).toHaveAttribute("href", "/reports/72000000-0000-4000-8000-000000000001?safetyComparison=1");
+      expect(screen.queryByRole("link", { name: /Open Safety evidence/ })).toBeNull();
+      expect(document.body).not.toHaveTextContent(/should not drive pursue language|compact source context|need operator attention/);
 
       expect(
         consoleErrorSpy.mock.calls.some((call) =>
@@ -2142,7 +2167,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     );
     expectLinkByHref(/Report packet/i, "/reports/72000000-0000-4000-8000-000000000001");
     expect(screen.getByRole("button", { name: /Generate the report packet/i })).toBeInTheDocument();
-    expect(screen.getAllByText(/Current surface/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Current step/i).length).toBeGreaterThan(0);
     expect(screen.getByText("Grant analysis")).toBeInTheDocument();
     expect(screen.getByText(/Refresh supporting packet before final pursue language/i)).toBeInTheDocument();
     expect(
@@ -2306,7 +2331,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
 
     await renderReport("history");
 
-    expect(screen.getByText(/Review counts and next steps still match the saved report snapshot/i)).toBeInTheDocument();
+    expect(historyComparisons).toHaveBeenLastCalledWith(expect.arrayContaining([expect.stringMatching(/Review counts and next steps still match the saved report snapshot/i)]));
     expect(stageGateLimitMock).toHaveBeenCalledExactlyOnceWith(200);
     expect(stageGateRangeMock.mock.calls).toEqual([
       [200, 399], [400, 599], [600, 799], [800, 999], [1_000, 1_199], [1_200, 1_399],
@@ -2340,7 +2365,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       await renderReport("history");
 
       expect(screen.queryByText("Stage gates")).not.toBeInTheDocument();
-      expect(screen.queryByText(/Review counts and next steps still match/i)).not.toBeInTheDocument();
+      expect(historyComparisons).toHaveBeenLastCalledWith(expect.not.arrayContaining([expect.stringMatching(/Review counts and next steps still match/i)]));
       expect(screen.getByTestId("page-tabs-unreadable-notice")).toHaveTextContent("History: the live stage-gate board");
       expect(screen.getAllByText("Project records").length).toBeGreaterThan(0);
       expect(screen.queryByText(/private stage query diagnostic/)).not.toBeInTheDocument();
@@ -2365,9 +2390,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     // happened: an unreadable board has zero passes because the counts are
     // unknown, so comparing them would have read as gates lost since generation.
     expect(screen.queryByText(/Snapshot 1 pass/i)).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(/Review counts and next steps still match the saved report snapshot/i)
-    ).not.toBeInTheDocument();
+    expect(historyComparisons).toHaveBeenLastCalledWith(expect.not.arrayContaining([expect.stringMatching(/Review counts and next steps still match the saved report snapshot/i)]));
     // A reader on History, where the gate row is missing, is told why.
     expect(screen.getByTestId("page-tab-unreadable-history")).toBeInTheDocument();
     expect(screen.getByTestId("page-tabs-unreadable-notice")).toHaveTextContent(
@@ -2404,9 +2427,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     // retyped) — without them the page could not resolve the binding at all.
     expect(workspaceSelectMock.mock.calls[0]?.[0]).toContain("stage_gate_template_id");
     expect(workspaceSelectMock.mock.calls[0]?.[0]).toContain("home_subdivision_code");
-    expect(
-      screen.getByText(/Review counts and next steps still match the saved report snapshot/i)
-    ).toBeInTheDocument();
+    expect(historyComparisons).toHaveBeenLastCalledWith(expect.arrayContaining([expect.stringMatching(/Review counts and next steps still match the saved report snapshot/i)]));
   });
 
   it("renders a DIFFERENTLY-bound workspace's board under ITS template, so no caller can hardcode one", async () => {
@@ -2437,9 +2458,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
 
     await renderReport("history");
 
-    expect(
-      screen.queryByText(/Review counts and next steps still match the saved report snapshot/i)
-    ).not.toBeInTheDocument();
+    expect(historyComparisons).toHaveBeenLastCalledWith(expect.not.arrayContaining([expect.stringMatching(/Review counts and next steps still match the saved report snapshot/i)]));
   });
 
   it("marks History when the project's live crash evidence could not be read", async () => {
@@ -2467,7 +2486,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     stageUnreadableWorkspace();
     await renderReport("history");
 
-    expect(screen.queryByText(/Review counts and next steps still match/i)).not.toBeInTheDocument();
+    expect(historyComparisons).toHaveBeenLastCalledWith(expect.not.arrayContaining([expect.stringMatching(/Review counts and next steps still match/i)]));
     expect(screen.queryByText(/Snapshot 1 pass/i)).not.toBeInTheDocument();
     // A reader on History, where the gate row is missing, is told why.
     expect(screen.getByTestId("page-tab-unreadable-history")).toBeInTheDocument();
@@ -2532,7 +2551,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     stageUnregisteredTemplate();
     await renderReport("history");
 
-    expect(screen.queryByText(/Review counts and next steps still match/i)).not.toBeInTheDocument();
+    expect(historyComparisons).toHaveBeenLastCalledWith(expect.not.arrayContaining([expect.stringMatching(/Review counts and next steps still match/i)]));
 
     // The named gap is in the packet's freshness line, on the Packet tab.
     cleanup();
@@ -2755,9 +2774,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       // would certify the packet's funding against a board never read.
       expect(screen.queryByText(/Committed awards: \$8,000,000 -> \$0/i)).not.toBeInTheDocument();
       expect(screen.queryByText(/Awards: 3 -> 0/i)).not.toBeInTheDocument();
-      expect(
-        screen.queryByText(/Funding counts, posture labels, and reimbursement state still match/i)
-      ).not.toBeInTheDocument();
+      expect(historyComparisons).toHaveBeenLastCalledWith(expect.not.arrayContaining([expect.stringMatching(/Funding counts, posture labels, and reimbursement state still match/i)]));
 
       // Identify the unavailable source without disclosing a database message.
       expect(

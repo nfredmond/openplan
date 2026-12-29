@@ -912,7 +912,7 @@ describe("GrantsPage", () => {
           recommendedNextActionTitle: "Keep monitoring or add support first",
           recommendedDecisionState: "monitor",
           recommendedNextActionSummary: expect.stringContaining(
-            "No visible modeling-backed packet is linked yet"
+            "No linked report with modeling results is visible"
           ),
         }),
       })

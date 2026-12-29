@@ -246,7 +246,6 @@ export function ReportStandardDetail({
 
   return (
     <section className="module-page space-y-6">
-    {report.project_id && report.report_type === "project_status" ? <Link className="mb-4 inline-block underline print:hidden" href={`/reports/${report.id}?safetyComparison=1`}>Open Safety evidence and applicability comparison</Link> : null}
       {engagementCampaign ? <EngagementReviewFiles campaignId={engagementCampaign.id} reportId={report.id} readOnly={!canWrite} /> : null}
       <CartographicSurfaceWide />
       <RecordHubHeader
@@ -283,6 +282,9 @@ export function ReportStandardDetail({
       {/* Above the tab strip on purpose: generating the packet, and the
           drift it reports, apply to the whole report whichever tab is open. */}
       <div id="report-controls">
+        {report.project_id && report.report_type === "project_status" && (safetyIngestOptions.length > 0 || safetyIngestSelections.length > 0) ? (
+          <Link className="inline-block underline print:hidden" href={`/reports/${report.id}?safetyComparison=1`}>Open Safety evidence and applicability comparison</Link>
+        ) : null}
         {citationLinksUnreadable ? <p role="alert">Saved run citations could not be read. Reload this report before changing its evidence selections. Existing downloads remain available.</p> : null}
         {canWrite && !citationLinksUnreadable ? <ReportDetailControls
           calendar={calendar}

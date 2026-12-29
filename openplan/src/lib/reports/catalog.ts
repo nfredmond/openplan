@@ -1233,9 +1233,9 @@ export function describeFundingSnapshot(
   ].filter((value): value is string => Boolean(value));
 
   const detailParts = [
-    summary.label,
-    summary.pipelineLabel,
-    summary.reimbursementLabel,
+    summary.label === "Funding posture unknown" ? "Funding unknown" : summary.label,
+    summary.pipelineLabel === "Funding pipeline unknown" ? "Expected funding unknown" : summary.pipelineLabel,
+    summary.reimbursementLabel === "Reimbursement posture unknown" ? "Reimbursements unknown" : summary.reimbursementLabel,
     summary.pursuedOpportunityCount > 0
       ? `${summary.pursuedOpportunityCount} pursued opportunit${summary.pursuedOpportunityCount === 1 ? "y" : "ies"}`
       : null,

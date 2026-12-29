@@ -205,7 +205,7 @@ function comparisonContextCheck(
       status: "unknown",
       statusLabel: "No saved comparisons",
       detail:
-        "No comparison snapshot source context is attached to this report yet. This is acceptable for non-modeling packets, but grant pursue language needs a separate evidence source.",
+        "This report has no saved comparison. Use separate evidence for grant recommendations.",
       nextAction:
         "Attach a current comparison snapshot before using this report as modeling-backed grant evidence.",
     };
@@ -291,7 +291,7 @@ export function buildReportGenerationReadiness(input: {
           ? "Legacy packet context"
           : "First packet needed",
         detail: input.hasGeneratedArtifact
-          ? "The latest artifact exists, but no compact source context was captured with it. Treat this as legacy evidence until regenerated."
+          ? "The last packet did not save its sources. Generate it again before relying on it."
           : "No generated artifact exists yet, so the packet has not captured report origin, linked evidence, funding, or lineage snapshots.",
         nextAction: "Generate a packet after reviewing funding, comparison, and dataset lineage posture.",
       }
@@ -302,7 +302,7 @@ export function buildReportGenerationReadiness(input: {
           status: "attention",
           statusLabel: `${driftedSourceCount} source change${driftedSourceCount === 1 ? "" : "s"}`,
           detail:
-            "The latest artifact has compact source context, but live source state has changed since generation.",
+            "Sources have changed since the packet was generated.",
           nextAction:
             "Review changed source areas and regenerate before using the packet outside supervised draft review.",
         }
@@ -324,7 +324,7 @@ export function buildReportGenerationReadiness(input: {
           status: "ready",
           statusLabel: "Context captured",
           detail:
-            "The latest packet carries compact source context and no live source drift is visible right now.",
+            "The sources checked match the latest packet.",
           nextAction:
             "Keep this source-context check in the release review before external reuse.",
         };
@@ -382,7 +382,7 @@ export function buildReportGenerationReadiness(input: {
           : hasUnassessedGuidedComparison || hasUnassessedSources
             ? "Generation readiness unassessed"
             : "Generation readiness reviewed",
-    detail: `${checks.filter((check) => check.status === "ready").length}/${checks.length} checks ready; ${attentionCount} need operator attention before release use.${hasUnassessedGuidedComparison ? " Selected comparison live artifact bytes and custody remain unassessed." : ""}`,
+    detail: `${checks.filter((check) => check.status === "ready").length}/${checks.length} checks ready. ${attentionCount} ${attentionCount === 1 ? "needs" : "need"} review before sharing.${hasUnassessedGuidedComparison ? " Selected comparison live artifact bytes and custody remain unassessed." : ""}`,
     nextAction:
       firstAction?.nextAction ??
       "Review source context, funding, and dataset lineage before generating or releasing this packet.",
