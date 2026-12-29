@@ -23,7 +23,7 @@
  *   - B17001_002E  Below poverty level
  */
 
-import { withCensusApiKey } from "./census-api-key";
+import { censusApiKey, withCensusApiKey } from "./census-api-key";
 import { fetchJsonWithRetry } from "./http";
 import { pointInPolygon } from "@/lib/engagement/representativeness";
 
@@ -96,8 +96,9 @@ export interface CensusTractData {
  *                             the corridor touches, each counted whole.
  * - `unclipped_county_fallback` — both lookups failed or were refused, so figures
  *                             cover the WHOLE overlapping county set.
- * - `empty`                 — no resolvable geography, or a county's ACS read did not
- *                             come back (`countiesNotRead`); figures are zero.
+ * - `empty`                 — no resolvable geography, or an outside answer the
+ *                             figures depend on was missing (see
+ *                             `censusIncompleteNote`); figures are zero.
  */
 export type CensusClipStatus = "clipped" | "touching_tracts" | "unclipped_county_fallback" | "empty";
 
@@ -115,24 +116,47 @@ export interface CensusClipProvenance {
   corridorTracts: number;
   /** Tracts in the overlapping counties — the size of the fallback set. */
   countyTracts: number;
-  /** Number of counties the corridor bbox overlaps. */
+  /**
+   * Counties behind the figures. When figures are withheld, the counties they
+   * depend on: those holding a kept tract, or every overlapping county for the
+   * county fallback.
+   */
   counties: number;
   /**
-   * Counties whose census read did not come back. Set only when there are any,
-   * and then the status is `empty`: figures from the other counties are withheld
-   * because they would be a short total standing in for the whole one.
+   * The four fields below are set only when figures are withheld, and then the
+   * status is `empty`: what did come back would be a short total standing in for
+   * the whole one. A county the kept tracts do not depend on never sets them.
+   *
+   * Counties whose census read failed.
    */
   countiesNotRead?: number;
+  /** The reads failed and no Census API key was set, so a second run fails the same way. */
+  censusKeyMissing?: boolean;
+  /** Counties the Census answered for with no tract rows under that county code. */
+  countiesWithoutFigures?: number;
+  /** A corner's county lookup failed, so the county fallback could be missing a county. */
+  countyLookupFailed?: boolean;
 }
 
-/** What a reader is told when a county's census read did not come back. Null when all did. */
+/** What a reader is told when census figures are withheld. Null when nothing was missing. */
 export function censusIncompleteNote(clip: CensusClipProvenance): string | null {
-  const notRead = clip.countiesNotRead ?? 0;
-  if (notRead === 0) return null;
-  return (
-    `The census read did not finish for ${notRead} of ${clip.counties} ` +
-    `${clip.counties === 1 ? "county" : "counties"} here, so census figures are withheld. Run the analysis again.`
-  );
+  const of = (count: number) => `${count} of ${clip.counties} ${clip.counties === 1 ? "county" : "counties"} here`;
+  if (clip.countiesNotRead && clip.censusKeyMissing) {
+    return (
+      "Census figures need a Census API key and none is set. " +
+      "A workspace owner or admin can add a free one under Integration keys."
+    );
+  }
+  if (clip.countiesNotRead) {
+    return `The census read did not finish for ${of(clip.countiesNotRead)}, so census figures are withheld. Run the analysis again.`;
+  }
+  if (clip.countiesWithoutFigures) {
+    return `Census returned no figures for ${of(clip.countiesWithoutFigures)}, so census figures are withheld.`;
+  }
+  if (clip.countyLookupFailed) {
+    return "The county lookup did not finish for this study area, so census figures are withheld. Run the analysis again.";
+  }
+  return null;
 }
 
 /**
@@ -403,8 +427,13 @@ export function bboxFromGeojson(geojson: { type: string; coordinates: number[][]
 /**
  * Determine which FIPS state+county codes overlap the bounding box.
  * Uses the Census geocoder to look up the four corners.
+ *
+ * `lookupsFailed` counts the points whose request did not come back. A point
+ * that was answered with no county (open water) is not one of them.
  */
-async function resolveCountiesFromBbox(bbox: BBox): Promise<Array<{ state: string; county: string }>> {
+async function resolveCountiesFromBbox(
+  bbox: BBox
+): Promise<{ counties: Array<{ state: string; county: string }>; lookupsFailed: number }> {
   // Use the FCC Census Block API for fast point-to-FIPS lookups
   const corners = [
     [bbox.minLon, bbox.minLat],
@@ -416,6 +445,7 @@ async function resolveCountiesFromBbox(bbox: BBox): Promise<Array<{ state: strin
 
   const seen = new Set<string>();
   const results: Array<{ state: string; county: string }> = [];
+  let lookupsFailed = 0;
 
   for (const [lon, lat] of corners) {
     const url = `https://geo.fcc.gov/api/census/block/find?latitude=${lat}&longitude=${lon}&format=json`;
@@ -426,7 +456,11 @@ async function resolveCountiesFromBbox(bbox: BBox): Promise<Array<{ state: strin
       cacheKey: `fcc:${lat.toFixed(4)}:${lon.toFixed(4)}`,
     });
 
-    const fips = data?.Block?.FIPS;
+    if (!data) {
+      lookupsFailed += 1;
+      continue;
+    }
+    const fips = data.Block?.FIPS;
     if (!fips || fips.length < 5) continue;
 
     const state = fips.substring(0, 2);
@@ -438,12 +472,14 @@ async function resolveCountiesFromBbox(bbox: BBox): Promise<Array<{ state: strin
     }
   }
 
-  return results;
+  return { counties: results, lookupsFailed };
 }
 
 /**
- * One county's tracts, or null when the read did not come back. Every county
- * has a tract, so a header with no rows is not an answer either.
+ * One county's tracts. Null is a read that failed. An empty list is the Census
+ * answering that it has no tract rows under this county code, which a second
+ * run will not change: Connecticut's eight old counties, which the county and
+ * tract lookups here still return, are planning regions in this ACS vintage.
  */
 async function fetchAcsForCounty({
   state,
@@ -462,11 +498,13 @@ async function fetchAcsForCounty({
     retries: 1,
     cacheTtlMs: 6 * 60 * 60 * 1000,
     cacheKey: `acs:${ACS_YEAR}:${state}:${county}`,
+    emptyBody: [],
+    // Only tract rows are kept. Anything else is asked again on the next run.
+    cacheWhen: (payload) => Array.isArray(payload) && payload.length >= 2,
   });
 
-  if (!Array.isArray(rows) || rows.length < 2) {
-    return null;
-  }
+  if (!Array.isArray(rows)) return null;
+  if (rows.length < 2) return [];
 
   const header = rows[0];
   const colIndex = (name: string) => header.indexOf(name);
@@ -800,8 +838,8 @@ async function fetchTouchingTractGeoids(
  * is corridor-honest — not whole counties. When no center point falls inside
  * (a road-width corridor) or that lookup failed, it keeps the tracts the corridor
  * touches instead. Falls back to the unclipped set only when that second lookup
- * also fails or is refused, so a run never errors. When any county's figures did
- * not come back, it reports none at all: see `censusIncompleteNote`.
+ * also fails or is refused, so a run never errors. When a county the kept set
+ * depends on has no figures, it reports none at all: see `censusIncompleteNote`.
  */
 export async function fetchCensusForCorridor(
   corridorGeojson: { type: string; coordinates: number[][][] | number[][][][] }
@@ -811,9 +849,10 @@ export async function fetchCensusForCorridor(
   if (!bbox) {
     return summarizeCensusTracts([]);
   }
-  const counties = await resolveCountiesFromBbox(bbox);
+  const { counties, lookupsFailed } = await resolveCountiesFromBbox(bbox);
 
-  if (counties.length === 0) {
+  // Every lookup answered and none named a county: there is nothing to read.
+  if (counties.length === 0 && lookupsFailed === 0) {
     return summarizeCensusTracts([]);
   }
 
@@ -857,9 +896,10 @@ export async function fetchCensusForCorridor(
   // No center point inside: keep the tracts the corridor touches. A road-width
   // corridor holds no block group center point, and the county set is the wrong
   // answer for a road study.
+  let touchingGeoids: Set<string> | null = null;
   let touchingTracts: CensusTractData[] = [];
   if (!isClipped) {
-    const touchingGeoids = await fetchTouchingTractGeoids(corridorGeojson);
+    touchingGeoids = await fetchTouchingTractGeoids(corridorGeojson);
     const matched = await tractsAmong(touchingGeoids);
     // Every touched tract must have its figures. A partial set would be a
     // total that is short without saying so, so it takes the county fallback.
@@ -867,23 +907,35 @@ export async function fetchCensusForCorridor(
       touchingTracts = matched;
     }
   }
+  const isTouching = touchingTracts.length > 0;
 
-  // A county whose read did not come back leaves every total short, whichever
-  // set is kept. Withhold them all and say why, so no screen, report or file
-  // can show the counties that answered as the whole study area.
-  const countiesNotRead = Array.from(acsByCounty.values()).filter((tracts) => tracts === null).length;
-  if (countiesNotRead > 0) {
+  // The counties the kept figures depend on: those holding a kept tract, or
+  // every county found for the county fallback. One of them without figures
+  // leaves the total short, so all figures are withheld and the run says why.
+  // A county a corner landed in that holds no kept tract takes nothing away.
+  const keptGeoids = isClipped ? clipGeoids : isTouching ? touchingGeoids : null;
+  const neededCounties = keptGeoids
+    ? Array.from(new Set(Array.from(keptGeoids, (geoid) => geoid.slice(0, 5))))
+    : Array.from(acsByCounty.keys());
+  const countiesNotRead = neededCounties.filter((key) => acsByCounty.get(key) === null).length;
+  const countiesWithoutFigures = neededCounties.filter((key) => acsByCounty.get(key)?.length === 0).length;
+  // The fallback finds its counties from the corner points alone, so a failed
+  // corner lookup can hide a county. The other two find theirs from tract ids.
+  const countyLookupFailed = !keptGeoids && lookupsFailed > 0;
+  if (countiesNotRead > 0 || countiesWithoutFigures > 0 || countyLookupFailed) {
     return summarizeCensusTracts([], {
       status: "empty",
       corridorTracts: 0,
       countyTracts: 0,
-      counties: acsByCounty.size,
-      countiesNotRead,
+      counties: neededCounties.length,
+      ...(countiesNotRead > 0 ? { countiesNotRead } : {}),
+      ...(countiesNotRead > 0 && !censusApiKey() ? { censusKeyMissing: true } : {}),
+      ...(countiesWithoutFigures > 0 ? { countiesWithoutFigures } : {}),
+      ...(countyLookupFailed ? { countyLookupFailed } : {}),
     });
   }
 
   const allTracts = countyTracts();
-  const isTouching = touchingTracts.length > 0;
 
   // Keep the county set when both lookups yield nothing so a run never errors —
   // but record that fallback honestly so downstream disclosure can say the
@@ -894,7 +946,7 @@ export async function fetchCensusForCorridor(
     status: isClipped ? "clipped" : isTouching ? "touching_tracts" : "unclipped_county_fallback",
     corridorTracts: isClipped ? corridorTracts.length : touchingTracts.length,
     countyTracts: allTracts.length,
-    counties: acsByCounty.size,
+    counties: Array.from(acsByCounty.values()).filter((tracts) => tracts?.length).length,
   };
 
   return summarizeCensusTracts(resultTracts, clip);

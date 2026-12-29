@@ -73,6 +73,26 @@ function routeFetch(
   });
 }
 
+// A server with a Census key, so a failed read is a read to try again. The
+// test with no key clears it.
+beforeEach(() => {
+  vi.stubEnv("CENSUS_API_KEY", "test-key");
+});
+
+const TIGER_DOWN = { error: { message: "TIGERweb down" } };
+const NEXT_COUNTY_CORNERS = "060670099001000";
+
+// The two north corners' county lookups come back with nothing, as a failed
+// request does. Call after `routeFetch`.
+function failNorthCornerLookups() {
+  const route = fetchJsonWithRetryMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<unknown>;
+  fetchJsonWithRetryMock.mockImplementation((url: string, init?: RequestInit) =>
+    url.includes("geo.fcc.gov") && (url.includes("latitude=38.58") || url.includes("latitude=38.5511"))
+      ? Promise.resolve(null)
+      : route(url, init)
+  );
+}
+
 function touchingRequests() {
   return fetchJsonWithRetryMock.mock.calls.filter(
     ([url, init]) => String(url).includes("tigerweb.geo.census.gov") && (init as RequestInit | undefined)?.method === "POST"
@@ -170,6 +190,38 @@ describe("fetchCensusForCorridor — corridor clip", () => {
 
     expect(summary.tracts).toEqual([]);
     expect(summary.clip).toMatchObject({ status: "empty", counties: 2, countiesNotRead: 1 });
+  });
+
+  it("keeps a whole clip when a county that only a corner landed in was not read", async () => {
+    // The two north corners sit across the county line. No tract of the
+    // corridor is there, so that county's failed read takes nothing away.
+    routeFetch(TIGER_FEATURES, null, null, NEXT_COUNTY_CORNERS);
+    const summary = await fetchCensusForCorridor(TRIANGLE);
+
+    expect(summary.totalPopulation).toBe(3000);
+    expect(summary.clip).toEqual({ status: "clipped", corridorTracts: 2, countyTracts: 3, counties: 1 });
+    expect(censusIncompleteNote(summary.clip)).toBeNull();
+  });
+
+  it.each([
+    ["an answer with no body", []],
+    ["a header with no rows", [NEXT_COUNTY_ACS_ROWS[0]]],
+  ])("keeps a whole clip when a corner-only county has no figures: %s", async (_name, noRows) => {
+    routeFetch(TIGER_FEATURES, null, noRows, NEXT_COUNTY_CORNERS);
+    const summary = await fetchCensusForCorridor(TRIANGLE);
+
+    expect(summary.totalPopulation).toBe(3000);
+    expect(summary.clip).toEqual({ status: "clipped", corridorTracts: 2, countyTracts: 3, counties: 1 });
+  });
+
+  it("keeps a whole clip when a corner's county lookup failed", async () => {
+    // The clip finds its counties from the tract ids, not from the corners.
+    routeFetch(TIGER_FEATURES);
+    failNorthCornerLookups();
+    const summary = await fetchCensusForCorridor(TRIANGLE);
+
+    expect(summary.totalPopulation).toBe(3000);
+    expect(summary.clip).toEqual({ status: "clipped", corridorTracts: 2, countyTracts: 3, counties: 1 });
   });
 
   it("falls back to the unclipped county set when TIGERweb fails (never errors a run)", async () => {
@@ -365,23 +417,105 @@ describe("fetchCensusForCorridor, a corridor too narrow to hold a center point",
     expect(censusUniverseUnavailableNote(summary, "population")).toBe(note);
   });
 
-  it("treats a header with no rows as a county that was not read", async () => {
+  it.each([
+    ["an answer with no body", []],
+    ["a header with no rows", [NEXT_COUNTY_ACS_ROWS[0]]],
+  ])("withholds, and does not ask for another run, when a touched county has no figures: %s", async (_name, noRows) => {
     routeFetch(
       NO_CENTER_INSIDE,
       { features: [{ attributes: { GEOID: "061130001001" } }, { attributes: { GEOID: "060670099001" } }] },
-      [NEXT_COUNTY_ACS_ROWS[0]]
+      noRows
     );
     const summary = await fetchCensusForCorridor(NARROW_CORRIDOR);
 
     expect(summary.tracts).toEqual([]);
-    expect(summary.clip.countiesNotRead).toBe(1);
+    expect(summary.clip).toEqual({
+      status: "empty",
+      corridorTracts: 0,
+      countyTracts: 0,
+      counties: 2,
+      countiesWithoutFigures: 1,
+    });
+    expect(censusUniverseUnavailableNote(summary, "population")).toBe(
+      "Census returned no figures for 1 of 2 counties here, so census figures are withheld."
+    );
+  });
+
+  it("names the missing key, not another run, when a read fails on a server with no Census key", async () => {
+    vi.stubEnv("CENSUS_API_KEY", "");
+    routeFetch(TIGER_DOWN, TIGER_DOWN, null, NEXT_COUNTY_CORNERS);
+    const summary = await fetchCensusForCorridor(NARROW_CORRIDOR);
+
+    expect(summary.tracts).toEqual([]);
+    expect(summary.clip).toMatchObject({ status: "empty", countiesNotRead: 1, censusKeyMissing: true });
+    expect(censusIncompleteNote(summary.clip)).toBe(
+      "Census figures need a Census API key and none is set. A workspace owner or admin can add a free one under Integration keys."
+    );
+  });
+
+  it("keeps the touching tracts when a county that only a corner landed in was not read", async () => {
+    routeFetch(NO_CENTER_INSIDE, TOUCHING_FEATURES, null, NEXT_COUNTY_CORNERS);
+    const summary = await fetchCensusForCorridor(NARROW_CORRIDOR);
+
+    expect(summary.totalPopulation).toBe(3000);
+    expect(summary.clip).toEqual({ status: "touching_tracts", corridorTracts: 2, countyTracts: 3, counties: 1 });
+  });
+
+  it("withholds the county fallback when a corner's county lookup failed", async () => {
+    // Both lookups are down, so the counties come from the corner points alone.
+    // Two of them got no answer, and a county there would be left out unseen.
+    routeFetch(TIGER_DOWN, TIGER_DOWN);
+    failNorthCornerLookups();
+    const summary = await fetchCensusForCorridor(NARROW_CORRIDOR);
+
+    expect(summary.tracts).toEqual([]);
+    expect(summary.totalPopulation).toBe(0);
+    expect(summary.clip).toEqual({
+      status: "empty",
+      corridorTracts: 0,
+      countyTracts: 0,
+      counties: 1,
+      countyLookupFailed: true,
+    });
+    expect(censusUniverseUnavailableNote(summary, "population")).toBe(
+      "The county lookup did not finish for this study area, so census figures are withheld. Run the analysis again."
+    );
+  });
+
+  it("keeps the county fallback when a corner was answered with no county", async () => {
+    // Open water is an answer. Only a request that did not come back withholds.
+    routeFetch(TIGER_DOWN, TIGER_DOWN, NEXT_COUNTY_ACS_ROWS, "");
+    const summary = await fetchCensusForCorridor(NARROW_CORRIDOR);
+
+    expect(summary.clip).toEqual({
+      status: "unclipped_county_fallback",
+      corridorTracts: 0,
+      countyTracts: 3,
+      counties: 1,
+    });
+    expect(summary.totalPopulation).toBe(6000);
+  });
+
+  it("keeps only tract rows in the cache, so a county with none is asked again", async () => {
+    routeFetch(NO_CENTER_INSIDE, TOUCHING_FEATURES);
+    await fetchCensusForCorridor(NARROW_CORRIDOR);
+
+    const [, , options] = fetchJsonWithRetryMock.mock.calls.find(([url]) => String(url).includes("api.census.gov")) as [
+      string,
+      unknown,
+      { emptyBody: unknown; cacheWhen: (payload: unknown) => boolean },
+    ];
+    expect(options.emptyBody).toEqual([]);
+    expect(options.cacheWhen(ACS_ROWS)).toBe(true);
+    expect(options.cacheWhen([ACS_ROWS[0]])).toBe(false);
+    expect(options.cacheWhen([])).toBe(false);
+    expect(options.cacheWhen({ error: "unknown geography" })).toBe(false);
   });
 
   it("withholds the county fallback when one of its counties was not read", async () => {
     // Two corner points sit in the next county, its read fails, and both
     // lookups fail too. One county's tracts are not the whole county set.
-    const down = { error: { message: "TIGERweb down" } };
-    routeFetch(down, down, null, "060670099001000");
+    routeFetch(TIGER_DOWN, TIGER_DOWN, null, NEXT_COUNTY_CORNERS);
     const summary = await fetchCensusForCorridor(NARROW_CORRIDOR);
 
     expect(summary.tracts).toEqual([]);
@@ -389,8 +523,7 @@ describe("fetchCensusForCorridor, a corridor too narrow to hold a center point",
   });
 
   it("says nothing about unread counties when every county answered", async () => {
-    const down = { error: { message: "TIGERweb down" } };
-    routeFetch(down, down, NEXT_COUNTY_ACS_ROWS, "060670099001000");
+    routeFetch(TIGER_DOWN, TIGER_DOWN, NEXT_COUNTY_ACS_ROWS, NEXT_COUNTY_CORNERS);
     const summary = await fetchCensusForCorridor(NARROW_CORRIDOR);
 
     expect(summary.clip).toEqual({
