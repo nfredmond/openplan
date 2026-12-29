@@ -13,7 +13,7 @@ import {
   mergeScenarioLaunchPayload,
 } from "@/lib/models/run-launch";
 import { MANAGED_RUN_MODE_KEYS, getManagedRunModeDefinition } from "@/lib/models/run-modes";
-import { censusIncompleteNote, fetchCensusForCorridor } from "@/lib/data-sources/census";
+import { censusIncompleteNote, censusReportedFigures, fetchCensusForCorridor } from "@/lib/data-sources/census";
 import { fetchLODESForCorridor } from "@/lib/data-sources/lodes";
 import { runABM, DEFAULT_ABM_SEED } from "@/lib/models/sketch-abm/abm-runner";
 import {
@@ -1150,16 +1150,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
           // (e.g. no Census key, or no reported commuters), no reference can be
           // built and no fit score is emitted — an honest "not scored" beats a
           // score against a substituted geography.
-          const studyAreaReference = deriveReferenceBenchmarksFromCensus(
-            {
-              pctTransit: census.pctTransit,
-              pctWalk: census.pctWalk,
-              pctBike: census.pctBike,
-              pctWfh: census.pctWfh,
-            },
-            DEFAULT_REFERENCE_VMT_PER_CAPITA,
-            { acsYearLabel: "ACS 5-year" }
-          );
+          const shares = census.measured?.commuteMode ? censusReportedFigures(census) : null;
+          const studyAreaReference = shares && shares.pctTransit !== null && shares.pctWalk !== null &&
+            shares.pctBike !== null && shares.pctWfh !== null
+            ? deriveReferenceBenchmarksFromCensus(
+                { pctTransit: shares.pctTransit, pctWalk: shares.pctWalk, pctBike: shares.pctBike, pctWfh: shares.pctWfh },
+                DEFAULT_REFERENCE_VMT_PER_CAPITA,
+                { acsYearLabel: "ACS 5-year" }
+              )
+            : null;
           const benchmarkFit =
             studyAreaReference !== null &&
             modeledVmtPerCapita !== null &&
