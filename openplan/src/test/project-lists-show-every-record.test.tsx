@@ -224,6 +224,17 @@ describe("project record lists", () => {
     expect(within(deliverables).getByText("Deliverable 8").closest("details")).toBeNull();
   });
 
+  it("names the control for what it will do: 'Show fewer' once the list is open", async () => {
+    await loadAndRender();
+    const summary = panel("project-milestones").querySelector("details > summary") as HTMLElement;
+
+    // The page's stylesheet is not loaded here, so the test reads the classes
+    // that swap the two labels with the list's open state.
+    expect(within(summary).getByText("Show all 12")).toHaveClass("group-open:hidden");
+    expect(within(summary).getByText("Show fewer")).toHaveClass("hidden", "group-open:inline");
+    expect(summary.closest("details")).toHaveClass("group");
+  });
+
   it("opens the list on arrival when the link names a row behind the control", async () => {
     setHash("project-milestone-m-9");
     await loadAndRender();
