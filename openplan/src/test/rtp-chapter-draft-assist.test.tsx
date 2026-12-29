@@ -62,7 +62,7 @@ describe("RtpChapterDraftAssist", () => {
       <RtpChapterDraftAssist rtpCycleId={CYCLE_ID} chapterId={CHAPTER_ID} onInsert={onInsert} />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /draft chapter narrative/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft this chapter" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("rtp-chapter-draft-insert")).toBeInTheDocument();
@@ -114,7 +114,7 @@ describe("RtpChapterDraftAssist", () => {
     );
 
     render(<RtpChapterDraftAssist rtpCycleId={CYCLE_ID} chapterId={CHAPTER_ID} onInsert={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /draft chapter narrative/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft this chapter" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("narrative-grounding-line")).toBeInTheDocument();
@@ -128,10 +128,10 @@ describe("RtpChapterDraftAssist", () => {
     fetchMock.mockResolvedValue(jsonResponse({ error: "ai_offline" }, 503));
 
     render(<RtpChapterDraftAssist rtpCycleId={CYCLE_ID} chapterId={CHAPTER_ID} onInsert={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /draft chapter narrative/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft this chapter" }));
 
     await waitFor(() => {
-      expect(screen.getByText(/AI drafting is offline/i)).toBeInTheDocument();
+      expect(screen.getByText(/AI drafting is not set up here/)).toBeInTheDocument();
     });
     expect(screen.queryByTestId("rtp-chapter-draft-insert")).not.toBeInTheDocument();
   });
@@ -179,7 +179,7 @@ describe("RtpChapterDraftAssist", () => {
     );
 
     render(<RtpChapterDraftAssist rtpCycleId={CYCLE_ID} chapterId={CHAPTER_ID} onInsert={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /draft chapter narrative/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft this chapter" }));
 
     const alert = await screen.findByTestId("chapter-draft-fiscal-alert");
     expect(alert).toHaveTextContent(/fiscal constraint undetermined/i);
@@ -200,7 +200,7 @@ describe("RtpChapterDraftAssist", () => {
     );
 
     render(<RtpChapterDraftAssist rtpCycleId={CYCLE_ID} chapterId={CHAPTER_ID} onInsert={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /draft chapter narrative/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft this chapter" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("narrative-grounding-line")).toBeInTheDocument();
@@ -217,7 +217,7 @@ describe("RtpChapterDraftAssist", () => {
     fetchMock.mockResolvedValue(jsonResponse(draftPayloadWithFiscal(null), 201));
 
     render(<RtpChapterDraftAssist rtpCycleId={CYCLE_ID} chapterId={CHAPTER_ID} onInsert={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /draft chapter narrative/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft this chapter" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("narrative-grounding-line")).toBeInTheDocument();

@@ -69,6 +69,37 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+describe("record details", () => {
+  const history = {
+    definition: { id: "version-1", campaign: { instructions: "Mark a crossing." }, categories: [] },
+    history: [{ id: "h1", event: "updated", recorded_at: "2026-10-18T01:00:00Z", reason: "Removed a phone number", record: { title: null, body: "Call me at home.", status: "pending" } }],
+  };
+  const inDetails = (element: HTMLElement) => element.closest("details:not([open])") !== null;
+
+  it("keeps ids, checks and earlier copies behind one closed control", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => history }));
+    render(<EngagementItemRegistry items={[{ ...item, body: "Too fast\u200B here." }]} categories={[]} counts={counts} />);
+    // The comment reads in the open, and hidden characters are announced there too.
+    expect(screen.getAllByText("Too fast\u200B here.").some((element) => element.tagName === "P" && !inDetails(element))).toBe(true);
+    expect(screen.getByText("Record details, 1 hidden character").tagName).toBe("SUMMARY");
+    expect(inDetails(screen.getByText(`Comment ${ITEM_ID}`))).toBe(true);
+    expect(inDetails(screen.getByText(/^Inspect hidden characters in Saved comment body/))).toBe(true);
+
+    fireEvent.click(screen.getByText("Show the original and earlier copies"));
+    expect(inDetails(await screen.findByText("Removed a phone number"))).toBe(true);
+    expect(screen.getByLabelText("Earlier comment, readable text").textContent).toBe("Call me at home.");
+    expect(screen.getByText("Instructions when it arrived: Mark a crossing.")).toBeTruthy();
+  });
+
+  it("says when the earlier copies could not be loaded", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("")));
+    render(<EngagementItemRegistry items={[item]} categories={[]} counts={counts} />);
+    fireEvent.click(screen.getByText("Show the original and earlier copies"));
+    expect((await screen.findByRole("alert")).textContent).toBe("History could not be loaded. Try again.");
+    expect(screen.queryByText(/Earlier copies/)).toBeNull();
+  });
+});
+
 describe("single contribution review reason", () => {
   it("approves one comment when the planner fills the field the refusal names", async () => {
     render(<EngagementItemRegistry items={[item]} categories={[]} counts={counts} />);
