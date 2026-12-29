@@ -93,6 +93,7 @@ function editingTerms(data:History):AwardTerms {
   if (data.award.current_handoff_revision_id && !current) throw new Error("Current terms are unavailable. Reload before reviewing.");
   const baseline = current ?? data.history.at(-1);
   if (!baseline) return emptyTerms;
+  if (!current && baseline.terms.effective === false) return baseline.terms;
   return { ...baseline.terms, effective:false, effectiveEvidence:"", occurrences:current ? data.occurrences.map((occurrence) => ({ ...occurrence.requirement, disposition:"carry", legacyObligationId:null, priorOccurrenceId:occurrence.id, reason:"Unchanged requirement carried from current terms", fulfillmentStillApplies:true })) : baseline.terms.occurrences };
 }
 
@@ -102,7 +103,9 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
   const [terms, setTerms] = useState<AwardTerms>(emptyTerms); const [review, setReview] = useState<Review | null>(null);
   // The terms this form opened with or last saved.
   const [openedTerms, setOpenedTerms] = useState(terms);
-  useLeaveWarning(!sameAnswer(terms, openedTerms));
+  const [openedPending, setOpenedPending] = useState<string | null>(null);
+  const changed = !sameAnswer(terms, openedTerms);
+  useLeaveWarning(changed);
   const [key, setKey] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<"checking"|"saving"|null>(null);
   // Counts the refused reviews. Above zero, each box says what it still needs.
@@ -135,7 +138,7 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
       if(!reviewRef.current){
         const start=intent==="rebase" || (intent==="initialize" && !initialized.current) ? editingTerms(data) : null;
         const level=(old:AwardTerms)=>({...(start ?? old),invoiceApplicability:coveredOnAward(start ?? old,data)});
-        setTerms(level);setOpenedTerms(level);if(start)initialized.current=true;
+        setTerms(level);setOpenedTerms(level);if(start){initialized.current=true;setOpenedPending(null);}
       }
       setHistory(data);
     } catch(error){if(active.current && !controller.signal.aborted && request.current===controller)setMessage(messageOf(error));}
@@ -182,7 +185,23 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
   }
   // A reader gets the complete current version, rescission included, or is told it cannot be shown.
   const current = history ? currentRevision(history) : undefined;
-  const saved = canWrite ? (current ?? history?.history.at(-1))?.terms : undefined;
+  const latest = history?.history.at(-1);
+  const pending = latest && latest.id === history?.award.latest_handoff_revision_id && latest.id !== current?.id
+    && latest.terms?.effective === false && awardTermsSchema.safeParse(latest.terms).success ? latest : null;
+  const saved = canWrite ? (history?.history.find(r => r.id === openedPending) ?? current ?? latest)?.terms : undefined;
+  function switchVersion() {
+    if (!history || !pending || changed || review || busy || recoveryBlocked) return;
+    // A pending revision keeps its original choices. Review checks each one against the current work.
+    const next = openedPending ? editingTerms(history) : pending.terms;
+    const start = { ...next, invoiceApplicability: coveredOnAward(next, history) };
+    setOpenedPending(openedPending ? null : pending.id);
+    setTerms(start);
+    setOpenedTerms(start);
+    setRefused(0);
+    setConfirmed(false);
+    setMessage("");
+    setKey(crypto.randomUUID());
+  }
   const invoicesGone = history && saved ? saved.invoiceApplicability.length - coveredOnAward(saved, history).length : 0;
   const currentTerms = current ? awardTermsSchema.safeParse(current.terms) : null;
   return <section className="module-section-surface space-y-4">
@@ -199,6 +218,12 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
           {history?.history.map((r) => <details key={r.id}><summary>Revision {r.sequence}, {formatWorkspaceRecordTime(r.created_at, calendar)}</summary><SavedVersion revision={r} names={names}/></details>)}
         </div>
         {canWrite ? <Refusals.Provider value={refusals}><fieldset ref={form} disabled={!!review || busy || !history || recoveryBlocked} className="min-w-0 space-y-3"><legend className="font-semibold">Award notice terms</legend>
+          {pending && current && <div className="space-y-1">
+            <Button type="button" variant="outline" disabled={changed} onClick={switchVersion}>
+              {openedPending ? "Use terms in effect" : `Open pending revision ${pending.sequence}`}
+            </Button>
+            {openedPending && <p className="text-sm">Editing {revisionName(openedPending)}. Saving adds a new revision.</p>}
+          </div>}
           <Field path="ceiling" label="Award ceiling" value={String(terms.ceiling)} change={(v) => set("ceiling", v)} />
           <Field path="match" label="Required match, or 0 if none" value={String(terms.match)} change={(v) => set("match", v)} />
           <Field path="currency.code" label="Currency code, such as USD" value={terms.currency.code} change={(v) => set("currency", { ...terms.currency, code: v })} />
