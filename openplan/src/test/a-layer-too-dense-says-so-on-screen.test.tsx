@@ -222,7 +222,7 @@ function routeFetch(collection: unknown) {
   return vi.fn((input: unknown) => {
     const url = String(input);
     if (url.startsWith("/api/workspace-gis/layers")) {
-      return Promise.resolve({ ok: true, status: 200, json: async () => ({ layers: [layerListing()] }) });
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({ workspaceId: "ws-1", layers: [layerListing()] }) });
     }
     if (url.startsWith("/api/map-features/workspace-gis/")) {
       return Promise.resolve({ ok: true, status: 200, json: async () => collection });

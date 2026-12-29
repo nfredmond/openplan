@@ -144,6 +144,9 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - The mission area editor opens on the shape you just loaded, and you can still load, save or clear a shape when the map cannot start.
 - The database refuses a link between records in different workspaces, and refuses to move a linked record to another workspace.
 - Only owners and admins can read a workspace's invitations.
+- On a phone or narrow window, Read the map in Aerial opens the map layers and the legend, with controls large enough to tap. Details for a shape you select no longer cover them or run off the screen.
+- Safety and Corridor Analysis list uploaded layers and finished imagery on a site with no map, with their switches turned off.
+- If a layer list fails to load in Aerial, Safety, Corridor Analysis or the data hub, you can try again without reloading the page. Aerial says when there is no finished imagery.
 
 ### Working faster and with fewer dead ends (December 24 to 29, 2026)
 

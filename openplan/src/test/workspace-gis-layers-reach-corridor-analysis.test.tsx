@@ -200,7 +200,7 @@ function installFetch() {
       return jsonResponse({ workspaceId: "ws-1", name: "Test RTPA", role: "admin" });
     }
     if (url.startsWith("/api/workspace-gis/layers")) {
-      return jsonResponse({ layers: [listing()] });
+      return jsonResponse({ workspaceId: "ws-1", layers: [listing()] });
     }
     if (url.startsWith("/api/map-features/workspace-gis/")) {
       const bbox = new URL(url, "http://localhost").searchParams.get("bbox") ?? "";
