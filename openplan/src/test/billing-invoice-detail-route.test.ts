@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { NextRequest } from "next/server";
 
 const createClientMock = vi.fn();
@@ -574,7 +575,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     const revisionId = "55555555-5555-4555-8555-555555555555";
     const reviewedLink = { projectId: null, fundingAwardId: null, awardProjectId: projectId };
     const invoiceReadColumns = "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at";
-    const awardReadColumns = "id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status";
+    const awardReadColumns = `id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status, ${CURRENT_TERMS_SELECT}`;
 
     // Reads honor the real select. Writes evaluate real filters after the race.
     function arrange() {
@@ -596,7 +597,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
         conditions: [] as [string, string, unknown][][],
       };
       const project = (row: Record<string, unknown>, columns: string) => Object.fromEntries(
-        columns.split(",").map(column => column.trim()).filter(column => column in row).map(column => [column, row[column]])
+        columns.split(",").map(column => column.trim().split(":")[0]).filter(column => column in row).map(column => [column, row[column]])
       );
       billingInvoicesSelectMock.mockImplementation((columns: string) => {
         billingInvoicesSingleMock.mockImplementation(async () => ({ data: project(state.invoice, columns), error: null }));
@@ -706,6 +707,26 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
       expect(state.conditions[0]).toContainEqual(["funding_award_id", "eq", otherId]);
       if (kind === "managed") expect(state.saved[0]).toMatchObject({ award_handoff_revision_id: revisionId, currency_code: "USD" });
       if (kind === "unlink") expect(fundingAwardsSelectMock).not.toHaveBeenCalled();
+    });
+    it("refuses to move a request to a rescinded award, and keeps one already there", async () => {
+      const link = { ...workspace, fundingAwardId: awardId, reviewedLink, awardHandoffRevisionId: revisionId, currencyCode: "USD" };
+      const terms = { latest_handoff_revision_id: revisionId, current_handoff_revision_id: revisionId };
+      for (const [current_terms, status, error] of [
+        [{ state: "rescinded" }, 409, "The funder rescinded this award, so no request can be added to it."],
+        [null, 503, "The award's current terms could not be read, so the request was not added to it. Try again."],
+      ] as const) {
+        const state = arrange();
+        Object.assign(state.award, terms, { current_terms });
+        const response = await patchInvoice(jsonRequest(link), invoiceParams);
+        expect(response.status).toBe(status);
+        expect(await response.json()).toEqual({ error });
+        expect(state.saved).toEqual([]);
+      }
+      const state = arrange();
+      Object.assign(state.award, terms, { current_terms: { state: "rescinded" } });
+      Object.assign(state.invoice, { project_id: projectId, funding_award_id: awardId, award_handoff_revision_id: revisionId, currency_code: "USD" });
+      const kept = await patchInvoice(jsonRequest({ ...link, reviewedLink: { projectId, fundingAwardId: awardId, awardProjectId: projectId } }), invoiceParams);
+      expect(kept.status).toBe(200);
     });
     it.each([
       { reviewedLink }, { fundingAwardId: awardId, reviewedLink: {} },

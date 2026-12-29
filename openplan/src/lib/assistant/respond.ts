@@ -858,24 +858,17 @@ const RTP_FISCAL_READ_SUBJECTS = [
 /**
  * WHETHER THIS PLAN CAN BE PAID FOR — the one sentence a board votes on.
  *
- * THREE RULES, EACH OF WHICH IS THE WHOLE POINT OF THE SENTENCE:
+ * TWO RULES, EACH OF WHICH IS THE WHOLE POINT OF THE SENTENCE:
  *
- * 1. A DETERMINED VERDICT IS QUOTED VERBATIM from
- *    `describeRtpFiscalConstraint`. That sentence carries the dollar basis with
- *    the figures because a constant-dollar total presented as
+ * 1. IT IS QUOTED VERBATIM from `describeRtpFiscalConstraint`. That sentence
+ *    carries the dollar basis with the figures because a constant-dollar total presented as
  *    year-of-expenditure is exactly the misstatement 23 CFR 450.324(f)(11)(iv)
  *    exists to prevent. Paraphrasing it here would be a second implementation
  *    of a regulated sentence, free to drift from the one on the page, the
- *    export and the public draft document.
+ *    export and the public draft document. When nothing was determined it names
+ *    every missing piece and never the plan's balance.
  *
- * 2. `not_determined` SAYS SO AND NAMES THE FIRST BLOCKER. It may not degrade
- *    to "no fiscal issues found", and it may not report the balance: the whole
- *    reason the engine refuses to answer is that the balance it could compute
- *    is missing a cost it knows about. "Not determined, because 4 constrained
- *    projects have no cost recorded" is work a planner can do; a number is a
- *    plan that looks affordable and is not.
- *
- * 3. A READ FAILURE OUTRANKS BOTH. When the bands, the ledger or the linked
+ * 2. A READ FAILURE OUTRANKS IT. When the bands, the ledger or the linked
  *    projects could not be read there is no verdict at all, and the sentence
  *    says the read failed rather than reporting an absence of findings. An
  *    unreadable financial element is the case where a confident answer does the
@@ -895,13 +888,6 @@ function describeRtpFiscalPosture(context: RtpAssistantContext): string | null {
       ? unknownBecauseUnread(failure, "how this plan's recorded costs and revenue compare")
       : "Unknown: how this plan's recorded costs and revenue compare. Its financial element could not be assembled.";
     return `${lead} That is a read failure, not a finding about this plan.`;
-  }
-
-  if (fiscal.summary.verdict === "not_determined") {
-    const blocker = fiscal.summary.blockers[0];
-    return blocker
-      ? `Recorded costs and revenue could not be compared yet. ${blocker.detail}`
-      : "Recorded costs and revenue could not be compared yet.";
   }
 
   return describeRtpFiscalConstraint(fiscal.summary);
@@ -2068,7 +2054,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
       ? "No awards are on record."
       : [
           ...(countedAwards > 0 ? [`${counted(countedAwards, "award")} worth ${formatCurrencyTotals(awards.awarded)}.`] : []),
-          ...awards.leftOut.map(awardsLeftOutText),
+          ...awards.leftOut.map((item) => awardsLeftOutText(item)),
         ].join(" ");
   const awardDetail = awards && countList([[awards.activeSpending, "being spent"], [awards.riskFlagged, "flagged as at risk"]]);
   const undecided = opportunities ? opportunities.awaitingDecision + opportunities.overdueDecision : 0;

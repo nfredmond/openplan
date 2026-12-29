@@ -111,6 +111,21 @@ describe("OWP closeout review boundaries", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it("warns about saved changes only when a lost reply could have saved some", async () => {
+    const { source, history } = closeoutFixture();
+    const claim = history.claims[0];
+    const packet = { ...source, id: randomUUID(), snapshot: { ...source.snapshot, reimbursement: { claimId: claim.id, packetVersion: 1, reimbursementTotal: "9.00" } } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ ...history, reports: [packet] }) }).mockRejectedValue(new TypeError("Failed to fetch")));
+    try {
+      render(<ReimbursementPanel programId={randomUUID()} userId={randomUUID()} reports={[source]}/>);
+      fireEvent.click(await screen.findByRole("button", { name: "Synthetic packet · Accepted" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Check packet PDF" }));
+      expect(await screen.findByText(/Could not check the packet file\. Check your connection and try again\./)).not.toHaveTextContent("saved changes");
+      fireEvent.click(screen.getByRole("button", { name: "Prepare packet PDF" }));
+      expect(await screen.findByText(/while trying to prepare the packet file\. The action may have completed and saved changes\./)).toBeInTheDocument();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("names the box of a refused packet, moves there and keeps what was typed", async () => {
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => init?.method === "POST"
       ? Response.json(refusedForm(reimbursementCommandSchema.safeParse(JSON.parse(String(init.body))).error!.issues), { status: 400 })
@@ -129,13 +144,18 @@ describe("OWP closeout review boundaries", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it.each([false, true])("shows closeout navigation only with manager access: %s", async canManage => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ canManage, revisions: [] }) }));
+  // Before a version is saved there is no section to go to, for anyone.
+  it.each([[false, true], [true, true], [true, false]])("links the sections only when they are on the page: manager %s, version saved %s", async (canManage, saved) => {
+    const body = { canManage, revisions: saved ? [{ id: randomUUID(), revision: 1, content_json: { elements: [] } }] : [], staff: [], actuals: [], periods: [], reports: [], events: [], rates: [], projects: [], contracts: [], deliverables: [], timeSources: [], spendSources: [], claims: [], records: [] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => body }));
     try {
-      render(<ReportingPanel canWrite programId={randomUUID()} workspaceId={randomUUID()} userId={randomUUID()}/>);
-      await screen.findByText(/Save the work program before you enter time or costs/);
-      expect(screen.queryByRole("link", { name: "Closeout review" }) !== null).toBe(canManage);
-      expect(screen.queryByRole("link", { name: "Saved reconciliation" }) !== null).toBe(canManage);
+      const { container } = render(<ReportingPanel canWrite programId={randomUUID()} workspaceId={randomUUID()} userId={randomUUID()}/>);
+      await (saved ? screen.findByRole("heading", { name: "Actual work" }) : screen.findByText(/Save the work program before you enter time or costs/));
+      for (const name of ["Period reports", "Budget position", "Reimbursement packets", "Closeout review", "Saved reconciliation"]) {
+        const link = screen.queryByRole<HTMLAnchorElement>("link", { name });
+        expect([name, link !== null]).toEqual([name, canManage && saved]);
+        if (link) expect([name, container.querySelector(link.hash) !== null]).toEqual([name, true]);
+      }
     } finally { vi.unstubAllGlobals(); }
   });
 

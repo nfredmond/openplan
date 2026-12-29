@@ -45,6 +45,7 @@ import {
 } from "@/lib/rtp/priority-scoring";
 import {
   GAP_LEAVES_OUT,
+  portfolioGapNotKnown,
   portfolioNeedNotSetCount,
   type PortfolioFundingSnapshot,
   type ProjectFundingProfileScan,
@@ -118,6 +119,9 @@ export type RtpExportCampaign = {
   id: string;
   title: string;
   status: string;
+  submissions_closed_at?: string | null;
+  participation_starts_at?: string | null;
+  participation_ends_at?: string | null;
   engagement_type: string;
   summary: string | null;
   rtp_cycle_chapter_id: string | null;
@@ -472,7 +476,7 @@ function projectFundingMarkup(fundingSnapshot: PortfolioFundingSnapshot | null):
           ? `<div class="grid">
               <div class="card"><strong>${esc(fundingSnapshot.comparableFunding ? `Recorded match: ${comparableFundingText(fundingSnapshot.comparableFunding, "match")}. Coverage and spending authority are unassessed.` : fundingSnapshot.label)}</strong><br/><span class="muted">${esc(fundingSnapshot.comparableFunding ? COMPARISON_BASIS_NOT_ESTABLISHED : fundingSnapshot.reason)}</span></div>
               <div class="card"><strong>${esc(fundingSnapshot.comparableFunding ? comparableFundingText(fundingSnapshot.comparableFunding) : formatRtpExportCurrency(fundingSnapshot.committedFundingAmount))}</strong><br/><span class="muted">recorded award ceilings captured</span></div>
-              <div class="card"><strong>${fundingSnapshot.gapAtMost ? "At most " : ""}${esc(formatRtpExportCurrency(fundingSnapshot.unfundedAfterLikelyAmount))}</strong><br/><span class="muted">uncovered after likely dollars, ${GAP_LEAVES_OUT}${
+              <div class="card"><strong>${portfolioGapNotKnown(fundingSnapshot) ? "Not known" : `${fundingSnapshot.gapAtMost ? "At most " : ""}${esc(formatRtpExportCurrency(fundingSnapshot.unfundedAfterLikelyAmount))}`}</strong><br/><span class="muted">uncovered after likely dollars, ${GAP_LEAVES_OUT}${
                 needNotSetCount > 0
                   ? ` or ${needNotSetCount} project${needNotSetCount === 1 ? "" : "s"} with no funding need set`
                   : ""
@@ -511,7 +515,7 @@ export type RtpExportOptions = {
   publicReviewSummary: (RtpPublicReviewSummary & {
     cycleLevelCampaignCount?: number;
     chapterLevelCampaignCount?: number;
-    pendingCommentCount?: number;
+    waitingCommentCount?: number;
     readyCommentCount?: number;
   }) | null;
   modelingEvidence: RtpExportModelingEvidence[];
@@ -832,7 +836,7 @@ export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
     <p class="muted">${esc(`${stats.cycleTargetedCampaignCount} for the whole plan · ${stats.chapterTargetedCampaignCount} for one chapter`)}</p>
     ${
       publicReviewSummary
-        ? `<p>${esc(`Comments: ${publicReviewSummary.readyCommentCount ?? 0} approved and sorted by topic, ${publicReviewSummary.pendingCommentCount ?? 0} waiting for review`)}</p>`
+        ? `<p>${esc(`Comments: ${publicReviewSummary.readyCommentCount ?? 0} approved and sorted by topic, ${publicReviewSummary.waitingCommentCount ?? 0} waiting for review`)}</p>`
         : '<p class="muted">Comment counts were not included when this document was made.</p>'
     }
     ${campaigns.length === 0 ? '<p class="muted">No engagement campaigns are linked to this plan yet.</p>' : ""}

@@ -27,7 +27,7 @@ const CALENDAR_UNAVAILABLE = "The workspace calendar is unavailable. Reload befo
 /**
  * Status lifecycle control for one client invoice: draft → sent → paid, with
  * void as the correction path from any live status. Sent and paid each ask for
- * their date, because the database keeps both for good once stored and the
+ * their date, and sent asks for the invoice date when the draft has none, because the database keeps both for good once stored and the
  * day someone enters a payment is often not the day it arrived. Voiding is
  * confirmed with copy that names its real consequence — every time entry
  * billed on the invoice's lines returns to the unbilled pool. The PDF is
@@ -52,9 +52,10 @@ export function ClientInvoiceStatusControl({
   const group = useRecordFocus(dating, savingStatus !== null);
   // Null follows the workspace's current day until the planner picks one.
   const [enteredDay, setEnteredDay] = useState<string | null>(null);
+  const [enteredInvoiceDay, setEnteredInvoiceDay] = useState<string | null>(null);
   const { today, refreshToday } = useReimbursementCalendarDay(canWrite ? workspaceCalendar : null, dating !== null);
 
-  async function transitionTo(nextStatus: "sent" | "paid" | "void", day?: string) {
+  async function transitionTo(nextStatus: "sent" | "paid" | "void", day?: string, invoiceDay?: string) {
     setError(null);
     setSavingStatus(nextStatus);
 
@@ -65,7 +66,7 @@ export function ClientInvoiceStatusControl({
         body: JSON.stringify({
           workspaceId,
           status: nextStatus,
-          ...(nextStatus === "sent" ? { sentDate: day } : nextStatus === "paid" ? { paidDate: day } : {}),
+          ...(nextStatus === "sent" ? { sentDate: day, invoiceDate: invoiceDay } : nextStatus === "paid" ? { paidDate: day } : {}),
         }),
       });
       const payload = (await response.json()) as { error?: string; details?: string };
@@ -85,6 +86,7 @@ export function ClientInvoiceStatusControl({
     setError(null);
     refreshToday();
     setEnteredDay(null);
+    setEnteredInvoiceDay(null);
     setDating(step);
   }
 
@@ -104,8 +106,10 @@ export function ClientInvoiceStatusControl({
   }
 
   const nextStep = status === "draft" ? "sent" : status === "sent" ? "paid" : null;
+  const asksInvoiceDay = dating === "sent" && !invoiceDate;
+  const invoiceDay = asksInvoiceDay ? enteredInvoiceDay ?? today : invoiceDate;
   // An invoice dated ahead of today sets no lower limit, or no day would be valid.
-  const invoiceDayLimit = invoiceDate && today && invoiceDate > today ? null : invoiceDate;
+  const invoiceDayLimit = !invoiceDay || (today && invoiceDay > today) ? null : invoiceDay;
   const earliestDay = dating === "sent" ? invoiceDayLimit : sentDate ?? invoiceDayLimit;
   const dateInputId = `client-invoice-date-${invoiceId}`;
   const calendarNoteId = `client-invoice-calendar-${invoiceId}`;
@@ -148,14 +152,29 @@ export function ClientInvoiceStatusControl({
           onSubmit={(event) => {
             event.preventDefault();
             if (!workspaceCalendar) return setError(CALENDAR_UNAVAILABLE);
-            if (enteredDay === null && refreshToday() !== today) {
+            const followsToday = enteredDay === null || (asksInvoiceDay && enteredInvoiceDay === null);
+            if (followsToday && refreshToday() !== today) {
               return setError("The workspace day changed. Check the date and try again.");
             }
             const day = enteredDay ?? today;
             if (!day) return setError(dating === "sent" ? "Enter the sent date." : "Enter the paid date.");
-            void transitionTo(dating, day);
+            if (asksInvoiceDay && !invoiceDay) return setError("Enter the invoice date.");
+            void transitionTo(dating, day, asksInvoiceDay && invoiceDay ? invoiceDay : undefined);
           }}
         >
+          {asksInvoiceDay ? (
+            <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
+              Invoice date
+              <Input
+                type="date"
+                required
+                value={invoiceDay ?? ""}
+                aria-describedby={calendarNoteId}
+                onFocus={refreshToday}
+                onChange={(event) => setEnteredInvoiceDay(event.target.value)}
+              />
+            </label>
+          ) : null}
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={dateInputId}>
             {dating === "sent" ? "Sent date" : "Paid date"}
             <Input

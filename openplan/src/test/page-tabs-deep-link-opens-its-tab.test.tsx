@@ -155,6 +155,61 @@ describe("a link on the page to a row in another tab", () => {
   });
 });
 
+/** The router and the browser scroll to a fragment. Neither moves the keyboard there. */
+describe("focus follows a clicked link to the row it opens", () => {
+  const tabs = buildProjectTabs(NO_PROJECT_FAILURES);
+  const row = <div id="project-invoice-abc">Invoice 7</div>;
+  const at = (search: string, hash = "") => {
+    window.history.replaceState(null, "", `/projects/p-1${search}${hash}`);
+    withLocation(`${window.origin}/projects/p-1${search}${hash}`);
+  };
+  const clickLink = () => {
+    const link = screen.getByRole("link", { name: "Invoice" });
+    link.addEventListener("click", (event) => event.preventDefault());
+    link.focus();
+    fireEvent.click(link);
+  };
+
+  it.each(["#project-invoice-abc", "?tab=funding#project-invoice-abc"])("moves to the row once %s has opened its tab, and only once", (href) => {
+    at("?tab=delivery");
+    // The tab change replaces the page, router included.
+    const delivery = render(<><Link href={href}>Invoice</Link><PageTabAnchorRouter tabs={tabs} activeKey="delivery" /></>);
+    clickLink();
+    delivery.unmount();
+
+    at("?tab=funding", "#project-invoice-abc");
+    const page = (rows: PageTabDefinition<ReturnType<typeof buildProjectTabs>[number]["key"]>[]) => (
+      <>
+        <PageTabAnchorRouter tabs={rows} activeKey="funding" />
+        <details>{row}</details>
+        <button type="button">Save</button>
+      </>
+    );
+    const funding = render(page([...tabs]));
+    expect(document.getElementById("project-invoice-abc")).toHaveFocus();
+    // It was behind a closed "Show all" list, where nothing can take focus.
+    expect(document.querySelector("details")).toHaveProperty("open", true);
+
+    // A refresh sends new tabs. It must not pull the planner off the button they are on.
+    screen.getByRole("button", { name: "Save" }).focus();
+    funding.rerender(page([...tabs]));
+    expect(screen.getByRole("button", { name: "Save" })).toHaveFocus();
+  });
+
+  it("moves to a row in the open tab", () => {
+    at("?tab=funding");
+    render(<><Link href="#project-invoice-abc">Invoice</Link><PageTabAnchorRouter tabs={tabs} activeKey="funding" />{row}</>);
+    clickLink();
+    expect(document.getElementById("project-invoice-abc")).toHaveFocus();
+  });
+
+  it("leaves focus alone on a page load whose address names a row", () => {
+    at("?tab=funding", "#project-invoice-abc");
+    render(<><PageTabAnchorRouter tabs={tabs} activeKey="funding" />{row}</>);
+    expect(document.body).toHaveFocus();
+  });
+});
+
 describe("it navigates only when it has to", () => {
   it("stays put when the anchor is already in the open tab", () => {
     const { replaced } = withLocation("https://openplan.test/projects/p-1?tab=funding#project-invoices");

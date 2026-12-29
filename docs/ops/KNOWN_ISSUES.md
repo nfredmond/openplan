@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 82 open and 181 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 87 open and 181 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -142,6 +142,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-16-082 | Low | Accepted | An application PDF writes times two ways: workspace time on the cover and UTC in the appendices. | Stays until a rule says whose calendar appendix times follow. |
 | KI-2026-11-16-126 | Low | Accepted | In an application PDF a tall section starts on a new page, so a page can end with white space. Not printed on hosted since. | Stays: a stated limit of the layout. |
 | KI-2026-12-29-011 | Medium | Open | Once an award has recorded terms, its project's still unfunded, coverage, requested, paid and outstanding figures say they cannot be worked out, because the project's funding need does not record its currency or what it counts. | Record both on the funding need. |
+| KI-2026-12-29-020 | Medium | Open | Reports, plan packets, exports, the Planner Agent and reimbursement worksheets count an award match that was never entered as $0.00. Grants and a project's Funding tab leave it out and say so. | Read whether a match was entered in every place that adds matches. |
 | KI-2026-12-29-012 | Low | Open | Editing an award's dates and its obligation milestone are two saves, and a claim added between the check and the save can leave an award below its claimed total. The screen says when only one saved. | Save them in one step. Needs a migration. |
 | KI-2026-12-29-013 | Low | Open | A submittal returned for revision has one date, so the resubmit day replaces the first due date. No reminder is sent for it. | Store the resubmit day. Needs a migration. |
 | KL-2026-09-04-037 | Limit | Accepted | OpenPlan helps a consultant prepare a proposal. It does not run an agency's procurement with sealed receipt, evaluation, protests and award. | Stays: needs outside legal authority (roadmap M14). |
@@ -205,6 +206,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-16-122 | Low | Open | The tract hover note and some sentences describe the equity proxy in fixed words, not from its constants, and the benefit-cost memo prints "1 years". | Read the lines from the constants and fix the plural. |
 | KI-2026-11-16-037 | Medium | Accepted | Without a Census key a corridor run has no tract data and withholds its equity score. Without a Mapbox key or an open map style address, the Safety and Corridor maps do not draw. | Stays: working as designed. A bundled default style is a tile-source decision. |
 | KI-2026-12-29-015 | Low | Open | An older run that did not save which Census counts were withheld cannot tell a withheld count from a real 0 or 100 percent. | Run the analysis again to clear it. |
+| KI-2026-12-29-021 | Low | Open | Model runs and representativeness results saved before December 29, 2026 do not state which census tracts they left out. Two such runs can still be compared even if their areas differed. | Run them again to clear it. |
 | KL-2026-12-29-002 | Limit | Accepted | If one county's Census figures cannot be read, a corridor run shows no Census figures at all, even when that county touches only a corner of the area. | Stays: part of an area would read as the whole. Running again asks only for the county that failed. |
 
 ## Safety
@@ -250,6 +252,8 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-15-012 | Low | Accepted | Nineteen refreshed portal sentences in other languages have not been read by a fluent reader. | Stays: needs fluent readers. |
 | KI-2026-11-15-040 | Low | Accepted | The test that sweeps review files for raw codes would miss a few shapes the export does not print today, such as an id without hyphens. | Stays: low value until an export prints such a shape. |
 | KI-2026-12-29-016 | Medium | Open | On a campaign page, the count of crashes near public comments fails in a workspace that holds a whole county's crashes, about 90,000 or more. The page says part of the data is unavailable. | Make the search faster in the database. Needs a migration. |
+| KI-2026-12-29-022 | Low | Open | On a survey budget question, a problem found after sending is explained in English in every language the survey offers. | Send a code and translate the message on the page. |
+| KI-2026-12-29-023 | Low | Open | Engagement review files print the filters used as raw codes and show a file checksum. | Print the filters in words and drop the checksum from the page. |
 | KL-2026-09-07-002 | Limit | Accepted | Engagement has not been evaluated with a screen reader, by touch, or by speakers of other languages. Dense report-map labels can overlap, and with browser storage switched off a draft comment or photo is not restored after a reload. | Stays: evaluation with people, not a code defect. |
 | KL-2026-09-13-001 | Limit | Accepted | A cached public translation made before September 13, 2026 cannot be shown to be complete. Translation quality and usefulness to agencies are not established. | Stays: old cache entries cannot be proved after the fact, and quality needs readers of each language. |
 | KL-2026-09-14-001 | Limit | Accepted | Location data is removed from resident photos, and staff have no switch to keep it. | Stays: a switch adds little. |
@@ -313,6 +317,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-09-04-044 | Limit | Open | An agency cannot download all of its own records in one file to leave, move or answer a records request. | A workspace export job. Probably needs a migration. |
 | KI-2026-10-12-013 | High | Accepted | Sign-up has no bot check, so a flood of sign-ups could use up the hosted mail allowance. Update emails are capped. | Stays until the operator adds a CAPTCHA key and turns the hosted setting on. |
 | KI-2026-12-29-019 | Low | Open | Changing a member's role, and deleting a draft request, check the person's access just before the write, not in the same step. | Do both in one database command. Needs a migration. |
+| KI-2026-12-29-024 | Low | Open | If a second person signs in from another tab of the same browser, a page that was already open saves as that person until it is reloaded. | Compare the signed-in person before each save. |
 
 ## Whole product
 

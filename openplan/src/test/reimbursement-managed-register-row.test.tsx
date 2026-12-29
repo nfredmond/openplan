@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { ID_FILTER_BATCH_SIZE } from "@/lib/supabase/paged-read";
 import { ReimbursementLane } from "@/app/(app)/invoicing/_components/reimbursement-lane";
 
@@ -63,9 +64,9 @@ describe("reviewing award suggestions in the reimbursement register", () => {
     sources.awards = [{ ...award, spending_status: status, latest_handoff_revision_id: "pending" }];
     const item = await row(draft);
     expect(caller.projection).toHaveBeenCalledWith("funding_awards",
-      "id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on", { count: "exact" });
+      `id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on, ${CURRENT_TERMS_SELECT}`, { count: "exact" });
     expect(caller.projection).toHaveBeenCalledWith("billing_invoice_records", expect.stringContaining("id, project_id, funding_award_id, invoice_number"), { count: "exact" });
-    const options = [{ id: "a1", projectId: "p1", title: "Synthetic assistance", managed: true, spendingStatus: status, closureBasis: null }];
+    const options = [{ id: "a1", projectId: "p1", title: "Synthetic assistance", managed: true, rescinded: false, spendingStatus: status, closureBasis: null }];
     expect(caller.linker).toHaveBeenCalledWith(expect.objectContaining({ exactMatchFundingAwardId: "a1", currentFundingAwardId: null, fundingAwards: options }));
     expect(caller.composer).toHaveBeenCalledWith(expect.objectContaining({ fundingAwards: options }));
     expect(item.getByText("Possible award link")).toBeInTheDocument();
@@ -209,71 +210,70 @@ describe("the totals above requests bound to award terms", () => {
 
   it("agrees with the paid row beneath it", async () => {
     const item = await row();
-    expect(tile("Paid")).toHaveTextContent(/^PaidEUR\s100\.01$/);
-    expect(tile("Net requested")).toHaveTextContent(/^Net requestedEUR\s100\.01$/);
-    expect(tile("Outstanding")).toHaveTextContent(/^OutstandingEUR\s0\.00$/);
+    expect(tile("Paid")).toHaveTextContent(/^Paid€100\.01$/);
+    expect(tile("Net requested")).toHaveTextContent(/^Net requested€100\.01$/);
+    expect(tile("Outstanding")).toHaveTextContent(/^Outstanding€0\.00$/);
     expect(item.getByText(/^Net EUR\s100\.01$/)).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Not recorded\b(?! by)|Version-bound/);
   });
 
-  it("adds paid and outstanding exactly, and names what was refused as gross", async () => {
+  it("adds paid and outstanding exactly, and names what was refused", async () => {
     await lane([
       invoice(),
       invoice({ id: "i2", status: "submitted", amount: "50.00", retention_amount: "5.00", net_amount: "45.00", due_date: "2020-01-01" }),
       invoice({ id: "i3", status: "rejected", amount: "9.00", retention_amount: "1.00", net_amount: "8.00" }),
     ]);
-    expect(tile("Net requested")).toHaveTextContent(/EUR\s145\.01/);
-    expect(tile("Outstanding")).toHaveTextContent(/EUR\s45\.00/);
-    expect(document.body).toHaveTextContent(/1 rejected, holding EUR\s9\.00 gross the funder refused\./);
+    expect(tile("Net requested")).toHaveTextContent(/€145\.01/);
+    expect(tile("Outstanding")).toHaveTextContent(/€45\.00/);
+    expect(document.body).toHaveTextContent(/1 rejected, holding €8\.00 the funder refused\./);
     const queue = within(document.body).getByText("Follow up first: 1").closest("details")!;
-    expect(spaced(queue.textContent!)).toContain("EUR 45.00");
+    expect(spaced(queue.textContent!)).toContain("€45.00");
     expect(queue).not.toHaveTextContent("$");
   });
 
   it("keeps a narrowed register's figures in the same currency", async () => {
     await lane([invoice({ status: "submitted", due_date: "2020-01-01" })], { linkage: "linked" });
-    expect(document.body).toHaveTextContent(/EUR\s100\.01 net requested, EUR\s100\.01 outstanding\./);
+    expect(document.body).toHaveTextContent(/€100\.01 net requested, €100\.01 outstanding\./);
     cleanup();
     await lane([invoice({ status: "submitted", due_date: "2020-01-01" })], { overdue: "overdue" });
-    expect(document.body).toHaveTextContent(/EUR\s100\.01 net overdue\./);
+    expect(document.body).toHaveTextContent(/€100\.01 net overdue\./);
     cleanup();
     await lane([invoice()], { linkage: "unlinked" });
     expect(document.body).toHaveTextContent("No requests match these filters.");
     expect(document.body).not.toHaveTextContent(/net requested,|\$/);
   });
 
-  it("shows exact ordinary dollars beside requests bound in dollars, never one sum", async () => {
+  it("adds ordinary dollars and requests made under award terms in dollars, as the Grants page does", async () => {
     await lane([
       invoice({ currency_code: "USD" }),
       invoice({ id: "i2", currency_code: "USD", status: "rejected" }),
       ordinary({ id: "i3", status: "submitted", amount: "40.25", net_amount: "40.25" }),
       ordinary({ id: "i4", status: "rejected", amount: "7.00", net_amount: "7.00" }),
     ]);
-    expect(tile("Net requested")).toHaveTextContent(/^Net requested\$40\.25USD\s100\.01$/);
-    expect(tile("Outstanding")).toHaveTextContent(/^Outstanding\$40\.25USD\s0\.00$/);
-    expect(tile("Paid")).toHaveTextContent(/^Paid\$0\.00USD\s100\.01$/);
-    expect(document.body).toHaveTextContent(/2 rejected, holding \$7\.00 and USD\s100\.01 gross the funder refused\./);
-    expect(document.body).toHaveTextContent("Requests under recorded award terms are totaled separately, by currency.");
-    expect(document.body).not.toHaveTextContent("140.26");
+    expect(tile("Net requested")).toHaveTextContent(/^Net requested\$140\.26$/);
+    expect(tile("Outstanding")).toHaveTextContent(/^Outstanding\$40\.25$/);
+    expect(tile("Paid")).toHaveTextContent(/^Paid\$100\.01$/);
+    expect(document.body).toHaveTextContent(/2 rejected, holding \$107\.01 the funder refused\./);
   });
 
   it("totals each currency apart", async () => {
     await lane([invoice(), invoice({ id: "i2", currency_code: "USD" }), invoice({ id: "i3", currency_code: "USD" })]);
-    expect(tile("Paid")).toHaveTextContent(/^PaidEUR\s100\.01USD\s200\.02$/);
-    expect(document.body).not.toHaveTextContent("$");
+    expect(tile("Paid")).toHaveTextContent(/^Paid€100\.01\$200\.02$/);
+    expect(document.body).toHaveTextContent("Totals in different currencies are not added together.");
   });
 
-  it("withholds only the group that cannot be added, and says why", async () => {
+  it("leaves out only the request that cannot be added, and says why", async () => {
     await lane([invoice({ net_amount: "90.00" }), invoice({ id: "i2", status: "rejected", net_amount: "90.00" }), ordinary({ id: "i3" })]);
-    expect(tile("Paid")).toHaveTextContent(/^Paid\$100\.01Unassessed$/);
+    expect(tile("Paid")).toHaveTextContent(/^Paid\$100\.01$/);
     expect(document.body).toHaveTextContent("1 rejected.");
     expect(document.body).not.toHaveTextContent("holding");
-    expect(document.body).toHaveTextContent("Some requests have an amount, currency or status that cannot be used, so their total is not shown.");
+    expect(document.body).toHaveTextContent("1 request left out: amount missing or not valid.");
   });
 
   it("never counts a request with a currency but no award terms as dollars", async () => {
     await lane([invoice({ award_handoff_revision_id: null })]);
     expect(tile("Paid")).toHaveTextContent(/^PaidUnassessed$/);
+    expect(document.body).toHaveTextContent("1 request left out: no award terms or currency to add it under.");
   });
 });
 
@@ -311,7 +311,7 @@ describe("actual reimbursement register row",()=>{
   it("uses the saved record process even when workspace guidance differs", async () => {
     sources.calendarRow = californiaCounty;
     const item = await row({ reimbursement_profile_id: "us_federal_generic_reimbursement_v1", reimbursement_posture: "final_only", caltrans_posture: "deferred_exact_forms" });
-    expect(item.getByText("One reimbursement invoice at project completion. Honest for small awards, but the agency carries every cost until closeout. Name that cash-flow risk before choosing this posture.")).toBeInTheDocument();
+    expect(item.getByText("One reimbursement invoice at project completion. Honest for small awards, but the agency carries every cost until closeout. Plan for that cost before you choose this.")).toBeInTheDocument();
     expect(item.queryByText(/exact LAPM exhibit/)).toBeNull();
     expectCaliforniaGuidance();
   });
@@ -477,6 +477,25 @@ describe("actual reimbursement register row",()=>{
     const item=within(document.getElementById("invoice-record-i1")!);
     expect(item.getByRole("button",{name:"Mark approved for payment"})).toBeInTheDocument();
     expect(item.getByRole("button",{name:"Mark rejected"})).toBeInTheDocument();
+  });
+  it("offers no resubmission of a rejected request once the funder rescinded its award",async()=>{
+    const read=async(state:string|null)=>{
+      cleanup();caller.composer.mockClear();
+      sources.awards[0].current_terms=state?{state}:null;
+      sources.rows=[invoice({status:"rejected"})];
+      render(await ReimbursementLane({workspaceId:"w1",canWriteInvoices:true,resolvedParams:{focusInvoiceId:"i1",resubmit:"i1"}}));
+      return {link:within(document.getElementById("invoice-record-i1")!).queryByRole("link",{name:/resubmit/i}),composer:caller.composer.mock.calls[0][0]};
+    };
+    // An award whose terms could not be read keeps the link; the server checks again.
+    for(const state of ["issued",null]){
+      const standing=await read(state);
+      expect(standing.link).toBeInTheDocument();
+      expect(standing.composer).toMatchObject({defaultFundingAwardId:"a1",resubmits:{invoiceId:"i1"}});
+    }
+    const rescinded=await read("rescinded");
+    expect(rescinded.link).toBeNull();
+    expect(rescinded.composer).not.toHaveProperty("resubmits");
+    expect(rescinded.composer).not.toHaveProperty("defaultFundingAwardId");
   });
   it("leaves ordinary unmanaged USD rows available",async()=>{
     sources.awards=[{id:"a1",project_id:"p1",title:"Synthetic legacy award",current_handoff_revision_id:null,latest_handoff_revision_id:null,currency_code:null}];

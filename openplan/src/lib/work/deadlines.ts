@@ -194,7 +194,7 @@ export function sortDeadlineItemsBy<T>(
  * on the 14th in the overdue tier at 5 p.m. Pacific on the 13th.
  */
 export function milestonePriority(
-  milestone: { status?: string | null; target_date?: string | null; withdrawn?: boolean },
+  milestone: { status?: string | null; target_date?: string | null; withdrawn?: boolean | "rescinded" },
   now: Date,
   calendar: WorkspaceCalendar | null
 ): number {
@@ -290,6 +290,19 @@ export function isInvoiceOverdue(
   calendar: WorkspaceCalendar | null
 ): boolean {
   return !isDraftInvoice(status) && !SETTLED_INVOICE_STATUSES.includes(status ?? "") && isDeadlinePast(dueDate, now, calendar);
+}
+
+/** How a draft reads once its due date has passed. Nobody is late, so it is never "overdue" or "due". */
+export const DRAFT_DATE_PASSED = "Due date passed, still a draft";
+
+/** {@link DRAFT_DATE_PASSED} for a draft past its due date, else null. */
+export function invoiceDatePassedNote(
+  status: string | null | undefined,
+  dueDate: string | null | undefined,
+  now: Date,
+  calendar: WorkspaceCalendar | null
+): string | null {
+  return isDraftInvoice(status) && isDeadlinePast(dueDate, now, calendar) ? DRAFT_DATE_PASSED : null;
 }
 
 /**

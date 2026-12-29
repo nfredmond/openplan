@@ -19,6 +19,7 @@ import { AwardObligatedOnControl } from "@/components/projects/award-obligated-o
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDeadline } from "@/lib/grants/deadline-edit";
 import { buildFocusedGrantsAwardConversionHref } from "@/lib/grants/page-helpers";
+import { requestsLeftOutText, requestTotalsText } from "@/lib/grants/reimbursement-summary";
 import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
 import {
   FUNDING_AWARD_CLOSED_SPENDING_STATUS,
@@ -370,7 +371,7 @@ export function ProjectFundingPanel({
             <div className="module-summary-card">
               <p className="module-summary-label">Match tracked</p>
               <p className="module-summary-value text-base leading-tight">{comparableFunding ? formatCurrencyTotals(comparableFundingTotals(comparableFunding, "match")) : formatCurrency(statedMatchTotal(fundingAwards, committedMatchAmount))}</p>
-              {matchLeftOutText(fundingAwards) ? <p className="module-summary-detail">{matchLeftOutText(fundingAwards)}</p> : null}
+              {!comparableFunding && matchLeftOutText(fundingAwards) ? <p className="module-summary-detail">{matchLeftOutText(fundingAwards)}</p> : null}
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Award risk</p>
@@ -631,7 +632,7 @@ export function ProjectFundingPanel({
                               {awardInvoiceTotalsWithheldReason
                                 ? awardInvoiceTotalsWithheldReason
                                 : awardInvoices.length > 0
-                                ? `${awardInvoices.length} linked invoice record${awardInvoices.length === 1 ? "" : "s"} totaling ${fmtCurrency(awardInvoiceSummary?.claimedNetAmount ?? 0)} net requested.${(awardInvoiceSummary?.rejectedCount ?? 0) > 0 ? ` ${fmtCurrency(awardInvoiceSummary?.rejectedNetAmount ?? 0)} rejected, not counted.` : ""}`
+                                ? `${awardInvoices.length} linked invoice record${awardInvoices.length === 1 ? "" : "s"} totaling ${requestTotalsText(awardInvoices, "requested")} net requested. ${requestsLeftOutText(awardInvoices)}${(awardInvoiceSummary?.rejectedCount ?? 0) > 0 ? ` ${requestTotalsText(awardInvoices, "rejected")} rejected, not counted.` : ""}`
                                 : "No invoice records are linked to this award yet."}
                             </p>
                           </div>
@@ -647,7 +648,7 @@ export function ProjectFundingPanel({
                                 <div className="flex flex-wrap items-center gap-2">
                                   <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{recordCodeLabel(invoice.status)}</StatusBadge>
                                   <StatusBadge tone="info">{recordCodeLabel(invoice.billing_basis)}</StatusBadge>
-                                  <StatusBadge tone="neutral">{fmtCurrency(invoice.net_amount)}</StatusBadge>
+                                  <StatusBadge tone="neutral">{formatMoney(invoice.net_amount, { precision: "cents", currency: invoice.currency_code })}</StatusBadge>
                                 </div>
                                 <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
                                   <div>
@@ -659,8 +660,8 @@ export function ProjectFundingPanel({
                                     </p>
                                   </div>
                                   <p className="text-xs text-muted-foreground">
-                                    Gross {fmtCurrency(invoice.amount)}
-                                    {Number(invoice.retention_amount ?? 0) > 0 ? ` · Retention ${fmtCurrency(invoice.retention_amount)}` : ""}
+                                    Gross {formatMoney(invoice.amount, { precision: "cents", currency: invoice.currency_code })}
+                                    {Number(invoice.retention_amount ?? 0) > 0 ? ` · Retention ${formatMoney(invoice.retention_amount, { precision: "cents", currency: invoice.currency_code })}` : ""}
                                   </p>
                                 </div>
                               </div>

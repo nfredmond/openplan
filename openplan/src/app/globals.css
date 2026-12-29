@@ -3931,9 +3931,16 @@
     min-width: 0 !important;
   }
 
-  .published-reading :is(table, tr, li, figure, img, canvas, aside, blockquote, .rounded-lg.border, [role="status"], [role="note"], [role="alert"]) {
+  /* Rows stay whole. A table kept whole moves to the next page and leaves this one mostly blank. */
+  .published-reading :is(tr, li, figure, img, canvas, aside, blockquote, .rounded-lg.border, [role="status"], [role="note"], [role="alert"]) {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  /* The first row stays with the column names above it. */
+  .published-reading tbody > tr:first-child {
+    break-before: avoid;
+    page-break-before: avoid;
   }
 
   /* The small line above a heading ("Chapter 2") stays with it. */

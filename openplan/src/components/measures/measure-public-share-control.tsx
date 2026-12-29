@@ -103,7 +103,7 @@ export function MeasurePublicShareControl({
     <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2">
-          <Globe className="mt-0.5 h-4 w-4 text-muted-foreground" />
+          <Globe className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <div>
             <h2 className="text-base font-semibold text-foreground">Public oversight record</h2>
             <p className="mt-1 text-xs text-muted-foreground">

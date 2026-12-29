@@ -136,6 +136,14 @@ export function EngagementCampaignControls({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const projectIds = linkedProjects.state === "ready" ? linkedProjects.ids : savedProjectIds;
+  // Only what was changed here, so an older page does not undo a colleague's edit.
+  const edits = {
+    ...changedFields(savedDetails, details),
+    // The full set, not a list of changes. The server always adds the lead project.
+    ...changedFields({ projectIds: [...savedProjectIds].sort() }, { projectIds: [...projectIds].sort() }),
+  };
+  const hasEdits = Object.keys(edits).length > 0;
 
   // The public map's framing, read back from the API rather than passed in: it
   // is derived from four records (this campaign, its project, the workspace, and
@@ -157,13 +165,7 @@ export function EngagementCampaignControls({
   const [savingGeofence, setSavingGeofence] = useState(false);
   const [geofenceError, setGeofenceError] = useState<string | null>(null);
 
-  const detailChanges = changedFields(savedDetails, details);
-  const projectIds = linkedProjects.state === "ready" ? linkedProjects.ids : savedProjectIds;
-  const projectChanges = changedFields({ projectIds: [...savedProjectIds].sort() }, { projectIds: [...projectIds].sort() });
-  useLeaveWarning(
-    Object.keys(detailChanges).length > 0 || Object.keys(projectChanges).length > 0 ||
-    Boolean(areaText || pickedPlace)
-  );
+  useLeaveWarning(hasEdits || Boolean(areaText || pickedPlace));
 
   const loadFraming = useCallback(async (mapOnly = false) => {
     setFramingError(null);
@@ -291,7 +293,8 @@ export function EngagementCampaignControls({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    const windowChanged = "participationStartsAt" in detailChanges || "participationEndsAt" in detailChanges;
+    setMessage(null);
+    const windowChanged = "participationStartsAt" in edits || "participationEndsAt" in edits;
     if (windowProblem && windowChanged) {
       document.getElementById("campaign-control-participation-ends")?.focus();
       return;
@@ -301,21 +304,17 @@ export function EngagementCampaignControls({
       return;
     }
 
-    // Only what was changed here, so an older page does not undo a colleague's edit.
-    const { participationStartsAt: opens, participationEndsAt: closes, rtpTarget, ...changed } = detailChanges;
+    if (!hasEdits) {
+      setMessage("No changes to save.");
+      return;
+    }
+    const { participationStartsAt: opens, participationEndsAt: closes, rtpTarget, ...changed } = edits;
     const changes = {
       ...changed,
       ...(opens !== undefined ? { participationStartsAt: startsAt } : {}),
       ...(closes !== undefined ? { participationEndsAt: endsAt } : {}),
       ...rtpTarget,
-      // The full set, not a list of changes. The server always adds the lead project.
-      ...projectChanges,
     };
-    if (Object.keys(changes).length === 0) {
-      setMessage("No changes to save.");
-      return;
-    }
-    setMessage(null);
     setIsSubmitting(true);
 
     try {
@@ -332,7 +331,7 @@ export function EngagementCampaignControls({
 
       setSavedDetails(details);
       // The projects may have loaded during a save that did not name them.
-      if (projectChanges.projectIds) setSavedProjectIds(projectIds);
+      if (edits.projectIds) setSavedProjectIds(projectIds);
       setMessage("Saved.");
       router.refresh();
     } catch (submitError) {
@@ -604,7 +603,7 @@ export function EngagementCampaignControls({
           </div>
         </div>
         <p role="status" className="text-sm text-foreground empty:hidden">
-          {message}
+          {hasEdits ? null : message}
         </p>
 
         <Button type="submit" disabled={isSubmitting}>

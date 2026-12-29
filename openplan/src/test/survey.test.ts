@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  surveyQuestionProblem,
   validateSurveyAnswer,
   validateSurveyConfig,
   tallyChoice,
@@ -10,6 +11,7 @@ import {
   summarizeMapPoints,
   summarizeFreeText,
   SURVEY_SMALL_SAMPLE_N,
+  SURVEY_QUESTION_TYPES,
   SURVEY_QUESTION_TYPES_LIST,
   type SurveyQuestionType,
   type SurveyQuestionContext,
@@ -333,5 +335,69 @@ describe("aggregation helpers — n = answered count, lowN label", () => {
     const many = Array.from({ length: SURVEY_SMALL_SAMPLE_N }, () => ({ answer_json: { value: 3 } }));
     expect(summarizeLikert(many, { scale: 5 }).lowN).toBe(false);
     expect(summarizeLikert(many.slice(1), { scale: 5 }).lowN).toBe(true);
+  });
+});
+
+/**
+ * ONE RULE FOR "CAN ANYBODY ANSWER THIS", held to the answer check itself: every
+ * small question is tried with every answer a resident could give.
+ */
+describe("whether a question can be answered at all", () => {
+  it.each([
+    ["a required pick of two with one option", "multiple_choice", { min_select: 2 }, 1, "Residents must pick at least 2 but can pick only 1. Add an option or lower the fewest selections."],
+    ["a full ranking longer than it allows", "ranking", { require_full: true, max_ranked: 2 }, 3, "Residents must rank all 3 options but can rank only 2. Raise the most items to rank, or stop requiring every option."],
+    ["a choice with no options", "single_choice", {}, 0, "Add an option."],
+    ["a pick of two with one option and Other", "multiple_choice", { min_select: 2, allow_other: true }, 1, null],
+    ["a pick of two with two options", "multiple_choice", { min_select: 2 }, 2, null],
+    ["a full ranking within its limit", "ranking", { require_full: true, max_ranked: 3 }, 3, null],
+    ["a budget with no total", "budget_allocation", {}, 2, "Enter a total budget above zero."],
+    ["a written answer", "free_text", {}, 0, null],
+  ] as const)("%s", (_name, type, config, options, problem) => {
+    expect(surveyQuestionProblem(type, config, options)).toBe(problem);
+  });
+
+  const ids = ["a", "b", "c"];
+  const subsets = (from: string[]): string[][] => from.reduce<string[][]>((sets, id) => [...sets, ...sets.map((set) => [...set, id])], [[]]);
+  const whole = (n: number) => Array.from({ length: n + 1 }, (_, i) => i);
+  const maybe = (values: number[]) => [undefined, ...values];
+  type Case = { type: SurveyQuestionType; configs: Record<string, unknown>[]; answers: (options: string[], config: Record<string, unknown>) => unknown[] };
+  const CASES: Case[] = [
+    {
+      type: "multiple_choice",
+      configs: whole(4).flatMap((min_select) => [undefined, 2].filter((max) => max === undefined || min_select <= max).flatMap((max_select) => [false, true].map((allow_other) => ({ min_select, max_select, allow_other })))),
+      answers: (options, config) => subsets(options).flatMap((option_ids) => [{ option_ids }, ...(config.allow_other ? [{ option_ids, other_text: "Else" }] : [])]),
+    },
+    {
+      type: "ranking",
+      configs: maybe([1, 2, 3]).flatMap((max_ranked) => [false, true].map((require_full) => ({ max_ranked, require_full }))),
+      answers: (options) => subsets(options).map((ranking) => ({ ranking })),
+    },
+    {
+      type: "budget_allocation",
+      configs: whole(6).slice(1).flatMap((total) => maybe([1, 2, 4]).flatMap((per_option_min) => maybe([1, 2, 3]).flatMap((per_option_max) => [false, true].map((must_allocate_all) => ({ total, per_option_min, per_option_max, must_allocate_all }))))),
+      answers: (options, config) => options
+        .reduce<{ option_id: string; amount: number }[][]>((splits, option_id) => splits.flatMap((split) => whole(Number(config.total)).map((amount) => [...split, { option_id, amount }])), [[]])
+        .map((allocations) => ({ allocations })),
+    },
+    {
+      type: "free_text",
+      configs: maybe([0, 2, 5]).flatMap((min_length) => [1, 2, 4].map((max_length) => ({ min_length, max_length }))),
+      answers: () => whole(6).map((n) => ({ text: "x".repeat(n) })),
+    },
+  ];
+  it.each(CASES)("agrees with the answer check for every small $type question", ({ type, configs, answers }) => {
+    let blocked = 0;
+    for (const config of configs) {
+      for (const count of whole(3)) {
+        const options = ids.slice(0, count);
+        const question = ctx(type, { required: true, config, options: options.map((id) => ({ id, label: id })) });
+        const answerable = answers(options, config).some((answer) => validateSurveyAnswer(question, answer).ok);
+        // "Other" alone is an answer, but a choice question with no choices is not asked.
+        const expected = answerable && !(SURVEY_QUESTION_TYPES[type].usesOptions && count === 0);
+        expect({ config, count, answerable: surveyQuestionProblem(type, config, count) === null }).toEqual({ config, count, answerable: expected });
+        if (!expected) blocked += 1;
+      }
+    }
+    expect(blocked).toBeGreaterThan(0);
   });
 });

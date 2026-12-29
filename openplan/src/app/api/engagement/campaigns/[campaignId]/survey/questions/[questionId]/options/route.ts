@@ -3,7 +3,8 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadCampaignAccess } from "@/lib/engagement/api";
-import { SURVEY_QUESTION_TYPES, surveyOptionLabelSchema, typedFieldProblem, type SurveyQuestionType } from "@/lib/engagement/survey";
+import { SURVEY_QUESTION_TYPES, surveyOptionLabelSchema, surveyQuestionProblem, typedFieldProblem, type SurveyQuestionType } from "@/lib/engagement/survey";
+import { readSurveyConditionRefs } from "@/lib/engagement/survey-responses";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
 
@@ -122,6 +123,23 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     if (!SURVEY_QUESTION_TYPES[question.question_type as SurveyQuestionType]?.usesOptions) {
       return NextResponse.json({ error: "This question type does not use options" }, { status: 400 });
+    }
+
+    // One more option can put a full ranking past the most items it allows.
+    // The survey read holds only questions residents are asked, so a draft is free to grow.
+    const survey = await readSurveyConditionRefs(supabase, campaign.id);
+    const surveyFailure = classifyRouteReadFailure("this campaign's survey", survey);
+    if (surveyFailure) {
+      audit.error("option_survey_read_failed", { campaignId: campaign.id, questionId: question.id, message: surveyFailure.message });
+      return NextResponse.json(surveyFailure.body, { status: surveyFailure.status });
+    }
+    const asked = survey.refs.find((ref) => ref.id === question.id);
+    const problem = asked && surveyQuestionProblem(asked.question_type, asked.config, (asked.optionIds?.length ?? 0) + 1);
+    if (problem) {
+      return NextResponse.json(
+        { error: `Residents could not answer this question with another option. ${problem} You can also unpublish the question first.`, code: "UNANSWERABLE" },
+        { status: 409 }
+      );
     }
 
     const { data: option, error: insertError } = await supabase

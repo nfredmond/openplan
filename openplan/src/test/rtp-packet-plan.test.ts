@@ -128,6 +128,7 @@ describe("the packet and the rendered facts agree", () => {
     ["a renamed project", () => { db.projects[0].name = "Revised title"; }],
     ["the adoption target", () => { db.rtp_cycles[0].adoption_target_date = "2027-07-01"; }],
     ["the appendix date", () => { db.rtp_cycles[0].updated_at = LATER; }],
+    ["a flagged comment", () => { db.engagement_items = [{ id: "item", campaign_id: "campaign-1", status: "flagged" }]; }],
     ["a pending comment", () => { db.engagement_items = [{ id: "item", campaign_id: "campaign-1", status: "pending" }]; }],
     ["a changed section order", () => { db.report_sections[0].sort_order = 20; }],
     ["a changed chapter order", () => { db.rtp_cycle_chapters[0].sort_order = 90; }],
@@ -174,6 +175,19 @@ describe("the packet and the rendered facts agree", () => {
     await compareHtml(false);
     db.rtp_cycle_chapters[0].section_type = "compliance";
     await compareHtml(true);
+  });
+
+  it.each(["engagement_posture", "comment_response"])("counts a flagged comment as waiting for staff, and reads the campaign's own end date, with %s", async (section) => {
+    Object.assign(db.rtp_cycles[0], { status: "public_review", public_review_open_at: EARLIER, public_review_close_at: LATER });
+    db.engagement_campaigns[0].participation_ends_at = "2020-01-01T00:00:00Z";
+    await makePacket([section]);
+    const review = async () => (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0].livePlan;
+    expect((await review())?.publicReview?.actionItems).toEqual(["Review the packet for release."]);
+
+    db.engagement_items = [{ id: "item-1", campaign_id: "campaign-1", category_id: null, status: "flagged", created_at: EARLIER, updated_at: EARLIER }];
+    const plan = await review();
+    expect(plan?.publicReview).toMatchObject({ tone: "warning", detail: "1 comment awaits staff review. 0 approved comments are ready for the packet." });
+    expect(plan?.comments).toMatchObject({ pending: 0, flagged: 1 });
   });
 
   it("does not read or compare disabled sections or raw sort numbers", async () => {
@@ -522,6 +536,16 @@ describe("a packet made before plan records were kept", () => {
     // A file that kept a plan record knew the rule, so a gap it did not mark has changed.
     Object.assign(source, { rtpFundingSnapshot: savedBefore(200000), planRecord: { words: "another version" } });
     expect((await judge()).changes).toEqual(["Project funding"]);
+  });
+
+  it("does not call a file changed because its $0 gap is now not known, and names a need set since", async () => {
+    source.rtpFundingSnapshot = savedBefore(0, 0);
+    Object.assign(source.rtpFundingSnapshot as object, { likelyCoveredProjectCount: 0, label: "Funding needs not set" });
+    expect((await judge()).changes).toEqual([]);
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
+    const [entry] = (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries;
+    expect(entry.evaluation.planComparison?.items.find((item) => item.label === "Project funding")?.detail)
+      .toContain("Uncovered, not counting local match: not known to $200,000.");
   });
 
   it("does not call a file changed because a pursued call is no longer counted beside its award", async () => {

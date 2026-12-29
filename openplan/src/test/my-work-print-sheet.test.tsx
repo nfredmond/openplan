@@ -103,6 +103,29 @@ describe("the week-ahead sheet's lists", () => {
     expect(sheet.blocked[0].due).toBeNull();
   });
 
+  it("lists open work without a deadline, and says what state it is in", async () => {
+    const db = buildDb();
+    Object.assign(db.project_submittals.find((row) => row.id === "s-mine")!, { status: "revise_and_resubmit" });
+    const { result, sheet } = await sheetFor({ db });
+    const undated = result.items.filter((item) => item.block === "undated");
+    expect(titles(sheet.undated)).toEqual(titles(undated));
+    const packet = undated.find((item) => item.id === "s-mine")!;
+    expect(sheet.undated.find((row) => row.title === packet.title)).toMatchObject({
+      about: expect.stringMatching(/^Returned for revision · /), project: "Corridor Rehabilitation", who: expect.stringContaining("@"), due: null,
+    });
+    // One more open issue than the list holds is said, like any other capped source.
+    db.project_issues.push({ ...db.project_issues.find((row) => row.id === "i-mine")!, id: "i-two" });
+    expect((await sheetFor({ db, limitPerSource: 1 })).sheet.mayBeMissing).toContain("issues");
+  });
+
+  it("calls an invoice's date what My Work calls it", async () => {
+    const { result, sheet } = await sheetFor({ scope: "all_projects" });
+    const invoices = result.items.filter((item) => item.sourceId === "invoice_windows" && item.block === "workspace_deadlines");
+    const printed = [...sheet.overdue, ...sheet.dueSoon].filter((row) => titles(invoices).includes(row.title));
+    expect(printed.length).toBeGreaterThan(0);
+    expect(new Set(printed.map((row) => row.about))).toEqual(new Set(["Invoice due"]));
+  });
+
   it("lists each group by day, whatever kind of work it is, and says what kind of date each is", async () => {
     const db = withWindowRows();
     const call = (id: string, title: string, fields: Record<string, unknown>) => ({
@@ -211,7 +234,7 @@ describe("the printed sheet", () => {
     expect(paper.querySelector("button, a, nav")).toBeNull();
   });
 
-  it("prints the workspace, the day, the view and the four lists as tables", async () => {
+  it("prints the workspace, the day, the view and the five lists as tables", async () => {
     const { paper } = await renderSheet({ db: withWindowRows() });
     expect(paper.textContent).toContain("River Valley Council · Aug 11, 2026 · Assigned to me");
     expect(within(paper).getByRole("heading", { level: 1 }).textContent).toBe("Next 14 days");
@@ -220,6 +243,7 @@ describe("the printed sheet", () => {
     expect(within(paper).getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
       "Overdue",
       "Due in the next 14 days",
+      "Work without a due date",
       "Blocked projects",
       "Pending reviews and decisions",
     ]);
@@ -264,7 +288,7 @@ describe("the printed sheet", () => {
     const db = buildDb();
     for (const table of Object.keys(db)) db[table] = [];
     const { paper } = await renderSheet({ db });
-    expect(within(paper).getAllByText("None listed.")).toHaveLength(4);
+    expect(within(paper).getAllByText("None listed.")).toHaveLength(5);
     expect(paper.querySelector("table")).toBeNull();
   });
 

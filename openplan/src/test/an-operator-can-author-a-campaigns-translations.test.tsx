@@ -204,7 +204,10 @@ describe("the translatable inventory is exactly what a participant reads", () =>
     const inventoryFilters = recordingClient();
     await loadCampaignTranslatableFields(inventoryFilters.client, { id: CAMPAIGN_ID, title: "x" });
 
-    const portalSurvey = recordingClient();
+    // The portal asks for the options of the choice questions it read, so it needs one.
+    const portalSurvey = recordingClient({
+      engagement_survey_questions: { data: [{ id: "q", question_type: "single_choice", config_json: {} }], error: null },
+    });
     await loadSurveyDefinition(portalSurvey.client as never, CAMPAIGN_ID);
 
     const portalCloseLoop = recordingClient();
@@ -392,6 +395,7 @@ function recordingClient(results: Record<string, { data: unknown[]; error: { mes
           select: () => chain,
           order: () => chain,
           limit: () => chain,
+          in: () => chain,
           eq: (column: string, value: unknown) => {
             recorded.push([column, value]);
             return chain;

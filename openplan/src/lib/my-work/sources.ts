@@ -1,7 +1,7 @@
 import { lookupStageGateInTemplate } from "@/lib/stage-gates/gate-vocabulary";
 import { inWords } from "@/lib/text/words";
 import { formatFundingAwardRiskFlagLabel, fundingAwardObligationStanding } from "@/lib/programs/catalog";
-import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
+import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
 /**
  * MY WORK's source descriptors — one entry per table that can put something on
  * a planner's week, each declaring exactly how it is read and how its rows
@@ -58,6 +58,7 @@ import {
   CLOSED_MILESTONE_STATUS,
   formatWorkDeadlineDate,
   isDeadlinePast,
+  invoiceDatePassedNote,
   invoiceRecipient,
   isDraftInvoice,
   isInvoiceOverdue,
@@ -69,7 +70,7 @@ import { isTimestampPast, type WorkspaceCalendar } from "@/lib/time/workspace-ca
 
 import type { MyWorkBlockId, MyWorkItem, MyWorkSourceId } from "./types";
 import { recordCodeLabel } from "@/lib/projects/project-record-fields";
-import { submittalAwardTitle } from "@/lib/projects/submittal-award";
+import { SUBMITTAL_AWARD_SELECT, submittalAwardTitle } from "@/lib/projects/submittal-award";
 
 /** A project issue that has been dealt with (20260313000013 status CHECK). */
 const CLOSED_ISSUE_STATUS = "resolved";
@@ -334,7 +335,7 @@ const milestonesSource: MyWorkSource = {
   block: "deadlines",
   table: "active_project_milestones",
   select:
-    "id, project_id, title, status, target_date, owner_label, assignee_user_id, milestone_type, phase_code, funding_award_id, funding_awards(obligated_on), projects!inner(id, name, workspace_id)",
+    `id, project_id, title, status, target_date, owner_label, assignee_user_id, milestone_type, phase_code, funding_award_id, ${MILESTONE_AWARD_SELECT}, projects!inner(id, name, workspace_id)`,
   workspaceFilterColumn: "projects.workspace_id",
   assigneeColumn: "assignee_user_id",
   orderColumn: "target_date",
@@ -345,8 +346,8 @@ const milestonesSource: MyWorkSource = {
   ],
   toItems: (rows, { now, calendar, timeZone }) => {
     const today = calendarDateInTimeZone(now, timeZone);
-    // Recording the award's obligated date finishes the milestone too.
-    return rows.filter((row) => !milestoneObligationMetOn(row, today)).map((row) => {
+    // Recording the award's obligated date finishes the milestone too, and so does the funder rescinding the award.
+    return rows.filter((row) => !milestoneDateEnded(row, today)).map((row) => {
       const project = embedded(row.projects);
       const dueOn = asString(row.target_date);
       const overdue = isDeadlinePast(dueOn, now, calendar);
@@ -395,7 +396,7 @@ const submittalsSource: MyWorkSource = {
   block: "deadlines",
   table: "active_project_submittals",
   select:
-    "id, project_id, title, status, due_date, agency_label, submittal_type, assignee_user_id, funding_award_id, funding_awards(title), projects!inner(id, name, workspace_id)",
+    `id, project_id, title, status, due_date, agency_label, submittal_type, assignee_user_id, funding_award_id, ${SUBMITTAL_AWARD_SELECT}, projects!inner(id, name, workspace_id)`,
   workspaceFilterColumn: "projects.workspace_id",
   assigneeColumn: "assignee_user_id",
   orderColumn: "due_date",
@@ -1502,24 +1503,24 @@ const invoiceWindowsSource: MyWorkSource = {
       const status = asString(row.status);
       const recipient = invoiceRecipient(status, asString(row.submitted_to));
       const overdue = isInvoiceOverdue(status, dueOn, now, calendar);
-      // A draft past its date is open work, not a late payment.
-      const staleDraft = isDraftInvoice(status) && isDeadlinePast(dueOn, now, calendar);
+      const datePassedNote = invoiceDatePassedNote(status, dueOn, now, calendar);
       const dueDate = formatWorkDeadlineDate(dueOn, timeZone);
       return {
         sourceId: "invoice_windows",
-        block: staleDraft ? "undated" : "workspace_deadlines",
+        block: "workspace_deadlines",
         id: String(row.id),
         title: `Invoice ${asString(row.invoice_number) ?? "(unnumbered)"}`,
         projectId: asString(row.project_id),
         projectName: asString(project?.name),
-        dueOn: staleDraft ? null : dueOn,
+        dueOn,
         isOverdue: overdue,
+        datePassedNote,
         ownerLabel: null,
-        badge: staleDraft ? { label: "Draft invoice", tone: "neutral" } : deadlineBadge("Invoice", overdue),
+        badge: datePassedNote ? { label: datePassedNote, tone: "neutral" } : deadlineBadge("Invoice", overdue),
         detail: [
           recipient ?? (isDraftInvoice(status) ? null : "Review and payment lane"),
-          staleDraft ? null : humanizeStatus(status),
-          staleDraft ? `due date ${dueDate}` : `due ${dueDate}`,
+          datePassedNote ? null : humanizeStatus(status),
+          datePassedNote ? `due date ${dueDate}` : `due ${dueDate}`,
         ]
           .filter(Boolean)
           .join(" · "),

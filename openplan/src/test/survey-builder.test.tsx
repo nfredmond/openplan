@@ -64,6 +64,23 @@ describe("EngagementSurveyBuilder", () => {
     await waitFor(() => expect(screen.getByText("Pick your top priority")).toBeTruthy());
   });
 
+  it("holds the add form still while it saves, so nothing typed is lost when it clears", async () => {
+    // Words typed after the button was pressed were neither saved nor kept.
+    const saving = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(saving.promise));
+    render(<EngagementSurveyBuilder canWrite campaignId="c1" categories={[{ id: "cat1", label: "Access" }]} initialQuestions={[]} />);
+    const prompt = screen.getByPlaceholderText("What would you like to ask?");
+    const form = prompt.closest("form")!;
+    fireEvent.change(prompt, { target: { value: "Pick your top priority" } });
+    fireEvent.click(screen.getByRole("button", { name: /add question/i }));
+
+    await waitFor(() => expect(prompt).toBeDisabled());
+    for (const control of form.querySelectorAll("input, textarea, select, button")) expect(control).toBeDisabled();
+    saving.resolve(new Response(JSON.stringify({ question: { ...Q, id: "q2", prompt: "Pick your top priority" } }), { status: 201 }));
+    await waitFor(() => expect(prompt).toBeEnabled());
+    expect(prompt).toHaveValue("");
+  });
+
   it("surfaces the API error and does not add the question on failure", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ error: "Invalid question configuration" }), { status: 400, headers: { "content-type": "application/json" } })
@@ -153,7 +170,7 @@ describe("a choice question with nothing to choose", () => {
     expect(screen.getByText("Needs an option")).toBeTruthy();
     expect(screen.getByText(/1 question on the public survey/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Pick one/ }));
-    expect(screen.getByText("Residents are not asked this question until it has an option.")).toBeTruthy();
+    expect(screen.getByText("Residents are not asked this question. Add an option.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Anything else\?/ }));
     expect(screen.queryByText("Pick one", { selector: "option" })).toBeNull();
     // Second in the list, so "the first question" would be untrue.
@@ -213,6 +230,99 @@ describe("a draft is visibly not public, and a person is the one who publishes i
     expect(url).toContain("/survey/questions/q-draft");
     expect(init.method).toBe("PATCH");
     expect(JSON.parse(String(init.body))).toEqual({ status: "published" });
+  });
+
+  const publish = () => screen.getByRole<HTMLButtonElement>("button", { name: /publish to the public survey/i });
+  const open = (questions: Parameters<typeof EngagementSurveyBuilder>[0]["initialQuestions"], prompt: string) => {
+    render(<EngagementSurveyBuilder canWrite campaignId="c1" categories={[]} initialQuestions={questions} />);
+    fireEvent.click(screen.getByText(prompt));
+  };
+
+  it("publishes only what is saved: an unsaved show-when rule holds the button and the button says why", async () => {
+    // Publishing sent the status alone, so a question planned for some
+    // residents went live for everybody.
+    const LIVE = { ...Q, id: "11111111-1111-4111-8111-111111111111", prompt: "Live question", status: "published" as const };
+    const NEXT = { ...DRAFT, sort_order: 1 };
+    const saving = Promise.withResolvers<Response>();
+    const fetchMock = vi.fn().mockReturnValueOnce(saving.promise);
+    vi.stubGlobal("fetch", fetchMock);
+    open([LIVE, NEXT], NEXT.prompt);
+    expect(publish().disabled).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Show this question only when"), { target: { value: LIVE.id } });
+    expect(publish().disabled).toBe(true);
+    expect(publish()).toHaveAccessibleDescription("Save your changes before publishing.");
+    fireEvent.click(publish());
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Still held while the save is on its way.
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    expect(publish().disabled).toBe(true);
+    const { config } = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    saving.resolve(new Response(JSON.stringify({ question: { ...NEXT, config_json: config } }), { status: 200 }));
+    await waitFor(() => expect(publish().disabled).toBe(false));
+    expect(screen.queryByText("Save your changes before publishing.")).toBeNull();
+  });
+
+  it("is held while a save is refused and its changes are still on screen", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: "Not saved" }), { status: 500 })));
+    open([DRAFT], DRAFT.prompt);
+    fireEvent.change(screen.getByLabelText("Help text"), { target: { value: "One line is fine" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Not saved");
+    expect(publish()).toHaveAccessibleDescription("Save your changes before publishing.");
+    expect(publish().disabled).toBe(true);
+  });
+
+  const PICK_TWO = {
+    ...DRAFT, question_type: "multiple_choice" as const, prompt: "Pick two", config_json: { min_select: 2 },
+    options: [{ id: "o1", question_id: "q-draft", label: "Bus", value: null, is_active: true, sort_order: 0, metadata_json: {} }],
+  };
+  const PROBLEM = "Residents must pick at least 2 but can pick only 1. Add an option or lower the fewest selections.";
+
+  it("holds a question nobody could answer, and says what to change", () => {
+    open([PICK_TWO], "Pick two");
+    expect(screen.getByText("Cannot be answered")).toBeTruthy();
+    expect(publish().disabled).toBe(true);
+    expect(publish()).toHaveAccessibleDescription(PROBLEM);
+  });
+
+  it("shows staff a live question that is already impossible, and does not count it as public", () => {
+    open([{ ...PICK_TWO, status: "published" as const }], "Pick two");
+    expect(screen.getByText("Cannot be answered")).toBeTruthy();
+    expect(screen.getByText(`Residents are not asked this question. ${PROBLEM}`)).toBeTruthy();
+    expect(screen.queryByText(/1 question on the public survey/)).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Unpublish" }).disabled).toBe(false);
+  });
+
+  it("waits for an option that is typed but not added, and lets go when it is cleared", () => {
+    open([{ ...PICK_TWO, config_json: {} }], "Pick two");
+    fireEvent.change(screen.getByLabelText("New option label"), { target: { value: "Bike" } });
+    expect(publish()).toHaveAccessibleDescription("Finish your option change before publishing.");
+    expect(publish().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("New option label"), { target: { value: "" } });
+    expect(publish().disabled).toBe(false);
+  });
+
+  it("does not publish the old total while an unreadable one is on screen", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const option = { ...PICK_TWO.options[0] };
+    open([{ ...DRAFT, question_type: "budget_allocation" as const, prompt: "Divide the money", config_json: { total: 5000, unit: "usd" }, options: [option] }], "Divide the money");
+    fireEvent.change(screen.getByLabelText("Total budget"), { target: { value: "5,00,0" } });
+    fireEvent.click(publish());
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Total budget")).toHaveFocus();
+  });
+
+  it("holds the restore of a published question to the same rule", () => {
+    open([{ ...DRAFT, status: "published" as const, is_active: false }], DRAFT.prompt);
+    const restore = screen.getByRole<HTMLButtonElement>("button", { name: "Restore" });
+    expect(restore.disabled).toBe(false);
+    fireEvent.change(screen.getByLabelText("Help text"), { target: { value: "One line is fine" } });
+    expect(restore.disabled).toBe(true);
+    expect(restore).toHaveAccessibleDescription("Save your changes before restoring.");
   });
 
   it("offers a draft as nothing for another question to depend on", async () => {
@@ -569,6 +679,8 @@ describe("answer options can be fixed without losing their answers", () => {
     for (const name of ["Move Bus down", "Move Bike up", "Rename Bus", "Archive Bus", "Delete Bus"]) {
       expect(disabled(name)).toBe(true);
     }
+    // The box clears when the option is in, so nothing more can be typed into it until then.
+    expect(screen.getByLabelText("New option label")).toBeDisabled();
 
     adding.release(new Response(JSON.stringify({ option: option("o3", "Walk", 2) }), { status: 201, headers: { "content-type": "application/json" } }));
     await waitFor(() => expect(labels()).toEqual(["Rename Bus", "Rename Bike", "Rename Walk"]));

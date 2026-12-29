@@ -25,12 +25,12 @@ const WEEK_AHEAD_DAYS = 14;
 export type WeekAheadRow = {
   key: string;
   title: string;
-  /** What kind of date this is ("Questions due"). In the undated lists, what the item waits on and why. */
+  /** What kind of date this is ("Questions due"). In the lists without dates, what the item is and its state. */
   about: string;
   project: string | null;
   /** The assignee as the page shows it, then the owner where one is recorded. */
   who: string | null;
-  /** The due date as the page shows it. Null in the undated lists. */
+  /** The due date as the page shows it. Null in the lists without dates. */
   due: string | null;
 };
 
@@ -40,7 +40,11 @@ export type WeekAheadSheet = {
   /** How many days after today "due soon" reaches. */
   days: number;
   overdue: WeekAheadRow[];
+  /** Drafts whose due date has passed. */
+  draftsPastDate: WeekAheadRow[];
   dueSoon: WeekAheadRow[];
+  /** Open work with no deadline to meet, such as a returned submittal or an issue. */
+  undated: WeekAheadRow[];
   blocked: WeekAheadRow[];
   reviews: WeekAheadRow[];
   /** Says there may be more than is listed, or null when every source was read in full. */
@@ -79,18 +83,20 @@ export function buildWeekAhead(
       return day ? [{ item, day, row: row(item, dueKindLabel(item)) }] : [];
     })
     .sort((left, right) => left.day.localeCompare(right.day) || left.item.title.localeCompare(right.item.title));
-  const undated = (block: MyWorkItem["block"], about: (item: MyWorkItem) => string) =>
+  const inBlock = (block: MyWorkItem["block"], about: (item: MyWorkItem) => string) =>
     work.items.filter((item) => item.block === block).map((item) => row(item, about(item)));
-  // The sheet has no undated list, so sources that feed only that one are left out.
-  const capped = cappedSourceLabels(work, (source) => source.block !== "undated" || "dueColumn" in source);
+  const state = (item: MyWorkItem) => [item.badge.label, item.detail].filter(Boolean).join(" · ");
+  const capped = cappedSourceLabels(work);
 
   return {
     today: `${formatWorkDeadlineDate(today, timeZone) ?? today}${zoneNote}`,
     days: WEEK_AHEAD_DAYS,
     overdue: dated.filter(({ item }) => item.isOverdue).map((entry) => entry.row),
-    dueSoon: dated.filter(({ item, day }) => !item.isOverdue && day <= until).map((entry) => entry.row),
-    blocked: undated("blocked_projects", (item) => item.detail ?? item.badge.label),
-    reviews: undated("needs_review", (item) => [item.badge.label, item.detail].filter(Boolean).join(" · ")),
+    draftsPastDate: dated.filter(({ item }) => item.datePassedNote).map((entry) => entry.row),
+    dueSoon: dated.filter(({ item, day }) => !item.isOverdue && !item.datePassedNote && day <= until).map((entry) => entry.row),
+    undated: inBlock("undated", state),
+    blocked: inBlock("blocked_projects", (item) => item.detail ?? item.badge.label),
+    reviews: inBlock("needs_review", state),
     mayBeMissing:
       capped.length > 0
         ? `There may be more than this sheet lists. It stops at ${work.limitPerSource} of each of these: ${capped.join(", ")}.`

@@ -81,6 +81,9 @@ export type EngagementCampaignRow = {
   title: string;
   summary: string | null;
   status: string;
+  submissions_closed_at: string | null;
+  participation_starts_at: string | null;
+  participation_ends_at: string | null;
   engagement_type: string;
   rtp_cycle_chapter_id: string | null;
   updated_at: string;

@@ -85,8 +85,9 @@ describe("the reporting panel hands the entry form the workspace calendar", () =
   it("hands the period cutoff the same calendar", async () => {
     // 20:00 UTC is 1 p.m. in Los Angeles.
     vi.setSystemTime(new Date("2026-10-14T20:00:00Z"));
-    const managed = { ...data, canManage: true, actuals: [], rates: [], contracts: [], deliverables: [], timeSources: [], spendSources: [] };
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(managed), { status: 200 })));
+    const period = { id: "p1", name: "Q1", starts_on: "2026-07-01", ends_on: "2026-09-30", baseline_id: null, source_cutoff: "2026-10-14T20:00:00Z", version: 1, state: "draft", progress: [], note: "", review_snapshot: null };
+    const managed = { ...data, periods: [period], canManage: true, actuals: [], rates: [], contracts: [], deliverables: [], timeSources: [], spendSources: [] };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith("/reporting") ? managed : { claims: [], reports: [], events: [], records: [] }), { status: 200 })));
     onCalendar("America/Los_Angeles",
       <ReportingPanel canWrite
         programId="00000000-0000-4000-8000-000000000004"
@@ -94,7 +95,8 @@ describe("the reporting panel hands the entry form the workspace calendar", () =
         userId="00000000-0000-4000-8000-000000000002"
       />
     );
-    expect(await screen.findByLabelText("Entries saved through (America/Los_Angeles)")).toHaveValue("2026-10-14T13:00");
+    fireEvent.click(await screen.findByRole("button", { name: "Q1 · Draft" }));
+    expect(screen.getByLabelText("Entries saved through (America/Los_Angeles)")).toHaveValue("2026-10-14T13:00");
   });
 });
 

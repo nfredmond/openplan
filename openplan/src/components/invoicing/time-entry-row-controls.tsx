@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
+import { useRegisterNotice } from "@/components/invoicing/register-with-notice";
 import { Button } from "@/components/ui/button";
 import { changedFields } from "@/lib/api/changed-fields";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -53,6 +54,7 @@ export function TimeEntryRowControls({
   canWrite,
 }: TimeEntryRowControlsProps) {
   const router = useRouter();
+  const announce = useRegisterNotice();
   const [open, setOpen] = useState(false);
   const [dateDraft, setDateDraft] = useState(entryDate ?? "");
   const [hoursDraft, setHoursDraft] = useState(String(hours));
@@ -60,12 +62,13 @@ export function TimeEntryRowControls({
   const typed = { entryDate: dateDraft, hours: Number(hoursDraft), billable: billableDraft };
   const [saved, setSaved] = useState(typed);
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
+  const [removed, setRemoved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { confirm, confirmDialog } = useConfirmDialog();
 
   useLeaveWarning(open && Object.keys(changedFields(saved, typed)).length > 0);
 
-  if (!canWrite) return null;
+  if (!canWrite || removed) return null;
   if (workProgramId) {
     return <a className="openplan-inline-label" href={`/programs/${encodeURIComponent(workProgramId)}/work-program#actual-work`}>Correct in work program</a>;
   }
@@ -131,6 +134,9 @@ export function TimeEntryRowControls({
         const payload = (await response.json().catch(() => null)) as { error?: string } | null;
         throw new Error(payload?.error || "Could not remove this entry.");
       }
+      // The row is about to go, so the table says it.
+      announce("Time entry removed.");
+      setRemoved(true);
       router.refresh();
     } catch (cause) {
       setError(describeRequestFailure(cause, "remove the time entry"));

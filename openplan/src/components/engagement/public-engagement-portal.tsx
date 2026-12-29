@@ -432,13 +432,13 @@ export function PublicEngagementPortal({
    */
   initialView?: PortalContextView | null;
 }) {
-  const hasSurvey = surveyQuestions.length > 0;
   /*
-    The tab survives a failed read, and that is the whole point of the flag. An
+    A tab survives a failed read, and that is the whole point of the flag. An
     empty list and an unreadable one look identical here, but they say opposite
     things about the agency: one means it has not answered its community yet, the
     other means we could not tell. Hiding the tab on a failure asserts the first.
   */
+  const hasSurvey = surveyQuestions.length > 0 || Boolean(readFailures.survey);
   const hasCloseLoop = closeLoopEntries.length > 0 || readFailures.closeLoop;
   const [activeTab, setActiveTab] = useState<"submit" | "feedback" | "survey" | "closeloop">(
     initialView === "survey" && hasSurvey
@@ -828,7 +828,7 @@ export function PublicEngagementPortal({
                 active={activeTab === "survey"}
                 icon={<ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />}
                 label={t("portal.tab.survey")}
-                count={surveyQuestions.length}
+                count={readFailures.survey ? undefined : surveyQuestions.length}
                 bcp47={bcp47}
                 onClick={() => setActiveTab("survey")}
               />
@@ -902,7 +902,12 @@ export function PublicEngagementPortal({
             ) : null}
 
             {activeTab === "survey" && hasSurvey ? (
-              acceptingSubmissions ? (
+              acceptingSubmissions && readFailures.survey ? (
+                <>
+                  <h2 className="public-section-title">{t("survey.title")}</h2>
+                  <p className="text-sm text-muted-foreground">{t("survey.unavailable")}</p>
+                </>
+              ) : acceptingSubmissions ? (
                 <PublicSurveyForm
                   configurationVersionId={configurationVersionId}
                   shareToken={shareToken}

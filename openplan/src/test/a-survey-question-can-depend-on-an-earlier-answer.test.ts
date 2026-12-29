@@ -239,8 +239,13 @@ function builderClient(
           filters.push([column, value]);
           return builder;
         },
+        in: () => builder,
         order: () => builder,
         limit: () => builder,
+        range: async (start: number, end: number) => ({
+          data: (resolveWith(resolve, filters) as unknown[]).slice(start, end + 1),
+          error: null,
+        }),
         maybeSingle: async () => ({ data: resolveWith(resolve, filters), error: null }),
         single: async () => ({ data: resolveWith(resolve, filters), error: null }),
         then: (onFulfilled: (value: { data: unknown; error: null }) => unknown) =>
@@ -413,7 +418,7 @@ describe("authoring a conditional question", () => {
     /**
      * THE EDIT THAT SLIPS THROUGH IF THE CHECK ONLY LOOKS AT ACTIVE QUESTIONS.
      *
-     * `loadSurveyConditionRefs` returns the ACTIVE survey, so a question being
+     * `readSurveyConditionRefs` returns the ACTIVE survey, so a question being
      * un-archived is not in it. Validating the list as it stands therefore
      * validates a survey the question is not in, and its condition is never
      * looked at — while the write puts it straight back in front of the public.

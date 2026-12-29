@@ -738,6 +738,7 @@ import { StateBlock } from "@/components/ui/state-block";
 import { ProjectEvidenceAndActivity } from "@/app/(app)/projects/[projectId]/_components/project-evidence-activity";
 import { ProjectRecordComposer } from "@/components/projects/project-record-composer";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
+import { SUBMITTAL_AWARD_SELECT } from "@/lib/projects/submittal-award";
 
 /** How many of a component the server page composed, including inactive tabs. */
 function pageCountOf(node: ReactNode, component: unknown): number {
@@ -1400,7 +1401,7 @@ describe("ProjectDetailPage", () => {
     expect(document.body.textContent).not.toMatch(/\*\*|Do not state or imply/);
   });
 
-  it("shows a run's scores and what was not measured in at most three lines, with a link to the full run", async () => {
+  it("shows a run's scores in at most three lines and all that was not measured, with a link to its result", async () => {
     const key = "Census figures need a Census API key and none is set.";
     runsLimitMock.mockResolvedValue({
       data: [{
@@ -1419,15 +1420,15 @@ describe("ProjectDetailPage", () => {
       }],
       error: null,
     });
-    const short =
-      "Screening scores: Accessibility: withheld, Safety: 65/100, Equity: withheld.\n" +
-      "Not measured: Demographics, Commute Mode Share, Equity.";
     for (const tab of ["evidence", "record"] as const) {
       await renderPage(tab);
       const link = screen.getByRole("link", { name: "Open full run" });
-      expect(link).toHaveAttribute("href", "/explore?runId=run-long");
-      const summary = link.previousElementSibling as HTMLElement;
-      expect(summary.textContent).toBe(short);
+      expect(link).toHaveAttribute("href", "/explore?runId=run-long#analysis-run-result");
+      const missing = link.previousElementSibling as HTMLElement;
+      expect(missing.textContent).toBe("Not measured: Demographics, Commute Mode Share, Equity.");
+      expect(missing.className).not.toMatch(/clamp|truncate/);
+      const summary = missing.previousElementSibling as HTMLElement;
+      expect(summary.textContent).toBe("Screening scores: Accessibility: withheld, Safety: 65/100, Equity: withheld.");
       expect(summary).toHaveClass("line-clamp-3");
       expect(document.body.textContent).not.toContain(key);
       cleanup();
@@ -2941,7 +2942,7 @@ describe("ProjectDetailPage", () => {
     expect(within(row).getByText("Award Safety award")).toBeInTheDocument();
     fireEvent.click(within(row).getByRole("button", { name: "Edit Quarterly report" }));
     expect(within(row).getByLabelText("Award")).toHaveValue(award.id);
-    expect(submittalsSelectMock.mock.calls[0]).toEqual([expect.stringContaining("funding_award_id, funding_awards(title)")]);
+    expect(submittalsSelectMock.mock.calls[0]).toEqual([expect.stringContaining(`funding_award_id, ${SUBMITTAL_AWARD_SELECT}`)]);
   });
 
   it("says submittals could not be read rather than that none are recorded", async () => {

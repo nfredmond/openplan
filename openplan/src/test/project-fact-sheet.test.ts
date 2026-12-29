@@ -553,7 +553,7 @@ describe("GET /api/projects/[projectId]/fact-sheet", () => {
     expect(await dayAt(Date.parse(ends))).toEqual(["2026-12-25", "2026-12-25"]);
   });
 
-  it("lists milestones and deliverables together, soonest first, and leaves out an obligation its award has met", async () => {
+  it("lists milestones and deliverables together, soonest first, and leaves out an obligation its award has met and a rescinded award's dates", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-25T03:00:00Z"), toFake: ["Date"] });
     const milestone = (id: string, title: string, target_date: string, more: Record<string, unknown> = {}) =>
       ({ id, title, target_date, milestone_type: "schedule", funding_awards: null, ...more });
@@ -562,6 +562,7 @@ describe("GET /api/projects/[projectId]/fact-sheet", () => {
       rows: {
         active_project_milestones: [
           milestone("m0", "Award obligated", "2027-01-02", { milestone_type: "obligation", funding_awards: { obligated_on: "2026-11-01" } }),
+          milestone("m0b", "Rescinded award", "2027-01-03", { funding_awards: { current_handoff_revision_id: "r1", current_terms: { state: "rescinded" } } }),
           milestone("m1", "Final plans", "2027-01-10"),
           milestone("m2", "Funds obligated", "2027-01-20", { milestone_type: "obligation", funding_awards: { obligated_on: null } }),
           milestone("m3", "Advertise for bids", "2027-03-15"),

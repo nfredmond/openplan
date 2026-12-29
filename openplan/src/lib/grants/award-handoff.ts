@@ -149,6 +149,15 @@ export function isRescindedAward(award: Pick<ComparableAward, "current_handoff_r
   return awardIssuance(award) === "rescinded";
 }
 
+export const RESCINDED_AWARD_REQUEST_MESSAGE = "The funder rescinded this award, so no request can be added to it.";
+/** Why a request may not be put on this award, or null when it may. Read the award with `CURRENT_TERMS_SELECT`. */
+export function requestOnAwardRefusal(award: Pick<ComparableAward, "current_handoff_revision_id" | "current_terms">): { status: number; error: string } | null {
+  const issuance = awardIssuance(award);
+  if (issuance === "rescinded") return { status: 409, error: RESCINDED_AWARD_REQUEST_MESSAGE };
+  if (issuance === "unread") return { status: 503, error: "The award's current terms could not be read, so the request was not added to it. Try again." };
+  return null;
+}
+
 /**
  * The currency an award's money may be added in, or null when it may not be
  * added. An award with no current terms uses the register's dollars, and a
@@ -173,13 +182,14 @@ export type ComparableFunding = {
   leftOut?: AwardsLeftOut[];
 };
 
+export const CURRENCIES_NOT_ADDED = "Totals in different currencies are not added together.";
 const RESCINDED = "rescinded by the funder";
 export function countLeftOut(reasons: readonly string[]): AwardsLeftOut[] {
   return [...new Set(reasons)].map((reason) => ({ reason, count: reasons.filter((item) => item === reason).length }));
 }
 /** "1 award left out: rescinded by the funder." */
-export function awardsLeftOutText({ reason, count }: AwardsLeftOut): string {
-  return `${count} award${count === 1 ? "" : "s"} left out: ${reason}.`;
+export function awardsLeftOutText({ reason, count }: AwardsLeftOut, noun: "award" | "request" = "award"): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"} left out: ${reason}.`;
 }
 /** Why an award's money is in no total, or null when it is counted. */
 export function awardLeftOutReason(award: ComparableAward): string | null {
@@ -231,9 +241,9 @@ export function comparableAwardFunding(awards: ComparableAward[]): ComparableFun
   const only = totals.length === 1 ? totals[0] : null;
   const exact = only !== null && leftOut.every((item) => item.reason === RESCINDED);
   const reasons = [
-    ...(totals.length > 1 ? ["Totals in different currencies are not added together."] : []),
+    ...(totals.length > 1 ? [CURRENCIES_NOT_ADDED] : []),
     ...(awards.length === 0 ? ["No awards are recorded."] : []),
-    ...leftOut.map(awardsLeftOutText),
+    ...leftOut.map((item) => awardsLeftOutText(item)),
     ...(matchLeftOut ? [matchLeftOut] : []),
   ];
   return {

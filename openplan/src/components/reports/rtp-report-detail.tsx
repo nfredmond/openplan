@@ -10,7 +10,7 @@ import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zone-note";
 import { EmptyState } from "@/components/ui/state-block";
-import { GAP_LEAVES_OUT, noAmountNote, portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, noAmountNote, portfolioGapNotKnown, portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import {
   buildRtpReleaseReviewSummary,
   formatRtpCycleStatusLabel,
@@ -149,7 +149,7 @@ export function RtpReportDetail({
     fundingSnapshot: PortfolioFundingSnapshot | null;
     publicReview: RtpPublicReviewSummary | null;
     campaignCounts: { wholePlan: number; oneChapter: number } | null;
-    comments: { pending: number; ready: number } | null;
+    comments: { pending: number; flagged: number; ready: number } | null;
   };
 }) {
   const latestArtifactGeneratedAt = artifacts[0]?.generated_at ?? report.generated_at;
@@ -399,6 +399,7 @@ export function RtpReportDetail({
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Pending comments</p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.comments?.pending ?? "Unavailable"}</p>
+                  {currentContext.comments?.flagged ? <p className="mt-1 text-xs text-muted-foreground">Flagged comments: {currentContext.comments.flagged}</p> : null}
                 </div>
               </div>
             </div>
@@ -472,13 +473,16 @@ export function RtpReportDetail({
               </div>
               <div className="module-metric-card">
                 <p className="module-metric-label">Funding gap after likely, {GAP_LEAVES_OUT}</p>
-                <p className="module-metric-value text-sm">{generationContext.fundingSnapshot?.gapAtMost ? "At most " : ""}{formatCurrency(generationContext.fundingSnapshot?.unfundedAfterLikelyAmount)}</p>
+                <p className="module-metric-value text-sm">{generationContext.fundingSnapshot && portfolioGapNotKnown(generationContext.fundingSnapshot)
+                  ? "Not known"
+                  : `${generationContext.fundingSnapshot?.gapAtMost ? "At most " : ""}${formatCurrency(generationContext.fundingSnapshot?.unfundedAfterLikelyAmount)}`}</p>
                 {generationContext.fundingSnapshot?.gapAtMost ? (
                   <p className="mt-1 text-xs text-muted-foreground">{noAmountNote(generationContext.fundingSnapshot.gapWithoutAmountCount ?? 0)}.</p>
                 ) : null}
                 {generationContext.fundingSnapshot && portfolioNeedNotSetCount(generationContext.fundingSnapshot) > 0 ? (
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Not counting {portfolioNeedNotSetCount(generationContext.fundingSnapshot)} with no funding need set
+                    {portfolioGapNotKnown(generationContext.fundingSnapshot) ? "" : "Not counting "}
+                    {portfolioNeedNotSetCount(generationContext.fundingSnapshot)} with no funding need set
                   </p>
                 ) : null}
               </div>

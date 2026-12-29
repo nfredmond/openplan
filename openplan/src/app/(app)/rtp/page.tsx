@@ -289,6 +289,10 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       ).length,
       possibleGapProjectCount,
       gapCountAtMost: possibleGapProjectCount > 0,
+      // A need that could not be read is not a need nobody set.
+      needNotSetProjectCount: fundingStates[0] === "ok"
+        ? summaries.filter((summary) => !summary.comparableFunding && !summary.hasTargetNeed).length
+        : 0,
       unfundedAfterLikelyAmount: total("unfundedAfterLikelyAmount"),
       paidReimbursementAmount: total("paidReimbursementAmount"),
       outstandingReimbursementAmount: total("outstandingReimbursementAmount"),
@@ -482,6 +486,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         likelyCoveredProjectCount={listedTotals.likelyCoveredProjectCount}
         unfundedProjectCount={listedTotals.unfundedProjectCount}
         gapCountAtMost={listedTotals.gapCountAtMost}
+        needNotSetProjectCount={listedTotals.needNotSetProjectCount}
         paidReimbursementTotal={listedTotals.paidReimbursementAmount}
         outstandingReimbursementTotal={listedTotals.outstandingReimbursementAmount}
         uninvoicedAwardTotal={listedTotals.uninvoicedAwardAmount}

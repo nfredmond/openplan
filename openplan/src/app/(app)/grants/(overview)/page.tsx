@@ -31,7 +31,6 @@ import {
   classifyBillingInvoiceAwardSuggestion,
   invoiceAwardOption,
   resolveExactBillingInvoiceAwardMatch,
-  summarizeBillingInvoiceRecords,
   awardBalancesByAward,
 } from "@/lib/invoicing/invoice-records";
 import { resolveReimbursementProfile } from "@/lib/invoicing/reimbursement-profile-binding";
@@ -107,7 +106,7 @@ import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { resolvePageTab } from "@/lib/ui/page-tabs";
 import { GRANTS_TABS, defaultGrantsTab } from "../_tabs";
-import { fundingAwardEndsWork, isActiveFundingCall, isAwardedFundingOpportunity, isOpenFundingCall } from "@/lib/operations/funding-decision-status";
+import { countFundingDecisions, fundingAwardEndsWork, isAwardedFundingOpportunity, isOpenFundingCall } from "@/lib/operations/funding-decision-status";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
@@ -556,7 +555,6 @@ export default async function GrantsPage({
         opportunitiesByProjectId.get(project.id) ?? [],
         awardLinkedInvoicesByProjectId.get(project.id) ?? []
       );
-      const linkedInvoiceSummary = summarizeBillingInvoiceRecords(awardLinkedInvoicesByProjectId.get(project.id) ?? []);
       const nextObligationAward = fundingAwardsRead.error
         ? null
         : awardForNextObligation(awards, summary.nextObligationAt);
@@ -570,7 +568,6 @@ export default async function GrantsPage({
         awards,
         summary,
         linkedInvoices: awardLinkedInvoicesByProjectId.get(project.id) ?? [],
-        linkedInvoiceSummary,
         nextObligationAward,
         obligationDatesUnavailable: Boolean(fundingAwardsRead.error),
         latestAwardUpdatedAt,
@@ -602,7 +599,6 @@ export default async function GrantsPage({
   const trackedMatchAmount = hasManagedAwards ? Number.NaN
     : statedMatchTotal(fundingAwards, fundingAwards.reduce((sum, award) => sum + Number(award.match_amount ?? 0), 0));
   const awardLinkedInvoices = fundingInvoices.filter((invoice) => Boolean(invoice.funding_award_id));
-  const linkedInvoiceSummary = summarizeBillingInvoiceRecords(awardLinkedInvoices);
   // Per award, never netted across awards (KI-2026-11-16-133): one award's
   // over-claim may not hide another award's unclaimed balance.
   const awardBalances = hasManagedAwards ? null : awardBalancesByAward(fundingAwards, awardLinkedInvoices);
@@ -740,10 +736,8 @@ export default async function GrantsPage({
   });
 
   const trackedCount = opportunities.length;
-  const activeCalls = opportunities.filter(isActiveFundingCall);
-  const openCount = activeCalls.filter(isOpenFundingCall).length;
-  const pursueCount = activeCalls.filter((opportunity) => opportunity.decision_state === "pursue").length;
-  const monitorCount = activeCalls.filter((opportunity) => opportunity.decision_state === "monitor").length;
+  const openCount = opportunities.filter(isOpenFundingCall).length;
+  const { pursue: pursueCount, monitor: monitorCount } = countFundingDecisions(opportunities);
   const closingSoonCount = opportunities.filter((opportunity) => isOpportunityClosingSoon(opportunity)).length;
   const awardedOpportunities = opportunities.filter((opportunity) =>
     isAwardedFundingOpportunity({
@@ -1035,7 +1029,7 @@ export default async function GrantsPage({
             overClaimedAwardAmount={awardBalances?.overClaimedAmount ?? 0}
             overClaimedAwardCount={awardBalances?.overClaimedAwardCount ?? 0}
             awardWatchCount={awardWatchCount}
-            linkedInvoiceSummary={linkedInvoiceSummary}
+            linkedInvoices={awardLinkedInvoices}
             reimbursementComposerStack={reimbursementComposerStack}
             reimbursementProfile={reimbursementProfile}
             activeFocusedProjectId={activeFocusedProjectId}

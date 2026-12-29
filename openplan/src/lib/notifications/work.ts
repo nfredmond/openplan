@@ -1,4 +1,5 @@
-import { awardRowObligationMet, milestoneObligationMetOn, unsettledObligationFilter } from "@/lib/projects/award-obligation";
+import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded, unsettledObligationFilter } from "@/lib/projects/award-obligation";
+import { SUBMITTAL_AWARD_SELECT, submittalAwardRescinded } from "@/lib/projects/submittal-award";
 /**
  * THE DAILY DEADLINE SWEEP — the one place OpenPlan tells a planner that
  * something is due.
@@ -144,7 +145,7 @@ import {
 
 import { enqueueEmail } from "./engagement";
 import { describeDeadlineChange, parseDeadlineChange, withReadableTimes } from "./deadline-change-notice";
-import { awardObligationStanding, loadRecordReminderFacts, loadGrantReminderFacts, wasPastWhenEntered } from "./reminder-facts";
+import { awardObligationStanding, isApplicationReminderFor, loadRecordReminderFacts, loadGrantReminderFacts, wasPastWhenEntered } from "./reminder-facts";
 import { formatMoney } from "@/lib/money/format";
 import { REMINDER_KIND_LABELS } from "./reminder-kinds";
 import {
@@ -287,8 +288,8 @@ type Candidate = WorkNotificationRow & {
   isOverdue: boolean;
   needsReview?: boolean;
   /**
-   * The day the reminder names, when it is not `due_on`. A grant decision or an
-   * award date is said on the workspace's calendar but stored under its UTC day:
+   * The day the reminder names, when it is not `due_on`. A grant or an award
+   * date is said on the workspace's calendar but stored under its UTC day:
    * `due_on` is part of the reminder's identity, and a day that moved with the
    * workspace's time zone, or with one failed calendar read, would send it again.
    */
@@ -361,6 +362,8 @@ export type WorkSweepResult = {
    * could not be read, so those workspaces were counted on UTC days instead.
    */
   workspaceCalendarsUnavailable: boolean;
+  /** Application reminders not sent because their workspace's calendar could not be read. */
+  applicationRemindersLeftForNextSweep: number;
   emailDigestsDisabled: number;
 };
 
@@ -567,7 +570,7 @@ const deliverablesSource: SweepSource = {
 const milestonesSource: SweepSource = {
   kind: "milestone_due",
   table: "active_project_milestones",
-  select: "id, project_id, title, target_date, status, milestone_type, assignee_user_id, funding_awards(obligated_on), projects!inner(id, name, workspace_id)",
+  select: `id, project_id, title, target_date, status, milestone_type, assignee_user_id, ${MILESTONE_AWARD_SELECT}, projects!inner(id, name, workspace_id)`,
   dateColumn: "target_date",
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
@@ -577,7 +580,7 @@ const milestonesSource: SweepSource = {
       const { workspaceId, projectName } = projectContext(row);
       const dueOn = workDeadlineDueOn(asString(row.target_date));
       const recipient = asString(row.assignee_user_id);
-      if (!workspaceId || !dueOn || !recipient || milestoneObligationMetOn(row, todayFor(workspaceId))) return [];
+      if (!workspaceId || !dueOn || !recipient || milestoneDateEnded(row, todayFor(workspaceId))) return [];
       const isOverdue = isDeadlinePast(asString(row.target_date), now, calendarFor(workspaceId));
       return [
         {
@@ -599,7 +602,7 @@ const milestonesSource: SweepSource = {
 const submittalsSource: SweepSource = {
   kind: "submittal_due",
   table: "active_project_submittals",
-  select: "id, project_id, title, due_date, agency_label, assignee_user_id, projects!inner(id, name, workspace_id)",
+  select: `id, project_id, title, due_date, agency_label, assignee_user_id, ${SUBMITTAL_AWARD_SELECT}, projects!inner(id, name, workspace_id)`,
   dateColumn: "due_date",
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
@@ -628,7 +631,7 @@ const submittalsSource: SweepSource = {
             projectName,
             dueOn,
             isOverdue
-          ),
+          ) + (submittalAwardRescinded(row) ? " The funder rescinded its award." : ""),
           isOverdue,
         },
       ];
@@ -749,8 +752,9 @@ const grantApplicationsSource: SweepSource = {
   toCandidates: (rows, now, _context, _todayFor, calendarFor = () => null) => rows.flatMap((row) => {
     if (!isApplicationOutstanding(fundingDeadlineFacts(row))) return [];
     const workspaceId = asString(row.workspace_id);
+    const dueOn = workDeadlineDueOn(asString(row.closes_at));
     const recipient = asString(row.created_by);
-    if (!workspaceId || !recipient) return [];
+    if (!workspaceId || !dueOn || !recipient) return [];
     if (wasPastWhenEntered(asString(row.closes_at), asString(row.created_at))) return [];
     const reminder = grantApplicationReminder(row, now, zoneOf(calendarFor(workspaceId)));
     if (!reminder) return [];
@@ -761,7 +765,7 @@ const grantApplicationsSource: SweepSource = {
       subject_table: "funding_opportunities",
       subject_id: String(row.id),
       project_id: asString(row.project_id),
-      due_on: reminder.dueDay,
+      due_on: dueOn,
       title: asString(row.title) ?? "(untitled opportunity)",
       ...reminder,
     }];
@@ -1045,8 +1049,11 @@ export function expenditureAtRiskSentence(
   )}.`;
 }
 
+const spendByNoun = (title: string) => `Funds on ${title} must be expended`;
 const spendBySentence = (title: string, day: string, isOverdue: boolean) =>
-  deadlineSentence(`Funds on ${title} must be expended`, null, day, isOverdue);
+  deadlineSentence(spendByNoun(title), null, day, isOverdue);
+/** Every way `deadlineSentence` has said a date. Until November 2026 a long dash came first. */
+const STORED_DATE = /^(?: \u2014|,)? (?:was )?due [A-Z][a-z]{2} \d{1,2}, \d{4}(?: and is now overdue)?\./;
 
 /** The day an award's money lapses and whether it has passed, as My Work reads the same column. */
 function awardSpendBy(row: Record<string, unknown>, now: Date, calendar: WorkspaceCalendar | null) {
@@ -1654,15 +1661,29 @@ export async function sweepWorkDeadlines(
   );
 
   const candidates: Candidate[] = [];
+  let applicationsLeft = 0;
+  let applicationsAlreadyTold = 0;
   for (const { source, rows, outcome, context } of reads) {
     const produced = source.toCandidates(rows, now, context, calendars.todayFor, calendars.calendarFor);
-    const filtered = produced.filter((candidate) => {
+    let filtered = produced.filter((candidate) => {
       if (candidate.isOverdue) return true;
       const preference = preferences.get(candidate.workspace_id);
       const advanceDays = options.horizonDays ?? preference?.advanceDays ?? DEFAULT_REMINDER_ADVANCE_DAYS;
       // Calendar dates, so string order is date order.
       return (candidate.dueDay ?? candidate.due_on) <= addDays(calendars.todayFor(candidate.workspace_id), advanceDays);
     });
+    if (source.kind === "grant_application_due") {
+      const told = await loadToldApplications(client, filtered, rows, calendars.calendarFor);
+      if (told.error) {
+        outcome.failed = true;
+        outcome.message = told.error;
+      }
+      const owed = filtered.filter((candidate) => !told.candidates.has(candidate));
+      const readable = owed.filter((candidate) => calendars.calendarFor(candidate.workspace_id));
+      applicationsLeft = owed.length - readable.length;
+      filtered = told.error ? [] : readable;
+      applicationsAlreadyTold = told.candidates.size;
+    }
     outcome.candidates = filtered.length;
     perSource[source.kind] = outcome;
     candidates.push(...filtered);
@@ -1673,7 +1694,7 @@ export async function sweepWorkDeadlines(
     horizonDays,
     perSource,
     notificationsCreated: 0,
-    notificationsAlreadyPresent: 0,
+    notificationsAlreadyPresent: applicationsAlreadyTold,
     deferredByOldKey: [],
     digestsComposed: 0,
     emailsDelivered: 0,
@@ -1686,6 +1707,7 @@ export async function sweepWorkDeadlines(
     workspaceNamesUnavailable: false,
     reminderPreferencesUnavailable: preferencesUnavailable,
     workspaceCalendarsUnavailable: calendars.unavailable,
+    applicationRemindersLeftForNextSweep: applicationsLeft,
     emailDigestsDisabled: 0,
   };
 
@@ -1742,7 +1764,7 @@ export async function sweepWorkDeadlines(
   }
 
   const created = outcomes.filter((row) => row.classification === "inserted");
-  result.notificationsAlreadyPresent = outcomes.filter((row) => row.classification === "duplicate").length;
+  result.notificationsAlreadyPresent += outcomes.filter((row) => row.classification === "duplicate").length;
   result.deferredByOldKey = outcomes.flatMap((row) => row.classification === "deferred_old_key" && row.blocking_kind ? [{
     workspace_id: row.workspace_id, recipient_user_id: row.recipient_user_id, kind: row.kind,
     subject_table: row.subject_table, subject_id: row.subject_id, due_on: row.due_on, blockingKind: row.blocking_kind,
@@ -1987,12 +2009,12 @@ function storedSpendByReminder(
   const body = asString(row.body) ?? "";
   if (!due) return null;
   const title = asString(row.title) ?? "";
-  const storedSentence = [String(row.due_on), due.dueDay]
-    .flatMap((day) => [spendBySentence(title, day, true), spendBySentence(title, day, false)])
-    .find((sentence) => body.startsWith(sentence));
+  const noun = spendByNoun(title);
   return {
     dueDay: due.dueDay,
-    body: storedSentence ? spendBySentence(title, due.dueDay, due.isOverdue) + body.slice(storedSentence.length) : body,
+    body: body.startsWith(noun)
+      ? noun + body.slice(noun.length).replace(STORED_DATE, () => spendBySentence(title, due.dueDay, due.isOverdue).slice(noun.length))
+      : body,
   };
 }
 
@@ -2042,15 +2064,50 @@ function rowWorkspaceId(row: Record<string, unknown>): string | null {
   return asString(row.workspace_id) ?? projectContext(row).workspaceId;
 }
 
+/**
+ * The application reminders already stored for the same closing, under whichever
+ * day. The database only refuses a second one stored under the same day.
+ */
+async function loadToldApplications(
+  client: WorkSweepClient,
+  candidates: readonly Candidate[],
+  grants: ReadonlyArray<Record<string, unknown>>,
+  calendarFor: WorkspaceCalendarFor
+): Promise<{ candidates: ReadonlySet<Candidate>; error: string | null }> {
+  const { data, error } = await readEveryPageByIds<Record<string, unknown>>(
+    candidates.map((candidate) => candidate.subject_id),
+    (batch, from, to) =>
+      client
+        .from("work_notifications")
+        .select("id, recipient_user_id, subject_id, due_on, body")
+        .eq("kind", "grant_application_due")
+        .in("subject_id", batch)
+        .order("id", { ascending: true })
+        .range(from, to),
+    "stored reminders have more rows than could be read"
+  ).catch((thrown: unknown) => ({ data: null, error: { message: thrown instanceof Error ? thrown.message : "the stored reminder read threw" } }));
+  if (error || !data) return { candidates: new Set(), error: error?.message ?? "the stored reminder read returned nothing" };
+  const closings = new Map(grants.map((grant) => [String(grant.id), asString(grant.closes_at)]));
+  const told = candidates.filter((candidate) => {
+    const closesAt = closings.get(candidate.subject_id);
+    return closesAt && data.some((row) =>
+      row.subject_id === candidate.subject_id && row.recipient_user_id === candidate.recipient_user_id &&
+      isApplicationReminderFor(row, closesAt, calendarFor(candidate.workspace_id))
+    );
+  });
+  return { candidates: new Set(told), error: null };
+}
+
 /** Workspace ids per calendar read: well under PostgREST's row cap and a URL's length. */
 const CALENDAR_READ_BATCH = 200;
 
 /**
  * Each workspace's calendar, for the window and the days a claim has waited.
  *
- * A failed read does not withhold anybody's reminders. Those workspaces are
- * counted on UTC days, which is what the sweep did before it read calendars,
- * and the sweep reports `workspaceCalendarsUnavailable` instead of absorbing it.
+ * After a failed read those workspaces are counted on UTC days, which is what
+ * the sweep did before it read calendars, and the sweep reports
+ * `workspaceCalendarsUnavailable` instead of absorbing it. Only application
+ * reminders wait for the next sweep: they tell a planner when a call closes.
  */
 async function loadSweepCalendars(
   client: WorkSweepClient,

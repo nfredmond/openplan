@@ -12,7 +12,7 @@ import {
 } from "@/lib/assistant/action-approval-server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isNoRowsMatchedError, isWriteFailure, noRowsMatchedResponse, saveFailureDetails, writeMatchedNoRows } from "@/lib/http/write-outcome";
-import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, exactInvoiceAmounts, requestOnAwardRefusal } from "@/lib/grants/award-handoff";
 import { type AwardCeilingReview, checkClaimAgainstAwardCeiling } from "@/lib/invoicing/award-ceiling";
 import { fixedAwardLinkMessage, invoiceAwardLinkIsFixed, isActiveInvoiceStatus, isClaimedInvoiceStatus } from "@/lib/invoicing/invoice-records";
 import { refuseFutureDate } from "@/lib/time/refuse-future-date";
@@ -410,7 +410,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.fundingAwardId) {
       const { data: fundingAward, error: fundingAwardError } = await supabase
         .from("funding_awards")
-        .select("id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status")
+        .select(`id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status, ${CURRENT_TERMS_SELECT}`)
         .eq("id", parsed.data.fundingAwardId)
         .single();
 
@@ -423,6 +423,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         if (reviewedLink) return staleLinkResponse();
         return NextResponse.json({ error: "Funding award is not available in the requested workspace" }, { status: 400 });
       }
+
+      // A request already on a rescinded award keeps its link; no other may be moved there.
+      const refusal = invoice.funding_award_id === fundingAward.id ? null : requestOnAwardRefusal(fundingAward);
+      if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
 
       if (reviewedLink && reviewedLink.awardProjectId !== fundingAward.project_id) return staleLinkResponse();
       // An older form also sent the stored currency for ordinary awards without a revision.

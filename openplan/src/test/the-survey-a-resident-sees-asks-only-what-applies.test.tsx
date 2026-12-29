@@ -503,6 +503,92 @@ describe("the copy this browser keeps without being asked", () => {
     expect(screen.getByRole("radio", { name: /Bus/ })).not.toBeChecked();
   });
 
+  describe("starting over with somebody else's answers on screen", () => {
+    const TOKEN_KEY = "openplan.survey.draft.share-token-123";
+    const token = "t".repeat(43);
+    const discarded = EN.messages.messages["survey.draftDiscarded"];
+    const notYours = EN.messages.messages["survey.notYours"];
+    const button = (name: string) => screen.getByRole("button", { name });
+    const bus = () => screen.getByRole("radio", { name: /Bus/ });
+    const keepAnswers = (saved: object = {}) =>
+      window.localStorage.setItem(LOCAL_KEY, JSON.stringify({ version: 1, answers: { [Q_MODE]: { option_id: OPT_BUS } }, submittedBy: "First resident", ...saved }));
+    const answerDelete = (status: number) => {
+      const send = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({}), { status }));
+      vi.stubGlobal("fetch", send);
+      return send;
+    };
+    const expectEmptied = async () => {
+      expect(await screen.findByText(discarded)).toBeInTheDocument();
+      expect(bus()).not.toBeChecked();
+      await waitFor(() => expect(localCopy()).toMatchObject({ answers: {}, submittedBy: "" }));
+      expect(document.activeElement).toHaveTextContent(EN.messages.messages["survey.title"]);
+      expect(screen.queryByText(notYours)).toBeNull();
+    };
+
+    it("offers a new draft with answers nobody sent, and clears them", async () => {
+      const send = answerDelete(200);
+      keepAnswers();
+      window.localStorage.setItem("openplan-survey-request:share-token-123", "first-residents-request");
+      await openSurveyTab();
+      expect(await screen.findByText(notYours)).toBeInTheDocument();
+      fireEvent.click(button("Start a new draft"));
+      await expectEmptied();
+      expect(window.localStorage.getItem("openplan-survey-request:share-token-123")).toBeNull();
+      // Nothing was saved on the site, so there is nothing to ask it to delete.
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("offers it when the survey changed since", async () => {
+      keepAnswers({ configurationVersionId: "an-earlier-version" });
+      await openSurveyTab();
+      fireEvent.click(await screen.findByRole("button", { name: "Start a new draft" }));
+      await expectEmptied();
+    });
+
+    it.each(["Discard saved answers", "Start a new draft"])("%s deletes the site draft and the copy in this browser", async (name) => {
+      const send = answerDelete(200);
+      keepAnswers();
+      window.localStorage.setItem(TOKEN_KEY, token);
+      await openSurveyTab();
+      fireEvent.click(await screen.findByRole("button", { name }));
+      await expectEmptied();
+      expect(send.mock.calls.map(([, init]) => [init.method, JSON.parse(init.body as string).resumeToken])).toEqual([["DELETE", token]]);
+      expect(window.localStorage.getItem(TOKEN_KEY)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Discard saved answers" })).toBeNull();
+    });
+
+    it.each(["Discard saved answers", "Start a new draft"])("%s keeps everything, and says so beside itself, when the site draft cannot be deleted", async (name) => {
+      answerDelete(500);
+      keepAnswers();
+      window.localStorage.setItem(TOKEN_KEY, token);
+      await openSurveyTab();
+      const pressed = await screen.findByRole("button", { name });
+      fireEvent.click(pressed);
+      const failure = await screen.findByText(EN.messages.messages["survey.draftDiscardFailed"]);
+      expect(button(name).parentElement).toContainElement(failure);
+      expect(screen.queryByText(discarded)).toBeNull();
+      expect(bus()).toBeChecked();
+      expect(localCopy().submittedBy).toBe("First resident");
+      expect(window.localStorage.getItem(TOKEN_KEY)).toBe(token);
+      expect(button("Discard saved answers")).toBeEnabled();
+    });
+
+    it("does not say the answers are gone while this browser still holds them", async () => {
+      answerDelete(200);
+      keepAnswers();
+      window.localStorage.setItem(TOKEN_KEY, token);
+      await openSurveyTab();
+      const discard = await screen.findByRole("button", { name: "Discard saved answers" });
+      const refuse = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new Error("Storage disabled"); });
+      fireEvent.click(discard);
+      expect(await screen.findByText(EN.messages.messages["survey.draftDiscardFailed"])).toBeInTheDocument();
+      expect(screen.queryByText(discarded)).toBeNull();
+      refuse.mockRestore();
+      fireEvent.click(button("Discard saved answers"));
+      await expectEmptied();
+    });
+  });
+
   it("does not claim to keep answers when browser storage refuses them", async () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("Storage disabled");

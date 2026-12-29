@@ -6,6 +6,7 @@ import { computeLineItemAmount, summarizeClientInvoiceTotals } from "@/lib/invoi
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
+import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import { loadWorkspaceCalendar, todayIn, todayInWorkspace, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import {
@@ -43,6 +44,7 @@ const lineItemSchema = z.object({
 });
 
 const misplacedStatusDate = "Enter a sent date only when marking an invoice sent, and a paid date only when marking it paid.";
+const misplacedInvoiceDate = "Enter an invoice date only when marking an invoice sent.";
 
 const patchClientInvoiceSchema = z
   .object({
@@ -52,6 +54,8 @@ const patchClientInvoiceSchema = z
     sentDate: requestDate.optional(),
     /** With `status: "paid"`: the day the client paid, YYYY-MM-DD. Today when left out. */
     paidDate: requestDate.optional(),
+    /** With `status: "sent"`, for a draft that has no invoice date yet. */
+    invoiceDate: requestDate.optional(),
     lineItems: z.array(lineItemSchema).min(1).max(200).optional(),
   })
   .refine((value) => value.status !== undefined || value.lineItems !== undefined, {
@@ -67,6 +71,10 @@ const patchClientInvoiceSchema = z
   .refine((value) => value.status === "paid" || value.paidDate === undefined, {
     message: misplacedStatusDate,
     path: ["paidDate"],
+  })
+  .refine((value) => value.status === "sent" || value.invoiceDate === undefined, {
+    message: misplacedInvoiceDate,
+    path: ["invoiceDate"],
   });
 
 type RouteContext = {
@@ -115,11 +123,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      const dateIssue = parsed.error.issues.find((issue) => issue.path[0] === "sentDate" || issue.path[0] === "paidDate");
+      const dateIssue = parsed.error.issues.find((issue) => ["sentDate", "paidDate", "invoiceDate"].includes(String(issue.path[0])));
       if (dateIssue) {
-        const error = dateIssue.message === misplacedStatusDate
-          ? misplacedStatusDate
-          : dateIssue.path[0] === "sentDate" ? "Use a valid sent date." : "Use a valid paid date.";
+        const error = [misplacedStatusDate, misplacedInvoiceDate].includes(dateIssue.message)
+          ? dateIssue.message
+          : `Use a valid ${dateIssue.path[0] === "sentDate" ? "sent" : dateIssue.path[0] === "paidDate" ? "paid" : "invoice"} date.`;
         return NextResponse.json({ error }, { status: 400 });
       }
       return NextResponse.json({ error: "Invalid invoice patch payload" }, { status: 400 });
@@ -158,7 +166,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const { data: invoiceRow, error: invoiceError } = await supabase
       .from("client_invoices")
-      .select("id, workspace_id, engagement_id, project_id, status, retention_percent, invoice_date, sent_date, period_start, period_end")
+      .select("id, workspace_id, engagement_id, project_id, status, retention_percent, invoice_date, due_date, sent_date, period_start, period_end")
       .eq("id", parsedParams.data.invoiceId)
       .single();
 
@@ -172,6 +180,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       period_start: string | null;
       period_end: string | null;
       invoice_date?: string | null;
+      due_date?: string | null;
       sent_date?: string | null;
     } | null;
 
@@ -191,6 +200,19 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         status: invoice.status,
       });
       return NextResponse.json({ error: IMMUTABLE_LINES_REFUSAL }, { status: 409 });
+    }
+
+    // An invoice keeps its dates for good once sent, so one with no invoice
+    // date asks for it here and cannot go out without it.
+    const invoiceDate = invoice.invoice_date ?? parsed.data.invoiceDate ?? null;
+    if (parsed.data.status === "sent" && invoice.status === "draft") {
+      if (parsed.data.invoiceDate && parsed.data.invoiceDate !== invoiceDate) {
+        return NextResponse.json({ error: "This invoice already has an invoice date. Reload to see it." }, { status: 409 });
+      }
+      const problem = invoiceDate === null
+        ? "Enter the invoice date before marking this invoice sent."
+        : invoice.invoice_date ? null : invoiceDateOrderProblem({ invoiceDate, dueDate: invoice.due_date });
+      if (problem) return NextResponse.json({ error: problem }, { status: 422 });
     }
 
     // A date the planner entered is checked before anything is written, so a
@@ -214,7 +236,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       // Sent follows the invoice date and paid follows the sent date. A sent
       // invoice with no sent date on record is held to its invoice date.
       const after = !sending && invoice.sent_date ? "sent" : "invoice";
-      const earliest = after === "sent" ? invoice.sent_date : invoice.invoice_date;
+      const earliest = after === "sent" ? invoice.sent_date : invoiceDate;
       if (earliest != null && !requestDate.safeParse(earliest).success) {
         return NextResponse.json(
           { error: `Check the recorded ${after} date before marking this invoice ${sending ? "sent" : "paid"}.` },
@@ -415,6 +437,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           return NextResponse.json({ error: "Only a draft invoice can be sent" }, { status: 409 });
         }
         update.status = "sent";
+        if (!invoice.invoice_date) update.invoice_date = invoiceDate;
         update.sent_date = parsed.data.sentDate ?? (await workspaceToday());
       } else if (requested === "paid") {
         if (statusAfterLines !== "sent") {

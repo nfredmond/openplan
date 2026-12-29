@@ -4,7 +4,7 @@ import { comparableFundingText, readComparableFunding } from "@/lib/grants/award
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { hashFrozenRecord as digest } from "@/lib/land-use-plans/versioning";
 import { formatMoney } from "@/lib/money/format";
-import { amountsLeftOut, GAP_LEAVES_OUT, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { amountsLeftOut, GAP_LEAVES_OUT, portfolioGapNotKnown, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import type { getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
 import { currentRtpSavedLabel, type RtpCycleReadinessSummary, type RtpCycleWorkflowSummary, type RtpPublicReviewSummary } from "@/lib/rtp/catalog";
 import {
@@ -18,7 +18,7 @@ import type { RtpCommentResponseSummary } from "@/lib/rtp/comment-response";
  * words cannot be compared digest by digest: the words changed, not the plan.
  * `rtp-packet-words.test.ts` fails, and gives the new value, when a packet reads differently.
  */
-export const PACKET_WORDS = "6b39345cea80652e94d1c5d6be9c9f2344a98f3f3efdd3397a3ec65d2eedad8e";
+export const PACKET_WORDS = "7414dfa44a05bc4b16725864845b5960c1eca024d42c0ef12ccc22c48d884333";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const fact = z.object({ label: z.string(), digest: hash });
@@ -131,7 +131,7 @@ export type RtpLivePlan = {
   workflow: RtpCycleWorkflowSummary | null;
   publicReview: RtpPublicReviewSummary | null;
   campaignCounts: { wholePlan: number; oneChapter: number } | null;
-  comments: { pending: number; approved: number; ready: number } | null;
+  comments: { pending: number; flagged: number; approved: number; ready: number } | null;
   funding: PortfolioFundingSnapshot | null;
   /** The same records counted as files without a plan record could: a pursued call beside its award, and reimbursement by its totals alone. */
   fundingAsFirstCounted?: PortfolioFundingSnapshot | null;
@@ -319,7 +319,9 @@ function compareFunding(stored: Record<string, unknown> | null, plan: RtpLivePla
   const amount = (label: string, key: "unfundedAfterLikelyAmount" | "committedFundingAmount") => {
     if (saved[key] == null || live[key] == null) return;
     const show = (v: PortfolioFundingSnapshot) =>
-      (key === "unfundedAfterLikelyAmount" ? limit(v) : "") + formatMoney(v[key]!, { precision: "auto" });
+      key === "unfundedAfterLikelyAmount" && portfolioGapNotKnown(v)
+        ? "not known"
+        : (key === "unfundedAfterLikelyAmount" ? limit(v) : "") + formatMoney(v[key]!, { precision: "auto" });
     if (show(saved) !== show(live)) changes.push(label + ": " + show(saved) + " to " + show(live) + ".");
   };
   if (!sameGap) amount("Uncovered, " + GAP_LEAVES_OUT, "unfundedAfterLikelyAmount");

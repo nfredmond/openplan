@@ -13,7 +13,7 @@ import {
   listGrantProgramsWithBundle,
   listStateAdministrationFor,
 } from "@/lib/grants/program-catalog";
-import { withAwardObligation } from "@/lib/projects/award-obligation";
+import { MILESTONE_AWARD_SELECT, withAwardObligation } from "@/lib/projects/award-obligation";
 import { createPacketReader, type PacketReader } from "./packet-reader";
 import {
   ACTION_METADATA,
@@ -1711,7 +1711,7 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
   // Oct 15 milestone on the same project. Milestones reach the workspace
   // through their project, the same way My Work reads them.
   const listMilestones = tool({
-    description: `List project milestones in this workspace with their target dates, soonest first (max ${ASSISTANT_CHAT_TOOL_LIST_LIMIT}). Completed milestones are left out unless includeComplete is true. Use this for project deadlines and schedules, and compare each targetDate with TODAY.`,
+    description: `List project milestones in this workspace with their target dates, soonest first (max ${ASSISTANT_CHAT_TOOL_LIST_LIMIT}). Completed milestones, and those of an award the funder rescinded, are left out unless includeComplete is true. Use this for project deadlines and schedules, and compare each targetDate with TODAY.`,
     inputSchema: z.object({
       projectId: z.string().uuid().optional().describe("Only this project's milestones (an id from list_projects)."),
       includeComplete: z.boolean().optional().describe("Also list completed milestones."),
@@ -1724,7 +1724,7 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
         if (!workspaceId) return refusal("No workspace is attached to this chat surface.");
         let query = supabase
           .from("active_project_milestones")
-          .select("id, project_id, title, milestone_type, status, target_date, actual_date, owner_label, funding_awards(obligated_on), projects!inner(id, name, workspace_id)")
+          .select(`id, project_id, title, milestone_type, status, target_date, actual_date, owner_label, ${MILESTONE_AWARD_SELECT}, projects!inner(id, name, workspace_id)`)
           .eq("projects.workspace_id", workspaceId);
         if (projectId) query = query.eq("project_id", projectId);
         if (!includeComplete) query = query.neq("status", "complete");
@@ -1733,7 +1733,7 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
           .limit(ASSISTANT_CHAT_TOOL_LIST_LIMIT);
         if (error) throw new Error(error.message ?? "project_milestones query failed");
         const read = (data ?? []) as Array<Record<string, unknown>>;
-        const rows = read.map(withAwardObligation).filter((row) => includeComplete || row.status !== "complete");
+        const rows = read.map(withAwardObligation).filter((row) => includeComplete || (row.status !== "complete" && !row.withdrawn));
         return {
           status: "ok",
           milestoneCount: rows.length,
@@ -1751,6 +1751,7 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
               targetDate: typeof row.target_date === "string" ? row.target_date : null,
               actualDate: typeof row.actual_date === "string" ? row.actual_date : null,
               ownerLabel: typeof row.owner_label === "string" ? row.owner_label : null,
+              ...(row.withdrawn ? { awardRescinded: true } : {}),
             };
           }),
         };

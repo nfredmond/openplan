@@ -108,6 +108,8 @@ export async function GET(request: NextRequest) {
       departedRecipients: result.departedRecipients,
       workspacesWithoutRoster: result.workspacesWithoutRoster.length,
       reminderPreferencesUnavailable: result.reminderPreferencesUnavailable,
+      // Their workspace's calendar could not be read, so no day could be named.
+      applicationRemindersLeftForNextSweep: result.applicationRemindersLeftForNextSweep,
       truncatedSources: Object.entries(result.perSource)
         .filter(([, outcome]) => outcome.truncated)
         .map(([kind]) => kind),

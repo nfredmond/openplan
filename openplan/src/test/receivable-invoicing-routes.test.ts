@@ -323,6 +323,7 @@ beforeEach(() => {
       project_id: PROJECT,
       status: "draft",
       retention_percent: 0,
+      invoice_date: "2026-10-01",
     },
     error: null,
   });
@@ -973,6 +974,20 @@ describe("POST /api/invoicing/client-invoices", () => {
     expect(rpcMock).toHaveBeenCalledWith("engagement_billed_summaries_v1", { p_workspace_id: WORKSPACE, p_engagement_id: ENGAGEMENT, p_exclude_invoice_id: null });
     expect(rpcMock.mock.invocationCallOrder[0]).toBeLessThan(invoiceInsertMock.mock.invocationCallOrder[0]);
   });
+  it("names the other unsent drafts beside the warning and leaves them out of its figures", async () => {
+    engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, workspace_id: WORKSPACE, client_id: CLIENT, project_id: null, not_to_exceed_amount: 1000 }, error: null });
+    summaryRpcMock.mockReturnValueOnce(summarySnapshot("1000", "100", "451.88"));
+    countedInvoices = [
+      { engagement_id: ENGAGEMENT, invoice_number: "INV-A", status: "sent", subtotal_amount: "100", currency_code: null },
+      { engagement_id: ENGAGEMENT, invoice_number: "INV-B", status: "draft", subtotal_amount: "400", currency_code: null },
+      { engagement_id: ENGAGEMENT, invoice_number: "INV-C", status: "draft", subtotal_amount: "51.88", currency_code: null },
+    ];
+    const body = await (await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, lineItems: [{ description: "New work", amount: 1000 }] }))).json();
+    expect(body.nteWarning).toEqual({
+      basis: "legacy_terms_unassessed", billedToDate: 100, projectedBilledToDate: 1100, notToExceed: 1000, overBy: 100,
+      otherDrafts: { invoiceNumbers: ["INV-B", "INV-C"], amount: 451.88 },
+    });
+  });
   for (const [count, projectedCents, overCents] of [
     [45, "4500000000000056", "4400000000000057"],
     [91, "9100000000000010", "9000000000000011"],
@@ -1603,6 +1618,39 @@ describe("PATCH /api/invoicing/client-invoices/[invoiceId]: an entered sent or p
     const response = await patch({ status: "sent", sentDate: "2026-10-01" });
     expect(response.status).toBe(200);
     expect(invoiceUpdateMock).toHaveBeenCalledWith({ status: "sent", sent_date: "2026-10-01" });
+  });
+
+  it("never lets an invoice go out without an invoice date, and stores the one entered with it", async () => {
+    const undated = { status: "draft", invoice_date: null, due_date: "2026-10-31" };
+    for (const [body, status, error] of [
+      [{ sentDate: "2026-10-05" }, 422, "Enter the invoice date before marking this invoice sent."],
+      [{}, 422, "Enter the invoice date before marking this invoice sent."],
+      [{ sentDate: "2026-10-05", invoiceDate: "2026-11-01" }, 422, "The due date cannot be before the invoice date."],
+      [{ sentDate: "2026-10-05", invoiceDate: "2026-10-06" }, 422, "The sent date cannot be before the invoice date."],
+      [{ sentDate: "2026-10-05", invoiceDate: "2026-02-30" }, 400, "Use a valid invoice date."],
+    ] as const) {
+      invoiceIs(undated);
+      const response = await patch({ status: "sent", ...body });
+      expect(response.status, JSON.stringify(body)).toBe(status);
+      expect(await response.json()).toEqual({ error });
+      invoiceDetailSingleMock.mockReset();
+    }
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+
+    invoiceIs(undated);
+    expect((await patch({ status: "sent", sentDate: "2026-10-05", invoiceDate: "2026-10-01" })).status).toBe(200);
+    expect(invoiceUpdateMock).toHaveBeenCalledWith({ status: "sent", sent_date: "2026-10-05", invoice_date: "2026-10-01" });
+  });
+
+  it("does not replace an invoice date already on the draft, or take one with another step", async () => {
+    invoiceIs({ status: "draft", invoice_date: "2026-09-30" });
+    const response = await patch({ status: "sent", sentDate: "2026-10-05", invoiceDate: "2026-10-01" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "This invoice already has an invoice date. Reload to see it." });
+    const wrongStep = await patch({ status: "paid", paidDate: "2026-10-05", invoiceDate: "2026-10-01" });
+    expect(wrongStep.status).toBe(400);
+    expect(await wrongStep.json()).toEqual({ error: "Enter an invoice date only when marking an invoice sent." });
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
   });
 
   it("records the paid date the planner entered", async () => {

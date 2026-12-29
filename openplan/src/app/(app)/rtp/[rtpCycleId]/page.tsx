@@ -209,7 +209,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     readPlanCampaigns<EngagementCampaignRow>(
       supabase,
       cycle,
-      "id, title, summary, status, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
+      "id, title, summary, status, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
     ),
     readEveryPageAsResult<RtpPacketReportRow>(
       (from, to) =>
@@ -477,6 +477,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     publicReviewCloseAt: cycle.public_review_close_at,
     cycleLevelCampaignCount: cycleLevelCampaigns.length,
     chapterCampaignCount: engagementCampaigns.length - cycleLevelCampaigns.length,
+    campaigns: engagementCampaigns,
     // A failed packet read is NOT "no packets": counting it as zero would have
     // this card tell a cycle that already has a generated packet to create one.
     packets: packetRecordsUnavailable
@@ -486,7 +487,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           recordCount: packetReportsWithComparison.length,
           generatedCount: generatedPacketCount,
         },
-    pendingCommentCount: engagementSummary.moderationQueue.pendingCount,
+    waitingCommentCount: engagementSummary.moderationQueue.actionableCount,
     approvedCommentCount: engagementSummary.moderationQueue.approvedCount,
     readyCommentCount: engagementSummary.moderationQueue.readyForHandoffCount,
   });
@@ -900,7 +901,10 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                   <div className="module-metric-card">
                     <p className="module-metric-label">Still unfunded</p>
                     <p className="module-metric-value text-sm">{gapCountAtMost ? "At most " : ""}{unfundedProjectCount}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{gapCountAtMost ? `${noAmountNote(possibleGaps.gapWithoutAmountCount)}.` : "A real gap remains even after committed and likely funding."}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{[
+                      gapCountAtMost ? `${noAmountNote(possibleGaps.gapWithoutAmountCount)}.` : "",
+                      needNotSetProjectCount > 0 ? `${needNotSetProjectCount} with no funding need set.` : "",
+                    ].filter(Boolean).join(" ") || "A real gap remains even after committed and likely funding."}</p>
                   </div>
                   <div className="module-metric-card">
                     <p className="module-metric-label">Paid reimbursements</p>
@@ -1188,6 +1192,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                 </p>
                 {commentCountsUnavailable ? (
                   <p className="mt-1 text-xs text-muted-foreground">Pending comments could not be counted. Some may need review.</p>
+                ) : engagementSummary.moderationQueue.flaggedCount > 0 ? (
+                  <p className="mt-1 text-xs text-muted-foreground">Flagged comments: {engagementSummary.moderationQueue.flaggedCount}</p>
                 ) : null}
               </div>
             </div>
@@ -1231,11 +1237,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               </div>
             </div>
 
-            <div className="module-operator-list">
+            <ul className="space-y-1 text-sm text-foreground">
               {publicReviewSummary.actionItems.filter((item) => item !== publicReviewSummary.detail).map((item) => (
-                <div key={item} className="module-operator-item">{item}</div>
+                <li key={item}>{item}</li>
               ))}
-            </div>
+            </ul>
           </div>
         </article>
 

@@ -14,6 +14,7 @@ import {
   useGuidedFlow,
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
+import { RESCINDED_AWARD_REQUEST_MESSAGE } from "@/lib/grants/award-handoff";
 import { BILLING_BASIS_OPTIONS, SUPPORTING_DOCS_OPTIONS } from "@/lib/invoicing/invoice-records";
 import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import type { ReimbursementProfileBinding } from "@/lib/invoicing/reimbursement-profile-binding";
@@ -32,6 +33,7 @@ type FundingAwardOption = {
   title: string;
   projectId: string | null;
   managed?: boolean;
+  rescinded?: boolean;
 };
 
 type InvoiceRecordComposerProps = {
@@ -269,6 +271,8 @@ function InvoiceRecordComposerSession({
           { name: "projectId", label: "a project" },
           { name: "fundingAwardId", label: "a funding award" },
         ],
+        check: (values) => fundingAwards.some((award) => award.id === values.fundingAwardId && award.rescinded)
+          ? { field: "fundingAwardId", message: RESCINDED_AWARD_REQUEST_MESSAGE } : null,
         render: (flow) => {
           const visibleFundingAwards = fundingAwards.filter(
             (award) =>
@@ -314,8 +318,8 @@ function InvoiceRecordComposerSession({
                 <select className={selectClassName} {...flow.text("fundingAwardId")} onChange={(event)=>{invalidateSelection();flow.setValues({fundingAwardId:event.target.value});}}>
                   <option value="">No linked funding award</option>
                   {visibleFundingAwards.map((award) => (
-                    <option key={award.id} value={award.id}>
-                      {award.title}
+                    <option key={award.id} value={award.id} disabled={award.rescinded}>
+                      {award.rescinded ? `${award.title} (rescinded)` : award.title}
                     </option>
                   ))}
                 </select>

@@ -2,7 +2,7 @@ import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { isTimestampPast, latestTodayAnywhere } from "@/lib/time/workspace-calendar";
 import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
-import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
+import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, matchLeftOutText, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
 import { summarizeAwardBalances, type AwardClosureFacts } from "@/lib/grants/reimbursement-summary";
 import { roundCurrencyAmount, summarizeBillingInvoiceRecords, uninvoicedCommittedAwardAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
@@ -158,6 +158,8 @@ export type ProjectFundingSnapshot = FundingAmountsLeftOut & {
   totalPotentialFundingAmount: number | null;
   remainingFundingGap: number | null;
   remainingMatchGap: number | null;
+  /** Some award's match is a zero nobody confirmed, so the committed match could be higher. */
+  matchLeftOut?: boolean;
   unfundedAfterLikelyAmount: number | null;
   /**
    * Σ net over the CLAIMED statuses — what has actually been asked of a funder
@@ -562,6 +564,7 @@ export function buildProjectFundingStackSummary(
     reimbursementLabel,
     reimbursementReason,
     hasTargetNeed: fundingNeedAmount > 0,
+    matchLeftOut: matchLeftOutText(awards) !== null,
     coverageRatio: fundingNeedAmount > 0 ? Math.min(committedFundingAmount / fundingNeedAmount, 1) : null,
     pipelineCoverageRatio: fundingNeedAmount > 0 ? Math.min(recordedFundingAmount / fundingNeedAmount, 1) : null,
     reimbursementCoverageRatio:
@@ -681,6 +684,7 @@ export function buildProjectFundingProfileScan(input: {
     });
   }
 
+  const { matchLeftOut } = summary;
   if (summary.localMatchNeedAmount <= 0) {
     lanes.push({
       id: "local_match",
@@ -702,15 +706,26 @@ export function buildProjectFundingProfileScan(input: {
       amount: summary.committedMatchAmount,
       amountLabel: "match committed",
     });
+  } else if (matchLeftOut && summary.committedMatchAmount === 0) {
+    lanes.push({
+      id: "local_match",
+      label: "Local match",
+      status: "attention",
+      statusLabel: "Match not recorded",
+      detail: `No award records a match toward the ${formatScanCurrency(summary.localMatchNeedAmount)} match need.`,
+      nextAction: "Enter each award's match, or mark it not required.",
+      amount: null,
+    });
   } else {
     lanes.push({
       id: "local_match",
       label: "Local match",
       status: summary.committedMatchAmount > 0 ? "attention" : "blocked",
       statusLabel: summary.committedMatchAmount > 0 ? "Match gap" : "No match committed",
-      detail: `${formatScanCurrency(summary.remainingMatchGap)} still missing against the current match need.`,
+      detail: `${matchLeftOut ? "At most " : ""}${formatScanCurrency(summary.remainingMatchGap)} still missing against the current match need.`,
       nextAction: "Identify eligible match sources or mark the gap plainly before using the profile in a funding package.",
       amount: summary.remainingMatchGap,
+      ...(matchLeftOut ? { amountLimit: "At most" as const } : {}),
       amountLabel: "match still missing",
     });
   }
@@ -1029,6 +1044,7 @@ export function buildProjectFundingSnapshot(input: {
     remainingMatchGap: assessedFundingNumber(summary.remainingMatchGap),
     unfundedAfterLikelyAmount: assessedFundingNumber(summary.unfundedAfterLikelyAmount),
     ...amountsLeftOut(summary),
+    ...(summary.matchLeftOut ? { matchLeftOut: true } : {}),
     requestedReimbursementAmount: assessedFundingNumber(summary.requestedReimbursementAmount),
     paidReimbursementAmount: assessedFundingNumber(summary.paidReimbursementAmount),
     outstandingReimbursementAmount: assessedFundingNumber(summary.outstandingReimbursementAmount),
@@ -1086,6 +1102,25 @@ export function portfolioNeedNotSetCount(
       snapshot.gapProjectCount,
     0
   );
+}
+
+/** No linked project has a need to compare with, so a gap of $0 would be a finding nobody made. */
+export function portfolioGapNotKnown(
+  snapshot: Parameters<typeof portfolioNeedNotSetCount>[0] & Pick<PortfolioFundingSnapshot, "unfundedAfterLikelyAmount">
+): boolean {
+  // An older packet can hold a gap with no count beside it. That gap was found.
+  if ((snapshot.unfundedAfterLikelyAmount ?? 0) > 0) return false;
+  return snapshot.linkedProjectCount > 0 && portfolioNeedNotSetCount(snapshot) === snapshot.linkedProjectCount;
+}
+
+/** "at most 2 with a gap, 7 with no funding need set": the gap count never stands for projects nobody could compare. */
+export function gapCountText(counts: {
+  unfundedProjectCount: number;
+  gapCountAtMost: boolean;
+  needNotSetProjectCount: number;
+}): string {
+  const needs = counts.needNotSetProjectCount > 0 ? `, ${counts.needNotSetProjectCount} with no funding need set` : "";
+  return `${counts.gapCountAtMost ? "at most " : ""}${counts.unfundedProjectCount} with a gap${needs}`;
 }
 
 type ReimbursementTotals = Pick<PortfolioFundingSnapshot, "paidReimbursementAmount" | "outstandingReimbursementAmount" | "uninvoicedAwardAmount">;
@@ -1184,12 +1219,12 @@ export function buildPortfolioFundingSnapshot(input: {
   let reason = "No linked projects are attached to this RTP packet yet, so no portfolio funding posture can be reviewed.";
 
   if (linkedProjectCount > 0) {
+    const needNotSetCount = linkedProjectCount - fundedProjectCount - likelyCoveredProjectCount - gapProjectCount;
     if (gapProjectCount === 0 && likelyCoveredProjectCount === 0 && fundedProjectCount === linkedProjectCount) {
       label = "All linked projects funded";
       reason = `${fundedProjectCount} of ${linkedProjectCount} linked projects are fully funded on committed dollars.`;
-    } else if (gapProjectCount === 0 && fundedProjectCount + likelyCoveredProjectCount < linkedProjectCount) {
+    } else if (gapProjectCount === 0 && needNotSetCount > 0) {
       // No gap was found only because some projects have no need to compare with.
-      const needNotSetCount = linkedProjectCount - fundedProjectCount - likelyCoveredProjectCount;
       label = "Funding needs not set";
       reason = `${needNotSetCount} of ${linkedProjectCount} linked projects have no funding need set, so any gap is not known.`;
     } else if (gapProjectCount === 0) {
@@ -1201,6 +1236,9 @@ export function buildPortfolioFundingSnapshot(input: {
     } else {
       label = "Mixed funding posture across linked projects";
       reason = `${fundedProjectCount} funded, ${likelyCoveredProjectCount} likely covered, and ${gapProjectCount} still carrying a gap.`;
+    }
+    if (gapProjectCount > 0 && needNotSetCount > 0) {
+      reason += ` ${needNotSetCount} ${needNotSetCount === 1 ? "has" : "have"} no funding need set.`;
     }
     if (gapAtMost) {
       if (label === "Funding gaps across linked projects" && possibleGapProjectCount === gapProjectCount) {

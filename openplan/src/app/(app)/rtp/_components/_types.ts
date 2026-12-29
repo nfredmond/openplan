@@ -57,6 +57,8 @@ export type RtpRegistryCycle = {
   unfundedProjectCount: number;
   /** A pursued call has no amount, so fewer projects may have a gap. */
   gapCountAtMost: boolean;
+  /** Left out of the gap count: nobody has set what these projects need. */
+  needNotSetProjectCount: number;
   paidReimbursementAmount: number;
   outstandingReimbursementAmount: number;
   uninvoicedAwardAmount: number;

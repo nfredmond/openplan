@@ -47,6 +47,7 @@ vi.mock("@/lib/supabase/server", () => ({
         const link = Object.assign(Promise.resolve({ data: [], error: null }), {
           eq: () => link,
           order: () => link,
+          range: () => link,
         });
         return link;
       },

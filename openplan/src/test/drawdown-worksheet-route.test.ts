@@ -700,14 +700,20 @@ describe("current recorded worksheet terms", () => {
     expect(renderedHtml()).not.toContain("PRIVATE-");
   });
 
-  it("prints a rescinded award's worksheet and says the award was rescinded", async () => {
+  it("prints a rescinded award's worksheet and says the award was rescinded on page 1 and in the footer", async () => {
+    const footer = () => (renderReportPdfMock.mock.calls.at(-1) as unknown as [string, { footerLabel: string }])[1].footerLabel;
     const terms = setManagedTerms();
     expect((await GET(request(), context())).status).toBe(200);
     expect(renderedHtml()).not.toContain("rescinded");
+    expect(footer()).toMatch(/\] Open$/);
     terms.issuanceDisposition = { state: "rescinded", evidence: "PRIVATE-RESCISSION", priorRevisionId: NEWER_REVISION_ID };
     renderReportPdfMock.mockClear();
     expect((await GET(request(), context())).status).toBe(200);
-    expect(renderedHtml()).toContain("The funder rescinded this award, according to its current recorded terms.");
+    // Said on page 1, above the first figures, and once.
+    const [beforeFigures, rest] = renderedHtml().split("Award position, award to date");
+    expect(beforeFigures).toContain('<p class="alert">The funder rescinded this award, according to its current recorded terms.');
+    expect(rest).not.toContain("The funder rescinded this award");
+    expect(footer()).toMatch(/\] Rescinded$/);
     expect(renderedHtml()).toContain("does not establish that any cost can still be reimbursed");
     expect(renderedHtml()).not.toContain("PRIVATE-");
   });

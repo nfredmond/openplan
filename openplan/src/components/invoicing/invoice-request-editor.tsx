@@ -15,7 +15,7 @@ import { readRequestAmounts } from "@/lib/invoicing/typed-request-amounts";
 import { formatMoney } from "@/lib/money/format";
 import { moneyCents } from "@/lib/money/optional-amount";
 import { describeRequestFailure } from "@/lib/http/request-failure";
-import { useRegisterNotice } from "./request-register";
+import { useRegisterNotice } from "./register-with-notice";
 
 /** The saved request, as the register read it. */
 export type EditableInvoiceRequest = {
@@ -202,7 +202,7 @@ export function InvoiceRequestEditor({
       announceInRegister(`Draft ${request.invoice_number} deleted.`);
       startRefresh(() => router.refresh());
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : "The draft was not deleted. Try again.");
+      setError(describeRequestFailure(deleteError, "delete the draft"));
       actions.current?.focus();
     } finally {
       setIsSaving(false);

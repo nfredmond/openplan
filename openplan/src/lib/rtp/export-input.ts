@@ -121,7 +121,7 @@ export const RTP_EXPORT_PORTFOLIO_COLUMNS = RTP_EXPORT_LINKED_PROJECT_COLUMNS.sl
   ", project_funding_profiles(project_id, funding_need_amount, local_match_need_amount, updated_at))";
 
 export const RTP_EXPORT_CAMPAIGN_COLUMNS =
-  "id, title, status, engagement_type, summary, rtp_cycle_chapter_id";
+  "id, title, status, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, summary, rtp_cycle_chapter_id";
 
 /** The comment columns the public-review counts are computed from. */
 export const RTP_EXPORT_ENGAGEMENT_ITEM_COLUMNS =
@@ -721,8 +721,9 @@ export async function buildRtpCycleExportInput(input: {
     publicReviewCloseAt: cycle.public_review_close_at,
     cycleLevelCampaignCount,
     chapterCampaignCount: chapterLevelCampaignCount,
+    campaigns,
     packets: input.packetRecords,
-    pendingCommentCount: engagementCounts.moderationQueue.pendingCount,
+    waitingCommentCount: engagementCounts.moderationQueue.actionableCount,
     approvedCommentCount: engagementCounts.moderationQueue.approvedCount,
     readyCommentCount: engagementCounts.moderationQueue.readyForHandoffCount,
   });
@@ -838,7 +839,7 @@ export async function buildRtpCycleExportInput(input: {
           ...publicReviewSummary,
           cycleLevelCampaignCount,
           chapterLevelCampaignCount,
-          pendingCommentCount: engagementCounts.moderationQueue.pendingCount,
+          waitingCommentCount: engagementCounts.moderationQueue.actionableCount,
           readyCommentCount: engagementCounts.moderationQueue.readyForHandoffCount,
         },
         modelingEvidence,

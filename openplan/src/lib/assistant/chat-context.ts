@@ -180,7 +180,7 @@ function moduleLaneLines(context: WorkspaceAssistantContext, day: DayFormatter):
         lines.push(laneUnreadableLine("Funding awards"));
       } else {
         const { awarded, leftOut } = lane.awards;
-        const money = [...(awarded.length ? [`${formatCurrencyTotals(awarded)} awarded`] : []), ...leftOut.map(awardsLeftOutText)];
+        const money = [...(awarded.length ? [`${formatCurrencyTotals(awarded)} awarded`] : []), ...leftOut.map((item) => awardsLeftOutText(item))];
         lines.push(
           `Funding awards: ${lane.awards.total} recorded${money.length ? ` (${money.join("; ")})` : ""} · ${lane.awards.activeSpending} actively spending · ${lane.awards.riskFlagged} risk-flagged`
         );
