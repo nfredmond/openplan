@@ -692,6 +692,7 @@ export async function POST(request: NextRequest) {
         disadvantagedTracts: equity.disadvantagedTracts,
         pctDisadvantaged: equity.pctDisadvantaged,
         lowIncomeTracts: equity.lowIncomeTracts,
+        tractsWithoutReportedMedian: census.measured.tracts ? equity.tractsWithoutReportedMedian : null,
         highPovertyTracts: equity.highPovertyTracts,
         highMinorityTracts: equity.highMinorityTracts,
         lowVehicleAccessTracts: equity.lowVehicleAccessTracts,

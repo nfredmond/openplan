@@ -231,9 +231,9 @@ describe("refusals in an ATP application", () => {
     const html = applicationHtml(recordsFor(COUNTY), "Demonstration Planning Consultants");
     // No cell is a lone dash. (The engagement caveat's own sentence holds a dash; that text is fixed.)
     expect(html).not.toMatch(/<td>\s*—\s*<\/td>/);
-    // The checklist row with nothing attached and no note, and the provenance row of a section a planner wrote.
+    // The checklist row with nothing attached and no note, and the provenance row of text entered directly.
     expect(html).toContain("<td>Nothing attached</td>\n          <td>None</td>");
-    expect(html).toContain("<td>Operator-authored</td>\n          <td>No model</td>\n          <td>Not applicable</td>");
+    expect(html).toContain("<td>Typed or pasted into OpenPlan</td>\n          <td>No OpenPlan AI draft linked</td>\n          <td>Not applicable</td>");
   });
 });
 

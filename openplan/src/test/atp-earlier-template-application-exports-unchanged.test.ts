@@ -76,8 +76,15 @@ import { seedId } from "./fixtures/grants/safety-seed";
 // Re-taken on December 29, 2026: two Appendix sentences count in plain words, "1 public engagement
 // campaign is on record" and "7 comments", where they said "campaign(s) are" and "comment(s)". Putting
 // the old words back into the new HTML gives the previous pin (`e39cdf3c...`; PDF `c1945f4d...`).
-const PINNED_HTML_SHA256 = "6f41cf5ef1cfcab02cb892f0f7568b53bab5bc12403cdcb0baf5e8be14f041a0";
-const PINNED_PDF_SHA256 = "34c225ec4d4be4a9779978b98e5b704b94837d2f3516dbe011a4e43461d23dd7";
+// That alone gave HTML `6f41cf5e...` and PDF `34c225ec...`.
+//
+// Re-taken on December 28, 2026 Pacific time, on the tree that carries the plain counts above. Five
+// unfinished sections now stamp the cover, the provenance table describes text entry and draft links
+// without naming an author, and Appendix A names the adopted Guidelines and the day the program facts
+// were read. Before the merge those three changes alone gave HTML `fd7bf30d...` and PDF `df4368cd...`.
+// Both sets of changes together give the values below.
+const PINNED_HTML_SHA256 = "6887d2daf5d6d78468b3616f9be90f35ed501b9903a379cf10d8de52a19b5d25";
+const PINNED_PDF_SHA256 = "83bc33b00f54c71cba30aefc3fe3ca8a801f8ba9b7f8825d85f9bb159611171e";
 
 const createClientMock = vi.fn();
 const createServiceRoleClientMock = vi.fn();
@@ -254,6 +261,8 @@ describe("an application seeded from the earlier ATP template", () => {
     expect(html).toContain("<td>Engineer&#39;s cost estimate</td>\n          <td>Required</td>\n          <td>Missing</td>");
     expect(html).toContain("Appendix F. Benefit-cost summary");
     expect(html).toContain("DRAFT: 1 required attachment(s) outstanding");
+    expect(html).toContain("DRAFT: 5 of 7 sections are not finalized");
+    expect(html).toContain("Typed or pasted into OpenPlan");
     expect(body.appendices.map((appendix: { status: string }) => appendix.status)).toEqual(Array(6).fill("included"));
 
     const pdfBytes = uploadMock.mock.calls[0][1] as Uint8Array;

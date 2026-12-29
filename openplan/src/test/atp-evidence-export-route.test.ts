@@ -257,7 +257,10 @@ describe("ATP application export with evidence appendices (KI-2026-11-02-045)", 
     expect(html).toContain("<td>State-Only Funds Request (Exhibit 25-F)</td>\n          <td>Required if applicable</td>");
     expect(html).toContain("<td>Signature Page</td>\n          <td>Required</td>");
     expect(html).toContain("<td>Additional attachments</td>\n          <td>Optional</td>");
-    expect((await response.json()).draftStamps).toEqual(["DRAFT: 25 required attachment(s) outstanding"]);
+    expect((await response.json()).draftStamps).toEqual([
+      "DRAFT: 25 required attachment(s) outstanding",
+      "DRAFT: 10 of 10 sections are not finalized",
+    ]);
   });
 
   it("lists the caveats for the evidence the packet carries, and only those (KI-2026-11-02-047)", async () => {

@@ -205,6 +205,27 @@ describe("Appendix E prints each proxy count with its total and its rule", () =>
     expect(evaluateProxyDisadvantage(tract("06000000300", null, 60))).toMatchObject({ lowIncome: false, disadvantaged: false });
   });
 
+  it("separates missing medians from reported incomes above and below the line", () => {
+    const result = screen([tract("1", null, 60), tract("2", 1, 60), tract("3", 90000, 60)]);
+    expect(result).toMatchObject({ lowIncomeTracts: 1, tractsWithoutReportedMedian: 1 });
+    expect(screen([tract("1", 90000, 60)]).tractsWithoutReportedMedian).toBe(0);
+  });
+
+  it.each([0, 1, 2])("reports %i missing medians only on the low-income line", (missing) => {
+    const records = recordsFor({ ...retrieved(3, 0, 0), tractsWithoutReportedMedian: missing });
+    const note = `${missing} ${missing === 1 ? "tract had" : "tracts had"} no reported median household income.`;
+    expect(fact(equityOf(records), LOW_INCOME_LABEL)).toContain(note);
+    expect(appendixE(documentText(records)).split(note)).toHaveLength(2);
+  });
+
+  it.each([undefined, null, -1, 0.5, 3])("leaves an absent or inconsistent missing count unrecorded (%s)", (missing) => {
+    const metrics = retrieved(3, 0, 1);
+    if (missing !== undefined) metrics.tractsWithoutReportedMedian = missing;
+    expect(fact(equityOf(recordsFor(metrics)), LOW_INCOME_LABEL)).toContain(
+      "Tracts without a reported median household income: Not recorded."
+    );
+  });
+
   it("writes 1 tract and 2 tracts", () => {
     const one = documentText(recordsFor(retrieved(1, 1, 1, 40)));
     expect(appendixE(one)).toContain("Demographic source: ACS 5-Year 2023, 1 tract, clipped to the corridor");
