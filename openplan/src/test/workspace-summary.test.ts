@@ -187,7 +187,7 @@ describe("workspace summary RTP funding review", () => {
 
   it.each([null, "unreadable", 0])("keeps retained RTP availability distinct from measured zero: %s", (value) => {
     const metadataJson = { sourceContext: { rtpFundingSnapshot: {
-      linkedProjectCount: 1, gapProjectCount: 0, likelyCoveredProjectCount: 0,
+      linkedProjectCount: 1, fundedProjectCount: 1, gapProjectCount: 0, likelyCoveredProjectCount: 0,
       outstandingReimbursementAmount: 0, paidReimbursementAmount: 400, uninvoicedAwardAmount: value,
     } } };
     const review = parseStoredRtpFundingReview(metadataJson);
@@ -206,6 +206,20 @@ describe("workspace summary RTP funding review", () => {
       expect(summary.nextCommand?.href).toBe("/grants#grants-awards-reimbursement");
       expect(summary.nextCommand?.detail).toMatch(/unassessed.*closeout/i);
     }
+  });
+
+  it("does not call stored funding aligned when a linked project had no funding need set", () => {
+    const stored = (fundedProjectCount: number) => parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: {
+      linkedProjectCount: 3, fundedProjectCount, gapProjectCount: 0, likelyCoveredProjectCount: 0,
+      outstandingReimbursementAmount: 0, uninvoicedAwardAmount: 0,
+    } } });
+    expect(stored(1)).toEqual({
+      label: "Funding needs not set",
+      detail: "2 linked projects had no funding need set when this packet was generated, so any gap is not known.",
+      needsAttention: false,
+    });
+    expect(stored(2)?.detail).toContain("1 linked project had no funding need set");
+    expect(stored(3)?.label).toBe("Funding posture aligned");
   });
 
   it("counts current RTP packets that still need funding-backed release review", () => {
