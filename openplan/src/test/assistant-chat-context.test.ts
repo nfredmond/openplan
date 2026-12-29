@@ -367,6 +367,20 @@ describe("buildAssistantChatContextLines", () => {
     expect(joined).toContain('"crashes":14');
   });
 
+  it("keeps the open run's own figures and drops the baseline's when the boundaries differ", () => {
+    const square = (x: number) => ({ type: "Polygon", coordinates: [[[x, 0], [x + 1, 0], [x + 1, 1], [x, 1], [x, 0]]] });
+    const context = buildRunContext();
+    context.run.summary = "Transit reaches most homes.";
+    context.run.corridor_geojson = square(0);
+    context.baselineRun!.corridor_geojson = square(5);
+    const joined = buildAssistantChatContextLines(context).join("\n");
+    expect(joined).toContain("The study areas differ. The baseline's figures are left out.");
+    expect(joined).toContain("Run summary: Transit reaches most homes.");
+    expect(joined).toMatch(/Run metrics: \{[^}]*"population":5000/);
+    expect(joined).toMatch(/Baseline run: "Baseline corridor scan"$/m);
+    expect(joined).not.toContain("4800");
+  });
+
   it("keeps the fatal counts it says it compared when only the safety score is refused", () => {
     const context = buildRunContext();
     const sourceSnapshots = { crashes: { ...crashes, unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 0 } };

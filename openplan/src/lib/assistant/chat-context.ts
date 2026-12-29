@@ -365,7 +365,11 @@ function comparisonFacts(a: RunFacts, b: RunFacts) {
   const baseline = b.metrics;
   const area = studyAreaRefusal(a.corridor_geojson, b.corridor_geojson);
   const coverage = compareCrashCoverage(current, baseline);
-  if (area) return { current: {}, baseline: {}, crashesWithheld: true, note: [area, coverage.reason].filter(Boolean).join(" ") };
+  // The open run keeps its own figures. Without the baseline's there is nothing to subtract.
+  if (area) return {
+    current: Object.fromEntries(Object.entries(presentRunMetrics(current)).filter(([, value]) => typeof value !== "object")),
+    baseline: null, crashesWithheld: false, note: `${area} The baseline's figures are left out. Do not compare these runs.`,
+  };
   const rows = buildMetricDeltas(current, baseline);
   const facts = (metrics: Record<string, unknown>) => Object.fromEntries(Object.entries(presentRunMetrics(metrics)).filter(
     ([key, value]) => typeof value !== "object" && !rows.some(row => row.key === key && row.incomparable) &&
@@ -380,6 +384,9 @@ function comparisonFacts(a: RunFacts, b: RunFacts) {
     ].filter(Boolean).join(" · "),
   };
 }
+
+const baselineMetrics = (pair: ReturnType<typeof comparisonFacts> | null, run: RunFacts, limit: number) =>
+  pair && !pair.baseline ? "" : `, metrics ${compactJson(pair?.baseline ?? run.metrics, limit)}`;
 
 export function buildAssistantChatContextLines(
   context: AssistantContext,
@@ -428,7 +435,7 @@ export function buildAssistantChatContextLines(
       }
       if (context.baselineRun) {
         lines.push(
-          `Baseline run for comparison: "${context.baselineRun.title}", metrics ${compactJson(pair?.baseline ?? context.baselineRun.metrics, 700)}`
+          `Baseline run for comparison: "${context.baselineRun.title}"${baselineMetrics(pair, context.baselineRun, 700)}`
         );
       }
       lines.push(...operationsSummaryLines(context.operationsSummary));
@@ -607,7 +614,7 @@ export function buildAssistantChatContextLines(
       lines.push(`Run metrics: ${compactJson(pair?.current ?? context.run.metrics, 900)}`);
       if (context.baselineRun) {
         lines.push(
-          `Baseline run: "${context.baselineRun.title}", metrics ${compactJson(pair?.baseline ?? context.baselineRun.metrics, 900)}`
+          `Baseline run: "${context.baselineRun.title}"${baselineMetrics(pair, context.baselineRun, 900)}`
         );
       }
       break;
