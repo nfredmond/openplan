@@ -71,6 +71,16 @@ describe("htmlToPdfBlocks", () => {
     ]);
   });
 
+  it("keeps an empty cell's column, a wide cell's span, and every block in a cell together", () => {
+    expect(htmlToPdfBlocks(`<table><tr><th></th><th>Rate</th><th>Qty</th><th>Amount</th></tr>
+      <tr><td><strong>Survey</strong><p>Phase 1</p><p>Field work</p></td><td></td><td>2</td><td class="num">$900.00</td></tr>
+      <tr><th colspan="3">Total</th><td>$900.00</td></tr><tr><td></td><td> </td></tr></table>`)).toEqual([
+      { kind: "row", cells: ["", "Rate", "Qty", "Amount"] },
+      { kind: "row", cells: ["Survey\nPhase 1\nField work", "", "2", "$900.00"] },
+      { kind: "row", cells: ["Total", "$900.00"], spans: [3, 1] },
+    ]);
+  });
+
   // Blind category: extraction alone cannot prove the rendered page boundary.
   it("opts in headings only through the explicit document root", () => {
     const content = `<body><h1>Worksheet</h1><section><h2>Costs</h2><p>Unassessed.</p></section></body>`;

@@ -36,7 +36,8 @@ export type PdfBlock =
   | { kind: "heading"; level: 1 | 2 | 3; text: string; keepWithNext?: boolean }
   | { kind: "paragraph"; text: string }
   | { kind: "listItem"; text: string }
-  | { kind: "row"; cells: string[]; repeatOnBreak?: boolean }
+  /** `spans` is each cell's column count when any cell covers more than one. A line break in a cell starts a new line. */
+  | { kind: "row"; cells: string[]; spans?: number[]; repeatOnBreak?: boolean }
   | { kind: "note"; text: string }
   | { kind: "spacer" };
 
@@ -257,6 +258,81 @@ type LaidOutLine = {
   gray: number | null;
 };
 
+type RowBlock = Extract<PdfBlock, { kind: "row" }>;
+type TableLayout = { size: number; widths: number[] };
+
+const COLUMN_GAP = 8;
+/** Body text first, then smaller type for a table too wide for the page. */
+const TABLE_SIZES = [10, 9, 8, 7, 6.5, 6];
+/** An amount, a date in figures or a range of years: text that reads as another number when split. */
+const NUMBER_TOKEN = /^[^A-Za-z]*\d[^A-Za-z]*$/;
+
+const cellFont = (cellIndex: number): FontKey => cellIndex === 0 ? "F2" : "F1";
+const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+
+/**
+ * One set of column widths for a whole table, taken from what its cells hold.
+ *
+ * Every column is at least as wide as its longest word, at the largest type
+ * size where that fits. When a long address makes that impossible at any size,
+ * only numbers are kept whole and the address breaks. What is left goes to the
+ * columns whose text would otherwise wrap.
+ */
+function layOutTable(rows: RowBlock[], contentWidth: number): TableLayout {
+  const columns = Math.max(...rows.map((row) => sum(row.cells.map((_, index) => row.spans?.[index] ?? 1))));
+  const available = contentWidth - COLUMN_GAP * columns;
+
+  const widest = (size: number, measured: (cell: string) => string[]) => {
+    const widths = Array<number>(columns).fill(0);
+    const wide: Array<{ from: number; span: number; width: number }> = [];
+    for (const row of rows) {
+      let column = 0;
+      row.cells.forEach((cell, index) => {
+        const span = row.spans?.[index] ?? 1;
+        const width = Math.max(0, ...measured(cell).map((text) => measureText(text, cellFont(index), size)));
+        if (span === 1) widths[column] = Math.max(widths[column], width);
+        else wide.push({ from: column, span, width });
+        column += span;
+      });
+    }
+    for (const { from, span, width } of wide) {
+      const short = width - sum(widths.slice(from, from + span)) - COLUMN_GAP * (span - 1);
+      if (short > 0) widths[from + span - 1] += short + 0.01;
+    }
+    return widths;
+  };
+
+  const words = (cell: string) => cell.split(/\s+/);
+  const numbers = (cell: string) => words(cell).filter((word) => NUMBER_TOKEN.test(word));
+  let size = TABLE_SIZES[TABLE_SIZES.length - 1];
+  let least: number[] | null = null;
+  for (const measured of [words, numbers]) {
+    for (const candidate of TABLE_SIZES) {
+      const widths = widest(candidate, measured);
+      // A column that may break its words still needs room for a few letters.
+      const floor = measured === numbers ? candidate * 3 : 0;
+      const held = widths.map((width) => Math.max(width, floor));
+      if (sum(held) <= available) {
+        least = held;
+        size = candidate;
+        break;
+      }
+    }
+    if (least) break;
+  }
+  if (!least) return { size, widths: Array<number>(columns).fill(available / columns) };
+
+  const wanted = widest(size, (cell) => cell.split("\n")).map((width, index) => Math.max(width, least[index]));
+  const spare = available - sum(least);
+  const missing = sum(wanted) - sum(least);
+  return {
+    size,
+    widths: least.map((width, index) => missing > spare
+      ? width + spare * ((wanted[index] - width) / missing)
+      : wanted[index] + (spare - missing) / columns),
+  };
+}
+
 /** Greedy word wrap by measured width; over-long words are hard-broken. */
 function wrapByWidth(text: string, font: FontKey, size: number, maxWidth: number): string[] {
   const normalized = text.replace(/\s+/g, " ").trim();
@@ -367,6 +443,7 @@ function layout(
   };
 
   let droppedBlocks = 0;
+  let table: TableLayout | null = null;
 
   for (let index = 0; index < doc.blocks.length; index += 1) {
     if (pages.length > maxPages) {
@@ -376,6 +453,14 @@ function layout(
 
     const block = doc.blocks[index];
     if (block.kind !== "row" || block.repeatOnBreak) tableHeading = [];
+    if (block.kind !== "row" || block.cells.length === 1) {
+      if (block.kind !== "row" || block.repeatOnBreak) table = null;
+    } else if (!table) {
+      // A table runs to the next block that is not a row, or to the next repeated heading.
+      const end = doc.blocks.findIndex((later, at) => at > index && (later.kind !== "row" || later.repeatOnBreak));
+      const rows = doc.blocks.slice(index, end === -1 ? undefined : end).filter((row): row is RowBlock => row.kind === "row" && row.cells.length > 1);
+      table = layOutTable(rows, contentWidth);
+    }
 
     if (block.kind === "spacer") {
       y -= 8;
@@ -387,16 +472,26 @@ function layout(
 
     if (block.kind === "row") {
       const cells = block.cells.length > 0 ? block.cells : [""];
-      const columnWidth = contentWidth / cells.length;
-      const wrapped = cells.map((cell, cellIndex) =>
-        wrapByWidth(cell, cellIndex === 0 ? "F2" : "F1", style.size, columnWidth - 8)
-      );
-      const rowLines = Math.max(1, ...wrapped.map((lines) => lines.length));
+      // One cell takes the full width, whatever columns surround it.
+      const { size, widths } = cells.length > 1 && table ? table : { size: style.size, widths: [contentWidth - COLUMN_GAP] };
+      const leading = size * (style.leading / style.size);
+      const spaceAfter = size * (style.spaceAfter / style.size);
+      let column = 0;
+      let left = MARGIN_X;
+      const placed = cells.map((cell, cellIndex) => {
+        const span = cells.length > 1 ? block.spans?.[cellIndex] ?? 1 : 1;
+        const x = left;
+        const cellWidth = sum(widths.slice(column, column + span)) + COLUMN_GAP * (span - 1);
+        column += span;
+        left += cellWidth + COLUMN_GAP;
+        return { x, lines: cell.split("\n").flatMap((line) => wrapByWidth(line, cellFont(cellIndex), size, cellWidth)) };
+      });
+      const rowLines = Math.max(1, ...placed.map(({ lines }) => lines.length));
 
       const freshHeight = topY - 14 - floorY;
-      const rowHeight = rowLines * style.leading;
+      const rowHeight = rowLines * leading;
       const headingHeight = tableHeading.length ? tableHeading.length * style.leading + style.spaceAfter : 0;
-      const repeat = block.repeatOnBreak && cells.length === 1 && wrapped[0].length > 0 &&
+      const repeat = block.repeatOnBreak && cells.length === 1 && placed[0].lines.length > 0 &&
         rowHeight + style.spaceAfter + style.leading <= freshHeight;
       const needed = rowHeight + (repeat ? style.spaceAfter + style.leading : 0);
       // Keep ordinary rows together when they fit. Very long notes must
@@ -404,16 +499,14 @@ function layout(
       if (needed <= freshHeight - headingHeight && y - needed < floorY) continueTable();
 
       for (let line = 0; line < rowLines; line += 1) {
-        if (y - style.leading < floorY) continueTable();
-        for (let cellIndex = 0; cellIndex < cells.length; cellIndex += 1) {
-          const text = wrapped[cellIndex][line];
-          if (!text) continue;
-          emit(text, MARGIN_X + cellIndex * columnWidth, cellIndex === 0 ? "F2" : "F1", style.size, null);
-        }
-        y -= style.leading;
+        if (y - leading < floorY) continueTable();
+        placed.forEach(({ x, lines }, cellIndex) => {
+          if (lines[line]) emit(lines[line], x, cellFont(cellIndex), size, null);
+        });
+        y -= leading;
       }
-      if (repeat) tableHeading = wrapped[0];
-      y -= style.spaceAfter;
+      if (repeat) tableHeading = placed[0].lines;
+      y -= spaceAfter;
       continue;
     }
 

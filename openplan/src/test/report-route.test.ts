@@ -870,7 +870,7 @@ describe("POST /api/report", () => {
     it("discloses the typesetting tier inside the document", async () => {
       const { drawn } = await pdfText();
       expect(drawn).toContain("built-in PDF writer");
-      expect(drawn).toContain("no section has been shortened or dropped");
+      expect(drawn).toContain("All text and numbers are here.");
     });
   });
 });

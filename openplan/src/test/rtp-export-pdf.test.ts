@@ -169,6 +169,6 @@ describe("RTP board packet PDF", () => {
     const { rendered, drawn } = await renderPacket();
 
     expect(rendered.engine).toBe("builtin");
-    expect(drawn).toContain("no section has been shortened or dropped");
+    expect(drawn).toContain("All text and numbers are here.");
   });
 });
