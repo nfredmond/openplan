@@ -321,6 +321,110 @@ describe("a closed campaign's public page", () => {
     expectNoContentReads();
   });
 
+  it.each(["token only", "erased answer", "one answer left", "different draft", "legacy copy", "sent receipt"])(
+    "offers separate site discard without opening a closed campaign (%s)", async (kind) => {
+      const token = "d".repeat(43);
+      const key = "openplan.survey.draft." + TOKEN;
+      const copy = "openplan.survey.answers." + TOKEN;
+      const receipt = kind === "sent receipt";
+      const local = JSON.stringify({
+        version: 1, submittedBy: "Pat",
+        answers: kind === "erased answer" ? {} : { q: { text: "Local text" } },
+        askedAs: kind === "one answer left" ? { q: "earlier", erased: "earlier" } : { q: "earlier" },
+        receiptId: receipt ? "private-receipt" : null,
+        siteDraft: kind === "legacy copy" ? undefined : portalSourceFingerprint(kind === "different draft" ? "other" : token),
+      });
+      localStorage.setItem(key, token);
+      if (kind !== "token only") localStorage.setItem(copy, local);
+      const discard = vi.fn().mockRejectedValueOnce(new Error("Private failure")).mockResolvedValueOnce(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", discard);
+      try {
+        const { container } = render(await PublicEngagementMapPage(pageArgs(TOKEN, "en")));
+        const button = () => screen.getByRole("button", { name: "Discard saved answers" });
+        if (kind !== "token only" && !receipt) {
+          expect(screen.getByText("Pat")).toBeVisible();
+          fireEvent.click(screen.getByRole("button", { name: "Clear the saved copy" }));
+          expect(discard).not.toHaveBeenCalled();
+          expect(localStorage.getItem(copy)).toBeNull();
+        }
+        expect(discard).not.toHaveBeenCalled();
+        fireEvent.click(button());
+        expect(await screen.findByRole("alert")).toHaveTextContent("could not be discarded");
+        expect(localStorage.getItem(key)).toBe(token);
+        expect(container.innerHTML).not.toContain(token);
+        expect(container.textContent).not.toMatch(/Private failure|Local text|private-receipt/);
+        fireEvent.click(button());
+        await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Discard saved answers" })).toBeNull();
+        expect(localStorage.getItem(copy)).toBe(receipt ? local : null);
+        expect(discard.mock.calls).toEqual(Array(2).fill(["/api/engage/" + TOKEN + "/survey/draft", expect.objectContaining({
+          method: "DELETE", body: JSON.stringify({ resumeToken: token }),
+        })]));
+        expectNoContentReads();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+  );
+
+  it.each(["local", "linked", "retired"])("discards a %s choice without wording on the closed Spanish page", async (kind) => {
+    const token = "r".repeat(43);
+    const key = "openplan.survey.draft." + TOKEN;
+    const copy = "openplan.survey.answers." + TOKEN;
+    const linked = kind !== "local";
+    if (linked) localStorage.setItem(key, token);
+    const local = JSON.stringify({
+      answers: kind === "retired" ? {} : { privateQuestion: { option_id: "privateOption" } },
+      askedAs: { privateQuestion: "earlier" },
+      aside: kind === "retired" ? [{ questionId: "privateQuestion", answer: { ranking: ["privateOption"] } }] : [],
+      siteDraft: linked ? portalSourceFingerprint(token) : undefined,
+    });
+    localStorage.setItem(copy, local);
+    const discard = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 })).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", discard);
+    try {
+      const { container } = render(await PublicEngagementAboutPage(pageArgs(SLUG, "es")));
+      expect(screen.getByText("No podemos mostrar una respuesta guardada porque falta el texto original.")).toBeVisible();
+      expect(container.innerHTML).not.toMatch(/privateQuestion|privateOption/);
+      const button = () => screen.getByRole("button", { name: "Descartar las respuestas guardadas" });
+      expect(screen.getAllByRole("button")).toHaveLength(1);
+      expect(discard).not.toHaveBeenCalled();
+      fireEvent.click(button());
+      if (linked) {
+        expect(await screen.findByRole("alert")).toHaveTextContent("Puede intentarlo de nuevo");
+        expect(localStorage.getItem(copy)).toBe(local);
+        expect(localStorage.getItem(key)).toBe(token);
+        fireEvent.click(button());
+      }
+      await waitFor(() => expect(localStorage.getItem(copy)).toBeNull());
+      expect(localStorage.getItem(key)).toBeNull();
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(discard.mock.calls.map(([, init]) => init.method)).toEqual(linked ? ["DELETE", "DELETE"] : []);
+      expectNoContentReads();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not discard a newer token in place of the one offered on the closed page", async () => {
+    const key = "openplan.survey.draft." + TOKEN;
+    localStorage.setItem(key, "a".repeat(43));
+    const discard = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", discard);
+    try {
+      render(await PublicEngagementMapPage(pageArgs(TOKEN, "en")));
+      const offered = screen.getByRole("button", { name: "Discard saved answers" });
+      localStorage.setItem(key, "b".repeat(43));
+      fireEvent.click(offered);
+      expect(discard).not.toHaveBeenCalled();
+      expect(localStorage.getItem(key)).toBe("b".repeat(43));
+      expectNoContentReads();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps a linked site draft until the resident clears it and the site confirms", async () => {
     const token = "d".repeat(43);
     const key = "openplan.survey.draft." + TOKEN;
