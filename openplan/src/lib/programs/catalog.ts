@@ -9,7 +9,7 @@ export const PROGRAM_TYPE_OPTIONS = [
   { value: "local_measure", label: "Local Measure" },
   // UPWP is the federal name (23 CFR 450.308); California calls it the OWP.
   { value: "owp_upwp", label: "Overall Work Program (OWP/UPWP)" },
-  { value: "other", label: "Other Program Lane" },
+  { value: "other", label: "Other program" },
 ] as const;
 
 export const PROGRAM_STATUS_OPTIONS = [
@@ -452,7 +452,7 @@ export function buildProgramReadiness({
       key: "cycle_name",
       label: "Cycle label",
       ready: Boolean(cycleName?.trim()),
-      detail: cycleName?.trim() ? cycleName.trim() : "Name the programming cycle or package lane.",
+      detail: cycleName?.trim() ? cycleName.trim() : "Name the programming cycle.",
     },
     {
       key: "project",

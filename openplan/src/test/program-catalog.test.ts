@@ -46,7 +46,7 @@ describe("program readiness helpers", () => {
       ready: false,
       status: "incomplete",
       label: "Needs setup",
-      reason: "Name the programming cycle or package lane.",
+      reason: "Name the programming cycle.",
       missingCheckCount: 8,
     });
   });
