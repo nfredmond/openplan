@@ -1,5 +1,6 @@
 "use client";
 import { WorkProgramWorkflow } from "./workflow";
+import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 import { WorkProgramComparison } from "./comparison";
 import { WorkProgramExports } from "./exports";
 import { useEffect, useRef, useState } from "react";
@@ -96,7 +97,7 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
       setBaseRevision(revision.revision); setDraft(revision.content_json); pending.current = null; setRecovered(false);
       setPreparation((current) => ({ ...current, latest: revision, revisions: [revision, ...current.revisions.filter((row) => row.id !== revision.id)] }));
       setMessage(`Saved as version ${revision.revision}.`);
-    } catch (error) { setMessage(error instanceof Error ? error.message : "This may not have been saved. Save it again."); }
+    } catch (error) { setMessage(describeRequestFailure(error, "save the work program")); }
     finally { setBusy(false); }
   }
   async function loadLatest() {
@@ -108,7 +109,7 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
       setReload((version) => version + 1);
       setPreparation(result); setDraft(result.latest?.content_json ?? emptyDraft(agency)); setBaseRevision(result.latest?.revision ?? 0); pending.current = null; setRecovered(false);
       setMessage("The saved version is loaded. Your unsaved changes are gone.");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "The saved version could not be loaded."); }
+    } catch (error) { setMessage(describeReadFailure(error, "load the saved version")); }
     finally { setBusy(false); }
   }
   const money = (amount: number | null) => formatMoney(amount, { precision: "auto", currency: draft.currency, absent: "not known yet" });

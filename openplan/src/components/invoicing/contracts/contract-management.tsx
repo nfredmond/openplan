@@ -1,5 +1,6 @@
 "use client";
 import { counted,inWords } from "@/lib/text/words";
+import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 import { contractMoney } from "@/lib/invoicing/contracts/money";
 import { overpaymentFrom,settlementPosition,splitBalance } from "@/lib/invoicing/contracts/closeout";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -60,12 +61,12 @@ export function ContractManagement({initial,timeZone}:{initial:ContractState;tim
    return true;
   }finally{setBusy(false);}
  }
- async function report(id:string,format:"pdf"|"xlsx",prepare:boolean){setMessage("");refusal.clear();setBusy(true);try{const url=`/api/invoicing/engagements/${state.engagement.id}/management/reports?reportId=${id}&format=${format}`;const response=await fetch(url,{method:prepare?"POST":"GET"});const body=await response.json();if(!response.ok)throw new Error(body.error);if(prepare)refusal.say("Report queued in Documents. Refresh its status when the worker finishes.",tellAtTop);else if(body.document)setDownloads(d=>({...d,[`${id}:${format}`]:body.document}));else refusal.say("Report has not been prepared yet.",tellAtTop);}catch(e){const error=e instanceof Error?e.message:"Report unavailable";if(!refusal.refuse({error}))tellAtTop(error);}finally{setBusy(false);}}
+ async function report(id:string,format:"pdf"|"xlsx",prepare:boolean){setMessage("");refusal.clear();setBusy(true);try{const url=`/api/invoicing/engagements/${state.engagement.id}/management/reports?reportId=${id}&format=${format}`;const response=await fetch(url,{method:prepare?"POST":"GET"});const body=await response.json();if(!response.ok)throw new Error(body.error);if(prepare)refusal.say("Report queued in Documents. Refresh its status when the worker finishes.",tellAtTop);else if(body.document)setDownloads(d=>({...d,[`${id}:${format}`]:body.document}));else refusal.say("Report has not been prepared yet.",tellAtTop);}catch(e){const error=prepare?describeRequestFailure(e,"prepare the report"):describeReadFailure(e,"check the report");if(!refusal.refuse({error}))tellAtTop(error);}finally{setBusy(false);}}
  let position:ReturnType<typeof reconcileContract>|undefined,error="";if(admin)try{position=reconcileContract(state);}catch(e){error=e instanceof Error?e.message:"Contract totals could not be reconciled";}
  let invoices:ReturnType<typeof settlementPosition>=[];if(admin)try{invoices=settlementPosition(state);}catch(e){error=e instanceof Error?e.message:"Invoice balances unavailable";}
  const agreementInvoices=invoices.filter(i=>i.direction===position?.billingDirection);
  const cash=(metric:"payments"|"credits"|"retention"|"open"|"overpaid")=>position?.pendingReceived||!["received","outgoing"].includes(position?.billingDirection??"")||agreementInvoices.some(i=>i.currency!==(position?.currency??"unassessed"))?null:decimalText(agreementInvoices.reduce((sum,i)=>sum+cents(metric==="open"||metric==="overpaid"?splitBalance(i)[metric]??"0":i[metric]),BigInt(0)));
- const billedUnknown=!position||position.pendingReceived?"":position.undatedInvoices.length?"An invoice was sent without an invoice date or a sent date, so the billed total is not known. Add the dates in Invoicing.":position.currencyMismatch?"Invoices state a different currency, or none, so the billed total is not known.":"";
+ const billedUnknown=!position||position.pendingReceived?"":position.undatedInvoices.length?"An invoice was sent without an invoice date or a sent date, so the billed total is not known. Void it and issue a corrected one.":position.currencyMismatch?"Invoices state a different currency, or none, so the billed total is not known.":"";
  const latestForecast=state.delivery?.forecasts.at(-1),currentForecast=latestForecast?.input_hash===state.delivery?.inputHash?latestForecast?.content.result:undefined;
  // Baselines, entries, rates, bills and deliverables belong to a project, and the save refuses them without
  // one. Until a project is linked those tabs stay away, unless they hold something saved earlier.

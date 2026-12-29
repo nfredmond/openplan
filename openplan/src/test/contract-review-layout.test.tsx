@@ -1,5 +1,5 @@
 import {afterEach,it,expect,vi} from "vitest";
-import {render,screen,fireEvent,waitFor,cleanup} from "@testing-library/react";
+import {act,render,screen,fireEvent,waitFor,cleanup} from "@testing-library/react";
 import {emptyActual} from "@/components/invoicing/contracts/actual-form";
 import {deliveryFixture} from "./fixtures/contract-delivery";
 import {forecastDelivery} from "@/lib/invoicing/contracts/delivery";
@@ -17,6 +17,20 @@ it("groups repeated warnings while retaining every date, separate cause and affe
 it("keeps failed work and retry visible while completed processing history starts collapsed",async()=>{
  const fetcher=vi.fn().mockResolvedValue({ok:true,json:async()=>[{id:"done",kind:"forecast",status:"succeeded",attempts:2,failure_detail:null},{id:"failed",kind:"closeout",status:"failed",attempts:1,failure_detail:"Synthetic worker interruption"}]});vi.stubGlobal("fetch",fetcher);const completed=vi.fn().mockResolvedValue(undefined);render(<CalculationJobs engagementId="synthetic" onCompleted={completed}/>);
  await screen.findByText("Completed calculations (1)");expect(screen.getByText("Completed calculations (1)").closest("details")).not.toHaveAttribute("open");expect(screen.getByText("Closeout: needs attention")).toBeVisible();expect(screen.getByText("Synthetic worker interruption")).toBeVisible();fireEvent.click(screen.getByRole("button",{name:"Try again"}));await waitFor(()=>expect(fetcher).toHaveBeenCalledWith('/api/invoicing/engagements/synthetic/management/jobs',expect.objectContaining({method:"POST",body:JSON.stringify({kind:"retry_calculation",jobId:"failed"})})));expect(completed).toHaveBeenCalledOnce();
+});
+it("never prints the browser's words when a background check of calculations fails",async()=>{
+ vi.useFakeTimers();
+ try{
+  for(const [jobs,said] of [[[],false],[[{id:"waiting",kind:"forecast",status:"queued",attempts:0,failure_detail:null}],true]] as const){
+   vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce({ok:true,json:async()=>jobs}).mockRejectedValue(new TypeError("Failed to fetch")));
+   const view=render(<CalculationJobs engagementId="synthetic" onCompleted={vi.fn()}/>);
+   await act(async()=>{await vi.advanceTimersByTimeAsync(3100);});
+   expect(fetch).toHaveBeenCalledTimes(2);expect(view.container).not.toHaveTextContent("Failed to fetch");
+   if(said)expect(screen.getByRole("alert")).toHaveTextContent("Could not read the calculation status. Check your connection and try again.");
+   else expect(view.container).toBeEmptyDOMElement();
+   view.unmount();
+  }
+ }finally{vi.useRealTimers();}
 });
 it("mobile section selectors retain PM permission boundaries and reach the remaining-work form",async()=>{
  const f=deliveryFixture();f.state.delivery=f.delivery;vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>[]}));render(<ContractManagement initial={f.state}/>);

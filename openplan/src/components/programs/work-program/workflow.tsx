@@ -1,5 +1,6 @@
 "use client";
 import { z } from "zod";
+import { describeReadFailure } from "@/lib/http/request-failure";
 import { useEffect, useRef, useState } from "react";
 import { WorkProgramExports } from "./exports";
 import { Button } from "@/components/ui/button";
@@ -56,7 +57,7 @@ export function WorkProgramWorkflow({ programId, workspaceId, userId, preparatio
     void fetch(`/api/programs/${programId}/work-program/workflow${revision?.id ? `?revisionId=${revision.id}` : ""}`, { cache: "no-store" }).then(async response => {
       const result = await response.json(); if (!response.ok) throw new Error(result.error);
       if (active) setData(result);
-    }).catch(error => { if (active) { setData(null); setMessage(error instanceof Error ? error.message : "Review history unavailable"); } });
+    }).catch(error => { if (active) { setData(null); setMessage(describeReadFailure(error, "read the review history")); } });
     return () => { active = false; };
   }, [programId, preparation.latest?.id, revision?.id, generation]);
   async function record(retry = false) {
