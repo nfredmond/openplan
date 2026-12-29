@@ -62,6 +62,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Invalid award identifier" }, { status: 400 });
     }
 
+    if (readAssistantExecutionSource(request) !== "manual") {
+      audit.warn("planner_agent_execution_refused", { awardId: parsedParams.data.awardId });
+      return NextResponse.json(
+        { error: "Closing an award is not a registered Planner Agent action. Close it in Grants." },
+        { status: 403 }
+      );
+    }
+
     const payloadJsonBody = await readJsonOrNullWithLimit(request, BODY_LIMITS.normalJson);
 
     if (!payloadJsonBody.ok) return payloadJsonBody.response;
@@ -138,7 +146,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     if (closeableAward.latest_handoff_revision_id) {
       if (basis !== "earned_coverage") return NextResponse.json({error:"An award with award conditions closes on paid coverage through its version-bound close-out."},{status:422});
-      if (readAssistantExecutionSource(request)!=="manual") return NextResponse.json({error:"Managed closeout requires a manual operation; no registered agent action covers it."},{status:403});
       return managedCloseout({actorId:user.id,awardId:closeableAward.id,expectedRevisionId:parsedPayload.data?.expectedCurrentRevisionId,event:"earned_coverage",note:notes});
     }
     // "Already closed" is settled BEFORE the coverage gate, and the order is
