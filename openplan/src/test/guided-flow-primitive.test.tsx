@@ -261,6 +261,32 @@ describe("guided flow: a failure the server did not write", () => {
   });
 });
 
+describe("guided flow: a reload asks before it drops typed work", () => {
+  const leaving = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+  it("asks only while an answer is typed and unsaved", async () => {
+    harness({});
+    openFlow();
+    expect(leaving()).toBe(false);
+    fireEvent.change(screen.getByLabelText("Your comment"), { target: { value: "Typed" } });
+    expect(leaving()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Send it" }));
+    expect(leaving()).toBe(true);
+    await waitFor(() => expect(screen.getByTestId("guided-flow-test-flow")).not.toHaveAttribute("open"));
+    expect(leaving()).toBe(false);
+  });
+
+  it("stops asking once the planner throws the answers away", async () => {
+    harness({});
+    openFlow();
+    fireEvent.change(screen.getByLabelText("Your comment"), { target: { value: "Typed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Close without saving" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Throw it away" }));
+    await waitFor(() => expect(screen.getByTestId("guided-flow-test-flow")).not.toHaveAttribute("open"));
+    expect(leaving()).toBe(false);
+  });
+});
+
 describe("guided flow — a sequence does not let a step be skipped past", () => {
   it("blocks Next on the step that owns the missing answer and focuses the control", async () => {
     harness({ mode: "sequence" });
