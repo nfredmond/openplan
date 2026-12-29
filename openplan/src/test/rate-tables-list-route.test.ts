@@ -24,6 +24,21 @@ vi.mock("@/lib/supabase/server", () => ({
       if (table === "workspace_members") {
         return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { workspace_id: WORKSPACE, role: "member" }, error: null }) }) }) }) };
       }
+      if (table === "invoicing_rate_entries") {
+        return { select: (columns: string) => {
+          expect(columns).toBe("id, rate_table_id, labor_category, hourly_rate");
+          return { in: (key: string, ids: string[]) => {
+            expect(key).toBe("rate_table_id");
+            expect(ids.length).toBeLessThanOrEqual(100);
+            const rows = ids.includes("table-1002") ? Array.from({ length: 301 }, (_, i) => ({
+              id: String(i), rate_table_id: "table-1002", labor_category: "Category " + i, hourly_rate: 150,
+            })) : [];
+            return { order: () => ({ range: async (from: number) => ({
+              data: rows.slice(from, from + SERVER_PAGE), error: null,
+            }) }) };
+          } };
+        } };
+      }
       expect(table).toBe("invoicing_rate_tables");
       const query = {
         eq: (column: string, value: unknown) => { filters.push([column, value]); return query; },
@@ -59,6 +74,7 @@ describe("GET /api/invoicing/rate-tables", () => {
     expect(response.status).toBe(200);
     const { rateTables } = (await response.json()) as { rateTables: Array<{ id: string }> };
     expect(rateTables).toHaveLength(1003);
+    expect(rateTables[0]).toMatchObject({ invoicing_rate_entries: expect.arrayContaining([expect.objectContaining({ id: "300", hourly_rate: 150 })]) });
     expect(rateTables[0].id).toBe("table-1002");
     expect(rateTables.at(-1)!.id).toBe("table-0000");
     expect(filters).toContainEqual(["workspace_id", WORKSPACE]);

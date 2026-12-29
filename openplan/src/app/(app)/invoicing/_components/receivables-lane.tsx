@@ -161,7 +161,7 @@ export async function ReceivablesLane({
         .eq("workspace_id", workspaceId)
         .order("updated_at", { ascending: false }),
       // Hours are priced from these, so every table is read: one cut off would give its hours another table's rate.
-      readEveryRateTable(supabase, workspaceId, "id, name, engagement_id, effective_date, updated_at, invoicing_rate_entries(labor_category, hourly_rate)"),
+      readEveryRateTable(supabase, workspaceId, "id, name, engagement_id, effective_date, updated_at"),
       supabase
         .from("invoicing_time_entries")
         .select("id, staff_id, engagement_id, work_program_id, deliverable_id, entry_date, hours, notes, billable, labor_category, billed_line_item_id")

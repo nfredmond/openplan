@@ -13,11 +13,15 @@ const { rpc, calls, results } = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc, from: (table: string) => {
   const chain: Record<string, unknown> = {};
+  let tableIds: string[] | undefined;
+  let limit = 1000;
   for (const method of ["select", "eq", "in", "order", "limit"]) chain[method] = (...args: unknown[]) => {
     // The summary's own read of every counted invoice, apart from the page's 500-row register.
     if (table === "client_invoices" && method === "select" && args[0] === COUNTED_INVOICE_COLUMNS) {
       return countedInvoicesQuery((results.get(table)?.data ?? []) as CountedInvoiceFixture[]);
     }
+    if (method === "limit") limit = Math.min(limit, Number(args[0]));
+    if (method === "in" && args[0] === "rate_table_id") tableIds = args[1] as string[];
     calls.push({ table, method, args }); return chain;
   };
   chain.maybeSingle = async () => ({ data: null, error: null });
@@ -25,12 +29,13 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc, from
   chain.range = async (from: number, to: number) => {
     const result = results.get(table) ?? { data: [], error: null };
     if (result.error || !Array.isArray(result.data)) return result;
-    return { data: result.data.slice(from, Math.min(to + 1, from + 300)), error: null };
+    const rows = tableIds ? result.data.filter((row) => tableIds?.includes(row.rate_table_id)) : result.data;
+    return { data: rows.slice(from, Math.min(to + 1, from + 300)), error: null };
   };
   // A read that does not page is cut off at the server's 1,000 rows, with no error.
   chain.then = (resolve: (value: unknown) => unknown) => {
     const result = results.get(table) ?? { data: [], error: null };
-    return Promise.resolve(Array.isArray(result.data) ? { ...result, data: result.data.slice(0, 1000) } : result).then(resolve);
+    return Promise.resolve(Array.isArray(result.data) ? { ...result, data: result.data.slice(0, limit) } : result).then(resolve);
   };
   return chain;
 } }) }));
@@ -68,10 +73,23 @@ describe("rate tables that price pulled hours", () => {
       table("b-default", null, 90, "2026-12-03T00:00:00+00:00"),
       table("z-engagement", "eng-1", 150, "2026-01-01T00:00:00+00:00"),
     ], error: null });
+    results.set("invoicing_rate_entries", { data: [
+      ...Array.from({ length: 300 }, (_, i) => ({ rate_table_id: "z-engagement", labor_category: "Other " + i, hourly_rate: 50 })),
+      { rate_table_id: "z-engagement", labor_category: "Planner", hourly_rate: 150 },
+      { rate_table_id: "b-default", labor_category: "Planner", hourly_rate: 90 },
+    ], error: null });
     const [rateTables] = composerRateTables(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: true }));
     expect(rateTables).toHaveLength(1102);
+    expect(calls).toContainEqual({ table: "invoicing_rate_entries", method: "select", args: ["id, rate_table_id, labor_category, hourly_rate"] });
+    expect(calls).toContainEqual({ table: "invoicing_rate_entries", method: "in", args: ["rate_table_id", ["b-default", "z-engagement"]] });
     expect((rateTables![0] as RateTableLike & { id: string }).id).toBe("b-default");
     expect(resolveHourlyRate(hours, rateTables!).rate).toBe(150);
+  });
+
+  it("does not fall back to a default when the rate entries cannot be read", async () => {
+    results.set("invoicing_rate_tables", { data: [table("default", null, 90, "2026-01-01")], error: null });
+    results.set("invoicing_rate_entries", { data: null, error: { message: "offline" } });
+    expect(composerRateTables(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: true }))).toEqual([null]);
   });
 
   it("hands the form no rates at all when the read fails, so it prices nothing", async () => {

@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
     const { data, error } = await readEveryRateTable(
       supabase,
       parsed.data.workspaceId,
-      `${RATE_TABLE_SELECT}, invoicing_rate_entries(${RATE_ENTRY_SELECT})`
+      RATE_TABLE_SELECT
     );
 
     if (error) {
