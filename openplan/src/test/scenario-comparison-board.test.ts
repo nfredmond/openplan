@@ -376,10 +376,16 @@ describe("buildScenarioComparisonBoard", () => {
     const modelRunSummary = buildModelRunResultSummary({ runId: "candidate", metrics });
     const same = boardFor(metrics, { modelRunSummary });
     expect(same.headlineMetrics[2].delta).toBe(0);
+    expect(same.sourceContext.exportReadiness).toContain("no headline scorecard movement is detected");
     const legacy = boardFor({ safetyScore: 53 }, { modelRunSummary });
     expect(legacy.headlineMetrics[2].deltaLabel).toBe("Not comparable");
+    // Nothing compared is not the same finding as nothing changed.
+    expect(legacy.comparedMetricCount).toBe(0);
+    expect(legacy.sourceContext.exportReadiness).toBe(
+      "Export readiness: nothing could be compared between these runs, so there is no difference to report.");
     expect(legacy.sourceContext.caveatSummary).toMatch(/no crash source recorded/i);
   });
+
 
   const accessibility = (card: { headlineMetrics: Array<{ key: string }> }) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

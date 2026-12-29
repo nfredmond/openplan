@@ -19,6 +19,8 @@ export type ScenarioComparisonSourceContextInput = {
     attachedRun?: { title?: string | null } | null;
   };
   changedMetricCount?: number;
+  /** How many figures had a comparable value in both runs. Omit when it was not counted. */
+  comparedMetricCount?: number;
   indicatorDeltaCount?: number;
   evidenceLabels?: string[];
   caveats?: string[];
@@ -326,6 +328,7 @@ export function buildScenarioComparisonSourceContext({
   baselineEntry,
   candidateEntry,
   changedMetricCount,
+  comparedMetricCount,
   indicatorDeltaCount,
   evidenceLabels: rawEvidenceLabels = [],
   caveats: rawCaveats = [],
@@ -365,7 +368,9 @@ export function buildScenarioComparisonSourceContext({
     exportReady,
     exportReadiness: exportReady
       ? "Export readiness: ready for a draft comparison packet when the report also carries these run links, assumptions, and caveats."
-      : "Export readiness: run links are present, but no headline scorecard movement is detected; review assumptions before drafting narrative.",
+      : comparedMetricCount === 0
+        ? "Export readiness: nothing could be compared between these runs, so there is no difference to report."
+        : "Export readiness: run links are present, but no headline scorecard movement is detected; review assumptions before drafting narrative.",
     evidenceLabels,
   };
 }

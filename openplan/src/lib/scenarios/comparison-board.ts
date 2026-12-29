@@ -291,6 +291,7 @@ export function buildScenarioComparisonBoard({
             attachedRun: { title: evidence.runTitle },
           },
           changedMetricCount,
+          comparedMetricCount: movement.compared,
           evidenceLabels: headlineMetrics.map((metric) => metric.label),
           caveats: [...baselineEvidence.caveats, ...evidence.caveats,
             [coverage.reason, `Crash records: alternative ${coverage.current}; baseline ${coverage.baseline}.`].filter(Boolean).join(" "),
