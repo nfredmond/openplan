@@ -42,6 +42,8 @@ function harness({
   onSubmit = vi.fn(async () => {}),
   mode = "sections" as "sections" | "sequence",
   breakTheContract = false,
+  alwaysConfirmClose = false,
+  initialComment = "",
 }) {
   function Harness() {
     const steps = React.useMemo<GuidedFlowStep<Values>[]>(
@@ -86,9 +88,10 @@ function harness({
       title: "Leave a comment",
       mode,
       submitLabel: "Send it",
-      initialValues: { comment: "", nickname: "" },
+      initialValues: { comment: initialComment, nickname: "" },
       steps,
       onSubmit,
+      alwaysConfirmClose,
     });
 
     return (
@@ -274,6 +277,24 @@ describe("guided flow: a reload asks before it drops typed work", () => {
     expect(leaving()).toBe(true);
     await waitFor(() => expect(screen.getByTestId("guided-flow-test-flow")).not.toHaveAttribute("open"));
     expect(leaving()).toBe(false);
+  });
+
+  it("asks for work the flow's own answers do not hold", () => {
+    harness({ alwaysConfirmClose: true });
+    expect(leaving()).toBe(false);
+    openFlow();
+    expect(leaving()).toBe(true);
+  });
+
+  it("asks while an unchanged form is still saving", async () => {
+    let finish = () => {};
+    harness({ initialComment: "Filled in for you", onSubmit: vi.fn(() => new Promise<void>((resolve) => { finish = resolve; })) });
+    openFlow();
+    expect(leaving()).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Send it" }));
+    await waitFor(() => expect(leaving()).toBe(true));
+    finish();
+    await waitFor(() => expect(leaving()).toBe(false));
   });
 
   it("stops asking once the planner throws the answers away", async () => {

@@ -324,7 +324,7 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
     [values, baseline]
   );
 
-  useLeaveWarning(isOpen && (isDirty || isSubmitting));
+  useLeaveWarning(isOpen && (isDirty || alwaysConfirmClose || isSubmitting));
 
   const start = React.useCallback(
     (seed?: Partial<V>) => {
