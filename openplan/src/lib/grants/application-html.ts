@@ -152,7 +152,7 @@ export function applicationExportPacketLabel(pursuitKind: string | null | undefi
 const SECTION_STATUS_LABELS: Record<string, string> = {
   not_started: "Not started",
   drafting: "Drafting",
-  operator_review: "Operator review",
+  operator_review: "Staff review",
   final: "Final",
 };
 
@@ -176,12 +176,12 @@ function attachmentStatusLabel(attachment: Pick<ApplicationAttachmentRow, "requi
 }
 
 const ORIGIN_LABELS: Record<GrantApplicationSectionOrigin, string> = {
-  operator_authored: "Operator-authored",
+  operator_authored: "Typed or pasted into OpenPlan",
   ai_draft_unedited: "AI draft finalized unedited (passed the grounding gate)",
-  ai_draft_edited: "AI draft, operator-edited",
+  ai_draft_edited: "AI draft, edited by staff",
   none: "No final text",
   safety_seed_unedited: "Code-built Safety seed, finalized unedited",
-  safety_seed_operator_edited: "Code-built Safety seed, operator-edited",
+  safety_seed_operator_edited: "Code-built Safety seed, edited by staff",
 };
 
 const UTC_CALENDAR: WorkspaceCalendar = { timeZone: UTC_TIME_ZONE, source: "utc_fallback" };
@@ -463,8 +463,8 @@ function coverMarkup(data: GrantApplicationExportData, draftStamps: readonly str
       // second page (KI-2026-11-16-104).
       opportunity.summary ||
         (isProposal
-          ? "Assembled from operator-approved section texts for this solicitation response."
-          : "Assembled from operator-approved section texts and the application attachment checklist.")
+          ? "Assembled from finalized sections for this solicitation response."
+          : "Assembled from finalized sections and the application attachment checklist.")
     )}</p>
     ${
       caveats.length > 0
@@ -575,8 +575,8 @@ function provenanceMarkup(sections: readonly GrantApplicationExportSection[], ca
     : "";
   return `<section id="provenance-appendix">
     <h2 class="section-title">Provenance appendix</h2>
-    <p>How each section's text came to be, disclosed per section. AI drafts are writing support
-    grounded in workspace evidence; the operator who finalized a section is the authority for it.</p>
+    <p>OpenPlan records how text entered each section. It cannot verify who wrote text outside OpenPlan
+    or what tools they used. The person who finalized each section is responsible for it.</p>
     <div class="table-scroll"><table class="provenance-table">
       <colgroup><col><col><col><col><col><col><col></colgroup>
       <thead>
@@ -588,6 +588,9 @@ function provenanceMarkup(sections: readonly GrantApplicationExportSection[], ca
             const { section, provenance } = entry;
             // An empty cell says why it is empty, in words.
             const fromAiDraft = provenance.origin === "ai_draft_unedited" || provenance.origin === "ai_draft_edited";
+            const model = fromAiDraft
+              ? provenance.model ?? "Not recorded"
+              : provenance.origin === "operator_authored" ? "No OpenPlan AI draft linked" : "Not applicable";
             const isFinal = section.status === "final";
             const grounding =
               provenance.groundedSentenceCount !== null && provenance.totalSentenceCount !== null
@@ -597,7 +600,7 @@ function provenanceMarkup(sections: readonly GrantApplicationExportSection[], ca
           <td>${esc(section.title)}</td>
           <td>${esc(SECTION_STATUS_LABELS[section.status] ?? section.status)}</td>
           <td>${esc(ORIGIN_LABELS[provenance.origin])}</td>
-          <td>${esc(provenance.model ?? (fromAiDraft ? "Not recorded" : "No model"))}</td>
+          <td>${esc(model)}</td>
           <td>${esc(grounding)}</td>
           <td>${finalizedByMarkup(provenance.finalizedBy ?? (isFinal ? "Not recorded" : "Not finalized"))}</td>
           <td>${provenance.finalizedAt ? shortDateTimeMarkup(provenance.finalizedAt, calendar) : isFinal ? "Not recorded" : "Not finalized"}</td>

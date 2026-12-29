@@ -72,8 +72,10 @@ import { seedId } from "./fixtures/grants/safety-seed";
 // and markup that carry the layout. No section title, no attachment title, no Required or Optional
 // word and no DRAFT count changed. HTML from `229b94c6...`, PDF from `bd6e3ee3...` (lane 83's values
 // before lane 82's note, `3eba1e6a...` and `43af2277...`, are gone with the merge).
-const PINNED_HTML_SHA256 = "e39cdf3c749decb591ea503038d0c46927cfb5d023ff45bc4b9f1af70a0dea38";
-const PINNED_PDF_SHA256 = "c1945f4dd08b9883909155fa904af3751a3bac1ce84a804915d86faf986287ce";
+// December 28, 2026. Five unfinished sections now stamp the cover. Provenance describes text entry and draft links.
+// Re-rendered the same fixture (previous HTML e39cdf3c, PDF c1945f4d).
+const PINNED_HTML_SHA256 = "44063dd1b6bff6867472b498875205ff86c8d81e024cc267389991d6e5948393";
+const PINNED_PDF_SHA256 = "5222f5fe9473aba49236ea08c64e1603be5ef0d61aef5f55ad49a8e22c7905fd";
 
 const createClientMock = vi.fn();
 const createServiceRoleClientMock = vi.fn();
@@ -250,6 +252,8 @@ describe("an application seeded from the earlier ATP template", () => {
     expect(html).toContain("<td>Engineer&#39;s cost estimate</td>\n          <td>Required</td>\n          <td>Missing</td>");
     expect(html).toContain("Appendix F. Benefit-cost summary");
     expect(html).toContain("DRAFT: 1 required attachment(s) outstanding");
+    expect(html).toContain("DRAFT: 5 of 7 sections are not finalized");
+    expect(html).toContain("Typed or pasted into OpenPlan");
     expect(body.appendices.map((appendix: { status: string }) => appendix.status)).toEqual(Array(6).fill("included"));
 
     const pdfBytes = uploadMock.mock.calls[0][1] as Uint8Array;

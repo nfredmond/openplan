@@ -118,7 +118,9 @@ describe("buildGrantApplicationHtml", () => {
     expect(html).toContain("Attachment checklist");
     expect(html).toContain("Letters of support");
     expect(html).toContain("Provenance appendix");
-    expect(html).toContain("Operator-authored");
+    expect(html).toContain("Typed or pasted into OpenPlan");
+    expect(html).toContain("No OpenPlan AI draft linked");
+    expect(html).not.toMatch(/Operator-authored|No model/);
     // The finalizer prints as the role the route resolved, never the stored user id.
     expect(html).toContain('<td><span class="nowrap">Workspace admin</span></td>');
     expect(html).not.toContain("22222222-2222-4222-8222-222222222222");
