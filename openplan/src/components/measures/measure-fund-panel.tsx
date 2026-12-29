@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure-form-shell";
 import { useReimbursementCalendarDay } from "@/components/invoicing/use-reimbursement-calendar-day";
 import type { MeasureReceiptLedger } from "@/lib/measures/receipts";
+import type { UndistributedMoney } from "@/lib/measures/undistributed";
 import { formatMoney } from "@/lib/money/format";
 import { timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
@@ -65,6 +66,8 @@ export type MeasurePanelPeriod = {
   forecastBasisNote: string | null;
   varianceAmount: number | null;
   allocationRowCount: number;
+  /** Money the saved allocation holds that no recipient was given. */
+  undistributed: UndistributedMoney[];
   allocation: { available: true; vintageDependentCategoryLabels: string[] } | { available: false; reason: string };
 };
 
@@ -75,6 +78,10 @@ export type MeasurePanelPeriod = {
  */
 function formatLedgerMoney(value: number | null, currencyCode: string): string {
   return formatMoney(value, { precision: "cents", currency: currencyCode, absent: "Not reported" });
+}
+
+function undistributedText({ categoryLabel, amount, reason }: UndistributedMoney, currencyCode: string): string {
+  return `Not distributed: ${categoryLabel}, ${formatLedgerMoney(amount, currencyCode)}.${reason ? ` ${reason}` : ""}`;
 }
 
 type PeriodDraft = { amount: string; on: string; note: string; forecast: string; forecastNote: string };
@@ -285,6 +292,9 @@ export function MeasureFundPanel({
       url: `/api/measures/${measureId}/periods/${period.id}/allocate`,
       method: "POST",
       successMessage: "Period allocated from the ordinance rule in force.",
+      successDetails: (payload) =>
+        ((payload as { undistributed?: UndistributedMoney[] }).undistributed ?? [])
+          .map((held) => undistributedText(held, currencyCode)).join(" ") || null,
       body: { mode: "descriptor", basisVintageLabel: vintage },
     });
   }
@@ -569,6 +579,11 @@ export function MeasureFundPanel({
                       <span className="text-xs text-muted-foreground">
                         {period.allocationRowCount === 0 ? "Not allocated" : counted(period.allocationRowCount, "allocation")}
                       </span>
+                      {period.undistributed.map((held) => (
+                        <p key={held.categoryId} className="mt-1 text-xs text-amber-700 dark:text-amber-300 [overflow-wrap:anywhere]">
+                          {undistributedText(held, currencyCode)}
+                        </p>
+                      ))}
                       {canWrite && period.receivedAmount !== null ? !period.allocation.available ? (
                         <p className="mt-1 text-xs text-muted-foreground">{period.allocation.reason}</p>
                       ) : (

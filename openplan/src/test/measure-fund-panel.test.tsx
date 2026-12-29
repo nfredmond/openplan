@@ -50,7 +50,7 @@ const ROWS: Row[] = [
   },
 ];
 
-function panelProps(rows: Row[], allocation: Partial<Pick<MeasurePanelPeriod, "allocationRowCount" | "allocation">> = {}) {
+function panelProps(rows: Row[], allocation: Partial<Pick<MeasurePanelPeriod, "allocationRowCount" | "allocation" | "undistributed">> = {}) {
   const result = buildMeasureReceiptLedger({ periodRead: { ok: true, periods: rows } });
   if (!result.ok) throw new Error("fixture ledger failed");
   const periods: MeasurePanelPeriod[] = result.ledger.lines.map((line) => {
@@ -68,6 +68,7 @@ function panelProps(rows: Row[], allocation: Partial<Pick<MeasurePanelPeriod, "a
       forecastBasisNote: row?.forecast_basis_note ?? null,
       varianceAmount: line.varianceAmount,
       allocationRowCount: 0,
+      undistributed: [],
       allocation: { available: true, vintageDependentCategoryLabels: [] },
       ...allocation,
     };
@@ -614,6 +615,24 @@ describe("the allocation column says little, and says it once", () => {
     one.unmount();
     show([ROWS[0]], { allocationRowCount: 3 });
     expect(screen.getByText("3 allocations")).toBeInTheDocument();
+  });
+
+  it("says what a saved allocation could not distribute, to viewers too", () => {
+    render(<MeasureFundPanel measureId="m" currencyCode="USD" canWrite={false} {...panelProps([ROWS[0]], { allocationRowCount: 3,
+      undistributed: [{ periodId: REPORTED, categoryId: "roads", categoryLabel: "Local roads", amount: 1094822.52,
+        reason: "Missing Population figure (2025): Birch." }] })} />);
+    expect(screen.getByRole("row", { name: /FY26 Q1/ })).toHaveTextContent(
+      "Not distributed: Local roads, $1,094,822.52. Missing Population figure (2025): Birch.");
+  });
+
+  it("says what was not distributed beside the result of applying the ordinance", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ undistributed: [
+      { periodId: REPORTED, categoryId: "roads", categoryLabel: "Local roads", amount: 1094822.52,
+        reason: "Missing Population figure (1999): every recipient." }] }), { status: 201 })));
+    show([ROWS[0]], {});
+    fireEvent.click(screen.getByRole("button", { name: "Apply the ordinance" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Not distributed: Local roads, $1,094,822.52. Missing Population figure (1999): every recipient.");
   });
 
   it("asks for the edition once, however many periods wait on it", () => {

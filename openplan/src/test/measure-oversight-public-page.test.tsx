@@ -442,6 +442,40 @@ beforeEach(() => {
   notFoundMock.mockClear();
 });
 
+describe("money a purpose holds that no area was given", () => {
+  function holdStreets() {
+    const [version] = tableData.measure_allocation_rules as Array<{ rule: { categories: Array<{ distribution: unknown }>; basisDefinitions: unknown[] } }>;
+    version.rule.categories[0].distribution = { kind: "return_to_source", basisId: "population" };
+    version.rule.basisDefinitions = [{ id: "population", label: "Population", statedSourceNote: "PRIVATE source note" }];
+    tableData.measure_recipient_basis_values = [
+      { id: "b1", recipient_id: "r-city", basis_id: "population", vintage_label: "2025", basis_value: "100", basis_source_note: "PRIVATE" }];
+  }
+
+  it("says how much, for which purpose, and which area has no figure", async () => {
+    holdStreets();
+    await renderPage();
+    expect(plain(purposeRow("Local streets and roads", "FY26 Q1").textContent)).toContain(
+      "Not distributed: USD 1,905,686.71. Missing Population figure (2025): Example Valley Transit District.");
+    expect(document.body.textContent).not.toContain("PRIVATE");
+  });
+
+  it("still states the amount when the figures cannot be read, and names nobody", async () => {
+    holdStreets();
+    tableErrors.measure_recipient_basis_values = { message: "PRIVATE-FAILURE" };
+    await renderPage();
+    const row = plain(purposeRow("Local streets and roads", "FY26 Q1").textContent);
+    expect(row).toContain("Not distributed: USD 1,905,686.71.");
+    expect(row).not.toContain("Missing");
+    expect(screen.getByText(/Part of this page could not be loaded/)).toBeInTheDocument();
+  });
+
+  it("reads no figures and says nothing when every purpose is held in common", async () => {
+    await renderPage();
+    expect(document.body.textContent).not.toContain("Not distributed");
+    expect(readLog.some((read) => read.table === "measure_recipient_basis_values")).toBe(false);
+  });
+});
+
 describe("the public measure oversight page", () => {
   function retentionClaims() {
     const base = (tableData.measure_claims as Array<Record<string, unknown>>)[1];

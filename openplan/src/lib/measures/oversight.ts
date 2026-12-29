@@ -1247,6 +1247,8 @@ export type OversightCategoryRow = {
    * and every category printed "Nothing set aside on the record".
    */
   setAsideUnavailable: boolean;
+  /** The part set aside that no recipient was given, and what is missing. */
+  undistributedText?: string;
   /** Σ what has been claimed against it. */
   claimedText: string;
   /** Guard (ii): true when any figure behind this row was typed in by staff. */

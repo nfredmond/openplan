@@ -81,6 +81,7 @@ type Scenario = {
   takes: Array<Record<string, unknown>>;
   /** What the ordinance kept back out of each period, across every year the fund has. */
   reserves: Array<Record<string, unknown>>;
+  basisValues?: Array<Record<string, unknown>>;
   updateReturns: Array<Record<string, unknown>>;
   errors: Record<string, { message: string }>;
   /** The workspace's recorded time zone, read by the statement's date line. */
@@ -107,6 +108,8 @@ function rowsFor(table: string): unknown {
       };
     case "measure_fund_periods":
       return scenario.periods;
+    case "measure_recipient_basis_values":
+      return scenario.basisValues ?? [];
     case "measure_recipients":
       return [{ id: "r-1", measure_fund_id: MEASURE_ID, name: "City of Example Falls", recipient_kind: "municipality" }];
     case "measure_allocation_rules":
@@ -677,6 +680,39 @@ describe("the annual statement route", () => {
       { ...earlier, id: "denied", period_id: "p-2026b", category_id: "access", amount: "50.00", status: "denied" },
     ];
   }
+
+  function holdStreets() {
+    scenario.rules![1].rule = { version: 1, offTheTop: [], reserves: [],
+      basisDefinitions: [{ id: "population", label: "Population", statedSourceNote: "State estimate" }],
+      categories: [{ id: "streets", label: "Street repairs", percentOfAllocable: 100,
+        distribution: { kind: "return_to_source", basisId: "population" } }] };
+    for (const line of scenario.allocations) line.recipient_id = null;
+  }
+
+  it("states what the year could not distribute, without moving any total", async () => {
+    amendYear();
+    for (const line of scenario.allocations) line.recipient_id = null;
+    const before = await (await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext())).text();
+    expect(before).not.toContain("Not distributed");
+    expect(capturedSelects.some((read) => read.table === "measure_recipient_basis_values")).toBe(false);
+    holdStreets();
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    const html = await response.text();
+    const [first, second] = purposeRows(html).map((row) => (row.textContent ?? "").replaceAll("\u00a0", " "));
+    expect(first).toContain("Not distributed: USD 1,000.00. Missing Population figure: City of Example Falls.");
+    expect(second).not.toContain("Not distributed");
+    expect(html.replace(/ <strong class="undistributed">.*?<\/strong>/, "").replace(/\s+/g, " "))
+      .toBe(before.replace(/\s+/g, " "));
+  });
+
+  it("refuses the statement when the figures behind undistributed money cannot be read", async () => {
+    amendYear();
+    holdStreets();
+    scenario.errors.measure_recipient_basis_values = { message: "PRIVATE-FAILURE" };
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toMatch(/<html|PRIVATE-FAILURE/);
+  });
 
   it("reconciles both period rules with the year even when the server returns only one row per page", async () => {
     amendYear();

@@ -280,6 +280,7 @@ describe("the fund panel tells a planner what it does not know", () => {
           forecastBasisNote: null,
           varianceAmount: line.varianceAmount,
           allocationRowCount: 0,
+          undistributed: [],
           allocation: { available: true, vintageDependentCategoryLabels: [] },
         }))}
       />
@@ -321,6 +322,7 @@ describe("the fund panel tells a planner what it does not know", () => {
           forecastBasisNote: null,
           varianceAmount: line.varianceAmount,
           allocationRowCount: 0,
+          undistributed: [],
           allocation: { available: true, vintageDependentCategoryLabels: [] },
         }))}
       />
@@ -418,6 +420,7 @@ describe("the fund panel refuses an allocation that would distribute nothing", (
           forecastBasisNote: null,
           varianceAmount: line.varianceAmount,
           allocationRowCount: 0,
+          undistributed: [],
           allocation: { available: true, vintageDependentCategoryLabels: labels },
         }))}
       />

@@ -6,6 +6,7 @@ import {
   type MeasureAllocationRecord,
   type MeasureAllocationRuleRecord,
   type MeasureFundPeriodRecord,
+  type MeasureRecipientBasisValueRecord,
   type MeasureRecipientRecord,
 } from "@/lib/measures/fund";
 import {
@@ -23,8 +24,9 @@ import {
   toMeasureOffTheTopTakeRead,
   toMeasureReserveRead,
 } from "@/lib/measures/receipts";
-import { readMeasureRows } from "@/lib/measures/fund-reads";
+import { readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { statementPurposes } from "@/lib/measures/statement-purposes";
+import { undistributedMoney } from "@/lib/measures/undistributed";
 import {
   MEASURE_OVERSIGHT_COPY,
   buildMeasureOversightModel,
@@ -280,7 +282,7 @@ export default async function PublicMeasureOversightPage({
         .select("id, measure_fund_id, period_label, fiscal_year_label, period_start, period_end, forecast_amount, forecast_basis_note, received_amount, received_on, receipt_source_note", { count: "exact" })
         .eq("measure_fund_id", fund.id).order("period_start").order("id").range(from, to)),
     readMeasureRows<MeasureRecipientRecord>((from, to) =>
-      supabase.from("measure_recipients").select("id, name, recipient_kind", { count: "exact" })
+      supabase.from("measure_recipients").select("id, name, recipient_kind, is_active", { count: "exact" })
         .eq("measure_fund_id", fund.id).order("id").range(from, to)),
     readMeasureRows<MeasureAllocationRuleRecord>((from, to) =>
       supabase.from("measure_allocation_rules").select("id, measure_fund_id, rule, effective_from", { count: "exact" })
@@ -403,16 +405,31 @@ export default async function PublicMeasureOversightPage({
   });
   const moeSummary = buildMeasureMoeSummary({ records: moeResult.data ?? [] });
 
+  // Money a purpose holds that no city or district was given. Which of them has
+  // no figure is read only when there is some.
+  const allocations = allocationsResult.data ?? [];
+  const rules = rulesResult.data ?? [];
+  let undistributed = undistributedMoney(allocations, rules);
+  if (undistributed.length > 0 && recipientsResult.data) {
+    const recipients = recipientsResult.data;
+    const basisResult = await readMeasureLinks<MeasureRecipientBasisValueRecord>(supabase, "measure_recipient_basis_values",
+      "id, recipient_id, basis_id, vintage_label, basis_value", recipients.map((recipient) => recipient.id));
+    if (!reads.check("which cities and districts have the figures the split needs", basisResult)) {
+      undistributed = undistributedMoney(allocations, rules, { recipients, basisValues: basisResult.data ?? [] });
+    }
+  }
+
   // Each reporting period keeps the purpose and percentage from its saved
   // allocation rule. A later amendment must not relabel earlier amounts.
   const purposes = !periodsResult.error && !rulesResult.error
     ? statementPurposes({
         periods: periodsResult.data ?? [],
         allocationsAvailable: !allocationsResult.error,
-        allocations: allocationsResult.data ?? [],
+        allocations,
         claims: claimsResult.data ?? [],
-        rules: rulesResult.data ?? [],
+        rules,
         currencyCode: fund.currency_code || "USD",
+        undistributed,
       })
     : null;
   const purposeAmountsUnavailable = Boolean(
@@ -747,6 +764,11 @@ export default async function PublicMeasureOversightPage({
                       {row.label}
                       {row.periodLabel ? <span className="block text-xs text-muted-foreground">{row.periodLabel}</span> : null}
                       {row.ruleNote ? <span className="block text-xs text-muted-foreground">{row.ruleNote}</span> : null}
+                      {row.undistributedText ? (
+                        <span className="block text-xs font-medium text-amber-700 dark:text-amber-300 [overflow-wrap:anywhere]">
+                          {row.undistributedText}
+                        </span>
+                      ) : null}
                       {row.isStaffEntered ? (
                         <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-label text-muted-foreground">
                           {MEASURE_OVERSIGHT_COPY.staffEnteredBadge}
