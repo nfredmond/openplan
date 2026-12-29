@@ -116,16 +116,16 @@ describe("assistant RTP registry grants follow-through", () => {
   it("aligns RTP registry preview copy to Grants when funding review is routed there", () => {
     const preview = buildAssistantPreview(buildRtpRegistryContext());
 
-    expect(preview.facts.join(" ")).toContain("Open RTP grants follow-through");
-    expect(preview.operatorCue?.title).toBe("Open RTP grants follow-through");
-    expect(preview.operatorCue?.detail).toContain("grants follow-through");
+    expect(preview.facts).toEqual(["Every board packet is current."]);
+    expect(preview.operatorCue?.title).toBe("Settle funding for RTP packets");
+    expect(preview.operatorCue?.detail).toContain("projects with funding still to settle");
   });
 
   it("aligns RTP registry queue responses to Grants when release review is grants-routed", () => {
     const response = buildAssistantResponse(buildRtpRegistryContext(), "rtp-registry-packets");
 
-    expect(response.summary).toContain("grants follow-through");
-    expect(response.findings.join(" ")).toContain("Open RTP grants follow-through");
-    expect(response.nextSteps.join(" ")).toContain("Work the grants follow-through");
+    expect(response.summary).toBe("Every board packet is current.");
+    expect(response.findings.join(" ")).toContain("projects with funding still to settle");
+    expect(response.nextSteps).toEqual(["[Settle funding for RTP packets](/grants#grants-gap-resolution-lane)."]);
   });
 });

@@ -241,7 +241,7 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
   }
 
   return <section className="rounded-lg border border-border bg-background p-3 text-foreground" aria-label="Project provider task">
-    <Button type="button" variant="outline" className={`${outlineButtonClass} w-full`} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>Project task · choose provider</Button>
+    <Button type="button" variant="outline" className={`${outlineButtonClass} w-full`} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>Ask about this project with your own AI</Button>
     {expanded && <div className="mt-3 space-y-4">
       <p className="text-sm">Ask about this project&apos;s stored name, summary and status, or draft a submittal. Only that project record and your question go to the selected provider. Documents and other project records are outside this task.</p>
       {error && <p role="alert" className="rounded border border-[color:color-mix(in_srgb,var(--status-urgent)_35%,transparent)] p-2 text-sm text-[color:var(--status-urgent)]">{error}</p>}

@@ -63,7 +63,7 @@ function build(options: { transcriptions?: Record<string, TranscriptionRecord> |
     cycle: { title: "2050 Regional Plan — Draft" } as never,
     linkedProjects: normalizeRtpLinkedProjects(options.links ?? LINKS),
     options: {
-      horizonBands: BANDS,
+      horizonBands: [...BANDS].reverse(),
       transcriptions: options.transcriptions === undefined ? {} : options.transcriptions,
       calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
     },
@@ -159,7 +159,7 @@ describe("rtpProjectListCsvFilename", () => {
     cycle: { title } as never,
     linkedProjects: [],
     options: {
-      horizonBands: BANDS,
+      horizonBands: [...BANDS].reverse(),
       transcriptions: {},
       calendar: timeZone ? ({ timeZone, source: "workspace_setting" } as const) : null,
     },

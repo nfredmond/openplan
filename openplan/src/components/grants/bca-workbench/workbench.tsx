@@ -4,7 +4,8 @@ import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { bcaDraftSchema, bcaRetainedSaveSchema, readBcaDraft, type BcaDraftBasis } from "@/lib/bca/workbench/draft";
-import { formatBcaSavedAt, type BcaLatestVersionRead } from "@/lib/bca/workbench/latest-version";
+import type { BcaLatestVersionRead } from "@/lib/bca/workbench/latest-version";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   bcaDocumentSchema,
   type BcaDocument,
@@ -66,22 +67,23 @@ function PlaceLines({ heading, snapshot }: { heading: string; snapshot: BcaProje
   </div>;
 }
 /** Which analysis is open, in plain words, and the choice a blank one needs. */
-function OpenAnalysisLine({ basis, recovered, latest, blankUnchosen, disabled, onOpenLatest }: {
+function OpenAnalysisLine({ basis, recovered, latest, blankUnchosen, disabled, onOpenLatest, calendar }: {
   basis: BcaDraftBasis; recovered: boolean; latest: BcaLatestVersionRead; blankUnchosen: boolean;
-  disabled: boolean; onOpenLatest: () => void;
+  disabled: boolean; onOpenLatest: () => void; calendar: WorkspaceCalendar | null;
 }) {
+  const when = (value: string) => formatWorkspaceRecordTime(value, calendar);
   const openLatest = latest.status === "found" && <button className="underline" disabled={disabled} onClick={onOpenLatest}>Open latest saved version</button>;
   if (blankUnchosen) return <div role="alert" className="space-y-1 rounded border border-amber-600 p-3 text-sm">
     <p>{latest.status === "failed" ? "Saved versions could not be read. That does not mean none exist."
-      : latest.status === "unreadable" ? `The latest saved version${latest.createdAt ? ` (${formatBcaSavedAt(latest.createdAt)})` : ""} cannot be opened here.`
-      : `This project has a version saved ${latest.status === "found" ? formatBcaSavedAt(latest.createdAt) : ""}.`}</p>
+      : latest.status === "unreadable" ? `The latest saved version${latest.createdAt ? ` (${when(latest.createdAt)})` : ""} cannot be opened here.`
+      : `This project has a version saved ${latest.status === "found" ? when(latest.createdAt) : ""}.`}</p>
     <p>{latest.status === "found" ? "Saving is off until you open it or start a blank analysis." : "Saving is off until you reload or start a blank analysis."} {openLatest}</p>
   </div>;
-  const from = basis.kind === "saved" ? `the version saved ${formatBcaSavedAt(basis.savedAt)}` : null;
+  const from = basis.kind === "saved" ? `the version saved ${when(basis.savedAt)}` : null;
   const newer = latest.status === "found" && !(basis.kind === "saved" && basis.id === latest.id);
   return <p className="text-sm">
     {recovered ? `Open: this tab's draft${from ? `, started from ${from}` : ""}.` : from ? `Open: ${from}.` : "Open: a blank analysis."}
-    {newer ? <> Latest saved: {formatBcaSavedAt(latest.createdAt)}. {openLatest}</>
+    {newer ? <> Latest saved: {when(latest.createdAt)}. {openLatest}</>
       /* A draft started from the latest version still needs a way back to it. */
       : recovered && openLatest ? <> {openLatest}</> : null}
   </p>;
@@ -96,6 +98,7 @@ export function BcaWorkbench({
   projectPlace,
   latestSaved,
   safety = { status: "read", plans: [], plansNotShown: 0 },
+  calendar = null,
 }: {
   models: BcaModelEvidence[];
   /** Saved safety plans on this project, offered on the Evidence tab. */
@@ -108,7 +111,10 @@ export function BcaWorkbench({
   projectPlace: BcaProjectPlaceRead;
   /** The project's latest saved version. With no draft in this tab, it opens. */
   latestSaved: BcaLatestVersionRead;
+  /** The workspace's calendar. A saved version's time reads the same for everyone, with the zone named. */
+  calendar?: WorkspaceCalendar | null;
 }) {
+  const when = (value: string) => formatWorkspaceRecordTime(value, calendar);
   const {confirm,confirmDialog}=useConfirmDialog();
   const [currentPlace, setCurrentPlace] = useState(projectPlace);
   const [latest, setLatest] = useState(latestSaved);
@@ -176,7 +182,7 @@ export function BcaWorkbench({
     if (!await confirm({headline: "Latest saved analysis", prompt: "Open the latest saved version?",consequence:"It replaces the analysis open in this tab. Download analysis JSON first to keep unsaved edits.",confirmLabel:"Open saved version"})) return;
     open(latest.document, { kind: "saved", id: latest.id, savedAt: latest.createdAt });
     setTab(tabs[0]);
-    setNotice(`Opened the version saved ${formatBcaSavedAt(latest.createdAt)}.`);
+    setNotice(`Opened the version saved ${when(latest.createdAt)}.`);
   }
   async function startBlank() {
     if (pending) return;
@@ -287,7 +293,7 @@ export function BcaWorkbench({
       setRecovered(false);
       setLatest({ status: "found", id: request.id, createdAt: payload.version.created_at, document: request.document });
       setNotice(
-        `${request !== initial ? "The place is unchanged. " : ""}Saved an immutable version at ${new Date(payload.version.created_at).toLocaleString("en-US")}. Further edits create a new version.`,
+        `${request !== initial ? "The place is unchanged. " : ""}Saved an immutable version, ${when(payload.version.created_at)}. Further edits create a new version.`,
       );
     } catch (e) {
       setNotice(
@@ -455,7 +461,7 @@ export function BcaWorkbench({
           ? ""
           : "Your workspace role permits reading and local analysis, but not saving project records."}
       </p>
-      {loaded && <OpenAnalysisLine basis={basis} recovered={recovered} latest={latest}
+      {loaded && <OpenAnalysisLine calendar={calendar} basis={basis} recovered={recovered} latest={latest}
         blankUnchosen={blankUnchosen} disabled={invalidMoney || !!pending || busy} onOpenLatest={() => void openLatest()} />}
       {notice && (
         <p
@@ -1032,7 +1038,7 @@ export function BcaWorkbench({
           {versions.map((v) => (
             <div className="space-y-2 rounded border p-4" key={v.id}>
               <p className="font-medium">
-                {new Date(v.created_at).toLocaleString("en-US")}
+                {when(v.created_at)}
               </p>
               <p className="break-all text-xs">
                 Author {v.created_by}; analysis SHA-256 {v.inputHash}

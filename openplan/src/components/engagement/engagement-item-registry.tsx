@@ -10,7 +10,6 @@ import {
   ENGAGEMENT_ITEM_SOURCE_TYPES,
   ENGAGEMENT_ITEM_STATUSES,
   engagementStatusTone,
-  formatEngagementDateTime,
   titleizeEngagementValue,
 } from "@/lib/engagement/catalog";
 import {
@@ -20,7 +19,10 @@ import {
 } from "@/lib/engagement/geometry";
 import { LocationDisplayMap } from "./location-display-map";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { inspectHiddenCharacters } from "@/lib/engagement/hidden-character-inspection";
 import { EngagementTextInspection } from "./engagement-text-inspection";
+import { useFocusReturn } from "@/lib/ui/use-focus-return";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type CategoryOption = {
   id: string;
@@ -65,12 +67,53 @@ function parseCoordinateInput(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
+/** The campaign as it was set up when a comment arrived. */
+type CampaignDefinition = { id: string; campaign: { instructions?: string }; categories: Array<{ id: string; label: string }> };
+type EarlierCopy = {
+  id: string;
+  event: string;
+  recorded_at: string;
+  reason: string | null;
+  record: { title: string | null; body: string; status: string; hasPhoto?: boolean };
+};
+
+function CommentHistory({ item, definition, history, calendar }: { item: ItemRecord; definition: CampaignDefinition | null; history: EarlierCopy[]; calendar: WorkspaceCalendar | null }) {
+  return (
+    <div className="space-y-3">
+      {definition ? (
+        <>
+          <p>Category name when it arrived: {definition.categories.find((category) => category.id === item.category_id)?.label ?? "Not in the list then"}</p>
+          <p>Instructions when it arrived: {definition.campaign.instructions ?? "None"}</p>
+          <p className="break-all text-xs">Setup version {definition.id}</p>
+        </>
+      ) : (
+        <p>The wording this person saw was not kept. It may differ from today&apos;s.</p>
+      )}
+      <p className="font-medium">Earlier copies: {history.length}</p>
+      {history.length === 0 ? <p>This comment arrived before copies were kept and has not been edited since.</p> : null}
+      {history.map((entry) => (
+        <article key={entry.id} className="space-y-2 border-l-2 border-border pl-3">
+          <p>{titleizeEngagementValue(entry.event)} · {formatWorkspaceRecordTime(entry.recorded_at, calendar)} · {titleizeEngagementValue(entry.record.status)}</p>
+          {entry.reason ? <p>{entry.reason}</p> : null}
+          {entry.record.hasPhoto ? (
+            <a className="underline" href={`/api/engagement/campaigns/${item.campaign_id}/attachments?itemId=${item.id}&historyId=${entry.id}`} target="_blank" rel="noreferrer">Open original photograph</a>
+          ) : null}
+          {entry.record.title !== null ? <EngagementTextInspection text={entry.record.title} label="Earlier title" /> : null}
+          <EngagementTextInspection text={entry.record.body} label="Earlier comment" />
+        </article>
+      ))}
+    </div>
+  );
+}
+
 function ItemRow({
   item,
   categories,
+  calendar,
 }: {
   item: ItemRecord;
   categories: CategoryOption[];
+  calendar: WorkspaceCalendar | null;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(item.title ?? "");
@@ -82,14 +125,44 @@ function ItemRow({
   const [reviewReason, setReviewReason] = useState("");
   const [latitude, setLatitude] = useState(item.latitude?.toString() ?? "");
   const [longitude, setLongitude] = useState(item.longitude?.toString() ?? "");
-  const [definition, setDefinition] = useState<{id:string;campaign:{instructions?:string};categories:Array<{id:string;label:string;description:string|null}>}|null|undefined>(undefined);
-  const [history, setHistory] = useState<Array<{ id: string; event: string; recorded_at: string; reason: string | null; record: { title: string | null; body: string; status: string; hasPhoto?: boolean } }> | null>(null);
+  const [definition, setDefinition] = useState<CampaignDefinition | null>(null);
+  const [history, setHistory] = useState<EarlierCopy[] | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [recordDetails, returnFocus] = useFocusReturn<HTMLDivElement>();
   const [removeGeometry, setRemoveGeometry] = useState(false);
   const [removePhoto, setRemovePhoto] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const storedGeometry = readStoredEngagementGeometry(item.geometry ?? null);
   const votesCount = typeof item.votes_count === "number" ? item.votes_count : 0;
+  const hiddenCharacters = useMemo(
+    () => inspectHiddenCharacters(item.title ?? "").total + inspectHiddenCharacters(item.body).total,
+    [item.title, item.body]
+  );
+
+  async function loadHistory() {
+    const unread = "History could not be loaded. Try again.";
+    setHistoryError(null);
+    setIsLoadingHistory(true);
+    try {
+      const response = await fetch(`/api/engagement/campaigns/${item.campaign_id}/items/${item.id}/history`);
+      const payload = await response.json();
+      if (response.ok) {
+        setHistory(payload.history);
+        setDefinition(payload.definition);
+      } else {
+        setHistoryError(payload.error || unread);
+      }
+    } catch {
+      // No answer, or one that is not ours. The browser's own wording helps nobody.
+      setHistoryError(unread);
+    } finally {
+      setIsLoadingHistory(false);
+      // The copies when they loaded, the button when they did not.
+      returnFocus("history");
+    }
+  }
 
   /** True when the server saved the change. */
   async function submitItem(nextStatus?: string): Promise<boolean> {
@@ -152,15 +225,6 @@ function ItemRow({
 
   return (
     <div className="module-record-row" id={`contribution-${item.id}`}>
-      <p className="text-xs text-muted-foreground">Contribution {item.id}. Earlier copies and review history are retained privately.</p>
-      <Button type="button" variant="outline" className="h-auto w-full whitespace-normal" onClick={async () => {
-        const response = await fetch(`/api/engagement/campaigns/${item.campaign_id}/items/${item.id}/history`);
-        const payload = await response.json();
-        if (!response.ok) { setError(payload.error || "History could not be loaded."); return; }
-        setHistory(payload.history);setDefinition(payload.definition);
-      }}>Read original and review history</Button>
-      {definition!==undefined?<p className="text-sm break-words">{definition?`Received under configuration ${definition.id}. Category then: ${definition.categories.find(category=>category.id===item.category_id)?.label??'Not assigned in this definition'}. Instructions then: ${definition.campaign.instructions??'Not supplied'}`:'Historical configuration unavailable. Current wording is not evidence of what this participant saw.'}</p>:null}
-      {history ? <details open><summary>Restricted staff history, {history.length} copies</summary>{history.length === 0 ? <p>Historical copies are unavailable. This item predates retained history and has not been edited since.</p> : history.map((entry) => <article key={entry.id} className="my-3 rounded border p-3"><p>{entry.event} · {formatEngagementDateTime(entry.recorded_at)} · {entry.record.status}</p><p>{entry.reason}</p>{entry.record.hasPhoto?<a className="underline" href={`/api/engagement/campaigns/${item.campaign_id}/attachments?itemId=${item.id}&historyId=${entry.id}`} target="_blank" rel="noreferrer">Open original photograph</a>:null}{entry.record.title !== null ? <EngagementTextInspection text={entry.record.title} label="Historical comment title" /> : null}<EngagementTextInspection text={entry.record.body} label="Historical comment body" /></article>)}</details> : null}
       {storedGeometry ? <label className="flex gap-2 text-sm"><input type="checkbox" checked={removeGeometry} onChange={(event) => setRemoveGeometry(event.target.checked)} />Withhold the drawing and coordinates from the public copy</label> : null}
       {item.photo_url ? <label className="flex gap-2 text-sm"><input type="checkbox" checked={removePhoto} onChange={(event) => setRemovePhoto(event.target.checked)} />Withhold photograph from the public copy</label> : null}
       <div className="module-record-head">
@@ -188,11 +252,9 @@ function ItemRow({
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <h3 className="module-record-title text-[1rem]">{title || "Untitled feedback item"}</h3>
-              <p className="module-record-stamp">Updated {formatEngagementDateTime(item.updated_at)}</p>
+              <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(item.updated_at, calendar)}</p>
             </div>
-            {item.title !== null ? <EngagementTextInspection text={item.title} label="Saved comment title" /> : null}
-            <EngagementTextInspection text={item.body} label="Saved comment body" />
-            <p className="text-xs text-muted-foreground">Inspection shows saved text. Unsaved edits remain in the fields below.</p>
+            <p dir="auto" className="whitespace-pre-wrap break-words text-sm" style={{ unicodeBidi: "plaintext" }}>{item.body}</p>
             {item.photo_url ? (
               // eslint-disable-next-line @next/next/no-img-element -- short-TTL signed URL from the private engagement-photos bucket
               <img
@@ -201,6 +263,26 @@ function ItemRow({
                 className="mt-2 h-24 w-24 rounded-[0.5rem] border border-border/70 object-cover"
               />
             ) : null}
+            <details className="min-w-0 text-sm">
+              <summary className="cursor-pointer py-1 text-muted-foreground">
+                Record details{hiddenCharacters > 0 ? `, ${hiddenCharacters} hidden character${hiddenCharacters === 1 ? "" : "s"}` : ""}
+              </summary>
+              <div ref={recordDetails} className="mt-2 space-y-3 break-words">
+                <p className="break-all text-xs">Comment {item.id}</p>
+                {item.title !== null ? <EngagementTextInspection text={item.title} label="Saved comment title" /> : null}
+                <EngagementTextInspection text={item.body} label="Saved comment body" />
+                {history ? (
+                  <div data-focus-key="history" tabIndex={-1}>
+                    <CommentHistory item={item} definition={definition} history={history} calendar={calendar} />
+                  </div>
+                ) : (
+                  <Button type="button" variant="outline" size="sm" data-focus-key="history" disabled={isLoadingHistory} onClick={() => void loadHistory()}>
+                    {isLoadingHistory ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Show the original and earlier copies
+                  </Button>
+                )}
+                {historyError ? <p role="alert" className="text-destructive">{historyError}</p> : null}
+              </div>
+            </details>
           </div>
         </div>
       </div>
@@ -369,11 +451,13 @@ export function EngagementItemRegistry({
   categories,
   counts,
   canWrite = true,
+  calendar = null,
 }: {
   items: ItemRecord[];
   categories: CategoryOption[];
   counts: RegistryCounts;
   canWrite?: boolean;
+  calendar?: WorkspaceCalendar | null;
 }) {
   const [page, setPage] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -542,7 +626,7 @@ export function EngagementItemRegistry({
           <span>Page {activePage + 1} of {pageCount}. {filteredItems.length} matching contributions.</span>
           <Button type="button" variant="outline" disabled={activePage + 1 >= pageCount} onClick={() => { setPage(activePage + 1); setSelectedId(null); }}>Next page</Button>
         </div>
-        <p className="text-sm text-muted-foreground">The map shows located contributions on this page. Select a map marker or a list entry to review it.</p>
+        <p className="text-sm text-muted-foreground">Select a list entry or an available map marker to review a contribution.</p>
         <LocationDisplayMap items={mapItems} onSelectItem={setSelectedId}/>
         <div className="grid gap-4 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,3fr)]">
           <nav aria-label="Contributions on this page" className="space-y-2">{pageItems.map((item) => <button type="button" key={item.id} onClick={() => setSelectedId(item.id)} aria-current={selected?.id === item.id ? "true" : undefined} className={`block w-full rounded border p-3 text-left text-sm ${selected?.id === item.id ? "border-primary bg-secondary" : ""}`}>
@@ -550,7 +634,7 @@ export function EngagementItemRegistry({
           </button>)}</nav>
           {selected ? <div className="min-w-0 space-y-3">
             {!hasEngagementLocation(selected) ? <p>This contribution describes its location in words or has no mapped location.</p> : null}
-            <fieldset className="min-w-0" disabled={!canWrite}><ItemRow key={`${selected.id}:${selected.updated_at}`} item={selected} categories={categories} /></fieldset>
+            <fieldset className="min-w-0" disabled={!canWrite}><ItemRow key={`${selected.id}:${selected.updated_at}`} item={selected} categories={categories} calendar={calendar} /></fieldset>
             <Button type="button" variant="outline" disabled={filteredItems.indexOf(selected) === filteredItems.length - 1} onClick={() => {
               const next = filteredItems.indexOf(selected) + 1; setPage(Math.floor(next / 25)); setSelectedId(filteredItems[next]?.id ?? null);
             }}>Review next contribution</Button>

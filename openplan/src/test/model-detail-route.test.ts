@@ -42,9 +42,6 @@ const plansSelectMock = vi.fn(() => ({ eq: plansEqWorkspaceMock }));
 
 const modelLinksEqMock = vi.fn();
 const modelLinksSelectMock = vi.fn(() => ({ eq: modelLinksEqMock }));
-const modelLinksDeleteEqMock = vi.fn().mockResolvedValue({ error: null });
-const modelLinksDeleteMock = vi.fn(() => ({ eq: modelLinksDeleteEqMock }));
-const modelLinksInsertMock = vi.fn().mockResolvedValue({ error: null });
 
 const networkVersionMaybeSingleMock = vi.fn();
 const networkVersionEqMock = vi.fn(() => ({ maybeSingle: networkVersionMaybeSingleMock }));
@@ -86,8 +83,6 @@ const fromMock = vi.fn((table: string) => {
   if (table === "model_links") {
     return {
       select: modelLinksSelectMock,
-      delete: modelLinksDeleteMock,
-      insert: modelLinksInsertMock,
     };
   }
   if (table === "network_package_versions") {
@@ -307,48 +302,8 @@ describe("/api/models/[modelId]", () => {
     );
   });
 
-  it("PATCH restores prior model links when metadata update fails after link replacement", async () => {
-    modelUpdateSingleMock.mockResolvedValueOnce({
-      data: null,
-      error: { message: "write failed", code: "23505" },
-    });
-
-    const response = await patchModelDetail(
-      new NextRequest(`http://localhost/api/models/${MODEL_ID}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          title: "Countywide ABM setup v2",
-          links: [{ linkType: "plan", linkedId: PLAN_ID, label: "Updated link" }],
-        }),
-      }),
-      { params: Promise.resolve({ modelId: MODEL_ID }) }
-    );
-
-    expect(response.status).toBe(500);
-    expect(await response.json()).toMatchObject({
-      error: "Failed to update model metadata. Previous links were restored.",
-    });
-    expect(modelLinksDeleteMock).toHaveBeenCalledTimes(2);
-    expect(modelLinksInsertMock).toHaveBeenNthCalledWith(1, [
-      expect.objectContaining({
-        model_id: MODEL_ID,
-        link_type: "plan",
-        linked_id: PLAN_ID,
-        label: "Updated link",
-      }),
-    ]);
-    expect(modelLinksInsertMock).toHaveBeenNthCalledWith(2, [
-      expect.objectContaining({
-        model_id: MODEL_ID,
-        link_type: "plan",
-        linked_id: PLAN_ID,
-        label: "Previous link",
-      }),
-    ]);
-  });
-
-  it("PATCH names a zero-row model update as a refused write and still restores the links", async () => {
+  // Link changes are covered against stored rows in plan-and-model-link-changes.test.ts.
+  it("PATCH names a zero-row model update as a refused write and changes no link", async () => {
     // PGRST116 is `.single()` saying the UPDATE matched nothing, not a server
     // fault. loadModelAccess already read this model through the caller's own
     // client and models.write already passed, so the row was refused beneath
@@ -364,7 +319,7 @@ describe("/api/models/[modelId]", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           title: "Countywide ABM setup v2",
-          links: [{ linkType: "plan", linkedId: PLAN_ID, label: "Updated link" }],
+          addLinks: [{ linkType: "plan", linkedId: PLAN_ID }],
         }),
       }),
       { params: Promise.resolve({ modelId: MODEL_ID }) }
@@ -379,18 +334,10 @@ describe("/api/models/[modelId]", () => {
       expect.objectContaining({
         modelId: MODEL_ID,
         workspaceId: WORKSPACE_ID,
-        linksRestored: true,
       })
     );
     expect(mockAudit.error).not.toHaveBeenCalledWith("model_update_failed", expect.anything());
-    expect(modelLinksInsertMock).toHaveBeenNthCalledWith(2, [
-      expect.objectContaining({
-        model_id: MODEL_ID,
-        link_type: "plan",
-        linked_id: PLAN_ID,
-        label: "Previous link",
-      }),
-    ]);
+    expect(fromMock).not.toHaveBeenCalledWith("model_links");
   });
 
   it("PATCH refuses a viewer and updates nothing", async () => {

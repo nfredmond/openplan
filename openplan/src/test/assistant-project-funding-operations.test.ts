@@ -362,7 +362,6 @@ describe("project and program funding operations", () => {
     expect(action?.reason).toContain("Verify eligibility and award terms");
     expect(action?.reason).toContain("responsible human approval before linking");
     expect(action?.reason).toContain("does not authorize a link");
-    expect(action?.auditNote).toContain("After human approval");
     const panel = links.find((link) => link.id === `${context.kind}-funding-agent`);
     expect(panel?.statusLabel).toBe("1 suggested link");
     expect(panel?.reason).toContain("suggested invoice award link");
@@ -397,7 +396,6 @@ describe("project and program funding operations", () => {
     expect(action?.reason).toContain("Verify eligibility and award terms");
     expect(action?.reason).toContain("responsible human approval before linking");
     expect(action?.reason).toContain("does not authorize a link");
-    expect(action?.auditNote).toContain("After human approval");
     const panel = links.find((link) => link.id === `${context.kind}-funding-agent`);
     expect(panel?.statusLabel).toBe("1 suggested link");
     expect(panel?.reason).toContain("suggested invoice award link");

@@ -40,12 +40,12 @@ import { SAFETY_PDO_COMPARABILITY_CAVEAT } from "@/lib/safety/caveats";
  * safe.
  */
 
-export type CrashFacetCounts = Partial<Record<CrashFacetId, Record<string, number>>>;
+export type CrashFacetCounts = Partial<Record<CrashFacetId, Record<string, number | null>>>;
 
 type CrashFilterPanelProps = {
   selection: CrashFilterSelection;
   onChange: (next: CrashFilterSelection) => void;
-  /** How many of the crashes ON SCREEN carry each value. */
+  live?: boolean;
   counts?: CrashFacetCounts;
   /**
    * The acquisition's (or live read's) `dimension_coverage`. Untyped on purpose
@@ -82,7 +82,7 @@ function FacetControl({
   facet: CrashFacetDefinition;
   selection: CrashFilterSelection;
   onChange: (next: CrashFilterSelection) => void;
-  counts?: Record<string, number>;
+  counts?: Record<string, number | null>;
   dimensionCoverage?: unknown;
   severityCompleteness?: string;
 }) {
@@ -106,7 +106,7 @@ function FacetControl({
           // Likewise a facet the source does not record: every crash lacks the
           // value, so "(0)" beside each option would be a count of nothing.
           const filteredOut = chosen.length > 0 && !active;
-          const count = filteredOut || availability.state === "not_supplied" ? undefined : counts?.[value];
+          const count = filteredOut || availability.disabled || !counts ? undefined : counts[value] ?? null;
           const notCovered = facet.id === "severity" && (
             (severityCompleteness === "fatal_only" && ["severe_injury", "injury", "pdo"].includes(value))
             || (severityCompleteness === "fatal_injury_only" && ["severe_injury", "pdo"].includes(value))
@@ -126,7 +126,7 @@ function FacetControl({
               {/* The count is only ever appended when it exists. A "(0)" on a
                   value the current view has none of is fine; a "(0)" on a value
                   nothing was counted for would be a fabricated zero. */}
-              {notCovered ? " (not covered)" : typeof count === "number" ? ` (${count.toLocaleString("en-US")})` : ""}
+              {notCovered ? " (not covered)" : count === null ? " (count unavailable)" : typeof count === "number" ? ` (${count.toLocaleString("en-US")})` : ""}
             </button>
           );
         })}
@@ -147,6 +147,7 @@ export function CrashFilterPanel({
   dimensionCoverage,
   severityCompleteness,
   sourceConfigured,
+  live,
   noSourceMessage,
 }: CrashFilterPanelProps) {
   if (!sourceConfigured) {
@@ -169,6 +170,13 @@ export function CrashFilterPanel({
 
   return (
     <section className="flex flex-col gap-3 rounded-lg border p-4" aria-label="Crash filters">
+      {counts && (
+        <p className="text-xs text-muted-foreground">
+          {live
+            ? "Counts include only the crashes shown on the map from this live read."
+            : "Counts include matching stored crashes in this area, even those beyond the map limit."}
+        </p>
+      )}
       <div className="flex flex-wrap gap-x-6 gap-y-3">
         {CRASH_FILTER_FACETS.map((facet) => (
           <FacetControl
@@ -176,22 +184,12 @@ export function CrashFilterPanel({
             facet={facet}
             selection={selection}
             onChange={onChange}
-            counts={counts?.[facet.id]}
+            counts={counts && (counts[facet.id] ?? {})}
             dimensionCoverage={dimensionCoverage}
             severityCompleteness={severityCompleteness}
           />
         ))}
       </div>
-      {/* WHAT THE NUMBERS IN BRACKETS COUNT. Not the record — the collisions
-          currently drawn, which a stored query has already filtered in Postgres
-          and capped. Unlabelled, "Fatal (3)" under an active filter reads as
-          "this corridor had three fatal crashes". */}
-      {counts && (
-        <p className="text-xs text-muted-foreground">
-          Counts are of the collisions currently on the map, so they change as you filter and they
-          exclude anything beyond the display cap or without coordinates.
-        </p>
-      )}
       {pdoExcluded && (
         <p className="text-xs text-muted-foreground">{SAFETY_PDO_COMPARABILITY_CAVEAT}</p>
       )}

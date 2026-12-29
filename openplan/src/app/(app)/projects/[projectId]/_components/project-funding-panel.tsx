@@ -199,6 +199,9 @@ function awardMatchText(amount: number | string | null | undefined, posture: str
   return Number(amount ?? 0) !== 0 ? fmtCurrency(amount) : "not required";
 }
 
+/** A posture label is a phrase. It wraps inside its column instead of running over the next one. */
+const WRAPPING_BADGE = "max-w-full whitespace-normal";
+
 export function ProjectFundingPanel({
   projectId,
   timeZone,
@@ -359,7 +362,7 @@ export function ProjectFundingPanel({
             <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
               <h3 className="text-sm font-semibold text-foreground">Committed and likely funding</h3>
               <div className="mt-2">
-                <StatusBadge tone={projectFundingStackTone(fundingStackSummary.pipelineStatus)}>{fundingStackSummary.pipelineLabel}</StatusBadge>
+                <StatusBadge className={WRAPPING_BADGE} tone={projectFundingStackTone(fundingStackSummary.pipelineStatus)}>{fundingStackSummary.pipelineLabel}</StatusBadge>
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
@@ -384,7 +387,7 @@ export function ProjectFundingPanel({
             <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
               <h3 className="text-sm font-semibold text-foreground">Reimbursement claims</h3>
               <div className="mt-2">
-                <StatusBadge tone={projectFundingReimbursementTone(fundingStackSummary.reimbursementStatus)}>
+                <StatusBadge className={WRAPPING_BADGE} tone={projectFundingReimbursementTone(fundingStackSummary.reimbursementStatus)}>
                   {fundingStackSummary.reimbursementLabel}
                 </StatusBadge>
               </div>
@@ -450,7 +453,8 @@ export function ProjectFundingPanel({
                     <p className="mt-1 text-label text-muted-foreground">{lane.amount !== null ? [fmtCurrency(lane.amount), lane.amountLabel].filter(Boolean).join(" ") : "No amount"}</p>
                   </div>
                   <div>
-                    <StatusBadge tone={projectFundingProfileScanTone(lane.status)}>{lane.statusLabel}</StatusBadge>
+                    {/* A grid child may be narrower than its content (globals.css), and a badge alone does not wrap. */}
+                    <StatusBadge className={WRAPPING_BADGE} tone={projectFundingProfileScanTone(lane.status)}>{lane.statusLabel}</StatusBadge>
                   </div>
                   <p className="text-sm leading-relaxed text-muted-foreground">{lane.detail}</p>
                   <p className="text-sm leading-relaxed text-foreground">{lane.nextAction}</p>

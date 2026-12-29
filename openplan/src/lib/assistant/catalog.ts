@@ -349,7 +349,6 @@ export type AssistantQuickLink = {
   reason?: string;
   approval?: "safe" | "review" | "approval_required";
   auditEvent?: string;
-  auditNote?: string;
   workflowId?: string;
   prompt?: string;
   promptLabel?: string;
@@ -366,27 +365,11 @@ export type AssistantOperationGroup = {
   items: AssistantQuickLink[];
 };
 
-export type AssistantOperationLead = {
-  label: string;
-  detail: string;
-  statusLabel?: string;
-};
-
 export type AssistantOperationSummary = {
   total: number;
   actNow: number;
   reviewSoon: number;
   supportContext: number;
-  approvalRequired: number;
-  leadOperation: AssistantOperationLead | null;
-};
-
-export type AssistantOperationExecutionSummary = {
-  navigateOnly: number;
-  futureAgentAction: number;
-  safe: number;
-  review: number;
-  approvalRequired: number;
 };
 
 export type AssistantBoardStateCue = {
@@ -394,6 +377,8 @@ export type AssistantBoardStateCue = {
   title: string;
   detail: string;
   items?: string[];
+  /** Where the work is done. */
+  href?: string;
 };
 
 export type AssistantPreview = {
@@ -412,6 +397,8 @@ export type AssistantResponse = {
   workflowId: string;
   label: string;
   title: string;
+  /** Set when a typed question got a standard summary, because no AI read it. */
+  note?: string;
   summary: string;
   findings: string[];
   nextSteps: string[];
@@ -426,8 +413,8 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
     {
       id: "workspace-overview",
       label: "Workspace overview",
-      description: "Summarize the active planning workspace and recent activity.",
-      prompt: "Give me the workspace brief and what to do next.",
+      description: "Your latest project and what needs doing next.",
+      prompt: "What needs doing next in this workspace?",
     },
     {
       id: "workspace-funding",
@@ -437,8 +424,8 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
     },
     {
       id: "analysis-focus",
-      label: "Analysis focus",
-      description: "Point at the analysis most worth reading right now.",
+      label: "Analysis",
+      description: "What to read next in Analysis Studio.",
       prompt: "Which analysis should I look at next, and why?",
     },
   ],
@@ -446,40 +433,40 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
     {
       id: "analysis-focus",
       label: "Studio brief",
-      description: "Summarize the current analysis posture and attached run context.",
-      prompt: "Summarize the current Analysis Studio posture and what I should review next.",
+      description: "The run you have open and what to check next.",
+      prompt: "What should I review next in Analysis Studio?",
     },
     {
       id: "run-compare",
       label: "Compare runs",
-      description: "Explain current-vs-baseline movement when both runs are present.",
-      prompt: "Compare the current run against the baseline and call out the important score shifts.",
+      description: "How this run differs from the baseline.",
+      prompt: "How does this run compare with the baseline?",
     },
   ],
   project: [
     {
       id: "project-brief",
       label: "Project brief",
-      description: "Summarize status, controls, and decision-useful context for the project.",
-      prompt: "Give me the project brief and the next operator move.",
+      description: "Status, funding and stage gates for this project.",
+      prompt: "Where does this project stand, and what is next?",
     },
     {
       id: "project-blockers",
       label: "Blockers",
-      description: "Surface open risks, issues, and gate blockers.",
+      description: "Open risks, issues and gates on hold.",
       prompt: "What is blocking this project right now?",
     },
     {
       id: "project-funding",
-      label: "Funding posture",
-      description: "Show funding-gap pressure, linked opportunities, and grant timing around this project.",
-      prompt: "What funding opportunities or funding gaps need action on this project right now?",
+      label: "Funding",
+      description: "Linked grants, deadlines and the funding gap.",
+      prompt: "What funding work does this project need?",
     },
     {
       id: "project-data",
-      label: "Data readiness",
-      description: "Show linked dataset coverage and run support around this project.",
-      prompt: "How strong is the data and analysis support for this project?",
+      label: "Data",
+      description: "Datasets and runs behind this project.",
+      prompt: "What data and analysis does this project have?",
     },
   ],
   rtp_registry: [
@@ -492,8 +479,8 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
       // actually counts is packets that need regenerating and cycles that never
       // had one, which is what this now says.
       description:
-        "Summarize the RTP cycle registry, which board packets need regenerating or have never been made, and the next operator move.",
-      prompt: "Give me the RTP registry brief and the next operator move.",
+        "Your RTP cycles and which board packets need making again or have never been made.",
+      prompt: "Where do our RTP cycles stand, and what is next?",
     },
     {
       id: "rtp-registry-generate",
@@ -518,8 +505,8 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
     {
       id: "rtp-brief",
       label: "RTP brief",
-      description: "Summarize cycle readiness, the state of its board packet, and the next operator move.",
-      prompt: "Give me the RTP cycle brief and the next operator move.",
+      description: "Where this cycle and its board packet stand.",
+      prompt: "Where does this RTP cycle stand, and what is next?",
     },
     {
       id: "rtp-packet-generate",
@@ -544,13 +531,13 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
     {
       id: "plan-brief",
       label: "Plan brief",
-      description: "Summarize plan readiness, linked evidence, and the next operator move.",
-      prompt: "Give me the plan brief and the next operator move.",
+      description: "Where this plan stands and what is linked to it.",
+      prompt: "Where does this plan stand, and what is next?",
     },
     {
       id: "plan-gaps",
       label: "Plan gaps",
-      description: "Surface what this plan is still missing before it is trustworthy for handoff.",
+      description: "What this plan is still missing.",
       prompt: "What is this plan still missing, and what should I fix next?",
     },
   ],
@@ -558,19 +545,19 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
     {
       id: "program-brief",
       label: "Program brief",
-      description: "Summarize package readiness, packet posture, and linked funding context.",
-      prompt: "Give me the program brief and the next operator move.",
+      description: "Where this program, its packet and its funding stand.",
+      prompt: "Where does this program stand, and what is next?",
     },
     {
       id: "program-packet",
-      label: "Packet posture",
-      description: "Explain packet readiness, stale basis, and what should be refreshed or created next.",
+      label: "Packet",
+      description: "Whether the packet is current and what to update.",
       prompt: "What packet or evidence work does this program need next?",
     },
     {
       id: "program-funding",
-      label: "Funding posture",
-      description: "Explain which linked funding opportunities need attention and how they affect this package.",
+      label: "Funding",
+      description: "Linked grants that need attention.",
       prompt: "Which funding opportunities tied to this package need action next, and why?",
     },
   ],
@@ -606,8 +593,8 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
     {
       id: "report-audit",
       label: "Report audit",
-      description: "Summarize source runs, sections, and artifact posture.",
-      prompt: "Audit this report for provenance and source posture.",
+      description: "Source runs, sections and files behind this report.",
+      prompt: "What is this report based on?",
     },
     {
       id: "report-release",
@@ -620,8 +607,8 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
     {
       id: "rtp-packet-audit",
       label: "RTP packet audit",
-      description: "Summarize RTP board-packet provenance, cycle linkage, and artifact posture.",
-      prompt: "Audit this RTP packet for cycle provenance, packet freshness, and board-packet posture.",
+      description: "What this packet is based on and whether it is current.",
+      prompt: "What is this RTP packet based on, and is it current?",
     },
     {
       id: "rtp-packet-generate",
@@ -646,8 +633,8 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
     {
       id: "run-brief",
       label: "Run brief",
-      description: "Summarize scores, confidence, and source posture for this run.",
-      prompt: "Give me a concise operator brief for this run.",
+      description: "Scores, confidence and sources for this run.",
+      prompt: "What does this run show?",
     },
     {
       id: "run-compare",
@@ -660,59 +647,59 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
     {
       id: "grants-brief",
       label: "Grants brief",
-      description: "Summarize funding opportunities, decision states, and award posture across this workspace.",
-      prompt: "Give me the grants brief and the next operator move.",
+      description: "Opportunities, decisions and awards in this workspace.",
+      prompt: "Where do our grants stand, and what is next?",
     },
     {
       id: "grants-decision-queue",
-      label: "Decision queue",
-      description: "Surface opportunities with overdue decisions or closing deadlines.",
+      label: "Decisions and deadlines",
+      description: "Decisions and closing dates coming up or overdue.",
       prompt: "Which funding opportunities need a decision or are closing soon?",
     },
     {
       id: "grants-awards",
-      label: "Award posture",
-      description: "Summarize recorded awards, spending status, and risk flags.",
-      prompt: "What is the state of this workspace's funding awards?",
+      label: "Awards",
+      description: "Recorded awards, spending and risk flags.",
+      prompt: "Where do our funding awards stand?",
     },
   ],
   invoicing: [
     {
       id: "invoicing-brief",
       label: "Invoicing brief",
-      description: "Summarize funder reimbursements and client receivables for this workspace.",
-      prompt: "Give me the invoicing brief and the next operator move.",
+      description: "Reimbursements from funders and invoices to clients.",
+      prompt: "Where do our invoices stand, and what is next?",
     },
     {
       id: "invoicing-reimbursements",
-      label: "Reimbursement queue",
-      description: "Explain which grant-reimbursement invoices are outstanding, by funding award.",
-      prompt: "Which reimbursement invoices are still outstanding, and against which awards?",
+      label: "Reimbursements",
+      description: "Reimbursement invoices not yet paid.",
+      prompt: "Which reimbursement invoices are still unpaid?",
     },
     {
       id: "invoicing-receivables",
-      label: "Receivables posture",
-      description: "Summarize client invoices: what is drafted, sent, and unpaid.",
-      prompt: "What is outstanding in client receivables right now?",
+      label: "Client invoices",
+      description: "Client invoices in draft, sent and unpaid.",
+      prompt: "Which client invoices are still unpaid?",
     },
   ],
   engagement: [
     {
       id: "engagement-brief",
       label: "Engagement brief",
-      description: "Summarize campaigns by publication state and open public windows.",
-      prompt: "Give me the engagement brief and the next operator move.",
+      description: "Campaigns and which are taking public input.",
+      prompt: "Where do our campaigns stand, and what is next?",
     },
     {
       id: "engagement-moderation",
-      label: "Moderation queue",
-      description: "Report how many public submissions are pending or flagged for moderation.",
-      prompt: "What is waiting in the engagement moderation queue?",
+      label: "Comments to review",
+      description: "Public comments waiting for review.",
+      prompt: "Which public comments are waiting for review?",
     },
     {
       id: "engagement-publication",
-      label: "Publication state",
-      description: "Explain which campaigns are live, staged as drafts, or closed.",
+      label: "Live and draft campaigns",
+      description: "Campaigns that are live, in draft or closed.",
       prompt: "Which engagement campaigns are live right now, and which are still drafts?",
     },
   ],
@@ -720,39 +707,39 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
     {
       id: "safety-brief",
       label: "Safety brief",
-      description: "Summarize crash imports, coverage, and the latest ingest's posture.",
-      prompt: "Give me the safety data brief and the next operator move.",
+      description: "Crash imports and what they cover.",
+      prompt: "What crash data do we have, and what is next?",
     },
     {
       id: "safety-coverage",
-      label: "Coverage check",
-      description: "Explain which years and coverage the crash data actually answers for, and where it is silent.",
-      prompt: "What years and geography does our crash data actually cover, and where is it silent?",
+      label: "Years and area covered",
+      description: "What the crash data covers and what it leaves out.",
+      prompt: "What years and area does our crash data cover?",
     },
     {
       id: "safety-severity",
-      label: "Severity mix",
-      description: "Report the severity mix of the latest ready crash import, with its completeness caveat.",
-      prompt: "What is the severity mix of our latest crash import, and how complete is it?",
+      label: "Crash severity",
+      description: "Crashes by severity in the latest import.",
+      prompt: "How severe are the crashes in our latest import?",
     },
   ],
   aerial: [
     {
       id: "aerial-brief",
       label: "Aerial brief",
-      description: "Summarize missions by status, processing jobs, and evidence-package readiness.",
-      prompt: "Give me the aerial operations brief and the next operator move.",
+      description: "Missions, processing jobs and evidence packages.",
+      prompt: "Where do our aerial missions stand, and what is next?",
     },
     {
       id: "aerial-jobs",
       label: "Processing jobs",
-      description: "Report active and failed processing jobs and their artifact custody state.",
-      prompt: "What aerial processing jobs are active or failed, and is artifact custody complete?",
+      description: "Processing jobs running or failed, and whether their files are saved.",
+      prompt: "Which processing jobs are running or failed?",
     },
     {
       id: "aerial-packages",
-      label: "Package readiness",
-      description: "Explain which evidence packages are ready or shared, and which are still in QA.",
+      label: "Evidence packages",
+      description: "Packages that are ready, shared or in QA.",
       prompt: "Which aerial evidence packages are ready to use as evidence?",
     },
   ],
@@ -760,61 +747,40 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
     {
       id: "knowledge-base-brief",
       label: "Knowledge base brief",
-      description: "Summarize the document corpus: counts by status and project linkage.",
-      prompt: "Give me the knowledge base brief and the next operator move.",
+      description: "Your documents and the projects they belong to.",
+      prompt: "What is in our knowledge base, and what is next?",
     },
     {
       id: "knowledge-base-extraction",
-      label: "Extraction failures",
-      description: "Report documents whose text extraction failed and cannot be retrieved from.",
-      prompt: "Which knowledge base documents failed extraction and need attention?",
+      label: "Unreadable documents",
+      description: "Documents OpenPlan could not read text from.",
+      prompt: "Which documents could OpenPlan not read?",
     },
   ],
   data_hub: [
     {
       id: "data-hub-brief",
       label: "Data hub brief",
-      description: "Summarize datasets, connectors, transit feeds, and refresh-job posture.",
-      prompt: "Give me the data hub brief and the next operator move.",
+      description: "Datasets, connections and recent updates.",
+      prompt: "Where does our data stand, and what is next?",
     },
     {
       id: "data-hub-feeds",
-      label: "Feed states",
-      description: "Explain transit feed and connector states: what is current, degraded, or erroring.",
-      prompt: "What is the state of our data connectors and transit feeds?",
+      label: "Data connections",
+      description: "Which data connections are working and which are not.",
+      prompt: "Are our data connections working?",
     },
     {
       id: "data-hub-refresh",
-      label: "Refresh posture",
-      description: "Report recent refresh jobs and any failures.",
-      prompt: "Have any recent data refresh jobs failed, and what should I re-run?",
+      label: "Data updates",
+      description: "Recent data updates and any that failed.",
+      prompt: "Have any recent data updates failed?",
     },
   ],
 };
 
 export function getAssistantActions(kind: AssistantTargetKind): AssistantAction[] {
   return ACTIONS_BY_KIND[kind] ?? ACTIONS_BY_KIND.workspace;
-}
-
-export function formatAssistantOperationActionClass(link: AssistantQuickLink): string {
-  switch (link.actionClass) {
-    case "review_controls":
-      return "Review controls";
-    case "review_analysis":
-      return "Review analysis";
-    case "review_packet":
-      return "Review packet";
-    case "inspect_readiness":
-      return "Inspect readiness";
-    case "open_surface":
-    default:
-      return "Open surface";
-  }
-}
-
-export function formatAssistantOperationExecutionMode(link: AssistantQuickLink): string {
-  if (link.executionMode !== "future_agent_action") return "Navigate only";
-  return link.executeAction ? "Execute action" : "Agent action";
 }
 
 export function resolveAssistantOperationUrgency(link: AssistantQuickLink): AssistantOperationUrgency {
@@ -890,15 +856,15 @@ function resolveAssistantOperationGroupKey(link: AssistantQuickLink): AssistantO
 const ASSISTANT_OPERATION_GROUP_META: Record<AssistantOperationGroupKey, { label: string; description: string }> = {
   act_now: {
     label: "Act now",
-    description: "Highest-pressure operator moves. Review these first before drifting into supporting work.",
+    description: "Do these first.",
   },
   review_soon: {
     label: "Review soon",
-    description: "Important checks and evidence reads that should happen next, but usually after the hottest queue pressure.",
+    description: "Then look at these.",
   },
   support_context: {
-    label: "Support context",
-    description: "Lower-pressure navigation and context anchors that help you stay grounded while the main work moves.",
+    label: "Related pages",
+    description: "For background.",
   },
 };
 
@@ -927,61 +893,19 @@ export function summarizeAssistantOperations(links: AssistantQuickLink[]): Assis
   let actNow = 0;
   let reviewSoon = 0;
   let supportContext = 0;
-  let approvalRequired = 0;
 
   for (const link of links) {
     const groupKey = resolveAssistantOperationGroupKey(link);
     if (groupKey === "act_now") actNow += 1;
     else if (groupKey === "review_soon") reviewSoon += 1;
     else supportContext += 1;
-
-    if (resolveQuickLinkApproval(link) === "approval_required") approvalRequired += 1;
   }
-
-  const leadLink = [...links].sort(compareAssistantOperations)[0] ?? null;
 
   return {
     total: links.length,
     actNow,
     reviewSoon,
     supportContext,
-    approvalRequired,
-    leadOperation: leadLink
-      ? {
-          label: leadLink.label,
-          detail:
-            leadLink.reason ??
-            leadLink.statusLabel ??
-            `${formatAssistantOperationActionClass(leadLink)} is currently the strongest visible operator move.`,
-          statusLabel: leadLink.statusLabel,
-        }
-      : null,
-  };
-}
-
-export function summarizeAssistantOperationExecution(links: AssistantQuickLink[]): AssistantOperationExecutionSummary {
-  let navigateOnly = 0;
-  let futureAgentAction = 0;
-  let safe = 0;
-  let review = 0;
-  let approvalRequired = 0;
-
-  for (const link of links) {
-    if (link.executionMode === "future_agent_action") futureAgentAction += 1;
-    else navigateOnly += 1;
-
-    const approval = resolveQuickLinkApproval(link);
-    if (approval === "approval_required") approvalRequired += 1;
-    else if (approval === "review") review += 1;
-    else safe += 1;
-  }
-
-  return {
-    navigateOnly,
-    futureAgentAction,
-    safe,
-    review,
-    approvalRequired,
   };
 }
 
@@ -1079,9 +1003,23 @@ export function resolveAssistantTarget(
   return { kind: "workspace", id: null, workspaceId, runId: currentRunId, baselineRunId };
 }
 
-function includesAny(text: string, values: string[]): boolean {
-  return values.some((value) => text.includes(value));
+/**
+ * Whether any term begins a word in the text. A term still matches longer
+ * words that start with it ("moderat" finds "moderation"), but never the middle
+ * of one: "hold" is not in "household", nor "ready" in "already".
+ */
+function includesAny(text: string, terms: string[]): boolean {
+  return terms.some((term) => new RegExp(`\\b${term}`).test(text));
 }
+
+// Whole forms of "fund", so "fundamental" is not a funding question. "Match" and
+// "grant" are also everyday verbs, so each counts only where it names money.
+const FUNDING_TERMS = [
+  "funding", "funds", "funded", "funder", "fund\\b", "unfunded", "underfunded",
+  "grants?\\b(?! (me|us|him|her|them|a|an|the|my|our|access|permission)\\b)",
+  "(local|cash|in-kind|non-federal|required) match", "match (requirement|amount|rate|share)", "matching (fund|share|requirement)",
+  "award", "reimburs", "invoic",
+];
 
 export function resolveAssistantWorkflowId(
   kind: AssistantTargetKind,
@@ -1098,7 +1036,12 @@ export function resolveAssistantWorkflowId(
     return validActions[0]?.id ?? "workspace-overview";
   }
 
+  if (kind === "workspace") {
+    return includesAny(normalized, FUNDING_TERMS) ? "workspace-funding" : "workspace-overview";
+  }
+
   if (kind === "project") {
+    if (includesAny(normalized, FUNDING_TERMS)) return "project-funding";
     if (includesAny(normalized, ["block", "risk", "issue", "hold", "gate"])) return "project-blockers";
     if (includesAny(normalized, ["data", "dataset", "source", "coverage", "overlay"])) return "project-data";
     return "project-brief";
@@ -1124,6 +1067,7 @@ export function resolveAssistantWorkflowId(
   }
 
   if (kind === "program") {
+    if (includesAny(normalized, FUNDING_TERMS)) return "program-funding";
     if (includesAny(normalized, ["packet", "report", "refresh", "evidence", "basis"])) return "program-packet";
     return "program-brief";
   }
@@ -1134,7 +1078,7 @@ export function resolveAssistantWorkflowId(
   }
 
   if (kind === "model") {
-    if (includesAny(normalized, ["launch", "run", "validate", "next step"])) return "model-launch";
+    if (includesAny(normalized, ["launch", "relaunch", "run", "rerun", "validate", "next step"])) return "model-launch";
     return "model-readiness";
   }
 
@@ -1169,7 +1113,7 @@ export function resolveAssistantWorkflowId(
 
   if (kind === "engagement") {
     if (includesAny(normalized, ["moderat", "pending", "flagged", "queue", "review"])) return "engagement-moderation";
-    if (includesAny(normalized, ["live", "draft", "publish", "staged", "public", "open"])) return "engagement-publication";
+    if (includesAny(normalized, ["live", "draft", "publish", "unpublish", "staged", "public", "open"])) return "engagement-publication";
     return "engagement-brief";
   }
 

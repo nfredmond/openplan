@@ -1,4 +1,5 @@
 import type { NearDuplicateAnalysis } from "@/lib/engagement/near-duplicates";
+import { inWords } from "@/lib/text/words";
 
 type ItemSnippet = { snippet: string; status: string };
 
@@ -45,7 +46,7 @@ export function NearDuplicatesPanel({
                   if (!item) return null;
                   return (
                     <li key={id} className="text-xs leading-relaxed text-muted-foreground">
-                      “{item.snippet}” <span className="text-label">· {item.status}</span>
+                      “{item.snippet}” <span className="text-label">· {inWords(item.status)}</span>
                     </li>
                   );
                 })}

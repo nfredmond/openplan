@@ -14,7 +14,7 @@ import {
   type ProgramLinkType,
 } from "@/lib/programs/catalog";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
-import { addProgramLinks, PROGRAM_LINKS_MAX, readLinkedRecords, removeProgramLinks } from "@/lib/programs/links";
+import { addLinks, LINK_OWNERS, readLinkedRecords, removeLinks, type LinkOwner } from "@/lib/api/link-changes";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 
 const PROGRAM_TYPES = PROGRAM_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
@@ -45,8 +45,8 @@ const patchProgramSchema = z
     adoptionTargetAt: z.union([z.string().datetime(), z.null()]).optional(),
     summary: z.union([z.string().trim().max(4000), z.null()]).optional(),
     /** Links to add and links to take out. Every link not named here stays as stored. */
-    addLinks: z.array(programLinkInputSchema).max(PROGRAM_LINKS_MAX).optional(),
-    removeLinks: z.array(programLinkInputSchema).max(PROGRAM_LINKS_MAX).optional(),
+    addLinks: z.array(programLinkInputSchema).max(LINK_OWNERS.program.max).optional(),
+    removeLinks: z.array(programLinkInputSchema).max(LINK_OWNERS.program.max).optional(),
   })
   .refine((value) => Object.values(value).some((item) => item !== undefined), {
     message: "At least one field must be updated",
@@ -699,10 +699,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     // A refused link change says what the save already kept. Sending the same save again is safe.
     const detailsKept = updatedFields.length > 0 ? "The details were saved. " : "";
 
+    const owner: LinkOwner = { kind: "program", id: access.program.id };
     const addition =
       linksToAdd.length > 0
-        ? await addProgramLinks(detailSupabase, {
-            programId: access.program.id,
+        ? await addLinks(detailSupabase, {
+            owner,
             userId: user.id,
             links: linksToAdd,
             removing: linksToRemove,
@@ -720,7 +721,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: `${detailsKept}${message}` }, { status });
     }
 
-    const removal = await removeProgramLinks(detailSupabase, { programId: access.program.id, links: linksToRemove });
+    const removal = await removeLinks(detailSupabase, { owner, links: linksToRemove });
     if (removal.error) {
       audit.error("program_links_remove_failed", {
         programId: access.program.id,

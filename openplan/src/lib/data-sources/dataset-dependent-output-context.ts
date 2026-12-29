@@ -1,5 +1,6 @@
 import type { DatasetLineageReadinessLevel } from "./dataset-lineage-readiness";
 import { hasFittingMapLayer } from "./record-input";
+import { counted } from "@/lib/text/words";
 
 export type DatasetDependentOutputLevel = "output_ready" | "review_ready" | "blocked" | "registry_only";
 
@@ -55,10 +56,6 @@ function normalized(value: string | null | undefined): string {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
-function pluralize(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
 function isLineageReportReady(level: DatasetLineageReadinessLevel): boolean {
   return level === "complete" || level === "usable";
 }
@@ -103,7 +100,7 @@ export function resolveDatasetDependentOutputContext(
       "project_link",
       "A linked project",
       hasProjectLink,
-      `${pluralize(linkedProjectCount, "project")} linked.`,
+      `${counted(linkedProjectCount, "project")} linked.`,
       "Link at least one project before citing this as evidence."
     ),
     makeHint(

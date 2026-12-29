@@ -72,6 +72,12 @@ describe("the active tab travels in the URL", () => {
     expect(url.searchParams.get("backTo")).toBe("/dashboard");
   });
 
+  it("takes a page's own searchParams, reading the first value of each key", () => {
+    expect(pageTabHref("/engagement/c1", "responses", { tab: "setup", projectId: ["p1", "p2"], empty: undefined })).toBe(
+      "/engagement/c1?tab=responses&projectId=p1",
+    );
+  });
+
   it("reads the requested tab out of the query string", () => {
     expect(resolvePageTab(tabs, "b", "a")).toBe("b");
     expect(resolvePageTab(tabs, ["b"], "a")).toBe("b");
@@ -114,6 +120,8 @@ describe("an existing anchor link opens the tab that contains it", () => {
   it("resolves the campaign and cycle anchors to their tabs", () => {
     expect(pageTabForAnchor(campaignTabs, "campaign-publish-flow")).toBe("setup");
     expect(pageTabForAnchor(campaignTabs, "engagement-item-title")).toBe("responses");
+    // The campaign header's "N survey responses waiting" link lands here.
+    expect(pageTabForAnchor(campaignTabs, "survey-review")).toBe("responses");
     expect(pageTabForAnchor(cycleTabs, "rtp-cycle-project-map-canvas")).toBe("projects");
     // Per-chapter, because the Document tab renders one draft-assist panel per
     // chapter and a bare id would repeat down the page. The bare name must NOT

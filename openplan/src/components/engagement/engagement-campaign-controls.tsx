@@ -99,7 +99,7 @@ export function EngagementCampaignControls({
    * The workspace calendar. The participation inputs show and accept its wall
    * clock, the same clock the staff sentences name. Absent means UTC, said so.
    */
-  calendar?: WorkspaceCalendar;
+  calendar?: WorkspaceCalendar | null;
 }) {
   const router = useRouter();
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;

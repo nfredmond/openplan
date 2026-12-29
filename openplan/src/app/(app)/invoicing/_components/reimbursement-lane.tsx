@@ -7,7 +7,6 @@ import { InvoiceFundingAwardLinker } from "@/components/invoicing/invoice-fundin
 import { InvoiceRecordComposer } from "@/components/invoicing/invoice-record-composer";
 import { InvoiceRequestEditor } from "@/components/invoicing/invoice-request-editor";
 import { InvoiceStatusAdvanceButton } from "@/components/invoicing/invoice-status-advance-button";
-import { WorkspaceRuntimeCue } from "@/components/operations/workspace-runtime-cue";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   buildBillingInvoicePriorityQueue,
@@ -33,7 +32,7 @@ import {
 } from "@/lib/invoicing/reimbursement-profile-binding";
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
 import { buildInvoicingHref, buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
-import { loadWorkspaceOperationsSummaryForWorkspace, type WorkspaceOperationsSupabaseLike } from "@/lib/operations/workspace-summary";
+import { buildFocusedInvoiceHref } from "@/lib/operations/grants-links";
 import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { createClient } from "@/lib/supabase/server";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -129,7 +128,6 @@ export async function ReimbursementLane({
     workspaceProjectsResult,
     fundingAwardsResult,
     invoiceRecordsResult,
-    operationsSummary,
   ] = await Promise.all([
     supabase
       .from("workspaces")
@@ -148,10 +146,6 @@ export async function ReimbursementLane({
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false }),
     readInvoiceRegister(),
-    loadWorkspaceOperationsSummaryForWorkspace(
-      supabase as unknown as WorkspaceOperationsSupabaseLike,
-      workspaceId
-    ),
   ]);
 
   // Which reimbursement profile governs this workspace's register: its own
@@ -405,7 +399,7 @@ export async function ReimbursementLane({
         <h2 className="text-2xl font-semibold tracking-tight text-foreground">Funder reimbursement requests</h2>
         <div id="record-invoice" className="scroll-mt-24">
           {fundingAwardsUnavailable ? (
-            <p role="status">The full award list is unavailable. Reload before recording a reimbursement or changing an award link.</p>
+            <p role="status">The full award list is unavailable. Reload before adding a reimbursement or changing an award link.</p>
           ) : (
             <InvoiceRecordComposer
               {...(resubmitSource
@@ -429,8 +423,6 @@ export async function ReimbursementLane({
           )}
         </div>
       </div>
-
-      <WorkspaceRuntimeCue summary={operationsSummary} />
 
       {invoiceRegisterUnavailable ? null : (
         <div className={`${insetClass()} px-4 py-4`}>
@@ -566,6 +558,9 @@ export async function ReimbursementLane({
                 Award link saved for <strong>{focusedInvoiceRecord?.fundingAward?.title}</strong>. Linking does not change the invoice amount or status.
               </span>
             ) : null}
+            <Link href={buildFocusedInvoiceHref(activeFocusedInvoiceId)} className="openplan-inline-label">
+              Open reimbursement triage
+            </Link>
             {focusedTriageHref ? <InvoiceTriageLinkCopy href={focusedTriageHref} /> : null}
             <Link
               href={buildInvoicingHref({

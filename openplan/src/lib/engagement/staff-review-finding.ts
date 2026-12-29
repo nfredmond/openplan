@@ -15,6 +15,7 @@
  */
 
 import { formatSavedDate } from "@/lib/grants/bca-evidence";
+import { counted } from "@/lib/text/words";
 
 export const STAFF_REVIEW_FINDING_CAVEAT =
   "A staff review sorts the public input that was submitted into themes. It is not a statistically representative survey, a vote, or a legal-sufficiency finding.";
@@ -46,8 +47,8 @@ function sentimentText(sentiment: string): string {
 }
 
 function inputNoun(finding: ApprovedStaffReviewFinding): string {
-  if (finding.includesComments && finding.includesSurveys) return "comment(s) and survey answer(s)";
-  return finding.includesSurveys ? "survey answer(s)" : "comment(s)";
+  if (finding.includesComments && finding.includesSurveys) return "comments and survey answers";
+  return finding.includesSurveys ? "survey answers" : "comments";
 }
 
 const THEME_LIMIT = 8;
@@ -59,8 +60,11 @@ const THEME_LIMIT = 8;
 export function buildStaffReviewFindingClaims(finding: ApprovedStaffReviewFinding, campaignTitle: string): string[] {
   const total = finding.commentCount + finding.surveyAnswerCount;
   const noun = inputNoun(finding);
+  const sorted = finding.includesComments && finding.includesSurveys
+    ? `${counted(total, "input")} (${noun})`
+    : counted(total, finding.includesSurveys ? "survey answer" : "comment");
   const claims = [
-    `An approved staff review (revision ${finding.revisionNo}, approved ${formatSavedDate(finding.approvedAt)}) sorts ${total} ${noun} from "${campaignTitle}" into ${finding.themes.length} theme(s); ${finding.unassignedCount} are not assigned to a theme. ${STAFF_REVIEW_FINDING_CAVEAT}`,
+    `An approved staff review (revision ${finding.revisionNo}, approved ${formatSavedDate(finding.approvedAt)}) sorts ${sorted} from "${campaignTitle}" into ${counted(finding.themes.length, "theme")}; ${finding.unassignedCount} ${finding.unassignedCount === 1 ? "is" : "are"} not assigned to a theme. ${STAFF_REVIEW_FINDING_CAVEAT}`,
   ];
   if (finding.themes.length > 0) {
     const listed = finding.themes.slice(0, THEME_LIMIT)

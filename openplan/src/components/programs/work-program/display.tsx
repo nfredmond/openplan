@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, type ReactNode } from "react";
+import { inWords } from "@/lib/text/words";
 import { formatWorkspaceRecordTime, UTC_TIME_ZONE, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const WORDS: Record<string, string> = {
@@ -10,7 +11,7 @@ const WORDS: Record<string, string> = {
 /** A stored status, entry kind or source role in words. An unlisted value keeps its own words. */
 export function workProgramWord(value: string | null | undefined): string {
   if (!value) return "Unknown";
-  return WORDS[value] ?? value.replace(/_/g, " ").replace(/^./, letter => letter.toUpperCase());
+  return WORDS[value] ?? inWords(value);
 }
 
 const EVENT_WORDS: Record<string, string> = {

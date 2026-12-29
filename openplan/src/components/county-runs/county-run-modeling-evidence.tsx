@@ -1,3 +1,4 @@
+import { inWords } from "@/lib/text/words";
 import type { CountyRunModelingEvidence } from "@/lib/api/county-onramp";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -108,7 +109,7 @@ export function CountyRunModelingEvidence({ evidence }: { evidence?: CountyRunMo
                     <p className="mt-1 text-muted-foreground">{result.detail}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 md:justify-end">
-                    <StatusBadge tone={validationTone(result.status)}>{result.status}</StatusBadge>
+                    <StatusBadge tone={validationTone(result.status)}>{inWords(result.status)}</StatusBadge>
                     <span className="text-muted-foreground">
                       {formatValue(result.observedValue)}
                       {result.thresholdValue !== null ? ` / ${result.thresholdComparator} ${formatValue(result.thresholdValue)}` : ""}

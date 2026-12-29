@@ -331,7 +331,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json(
         {
           error:
-            "This application cannot be exported: section(s) were finalized unedited from AI drafts that are not fully grounded and faithfulness-checked. Review the flagged sentences, edit the text, and re-finalize.",
+            "This application cannot be exported: some sections were finalized unedited from AI drafts that are not fully grounded and faithfulness-checked. Review the flagged sentences, edit the text, and re-finalize.",
           offendingSections,
         },
         { status: 422 }

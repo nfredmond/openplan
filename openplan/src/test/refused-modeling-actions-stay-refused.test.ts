@@ -91,11 +91,12 @@ const REFUSED: RefusedModelingAction[] = [
     ],
     reason:
       "NOT refused on its own merits — refused because it has no narrow route to ride. The only writer of " +
-      "`model_links` is the model-detail PATCH, which REPLACES the whole link set, so a 'link one dataset' " +
-      "action would run against an endpoint that can delete every other link a planner made. That is the " +
-      "wide-route rule: the approval hash covers the action the route rebuilds, not the request body, so a " +
-      "planner approving one link would be consenting to a replacement they never saw. Buildable later as " +
-      "its own narrow additive endpoint; not registrable against this one.",
+      "`model_links` is the model-detail PATCH. It adds and removes only the links a request names, but the " +
+      "same request can change every field of the model and remove other links, so a 'link one dataset' " +
+      "action would run against an endpoint that can do far more than that. That is the wide-route rule: " +
+      "the approval hash covers the action the route rebuilds, not the request body, so a planner approving " +
+      "one link would be consenting to changes they never saw. Buildable later as its own narrow additive " +
+      "endpoint; not registrable against this one.",
   },
   {
     label: "relaunching a run that already succeeded",

@@ -42,7 +42,7 @@ const outputDir = getOutputDir(datePart);
 const baseUrl = process.env.OPENPLAN_BASE_URL || process.env.BASE_URL || 'http://localhost:3000';
 const workerHealthUrl = process.env.OPENPLAN_AERIAL_SMOKE_WORKER_HEALTH_URL || 'http://localhost:8484/healthz';
 const photosDir = process.env.OPENPLAN_AERIAL_SMOKE_PHOTOS_DIR;
-const PHOTO_EXTENSION = /\.(?:jpe?g|png|tiff?|dng)$/i;
+const PHOTO_EXTENSION = /\.(?:jpe?g|png|tiff?)$/i;
 const PROCESSING_TIMEOUT_MS = Number(process.env.OPENPLAN_AERIAL_SMOKE_TIMEOUT_MS || 20 * 60 * 1000);
 const POLL_INTERVAL_MS = 5000;
 

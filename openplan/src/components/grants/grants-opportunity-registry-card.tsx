@@ -315,11 +315,12 @@ export function GrantsOpportunityRegistryCard({
               opportunityId={opportunity.id}
               initialDraft={latestNarrativeDraft}
               canGenerate={canWrite}
+              calendar={calendar ?? null}
             />
           )
         ) : null}
 
-        {pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Award conditions</Link> : null}
+        {(projectLinkOptions || opportunity.awardRecorded) && pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Award conditions</Link> : null}
         {opportunity.has_source_backed_issuance ? <p className="text-sm">An award notice is on file. It does not change the status or decision above.</p> : null}
         <FundingOpportunityApplicationWorkspace
           opportunityId={opportunity.id}
@@ -329,6 +330,7 @@ export function GrantsOpportunityRegistryCard({
           trackedCatalogKey={trackedCatalogKey}
           viewerId={viewerId}
           canWrite={canWrite}
+          calendar={calendar ?? null}
         />
 
         {projectHref || programHref || projectGrantModelingEvidence || projectGrantDualDemandAgreementEvidence ? (
@@ -411,6 +413,7 @@ export function GrantsOpportunityRegistryCard({
         <FundingOpportunityDeadlineEditor
           opportunityId={opportunity.id}
           workspaceId={opportunity.workspace_id}
+          opensAt={opportunity.opens_at}
           closesAt={opportunity.closes_at}
           decisionDueAt={opportunity.decision_due_at}
           decisionState={opportunity.decision_state}

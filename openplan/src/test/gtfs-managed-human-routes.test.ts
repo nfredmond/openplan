@@ -44,7 +44,7 @@ function schedules(fault?: "holiday" | "failed" | "short" | "duplicate" | "overs
   const old = (filters.id ?? filters.feed_version_id) === id(9);
   if (query.table === "gtfs_feed_versions") return { data: {
    status: "ready", is_current: old && fault !== "stale",
-   service_start_date: "2026-12-21", service_end_date: fault === "holiday" && !old ? "2026-12-25" : "2027-01-01",
+   service_start_date: "2026-12-21", service_end_date: fault === "holiday" && !old ? "2026-12-25" : "2027-01-01", parse_warnings: [],
    route_service_level_rows: fault !== "sunday" && fault !== "uncounted" ? 1006 : old ? 12 : fault === "sunday" ? 7 : 6,
   }, error: null };
   const offset = Number(query.ops.find(op => op.verb === "range")!.args[0]);
@@ -56,7 +56,7 @@ function schedules(fault?: "holiday" | "failed" | "short" | "duplicate" | "overs
    const rows = [0, 1, 2, 3, 4, 5].flatMap(route => ["monday", ...(old || (route === 0 && fault === "sunday") ? ["sunday"] : [])].map(day => ({
     route_id: String(route), direction_id: 0, route_short_name: null, route_long_name: null, service_day: day,
     representative_date: day === "monday" ? "2026-12-21" : "2026-12-27", trips_per_day: route === 0 && !old ? 8 : 10, span_hours: 10,
-    peak_headway_seconds: 600, peak_headway_is_lower_bound: false, derivation_method: "scheduled", route_type: 3,
+    peak_headway_seconds: 600, peak_headway_is_lower_bound: false, derivation_method: "scheduled", route_type: 3, frequency_trips: 0, stops_served: 12,
    })));
    return { data: rows.slice(offset), error: null };
   }
@@ -68,7 +68,7 @@ function schedules(fault?: "holiday" | "failed" | "short" | "duplicate" | "overs
     service_day: days[day], representative_date: "2026-12-" + (21 + day),
     trips_per_day: old || n < 1000 && n !== 4 ? 10 : 6, span_hours: old ? 10 : 8,
     peak_headway_seconds: old ? 600 : 900, peak_headway_is_lower_bound: !old,
-    derivation_method: n === 5 && !old ? "frequencies" : "scheduled", route_type: 3,
+    derivation_method: n === 5 && !old ? "frequencies" : "scheduled", route_type: 3, frequency_trips: 0, stops_served: 12,
    };
   }), error: null };
  });
@@ -82,8 +82,8 @@ describe("changes before transit adoption", () => {
   const db = schedules();
   const response = await invoke("review");
   const body = await response.json();
-  const { changes } = readGtfsClientReview(body, basisScope());
-  expect(changes?.lines).toEqual(expect.arrayContaining([
+  const changes = compared(body);
+  expect(changes.lines).toEqual(expect.arrayContaining([
    expect.objectContaining({ routeId: "200", day: "Weekday", issue: null,
     before: expect.objectContaining({ trips: 10, span: 10, peak: 10 }),
     after: expect.objectContaining({ trips: 6, span: 8, peak: 15, minimum: true }) }),
@@ -94,16 +94,16 @@ describe("changes before transit adoption", () => {
    expect.objectContaining({ routeId: "old", issue: "unpaired", after: null }),
    expect.objectContaining({ routeId: "new", issue: "unpaired", before: null }),
   ]));
-  expect(changes?.previous.dates).toContain("Friday 2026-12-25");
+  expect(changes.previous.dates).toContain("Friday 2026-12-25");
   for (const query of db.queriesFor("gtfs_feed_versions")) {
    const filters = equalityFilters(query);
    expect(filters).toEqual({ workspace_id: id(1), feed_id: id(6), id: expect.stringMatching(new RegExp(id(9) + "|" + id(4))),
    });
-   expect(query.projection).toBe("is_current, status, service_start_date, service_end_date, route_service_level_rows");
+   expect(query.projection).toBe("is_current, status, service_start_date, service_end_date, route_service_level_rows, parse_warnings");
   }
   for (const query of db.queriesFor("gtfs_route_service_levels")) {
    expect(equalityFilters(query)).toEqual({ workspace_id: id(1), feed_version_id: expect.stringMatching(new RegExp(id(9) + "|" + id(4))) });
-   expect(query.projection).toBe(GTFS_ROUTE_FREQUENCY_COLUMNS + ", derivation_method, route_type");
+   expect(query.projection).toBe(GTFS_ROUTE_FREQUENCY_COLUMNS + ", derivation_method, route_type, frequency_trips");
    expect(query.ops.filter(op => op.verb === "order").map(op => op.args[0])).toEqual(["route_id", "direction_id", "service_day"]);
   }
   expect(executeGtfsHumanCommand).not.toHaveBeenCalled();
@@ -111,33 +111,48 @@ describe("changes before transit adoption", () => {
   expect(() => readGtfsClientReview(body, basisScope())).toThrow("versions differ");
  });
  function basisScope() { return { feedId: basis.feedId, versionId: basis.versionId }; }
+ function compared(body: unknown) {
+  const { changes } = readGtfsClientReview(body, basisScope());
+  if (!changes || changes === "too_large") throw new Error("No comparison");
+  return changes;
+ }
  it("keeps a holiday window out of the trip changes", async () => {
   schedules("holiday");
-  const { changes } = readGtfsClientReview(await (await invoke("review")).json(), basisScope());
-  expect(changes?.proposed.limited).toBe(true);
-  expect(changes?.lines.some(line => !line.issue)).toBe(false);
+  const changes = compared(await (await invoke("review")).json());
+  expect(changes.proposed.limited).toBe(true);
+  expect(changes.lines.some(line => !line.issue)).toBe(false);
  });
  it("reports a route that loses its Sunday trips, ahead of smaller cuts", async () => {
   schedules("sunday");
-  const { changes } = readGtfsClientReview(await (await invoke("review")).json(), basisScope());
-  expect(changes?.lines.slice(0, 5)).toEqual(["1", "2", "3", "4", "5"].map(routeId => expect.objectContaining({
+  const changes = compared(await (await invoke("review")).json());
+  expect(changes.lines.slice(0, 5)).toEqual(["1", "2", "3", "4", "5"].map(routeId => expect.objectContaining({
    routeId, day: "Sunday", issue: null, before: expect.objectContaining({ trips: 10 }), after: expect.objectContaining({ trips: 0, span: null, peak: null }),
   })));
-  expect(changes?.lines[5]).toMatchObject({ routeId: "0", after: { trips: 8 } });
+  expect(changes.lines[5]).toMatchObject({ routeId: "0", after: { trips: 8 } });
  });
  it("does not claim lost trips on a day the proposed schedule never counted", async () => {
   schedules("uncounted");
-  const { changes } = readGtfsClientReview(await (await invoke("review")).json(), basisScope());
-  const sundays = changes!.lines.filter(line => line.day === "Sunday");
+  const changes = compared(await (await invoke("review")).json());
+  const sundays = changes.lines.filter(line => line.day === "Sunday");
   expect(sundays).toHaveLength(6);
   expect(sundays.every(line => line.issue === "day" && line.after === null)).toBe(true);
  });
  it.each(["failed", "short", "duplicate", "oversize", "stale"] as const)("discards a %s route read", async fault => {
   schedules(fault);
   const body = await (await invoke("review")).json();
-  expect(body.review.changes).toBeNull();
+  expect(body.review.changes).toBe(fault === "oversize" ? "too_large" : null);
   expect(body.review.basis.previousVersionId).toBe(id(9));
   expect(JSON.stringify(body)).not.toContain("private");
+  expect(readGtfsClientReview(body, basisScope()).changes).toBe(body.review.changes);
+ });
+ it("discards the comparison if another version is adopted while it is read", async () => {
+  schedules();
+  const first = await vi.mocked(readGtfsAdoptionReview)(mocks.service as never, {} as never, new AbortController().signal);
+  vi.mocked(readGtfsAdoptionReview).mockResolvedValueOnce(first)
+   .mockResolvedValueOnce({ ...first, basis: { ...first.basis, previousVersionId: id(8) } });
+  const response = await invoke("review");
+  expect(response.status).toBe(409);
+  expect(await response.json()).not.toHaveProperty("review");
  });
  it("reads no schedules if the version belongs to a different workspace", async () => {
   const db = schedules();

@@ -181,6 +181,16 @@ def check_unreadable_georef_still_succeeds_with_the_caveat():
     print("  unreadable GeoTIFF: succeeded, no georef fields, the caveat is stated")
 
 
+def check_files_left_out_are_reported():
+    client = FakeClient({"orthophoto.tif": b"not a tiff at all", "orthophoto.png": b"png-bytes"})
+    sent = run(make_job("req-unused-01"), client, prepare=fake_prepare(("a.jpg", "a.dng", "b.jpg")))
+    final = sent[-1]
+    assert client.uploaded == ["a.jpg", "b.jpg"], client.uploaded
+    assert final["status"] == "succeeded"
+    assert final["message"].startswith("1 file(s) were not used (1 .dng); georeferencing was not read"), final["message"]
+    print("  a succeeded job says which files it left out")
+
+
 def check_missing_orthomosaic_fails_by_name():
     client = FakeClient({"orthophoto.png": b"png-bytes"})
     job = make_job("req-noortho-01")
@@ -300,6 +310,7 @@ def main_check():
     main.CONFIG["poll_interval_seconds"] = 0
     check_success_with_georef()
     check_unreadable_georef_still_succeeds_with_the_caveat()
+    check_files_left_out_are_reported()
     check_missing_orthomosaic_fails_by_name()
     check_odm_failure_carries_odms_own_detail()
     check_intake_failure_reaches_the_callback_trail()

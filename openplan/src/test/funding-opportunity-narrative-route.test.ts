@@ -140,7 +140,7 @@ describe("/api/funding-opportunities/[opportunityId]/narrative-draft", () => {
         id: DRAFT_ID,
         opportunity_id: OPPORTUNITY_ID,
         draft_markdown: "Drafted narrative paragraphs.",
-        model: "claude-opus-5-5",
+        model: "claude-opus-5-6",
         source: "ai",
         created_at: "2026-07-17T00:00:00.000Z",
       },
@@ -314,7 +314,7 @@ describe("/api/funding-opportunities/[opportunityId]/narrative-draft", () => {
       bucketKey: "grant_narrative_draft",
       eventKey: "grant_narrative_draft",
       sourceRoute: "/api/funding-opportunities/[opportunityId]/narrative-draft",
-      metadataJson: { model: "claude-opus-5-5" },
+      metadataJson: { model: "claude-opus-5-6" },
     });
     expect(meter.insert).toHaveBeenCalledTimes(1);
     expect(meter.insert.mock.invocationCallOrder[0]).toBeLessThan(generateTextMock.mock.invocationCallOrder[0]);
@@ -370,14 +370,14 @@ describe("/api/funding-opportunities/[opportunityId]/narrative-draft", () => {
         id: DRAFT_ID,
         opportunity_id: OPPORTUNITY_ID,
         draft_markdown: "Drafted narrative paragraphs.",
-        model: "claude-opus-5-5",
+        model: "claude-opus-5-6",
         source: "ai",
       },
       usage: {
         inputTokens: 1200,
         outputTokens: 800,
         totalTokens: 2000,
-        // 1200/1M * $4 + 800/1M * $20 for claude-opus-5-5
+        // 1200/1M * $4 + 800/1M * $20 for claude-opus-5-6
         estimatedCostUsd: 0.0208,
       },
     });
@@ -393,7 +393,7 @@ describe("/api/funding-opportunities/[opportunityId]/narrative-draft", () => {
     );
 
     // The generation call uses the configured default model and a grounded prompt.
-    expect(anthropicMock).toHaveBeenCalledWith("claude-opus-5-5");
+    expect(anthropicMock).toHaveBeenCalledWith("claude-opus-5-6");
     expect(generateTextMock).toHaveBeenCalledTimes(1);
     const generationArgs = generateTextMock.mock.calls[0][0] as { system: string; prompt: string };
     expect(generationArgs.prompt).toContain("2027 ATP countywide active transportation call");
@@ -427,7 +427,7 @@ describe("/api/funding-opportunities/[opportunityId]/narrative-draft", () => {
       workspace_id: WORKSPACE_ID,
       opportunity_id: OPPORTUNITY_ID,
       draft_markdown: "Drafted narrative paragraphs.",
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       source: "ai",
       created_by: USER_ID,
       grounding_json: expect.objectContaining({
@@ -647,7 +647,7 @@ describe("/api/funding-opportunities/[opportunityId]/narrative-draft", () => {
     expect(generationArgs.prompt).toContain(
       "An AI-assisted synthesis of 42 approved public comments"
     );
-    expect(generationArgs.prompt).toContain('"Crossing safety" (12 comment(s), negative)');
+    expect(generationArgs.prompt).toContain('"Crossing safety" (12 comments, negative)');
     expect(generationArgs.prompt).toContain("the Main St Bridge project");
     // The prompt flips to the engagement-facts posture — the no-engagement
     // guard must be gone.

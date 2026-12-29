@@ -27,7 +27,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 async function openPanel(props: Partial<Parameters<typeof ProjectProviderPanel>[0]> = {}) {
   const review = vi.fn(); const view = render(<ProjectProviderPanel workspaceId={workspaceId} projectId={projectId} busy={false} onReview={review} {...props} />);
-  fireEvent.click(screen.getByRole("button", { name: "Project task · choose provider" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask about this project with your own AI" }));
   await screen.findByRole("option", { name: "Synthetic computer · connected" });
   return { ...view, review };
 }
@@ -104,7 +104,7 @@ describe("project provider controls", () => {
     await screen.findByText("The cost is not supplied."); first.unmount(); const second = await openPanel();
     fireEvent.click(await screen.findByRole("button", { name: "Review draft submittal in conversation" }));
     expect(second.review).toHaveBeenCalledWith({ id: turnId, question: "Draft a submittal", answer: "The cost is not supplied.", proposal });
-    expect(writes).toEqual([]); expect(screen.getByRole("button", { name: "Project task · choose provider" })).toHaveAttribute("aria-expanded", "false");
+    expect(writes).toEqual([]); expect(screen.getByRole("button", { name: "Ask about this project with your own AI" })).toHaveAttribute("aria-expanded", "false");
   });
   it.each([
     { project_id: connectionId, result: { ...savedTurn().result, answer: "PRIVATE_OTHER_PROJECT" } },
@@ -113,7 +113,7 @@ describe("project provider controls", () => {
   ])("refuses a saved result outside the selected project", async change => {
     turnRows = [{ ...savedTurn(), ...change }];
     render(<ProjectProviderPanel workspaceId={workspaceId} projectId={projectId} busy={false} onReview={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Project task · choose provider" })); await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Ask about this project with your own AI" })); await screen.findByRole("alert");
     expect(screen.queryByText("PRIVATE_OTHER_PROJECT")).not.toBeInTheDocument(); expect(screen.queryByRole("button", { name: "Review draft submittal in conversation" })).not.toBeInTheDocument();
   });
   it("cancels the selected retained request without starting another", async () => {
@@ -181,7 +181,7 @@ it("switching native providers replaces the old selection with the new provider'
   expect(screen.getByRole("button", { name: "Send project request" })).toBeEnabled();
   fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "claude" } });
   expect(screen.getByLabelText("Project connection")).toHaveValue("");
-  expect(screen.getByLabelText("Model ID")).toHaveValue("claude-opus-5-5");
+  expect(screen.getByLabelText("Model ID")).toHaveValue("claude-opus-5-6");
   expect(screen.queryByRole("option", { name: "Synthetic computer · connected" })).not.toBeInTheDocument();
   expect(screen.getByRole("option", { name: "Synthetic Claude computer · connected" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Send project request" })).toBeDisabled();

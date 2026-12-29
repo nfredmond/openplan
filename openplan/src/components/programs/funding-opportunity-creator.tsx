@@ -13,6 +13,7 @@ import {
   useGuidedFlow,
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
+import { CLOSES_BEFORE_OPENS_MESSAGE, closesBeforeOpens } from "@/lib/grants/deadline-edit";
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { FUNDING_OPPORTUNITY_STATUS_OPTIONS } from "@/lib/programs/catalog";
 import { UTC_TIME_ZONE, workspaceZoneLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -219,7 +220,8 @@ export function FundingOpportunityCreator({
         check: (values) => {
           // Read strictly: `parseFloat` took "1,000,000" as 1 and saved it.
           const amount = readTypedAmount(values.expectedAwardAmount, "expected award");
-          return amount.ok ? null : { field: "expectedAwardAmount", message: amount.message };
+          if (!amount.ok) return { field: "expectedAwardAmount", message: amount.message };
+          return closesBeforeOpens(values) ? { field: "closesAt", message: CLOSES_BEFORE_OPENS_MESSAGE } : null;
         },
         render: (flow) => (
           <>

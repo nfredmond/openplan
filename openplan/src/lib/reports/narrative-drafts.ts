@@ -135,6 +135,11 @@ export function parseStoredDraft(value: unknown): DocumentNarrativeDraft | null 
  * NUMBERING (fact ids are positional, so an unchanged evidence set assembled
  * in a different order still matches) and object key order; only the claims
  * themselves — the values a narrative could assert — move the hash.
+ *
+ * The WORDING of every claim built below is therefore stored data: accepted
+ * drafts keep this hash, so rewording a claim (even "run(s)" to "runs") makes
+ * every accepted narrative print "Underlying data changed since acceptance."
+ * `accepted-narratives-outlive-copy-edits.test.ts` holds the saved hashes.
  */
 export function factsHash(facts: NarrativeFact[]): string {
   const canonical = facts

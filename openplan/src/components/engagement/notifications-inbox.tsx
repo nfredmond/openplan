@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { counted } from "@/lib/text/words";
 import { Bell, Check, Loader2, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -104,9 +105,9 @@ function EmailDeliveryPanel({ delivery }: { delivery: DeliveryState }) {
         {summary.lastRecordedAt ? `, most recently ${formatEngagementDateTime(summary.lastRecordedAt)}` : ""}.
       </p>
       <p className="text-muted-foreground">Email service acceptance does not confirm inbox delivery.</p>
-      {summary.broadcasts.queued > 0 ? <p>{summary.broadcasts.queued} published update(s) waiting for recipient preparation. Recipient count is not known yet.</p> : null}
-      {summary.broadcasts.noShareToken > 0 ? <p>{summary.broadcasts.noShareToken} published update(s) could not prepare emails because the campaign had no public link.</p> : null}
-      {summary.broadcasts.cancelled > 0 ? <p>{summary.broadcasts.cancelled} published update(s) cancelled before recipient preparation.</p> : null}
+      {summary.broadcasts.queued > 0 ? <p>{counted(summary.broadcasts.queued, "published update")} waiting for recipient preparation. Recipient count is not known yet.</p> : null}
+      {summary.broadcasts.noShareToken > 0 ? <p>{counted(summary.broadcasts.noShareToken, "published update")} could not prepare emails because the campaign had no public link.</p> : null}
+      {summary.broadcasts.cancelled > 0 ? <p>{counted(summary.broadcasts.cancelled, "published update")} cancelled before recipient preparation.</p> : null}
       {summary.broadcasts.prepared > 0 && summary.total === 0 ? <p>Recipient preparation completed with no eligible messages.</p> : null}
       {summary.counts.uncertain > 0 ? <p>These attempts may have reached the email service. OpenPlan does not automatically resend uncertain messages.</p> : null}
       {summary.counts.skipped > 0 ? (

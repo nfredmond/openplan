@@ -9,6 +9,7 @@ import { failureMessage, ManagedGtfsImports, type ManagedGtfsImportsHandle } fro
 import type { GtfsManagedClientMode } from "@/lib/gtfs/managed-ui-config";
 import type { GtfsClientIntent } from "@/lib/gtfs/managed-client";
 import { FEED_ADDRESS_PROBLEM, FEED_NAME_MAX_LENGTH, isHttpAddress } from "@/lib/data-sources/record-input";
+import { hasZipDirectory, ZIP_DIRECTORY_TAIL_BYTES } from "@/lib/files/zip-directory";
 
 /** Read workspace feeds and per-feed history through their scoped APIs. Catalog
  * search uses geometry from the shared study-area picker and keeps each result
@@ -378,7 +379,8 @@ export function GtfsIngestPanel({
     if (openHistoryRef.current) await loadHistory(openHistoryRef.current);
 
     if (!response.ok) {
-      const lines = [body.detail ?? "", body.code ? `Failure code: ${body.code}.` : ""].filter(Boolean);
+      const reason = failureMessage({ failureCode: body.code ?? null, failureDetail: body.detail ?? null });
+      const lines = reason ? [reason] : [];
       if (response.status === 413 && typeof body.maxBytes === "number") {
         lines.push(`This deployment accepts uploads up to ${(body.maxBytes / (1024 * 1024)).toFixed(0)} MB.`);
       }
@@ -404,7 +406,7 @@ export function GtfsIngestPanel({
     if (adoption && !adoption.adopted && adoption.reason === "promotion_failed") {
       setOutcome({
         tone: "warn",
-        headline: `${what} succeeded, and this workspace is still analysing with the previous feed.`,
+        headline: `${what} succeeded, and this workspace is still analyzing with the previous feed.`,
         lines: [
           adoption.detail,
           "The new ingest is stored and complete; only the statement that switches it into use did not land. Try again.",
@@ -552,6 +554,18 @@ export function GtfsIngestPanel({
       return;
     }
     if (managed.enabled) {
+      // The server refuses a new feed from a file with no ZIP directory before
+      // an import starts. Say so here: a saved request could never be confirmed.
+      const tail = input.feedId ? null
+        : await input.file.slice(-ZIP_DIRECTORY_TAIL_BYTES).arrayBuffer().catch(() => null);
+      if (tail && !hasZipDirectory(new Uint8Array(tail))) {
+        setOutcome({
+          tone: "bad",
+          headline: "That file is not a ZIP archive.",
+          lines: ["Choose the agency's GTFS ZIP file. Nothing was uploaded."],
+        });
+        return;
+      }
       await submitManaged({ source: "upload", workspaceId, filename: input.file.name, ...(input.feedId ? { feedId: input.feedId } : {}), ...(input.label ? { label: input.label } : {}) }, input.busyKey, input.file);
       return;
     }
@@ -866,10 +880,10 @@ export function GtfsIngestPanel({
               <div key={feed.id} className="module-subpanel" data-testid={`gtfs-feed-${feed.id}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-semibold">{(feed.agency_name ?? "").trim() || "Unnamed feed"}</p>
-                  <span className="module-record-chip">{feed.status?.trim() === "pending" && !feed.current_version_id
+                  <span className="module-record-chip">{feed.status === "failed" ? "Import failed" : feed.status?.trim() === "pending" && !feed.current_version_id
                     ? "Not adopted"
                     : (feed.status ?? "").trim() || "no recorded status"}</span>
-                  <span className="module-record-chip">{(feed.source_kind ?? "unknown source").trim()}</span>
+                  <span className="module-record-chip">{feed.source_kind === "upload" ? "Uploaded file" : (feed.source_kind ?? "unknown source").trim()}</span>
                   {window?.state === "expired" && (
                     <span className="module-record-chip text-amber-700 dark:text-amber-300">Schedule expired</span>
                   )}
@@ -894,7 +908,7 @@ export function GtfsIngestPanel({
 
                 {failure && (
                   <p className="mt-1 text-sm text-amber-700 dark:text-amber-300">
-                    The most recent ingest did not complete ({failure.failure_code ?? "no code"}).{" "}
+                    The last import did not finish.{" "}
                     {failureMessage({ failureCode: failure.failure_code, failureDetail: failure.failure_detail })}
                   </p>
                 )}
@@ -975,7 +989,7 @@ export function GtfsIngestPanel({
                             , recorded status: {(historyVersion.status ?? "").trim() || "no recorded status"}
                             {historyVersion.id === feed.current_version_id ? " (in use)" : ""}
                             {historyVersion.status === "failed"
-                              ? `, ${historyVersion.failure_code ?? "no code"}. ${failureMessage({ failureCode: historyVersion.failure_code, failureDetail: historyVersion.failure_detail }) ?? ""}`
+                              ? `. ${failureMessage({ failureCode: historyVersion.failure_code, failureDetail: historyVersion.failure_detail }) ?? ""}`
                               : `, ${historyVersion.route_service_level_rows ?? "not recorded"} route and ` +
                                 `${historyVersion.stop_service_level_rows ?? "not recorded"} stop service-level rows.`}
                             {managed.enabled && "scope" in managed && isOwn && <button type="button" className="ml-2 rounded-md border border-border px-2 py-1 text-xs" onClick={() => managedRef.current?.openVersion(feed.id, historyVersion.id)}>Open managed progress</button>}

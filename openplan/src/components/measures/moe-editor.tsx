@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { counted } from "@/lib/text/words";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -107,7 +108,7 @@ export function MoeEditor({
         figures are recorded: {summary.comparableCount} of {summary.recordCount} records can be compared,
         {" "}{summary.notDeterminedCount} cannot.
         {summary.shortfallTotal !== null
-          ? ` ${summary.shortfallCount} recipient(s) reported less than required, totalling ${money(summary.shortfallTotal)}.`
+          ? ` ${counted(summary.shortfallCount, "recipient")} reported less than required, totaling ${money(summary.shortfallTotal)}.`
           : summary.comparableCount > 0
             ? " No comparable record is short."
             : ""}

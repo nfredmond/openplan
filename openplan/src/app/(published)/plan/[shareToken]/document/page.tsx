@@ -54,10 +54,8 @@ import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
 import {
-  formatRtpChapterStatusLabel,
   formatRtpCycleStatusLabel,
   formatRtpPortfolioRoleLabel,
-  titleizeRtpValue,
 } from "@/lib/rtp/catalog";
 import {
   buildRtpFiscalConstraint,
@@ -123,7 +121,7 @@ const CYCLE_COLUMNS_BEFORE_FINANCIAL_ELEMENT =
  * process notes inside the plan they are being asked to comment on.
  */
 const CHAPTER_COLUMNS =
-  "id, chapter_key, title, section_type, status, summary, content_markdown, sort_order, required";
+  "id, chapter_key, title, status, summary, content_markdown, sort_order";
 
 /** `projects.workspace_id` is read so a project from another workspace can be dropped. */
 const LINK_COLUMNS =
@@ -177,12 +175,10 @@ type ChapterRow = {
   id: string;
   chapter_key: string;
   title: string;
-  section_type: string;
   status: string;
   summary: string | null;
   content_markdown: string | null;
   sort_order: number;
-  required: boolean;
 };
 
 type ProjectRef = { id: string; workspace_id: string | null; name: string; summary: string | null };
@@ -1236,20 +1232,17 @@ export default async function PublicRtpDocumentPage({
               {chapters.map((chapter, index) => (
                 <section key={chapter.id} id={slugify(chapter.chapter_key || chapter.title)}>
                   <p className="text-xs font-semibold text-muted-foreground">
-                    Chapter {index + 1} · {titleizeRtpValue(chapter.section_type)}
+                    Chapter {index + 1}
                   </p>
                   <h3 className={`mt-3 ${SECTION_HEADING}`}>{chapter.title}</h3>
                   {/*
-                    The chapter's drafting state is disclosed rather than hidden.
-                    A reviewer who cannot tell a finished chapter from an empty
-                    one cannot tell whether a subject is missing from the plan or
-                    simply not written yet — and only one of those is worth a
-                    comment.
+                    A reviewer must be able to tell a chapter that is still being
+                    written from a finished one. The agency's own checklist words
+                    (its status names, and which chapters are required) stay out.
                   */}
-                  <p className="mt-2 text-[0.95rem] text-muted-foreground">
-                    {formatRtpChapterStatusLabel(chapter.status)}
-                    {chapter.required ? " · Required section" : ""}
-                  </p>
+                  {!planStatus.settled && (chapter.status === "not_started" || chapter.status === "in_progress") ? (
+                    <p className="mt-2 text-[0.95rem] text-muted-foreground">Still being written</p>
+                  ) : null}
 
                   {chapter.content_markdown?.trim() ? (
                     // Sanitised by `renderChapterMarkdownToHtml`, which strips

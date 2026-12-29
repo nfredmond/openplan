@@ -9,7 +9,7 @@
     "area_plan",
     "neighborhood_plan"
   ],
-  "description": "A plan for one district, corridor or neighbourhood: conditions, concepts, a preferred concept, development standards, infrastructure and phasing, and adoption.",
+  "description": "A plan for one district, corridor or neighborhood: conditions, concepts, a preferred concept, development standards, infrastructure and phasing, and adoption.",
   "scope_notes": [
     "This is a standard-practice starting point. Edit to your scope. Rename, delete and add records until the list matches the work your agency actually agreed to do.",
     "Every date is calculated forward from the kickoff date you enter. The offsets are round numbers reflecting how this kind of work is usually sequenced. They are placeholders for a real schedule, not commitments.",

@@ -585,7 +585,7 @@ export function describeAerialCustodyFailure(input: {
     case "http_error":
       return `${subject}: ${input.sourceHost ?? "the processing worker"} answered HTTP ${input.httpStatus ?? 0} instead of the file. The link may still be valid. A retry is worth attempting before it expires.`;
     case "unexpected_content_type":
-      return `${subject}: ${input.sourceHost ?? "the processing worker"} returned ${input.observedContentType ?? "an unlabelled response"}, which is a web page or an error document, not the artifact. Nothing was stored.`;
+      return `${subject}: ${input.sourceHost ?? "the processing worker"} returned ${input.observedContentType ?? "an unlabeled response"}, which is a web page or an error document, not the artifact. Nothing was stored.`;
     case "empty_body":
       return `${subject}: ${input.sourceHost ?? "the processing worker"} returned an empty response body. Nothing was stored.`;
     case "too_large":

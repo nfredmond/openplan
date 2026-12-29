@@ -101,7 +101,7 @@ export function ModelCreator({
       {
         id: "purpose",
         title: "Model purpose",
-        hint: "Give it a name your colleagues would recognise, and say what decision it should help with.",
+        hint: "Give it a name your colleagues would recognize, and say what decision it should help with.",
         fields: [
           { name: "title", label: "a name", maxLength: 160, required: true, requiredMessage: "Give the model a name before you create it." },
           { name: "summary", label: "what it is for", maxLength: 4000 },

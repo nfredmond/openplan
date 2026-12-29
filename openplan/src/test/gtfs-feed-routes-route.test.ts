@@ -318,6 +318,21 @@ describe("GET /api/gtfs/feeds/[feedId]/routes", () => {
     expect(serviceLevelReads()).toHaveLength(0);
   });
 
+  it("dates the download on the workspace clock even after midnight UTC", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-25T02:00:00Z"));
+      tables.workspaces = [{ id: WORKSPACE_ID, time_zone: "America/Chicago", home_country_code: "US" }];
+      const local = await call(FEED_ID, { workspaceId: WORKSPACE_ID, format: "csv" });
+      expect(local.headers.get("Content-Disposition")).toContain("route-frequency-2026-12-24.csv");
+      tables.workspaces = [{ id: WORKSPACE_ID, time_zone: null, home_country_code: null }];
+      const fallback = await call(FEED_ID, { workspaceId: WORKSPACE_ID, format: "csv" });
+      expect(fallback.headers.get("Content-Disposition")).toContain("route-frequency-2026-12-25.csv");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("serves the same table as a file, under its notes", async () => {
     const json = (await (await call(FEED_ID)).json()) as { lines: RouteFrequencyLine[]; caveats: string[] };
     const response = await call(FEED_ID, { workspaceId: WORKSPACE_ID, format: "csv" });
@@ -330,7 +345,7 @@ describe("GET /api/gtfs/feeds/[feedId]/routes", () => {
     );
 
     expect(rows[0]).toBe("Route frequency,Mountain Transit");
-    expect(rows[1]).toMatch(/^Service window,"?Service window 2026-01-05 to 2027-06-30/);
+    expect(rows[1]).toMatch(/^Service window,"?2026-01-05 to 2027-06-30/);
     const notes = rows.filter((row) => row.startsWith("Note,"));
     expect(notes).toHaveLength(json.caveats.length);
     expect(notes.length).toBeGreaterThan(0);

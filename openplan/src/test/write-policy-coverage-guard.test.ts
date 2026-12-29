@@ -350,7 +350,7 @@ const UNVERIFIED_CALLER_WRITES: Record<string, number> = {
   "src/app/api/rtp-cycles/packet-presets/route.ts": 1,
   "src/app/api/scenarios/[scenarioSetId]/entries/[entryId]/route.ts": 2,
   "src/app/api/scenarios/[scenarioSetId]/route.ts": 1,
-  "src/lib/api/link-replacement.ts": 2,
+  // 2 -> 0: plan and model saves add and remove named links and read each result (src/lib/api/link-changes.ts).
   "src/lib/engagement/survey-responses.ts": 1,
   "src/lib/models/behavioral-onramp-kpis.ts": 1,
   "src/lib/models/evidence-backbone.ts": 1,
@@ -487,7 +487,7 @@ describe("write policy coverage", () => {
     // Dynamic table names, where the projection/policy question cannot be
     // answered statically. Two helpers, both replace-a-link-set idioms.
     expect([...new Set(writeSites.filter((site) => site.table === null).map((site) => site.file))].sort()).toEqual([
-      "src/lib/api/link-replacement.ts",
+      "src/lib/api/link-changes.ts",
       "src/lib/models/evidence-backbone.ts",
     ]);
 

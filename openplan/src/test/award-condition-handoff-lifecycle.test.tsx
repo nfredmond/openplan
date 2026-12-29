@@ -94,4 +94,41 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(screen.getAllByRole("button").map((button)=>button.textContent)).toEqual(["Award conditions: Synthetic award"]);
     for(const role of ["textbox","combobox","checkbox"])expect(screen.queryAllByRole(role),role).toHaveLength(0);
   });
+
+  // Walk defects 239 and 260, and the review of 239: the summary a reader got left out the issuance decision, so a
+  // rescinded award read as a plain ceiling, and each revision printed its stored timestamp.
+  it("shows a read-only member the whole current version on the workspace clock, rescission included",async()=>{
+    const view=async(state:"issued"|"rescinded"|"corrected")=>{
+      const saved=history(r1,o1);saved.history[0].created_at="2026-10-19T03:30:00+00:00";
+      saved.history[0].terms.issuanceDisposition={state,evidence:"Synthetic funder letter",priorRevisionId:state==="issued"?null:handoffId(10)};
+      vi.stubGlobal("fetch",vi.fn(async()=>reply(saved)));
+      return render(<AwardConditionHandoff canWrite={false} calendar={{timeZone:"America/Chicago",source:"workspace_setting"}} awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    };
+    const issued=await view("issued");
+    expect(await screen.findByText("Issuance decision: Award issued. Synthetic funder letter")).toBeInTheDocument();
+    expect(screen.getByText(/^Recorded award ceiling: 100\.01 USD/)).toBeInTheDocument();
+    expect(screen.getByText(/^Uploaded PDF\. Version: Synthetic notice v1\./)).toBeInTheDocument();
+    // 03:30 UTC on the 19th is the evening of the 18th in Chicago.
+    expect(screen.getByText("Revision 1, October 18, 2026 at 22:30 (America/Chicago)")).toBeInTheDocument();
+    issued.unmount();
+    const rescinded=await view("rescinded");
+    expect(await screen.findByText("Issuance decision: Award rescinded. Synthetic funder letter")).toBeInTheDocument();
+    expect(screen.getByText(`Prior issuance version: ${handoffId(10)}.`)).toBeInTheDocument();
+    rescinded.unmount();
+    await view("corrected");
+    expect(await screen.findByText("Issuance decision: Award corrected. Synthetic funder letter")).toBeInTheDocument();
+  });
+
+  it("tells a read-only member when an award has no current terms, or terms that cannot be shown whole",async()=>{
+    const empty={...history(null,o1),history:[]};empty.award.latest_handoff_revision_id=null as unknown as string;
+    vi.stubGlobal("fetch",vi.fn(async()=>reply(empty)));
+    const none=render(<AwardConditionHandoff canWrite={false} awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    expect(await screen.findByText("No current terms yet.")).toBeInTheDocument();
+    none.unmount();
+    const partial=history(r1,o1);(partial.history[0].terms as Partial<AwardTerms>).sources=undefined;
+    vi.stubGlobal("fetch",vi.fn(async()=>reply(partial)));
+    render(<AwardConditionHandoff canWrite={false} awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    expect(await screen.findByText("The current terms could not be read completely. The stored record is under its revision.")).toBeInTheDocument();
+    expect(screen.queryByText(/Recorded award ceiling/)).toBeNull();
+  });
 });

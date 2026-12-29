@@ -16,6 +16,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
+  buildProjectRecordEntry,
   describeComparisonSnapshotAggregate,
   describeEvidenceChainSummary,
   describeFundingSnapshot,
@@ -61,7 +62,6 @@ import {
   asScenarioSetLinks,
   asSourceContext,
   asStageGateSnapshot,
-  buildCurrentProjectRecordEntry,
   formatCompactDateTime,
   loadAiNarrativeDraftPanelInputs,
   loadReportAnalysisRuns,
@@ -151,6 +151,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     rtpChaptersResult,
     rtpProjectLinksResult,
     rtpCampaignsResult,
+    loadedCalendar,
   ] = await Promise.all([
     report.project_id
       ? supabase
@@ -204,6 +205,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           "id, rtp_cycle_chapter_id"
         )
       : Promise.resolve({ data: [], error: null }),
+    loadWorkspaceCalendar(supabase, report.workspace_id),
   ]);
 
   // A missing or misrouted workspace cannot establish this report's binding.
@@ -212,6 +214,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     !workspaceRow || workspaceRow.id !== report.workspace_id
       ? { message: "The workspace review template could not be read." } : null);
   const workspace = workspaceReadError ? null : workspaceRow;
+  const calendar = verifiedCalendar(loadedCalendar);
   const {
     artifactsUnreadable,
     sectionsUnreadable,
@@ -377,7 +380,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const storedScenarioSpineSummary = parseStoredScenarioSpineSummary(latestArtifact?.metadata_json ?? null);
   const storedFundingSnapshot = parseStoredFundingSnapshot(latestArtifact?.metadata_json ?? null);
   const currentReportComparisonAggregate = parseStoredComparisonSnapshotAggregate(latestArtifact?.metadata_json ?? null);
-  const currentReportComparisonDigest = describeComparisonSnapshotAggregate(currentReportComparisonAggregate);
+  const currentReportComparisonDigest = describeComparisonSnapshotAggregate(currentReportComparisonAggregate, calendar);
   const liveFundingSnapshot = project
     ? buildProjectFundingSnapshot({
         ...projectFundingRows,
@@ -413,7 +416,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const stageGateSnapshot = asStageGateSnapshot(sourceContext?.stageGateSnapshot);
   const scenarioSetLinks = asScenarioSetLinks(sourceContext?.scenarioSetLinks);
   const fundingSnapshot = storedFundingSnapshot ?? liveFundingSnapshot;
-  const fundingSummaryDigest = describeFundingSnapshot(fundingSnapshot);
+  const fundingSummaryDigest = describeFundingSnapshot(fundingSnapshot, calendar);
   const projectRecordsSnapshotSource = asRecord(sourceContext?.projectRecordsSnapshot);
   const projectRecordsSnapshot = [
     {
@@ -459,7 +462,6 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const artifactList = (artifacts ?? []) as ReportArtifact[];
 
   if (report.rtp_cycle_id) {
-    const loadedCalendar = await loadWorkspaceCalendar(supabase, report.workspace_id);
     const enabledSectionKeys = Array.isArray(sourceContext?.enabledSectionKeys)
       ? sourceContext.enabledSectionKeys.filter(
           (item): item is string => typeof item === "string" && item.trim().length > 0
@@ -507,7 +509,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       capturedAt: latestArtifact?.generated_at ?? null,
     });
     const rtpComparisonDigest = describeComparisonSnapshotAggregate(
-      parseStoredComparisonSnapshotAggregate(latestArtifact?.metadata_json ?? null)
+      parseStoredComparisonSnapshotAggregate(latestArtifact?.metadata_json ?? null), calendar
     );
     const currentRtpChapterRows = (rtpChapters ?? []) as Array<{ id: string; status: string | null }>;
     const currentRtpProjectLinks = (rtpProjectLinks ?? []) as Array<{ id: string }>;
@@ -543,6 +545,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
         updated_at: string | null;
       }>
     );
+    // Comments are read by campaign. An unread campaign list leaves them unknown too.
+    const commentsUnknown = rtpCommentsUnreadable || rtpCampaignsUnreadable;
     const cycleLevelCampaignCount = currentRtpCampaigns.filter((campaign) => !campaign.rtp_cycle_chapter_id).length;
     const chapterLevelCampaignCount = currentRtpCampaigns.length - cycleLevelCampaignCount;
     const currentRtpPublicReview = rtpCycle
@@ -565,7 +569,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       <ReportReadFailureDisclosure reads={reads} workspaceUnavailable={Boolean(workspaceReadError)} />
       <RtpReportDetail
         {...reportPermissions}
-        calendar={verifiedCalendar(loadedCalendar)}
+        calendar={calendar}
         report={report}
         workspace={workspace}
         cycle={rtpCycle}
@@ -637,23 +641,26 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           linkedProjectCount: rtpProjectLinksUnreadable ? null : currentRtpProjectLinks.length,
           engagementCampaignCount: rtpCampaignsUnreadable ? null : currentRtpCampaigns.length,
           cycleUpdatedAt: rtpCycle?.updated_at ?? null,
-          presetStage: currentPacketPresetAlignment.presetStage,
-          presetLabel: currentPacketPresetAlignment.presetLabel,
-          presetStatusLabel: currentPacketPresetAlignment.statusLabel,
-          presetDetail: currentPacketPresetAlignment.detail,
+          // A verdict worked out from an unread list is a guess. An empty
+          // section list reads "Customized", and zero comments turn a ready
+          // public review into an active one. Both now move the header badge.
+          presetStage: sectionsUnreadable ? null : currentPacketPresetAlignment.presetStage,
+          presetLabel: sectionsUnreadable ? null : currentPacketPresetAlignment.presetLabel,
+          presetStatusLabel: sectionsUnreadable ? null : currentPacketPresetAlignment.statusLabel,
+          presetDetail: sectionsUnreadable ? null : currentPacketPresetAlignment.detail,
           fundingSnapshot: rtpFundingUnreadable ? null : currentRtpFundingSnapshot,
-          publicReviewLabel: currentRtpPublicReview?.label ?? null,
-          publicReviewDetail: currentRtpPublicReview?.detail ?? null,
-          publicReviewTone: currentRtpPublicReview?.tone ?? null,
+          publicReviewLabel: commentsUnknown ? null : currentRtpPublicReview?.label ?? null,
+          publicReviewDetail: commentsUnknown ? null : currentRtpPublicReview?.detail ?? null,
+          publicReviewTone: commentsUnknown ? null : currentRtpPublicReview?.tone ?? null,
           cycleLevelCampaignCount: rtpCampaignsUnreadable ? null : cycleLevelCampaignCount,
           chapterLevelCampaignCount: rtpCampaignsUnreadable ? null : chapterLevelCampaignCount,
-          pendingCommentCount: rtpCommentsUnreadable
+          pendingCommentCount: commentsUnknown
             ? null
             : currentRtpEngagementCounts.moderationQueue.pendingCount,
-          approvedCommentCount: rtpCommentsUnreadable
+          approvedCommentCount: commentsUnknown
             ? null
             : currentRtpEngagementCounts.moderationQueue.approvedCount,
-          readyCommentCount: rtpCommentsUnreadable
+          readyCommentCount: commentsUnknown
             ? null
             : currentRtpEngagementCounts.moderationQueue.readyForHandoffCount,
         }}
@@ -830,7 +837,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           .from("project_meetings")
           .select("id, title, meeting_at, created_at")
           .eq("project_id", report.project_id)
-          .order("updated_at", { ascending: false })
+          .order("meeting_at", { ascending: false, nullsFirst: false })
       : Promise.resolve({ data: [], error: null }),
     loadLatestProjectSafetyIngest(
       supabase as unknown as ReportSafetyFreshnessSupabaseLike,
@@ -928,58 +935,41 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   // an outage cannot be read here as "nothing changed".
   const stageGateLiveReadFailure = describeStageGateReadFailure(
     stageGateSnapshot, report.project_id, stageGateBindingUnavailableReason, currentStageGateSummary);
+  type ProjectRecordRow = { title: string | null; created_at: string | null };
   const currentProjectRecordsByKey = new Map<ProjectRecordSnapshotKey, CurrentProjectRecordEntry>([
     [
       "deliverables",
-      buildCurrentProjectRecordEntry(
-        (deliverablesResult.data ?? []) as Array<{
-          title: string | null;
-          due_date: string | null;
-          created_at: string | null;
-        }>,
+      buildProjectRecordEntry(
+        (deliverablesResult.data ?? []) as Array<ProjectRecordRow & { due_date: string | null }>,
         (item) => item.due_date ?? item.created_at
       ),
     ],
     [
       "risks",
-      buildCurrentProjectRecordEntry(
-        (risksResult.data ?? []) as Array<{
-          title: string | null;
-          created_at: string | null;
-        }>,
+      buildProjectRecordEntry(
+        (risksResult.data ?? []) as Array<ProjectRecordRow>,
         (item) => item.created_at
       ),
     ],
     [
       "issues",
-      buildCurrentProjectRecordEntry(
-        (issuesResult.data ?? []) as Array<{
-          title: string | null;
-          created_at: string | null;
-        }>,
+      buildProjectRecordEntry(
+        (issuesResult.data ?? []) as Array<ProjectRecordRow>,
         (item) => item.created_at
       ),
     ],
     [
       "decisions",
-      buildCurrentProjectRecordEntry(
-        (decisionsResult.data ?? []) as Array<{
-          title: string | null;
-          decided_at: string | null;
-          created_at: string | null;
-        }>,
+      buildProjectRecordEntry(
+        (decisionsResult.data ?? []) as Array<ProjectRecordRow & { decided_at: string | null }>,
         (item) => item.decided_at ?? item.created_at
       ),
     ],
     [
       "meetings",
-      buildCurrentProjectRecordEntry(
-        (meetingsResult.data ?? []) as Array<{
-          title: string | null;
-          meeting_at: string | null;
-          created_at: string | null;
-        }>,
-        (item) => item.meeting_at ?? item.created_at
+      buildProjectRecordEntry(
+        (meetingsResult.data ?? []) as Array<ProjectRecordRow & { meeting_at: string | null }>,
+        (item) => item.meeting_at
       ),
     ],
   ]);
@@ -1003,6 +993,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const artifactSafetyDriftItem = buildArtifactSafetyReadDriftItem(latestArtifact?.metadata_json);
   if (artifactSafetyDriftItem) driftItems.push(artifactSafetyDriftItem);
   const safetyDriftItem = buildProjectSafetyDriftItem({
+    calendar,
     readFailed: safetyEvidenceLiveReadFailure,
     result: latestSafetyIngestResult,
     packetGeneratedAt,
@@ -1010,6 +1001,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   if (safetyDriftItem) driftItems.push(safetyDriftItem);
 
   const engagementDriftItem = buildEngagementDriftItem({
+    calendar,
     campaign: engagementCampaign, snapshot: engagementCampaignSnapshot, snapshotCapturedAt: engagementSnapshotCapturedAt,
     snapshotTotalItems: engagementSnapshotTotalItems, snapshotReadyForHandoff: engagementSnapshotReadyForHandoff, liveCounts: liveEngagementCounts,
     // A campaign report made in the report builder has no handoff snapshot, only what its packet recorded.
@@ -1049,7 +1041,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       if (countChanged) {
         scenarioChanges.push(`${link.scenarioSetTitle}: assumptions ${retainedSpine.assumptionSetCount} -> ${currentSpine.assumptionSetCount}, packages ${retainedSpine.dataPackageCount} -> ${currentSpine.dataPackageCount}, indicators ${retainedSpine.indicatorSnapshotCount} -> ${currentSpine.indicatorSnapshotCount}, comparisons ${retainedSpine.comparisonSnapshotCount} -> ${currentSpine.comparisonSnapshotCount}.`);
       } else if (timestampChanged || snapshotChanged) {
-        scenarioChanges.push(`${link.scenarioSetTitle}: ${formatCompactDateTime(link.scenarioSetUpdatedAt)} -> ${formatCompactDateTime(currentSetAt)}. Scenario-set timing or a retained comparison snapshot changed since generation.`);
+        scenarioChanges.push(`${link.scenarioSetTitle}: ${formatCompactDateTime(link.scenarioSetUpdatedAt, calendar)} -> ${formatCompactDateTime(currentSetAt, calendar)}. Scenario-set timing or a retained comparison snapshot changed since generation.`);
       }
     }
     driftItems.push({
@@ -1094,7 +1086,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
 
       if (item.value.latestAt !== currentEntry.latestAt) {
         timingChanges.push(
-          `${item.label}: ${formatCompactDateTime(item.value.latestAt)} -> ${formatCompactDateTime(currentEntry.latestAt)}.`
+          `${item.label}: ${formatCompactDateTime(item.value.latestAt, calendar)} -> ${formatCompactDateTime(currentEntry.latestAt, calendar)}.`
         );
       }
     }
@@ -1125,7 +1117,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   // render never saw, and here the claim is denominated in dollars.
   const fundingPostureDrift = projectFundingRows.unreadable
     ? null
-    : buildFundingPostureDriftItem(storedFundingSnapshot, liveFundingSnapshot);
+    : buildFundingPostureDriftItem(storedFundingSnapshot, liveFundingSnapshot, calendar);
   if (fundingPostureDrift) {
     driftItems.push(fundingPostureDrift);
   }
@@ -1210,6 +1202,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     <>
     <PlanningContextStripForProject requestedProjectId={query.projectId} project={project} error={projectResult.error} className="mb-4" /><ReportReadFailureDisclosure reads={reads} workspaceUnavailable={Boolean(workspaceReadError)} />
     <ReportStandardDetail
+      calendar={calendar}
       {...reportPermissions}
       guidedComparison={guidedPanel}
       searchParams={query}

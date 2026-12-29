@@ -15,6 +15,7 @@ function baseProps(
   sourceContext: Record<string, unknown> | null = { linkedRunCount: 0 }
 ): ReportProvenanceAuditProps {
   return {
+    calendar: null,
     runAudit: [],
     runs: [],
     runTitleById: new Map(),
@@ -146,6 +147,20 @@ describe("ReportProvenanceAudit aerial evidence display", () => {
     expect(screen.getByText("No linked model run")).toBeInTheDocument();
     expect(screen.getByText(/project, safety, engagement, and other source provenance remains below/i)).toBeInTheDocument();
     expect(screen.queryByText("No audit data yet")).not.toBeInTheDocument();
+  });
+
+  it("gives the refresh links one place to land, with changes to list or none", () => {
+    const { container, rerender } = render(<ReportProvenanceAudit {...baseProps(null)} />);
+    const targets = () => container.querySelectorAll('[id="drift-since-generation"]');
+    expect(targets()).toHaveLength(1);
+    rerender(
+      <ReportProvenanceAudit
+        {...baseProps(null)}
+        driftItems={[{ key: "project", label: "Project", status: "changed", detail: "Project edited.", currentValue: null, storedValue: null } as unknown as ReportProvenanceAuditProps["driftItems"][number]]}
+      />
+    );
+    expect(targets()).toHaveLength(1);
+    expect(targets()[0]).toHaveTextContent("Project edited.");
   });
 
   it("surfaces an absent aerial provenance state when the packet has source context but no aerial context", () => {

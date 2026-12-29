@@ -1,3 +1,4 @@
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatCompactDateTime } from "./_helpers";
 import type { DriftItem } from "./_types";
 import { artifactSafetyEvidenceReadFailed } from "@/lib/reports/report-registry-freshness";
@@ -50,6 +51,7 @@ export function describeSafetyEvidenceReadFailure(
 
 /** Compare a packet snapshot with the project crash acquisition register. */
 export function buildProjectSafetyDriftItem(input: {
+  calendar: WorkspaceCalendar | null;
   readFailed: boolean;
   result: SafetyIngestReadResult;
   packetGeneratedAt: string | null;
@@ -62,7 +64,7 @@ export function buildProjectSafetyDriftItem(input: {
     label: "Crash evidence",
     status: changed ? "updated" : "unchanged",
     detail: changed
-      ? `A newer project crash acquisition is not in this packet. Packet generated ${formatCompactDateTime(input.packetGeneratedAt)}; latest crash evidence attached ${formatCompactDateTime(latest.created_at)}.`
+      ? `A newer project crash acquisition is not in this packet. Packet generated ${formatCompactDateTime(input.packetGeneratedAt, input.calendar)}; latest crash evidence attached ${formatCompactDateTime(latest.created_at, input.calendar)}.`
       : "The latest project crash acquisition predates this packet.",
   };
 }

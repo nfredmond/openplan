@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { inWords } from "@/lib/text/words";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,7 @@ export function LandUsePlanReportDetail({ report, plan, artifact, retainedContex
     {retainedContext ? <div className="mt-8">{retainedContext}</div> : null}
     {retainedAdoption}
     {implementation ? <section className="mt-8"><h2 className="text-2xl font-semibold">Reporting period</h2><p className="mt-2">{text(snapshot ?? {}, "reportingPeriodStart") ?? "Start unavailable"} through {text(snapshot ?? {}, "reportingPeriodEnd") ?? "end unavailable"}</p><p className="mt-2 break-all text-xs text-muted-foreground">Adopted plan hash: {text(snapshot ?? {}, "adoptedVersionContentHash") ?? "unavailable"}</p></section> : <section className="mt-8"><h2 className="text-2xl font-semibold">Frozen plan content</h2><p className="mt-2 break-all text-xs text-muted-foreground">Plan content hash: {text(metadata, "contentHash") ?? "unavailable"}</p>{topLevelNodes.map((node, index) => <FrozenContentBranch key={node.id ?? index} node={node} nodes={nodes}/>)}</section>}
-    <section className="mt-9 border-t pt-7"><h2 className="text-2xl font-semibold">{implementation ? "Frozen action-status snapshot" : "Implementation program"}</h2>{actions.length ? actions.map((action, index) => <article className="mt-4 rounded-lg border p-4" key={text(action, "id") ?? index}><h3 className="font-semibold">{text(action, "title") ?? "Untitled action"}</h3><p className="mt-1 text-sm">Status: {(text(action, "status") ?? "no status").replaceAll("_", " ")}{text(action, "due_on") ? ` · due ${text(action, "due_on")}` : ""}</p>{text(action, "description") ? <p className="mt-2">{text(action, "description")}</p> : null}{implementation ? <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+    <section className="mt-9 border-t pt-7"><h2 className="text-2xl font-semibold">{implementation ? "Frozen action-status snapshot" : "Implementation program"}</h2>{actions.length ? actions.map((action, index) => <article className="mt-4 rounded-lg border p-4" key={text(action, "id") ?? index}><h3 className="font-semibold">{text(action, "title") ?? "Untitled action"}</h3><p className="mt-1 text-sm">Status: {inWords(text(action, "status") ?? "no status")}{text(action, "due_on") ? ` · due ${text(action, "due_on")}` : ""}</p>{text(action, "description") ? <p className="mt-2">{text(action, "description")}</p> : null}{implementation ? <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
       <div><dt className="text-muted-foreground">Responsible party at reporting</dt><dd>{text(action, "responsible_party") ?? "Not specified"}</dd></div>
       <div><dt className="text-muted-foreground">Last action update retained</dt><dd>{text(action, "updated_at") ?? "Unavailable"}</dd></div>
     </dl> : null}</article>) : <p className="mt-3">No implementation actions were present in this frozen report.</p>}</section>
@@ -70,7 +71,7 @@ export function LandUsePlanReportDetail({ report, plan, artifact, retainedContex
       <h2 id="report-relationships-heading" className="text-2xl font-semibold">Saved plan relationships</h2>
       {relationships.length ? <ul className="mt-4 space-y-4">{relationships.map((relationship, index) => <li className="rounded-lg border p-4" key={text(relationship, "id") ?? index}>
         <h3 className="font-semibold">{text(relationship, "related_plan_label") ?? "Related plan label not recorded"}</h3>
-        <p className="mt-1 text-sm">Relationship saved as: {(text(relationship, "relationship_kind") ?? "not recorded").replaceAll("_", " ")}</p>
+        <p className="mt-1 text-sm">Relationship saved as: {inWords(text(relationship, "relationship_kind") ?? "not recorded")}</p>
         {text(relationship, "notes") ? <p className="mt-2 whitespace-pre-wrap">{text(relationship, "notes")}</p> : null}
       </li>)}</ul> : <p className="mt-3">No related-plan references were retained with this version.</p>}
     </section> : null}
